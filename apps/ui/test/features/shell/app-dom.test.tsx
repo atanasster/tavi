@@ -1190,7 +1190,7 @@ describe("shell regressions", () => {
         const action = (payload as { action?: string }).action;
         if (action === "roles")
           return { ok: true, result: { resolved: [], bindings: [], workspaceDefault: { target: { connectionId: target } } } };
-        if (command === "channels") return { ok: true, result: action === "catalog" ? { channels: [] } : { connections: [] } };
+        if (command === "channels") return { ok: true, result: { channels: [], connections: [], people: [] } };
         return { ok: true, result: [] };
       },
     };

@@ -208,6 +208,8 @@ export interface PageRoute {
   readonly appId?: string | undefined;
   /** Its connect sheet is open over that page. */
   readonly appConnect?: boolean | undefined;
+  /** The page under it with the rooms of its channel. */
+  readonly appRooms?: boolean | undefined;
   /** The catalog opened at an entry, by its words: the page's alone, never in the address. */
   readonly appsQuery?: string | undefined;
   /** The Welcome step the URL names. */
@@ -249,17 +251,20 @@ const FORMER_SETTINGS: ReadonlyMap<string, { readonly view: SettingsView; readon
   ["credentials", { view: "advanced", sub: "keys" }],
 ]);
 
-/** A page of Settings, with nothing open of the one the reader came from: what a move to it sets. */
-export const settingsPage = (view: SettingsView, sub?: string, find?: string) =>
-  ({
+/** A page of Settings, with nothing open of the one the reader came from: what a move to it sets. An app's page is one of Apps by its id. */
+export const settingsPage = (view: SettingsView, sub?: string, find?: string) => {
+  const appId = view === "apps" && sub !== undefined && settingsSubLabel(view, sub) === undefined ? sub : undefined;
+  return {
     route: "settings",
     view,
-    settingsSub: sub,
+    settingsSub: appId === undefined ? sub : undefined,
     settingsFind: find === undefined ? undefined : { name: find },
-    appId: undefined,
+    appId,
     appConnect: undefined,
+    appRooms: undefined,
     appsQuery: undefined,
-  }) as const satisfies Partial<PageRoute>;
+  } as const satisfies Partial<PageRoute>;
+};
 
 /**
  * The page a pathname names. Only the shapes above are routes: `/settings/`
@@ -302,12 +307,13 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
     };
   // Settings → Schedules folded into Schedule.
   if (first === "settings" && second === "schedules" && parts.length === 2) return schedule();
-  // An app's page, and its connect sheet over it.
+  // An app's page, its connect sheet over it, and its channel's rooms.
   if (first === "settings" && second === "apps" && parts.length >= 3 && parts.length <= 4) {
     const third = parts[2] as string;
     if (parts.length === 3 && settingsSubLabel("apps", third) === undefined && !FORMER_SETTINGS.has(`apps/${third}`))
       return { route: "settings", view: "apps", taskId: undefined, appId: third };
     if (parts[3] === "connect") return { route: "settings", view: "apps", taskId: undefined, appId: third, appConnect: true };
+    if (parts[3] === "rooms") return { route: "settings", view: "apps", taskId: undefined, appId: third, appRooms: true };
   }
   // A part of a device's page.
   if (first === "settings" && second === "hardware" && parts.length === 4 && isDevicePart(parts[3] as string))
@@ -362,7 +368,8 @@ export function routePath(page: PageRoute): string {
   if (page.route === "welcome")
     return `${page.stepId === undefined ? "/welcome" : `/welcome/${encodeURIComponent(page.stepId)}`}${page.welcomeAll === true ? "?all=1" : ""}`;
   if (page.route === "settings" && page.view === "apps" && page.settingsSub === undefined) {
-    if (page.appId !== undefined) return `/settings/apps/${encodeURIComponent(page.appId)}${page.appConnect === true ? "/connect" : ""}`;
+    if (page.appId !== undefined)
+      return `/settings/apps/${encodeURIComponent(page.appId)}${page.appConnect === true ? "/connect" : page.appRooms === true ? "/rooms" : ""}`;
   }
   if (page.route === "settings") {
     if (page.view === DEFAULT_SETTINGS_VIEW) return "/settings";
@@ -396,14 +403,15 @@ export const NO_SCHEDULE_PAGE = {
   scheduleId: undefined,
 } as const satisfies Partial<PageRoute>;
 
-/** The addresses of Apps: the list, an app's page, its connect sheet. */
-export const appsPath = (where: { readonly appId?: string; readonly connect?: boolean } = {}): string =>
+/** The addresses of Apps: the list, an app's page, its connect sheet, its channel's rooms. */
+export const appsPath = (where: { readonly appId?: string; readonly connect?: boolean; readonly rooms?: boolean } = {}): string =>
   routePath({
     route: "settings",
     view: "apps",
     taskId: undefined,
     ...(where.appId === undefined ? {} : { appId: where.appId }),
     ...(where.connect === true ? { appConnect: true } : {}),
+    ...(where.rooms === true ? { appRooms: true } : {}),
   });
 
 /** The address of a settings view, or of the page `sub` under it. */

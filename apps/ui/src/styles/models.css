@@ -23,7 +23,6 @@
   max-width: var(--measure);
 }
 
-/* Roles and connections: a card each (`.section-card`), one row per slot. */
 .section-card-head {
   display: flex;
   align-items: center;
@@ -39,55 +38,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.role-list,
-.connection-list {
-  list-style: none;
-  margin-block: 0;
-  padding: 0;
-}
-
-.role-row,
-.connection-item {
-  display: grid;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-3) var(--space-5);
-  border-top: var(--border-width) solid var(--line-faint);
-}
-
-/* Fixed outer columns, so every row's target lines up whatever its buttons. */
-.role-row {
-  grid-template-columns: var(--width-role-label) minmax(0, 1fr) var(--width-role-target);
-}
-
-.role-row-workspace {
-  background: hsl(var(--primary) / var(--tint-subtle));
-  border-top-color: var(--line);
-  border-bottom: var(--border-width) solid var(--line);
-}
-
-.role-row-workspace + .role-row {
-  border-top: 0;
-}
-
-.role-name {
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-
-/* Only the first letter: "Main", "Основен" — capitalising each word would read as Title Case ("По Подразбиране"). */
-.role-name::first-letter {
-  text-transform: uppercase;
-}
-
-.role-target {
-  font-size: var(--text-md);
-}
-
-.role-target > .badge {
-  align-self: flex-start;
-}
-
 .role-problem {
   font-size: var(--text-sm);
   color: hsl(var(--warning));
@@ -101,142 +51,11 @@
   font-weight: var(--weight-medium);
 }
 
-.target-name .muted {
-  font-size: var(--text-sm);
-}
-
-.role-actions,
-.connection-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-1-5);
-}
-
-/* Connections: a health dot, name and host, then their actions. */
 .section-card + .section-card {
   margin-top: var(--space-5);
 }
 
-.role-source-default .role-target {
-  font-size: var(--text-base);
-}
-
-.connection-item {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-
-/* The status dot marks the connection's name, on its line, not the middle of everything under it. */
-.connection-item > .connection-dot {
-  align-self: start;
-  margin-top: calc((var(--text-md) * var(--leading-normal) - var(--size-dot-lg)) / 2);
-}
-
-/* Its buttons too: level with the name, not dropping to the middle of an opened Native video list. */
-.connection-item > .connection-actions {
-  align-self: start;
-  margin-top: calc((var(--text-md) * var(--leading-normal) - var(--control-height-sm)) / 2);
-}
-
-.connection-title .badge {
-  margin: 0;
-  font-weight: var(--weight-medium);
-}
-
-.connection-info > .muted {
-  font-size: var(--text-sm);
-}
-
-/* Native video per model. */
-.video-models {
-  margin-top: var(--space-2);
-  font-size: var(--text-sm);
-}
-
-.video-models > summary {
-  cursor: pointer;
-}
-
-.video-model-list {
-  display: grid;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-}
-
-.video-model {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.video-analyser-chains {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.video-analyser-chains dt {
-  font-weight: var(--weight-medium);
-}
-
-.video-analyser-chains dd {
-  margin: 0;
-  font-size: var(--text-sm);
-}
-
-.connection-dot {
-  width: var(--size-dot-lg);
-  height: var(--size-dot-lg);
-  border-radius: var(--radius-round);
-}
-
-.connection-dot-ok {
-  background: hsl(var(--positive));
-}
-
-.connection-dot-warn {
-  background: hsl(var(--warning));
-}
-
-/* The rows answer to the list's width, not the window's: beside the sidebar on
-   a tablet the card is narrow while the window is not. */
-.role-list {
-  container-type: inline-size;
-}
-
-@container (max-width: 640px) {
-  .role-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .role-target {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  /* Its buttons beside the role's name, not halfway down a description that wraps to three lines. */
-  .role-row > .role-actions {
-    /* Never more than half the row: the role's name and purpose keep the other half. */
-    max-width: 50cqi;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-self: start;
-    margin-top: calc((var(--text-md) * var(--leading-normal) - var(--control-height-sm)) / 2);
-  }
-}
-
 @media (--phone) {
-  .connection-item {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .connection-item > .connection-actions {
-    grid-column: 2;
-    justify-content: flex-start;
-    margin-top: 0;
-  }
-
   /* A picker row has a few words' room beside its badge and + Fallback: the model's name and details wrap
      rather than all reading "AionLabs: Aion …". */
   .picker-model > .truncate {
@@ -373,7 +192,7 @@
   align-items: center;
   gap: var(--space-2-5);
   min-width: 0;
-  padding: var(--space-2) 0 var(--space-2) var(--space-3);
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
   cursor: pointer;
 }
 
@@ -493,11 +312,6 @@
 
 .danger-zone p {
   margin: 0 0 var(--space-2);
-}
-
-.danger-zone-actions {
-  display: flex;
-  gap: var(--space-2);
 }
 
 /* Models the roles use that retire or are redirected: above the roles table. */

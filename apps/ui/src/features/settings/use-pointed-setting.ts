@@ -14,7 +14,7 @@ export function usePointedSetting(find: { readonly name: string } | undefined): 
     const point = (): boolean => {
       const named = settingNames(page).find(({ name }) => name === find.name)?.element;
       if (named === undefined) return false;
-      marked = named.closest<HTMLElement>(".setting-row, .role-row, .access-step, .setting-list") ?? named;
+      marked = named.closest<HTMLElement>(".setting-row, .access-step, .setting-list") ?? named;
       for (let fold = marked.closest("details"); fold !== null; fold = fold.parentElement?.closest("details") ?? null) fold.open = true;
       marked.classList.add("setting-found");
       if (!marked.matches("a")) marked.tabIndex = -1;

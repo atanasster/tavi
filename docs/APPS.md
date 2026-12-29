@@ -138,7 +138,8 @@ and each of its connections is an account on its page. An account there also say
 when the last message came in and the last one went out, and has:
 - **Who may write to Tavi here**, which opens **People**: Tavi answers no one until
   you let somebody write ([CHANNELS.md](CHANNELS.md#who-may-write));
-- **Rooms**, on a channel with groups;
+- **Rooms**, on a channel with groups, a page of its own: the rooms Tavi listens in and those waiting to be added, whether it
+  reads along in each, and what it may never do in one, or may do for one person ([CHANNELS.md](CHANNELS.md#rooms));
 - **Address for incoming messages**, on one that is sent its messages;
 - **Name, account and keys**: the form it was set up with, its saved keys hidden;
 - **Test message**, while it runs.

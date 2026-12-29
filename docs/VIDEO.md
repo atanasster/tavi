@@ -317,8 +317,8 @@ turn's result is sent byte for byte as before.
   your FFmpeg, and the model must read them back in order. Never on OpenAI's or
   Anthropic's endpoints.
 - **Turning it on.** `tavi models video <connection-id> --enable <model> --yes`, after
-  reading what it means. In the canvas, Settings → Models lists each
-  connection's models under **Native video**, with a switch that shows the same
+  reading what it means. In the canvas, a connection's page under
+  Settings → Models lists its models under **Native video**, with a switch that shows the same
   words and asks before it turns on, and **Test** for any other model.
 - **When it is used.** The model is handed the whole clip, with its sound, only
   when all of these hold:

@@ -21,7 +21,7 @@ import { cleanUp, cli, openSession, type Session } from "../../scripts/docs/sess
  */
 
 interface ProbeFinding {
-  readonly kind: "spill" | "cut" | "wrapped" | "overlap" | "sideways";
+  readonly kind: "spill" | "cut" | "wrapped" | "broken" | "overlap" | "sideways";
   readonly text: string;
   readonly selector: string;
   readonly detail: string;

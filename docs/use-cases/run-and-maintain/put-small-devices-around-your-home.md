@@ -61,7 +61,7 @@ A device that watches a door, a leak, smoke or carbon monoxide, or whether someb
 A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → Abilities → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
 
 <!-- cover -->
-![Settings, Hardware, the kitchen: what it last measured, what it says it is, and its name](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)
+![Settings → Home devices, the kitchen: the temperature it last measured, its name, room and volume, then its voice, who can use it and its rules](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)
 
 ## What Tavi will and won't do
 

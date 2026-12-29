@@ -225,7 +225,7 @@ export function UnitLetIn({ unit, devices, accept, decline, describe }: UnitActi
           <Button variant="primary" type="submit" disabled={saving || turning || !allowed}>
             {t("settings.hardware.unit.letIn")}
           </Button>
-          <Button variant="danger" disabled={saving || turning} onClick={() => void turnAway()}>
+          <Button disabled={saving || turning} onClick={() => void turnAway()}>
             {t("settings.hardware.unit.turnAway")}
           </Button>
         </div>

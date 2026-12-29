@@ -77,7 +77,7 @@ describe("Settings → Abilities", () => {
     const value = (name: string) => rowIn(page, name).querySelector(".setting-value")?.textContent;
     expect(["Web search", "Web browser", "Flights", "Share prices", "Video", "Ideas"].map((name) => [name, value(name)])).toEqual([
       ["Web search", "Tavily"],
-      ["Web browser", undefined],
+      ["Web browser", "On"],
       ["Flights", "Off"],
       ["Share prices", "Not set up"],
       ["Video", "On"],

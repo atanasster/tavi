@@ -163,6 +163,12 @@ export interface McpToolChoice {
   readonly disabled?: boolean;
 }
 
+/** A server by its plugin's id, with what its app is called, for what the page says of it. */
+interface McpServerNamed {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** The `mcp` family: what `tavi mcp` does, from the canvas; the owner refuses what weakens a server. */
 export const mcpActions = {
   list: (client: SettingsClient, workspaceId: string) =>
@@ -196,7 +202,7 @@ export const mcpActions = {
       };
     }>(client, "mcp", { action: "add", slug, form }, { timeoutMs: 300_000 });
     if (!added.ok) return added;
-    const { pluginId, version, credentials, settings } = added.value.added;
+    const { pluginId, credentials, settings } = added.value.added;
     const needs = [...settings, ...credentials];
     return {
       ok: true,
@@ -204,18 +210,12 @@ export const mcpActions = {
         pluginId,
         message:
           needs.length === 0
-            ? translateNow("settings.mcpApi.added", { pluginId, version })
+            ? translateNow("settings.mcpApi.added")
             : translateNow(credentials.length === 0 ? "settings.mcpApi.addedNeeds" : "settings.mcpApi.addedNeedsCredential", {
-                pluginId,
-                version,
                 needs: andList(needs),
               }),
       },
     };
-  },
-  async probe(client: SettingsClient, pluginId: string): Promise<Outcome<string | undefined>> {
-    const probed = await ask<{ readonly review: McpReview }>(client, "mcp", { action: "probe", pluginId }, { timeoutMs: 180_000 });
-    return mapOutcome(probed, (value) => translateNow("settings.mcpApi.probed", { pluginId, count: value.review.tools.length }));
   },
   async approve(
     client: SettingsClient,
@@ -240,31 +240,41 @@ export const mcpActions = {
         .map(([name]) => name),
       ...(review.sandboxState === "srt" ? {} : { sandbox: review.sandboxState }),
     });
-    return mapOutcome(approved, () => translateNow("settings.mcpApi.approved", { pluginId: review.pluginId, version: review.version }));
+    return mapOutcome(approved, () => undefined);
   },
   async reject(client: SettingsClient, pluginId: string, version: string): Promise<Outcome<string | undefined>> {
     const rejected = await ask(client, "mcp", { action: "reject", pluginId, version });
-    return mapOutcome(rejected, () => translateNow("settings.mcpApi.rejected", { pluginId, version }));
+    return mapOutcome(rejected, () => undefined);
   },
-  async setEnabled(client: SettingsClient, pluginId: string, enabled: boolean, workspaceId: string): Promise<Outcome<string | undefined>> {
+  async setEnabled(
+    client: SettingsClient,
+    { id, name }: McpServerNamed,
+    enabled: boolean,
+    workspaceId: string,
+  ): Promise<Outcome<string | undefined>> {
     const written = await ask<PluginWrite>(client, "plugins", {
       action: enabled ? "enable" : "disable",
-      pluginId,
+      pluginId: id,
       ...(enabled ? { workspaceId } : {}),
     });
     return mapOutcome(written, () =>
-      enabled ? translateNow("settings.mcpApi.enabledIn", { pluginId }) : translateNow("settings.pluginsApi.disabled", { name: pluginId }),
+      enabled ? translateNow("settings.mcpApi.enabledIn", { name }) : translateNow("settings.pluginsApi.disabled", { name }),
     );
   },
-  async people(client: SettingsClient, pluginId: string, on: boolean, workspaceId: string): Promise<Outcome<string | undefined>> {
-    const set = await ask(client, "mcp", { action: "people", pluginId, on, workspaceId });
+  async people(
+    client: SettingsClient,
+    { id, name }: McpServerNamed,
+    on: boolean,
+    workspaceId: string,
+  ): Promise<Outcome<string | undefined>> {
+    const set = await ask(client, "mcp", { action: "people", pluginId: id, on, workspaceId });
     return mapOutcome(set, () =>
-      on ? translateNow("settings.mcpApi.peopleOn", { pluginId }) : translateNow("settings.mcpApi.peopleOff", { pluginId }),
+      on ? translateNow("settings.mcpApi.peopleOn", { name }) : translateNow("settings.mcpApi.peopleOff", { name }),
     );
   },
   async off(client: SettingsClient): Promise<Outcome<string | undefined>> {
     const switched = await ask(client, "mcp", { action: "switch", on: false });
-    return mapOutcome(switched, () => translateNow("settings.mcpApi.off"));
+    return mapOutcome(switched, () => undefined);
   },
   logs: (client: SettingsClient, pluginId: string) =>
     ask<{ readonly logs: { readonly lines: readonly string[] } }>(client, "mcp", { action: "logs", pluginId, lines: 200 }),

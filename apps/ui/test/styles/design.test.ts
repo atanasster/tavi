@@ -37,10 +37,9 @@ describe("the canvas keeps ai-finance's design rules", () => {
     expect(/\.tick-words \{([^}]*)\}/.exec(narrow ?? "")?.[1]).toContain("display: inline");
   });
 
-  it("turns a setting on and off with a switch, never a bare tick, but on the pages not yet made of rows", () => {
-    const settings = join(root, "features/settings");
-    const ticked = files(settings).filter((path) => read(path).includes('type="checkbox"'));
-    expect(ticked.map((path) => path.slice(settings.length + 1))).toEqual([]);
+  it("turns a setting on and off with a switch, never a bare tick, on every page of Settings and in its dialogs", () => {
+    const pages = ["features/settings", "features/apps"].flatMap((folder) => files(join(root, folder)));
+    expect(pages.filter((path) => read(path).includes('type="checkbox"'))).toEqual([]);
   });
 
   it("keeps the panel's button clear of the open chats' own on a phone, and the routes' names on one row", () => {

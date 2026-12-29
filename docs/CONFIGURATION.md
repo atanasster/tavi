@@ -43,7 +43,7 @@ noted below.
 
 ## Credentials
 
-![Settings → Advanced → Stored keys: each key named by what uses it, with Replace…, how the keys are encrypted, and Add a key by name; values are never shown](assets/screens/settings-credentials.png)
+![Settings → Advanced → Stored keys, with no keys yet: how the keys are encrypted, and Add a key by name](assets/screens/settings-credentials.png)
 
 ```bash
 tavi credentials set <ref> --file <path>      # store a value (from a 0600 file, not a symlink)
@@ -386,7 +386,7 @@ sees a video through at most three still images.
 - **Turning it on.** `tavi models video <id> --enable <model>` prints what it
   means (the whole clip, every frame and its sound, goes to the provider each
   time it is viewed) and turns it on only with `--yes`. In the canvas,
-  Settings → Models lists each connection's models under **Native video**: a
+  a connection's page under Settings → Models lists its models under **Native video**: a
   switch for each model that reads video, which shows the same words and asks
   before it turns on, and **Test** for any other. The picker badges a model
   that reads video, and **Video analysers**' **Check** shows what `doctor` says

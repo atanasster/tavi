@@ -194,7 +194,12 @@ export async function composeExternalPlugins(composed: BuiltinPluginsContext) {
             installProvider: (record, provider) => {
               const declared = record.manifest.memory;
               if (declared === undefined) throw new TaviError("INVALID_INPUT", `${record.pluginId} declares no memory provider`);
-              return memoryProviders.install(record.pluginId, { provider, kind: "plugin", declaration: declared });
+              return memoryProviders.install(record.pluginId, {
+                provider,
+                kind: "plugin",
+                name: record.manifest.name,
+                declaration: declared,
+              });
             },
           },
           overrides.pluginIsolationOverride ??

@@ -57,6 +57,12 @@ change behaviour or stored data.
   what it may do and, for a channel, who may write there, its rooms, its keys and a test message. **Find an app** lists by kind
   what can be connected, and adds nothing until you sign in or save a key: a sheet closed before that leaves nothing behind. The
   address that messages come in on has a page of its own ([APPS.md](docs/APPS.md)).
+- Settings → **Models** is rows: each job has one **Change…**, whose picker starts with **Use the default**, and each connection
+  has a page of its own with its models, address, key, native video and removal ([WEB-UI.md](docs/WEB-UI.md#settings)).
+- A channel's **Rooms** are a page: rooms, people and tools are picked by name instead of typed by their ids, and what Tavi may
+  never do in a room, or may do for one person, reads as a sentence ([CHANNELS.md](docs/CHANNELS.md#rooms)).
+- The search in Settings finds your connected apps, home devices and people by name too.
+- The review of an MCP server's tools shows each tool with its choices below it, so it can be read on a phone too.
 - Todoist is one app with two ways in, a sign-in or a token: it is listed once, and its page switches between them.
   `tavi apps catalog` names both, and the token's app is `todoist` too ([MCP.md](docs/MCP.md#todoist)).
 - Settings → Advanced → **Plugins** starts with what waits for your review, and a review says what a version adds, how it runs
@@ -83,6 +89,8 @@ change behaviour or stored data.
 - An alarm of a home system has the heartbeat look at once within its active hours, not at its next check.
 - How the doors and alarms of a device of your own are is known as soon as you approve it. A closed door was shown as not
   heard yet for up to half a minute more.
+- What a device says its settings stand at before you approve it is no longer lost now and then. Until it connected again, Tavi
+  refused to correct its readings, as if it were not connected.
 - A door of a home system that is unavailable is no longer called closed in an answer.
 - A copy of a reminder that was set in a chat on a local model runs on a local model only, as the first does: it ran on
   the default model, which may be a remote one.

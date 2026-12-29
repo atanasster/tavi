@@ -221,6 +221,8 @@ export interface CredentialUse {
     /** Named on the command line that started the owner. */
     | "launch";
   readonly name?: string;
+  /** Which of the app's accounts, by its own name, where it has several. */
+  readonly account?: string;
   /** `search`: the kind of its service, by which a page calls it. */
   readonly search?: WebSearchKind;
   /** A sign-in's token, which only signing in again replaces. */

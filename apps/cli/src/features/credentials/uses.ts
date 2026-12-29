@@ -62,14 +62,16 @@ export function credentialUses(references: readonly string[], users: CredentialU
   const add = (reference: unknown, use: CredentialUse): void => {
     const there = typeof reference === "string" ? uses.get(reference) : undefined;
     // One key that the same thing names twice is one use of it.
-    if (there === undefined || there.some((one) => one.by === use.by && one.name === use.name)) return;
+    if (there === undefined || there.some((one) => one.by === use.by && one.name === use.name && one.account === use.account)) return;
     there.push(use);
   };
   /** An account as its app shows it, or `otherwise` for one no app lists. */
   const account = (accountId: string, otherwise: CredentialUse): CredentialUse => {
     for (const app of users.apps) {
       const found = app.accounts.find((one) => one.accountId === accountId);
-      if (found !== undefined) return { by: "app", name: app.name, health: found.health };
+      if (found === undefined) continue;
+      const which = app.accounts.length > 1 ? { account: found.identity ?? found.label } : {};
+      return { by: "app", name: app.name, ...which, health: found.health };
     }
     return otherwise;
   };

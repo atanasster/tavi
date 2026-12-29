@@ -41,8 +41,9 @@ import { run } from "./support/process.js";
  * of its search: one line on each page, and what else people call a setting, in both languages (then 552 KiB and 1136 KiB), and all
  * JavaScript's by 5 KiB the same day, for a page for each app and each person, and a sheet that adds an app only once it is
  * agreed to (then 1141 KiB), and by 5 KiB more, for a sentence for what each saved permission lets Tavi do, in both
- * languages (then 1146 KiB). The same day both by 5 KiB, for finding the number on a device's screen among three: what
- * is said at each step of it, in both languages (then 556 KiB and 1151 KiB).
+ * languages (then 1146 KiB), and by 5 KiB more, for a page for each connection to a provider and one for a channel's rooms, where
+ * what was typed by its id is picked by its name (then 1152 KiB). The first load's by 5 KiB the same day, for finding the number on
+ * a device's screen among three: what is said at each step of it (then 556 KiB, and 1154 KiB in all).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.

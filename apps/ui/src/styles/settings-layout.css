@@ -6,8 +6,7 @@
   padding: var(--space-4) var(--space-5);
 }
 
-.settings-panel > summary,
-.connection-title {
+.settings-panel > summary {
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   display: flex;
@@ -171,7 +170,7 @@
 /* A row's text takes the room its actions leave, so the actions stay at the
    far end whether the text is one line or ten; they drop under it only when
    the row is too narrow for both. */
-.settings .row > :is(.plugin-info, .connection-info):first-child {
+.settings .row > .plugin-info:first-child {
   flex: 1 1 var(--width-row-text);
 }
 

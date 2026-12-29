@@ -417,16 +417,16 @@ export function openRooms({
           for (const board of boards) handSettings(room, board);
           screens.settings(settings);
           for (const { senses } of boards) senses.again();
-          if (begins)
-            for (const board of boards) {
-              board.lists.again();
-              board.settings.again();
-            }
+          if (begins) for (const { lists } of boards) lists.again();
           // A switch that is on is on to an owner that begins anew, whatever that one kept.
           if (begins && muted(room)) room.muting ??= { on: true };
           void mute(room);
         },
-        onWatched: () => screens.pages.again(),
+        onWatched: () => {
+          screens.pages.again();
+          // Not before: of a board that nobody approved yet, an owner keeps it only while the device is watched.
+          for (const { settings } of boards) settings.again();
+        },
         onLost: () => {
           replies.lost();
           screens.lost();

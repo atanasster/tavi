@@ -24,6 +24,8 @@ interface SettingEntry {
   readonly where?: "accounts" | "solo";
   /** Listed for an admin alone, on a page that a member has too. */
   readonly admin?: true;
+  /** It is on the page of each thing listed there, such as a device's: the list opens, to choose which. */
+  readonly each?: true;
 }
 
 const on = (view: SettingsView, sub: string | undefined, entries: readonly Omit<SettingEntry, "view" | "sub">[]): readonly SettingEntry[] =>
@@ -74,11 +76,14 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.device.remember", help: "settings.device.rememberHint", words: "settings.find.readings" },
     { label: "settings.device.comfortable", help: "settings.device.comfortableHint", words: "settings.find.comfort" },
     { label: "settings.hardware.server.title", words: "settings.find.serverName" },
+    { label: "settings.hardware.name", words: "settings.find.deviceName", each: true },
+    { label: "settings.device.room", words: "settings.find.room", each: true },
+    { label: "settings.device.volume", words: "settings.find.volume", each: true },
+    { label: "settings.device.brightness", words: "settings.find.brightness", each: true },
   ]),
   ...on("models", undefined, [
     { label: "settings.modelsPage.default", help: "settings.modelsPage.defaultPurpose", words: "settings.find.models" },
     { label: "settings.modelsPage.connections", words: "settings.find.providers" },
-    { label: "settings.modelsPage.roles" },
     { label: "settings.modelsPage.role.main", help: "settings.modelsPage.purpose.main" },
     { label: "settings.modelsPage.role.extraction", help: "settings.modelsPage.purpose.extraction" },
     { label: "settings.modelsPage.role.compaction", help: "settings.modelsPage.purpose.compaction" },
@@ -198,6 +203,13 @@ export interface FoundSetting {
   readonly row: boolean;
 }
 
+/** The page of one thing that is there now, an app, a device or a person, by its own name. */
+export interface NamedPage {
+  readonly view: SettingsView;
+  readonly sub: string;
+  readonly name: string;
+}
+
 /** How many a search shows. */
 const FOUND_MAX = 12;
 
@@ -209,9 +221,9 @@ const isCalled = (name: string, wanted: readonly string[]): boolean =>
 
 /**
  * The pages and settings that `typed` finds for `offer`, in the page's language: each of its words stands in
- * one's name, help or other names. Those found by their name come first.
+ * one's name, help or other names. Those found by their name come first. `named`: the pages of what is there now.
  */
-export function findSettings(typed: string, offer: SettingsOffer): readonly FoundSetting[] {
+export function findSettings(typed: string, offer: SettingsOffer, named: readonly NamedPage[] = []): readonly FoundSetting[] {
   const wanted = plain(typed)
     .split(/\s+/u)
     .filter((word) => word !== "");
@@ -232,13 +244,15 @@ export function findSettings(typed: string, offer: SettingsOffer): readonly Foun
     ] ?? [])
       if (offersSub(view, sub, offer)) consider({ view, sub, label, where: [labelOf(view)], row: false }, SUB_PAGES[`${view}/${sub}`]);
   }
-  for (const { view, sub, label, help, words, where, admin } of SETTINGS_INDEX) {
+  for (const { view, sub, name } of named)
+    if (views.includes(view as Exclude<SettingsView, "overview">)) consider({ view, sub, label: name, where: [labelOf(view)], row: false });
+  for (const { view, sub, label, help, words, where, admin, each } of SETTINGS_INDEX) {
     if (!views.includes(view as Exclude<SettingsView, "overview">) || (admin === true && !offer.admin)) continue;
     if (where !== undefined && (where === "accounts") !== offer.accounts) continue;
     if (sub !== undefined && !offersSub(view, sub, offer)) continue;
     const under = settingsSubLabel(view, sub);
     consider(
-      { view, sub, label: translateNow(label), where: [labelOf(view), ...(under === undefined ? [] : [under])], row: true },
+      { view, sub, label: translateNow(label), where: [labelOf(view), ...(under === undefined ? [] : [under])], row: each !== true },
       help,
       words,
     );
@@ -255,7 +269,6 @@ export function findSettings(typed: string, offer: SettingsOffer): readonly Foun
  */
 const NAMES = [
   '.setting-name:not(a[href^="/settings/"] *, .setting-list *)',
-  ".role-name",
   ".access-step-head strong",
   ".settings :is(h2, h3.eyebrow):not(.setting-group:not(.setting-list) > h2, .visually-hidden)",
 ].join(", ");

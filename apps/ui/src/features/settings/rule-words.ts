@@ -1,6 +1,6 @@
 import { displaySafe, type NamedTools, type ToolRule } from "@tavi/contracts";
 
-import type { useT } from "../../lib/i18n.js";
+import { currentLocale, type useT } from "../../lib/i18n.js";
 import { listed } from "../../lib/format.js";
 import type { UiKey } from "../../locales/en.js";
 
@@ -143,4 +143,19 @@ export function ruleDeed(t: Translate, rule: ToolRule, tools: NamedTools | undef
 export function grantDeed(t: Translate, toolIds: readonly string[], tools: NamedTools | undefined): string {
   if (toolIds.length > 1 && toolIds.every((toolId) => toolId.startsWith("browser."))) return deedOf(t, "browser.*", tools);
   return listed([...new Set(toolIds.map((toolId) => deedOf(t, toolId, tools)))]);
+}
+
+/** What a rule or a grant may be about, by name: Tavi's own tools and those of the connected apps, in the page's order. */
+export function namedTools(t: Translate, tools: NamedTools): readonly { readonly pattern: string; readonly deed: string }[] {
+  const own = Object.keys(DEEDS).filter(
+    // A whole family that reads as its one tool does (`plugins.*`) is offered as that tool.
+    (pattern, _index, all) =>
+      pattern !== "*" &&
+      !pattern.includes(":") &&
+      !(pattern.endsWith(".*") && all.some((one) => one !== pattern && !one.includes(":") && DEEDS[one] === DEEDS[pattern])),
+  );
+  const collator = new Intl.Collator(currentLocale());
+  return [...new Set([...own, ...Object.keys(tools)])]
+    .map((pattern) => ({ pattern, deed: deedOf(t, pattern, tools) }))
+    .sort((a, b) => collator.compare(a.deed, b.deed));
 }

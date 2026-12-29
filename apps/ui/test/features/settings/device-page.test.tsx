@@ -120,6 +120,13 @@ describe("Settings → Home devices, a device's page", () => {
     expect(where.now).toBe("greenhouse");
   });
 
+  it("says how many rules it has", async () => {
+    const row = async (rules?: Parameters<typeof hardware>[0]) => rowIn((await hardware({ at: "hall", ...rules })).view, "Rules");
+    const value = (one: HTMLElement) => one.querySelector(".setting-value")?.textContent;
+    expect(value(await row({ rules: { rules: [], offers: [] } as never }))).toBe("None");
+    expect(value(await row({ rules: { rules: [{}, {}], offers: [] } as never }))).toBe("2 rules");
+  });
+
   it("has its volume and brightness on its page, and everything else on another", async () => {
     const lets = { level: "preference", leastLevel: "preference", restarts: false, pinned: false, waits: false, held: false } as const;
     const settings: ShownDeviceSetting[] = [

@@ -1,5 +1,5 @@
 import { localizedText, type TextRef } from "@tavi/contracts";
-import { Fragment, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { useResetOnChange } from "../../hooks/use-reset-on-change.js";
 import { appsPath } from "../shell/route.js";
@@ -384,10 +384,13 @@ function DiscoverEntry({
 /** The review: what runs and where its calls go first, then each tool with its marks and choices. */
 export function McpReviewModal({
   pluginId,
+  name,
   onClose,
   onDone,
 }: {
   readonly pluginId: string;
+  /** What its app is called. */
+  readonly name: string;
   readonly onClose: () => void;
   readonly onDone: (outcome: Awaited<ReturnType<typeof mcpActions.approve>>) => void;
 }) {
@@ -434,7 +437,7 @@ export function McpReviewModal({
   const weaker = review !== undefined && review.transport === "stdio" && review.sandboxState !== "srt";
   return (
     <Modal
-      title={t("settings.mcp.review.title", { name: `${pluginId}${review === undefined ? "" : `@${review.version}`}` })}
+      title={t("settings.mcp.review.title", { name: review === undefined ? name : `${name} ${review.version}` })}
       wide
       busy={busy}
       onClose={onClose}
@@ -512,100 +515,84 @@ export function McpReviewModal({
             </Notice>
           )}
           {review.probedAt === undefined ? <Notice>{t("settings.mcp.review.notProbed")}</Notice> : null}
-          <table className="mcp-tools">
-            <thead>
-              <tr>
-                <th>{t("settings.mcp.review.tool")}</th>
-                <th>{t("settings.mcp.review.effect")}</th>
-                <th>{t("settings.mcp.review.floor")}</th>
-                <th>{t("settings.mcp.review.leaveOut")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {waiting.map((tool) => {
-                const choice = choices[tool.name] ?? {};
-                const current = shownEffect(tool, choice);
-                const marks = [
-                  tool.doubtful ? t("settings.mcp.mark.doubtful") : undefined,
-                  tool.flagged ? flaggedMark(tool.flaggedAt ?? []) : undefined,
-                  "problem" in tool.schema ? t("settings.mcp.mark.schema", { problem: tool.schema.problem }) : undefined,
-                  tool.state === "withheld" ? t("settings.mcp.mark.changed") : undefined,
-                  tool.state === "pending" && review.reviewState === "approved" ? t("settings.mcp.mark.new") : undefined,
-                ].filter((mark): mark is string => mark !== undefined);
-                return (
-                  <Fragment key={tool.name}>
-                    <tr>
-                      <td>
-                        <strong>{tool.shown.name}</strong>{" "}
-                        <span className="muted">
-                          {tool.toolId} · {reviewStateLabel(tool.state)}
-                        </span>
-                        {tool.shown.description === undefined ? null : <div className="muted">{tool.shown.description.slice(0, 300)}</div>}
-                        {marks.map((mark) => (
-                          <Notice as="div" key={mark}>
-                            {mark}
-                          </Notice>
+          <ul className="mcp-tools list-reset">
+            {waiting.map((tool) => {
+              const choice = choices[tool.name] ?? {};
+              const current = shownEffect(tool, choice);
+              const marks = [
+                tool.doubtful ? t("settings.mcp.mark.doubtful") : undefined,
+                tool.flagged ? flaggedMark(tool.flaggedAt ?? []) : undefined,
+                "problem" in tool.schema ? t("settings.mcp.mark.schema", { problem: tool.schema.problem }) : undefined,
+                tool.state === "withheld" ? t("settings.mcp.mark.changed") : undefined,
+                tool.state === "pending" && review.reviewState === "approved" ? t("settings.mcp.mark.new") : undefined,
+              ].filter((mark): mark is string => mark !== undefined);
+              return (
+                <li key={tool.name}>
+                  <strong>{tool.shown.name}</strong>{" "}
+                  <span className="muted">
+                    {tool.toolId} · {reviewStateLabel(tool.state)}
+                  </span>
+                  {tool.shown.description === undefined ? null : <div className="muted">{tool.shown.description.slice(0, 300)}</div>}
+                  {marks.map((mark) => (
+                    <Notice as="div" key={mark}>
+                      {mark}
+                    </Notice>
+                  ))}
+                  {tool.changedFields === undefined ? null : <DefinitionChanges changes={tool.changedFields} />}
+                  <div className="mcp-tool-choices">
+                    <label>
+                      <span>{t("settings.mcp.review.effect")}</span>
+                      <Select
+                        aria-label={t("settings.mcp.review.effectLabel", { name: tool.shown.name })}
+                        value={current ?? ""}
+                        disabled={choice.disabled === true}
+                        onChange={(event) => {
+                          const effect = EFFECTS.find((candidate) => candidate === event.target.value);
+                          if (effect !== undefined) choose(tool.name, { effect });
+                        }}
+                      >
+                        {current === undefined ? <option value="">{t("settings.mcp.review.choose")}</option> : null}
+                        {EFFECTS.map((effect) => (
+                          <option key={effect} value={effect}>
+                            {effect === tool.suggestedEffect
+                              ? t("settings.mcp.review.suggested", { effect: t(EFFECT_NAMES[effect]) })
+                              : t(EFFECT_NAMES[effect])}
+                          </option>
                         ))}
-                      </td>
-                      <td>
-                        <Select
-                          aria-label={t("settings.mcp.review.effectLabel", { name: tool.shown.name })}
-                          value={current ?? ""}
-                          disabled={choice.disabled === true}
-                          onChange={(event) => {
-                            const effect = EFFECTS.find((candidate) => candidate === event.target.value);
-                            if (effect !== undefined) choose(tool.name, { effect });
-                          }}
-                        >
-                          {current === undefined ? <option value="">{t("settings.mcp.review.choose")}</option> : null}
-                          {EFFECTS.map((effect) => (
-                            <option key={effect} value={effect}>
-                              {effect === tool.suggestedEffect
-                                ? t("settings.mcp.review.suggested", { effect: t(EFFECT_NAMES[effect]) })
-                                : t(EFFECT_NAMES[effect])}
-                            </option>
-                          ))}
-                        </Select>
-                      </td>
-                      <td>
-                        <Select
-                          aria-label={t("settings.mcp.review.floorLabel", { name: tool.shown.name })}
-                          value={shownFloor(tool, choice)}
-                          disabled={choice.disabled === true}
-                          onChange={(event) => {
-                            const floor = FLOORS.find((candidate) => candidate === event.target.value);
-                            if (floor !== undefined) choose(tool.name, { floor });
-                          }}
-                        >
-                          {FLOORS.map((floor) => (
-                            <option key={floor} value={floor}>
-                              {t(FLOOR_KEYS[floor])}
-                            </option>
-                          ))}
-                        </Select>
-                      </td>
-                      <td>
-                        <Switch
-                          label={t("settings.mcp.review.leaveOutLabel", { name: tool.shown.name })}
-                          on={choice.disabled ?? tool.state === "disabled"}
-                          disabled={false}
-                          onToggle={() => choose(tool.name, { disabled: !(choice.disabled ?? tool.state === "disabled") })}
-                        />
-                      </td>
-                    </tr>
-                    {/* Before → after across the whole table, not wrapped word by word in the Tool column. */}
-                    {tool.changedFields === undefined ? null : (
-                      <tr className="mcp-tool-changes">
-                        <td colSpan={4}>
-                          <DefinitionChanges changes={tool.changedFields} />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                      </Select>
+                    </label>
+                    <label>
+                      <span>{t("settings.mcp.review.floor")}</span>
+                      <Select
+                        aria-label={t("settings.mcp.review.floorLabel", { name: tool.shown.name })}
+                        value={shownFloor(tool, choice)}
+                        disabled={choice.disabled === true}
+                        onChange={(event) => {
+                          const floor = FLOORS.find((candidate) => candidate === event.target.value);
+                          if (floor !== undefined) choose(tool.name, { floor });
+                        }}
+                      >
+                        {FLOORS.map((floor) => (
+                          <option key={floor} value={floor}>
+                            {t(FLOOR_KEYS[floor])}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <div>
+                      <span>{t("settings.mcp.review.leaveOut")}</span>
+                      <Switch
+                        label={t("settings.mcp.review.leaveOutLabel", { name: tool.shown.name })}
+                        on={choice.disabled ?? tool.state === "disabled"}
+                        disabled={false}
+                        onToggle={() => choose(tool.name, { disabled: !(choice.disabled ?? tool.state === "disabled") })}
+                      />
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
           {blocked ? <Notice>{t("settings.mcp.review.blocked")}</Notice> : null}
           {weaker ? (
             <>
@@ -639,12 +626,20 @@ export function McpReviewModal({
   );
 }
 
-export function McpLogsModal({ pluginId, onClose }: { readonly pluginId: string; readonly onClose: () => void }) {
+export function McpLogsModal({
+  pluginId,
+  name,
+  onClose,
+}: {
+  readonly pluginId: string;
+  readonly name: string;
+  readonly onClose: () => void;
+}) {
   const t = useT();
   const { client } = useWorkspace();
   const { data, error, loading, reload } = useLoaded(() => mcpActions.logs(client, pluginId));
   return (
-    <Modal title={t("settings.mcp.logs.title", { pluginId })} wide onClose={onClose}>
+    <Modal title={t("settings.mcp.logs.title", { name })} wide onClose={onClose}>
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         {null}
       </LoadState>

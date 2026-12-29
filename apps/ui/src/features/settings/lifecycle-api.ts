@@ -1,16 +1,8 @@
-import {
-  type MODEL_ROLES,
-  RHUMB_CREDENTIAL_REF,
-  type ModelReplacements,
-  type ModelUse,
-  type ModelUseKind,
-  type ReplacementKind,
-} from "@tavi/contracts";
+import type { MODEL_ROLES, ModelReplacements, ModelUse, ModelUseKind, ReplacementKind } from "@tavi/contracts";
 
 import type { UiKey } from "../../locales/en.js";
-import { translateNow } from "../../lib/i18n.js";
+import { currentLocale, translateNow } from "../../lib/i18n.js";
 import { ask, mapOutcome, type Outcome, type SettingsClient } from "../../lib/ipc.js";
-import { credentialActions } from "./credentials-api.js";
 
 export const RHUMB_SIGN_UP_URL = "https://rhumbdata.com/sign-up";
 
@@ -83,12 +75,6 @@ export async function syncLifecycle(client: SettingsClient): Promise<Outcome<str
   });
 }
 
-/** The key crosses the bridge once, to the owner's credential store, and is never sent back. */
-export async function storeRhumbKey(client: SettingsClient, key: string): Promise<Outcome<string | undefined>> {
-  const stored = await credentialActions.set(client, { reference: RHUMB_CREDENTIAL_REF, value: key });
-  return mapOutcome(stored, () => translateNow("settings.lifecycle.keyStored"));
-}
-
 /** A model as the owner names it. */
 export interface ModelRef {
   readonly connectionId: string;
@@ -119,9 +105,12 @@ const ROLE_NAMES = {
   vision: "settings.modelsPage.role.vision",
 } as const satisfies Readonly<Record<(typeof MODEL_ROLES)[number], UiKey>>;
 
-/** A role's name; a role this page does not know reads as its id. */
+/** A role's name, as its row says it; a role this page does not know reads as its id. */
 export const modelRoleName = (role: string): string =>
   Object.hasOwn(ROLE_NAMES, role) ? translateNow(ROLE_NAMES[role as (typeof MODEL_ROLES)[number]]) : role;
+
+/** A role's name inside a sentence. */
+export const modelRoleWord = (role: string): string => modelRoleName(role).toLocaleLowerCase(currentLocale());
 
 /** A place a model is used, in words, as the replace dialog lists it. */
 function useInWords(use: ModelUseRow): string {
@@ -134,9 +123,9 @@ function useInWords(use: ModelUseRow): string {
     case "workspace-default":
       return translateNow("settings.lifecycle.where.workspaceDefault");
     case "role":
-      return translateNow("settings.lifecycle.where.role", { detail: modelRoleName(detail) });
+      return translateNow("settings.lifecycle.where.role", { detail: modelRoleWord(detail) });
     case "role-fallback":
-      return translateNow("settings.lifecycle.where.roleFallback", { detail: modelRoleName(detail) });
+      return translateNow("settings.lifecycle.where.roleFallback", { detail: modelRoleWord(detail) });
     case "routine":
       return translateNow("settings.lifecycle.where.routine", { detail });
     case "routine-fallback":

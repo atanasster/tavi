@@ -104,9 +104,9 @@ function ProviderRows({
         {chosen === undefined ? (
           <option value={answer.selected}>{t("settings.memory.providerNotRunning", { provider: answer.selected })}</option>
         ) : null}
-        {answer.providers.map(({ id, kind }) => (
+        {answer.providers.map(({ id, kind, name }) => (
           <option key={id} value={id}>
-            {kind === "builtin" ? t("settings.memory.builtIn") : id}
+            {kind === "builtin" ? t("settings.memory.builtIn") : (name ?? id)}
           </option>
         ))}
       </ChoiceRow>

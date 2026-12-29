@@ -23,6 +23,7 @@ function fixture(locale: "bg" | "en") {
   });
   registry.install(PROVIDER, {
     kind: "plugin",
+    name: "Fixture memory",
     provider: { recall: async () => ({ hits: [] }), status: () => null } as unknown as MemoryProvider,
     declaration,
   });
@@ -47,7 +48,10 @@ describe("a memory provider's disclosures in Bulgarian", () => {
   it("lists the provider with its disclosure and personal memory's in the workspace's language", async () => {
     const bg = coreIn("bg");
     const answer = await memoryProviderAnswer(fixture("bg"), "default");
-    expect(answer.providers.find((provider) => provider.id === PROVIDER)?.disclosure).toBe(describeMemoryDeclaration(declaration, bg));
+    const listed = answer.providers.find((provider) => provider.id === PROVIDER);
+    expect(listed?.disclosure).toBe(describeMemoryDeclaration(declaration, bg));
+    // By what its plugin calls itself, which is how a page names it.
+    expect(listed?.name).toBe("Fixture memory");
     expect(answer.personalDisclosure).toBe(bg("memory.disclosure.personal", { provider: PROVIDER }));
   });
 

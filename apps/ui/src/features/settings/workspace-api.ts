@@ -92,10 +92,7 @@ export const workspaceSettingsActions = {
     );
     return {
       ok: true,
-      value:
-        written.value.taintPolicy === undefined
-          ? said
-          : `${said} ${translateNow("settings.workspace.taintPolicy", { policy: written.value.taintPolicy })}`,
+      value: written.value.taintPolicy === undefined ? said : `${said} ${translateNow("settings.workspace.taintPolicy")}`,
     };
   },
   /**

@@ -54,6 +54,27 @@ describe("what uses a stored key", () => {
     });
   });
 
+  it("says whose account a key is of, for an app that has several", () => {
+    const channel = (connectionId: string) => ({
+      connectionId,
+      providerId: "mail",
+      credentialRefs: { token: `channels.${connectionId}.token` },
+    });
+    const accounts = [
+      { accountId: "home", label: "Mail", identity: "me@example.com", health: "ready" },
+      { accountId: "work", label: "Work mail", health: "ready" },
+    ];
+    const users: CredentialUsers = {
+      ...NOBODY,
+      channels: [channel("home"), channel("work")],
+      apps: [{ name: "Mail", accounts } as unknown as ConnectableApp],
+    };
+    expect(credentialUses(["channels.home.token", "channels.work.token"], users)).toEqual({
+      "channels.home.token": [{ by: "app", name: "Mail", account: "me@example.com", health: "ready" }],
+      "channels.work.token": [{ by: "app", name: "Mail", account: "Work mail", health: "ready" }],
+    });
+  });
+
   it("names a channel's and a server's keys by the app, with how its account is", () => {
     const users: CredentialUsers = {
       ...NOBODY,

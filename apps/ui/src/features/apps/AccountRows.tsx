@@ -77,7 +77,7 @@ export function AccountRows({
             : [t("apps.account.signedIn", { day: localDayWithYear(account.signedInAt, timeZone) })]),
           ...(account.nextSignInBy === undefined ? [] : [`${signInByWords(account.nextSignInBy, timeZone)}.`]),
           ...(account.missingScopes.length === 0 ? [] : [t("apps.account.missingScopes")]),
-          ...(app.source.kind === "channel" ? [] : [usageLine(account)]),
+          ...(app.source.kind === "channel" ? [] : usageLine(account, workspaceId)),
           ...(account.keptBy === undefined || account.keptBy.length === 0
             ? []
             : [t("apps.account.keptBy", { apps: andList(account.keptBy) })]),
@@ -116,7 +116,7 @@ export function AccountRows({
           on={account.people}
           save={async (on) => {
             // Lending an account is asked first, saying whose it is; taking it back is not.
-            if (!on) return saving(() => mcpActions.people(client, accountId, false, workspaceId))(on);
+            if (!on) return saving(() => mcpActions.people(client, { id: accountId, name: app.name }, false, workspaceId))(on);
             onLend();
             return ASKED;
           }}
@@ -206,10 +206,9 @@ function reconnectWords(app: ConnectableApp, account: AppAccountView): string {
   return translateNow(account.signedInAt === undefined ? "apps.account.signIn" : "apps.account.reconnect");
 }
 
-/** Where an account is used, as one sentence; nothing where it is used as its choices say. */
-function usageLine(account: AppAccountView): string {
-  if (account.workspaces.length === 0) return translateNow(account.people ? "apps.account.usedByPeopleOnly" : "apps.account.notOffered");
-  return translateNow(account.people ? "apps.account.usedInAndByPeople" : "apps.account.usedIn", {
-    workspaces: account.workspaces.join(", "),
-  });
+/** Where an account is used, as one sentence; which workspaces, only where there are others than the page's own. */
+function usageLine({ workspaces, people }: AppAccountView, workspaceId: string): readonly string[] {
+  if (workspaces.length === 0) return [translateNow(people ? "apps.account.usedByPeopleOnly" : "apps.account.notOffered")];
+  if (workspaces.every((one) => one === workspaceId)) return people ? [translateNow("apps.account.usedByPeopleToo")] : [];
+  return [translateNow(people ? "apps.account.usedInAndByPeople" : "apps.account.usedIn", { workspaces: workspaces.join(", ") })];
 }

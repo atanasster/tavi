@@ -102,11 +102,6 @@
 .apps-scopes dd {
   margin: 0;
 }
-.apps-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-}
 .apps-connect-card-says {
   font-weight: var(--weight-semibold);
 }
@@ -162,15 +157,34 @@
   text-align: start;
 }
 
-/* An MCP server's review (its page's Review its tools): the four columns fit the dialog. A long tool id or a link in a
-   description wraps rather than widening the table, and the selects give up their minimum width to the tool column. */
+/* An MCP server's review: a tool to a block, its words across the dialog and what is chosen for it in a line below. */
 .mcp-tools {
-  width: 100%;
-  border-collapse: collapse;
+  margin-top: var(--space-3);
 }
-.mcp-tools td:first-child {
+
+.mcp-tools > li {
+  padding-block: var(--space-3);
+  border-top: var(--border-width) solid var(--line-soft);
   overflow-wrap: anywhere;
 }
-.mcp-tools .select-trigger {
-  min-width: 0;
+
+.mcp-tool-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin-top: var(--space-2);
+}
+
+.mcp-tool-choices > * {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font-size: var(--text-meta);
+}
+
+/* The switch stands as high as the selects beside it. */
+.mcp-tool-choices .switch {
+  align-self: flex-start;
+  margin-block: auto;
 }

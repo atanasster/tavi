@@ -18,7 +18,7 @@ Copy `examples/ui-plugins/minimal-browser-view` to a folder of your own, `~/tavi
 
 Open **Settings → Advanced → Plugins**. Under **To review**, choose **Review…** beside your plugin. It says what it adds: its contribution, the places it shows (`chat.panel.top`, `chat.panel.tab`), and the one channel it receives, `browser.live`, with the manifest's own words for what that carries. It has no tools and no code that runs in Tavi.
 
-![Review My browser view 1.0.0: Canvas live (role browser-view), its places, receives browser.live and what it carries, with Approve 1.0.0, Reject and Cancel](../../assets/use-cases/extend/write-a-ui-plugin/02-review-what-it-receives.webp)
+![Review My browser view 1.0.0: In Tavi's pages: live (role browser-view), its places, receives browser.live and what it carries, with Approve 1.0.0, Reject and Cancel](../../assets/use-cases/extend/write-a-ui-plugin/02-review-what-it-receives.webp)
 
 ## 3. Approve and enable it
 

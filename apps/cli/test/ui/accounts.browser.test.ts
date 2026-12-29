@@ -303,7 +303,7 @@ describe("signing in to the web UI in a browser", () => {
     await signIn(admin, "Sam");
     await admin.goto(`${bridge.origin}/settings/people`);
     await heading(admin, "People");
-    await admin.getByRole("button", { name: "Invite someone" }).click();
+    await admin.getByRole("button", { name: /^Invite…/u }).click();
     await admin.getByLabel("Their name").fill("Nana");
     await admin.keyboard.press("Enter");
     const link = (await admin.locator(".link-shown").textContent()) ?? "";
@@ -348,9 +348,9 @@ describe("signing in to the web UI in a browser", () => {
       return { left: Math.round(found.x), right: Math.round(found.x + found.width) };
     };
     // Every part of the page starts and ends with the list of people.
-    expect(await box(".household-about")).toEqual(await box(".settings > .rows"));
+    expect(await box(".settings-head")).toEqual(await box(".setting-rows"));
 
-    await page.getByRole("button", { name: "Invite someone" }).click();
+    await page.getByRole("button", { name: /^Invite…/u }).click();
     expect(await box("dialog .select-trigger")).toEqual(await box('dialog input[name="person"]'));
     expect(await box("dialog .actions")).toEqual(await box("dialog .modal-body"));
     await page.getByLabel("Their name").fill("Nana");

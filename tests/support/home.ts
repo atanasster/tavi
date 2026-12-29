@@ -1,15 +1,18 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import { createIpcClient, readDiscovery, readToken } from "../../packages/runtime/src/owner-attach.js";
 
+import { root } from "../../scripts/docs/browser.mjs";
 import { cli, env, openSession, type Session } from "../../scripts/docs/session.mjs";
 
 /**
  * A home to walk Settings in: a throwaway Tavi that people sign in to (Alex, its main admin; Maya, invited), with a
- * chat app whose token is made up, on which Leo may write, rules, and small devices that said what they are and what they measure. Nothing of
- * it is reachable from the network: it listens, beside this computer, at an address that is no computer's.
+ * chat app whose token is made up, on which Leo may write and Tavi has a room, a notes app whose tools wait for a
+ * review, rules, small devices that said what they are and what they measure, and one that waits to be let in. Nothing
+ * of it is reachable from the network: it listens, beside this computer, at an address that is no computer's.
  */
 
 const NOBODYS_ADDRESS = "10.255.255.1";
@@ -73,7 +76,24 @@ const DEVICES = [
     },
     says: { temperatureC: 23.1 },
   },
+  {
+    id: "porch",
+    name: "Porch",
+    waits: true,
+    manifest: {
+      manifest: 1,
+      device: { model: "porch-sensor", maker: "Example" },
+      capabilities: {},
+      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+      events: [{ id: "gate", kind: "contact.door" }],
+    },
+    says: {},
+  },
 ] as const;
+
+interface Connections {
+  readonly connections: readonly { readonly connectionId: string }[];
+}
 
 /** Which reading is what, and in which room. */
 const PLACED = [
@@ -84,12 +104,15 @@ const PLACED = [
 ] as const;
 
 export interface Home extends Session {
+  /** The end of Maya's invite link, after the address: her account is made with it. */
+  readonly invite: string;
   /** Lets go of the devices; the session itself is cleaned up as any other (`cleanUp`). */
   readonly close: () => Promise<void>;
 }
 
 /** One device that says what it is, is let in, and says what it measures. */
-async function connect({ dataDir, tavi }: Session, { id, name, manifest, says }: (typeof DEVICES)[number]) {
+async function connect({ dataDir, tavi }: Session, device: (typeof DEVICES)[number]) {
+  const { id, name, manifest, says } = device;
   tavi("device", "add", id, "--name", name);
   const folder = join(dataDir, "devices", id);
   const at = JSON.parse(readFileSync(join(folder, "device.json"), "utf8")) as Record<"endpoint" | "sessionId", string> & {
@@ -113,6 +136,7 @@ async function connect({ dataDir, tavi }: Session, { id, name, manifest, says }:
   await tell({ action: "watch" });
   const digest = /--digest ([0-9a-f]+)/.exec(tavi("device", "show", id))?.[1];
   if (digest === undefined) throw new Error(`${id} was not waiting to be let in`);
+  if ("waits" in device) return client;
   tavi("device", "approve", id, "--digest", digest);
   for (const [quantity, value] of Object.entries(says))
     await tell({ action: "sensor", kind: "env.reading", eventId: `${id}-${quantity}`, data: { quantity, value } });
@@ -132,11 +156,22 @@ async function allow(dataDir: string, sender: string, principalId: string, name:
     return answer.result;
   };
   try {
-    const { connections } = (await ask({ action: "list" })) as { readonly connections: readonly { readonly connectionId: string }[] };
+    const { connections } = (await ask({ action: "list" })) as Connections;
     await ask({ action: "allow", connectionId: connections[0]?.connectionId, sender, principalId, name });
   } finally {
     await client.close();
   }
+}
+
+/** A room as the owner keeps one. Adding it as a person does wants the bot connected, and this one's token is made up. */
+function addRoom(dataDir: string, connectionId: string, conversationId: string, label: string): void {
+  const db = new DatabaseSync(join(dataDir, "tavi.sqlite"));
+  const at = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO tavi_channel_rooms (connection_id, conversation_id, workspace_id, label, trigger_json, members, context, intro_state, created_at, updated_at)
+     VALUES (?, ?, 'default', ?, '["mention","reply"]', 'bound', 'off', 'sent', ?, ?)`,
+  ).run(connectionId, conversationId, label, at, at);
+  db.close();
 }
 
 export async function openHome(seed: Parameters<typeof openSession>[0]["seed"] = []): Promise<Home> {
@@ -156,13 +191,19 @@ export async function openHome(seed: Parameters<typeof openSession>[0]["seed"] =
     { env, input: "a-password-for-this-walk\n", encoding: "utf8" },
   );
   if (hub.status !== 0) throw new Error(`hub on: ${hub.stderr}`);
-  tavi("people", "invite", "Maya", "--role", "member");
+  const invite = /#join=\S+/.exec(tavi("people", "invite", "Maya", "--role", "member"))?.[0];
+  if (invite === undefined) throw new Error("people invite printed no link");
   tavi("permissions", "add", "--tool", "browser.*", "--decision", "ask", "--note", "Ask before the browser does anything");
   tavi("permissions", "add", "--tool", "sandbox.run", "--decision", "allow", "--match", "git status*");
   // One word longer than a phone is wide: it takes as many lines as it needs.
   tavi("permissions", "add", "--tool", "http.request", "--decision", "allow", "--match", `GET https://${"example".repeat(24)}.com/*`);
   tavi("channels", "add", "telegram", "--secret-file", `token=${secret("bot", "123456789:AAexampleexampleexampleexampleexample")}`);
   await allow(dataDir, "5551234", "leo", "Leo");
+  const telegram = (JSON.parse(tavi("channels", "list", "--format", "json")) as Connections).connections[0]?.connectionId ?? "";
+  addRoom(dataDir, telegram, "-1001234567890", "Family");
+  tavi("channels", "grant", telegram, "room", "-1001234567890", "reminders.create", "deny");
+  // The notes server of the guides, left waiting for its review.
+  tavi("mcp", "add", "notes", "--dir", join(root, "tests/guides/fixtures/add-an-mcp-server/notes-server"), "--", "node", "server.mjs");
   const devices: Awaited<ReturnType<typeof connect>>[] = [];
   const close = async (): Promise<void> => void (await Promise.allSettled(devices.map(async (device) => await device.close())));
   try {
@@ -176,5 +217,5 @@ export async function openHome(seed: Parameters<typeof openSession>[0]["seed"] =
     await close();
     throw error;
   }
-  return { ...session, close };
+  return { ...session, invite, close };
 }

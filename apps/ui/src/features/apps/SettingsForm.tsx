@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 
+import { SwitchField } from "../../ui/SwitchField.js";
 import type { AppSettingField } from "@tavi/contracts";
 
 import { useT } from "../../lib/i18n.js";
@@ -126,6 +127,10 @@ function SettingField({
   const helpId = field.help === undefined ? undefined : `${id}-help`;
   const described = helpId === undefined ? {} : { "aria-describedby": helpId };
   const label = field.required ? t("apps.settings.required", { label: field.label }) : field.label;
+  if (field.type === "boolean") {
+    const on = value === undefined ? field.default === true : value === true;
+    return <SwitchField label={label} hint={field.help} on={on} onToggle={() => onChange(!on)} />;
+  }
   return (
     <div className="apps-field">
       {/* A list has no control here, so its name is a heading of the note, not a label. */}
@@ -138,15 +143,6 @@ function SettingField({
           invalid={false}
           {...(helpId === undefined ? {} : { describedBy: helpId })}
           onChange={(next) => onChange(next === "" ? undefined : next)}
-        />
-      ) : null}
-      {field.type === "boolean" ? (
-        <input
-          id={id}
-          type="checkbox"
-          checked={value === undefined ? field.default === true : value === true}
-          {...described}
-          onChange={(event) => onChange(event.target.checked)}
         />
       ) : null}
       {field.type === "number" ? (

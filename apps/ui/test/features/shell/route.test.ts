@@ -10,6 +10,7 @@ import {
   routePath,
   ROUTES,
   schedulePath,
+  settingsPage,
   settingsPath,
   rulePath,
   SETTINGS_GROUPS,
@@ -250,12 +251,19 @@ describe("Apps' routes", () => {
     for (const page of ["discover", "incoming"]) expect(parseRoute(`/settings/apps/${page}`)).toEqual(apps({ settingsSub: page }));
     expect(parseRoute("/settings/apps/google-calendar")).toEqual(apps({ appId: "google-calendar" }));
     expect(parseRoute("/settings/apps/mcp.gcal/connect")).toEqual(apps({ appId: "mcp.gcal", appConnect: true }));
-    // A fourth segment that is not the sheet is no route of the apps view.
+    expect(parseRoute("/settings/apps/mcp.gcal/rooms")).toEqual(apps({ appId: "mcp.gcal", appRooms: true }));
+    // A fourth segment that is neither is no route of the apps view.
     expect(parseRoute("/settings/apps/x/y").route).toBe("chat");
-    for (const where of [{}, { appId: "mcp.gcal" }, { appId: "mcp.gcal", connect: true }]) {
+    for (const where of [{}, { appId: "mcp.gcal" }, { appId: "mcp.gcal", connect: true }, { appId: "mcp.gcal", rooms: true }]) {
       expect(appsPath(where)).toBe(routePath(parseRoute(appsPath(where))));
     }
     expect(appsPath({ appId: "a b" })).toBe("/settings/apps/a%20b");
+  });
+
+  it("moves to an app's page by its id, as to any page of Apps", () => {
+    expect(settingsPage("apps", "mcp.gcal")).toMatchObject({ appId: "mcp.gcal", settingsSub: undefined });
+    expect(settingsPage("apps", "discover")).toMatchObject({ appId: undefined, settingsSub: "discover" });
+    expect(settingsPage("hardware", "hall")).toMatchObject({ appId: undefined, settingsSub: "hall" });
   });
 
   it("sends an old MCP review link to Apps, naming the server in the query", () => {

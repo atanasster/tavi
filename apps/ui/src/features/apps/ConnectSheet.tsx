@@ -25,6 +25,7 @@ import { Button } from "../../ui/Button.js";
 import { SignInStep } from "./SignInStep.js";
 import { useSwitchWay } from "./use-switch-way.js";
 import { Field } from "../../ui/Field.js";
+import { SwitchField } from "../../ui/SwitchField.js";
 
 /**
  * Connecting an account: what the
@@ -594,37 +595,25 @@ function WhatItCanDo({
         <fieldset className="apps-options">
           <legend>{t("apps.connect.turnOn")}</legend>
           {calendar === undefined ? null : (
-            <label className="apps-check">
-              <input type="checkbox" checked={calendar} onChange={(event) => setCalendar(event.target.checked)} />{" "}
-              {t("apps.connect.calendar")}
-            </label>
+            <SwitchField label={t("apps.connect.calendar")} on={calendar} onToggle={() => setCalendar(!calendar)} />
           )}
           {mailbox === undefined ? null : (
             <>
-              <label className="apps-check">
-                <input
-                  type="checkbox"
-                  checked={mailbox !== "off"}
-                  onChange={(event) => setMailbox(event.target.checked ? "read" : "off")}
-                />{" "}
-                {t("apps.connect.mailboxRead")}
-              </label>
-              <label className="apps-check">
-                <input
-                  type="checkbox"
-                  checked={mailbox === "send"}
-                  disabled={mailbox === "off"}
-                  onChange={(event) => setMailbox(event.target.checked ? "send" : "read")}
-                />{" "}
-                {t("apps.connect.mailboxSend")}
-              </label>
+              <SwitchField
+                label={t("apps.connect.mailboxRead")}
+                on={mailbox !== "off"}
+                onToggle={() => setMailbox(mailbox === "off" ? "read" : "off")}
+              />
+              <SwitchField
+                label={t("apps.connect.mailboxSend")}
+                on={mailbox === "send"}
+                disabled={mailbox === "off"}
+                onToggle={() => setMailbox(mailbox === "send" ? "read" : "send")}
+              />
             </>
           )}
           {receives === undefined ? null : (
-            <label className="apps-check">
-              <input type="checkbox" checked={receives} onChange={(event) => setReceives(event.target.checked)} />{" "}
-              {t("apps.account.receive")}
-            </label>
+            <SwitchField label={t("apps.account.receive")} on={receives} onToggle={() => setReceives(!receives)} />
           )}
         </fieldset>
       )}

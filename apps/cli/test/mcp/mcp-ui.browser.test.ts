@@ -173,11 +173,11 @@ describe("MCP servers through the canvas", () => {
       );
       // The review: clear_cache claims read-only with a write name, so Approve waits for a choice.
       await page.getByRole("button", { name: /^Review…: /u }).click();
-      const review = page.getByRole("dialog", { name: /Review mcp\.kb/ });
-      await review.getByText("DOUBTFUL: claims read-only but has a write name").waitFor({ timeout: 20_000 });
+      const review = page.getByRole("dialog", { name: /^Review kb/u });
+      await review.getByText("Doubtful: it says that it only reads, but its name says that it writes").waitFor({ timeout: 20_000 });
       expect(await review.getByRole("button", { name: "Approve 1.0.0" }).isDisabled()).toBe(true);
-      await chooseOption(review.getByLabel("Effect of clear_cache"), "mutating");
-      await chooseOption(review.getByLabel("Effect of note"), "external");
+      await chooseOption(review.getByLabel("What clear_cache does"), "mutating");
+      await chooseOption(review.getByLabel("What note does"), "external");
       await review.getByRole("button", { name: "Approve 1.0.0" }).click();
       await until(
         async () => (await repositories.mcp.getVersion("mcp.kb", "1.0.0"))?.approvedAt,
@@ -232,9 +232,9 @@ describe("MCP servers through the canvas", () => {
       const center = await canvasAt("/center");
       // Its app's repair, which opens its review.
       await center.getByText("Review kb's tools").click();
-      const drift = center.getByRole("dialog", { name: /Review mcp\.kb/ });
+      const drift = center.getByRole("dialog", { name: /^Review kb/u });
       // Exactly the notice: the "What changed since it was approved" details below it say the same words.
-      await drift.getByText("CHANGED since it was approved", { exact: true }).waitFor({ timeout: 20_000 });
+      await drift.getByText("Changed since you approved it", { exact: true }).waitFor({ timeout: 20_000 });
       await drift.getByRole("button", { name: "Approve 1.0.0" }).click();
       await until(
         async () => (await repositories.mcp.listNotices({ pluginId: "mcp.kb", open: true })).length,

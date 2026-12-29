@@ -66,9 +66,15 @@ describe("an account's rows", () => {
   it("says how it is, and where it is used only for an app Tavi calls", async () => {
     const view = await rows({ health: "ready" });
     expect(rowIn(view, "Maps").textContent).toContain("Connected");
-    expect(rowIn(view, "Maps").textContent).toContain("Used in your chats in default.");
+    // The page's own workspace goes without saying: it is named once there is another.
+    expect(rowIn(view, "Maps").textContent).not.toContain("default");
+    expect(rowIn(await rows({ health: "ready", people: true }), "Maps").textContent).toContain("People you allowed use it too.");
+    const two = await rows({ health: "ready", workspaces: ["default", "work"] });
+    expect(rowIn(two, "Maps").textContent).toContain("Used in your chats in default, work.");
     const channel: Partial<ConnectableApp> = { source: { kind: "channel", pluginIds: [], verified: "built-in", isolation: "in-process" } };
-    expect(rowIn(await rows({ health: "ready" }, channel), "Maps").textContent).not.toContain("Used in your chats");
+    expect(rowIn(await rows({ health: "ready", workspaces: ["default", "work"] }, channel), "Maps").textContent).not.toContain(
+      "Used in your chats",
+    );
   });
 
   it("asks nothing about who may use an account that is only shown here", async () => {

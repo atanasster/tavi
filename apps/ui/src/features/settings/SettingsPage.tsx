@@ -168,7 +168,7 @@ export function Settings({
           </section>
         );
       case "models":
-        return <ModelBrowser providerId={sub} />;
+        return <ModelBrowser providerId={sub} onOpen={onOpen} />;
       case "instructions":
         // Keyed by workspace: the editor's draft belongs to one workspace's prompt,
         // and a switch must remount rather than carry it across.
@@ -218,9 +218,9 @@ export function Settings({
         );
     }
   };
-  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page, a device's
-  // and a person's have their own.
-  const hasOwnUp = apps.appId !== undefined || ((view === "hardware" || view === "people") && sub !== undefined);
+  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page, a device's,
+  // a person's and a provider's have their own.
+  const hasOwnUp = apps.appId !== undefined || ((view === "hardware" || view === "people" || view === "models") && sub !== undefined);
   const up = under !== undefined ? view : phone && view !== "overview" && !hasOwnUp ? "overview" : undefined;
   return (
     <>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { connectionName } from "./ChannelPeople.js";
 import type { InviteForPerson, PeopleLinkResult, PeopleListResult, Person, PersonRole } from "@tavi/contracts";
 
 import { useAction } from "../../hooks/use-action.js";
@@ -102,6 +103,13 @@ function Everyone({
   const writers = (data?.people ?? []).filter(
     ({ person }) => !hasAccount(person) && !invites.some((waiting) => waiting.principalId === person.principalId),
   );
+  /** The channels somebody writes on, by name, once they are read. */
+  const writesOn = (principalId: string): string | undefined => {
+    const { data: on } = channels;
+    if (on === undefined) return undefined;
+    const theirs = on.people.filter((sender) => sender.principalId === principalId);
+    return [...new Set(theirs.map((sender) => connectionName(on, sender.connectionId)))].join(", ") || undefined;
+  };
   const mainAdmin = home.find(({ person }) => person.primary)?.person;
   const removed = data?.removed ?? [];
   return (
@@ -174,6 +182,7 @@ function Everyone({
                   to={["people", person.principalId]}
                   icon={<Avatar name={person.name} />}
                   label={person.name}
+                  value={writesOn(person.principalId)}
                   onOpen={onOpen}
                 />
               ))}
@@ -187,7 +196,7 @@ function Everyone({
               deeds={[{ label: t("settings.household.inviteThem"), asks: true, onPress: () => setInvite({}) }]}
             />
             {channels.data === undefined ? (
-              <LoadState error={channels.error} reload={channels.reload} loading={false} />
+              <LoadState error={channels.error} reload={channels.reload} loading={channels.loading} />
             ) : (
               <PairRow
                 data={channels.data}

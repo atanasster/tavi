@@ -137,7 +137,6 @@ function Glance({
   const model = target === undefined ? undefined : (chosenTarget(target) ?? t("settings.overview.notChosen"));
   const working = apps?.filter(({ health }) => health === "ready").length;
   const away = devices?.filter(({ answers, parts }) => parts.length > 0 && !answers).map(({ name }) => name) ?? [];
-  const signedIn = people?.filter(({ person }) => person.primary || person.state === "active").map(({ person }) => person.name);
   const places =
     access === undefined
       ? undefined
@@ -164,13 +163,12 @@ function Glance({
           : t(devices.length === 0 ? "settings.overview.noDevices" : "settings.overview.devices", { count: devices.length }),
         away.length === 0 ? undefined : t("settings.overview.away", { count: away.length, names: andList(away) }),
       )}
-      {accounts
-        ? row(
-            "people",
-            signedIn === undefined ? undefined : t("settings.overview.people", { count: signedIn.length }),
-            signedIn === undefined ? undefined : andList(signedIn),
-          )
-        : null}
+      {row(
+        "people",
+        // With nobody signing in, there is still the one whose Tavi this is.
+        people === undefined ? undefined : t("settings.overview.people", { count: people.length + (accounts ? 0 : 1) }),
+        people === undefined ? undefined : andList(accounts ? people : [t("settings.overview.you"), ...people]),
+      )}
       {accounts
         ? row(
             "access",

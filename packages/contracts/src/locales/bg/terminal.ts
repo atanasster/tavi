@@ -209,7 +209,7 @@ export const terminal = {
   "tui.pane.plugins.disabled": "изключен",
   "tui.pane.plugins.core": " (основен)",
   "tui.pane.plugins.awaiting": "  {mark} чакат преглед: {versions}",
-  "tui.pane.plugins.how": "  tavi plugins или Настройки → Разширени → Плъгини: инсталиране, преглед и настройки",
+  "tui.pane.plugins.how": "  tavi plugins или Настройки → Разширени → Плъгини: добавяне, преглед, настройки",
   "tui.pane.chats": "чатове",
   "tui.pane.chats.noneHome": "  още няма: първото ти съобщение започва „Начало“",
   "tui.pane.chats.none": "  още няма",

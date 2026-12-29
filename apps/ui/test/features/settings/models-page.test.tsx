@@ -17,12 +17,14 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { ModelBrowser } from "../../../src/features/settings/ModelBrowser.js";
 import { setLocale, translateCore } from "../../../src/lib/i18n.js";
 import { announced, freshAnnouncer } from "../../announced.js";
+import { close, offeredWords, open, pick } from "../../pick.js";
 import { InWorkspace } from "../../support/workspace.js";
-import { click, mount, mountSettled, settle } from "../../support/dom.js";
+import { click, mount, mountSettled, rerender, settle } from "../../support/dom.js";
+import { choose, groupOf, rowIn, rowNames } from "../../support/setting-rows.js";
 
 beforeEach(() => void freshAnnouncer());
 
-/** The Models page in a DOM: roles first, one picker for every slot, connections added and managed in dialogs. */
+/** The Models page in a DOM: roles first, one picker for every slot, connections added in a dialog and each with its page. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,6 +39,15 @@ async function type(input: HTMLInputElement | null, value: string): Promise<void
 const byText = (text: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll("button")].find((candidate) => candidate.textContent === text);
 const byLabel = <T extends Element = HTMLButtonElement>(label: string): T | null => document.querySelector<T>(`[aria-label="${label}"]`);
+
+/** The rows of Jobs: the default, then each role. */
+const jobs = (): HTMLElement => groupOf(document, "Jobs");
+const job = (name: string): HTMLElement => rowIn(jobs(), name);
+/** The picker's choices, by the name each shows. */
+const choice = (name: string): HTMLInputElement | null | undefined =>
+  [...document.querySelectorAll(".picker-row")]
+    .find((row) => row.querySelector(".picker-model-name")?.textContent === name)
+    ?.querySelector<HTMLInputElement>('input[type="radio"]');
 
 const local: ConnectionSummary = {
   connectionId: "local",
@@ -350,14 +361,14 @@ describe("the Models page", () => {
           <ModelBrowser />
         </InWorkspace>,
       );
-      expect([...document.querySelectorAll(".role-name")].map((name) => name.textContent)).toEqual([
+      expect(rowNames(groupOf(document, "Дейности"))).toEqual([
         "По подразбиране",
-        "основен",
-        "извличане",
-        "сбиване",
-        "бърз",
-        "ембединги",
-        "зрение",
+        "Основен",
+        "Извличане",
+        "Сбиване",
+        "Бърз",
+        "Ембединги",
+        "Зрение",
       ]);
     } finally {
       await setLocale("en");
@@ -382,19 +393,17 @@ describe("the Models page", () => {
       </InWorkspace>,
     );
 
-    const rows = [...document.querySelectorAll(".role-row")];
-    expect(rows).toHaveLength(7);
-    expect(rows[0]?.textContent).toContain("Default");
-    expect(rows.find((row) => row.textContent?.startsWith("main"))?.textContent).toContain("then b");
-    expect(rows.find((row) => row.textContent?.startsWith("fast"))?.textContent).toContain("Uses default");
-    // Embedding is never served by the default: it says what an unbound one means, and is not counted as a gap.
-    expect(rows.find((row) => row.textContent?.startsWith("embedding"))?.textContent).toContain(
-      "Not set · memory search matches words only",
-    );
+    expect(rowNames(jobs())).toHaveLength(7);
+    expect(job("Default").textContent).toContain("a Local");
+    expect(job("Main").textContent).toContain("if it fails: b (Local)");
+    expect(job("Fast").textContent).toContain("Uses default · a");
+    // Embedding is never served by the default: it says what an unbound one means, and is not marked as a gap.
+    expect(job("Embedding").textContent).toContain("without a model, memory search matches words only");
     expect(document.querySelector(".badge-warning")).toBeNull();
-    expect(document.querySelector(".connection-item")?.textContent).toContain("3 models");
+    expect(document.querySelector('a[href="/settings/models/local"]')?.textContent).toContain("3 models");
 
-    await click(byLabel("Set the model for main"));
+    await click(byLabel("Change: Model for main"));
+    expect(choice("Use the default")?.checked).toBe(false);
     expect(document.querySelector(".picker-chain")?.textContent).toContain("Primary");
     await click(byLabel("Add c as a fallback"));
     expect(byLabel("Add a as a fallback")?.disabled).toBe(true);
@@ -409,11 +418,27 @@ describe("the Models page", () => {
       fallback: [{ connectionId: "local", model: "c" }],
     });
 
-    // Named by the word it shows first (WCAG 2.5.3), then what it does.
-    const reset = byLabel("Use default for main");
-    expect(reset?.textContent).toBe("Use default");
-    await click(reset);
+    // Back to the default is the list's first choice.
+    await click(byLabel("Change: Model for main"));
+    await click(choice("Use the default"));
+    expect(document.querySelector(".picker-chain")?.textContent).toBe("PrimaryUse the default");
+    await click(byText("Save"));
     expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "clear-role", role: "main" });
+
+    // A job that has no model of its own has that chosen, and saving it so changes nothing.
+    const made = fake.writes.length;
+    await click(byLabel("Change: Model for fast"));
+    expect(choice("Use the default")?.checked).toBe(true);
+    await click(byText("Save"));
+    expect(document.querySelector(".modal")).toBeNull();
+    expect(fake.writes).toHaveLength(made);
+    await click(byLabel("Change: Model for embedding"));
+    expect(choice("No model")?.checked).toBe(true);
+    await click(byText("Cancel"));
+    await click(byLabel("Change: Default model"));
+    await click(choice("No model"));
+    await click(byText("Save"));
+    expect(fake.writes.at(-1)?.payload).toEqual({ action: "clear-default", workspaceId: "default" });
   });
 
   it("lists only models that read images for the vision role, tagged image, and counts in its search what it lists (SER8 RT-UI-3, RT-UI-8)", async () => {
@@ -436,21 +461,22 @@ describe("the Models page", () => {
     const listed = () => [...document.querySelectorAll(".picker-row .picker-model-name")].map((name) => name.textContent);
     const search = () => document.querySelector<HTMLInputElement>('.picker-filters input[aria-label="Search models"]')?.placeholder;
 
-    await click(byLabel("Set the model for vision"));
+    await click(byLabel("Change: Model for vision"));
     // gemma-4-26b-a4b-text is a Gemma 4, which the owner counts as reading images by its name.
-    expect(listed()).toEqual(["gemma-4-26b-a4b-text", "qwen3.5-2b"]);
+    expect(listed()).toEqual(["No model", "gemma-4-26b-a4b-text", "qwen3.5-2b"]);
     expect(search()).toBe("Search 2 models");
     const qwen = [...document.querySelectorAll(".picker-row")].find((row) => row.textContent?.includes("qwen3.5-2b"));
     expect([...(qwen?.querySelectorAll(".badge") ?? [])].map((badge) => badge.textContent)).toEqual(["image", "video"]);
     await click(byText("Cancel"));
 
-    await click(byLabel("Set the model for embedding"));
-    expect(listed()).toEqual(["qwen3-embed"]);
+    await click(byLabel("Change: Model for embedding"));
+    expect(listed()).toEqual(["No model", "qwen3-embed"]);
     expect(search()).toBe("Search 1 model");
     await click(byText("Cancel"));
 
-    await click(byLabel("Set the model for main"));
-    expect(listed()).toHaveLength(4);
+    await click(byLabel("Change: Model for main"));
+    expect(listed()).toHaveLength(5);
+    expect(listed()[0]).toBe("Use the default");
     expect(search()).toBe("Search 4 models");
   });
 
@@ -464,18 +490,20 @@ describe("the Models page", () => {
     );
     expect(host.textContent).toContain("Model retirements");
     expect(host.querySelector<HTMLAnchorElement>('a[href="https://rhumbdata.com/sign-up"]')).not.toBeNull();
-    await type(host.querySelector<HTMLInputElement>("#rhumb-key"), "rk_test_1");
+    expect(host.textContent).toContain("Only the names of your providers are sent, never which models you use.");
+    await click(byText("Add key…"));
+    await type(document.querySelector<HTMLInputElement>("#rhumb-key"), "rk_test_1");
     await click(byText("Store key"));
     await settle();
     expect(fake.writes).toContainEqual({ command: "credentials", payload: { action: "set", reference: "rhumb", value: "rk_test_1" } });
-    expect(host.querySelector("#rhumb-key")).toBeNull();
+    expect(document.querySelector(".modal")).toBeNull();
     await click(byText("Check now"));
     await settle();
     expect(fake.writes.some((write) => write.command === "models" && write.payload["action"] === "sync")).toBe(true);
     expect(host.textContent).toContain("openai/gpt-5 retires on 2026-12-11");
   });
 
-  it("shows no Model retirements card when every connection is local, which Rhumb does not cover (SER8 UI-21)", async () => {
+  it("shows no Model retirements when every connection is local, which Rhumb does not cover (SER8 UI-21)", async () => {
     const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
     const fake = owner({ connections: [local], roles });
     const host = await mountSettled(
@@ -485,7 +513,7 @@ describe("the Models page", () => {
     );
     expect(host.textContent).toContain("Local");
     expect(host.textContent).not.toContain("Model retirements");
-    expect(host.querySelector("#rhumb-key")).toBeNull();
+    expect(byText("Add key…")).toBeUndefined();
   });
 
   it("keeps a key the store refused, to try again, and stores nothing blank", async () => {
@@ -497,19 +525,20 @@ describe("the Models page", () => {
       </InWorkspace>,
     );
     const store = () => byText("Store key") as HTMLButtonElement | null;
-    await type(host.querySelector<HTMLInputElement>("#rhumb-key"), "   ");
+    await click(byText("Add key…"));
+    await type(document.querySelector<HTMLInputElement>("#rhumb-key"), "   ");
     expect(store()?.disabled).toBe(true);
-    await type(host.querySelector<HTMLInputElement>("#rhumb-key"), "rk_test_2");
+    await type(document.querySelector<HTMLInputElement>("#rhumb-key"), "rk_test_2");
     await click(store());
     await settle();
-    expect(host.textContent).toContain("the keychain is locked");
-    // The form stays, with the key in it, for another try.
-    expect(host.querySelector<HTMLInputElement>("#rhumb-key")?.value).toBe("rk_test_2");
+    expect(document.querySelector(".modal")?.textContent).toContain("the keychain is locked");
+    // The dialog stays, with the key in it, for another try.
+    expect(document.querySelector<HTMLInputElement>("#rhumb-key")?.value).toBe("rk_test_2");
     expect(store()?.disabled).toBe(false);
     expect(host.textContent).not.toContain("Check now");
   });
 
-  it("offers Check now, and no form, when a key is already stored; a sync without one says why", async () => {
+  it("offers Check now, and to replace the key, when one is already stored; a sync without one says why", async () => {
     const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
     const fake = owner({ connections: [local, cloud], roles, credentials: ["rhumb"], syncNoKey: true });
     const host = await mountSettled(
@@ -517,7 +546,7 @@ describe("the Models page", () => {
         <ModelBrowser />
       </InWorkspace>,
     );
-    expect(host.querySelector("#rhumb-key")).toBeNull();
+    expect(byText("Replace…")).toBeDefined();
     expect(host.textContent).toContain("A Rhumb key is stored");
     await click(byText("Check now"));
     await settle();
@@ -569,56 +598,189 @@ describe("the Models page", () => {
     expect(host.textContent).toContain(
       "Replaced local/a with local/c in 1 place. Not done: 1 chat that chose it failed: database is locked.",
     );
-    expect(host.querySelector(".connection-item")?.textContent).toContain("1 model retired, retiring or redirected");
+    expect(host.querySelector('a[href="/settings/models/local"]')?.textContent).toContain("1 model retired, retiring or redirected");
   });
 
   it("shows no video controls while tavi.video is off", async () => {
     const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
-    const page = async (disabledPlugins?: string[]) => {
+    const page = async (disabledPlugins?: string[], providerId?: string) => {
       const fake = owner({ connections: [local], roles, ...(disabledPlugins === undefined ? {} : { disabledPlugins }) });
       const host = await mountSettled(
         <InWorkspace client={fake.client} workspaceId="default">
-          <ModelBrowser />
+          <ModelBrowser providerId={providerId} />
         </InWorkspace>,
       );
       return host.textContent ?? "";
     };
     expect(await page()).toContain("Video analysers");
-    const off = await page(["tavi.video"]);
-    expect(off).not.toContain("Video analysers");
-    expect(off).not.toContain("Native video");
+    expect(await page([], "local")).toContain("Native video");
+    expect(await page(["tavi.video"])).not.toContain("Video analysers");
+    expect(await page(["tavi.video"], "local")).not.toContain("Native video");
   });
+});
 
-  it("replaces a key only when confirmed, and removes a connection only when confirmed", async () => {
-    const fake = owner({ connections: [local], roles: { workspaceDefault: null, resolved: [], roles: [] } });
-    await mount(
+describe("a provider's page", () => {
+  const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
+  /** The page of `connection`, beside `others`, and where it went from there. */
+  const provider = async (connection: ConnectionSummary, others: ConnectionSummary[] = [], credentials: string[] = []) => {
+    const fake = owner({ connections: [connection, ...others], roles, credentials });
+    const went: unknown[][] = [];
+    const page = await mountSettled(
       <InWorkspace client={fake.client} workspaceId="default">
-        <ModelBrowser />
+        <ModelBrowser providerId={connection.connectionId} onOpen={(...to) => went.push(to)} />
       </InWorkspace>,
     );
-    await click(byLabel("Manage Local"));
-    await type(byLabel<HTMLInputElement>("New key for Local"), "replacement");
-    expect(byText("Save")?.disabled).toBe(true);
-    await click(byText("Remove this connection…"));
-    expect(fake.writes).toHaveLength(0);
-    await click(byText("Remove connection"));
-    expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "remove", connectionId: "local" });
-  });
+    return { ...fake, page, went };
+  };
 
-  it("shows whether a connection is local-only and changes it, as tavi models add --local-only does (SER8 UI-20)", async () => {
-    const fake = owner({ connections: [local], roles: { workspaceDefault: null, resolved: [], roles: [] } });
-    await mount(
+  it("opens from its row on the list, says what it offers, and leads back", async () => {
+    const fake = owner({ connections: [local], roles });
+    const went: unknown[][] = [];
+    await mountSettled(
       <InWorkspace client={fake.client} workspaceId="default">
-        <ModelBrowser />
+        <ModelBrowser onOpen={(...to) => went.push(to)} />
       </InWorkspace>,
     );
-    await click(byLabel("Manage Local"));
-    const localOnly = byLabel("Local only: chats on this server never go to a cloud model");
-    expect(localOnly?.getAttribute("aria-checked")).toBe("true");
-    // Nothing changed: there is nothing to save yet.
+    await click(document.querySelector('a[href="/settings/models/local"]'));
+    expect(went).toEqual([["models", "local"]]);
+
+    const { page, writes, went: from } = await provider(local);
+    expect(page.querySelector("h1")?.textContent).toBe("Local");
+    expect(page.textContent).toContain("3 models");
+    expect(page.textContent).toContain("http://localhost:1234/v1");
+    await click(byLabel("Rediscover Local's models"));
+    expect(writes.at(-1)?.payload).toEqual({ action: "discover", connectionId: "local" });
+    expect(announced()).toContain("Discovered 3 models.");
+    await click(page.querySelector('.settings-up a[href="/settings/models"]'));
+    expect(from).toEqual([["models", undefined]]);
+  });
+
+  it("replaces a key in a dialog that says who else uses it, and never shows it", async () => {
+    const { page, writes } = await provider(cloud, [{ ...cloud, connectionId: "twin", label: "Twin" }], [cloud.credentialRef]);
+    const row = rowIn(page, "API key");
+    expect(row.textContent).toContain("Stored");
+    await click(byText("Replace…"));
+    expect(document.querySelector(".modal")?.textContent).toContain("Twin uses the same key");
+    await type(document.querySelector<HTMLInputElement>(".modal input"), "replacement");
+    await click(byText("Store key"));
+    await settle();
+    expect(writes.map(({ payload }) => payload)).toEqual([
+      { action: "set", reference: "local.apiKey", value: "replacement" },
+      { action: "rebind", connectionId: "cloud", credentialRef: "local.apiKey" },
+    ]);
+    expect(document.querySelector(".modal")).toBeNull();
+    expect(page.textContent).not.toContain("replacement");
+  });
+
+  it("uses another stored key in its place", async () => {
+    const { page, writes } = await provider(cloud, [], [cloud.credentialRef, "work.apiKey"]);
+    await choose(page, "API key", "Use another stored key…");
     expect(byText("Save")?.disabled).toBe(true);
-    await click(localOnly);
+    const keys = byLabel("Stored key");
+    await open(keys);
+    // By name, without the one it has.
+    expect(offeredWords()).toEqual(["Choose a key…", "work API key"]);
+    await close();
+    await pick(keys, "work.apiKey");
     await click(byText("Save"));
-    expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "add", connectionId: "local", localOnly: false });
+    expect(writes.at(-1)?.payload).toEqual({ action: "rebind", connectionId: "cloud", credentialRef: "work.apiKey" });
+    expect(page.textContent).toContain("Saved.");
+    // One that is not listed is written under Details.
+    await choose(page, "API key", "Use another stored key…");
+    await type(document.querySelector<HTMLInputElement>(".modal details input"), "far.apiKey");
+    await click(byText("Save"));
+    expect(writes.at(-1)?.payload).toEqual({ action: "rebind", connectionId: "cloud", credentialRef: "far.apiKey" });
+  });
+
+  it("says of a server at home that it usually takes no key, not that one is stored", async () => {
+    const { page } = await provider(local, [], [local.credentialRef]);
+    expect(rowIn(page, "API key").querySelector(".setting-value")).toBeNull();
+    expect(byText("Add key…")).toBeDefined();
+  });
+
+  it("changes local only and the wait as tavi models add does, each on its row (SER8 UI-20)", async () => {
+    const { page, writes } = await provider(local);
+    const localOnly = byLabel("Local only");
+    expect(localOnly?.getAttribute("aria-checked")).toBe("true");
+    await click(localOnly);
+    expect(writes.at(-1)?.payload).toMatchObject({
+      action: "add",
+      connectionId: "local",
+      localOnly: false,
+      streamFirstByteSeconds: "default",
+    });
+    const wait = rowIn(page, "Seconds to wait for an answer to begin").querySelector("input");
+    await type(wait, "soon");
+    expect(byText("Save")?.disabled).toBe(true);
+    await type(wait, "600");
+    await click(byText("Save"));
+    expect(writes.at(-1)?.payload).toMatchObject({ action: "add", connectionId: "local", streamFirstByteSeconds: 600 });
+    // What the first change left goes with the second, though the page still reads the connection as it was.
+    expect(writes.at(-1)?.payload).toMatchObject({ localOnly: false });
+  });
+
+  it("shows a key that was missing as stored once it is added", async () => {
+    const { page } = await provider(cloud);
+    expect(rowIn(page, "API key").querySelector(".setting-value")).toBeNull();
+    await click(byText("Add key…"));
+    await type(document.querySelector<HTMLInputElement>(".modal input"), "new-key");
+    await click(byText("Store key"));
+    await settle();
+    expect(rowIn(page, "API key").querySelector(".setting-value")?.textContent).toBe("Stored");
+    expect(byText("Replace…")).toBeDefined();
+  });
+
+  it("keeps what was said on one connection's page off another's", async () => {
+    const fake = owner({ connections: [local, cloud], roles });
+    const at = (providerId: string) => (
+      <InWorkspace client={fake.client} workspaceId="default">
+        <ModelBrowser providerId={providerId} />
+      </InWorkspace>
+    );
+    const view = await mountSettled(at("local"));
+    await click(byLabel("Rediscover Local's models"));
+    expect(view.querySelector(".page-note, .note")?.textContent ?? view.textContent).toContain("Discovered 3 models.");
+    // As the browser's Back does, and the list of Settings: no link of this page was followed.
+    await rerender(at("cloud"));
+    await settle();
+    expect(view.querySelector("h1")?.textContent).toBe("Cloud");
+    expect(view.textContent).not.toContain("Discovered 3 models.");
+  });
+
+  it("removes it only when confirmed, and goes back to the list", async () => {
+    const { client, writes, went } = await provider(local);
+    await click(byText("Remove…"));
+    expect(document.querySelector(".modal h2")?.textContent).toBe("Remove Local?");
+    expect(writes).toHaveLength(0);
+    await click([...document.querySelectorAll(".modal button")].find((button) => button.textContent === "Remove connection"));
+    await settle();
+    expect(writes.at(-1)?.payload).toEqual({ action: "remove", connectionId: "local" });
+    expect(went).toEqual([["models"]]);
+    // Said on the list, where the reader is by then.
+    await rerender(
+      <InWorkspace client={client} workspaceId="default">
+        <ModelBrowser />
+      </InWorkspace>,
+    );
+    await settle();
+    expect(announced()).toContain("Removed Local.");
+  });
+
+  it("leaves one that a plugin manages to Plugins, and says when there is none by that name", async () => {
+    const { page } = await provider({
+      ...cloud,
+      providerBinding: { instanceId: "acme.models", workspaceId: "default", principalId: "operator", bindingHash: "h" },
+    });
+    const managed = rowIn(page, "Managed by a plugin");
+    expect(managed.querySelector(".setting-help")?.textContent).not.toContain("acme.models");
+    expect(managed.querySelector("details")?.textContent).toContain("acme.models");
+    expect(byText("Remove…")).toBeUndefined();
+    const fake = owner({ connections: [local], roles });
+    const gone = await mountSettled(
+      <InWorkspace client={fake.client} workspaceId="default">
+        <ModelBrowser providerId="nobody" />
+      </InWorkspace>,
+    );
+    expect(gone.textContent).toContain("This provider is no longer connected.");
   });
 });

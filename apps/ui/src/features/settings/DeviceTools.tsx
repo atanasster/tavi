@@ -9,6 +9,7 @@ import { CheckList } from "../../ui/CheckList.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure } from "../../ui/Parts.js";
 import { ActionRow } from "../../ui/SettingRow.js";
+import { grantDeed } from "./rule-words.js";
 
 /** The only tools a device's own chat may use, picked from a list; none picked, the home's. */
 export function DeviceTools({
@@ -27,7 +28,7 @@ export function DeviceTools({
     <>
       <ActionRow
         label={t("settings.hardware.onlyTools")}
-        help={tools === null ? t("settings.hardware.onlyToolsHint") : tools.join(", ")}
+        help={tools === null ? t("settings.hardware.onlyToolsHint") : grantDeed(t, tools, undefined)}
         state={tools === null ? t("settings.hardware.asHome") : t("settings.hardware.toolsPicked", { count: tools.length })}
         deeds={[{ label: t("settings.hardware.pickTools"), asks: true, onPress: () => setPicking(true) }]}
       />
@@ -73,7 +74,7 @@ function PickTools({
         <CheckList
           label={t("settings.hardware.onlyTools")}
           search={t("settings.hardware.findTool")}
-          options={all.map((value) => ({ value, label: value }))}
+          options={all.map((value) => ({ value, label: grantDeed(t, [value], undefined) }))}
           chosen={chosen}
           most={VOICE_CORE_MAX}
           onChange={setChosen}

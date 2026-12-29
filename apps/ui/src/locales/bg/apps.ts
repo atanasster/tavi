@@ -180,6 +180,7 @@ export const apps = {
   "apps.account.usedByPeopleOnly": "Още не е в твоите чатове; ползват го разрешените хора.",
   "apps.account.usedIn": "Ползва се в чатовете ти в {workspaces}.",
   "apps.account.usedInAndByPeople": "Ползва се в чатовете ти в {workspaces} и от разрешените хора.",
+  "apps.account.usedByPeopleToo": "Ползват го и хората, които си допуснал.",
   // ChannelSheet
   "apps.channel.notInstalled": "{channel} вече не е инсталиран.",
   "apps.channel.add": "Добави {channel}",
@@ -189,7 +190,6 @@ export const apps = {
   "apps.channel.people": { one: "{count} човек", other: "{count} души" },
   "apps.channel.rooms": "Стаи",
   "apps.channel.roomsHelp": "Групите, в които съм, дали чета всичко там и кой може да пише",
-  "apps.channel.roomsOpen": "Отвори…",
   "apps.channel.incomingHelp": "Каналът изпраща съобщенията си на него.",
   "apps.channel.settings": "Име, акаунт и ключове",
   "apps.channel.settingsHelp": "С какво е настроен този канал",

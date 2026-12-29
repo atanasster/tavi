@@ -20,6 +20,7 @@ import { appsPath } from "../shell/route.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { AppDetail } from "./AppDetail.js";
 import { AppIcon } from "./AppIcon.js";
+import { AppRooms } from "./AppRooms.js";
 import { appActions } from "./apps-api.js";
 import { Discover } from "./Discover.js";
 import {
@@ -45,6 +46,8 @@ export interface AppsWhere {
   readonly discover?: boolean | undefined;
   readonly appId?: string | undefined;
   readonly connect?: boolean | undefined;
+  /** The page of its channel's rooms. */
+  readonly rooms?: boolean | undefined;
   /** The catalog's search, filled in when it opens at an entry (a chat's *Add and connect*). */
   readonly query?: string | undefined;
 }
@@ -93,6 +96,7 @@ export function ConnectedApps({
   // What taking an app out had to say: its page is gone, so the list says it.
   const [left, setLeft] = useState<string>();
   const { appId } = where;
+  if (appId !== undefined && where.rooms === true) return <AppRooms key={appId} appId={appId} onApp={() => onWhere({ appId })} />;
   if (appId !== undefined) {
     return (
       <AppDetail
@@ -104,6 +108,7 @@ export function ConnectedApps({
           setConnectFor(connect ?? {});
           onWhere({ appId, connect: connect !== undefined });
         }}
+        onRooms={() => onWhere({ appId, rooms: true })}
         onOpenTask={onOpenTask}
         onOpen={onOpen}
         onOpenApp={(opened) => {

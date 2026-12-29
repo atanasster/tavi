@@ -11,12 +11,13 @@ import {
   settingNames,
   type SettingsOffer,
 } from "../../../src/features/settings/settings-index.js";
+import { SettingsList } from "../../../src/features/settings/SettingsList.js";
 import { Settings } from "../../../src/features/settings/SettingsPage.js";
 import { SETTINGS_SUBS, type SettingsView } from "../../../src/features/shell/route.js";
 import { setLocale, translateNow } from "../../../src/lib/i18n.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { calendarReach } from "../../support/apps.js";
-import { mountSettled, unmountAll } from "../../support/dom.js";
+import { clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
 import { HALL } from "../../support/hardware.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -181,6 +182,8 @@ describe("the index of Settings", () => {
         (entry) =>
           entry.view === view &&
           (entry.sub ?? "") === sub &&
+          // One of each device is on that device's page, which `device-page.test.tsx` shows.
+          entry.each !== true &&
           (entry.admin !== true || offer.admin) &&
           (entry.where === undefined || (entry.where === "accounts") === offer.accounts),
       ).map(({ label }) => translateNow(label));
@@ -206,6 +209,73 @@ describe("a search in Settings", () => {
     expect(first("wipe")).toEqual(["advanced", undefined, "Delete everything"]);
     expect(findSettings("  ", ADMIN)).toEqual([]);
     expect(findSettings("zzz", ADMIN)).toEqual([]);
+  });
+
+  it("finds an app, a device and a person by name, and opens the page of each", async () => {
+    const there = [
+      { view: "apps", sub: "mcp.notes", name: "Notes" },
+      { view: "hardware", sub: "hall", name: "Hall speaker" },
+      { view: "people", sub: "p1", name: "Ana" },
+    ] as const;
+    expect(findSettings("hall", ADMIN, there)).toEqual([
+      { view: "hardware", sub: "hall", label: "Hall speaker", where: ["Home devices"], row: false },
+    ]);
+    expect(findSettings("ana", ADMIN, there)[0]).toMatchObject({ view: "people", sub: "p1", label: "Ana" });
+    // A member has none of those pages.
+    expect(findSettings("notes", MEMBER, there)).toEqual([]);
+    // What each device has is on its own page: the list opens, with nothing to point out there.
+    expect(findSettings("brightness", ADMIN)).toEqual([{ view: "hardware", label: "Brightness", where: ["Home devices"], row: false }]);
+    expect(first("loud")?.[2]).toBe("Volume");
+  });
+
+  it("reads what is there once a search begins, and goes to the page of what was found", async () => {
+    const asked: string[] = [];
+    const went: string[] = [];
+    const page = await mountSettled(
+      <InWorkspace
+        client={{ request: (command, payload) => (asked.push(command), client.request(command, payload)) }}
+        workspaceId="default"
+        admin
+        timeZone="UTC"
+      >
+        <SettingsList view="overview" offer={ADMIN} onOpen={(...where) => went.push(where.join("/"))} />
+      </InWorkspace>,
+    );
+    expect(asked).toEqual([]);
+    await fill(page.querySelector("input"), "notes");
+    await settle();
+    expect([...asked].sort()).toEqual(["apps", "hardware", "people"]);
+    const found = [...page.querySelectorAll<HTMLElement>(".settings-item")].find((one) => one.textContent?.startsWith("Notes"));
+    expect(found?.getAttribute("href")).toBe("/settings/apps/mcp.notes");
+    await clickSettled(found);
+    expect(went).toEqual(["apps/mcp.notes/"]);
+  });
+
+  it("says nothing is there only once the names are read, and says when they could not be", async () => {
+    let answer = (_said: unknown): void => undefined;
+    const list = async (apps: () => Promise<unknown>) =>
+      await mountSettled(
+        <InWorkspace
+          client={{ request: (command, payload) => (command === "apps" ? (apps() as never) : client.request(command, payload)) }}
+          workspaceId="default"
+          admin
+          timeZone="UTC"
+        >
+          <SettingsList view="overview" offer={ADMIN} onOpen={() => undefined} />
+        </InWorkspace>,
+      );
+    const said = (page: HTMLElement) => page.querySelector('[role="status"]')?.textContent;
+    const slow = await list(() => new Promise((resolve) => (answer = resolve)));
+    await fill(slow.querySelector("input"), "zebra");
+    await settle();
+    expect(said(slow)).toBe("Loading…");
+    answer({ ok: true, result: { apps: [] } });
+    await settle();
+    expect(said(slow)).toBe("Nothing matches. Try another word.");
+    const refused = await list(async () => ({ ok: false, error: { code: "INTERNAL", message: "no" } }));
+    await fill(refused.querySelector("input"), "zebra");
+    await settle();
+    expect(said(refused)).toContain("could not be read");
   });
 
   it("finds them in the page's language", async () => {

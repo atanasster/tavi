@@ -996,11 +996,7 @@ describe("an app's page", () => {
     // The second: removed only when asked.
     await choose(groupOf(view, "work@example.com"), "work@example.com", "Disconnect…");
     dialog = view.querySelector("dialog") as HTMLElement;
-    await click(
-      [...dialog.querySelectorAll("label")]
-        .find((label) => label.textContent?.includes("Also remove this account"))
-        ?.querySelector("input"),
-    );
+    await click(dialog.querySelector('[role="switch"][aria-label^="Also remove this account"]'));
     await click(button(dialog, "Disconnect"));
     expect(asked("disconnect").at(-1)).toMatchObject({ accountId: "mcp.cal2", remove: true });
   });
@@ -1190,7 +1186,7 @@ describe("the connect sheet", () => {
     const { view, sent } = await page([google], { appId: "calendar-app", connect: true }, { status: "pending" });
     const dialog = view.querySelector("dialog") as HTMLElement;
     const box = (words: string) =>
-      [...dialog.querySelectorAll(".apps-options label")].find((label) => label.textContent?.includes(words))?.querySelector("input");
+      [...dialog.querySelectorAll('.apps-options [role="switch"]')].find((one) => one.getAttribute("aria-label")?.includes(words));
     await click(box("use your calendar"));
     await click(box("read and draft in your mailbox"));
     await click(box("Write to Tavi through it"));

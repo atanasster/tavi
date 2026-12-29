@@ -49,7 +49,7 @@ When a site has changed and its steps no longer fit, run `tavi browser recipes -
 
 The browser keeps cookies, the choices you made on consent banners, and the sites you signed in to when it handed you the page. To sign it out everywhere, choose **Clear…** beside **Browser profile** in **Settings → Abilities → Web browser**, then **Clear profile**; `tavi browser clear-profile` does the same. Its open sessions close first.
 
-![Clear the browser profile? Cookies, consent choices and sign-ins are forgotten, and the agent's open browser sessions close, with Cancel and Clear profile](../../assets/use-cases/web-and-browser/site-recipes-and-profile/06-clear-the-browser-profile.webp)
+![Clear the browser profile? Cookies, consent choices and sign-ins are forgotten, and the pages Tavi has open for you close, with Cancel and Clear profile](../../assets/use-cases/web-and-browser/site-recipes-and-profile/06-clear-the-browser-profile.webp)
 
 ## What Tavi will and won't do
 

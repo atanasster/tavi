@@ -8,6 +8,7 @@ import { AppLink } from "../shell/AppLink.js";
 import { SETTINGS_GROUPS, SETTINGS_VIEWS, settingsPath, type SettingsView } from "../shell/route.js";
 import { findSettings, offeredSettings, type SettingsOffer } from "./settings-index.js";
 import type { OpenSettings } from "./SettingsLink.js";
+import { useNamedPages } from "./use-named-pages.js";
 
 const VIEW_ICONS: Readonly<Record<SettingsView, IconName>> = {
   overview: "sliders",
@@ -49,7 +50,10 @@ export function SettingsList({
   const t = useT();
   const [typed, setTyped] = useState("");
   const searching = typed.trim() !== "";
-  const found = searching ? findSettings(typed, offer) : [];
+  const named = useNamedPages({ on: searching && offer.admin, accounts: offer.accounts });
+  const found = searching ? findSettings(typed, offer, named.pages) : [];
+  // Nothing is said not to be there while the names are being read, or when some could not be.
+  const nothing = named.loading ? "ui.parts.loading" : named.failed ? "settings.nav.nothingRead" : "settings.nav.nothing";
   const offered: readonly SettingsView[] = offeredSettings(offer);
   const open: OpenSettings = (...where) => {
     setTyped("");
@@ -78,11 +82,11 @@ export function SettingsList({
         <SearchField value={typed} placeholder={t("settings.nav.search")} label={t("settings.nav.search")} onChange={setTyped} />
       </search>
       <p className="visually-hidden" role="status">
-        {searching ? t(found.length === 0 ? "settings.nav.nothing" : "settings.nav.found", { count: found.length }) : ""}
+        {searching ? (found.length === 0 ? t(nothing) : t("settings.nav.found", { count: found.length })) : ""}
       </p>
       {searching ? (
         found.length === 0 ? (
-          <Empty>{t("settings.nav.nothing")}</Empty>
+          <Empty>{t(nothing)}</Empty>
         ) : (
           <ul className="list-reset" aria-label={t("settings.nav.results")}>
             {found.map(({ view: at, sub, label, where, row }) => (

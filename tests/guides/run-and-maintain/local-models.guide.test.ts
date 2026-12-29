@@ -78,7 +78,7 @@ walkGuide("run-and-maintain/local-models", {
     },
     "check-that-every-role-stays-local": async (walk) => {
       const page = await walk.open("/settings/models");
-      await page.getByText("Not set · memory search matches words only").waitFor();
+      await page.getByText("without a model, memory search matches words only").waitFor();
       await page.getByText(`Uses default · ${MODEL_ID}`).first().waitFor();
       await walk.shot();
     },

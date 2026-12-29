@@ -89,17 +89,26 @@ export function keyNames(
   references: readonly string[],
   usesOf: (reference: string) => readonly CredentialUse[],
 ): ReadonlyMap<string, string> {
+  type Named = readonly (readonly [string, string])[];
+  const alone = (all: Named, name: string) => all.filter(([, other]) => other === name).length === 1;
+  /** Those that are alike, told apart by what each has of its own. */
+  const apart = (all: Named, own: (reference: string) => string | undefined): Named =>
+    all.map(([reference, name]) => {
+      const part = alone(all, name) ? undefined : own(reference);
+      return [reference, part === undefined ? name : t("settings.keys.partOf", { name, part })];
+    });
   const names = references.map((reference) => [reference, nameOf(t, reference, usesOf(reference))] as const);
-  const alone = (all: readonly (readonly [string, string])[], name: string) => all.filter(([, other]) => other === name).length === 1;
-  const parted = names.map(([reference, name]): readonly [string, string] => {
+  // By whose account of an app it is, then by which of its keys.
+  const owned = apart(names, (reference) => usesOf(reference).find(({ account }) => account !== undefined)?.account);
+  const parted = apart(owned, (reference) => {
     const part = PARTS[reference.split(".").at(-1) ?? ""];
-    return alone(names, name) || part === undefined ? [reference, name] : [reference, t("settings.keys.partOf", { name, part: t(part) })];
+    return part === undefined ? undefined : t(part);
   });
-  // Two of a kind, such as two accounts of one app, are told apart by their references.
   return new Map(
     parted.map(([reference, name], index) => [
       reference,
-      alone(parted, name) ? name : t("settings.keys.partOf", { name: names[index]?.[1] ?? name, part: shortened(reference) }),
+      // Anything still alike, by its reference.
+      alone(parted, name) ? name : t("settings.keys.partOf", { name: owned[index]?.[1] ?? name, part: shortened(reference) }),
     ]),
   );
 }

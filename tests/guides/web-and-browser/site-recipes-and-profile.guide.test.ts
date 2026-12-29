@@ -28,7 +28,6 @@ walkGuide("web-and-browser/site-recipes-and-profile", {
     },
     "read-the-steps-in-settings": async (walk) => {
       const page = await walk.open("/settings/abilities/browser");
-      await page.getByRole("heading", { name: "Site recipes" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
       await page.locator(".setting-row", { hasText: HOST }).getByText("Details").click();
       await page.getByText("click button “Sort by price”").waitFor();
       await expect(page.getByRole("button", { name: `Save as a site note: ${HOST}` }).isVisible()).resolves.toBe(true);

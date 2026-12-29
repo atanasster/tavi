@@ -72,14 +72,14 @@ export function Access({ origin = globalThis.location?.origin }: { /** The page'
 
   if (closed !== undefined)
     return (
-      <section className="settings">
+      <section className="settings settings-column">
         <PageHead className="settings-head" title={t("settings.access.title")} />
         <Notice role="status">{t(closed === "tailscale" ? "settings.access.closedHere" : "settings.access.closedHome")}</Notice>
         {closed === "tailscale" ? null : <CommandDetails of={t("settings.access.title")} command="tavi ui" />}
       </section>
     );
   return (
-    <section className="settings">
+    <section className="settings settings-column">
       <PageHead className="settings-head" title={t("settings.access.title")} description={t("settings.access.description")} />
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />

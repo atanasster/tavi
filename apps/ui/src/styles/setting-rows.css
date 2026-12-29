@@ -104,6 +104,11 @@
   font-weight: var(--weight-regular);
 }
 
+/* One of several lines of help. */
+.setting-line {
+  display: block;
+}
+
 .setting-help,
 .setting-value {
   color: hsl(var(--muted-foreground));
@@ -143,6 +148,10 @@
   max-width: 45%;
   text-align: end;
   overflow-wrap: anywhere;
+}
+
+.setting-value > .badge {
+  white-space: nowrap;
 }
 
 /* Beside a button, or alone in a row that has none now: it has all of the control's room. */
