@@ -44,7 +44,7 @@ export const welcome = {
   "welcome.who.device.everyone": "{device}: на всички вкъщи, без нищо от твоята памет, напомняния или лични акаунти",
   "welcome.who.device.of": "{device}: на {name}",
   "welcome.who.device.own": "Колонката на този компютър",
-  "welcome.who.devicesLater": "Чие е едно устройство се променя и после, на страницата му в Настройки.",
+  "welcome.who.devicesLater": "Чие е едно устройство се променя и после, на страницата му в „Настройки“.",
   "welcome.who.hubNext": "Следва първият профил. Той е на администратора: човека, който кани другите и променя настройките.",
   "welcome.who.hubKnown": "{name} вече има профил тук и влиза с него.",
 
