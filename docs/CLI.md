@@ -3469,7 +3469,7 @@ tavi sensor <action> [options]
 - `--username <name>` (`source add mqtt`): The broker's user name.
 - `--password-ref <ref>` (`source add mqtt`): The credential holding the broker's password; without it, none is sent.
 - `--discovery-prefix <prefix>` (`source add mqtt`): Where the discovery messages are (default: `homeassistant`).
-- `--is <kind>` (`place`, `unplace`): `temperature`, `humidity`, `co2`, `noise`, `presence`, `door`, `window`, `water`, `smoke` or `co`. A reading of a device of yours that is none of these gets its room on the device's own page, or in the phone app; `unplace` takes it out by `of:` and its quantity (`of:soilMoisture`).
+- `--is <kind>` (`place`, `unplace`): `temperature`, `humidity`, `co2`, `noise`, `presence`, `door`, `window`, `water`, `smoke` or `co`, of a home system's sensor or of a device of yours (`cellar/sink`). A reading of a device of yours that is none of these gets its room on the device's own page, or in the phone app; `unplace` takes it out by `of:` and its quantity (`of:soilMoisture`).
 - `--room <name>` (`place`, `comfortable`): The room it is in, at most 32 characters and 64 bytes; added when it is new, up to 12.
 - `--name <name>` (`place`): What a door, a window or an alarm is called, at most 32 characters and 64 bytes (default: its room's name).
 - `--battery <sensor>` (`place`): The sensor that says how full its battery is, such as `sensor.sink_leak_battery`.

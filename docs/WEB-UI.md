@@ -218,7 +218,11 @@ for you come first.
   kept beside its maker's sentence, the language and the voice it speaks with and the only
   tools its chat may use ([DEVICE.md](DEVICE.md#how-it-speaks)), gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
-  stays. **What it measures**, for a device that does, puts its readings in a room, one there is
+  stays. While an alarm of it sounds, the page names that sensor and asks once more before it takes the
+  device or the board out. **What it watches** lists its doors and windows and its leak, smoke and carbon
+  monoxide sensors, each as it was last heard, with its room and a name of your own ("Under the sink").
+  A sensor of whether somebody is there is listed too, with its room; what it says is not shown. One that
+  is not heard is never called closed or quiet ([DEVICE.md](DEVICE.md#doors-and-alarms-of-your-own-devices)). **What it measures**, for a device that does, puts its readings in a room, one there is
   or a new one (each reading in its own, where the device has two of one kind), and says which
   kinds of reading your home remembers and for how long, which screens show them, and from where to
   where a room is comfortable. What is remembered and shown is for every room. What is comfortable is

@@ -211,7 +211,7 @@ of them [remembered](DEVICE.md#what-is-remembered-of-the-home)
 else you choose of what the sensors you placed measure is written to tavi's database, every ten minutes of it for 30
 days, and by the hour for a year if you want that. CO₂ over a day also shows when
 somebody was in a room. Of doors, alarms and whether somebody is there nothing is
-written down. When somebody was in a room over the last 24 hours is held in memory
+written down, whether a home system says it or a device of your own. When somebody was in a room over the last 24 hours is held in memory
 alone, for as long as you let a device show it, always or when asked
 (`presence-day`, a choice of its own). When you ask about the home in a chat, what
 you are told, who is in among it, stays in that chat as every answer does, and goes

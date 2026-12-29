@@ -17,12 +17,19 @@ change behaviour or stored data.
 - Before you correct a reading by a better instrument, Settings → **Hardware** says what the device shows now, and by how
   much more or less it will show. A device that was just let in is offered a room by the place you gave it.
 
+- A device of your own can report what is not a number: a door or a window that opens, a leak, smoke or carbon monoxide, and
+  whether somebody is in a room. In Settings → **Hardware**, in the phone app or with `tavi sensor place` each gets a room and
+  a name; it is shown and answered about, and its alarm is told as a home system's is. One that is not heard is never called
+  closed or quiet. It is no certified alarm: for smoke and carbon monoxide, keep a detector that sounds by itself
+  ([DEVICE.md](docs/DEVICE.md#doors-and-alarms-of-your-own-devices)).
 - What a device's screen shows of your home's sensors is set in Settings → **Hardware** and in the phone app too: each kind
   always, for five minutes once somebody asks, or never. Until now only `tavi device shows` could say all three
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
 
 ### Fixed
 
+- An alarm of a home system has the heartbeat look at once within its active hours, not at its next check.
+- A door of a home system that is unavailable is no longer called closed in an answer.
 - A copy of a reminder that was set in a chat on a local model runs on a local model only, as the first does: it ran on
   the default model, which may be a remote one.
 - A sensor that rests for some seconds after it warmed itself can be measured and corrected: what it says again is taken.

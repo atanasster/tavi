@@ -80,6 +80,20 @@ describe("what the sensors say beside the device", () => {
     expect(port.reading("default")?.presence).toBe("present");
   });
 
+  it("leaves an alarm that was told standing until each of the home's own alarm sensors was heard since the start", async () => {
+    const { hub } = hubAt();
+    const source = sensorSignalsSource(() => hub);
+    const collected = async () =>
+      await source.collect({ workspaceId: "default", principalId: "p", now: AT, timezone: "UTC", signal: new AbortController().signal });
+    hub.home.expect([
+      { sensor: "device:cellar/floor", is: "water" },
+      { sensor: "device:cellar/hatch", is: "contact" },
+    ]);
+    expect(await collected()).toEqual({ signals: [], incomplete: true });
+    hub.home.heard({ sensor: "device:cellar/floor", fact: { is: "water", on: false } });
+    expect(await collected()).toEqual([]);
+  });
+
   it("raises the world's signals for the heartbeat, and gives the model times as seconds ago", async () => {
     const { hub, observe, advance, now } = hubAt();
     observe("safety.smoke", undefined, "ha:binary_sensor.smoke");

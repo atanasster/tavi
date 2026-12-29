@@ -357,6 +357,9 @@ Home hears in one line what its sensors measure, and the heartbeat keeps
 what can wait until you are back (on your own computer too, from its idle time,
 a call or Do Not Disturb with `sensor.os`, or from a Shortcut with `tavi sensor
 report os.focus on`: [Let Tavi know when you are busy](docs/use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)),
+a board of your own that watches a door, a leak, smoke, carbon monoxide or whether somebody is in tells
+the home so, each with the room and the name you give it, and one that is not heard is never called closed or quiet
+(it is no certified alarm: keep a detector that sounds by itself),
 and it reads the Home Assistant entities you list, presence, doors and windows,
 alarms and readings, with `tavi sensor source add home-assistant` (or from
 Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`, or

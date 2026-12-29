@@ -266,6 +266,8 @@ A board that declared `battery` has its level reported as a reading too, once it
 | `stream <camera>` | Over 5 s the small stream runs within 30% of the rate asked for |
 | `sensor <part>` | A reading of its family comes within three of its periods, and 2 s at least; of a `touch` part, once a person touches it, or if it says one by itself when nobody is asked |
 | `reading <id>` | Each reading of its manifest that is none of Tavi's own quantities comes within its `everyS.max`, and 2 s at least, with 3 s to spare; one that may take over a minute is skipped. One sent under an id its manifest does not have fails, as do more than 32 of them, and a reading of one of Tavi's quantities in a unit that is not that quantity's |
+| `sensor <id>` | Each sensor of its manifest that says a state says how it is, within 3 s of being let in. One that it cannot read says nothing, and fails here |
+| `sensors, not taken` | It goes on with a server that cannot read what it says of them |
 | `input <id>` | A person's press is here within 250 ms |
 | `sound <mic>` | Listened to for a minute, it is heard within 2 s and to the end, at most 1% of its frames are lost, its clock runs within 2000 millionths of the server's, and it is silent a second after it is told to stop |
 | `speaker <id>`, `cue`, `clock`, `brief`, `live`, `home` | A person hears or sees what it was sent, and that the numbers and the home go again. The speaker plays a second of a tone, in frames of 20 ms at most 300 ms ahead |
