@@ -184,7 +184,9 @@ describe("the page that answers", () => {
     expect(() => meant({ what: "presence" }, undefined, ["temperature"])).toThrow(/It may say: temperature$/u);
     expect(() => meant({ what: "doors" }, undefined, [])).toThrow(/nobody has let this device/u);
     expect(() => meant({ room: "attic" })).toThrow(/"attic"; there are: "Bedroom", "Kitchen"/u);
-    expect(() => meant({ room: "kitchen", what: "humidity" })).toThrow('nothing measures humidity in "Kitchen"');
+    expect(() => meant({ room: "kitchen", what: "humidity" })).toThrow(
+      /^nothing measures humidity in "Kitchen"; there is measured: temperature/u,
+    );
     expect(meant({}, undefined, ["temperature", "doors"]).kinds).toEqual(["temperature", "doors"]);
     expect(meant({ room: "bedroom" }, undefined, ["temperature", "doors", "presence"]).kinds).toEqual(["temperature", "presence"]);
   });

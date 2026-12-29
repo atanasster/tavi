@@ -706,6 +706,20 @@ describe("Settings → Hardware", () => {
       expect(roomOf("Room of Moss")).toBe("No room");
     });
 
+    it("names what is left out of the room that all of it was given, and what is in a unit that Tavi keeps otherwise", async () => {
+      const moss = { board: null, id: "moss", quantity: "moss", title: "Moss", unit: "%", is: "of:moss" as const };
+      const steam = { board: null, id: "steam", quantity: "temperatureC", title: "Steam", unit: "[degF]" };
+      const { section } = await measures({ readings: [moss, steam] });
+      expect(section.textContent).toContain("Tavi keeps them in another unit: Temperature (°F).");
+      expect(section.textContent).not.toContain("Not in that room");
+      await pick(section.querySelectorAll('[role="combobox"]')[0], "Bath");
+      expect(section.textContent).toContain("Not in that room: Moss. Another sensor measures the same there");
+      const all = await measures({ readings: [{ ...moss, room: "BATH" }] });
+      await pick(all.section.querySelectorAll('[role="combobox"]')[0], "Bath");
+      expect(all.section.textContent).toContain("Hall is saved.");
+      expect(all.section.textContent).not.toContain("Not in that room");
+    });
+
     it("says that a screen has no room for all that only its maker has a word for", async () => {
       const own = (count: number): HardwareHome["readings"] =>
         ["Ash", "Dust", "Gas", "Moss", "Salt"].slice(0, count).map((title) => ({

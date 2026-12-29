@@ -48,6 +48,15 @@ const called = (t: Translate, locale: ReturnType<typeof useLocale>, one: DeviceR
   return one.board === null ? name : t("settings.device.ofBoard", { name, board: one.board });
 };
 
+/** What could have a room and is not in that one, however it is written. */
+const notIn = (room: string, readings: readonly DeviceReading[]): readonly DeviceReading[] =>
+  readings.filter((one) => one.is !== undefined && one.room?.toLowerCase() !== room.trim().toLowerCase());
+/** With the unit it is in, where that has a name. */
+const withUnit = (name: string, unit: string): string => {
+  const said = unitWords(unit);
+  return said === undefined ? name : `${name} (${said})`;
+};
+
 const ANOTHER = "\u0000another";
 
 /** Which room it measures, or one of its readings does: one there is, or a new one. */
@@ -429,7 +438,14 @@ export function DeviceHome({
       const answer = await ask<HardwareHome>(client, "hardware", asked);
       done = answer.ok;
       if (answer.ok) replace(answer.value);
-      return mapOutcome(answer, () => t("settings.hardware.saved", { name }));
+      return mapOutcome(answer, ({ readings: all }) => {
+        // Where all of it was given a room, some may be left out of it: that is said, and each has a choice of its own below.
+        const left = asked.action === "room" && asked.reading === undefined && asked.room !== null ? notIn(asked.room, all) : [];
+        const saved = t("settings.hardware.saved", { name });
+        return left.length === 0
+          ? saved
+          : `${saved} ${t("settings.device.leftOut", { readings: left.map((one) => called(t, locale, one, all)).join(", ") })}`;
+      });
     });
     return done;
   };
@@ -470,6 +486,7 @@ export function DeviceHome({
     return done;
   };
   const placeable = readings.filter(({ is }) => is !== undefined);
+  const otherUnit = readings.filter(({ is }) => is === undefined);
   const correctable = readings.filter(({ correctedBy }) => correctedBy !== undefined);
   const kinds = kindsMeasured(locale, placeable);
   const comforts = kinds.flatMap(({ kind, name: its }) =>
@@ -514,6 +531,13 @@ export function DeviceHome({
         <PageNote tone={tone} note={note} />
       </LoadState>
       {data === undefined || data.reads ? null : <p className="meta-sm">{t("settings.device.notRead")}</p>}
+      {otherUnit.length === 0 ? null : (
+        <p className="meta-sm">
+          {t("settings.device.otherUnit", {
+            readings: otherUnit.map((one) => withUnit(called(t, locale, one, readings), one.unit)).join(", "),
+          })}
+        </p>
+      )}
       {data === undefined || placeable.length === 0 ? null : (
         <>
           {roomChoices(data.rooms)}

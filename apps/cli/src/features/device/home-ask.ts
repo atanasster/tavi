@@ -252,7 +252,13 @@ export function homeMeant(view: HomeView, question: HomeQuestion, up: HomeSubjec
   room ??= goesOn === undefined ? undefined : rooms.find(({ name }) => name === goesOn.room);
   let reading = isReading(asked.what) ? asked.what : undefined;
   if (reading !== undefined && room !== undefined && !measures(room, reading)) {
-    if (asked.room !== undefined) throw new TaviError("NOT_FOUND", `nothing measures ${quoted(home, reading)} in "${room.name}"`);
+    if (asked.room !== undefined) {
+      const there = measuredIn(room).map((one) => quoted(home, one));
+      throw new TaviError(
+        "NOT_FOUND",
+        `nothing measures ${quoted(home, reading)} in "${room.name}"${there.length === 0 ? "" : `; there is measured: ${there.join(", ")}`}`,
+      );
+    }
     room = undefined;
   }
   if (asked.what === undefined && room !== undefined && goesOn?.reading !== undefined && measures(room, goesOn.reading))

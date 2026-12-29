@@ -510,6 +510,10 @@ export const settings = {
   "settings.device.screens": "Показване на",
   "settings.device.screensHint": "Екранът показва това за всички стаи и всеки до него може да го прочете.",
   "settings.device.screensMost": "Екранът показва най-много {most} от тези: {readings}.",
+  "settings.device.leftOut":
+    "Не са в тази стая: {readings}. Друг сензор там измерва същото или в дома няма място за него. Може да опитате с друга стая за всяко по-долу.",
+  "settings.device.otherUnit":
+    "Без стая, история и екран, защото Tavi ги пази в друга мерна единица: {readings}. Чатовете пак могат да ги прочетат.",
   "settings.device.screenSome": "{name} (само {readings})",
   "settings.device.comfortable": "Приятно",
   "settings.device.comfortableHint": "Под или над това екранът казва студено, топло, сухо или влажно.",

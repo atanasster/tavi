@@ -170,9 +170,18 @@ function putIn(
         return free === undefined ? [] : [free];
       });
   const isOut = (sensor: string): boolean => !meant.some((placed) => placed.sensor === sensor);
-  // Of the kinds that only its description has the home takes so many, and each in one unit: where the whole device is placed, the others are left out.
+  /** Whether another sensor measures the same in that room. */
+  const isTaken = (kind: HomeReadingKind): boolean =>
+    home.sensors.some(({ sensor, is, room: its }) => is === kind && its === name && isOut(sensor));
+  // A room has one of each kind, and of the kinds that only its description has the home takes so many, and each in one unit:
+  // where the whole device is placed, the others are left out. One that has a room already stays in it.
   const taken = new Map(home.sensors.filter(({ sensor }) => isOut(sensor)).map(({ is, measure }) => [is, measure?.unit]));
-  const fits = ({ sensor, is, measure }: Placed): boolean => {
+  const fits = (placed: Placed): boolean => {
+    const { sensor, is, measure } = placed;
+    if (isTaken(is)) {
+      reasons.push(keyedError("CONFLICT", "error.home.roomHas", { room: name }));
+      return false;
+    }
     if (!isOtherKind(is)) return true;
     if (taken.has(is) && taken.get(is) !== measure?.unit) {
       const reading = sensor.slice(sensor.lastIndexOf("/") + 1);
@@ -194,9 +203,6 @@ function putIn(
   const [reason] = reasons;
   if (reason !== undefined && mine.length === 0) throw reason;
   const moved = new Map(mine.map((placed) => [placed.sensor, placed]));
-  const others = home.sensors.filter(({ sensor }) => !moved.has(sensor));
-  if (mine.some(({ is }) => others.some((other) => other.is === is && other.room === name)))
-    throw keyedError("CONFLICT", "error.home.roomHas", { room: name });
   const next = withoutEmpty({
     ...home,
     rooms: there === undefined ? [...home.rooms, { name }] : home.rooms,

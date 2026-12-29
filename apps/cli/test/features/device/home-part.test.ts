@@ -283,6 +283,26 @@ describe("a reading that only its device has a word for", () => {
     await expect(asks({ action: "room", reading: "r0", room: "Attic" })).rejects.toEqual(refused("error.home.otherUnit"));
   });
 
+  it("is left out of a room that has another of its kind, where the rest of its device finds a place", async () => {
+    const { asks, home } = pool({ manifest: own(3), home: { rooms: [{ name: "Shed" }], sensors: [placed(1, "mV")] } });
+    const { readings } = (await asks({ action: "room", room: "shed" })) as {
+      readonly readings: readonly { readonly id: string; readonly room?: string }[];
+    };
+    expect(readings.map(({ id, room }) => [id, room])).toEqual([
+      ["r0", "Shed"],
+      ["r1", undefined],
+      ["r2", "Shed"],
+    ]);
+    expect(home().sensors.map(({ sensor }) => sensor)).toEqual(["device:other/r1", "device:pool/r0", "device:pool/r2"]);
+    // Asked for alone it says why, and what is in another room already stays there.
+    await expect(asks({ action: "room", reading: "r1", room: "Shed" })).rejects.toEqual(refused("error.home.roomHas"));
+    await asks({ action: "room", reading: "r1", room: "Attic" });
+    await asks({ action: "room", room: "Attic" });
+    await asks({ action: "room", room: "Shed" });
+    const roomOf = (id: string) => home().sensors.find(({ sensor }) => sensor === `device:pool/${id}`)?.room;
+    expect(["r0", "r1", "r2"].map(roomOf)).toEqual(["Shed", "Attic", "Shed"]);
+  });
+
   it("is one of as many as a home and a screen have room for", async () => {
     const { asks, home } = pool({ manifest: own(HOME_OTHERS_MAX + 1) });
     await asks({ action: "room", room: "Attic" });

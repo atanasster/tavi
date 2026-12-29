@@ -502,6 +502,10 @@ export const settings = {
   "settings.device.screens": "Show it on",
   "settings.device.screensHint": "A screen shows this of every room, and anybody beside it can read it.",
   "settings.device.screensMost": "A screen shows at most {most} of these: {readings}.",
+  "settings.device.leftOut":
+    "Not in that room: {readings}. Another sensor measures the same there, or the home has no place for it. You can try another room for each below.",
+  "settings.device.otherUnit":
+    "No room, memory or screen for these, because Tavi keeps them in another unit: {readings}. Chats can still read them.",
   "settings.device.screenSome": "{name} (only {readings})",
   "settings.device.comfortable": "Comfortable",
   "settings.device.comfortableHint": "A screen says cold, warm, dry or damp when it is below or above this.",
