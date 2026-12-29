@@ -121,6 +121,11 @@ export const CenterSummaryAnswerSchema = z.strictObject({
    * reads an owner from before languages.
    */
   locale: LocaleSchema.optional(),
+  /**
+   * There while a device answers as the household: it has a memory and reminders of its own to look at. What waits there to be
+   * remembered is an admin's to say, and is 0 for anybody else. Set by the owner, not the repository.
+   */
+  household: z.strictObject({ memoryProposals: count }).optional(),
   today: CenterDateSchema,
   counts: z.strictObject({
     /** Tasks waiting on each kind of decision themselves; a need hoisted from a worker is counted on the worker only. */

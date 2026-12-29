@@ -11,7 +11,7 @@ import { keepMemoryLonger, listPastMemory } from "./memory-api.js";
 import { KIND_LABELS, readOnly } from "./memory-model.js";
 import { recordKey, type Context, endDay, RecordMeta, RecordText } from "./MemoryRecord.js";
 import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useHouseholds, useWorkspace } from "../shell/Workspace.js";
 import { FieldParts } from "../../ui/Field.js";
 
 /**
@@ -95,7 +95,7 @@ function PastRow({ item, context, onKept }: { readonly item: MemoryItem; readonl
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const ids = useId();
-  const locked = readOnly(item);
+  const locked = readOnly(item) || !useHouseholds().mayChange;
   const end = item.expiryAt ?? item.validTo;
   const ended = end === undefined ? undefined : shortDay(endDay(end, context.timeZone), context.today);
   const erased = item.erasesAt === undefined ? undefined : shortDay(localDate(item.erasesAt, context.timeZone), context.today);

@@ -166,6 +166,7 @@ export function Hardware({
   const accept = async (unit: HardwareUnit, { placing, marked }: LetIn): Promise<string | undefined> => {
     const { id, cameAt, review } = unit;
     const { name, area, about } = placing.as === "device" ? placing.words : { name: "", area: "", about: "" };
+    const whose = placing.as === "device" ? placing.whose : undefined;
     const taken = await askHardware<HardwareAccepted>({
       action: "accept",
       unit: id,
@@ -174,7 +175,12 @@ export function Hardware({
       ...(marked ? { marked: true } : {}),
       ...(placing.as === "board"
         ? { into: placing.into, ...("board" in placing ? { board: placing.board } : { replaces: placing.replaces }) }
-        : { name, ...(area === "" ? {} : { area }), ...(about === "" ? {} : { about }) }),
+        : {
+            name,
+            ...(area === "" ? {} : { area }),
+            ...(about === "" ? {} : { about }),
+            ...(whose === undefined ? {} : { belongs: whose }),
+          }),
     });
     // One that joined again meanwhile is shown as it is now.
     units.reload();
@@ -269,7 +275,14 @@ export function Hardware({
           />
           {waitingText === undefined ? null : <Notice>{waitingText}</Notice>}
           <LoadState error={units.error} reload={units.reload} loading={false} />
-          <WaitingUnits units={unitsWaiting} devices={devices} accept={accept} decline={decline} describe={describe} />
+          <WaitingUnits
+            units={unitsWaiting}
+            devices={devices}
+            takers={data?.takers}
+            accept={accept}
+            decline={decline}
+            describe={describe}
+          />
           {data !== undefined && devices.length === 0 && allUnits.length === 0 && unitsAsking.length === 0 ? (
             <Notice>{t("settings.hardware.none")}</Notice>
           ) : null}
@@ -355,6 +368,7 @@ export function Hardware({
             if (comes) say(translateNow("settings.hardware.find.joined", { title: titleOf(open.unit) }));
           }}
           devices={devices}
+          takers={data?.takers}
           accept={async (unit, how) => andClose(await accept(unit, how))}
           decline={async (unit) => andClose(await decline(unit))}
           describe={describe}

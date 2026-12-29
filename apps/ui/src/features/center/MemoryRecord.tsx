@@ -8,6 +8,7 @@ import { localDate, shortDay } from "../../lib/time.js";
 import { getMemory } from "./memory-api.js";
 import { revealKey, scopeLabel } from "./memory-model.js";
 import { Button } from "../../ui/Button.js";
+import { useHouseholds } from "../shell/Workspace.js";
 
 export const recordKey = (record: MemoryItem): string => record.recordId;
 /** What the page says about a person or a date: the feed's summary, or nothing yet. */
@@ -39,9 +40,13 @@ export function RecordMeta({
   readonly extra?: readonly string[] | undefined;
 }) {
   const t = useT();
+  // To the household its own records are "personal", which is no word for what everybody at home knows.
+  const { ofHousehold } = useHouseholds();
   return (
     <span className="memory-meta">
-      <span className="memory-scope">{scopeLabel(item.target, context.agentNames)}</span>
+      {ofHousehold && item.target === "personal" ? null : (
+        <span className="memory-scope">{scopeLabel(item.target, context.agentNames)}</span>
+      )}
       <time dateTime={item.updatedAt}>{shortDay(localDate(item.updatedAt, context.timeZone), context.today)}</time>
       {item.sensitivity === "sensitive" ? <span>{t("center.memoryRecord.sensitive")}</span> : null}
       {(extra ?? []).map((part) => (

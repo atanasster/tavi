@@ -43,7 +43,8 @@ import { run } from "./support/process.js";
  * agreed to (then 1141 KiB), and by 5 KiB more, for a sentence for what each saved permission lets Tavi do, in both
  * languages (then 1146 KiB), and by 5 KiB more, for a page for each connection to a provider and one for a channel's rooms, where
  * what was typed by its id is picked by its name (then 1152 KiB). The first load's by 5 KiB the same day, for finding the number on
- * a device's screen among three: what is said at each step of it (then 556 KiB, and 1154 KiB in all).
+ * a device's screen among three: what is said at each step of it (then 556 KiB, and 1154 KiB in all). All JavaScript's by 5 KiB
+ * the same day, for whose a device is, chosen on its page and as it is let in (then 1157 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -63,7 +64,7 @@ if (!built) {
 
 const KIB = 1024;
 const FIRST_LOAD_GZIP_BUDGET = 560 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1155 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1160 * KIB;
 
 interface BundleReport {
   readonly entry: string;

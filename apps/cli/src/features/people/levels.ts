@@ -10,11 +10,34 @@ interface AdminPart<C extends IpcCommand> {
   readonly words: Parameters<typeof refuseKeyed>[1];
 }
 
+const READS_REMINDERS: ReadonlySet<string> = new Set(["list", "get", "fires", "todos", "acknowledge", "snooze"]);
+/** All that saying of a to-do that it is done, or is not, names. */
+const TICKS: ReadonlySet<string> = new Set(["action", "workspaceId", "household", "todoId", "status", "expectedUpdatedAt"]);
+
 const ADMIN_PARTS: { readonly [C in IpcCommand]?: AdminPart<C> } = {
   // A chat keeps the model its first message names, as `models set-chat` would set it.
   run: { named: ({ model }) => model !== undefined, words: "error.people.adminOnly" },
   // Everybody's profile of the agent's browser at once.
   browser: { named: (payload) => payload.action === "clear-profile" && payload.everyone === true, words: "error.people.adminOnly" },
+  // What the household knows is everybody's to read, and an admin's to change. What waits to be known was said in a room
+  // while others were out, and what is hidden was hidden for a reason: neither is a member's to read.
+  memory: {
+    named: (payload) =>
+      "household" in payload &&
+      payload.household === true &&
+      payload.action !== "usage" &&
+      !(payload.action === "list" && (payload.past === true || payload.statuses?.every((status) => status === "approved") === true)),
+    words: "error.people.adminOnly",
+  },
+  // Its reminders are heard by whoever is in the room: anybody may say that one is done.
+  reminders: {
+    named: (payload) =>
+      "household" in payload &&
+      payload.household === true &&
+      !READS_REMINDERS.has(payload.action) &&
+      !(payload.action === "todo-update" && Object.keys(payload).every((key) => TICKS.has(key))),
+    words: "error.people.adminOnly",
+  },
   schedules: {
     // Both name a place on the computer Tavi runs on.
     named: ({ folder, precheck }) => typeof folder === "string" || /^\s*file-changed\b/i.test(precheck ?? ""),

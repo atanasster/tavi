@@ -195,10 +195,17 @@ const NoteSchema = z.string().min(1).max(MEMORY_REVIEW_NOTE_MAX_CHARS);
 /** A preference value as the operator types it; stored as a string. */
 const PreferenceValueTextSchema = z.string().min(1).max(MAX_MEMORY_BODY_BYTES);
 
+/**
+ * What the household knows, which its devices in shared rooms answer from, in place of the asker's own memory. Everybody at
+ * home reads it; an admin keeps, changes and forgets it.
+ */
+const ofHousehold = z.literal(true).optional();
+
 export const MemoryPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("list"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     kinds: z.array(z.enum(MEMORY_KINDS)).min(1).max(MEMORY_KINDS.length).optional(),
     /** Absent: `MEMORY_IPC_DEFAULT_STATUSES`. */
     statuses: z.array(ListableStatusSchema).min(1).max(MEMORY_STATUSES.length).optional(),
@@ -237,6 +244,7 @@ export const MemoryPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("get"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     recordId: IdSchema,
     /** Return a sensitive record's title and body instead of `null`. */
     reveal: z.boolean().optional(),
@@ -263,6 +271,7 @@ export const MemoryPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("correct"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     recordId: IdSchema,
     /** The revision the edit was made against; a newer one is `REVISION_CONFLICT`. */
     expectedRevisionId: IdSchema.optional(),
@@ -282,6 +291,7 @@ export const MemoryPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("approve"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     recordId: IdSchema,
     expectedRevisionId: IdSchema.optional(),
     note: NoteSchema.optional(),
@@ -289,6 +299,7 @@ export const MemoryPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("reject"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     recordId: IdSchema,
     expectedRevisionId: IdSchema.optional(),
     note: NoteSchema.optional(),
@@ -303,6 +314,7 @@ export const MemoryPayloadSchema = z.discriminatedUnion("action", [
      */
     action: z.literal("replace"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     recordId: IdSchema,
     /** The proposal's revision the person saw. */
     expectedRevisionId: IdSchema.optional(),
@@ -312,11 +324,12 @@ export const MemoryPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("forget"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     recordId: IdSchema,
     /** Recorded in the content-free deletion journal. Absent: "forgotten by the operator". */
     reason: NoteSchema.optional(),
   }),
-  z.strictObject({ action: z.literal("usage"), workspaceId: IdSchema.optional() }),
+  z.strictObject({ action: z.literal("usage"), workspaceId: IdSchema.optional(), household: ofHousehold }),
   z.strictObject({
     /**
      * A memory card, rendered now from the canonical rows: a
@@ -351,6 +364,7 @@ export const MemoryPayloadSchema = z.discriminatedUnion("action", [
      */
     action: z.literal("decide-all"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     recordIds: z.array(IdSchema).min(1).max(MEMORY_IPC_LIST_MAX),
     decision: z.enum(["keep", "discard"]),
   }),

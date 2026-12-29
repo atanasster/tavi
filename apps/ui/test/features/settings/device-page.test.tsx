@@ -103,6 +103,33 @@ describe("Settings → Home devices, a device's page", () => {
     expect(refused.view.textContent).toContain("Another is called so");
   });
 
+  it("says whose it is and what that comes to, and is given to somebody else", async () => {
+    const takers = {
+      accountsOn: true,
+      people: [
+        { id: "operator", name: "Maya" },
+        { id: "p-ivo", name: "Ivo" },
+      ],
+    };
+    const { view, asked } = await hardware({ at: "hall", takers });
+    const row = () => [...view.querySelectorAll(".setting-row")].find((one) => one.textContent?.includes("Whose is it?"));
+    const trigger = () => row()?.querySelector(".select-trigger");
+    expect(trigger()?.textContent).toBe("Everyone at home");
+    expect(row()?.textContent).toContain("Admins can read what is said to it");
+    await pick(trigger(), "p-ivo");
+    expect(asked).toEqual([{ action: "belongs", id: "hall", to: "p-ivo" }]);
+    expect(trigger()?.textContent).toBe("Ivo");
+    expect(row()?.textContent).toContain("everyone in the room hears it");
+    const busy = await hardware({
+      at: "hall",
+      takers,
+      refuse: { belongs: { code: "CONFLICT", message: "Hall is answering somebody now" } },
+    });
+    await pick(busy.view.querySelector('[aria-label="Whose is it?"]'), "operator");
+    expect(busy.view.textContent).toContain("Hall is answering somebody now");
+    expect(busy.view.querySelector('[aria-label="Whose is it?"]')?.textContent).toBe("Everyone at home");
+  });
+
   it("offers what somebody is to look at first, and leads to every part of it", async () => {
     const { view, follow, where } = await hardware({ at: "greenhouse" });
     const review = view.querySelector(".hardware-review") as HTMLElement;

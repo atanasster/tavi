@@ -19,6 +19,7 @@ import type { ScheduleDraft } from "./PlainSchedules.js";
 import { ScheduleForm } from "./ScheduleForm.js";
 import { listSchedules, removeSchedule } from "./schedules-api.js";
 import { latestFires } from "./reminder-model.js";
+import { HouseholdReminders } from "./HouseholdReminders.js";
 import { listReminderFires, listReminders, listTodos, transitionReminder } from "./reminders-api.js";
 import { NewReminderForm, type ReminderStart } from "./Reminders.js";
 import { ScheduleTemplates, templateScheduleDraft, type ScheduleTemplate } from "./ScheduleTemplates.js";
@@ -413,6 +414,7 @@ export function Schedule({
       ) : null}
       <DoneReminders entries={done} timeZone={timeZone} onOpen={openReminder} />
       {offersReminders ? <Todos revision={heard} /> : null}
+      {offersReminders && summary?.household !== undefined ? <HouseholdReminders revision={heard} undoDelete={undoDelete} /> : null}
       {creating}
       {scheduleStart === undefined ? null : (
         <ScheduleForm

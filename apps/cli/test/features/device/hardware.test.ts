@@ -16,6 +16,7 @@ import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ONE_PERSONS } from "../../support/whose.js";
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import { SPEECH_SETUP_FILE, speechDirectory } from "../../../src/features/door/speech-files.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
@@ -56,6 +57,7 @@ const HOUSE = {
   pages: undefined,
   now: nowTimestamp,
   by: "operator",
+  whose: ONE_PERSONS,
 } as const satisfies Partial<HardwareDependencies>;
 
 describe("the devices of a home, from a page", () => {
@@ -120,6 +122,7 @@ describe("the devices of a home, from a page", () => {
       const said = { on: true, lost: true, sinceMs: 1, heardMs: 1 };
       let states: readonly StateNow[] = [{ ...sink, said }];
       const deps = {
+        whose: ONE_PERSONS,
         registry,
         dataDirectory: directory,
         repositories,
@@ -269,6 +272,7 @@ describe("the devices of a home, from a page", () => {
       const says = { unit, device: { model: "coach" } } as unknown as JoinUnit;
       let sinceMs = Date.now() - 1_000;
       const deps = {
+        whose: ONE_PERSONS,
         registry,
         repositories,
         dataDirectory: directory,
@@ -313,7 +317,13 @@ describe("the devices of a home, from a page", () => {
     const directory = directories.create();
     await withDevices(directory, async (registry, repositories) => {
       await registry.add("hall", "Hall");
-      const deps = { registry, repositories, dataDirectory: directory, tools: HOUSE.tools } as unknown as HardwareDependencies;
+      const deps = {
+        registry,
+        repositories,
+        dataDirectory: directory,
+        tools: HOUSE.tools,
+        whose: ONE_PERSONS,
+      } as unknown as HardwareDependencies;
       const reports = async () => [];
       const ask = async (payload: HardwarePayload) =>
         await hardwareCommand({ ...deps, reports, answers: async () => true, hasSidecar: () => false }, payload, hostCaller(true));
@@ -422,6 +432,7 @@ describe("the devices of a home, from a page", () => {
     const directory = directories.create();
     await withDevices(directory, async (registry, repositories) => {
       const deps = {
+        whose: ONE_PERSONS,
         registry,
         dataDirectory: directory,
         platform: "linux" as const,
@@ -549,7 +560,12 @@ describe("the devices of a home, from a page", () => {
       expect(await ask({ action: "units" })).toMatchObject({
         result: { units: [{ id: second, review: { alsoOn: ["comfort-coach"] } }, {}, {}, {}] },
       });
-      expect(await ask(accept(second))).toMatchObject({ result: { device: { id: "comfort-coach-2", name: "Comfort coach 2" } } });
+      // Given to nobody that lives here, it waits on; given to everybody at home, it is theirs from its first word.
+      expect(await ask(accept(second, { belongs: "Nobody" }))).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+      expect(registry.list()).toHaveLength(2);
+      expect(await ask(accept(second, { belongs: "household" }))).toMatchObject({
+        result: { device: { id: "comfort-coach-2", name: "Comfort coach 2", belongsTo: "household" } },
+      });
       const into = { into: "comfort-coach" };
       expect(await ask(accept(third, into))).toMatchObject(refusedWith("hardware.boardTaken", "CONFLICT"));
       expect(await ask(accept(third, { ...into, replaces: "eye" }))).toMatchObject(refusedWith("hardware.noBoard", "NOT_FOUND"));

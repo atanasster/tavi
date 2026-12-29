@@ -2,6 +2,7 @@ import { canonicalJson, type DeviceNamed, type HardwarePayload, type HardwareSho
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ONE_PERSONS } from "../../support/whose.js";
 import { hardwareCommand } from "../../../src/features/device/hardware.js";
 import { noticeWaitingManifests } from "../../../src/features/device/manifest-notice.js";
 import { manifestReviews, standingOf, takeManifest, watchName } from "../../../src/features/device/manifests.js";
@@ -47,6 +48,7 @@ async function served(
       async (payload) =>
         await hardwareCommand(
           {
+            whose: ONE_PERSONS,
             ...deps,
             states: undefined,
             server: undefined,

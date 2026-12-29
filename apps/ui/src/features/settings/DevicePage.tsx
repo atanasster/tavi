@@ -99,7 +99,7 @@ export function DevicePage(props: Props) {
 function useShown(device: ServedDeviceInfo) {
   const { client } = useWorkspace();
   const { id } = device;
-  return useLoaded(() => ask<HardwareShown>(client, "hardware", { action: "show", id }), [id, saidKey(device)]);
+  return useLoaded(() => ask<HardwareShown>(client, "hardware", { action: "show", id }), [id, saidKey(device), device.belongsTo]);
 }
 
 /** Changes what the list has of a device, and has it read again. */
@@ -165,6 +165,8 @@ function Main(props: Props) {
         device={device}
         home={inHome.home}
         settings={settings}
+        whose={shown.data?.whose}
+        give={async (to) => await change({ action: "belongs", id, to })}
         rename={async (name) => await change({ action: "rename", id, name })}
         stand={async (area) => await change({ action: "area", id, area })}
         changeHome={inHome.change}

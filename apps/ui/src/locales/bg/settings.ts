@@ -696,6 +696,13 @@ export const settings = {
   "settings.hardware.pctCharging": "{value}%, зарежда се",
   "settings.hardware.signalIs": "Сигнал на Wi-Fi",
   "settings.hardware.everyday": "Всекидневно",
+  "settings.hardware.whose": "Чие е?",
+  "settings.hardware.whose.everyone": "На всички вкъщи",
+  "settings.hardware.whose.me": "Мое",
+  "settings.hardware.whose.everyoneHint":
+    "За обща стая. Отговаря от това, което знае домакинството, а не от нечия лична памет, напомняния или акаунти. Администраторите могат да четат какво му се казва.",
+  "settings.hardware.whose.meHint": "Отговаря от твоята памет, напомняния и акаунти и всички в стаята го чуват.",
+  "settings.hardware.whose.personHint": "Отговаря от това, което Tavi знае за {name}, и всички в стаята го чуват.",
   "settings.hardware.nameHelp": "Как го наричате у дома, също и в чатовете",
   "settings.hardware.more": "Още",
   "settings.hardware.part.screen": "Екран",

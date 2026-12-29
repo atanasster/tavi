@@ -17,6 +17,7 @@ import type { IpcConnection } from "@tavi/runtime";
 import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ONE_PERSONS } from "../support/whose.js";
 import { hardwareCommand } from "../../src/features/device/hardware.js";
 import type { DeviceRegistry } from "../../src/features/device/registry.js";
 import type { SerialLine } from "../../src/features/device/serial-line.js";
@@ -139,6 +140,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
   const page = async (payload: HardwarePayload, isPage = true) =>
     await hardwareCommand(
       {
+        whose: ONE_PERSONS,
         registry,
         dataDirectory: directory,
         platform: "darwin",

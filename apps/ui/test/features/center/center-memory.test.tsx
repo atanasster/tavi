@@ -181,6 +181,48 @@ const centerAt = (client: SettingsClient) => {
 const sentOf = (sent: { command: string; payload: Record<string, unknown> }[], command: string, action: string) =>
   sent.filter((item) => item.command === command && item.payload["action"] === action).map((item) => item.payload);
 
+describe("what the household knows", () => {
+  const known = (admin: boolean, client: SettingsClient) => (
+    <InWorkspace client={client} workspaceId="default" admin={admin}>
+      <MemoryAndSkills
+        summary={summary({ household: { memoryProposals: admin ? 1 : 0 } })}
+        revision={0}
+        focusProposals={false}
+        onProposalsFocused={() => undefined}
+      />
+    </InWorkspace>
+  );
+  const tab = (view: ParentNode) => [...view.querySelectorAll('[role="tab"]')].find((one) => one.textContent?.startsWith("The household"));
+  const held = (): OwnerState => ({ approved: [record("ours")], proposed: [record("asked", { status: "proposed" })] });
+
+  it("is beside the reader's own, and an admin agrees to it and changes it", async () => {
+    const { client, sent } = owner(held());
+    const view = await mount(known(true, client));
+    expect(tab(view)?.textContent).toBe("The household’s (1)");
+    expect(sent.some(({ payload }) => payload["household"] === true)).toBe(false);
+    sent.length = 0;
+    await click(tab(view) as HTMLElement);
+    const memory = sent.filter(({ command }) => command === "memory");
+    expect(memory.length).toBeGreaterThan(0);
+    expect(memory.every(({ payload }) => payload["household"] === true)).toBe(true);
+    expect(view.querySelector("h2")?.textContent).toBe("What the household knows");
+    expect(view.querySelector(".memory-scope")).toBeNull();
+    expect(["Keep", "Correct", "Forget"].map((one) => buttons(view, one).length)).toEqual([1, 1, 1]);
+    expect(button(view, "Remember")).toBeUndefined();
+  });
+
+  it("is a member's to read, with nothing that waits for an admin", async () => {
+    const { client, sent } = owner(held());
+    const view = await mount(known(false, client));
+    await click(tab(view) as HTMLElement);
+    expect(view.textContent).toContain("Body of ours");
+    expect(view.textContent).not.toContain("Body of asked");
+    expect(["Keep", "Correct", "Forget"].map((one) => buttons(view, one).length)).toEqual([0, 0, 0]);
+    const asked = sent.filter(({ payload }) => payload["household"] === true && payload["action"] === "list");
+    expect(asked.some(({ payload }) => (payload["statuses"] as string[] | undefined)?.includes("proposed"))).toBe(false);
+  });
+});
+
 describe("chat notes across chats", () => {
   it("lists every chat's notes under their chat's name, each opening its chat, only where the owner keeps them", async () => {
     const note = (recordId: string, taskId: string, body: string, status: "approved" | "proposed" = "approved") =>

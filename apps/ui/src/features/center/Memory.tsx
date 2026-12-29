@@ -12,6 +12,7 @@ import {
 import { nowTimestamp } from "@tavi/contracts/util";
 
 import { useT } from "../../lib/i18n.js";
+import type { Outcome } from "../../lib/ipc.js";
 import { useSearchQuery } from "../../hooks/page.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { mergeBy, useOlderPage } from "../../lib/paging.js";
@@ -28,7 +29,7 @@ import { RememberForm } from "./MemoryRememberForm.js";
 import { MemoryRow } from "./MemoryRow.js";
 import { TidyUpSuggestions } from "./MemoryTidyUp.js";
 import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useHouseholds, useWorkspace } from "../shell/Workspace.js";
 
 /**
  * The Memory pane: what the agent proposes
@@ -52,6 +53,8 @@ interface Listed extends ListedRecords {
 interface Proposals extends ListedRecords {
   readonly otherProposals: MemoryListAnswer["otherProposals"];
 }
+
+const NO_PROPOSALS: Outcome<MemoryListAnswer> = { ok: true, value: { records: [], otherPeople: [] } };
 
 /** The memory settings as they are, once read: Settings → Memory is where an admin changes them. */
 function useMemoryMode() {
@@ -86,6 +89,7 @@ export function MemoryPane({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const { ofHousehold, mayChange } = useHouseholds();
   const [search, setSearch] = useState("");
   const query = useSearchQuery(search);
   const [listed, setListed] = useState<Listed>();
@@ -130,7 +134,8 @@ export function MemoryPane({
     const proposalLimit = Math.min(MEMORY_IPC_LIST_MAX, Math.max(MEMORY_PAGE_SIZE, heldProposals.current?.records.length ?? 0));
     void Promise.all([
       listMemory(client, workspaceId, { status: "approved", query, limit }),
-      listMemory(client, workspaceId, { status: "proposed", limit: proposalLimit }),
+      // What was said in a shared room and nobody agreed to yet is an admin's to read.
+      mayChange ? listMemory(client, workspaceId, { status: "proposed", limit: proposalLimit }) : NO_PROPOSALS,
       memoryUsage(client, workspaceId),
     ]).then(([records, proposals, used]) => {
       if (current !== generation.current) return;
@@ -157,7 +162,7 @@ export function MemoryPane({
       }
       if (used.ok) setUsage(used.value);
     });
-  }, [client, workspaceId, query, revision, attempt]);
+  }, [client, workspaceId, query, revision, attempt, mayChange]);
 
   const proposals = proposed?.records;
   useEffect(() => {
@@ -218,8 +223,8 @@ export function MemoryPane({
   const nowIso = nowTimestamp();
   const records = (listed?.records ?? []).filter((item) => !memoryRecordIsPast(item, nowIso));
   const groups = groupByKind(records);
-  const others = listed === undefined ? undefined : otherPeopleLine(listed.otherPeople, people);
-  const othersProposing = otherProposalsLine(proposed?.otherProposals, people);
+  const others = listed === undefined || ofHousehold ? undefined : otherPeopleLine(listed.otherPeople, people);
+  const othersProposing = ofHousehold ? undefined : otherProposalsLine(proposed?.otherProposals, people);
   // The summary's count, once it is at least what is loaded: it trails a decision made here by a moment.
   const proposalTotal =
     proposals !== undefined && proposalCount !== undefined && proposalCount >= proposals.length ? proposalCount : undefined;
@@ -235,14 +240,16 @@ export function MemoryPane({
           <Icon name="center-memory" size="sm" />
         </span>
         <div>
-          <h2 id="memory-title">{t("center.memory.title")}</h2>
+          <h2 id="memory-title">{t(ofHousehold ? "center.household.memory" : "center.memory.title")}</h2>
           <p className="memory-pane-sub meta-sm memory-figure">{usage === undefined ? " " : usageLine(usage)}</p>
         </div>
         {/* Opens only: a half-filled form is closed by its own Cancel, never by a second press here. */}
-        <Button size="sm" aria-expanded={remembering} aria-controls={rememberId} onClick={() => setRemembering(true)}>
-          <Icon name="plus" size="sm" />
-          {t("center.memory.remember")}
-        </Button>
+        {ofHousehold ? null : (
+          <Button size="sm" aria-expanded={remembering} aria-controls={rememberId} onClick={() => setRemembering(true)}>
+            <Icon name="plus" size="sm" />
+            {t("center.memory.remember")}
+          </Button>
+        )}
       </header>
 
       {remembering ? (
@@ -295,7 +302,7 @@ export function MemoryPane({
           )}
         </section>
       )}
-      {proposals === undefined ? null : <MemoryBulkDecide items={proposals} onDone={refresh} />}
+      {proposals === undefined || !mayChange ? null : <MemoryBulkDecide items={proposals} onDone={refresh} />}
       {othersProposing === undefined ? null : <p className="memory-others meta-sm">{othersProposing}</p>}
 
       <div className="memory-search">
@@ -305,11 +312,13 @@ export function MemoryPane({
       {!loaded && error === undefined ? <Pending label={t("center.memory.loading")} className="notice memory-status" status /> : null}
       {nothing ? (
         <Empty className="memory-status">
-          {mode?.enabled === false
-            ? t("center.memory.emptyPaused")
-            : mode?.capture === "off"
-              ? t("center.memory.emptyNoSuggestions")
-              : t("center.memory.empty")}
+          {ofHousehold
+            ? t("center.household.memoryNone")
+            : mode?.enabled === false
+              ? t("center.memory.emptyPaused")
+              : mode?.capture === "off"
+                ? t("center.memory.emptyNoSuggestions")
+                : t("center.memory.empty")}
         </Empty>
       ) : null}
       {listed !== undefined && query !== "" && records.length === 0 ? (

@@ -511,6 +511,26 @@ describe("Settings → Home devices, a new board", () => {
     expect((view.querySelector('input[name="name"]') as HTMLInputElement).value).toBe(declares.device.model);
   });
 
+  it("is asked whose it is to be only where several people have accounts, and is the household's unless a person is picked", async () => {
+    const whose = (view: ParentNode) => {
+      const label = [...view.querySelectorAll("label")].find((one) => one.textContent === "Whose is it?");
+      return label === undefined ? null : document.getElementById(label.htmlFor);
+    };
+    const alone = await hardware({ devices: [], waiting: [WAITING] });
+    expect(whose(alone.view)).toBeNull();
+    const people = [
+      { id: "operator", name: "Maya" },
+      { id: "p-ivo", name: "Ivo" },
+    ];
+    for (const picked of [undefined, "p-ivo"]) {
+      const { view, asked, press } = await hardware({ devices: [], waiting: [WAITING], takers: { accountsOn: true, people } });
+      expect(whose(view)?.textContent).toBe("Everyone at home");
+      if (picked !== undefined) await pick(whose(view), picked);
+      await press("Let it in");
+      expect(asked).toMatchObject([{ action: "accept", belongs: picked ?? "household" }]);
+    }
+  });
+
   it("is let in as a part of a device, in another board's place, or turned away", async () => {
     const { review: _review, ...bare } = WAITING;
     const { view, asked, press } = await hardware({ waiting: [bare] });

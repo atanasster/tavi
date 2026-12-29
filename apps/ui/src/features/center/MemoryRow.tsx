@@ -9,7 +9,7 @@ import { correctMemory, forgetMemory, forgetWaitsFor, getMemory } from "./memory
 import { readOnly } from "./memory-model.js";
 import { type Context, untilLine, RecordMeta, RecordText, useReveal, RevealButton } from "./MemoryRecord.js";
 import { RowAction } from "../../ui/RowAction.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useHouseholds, useWorkspace } from "../shell/Workspace.js";
 import { FieldParts } from "../../ui/Field.js";
 
 type RowMode =
@@ -43,7 +43,8 @@ export function MemoryRow({
   const [failure, setFailure] = useState<string>();
   const [note, setNote] = useState<string>();
   const ids = useId();
-  const locked = readOnly(item);
+  const { mayChange } = useHouseholds();
+  const locked = readOnly(item) || !mayChange;
   const until = untilLine(item, context);
 
   const correcting = mode.kind === "correct";
@@ -166,7 +167,7 @@ export function MemoryRow({
       )}
       {mode.kind === "view" ? (
         <div className="memory-actions">
-          {item.redacted ? <RevealButton reveal={reveal} disabled={busy} /> : null}
+          {item.redacted && mayChange ? <RevealButton reveal={reveal} disabled={busy} /> : null}
           {locked ? null : (
             <>
               <RowAction disabled={busy} onClick={() => startCorrect()}>

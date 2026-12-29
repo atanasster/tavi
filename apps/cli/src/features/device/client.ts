@@ -15,7 +15,9 @@ import {
   type HardwareManifest,
   type HardwareManifestReview,
   type HardwareReport,
+  type DeviceWhose,
   type HardwareShown,
+  isHousehold,
   type HardwareAccepted,
   type HardwarePairing,
   type HardwarePermit,
@@ -293,6 +295,8 @@ export async function deviceCliCommand(
           const units = device.parts.filter(({ unitId }) => unitId !== null).map(({ part }) => part);
           return `removed ${device.id}: its chat stays\n${units.length === 0 ? "" : `  ${units.join(", ")}: ${ERASES}\n`}`;
         });
+      case "belongs":
+        return await belongsTo(options, io, host, id);
       case "about":
         return await changeDevice(options, io, host, { action: "about", id, about: options.deviceAbout ?? null }, (device) =>
           device.about === null ? `${device.id} has no sentence of yours\n` : `${device.id}: ${device.about}\n`,
@@ -424,6 +428,8 @@ async function changeHardware(
     offline: async (store) => {
       const { openDeviceRegistry } = await import("./registry.js");
       const { hardwareCommand } = await import("./hardware.js");
+      const { holderOfDevice } = await import("./holder.js");
+      const { accountHolders, accountsAreOn } = await import("../hub/mode.js");
       const { freePorts, samePort } = await import("./ports.js");
       const { repositories } = store.asPort();
       const registry = await openDeviceRegistry({
@@ -438,6 +444,9 @@ async function changeHardware(
         },
         warn: (message, fields) => io.stderr(`tavi device: ${message}: ${JSON.stringify(fields)}\n`),
       });
+      const mainPerson = (await repositories.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId ?? "operator";
+      const accountsOn = await accountsAreOn(store);
+      const holders = await accountHolders(store, repositories.people, DEFAULT_WORKSPACE_ID);
       const answer = await hardwareCommand(
         {
           registry,
@@ -463,8 +472,14 @@ async function changeHardware(
           watches: undefined,
           pages: undefined,
           repositories,
+          whose: {
+            holderOf: (device) =>
+              holderOfDevice(device, { mainPerson, accountsOn, isHere: (person) => person === mainPerson || holders.includes(person) }),
+            accountsOn: async () => accountsOn,
+            answersNow: async () => false,
+          },
           now: nowTimestamp,
-          by: (await repositories.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId,
+          by: mainPerson,
         },
         payload,
         hostCaller(false),
@@ -475,6 +490,25 @@ async function changeHardware(
     },
   });
 }
+
+/** `tavi device belongs`: gives a device to the household or a person, or with neither says whose it is. */
+async function belongsTo(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
+  const to = options.deviceBelongs;
+  if (to !== undefined) {
+    const given = await changeHardware(options, io, host, { action: "belongs", id, to }, () => undefined);
+    if (given !== EXIT.ok) return given;
+  }
+  return await changeHardware(options, io, host, { action: "show", id }, (result) => {
+    const { whose, device } = result as HardwareShown;
+    print(io, options, { device: device.id, ...whose }, `${device.id} ${whoseText(whose)}\n`);
+  });
+}
+
+/** Whom a device answers as, and what that means for whoever stands in front of it. */
+const whoseText = ({ answersAs, people }: DeviceWhose): string =>
+  isHousehold(answersAs)
+    ? "is everyone's at home: it answers from what the household knows, and from nobody's own memory or accounts. Admins can read what is said to it"
+    : `is ${people.find(({ id }) => id === answersAs)?.name ?? answersAs}'s: it answers from their memory, reminders and accounts, and everyone in the room hears it`;
 
 /** What asks the owner for a command that goes on by its answer: its result, or the exit code of a refusal that was said. */
 const asksHardware =
@@ -638,7 +672,16 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       io.stderr(`unit ${unitName(unit)} does not say it is what ${options.digest} names: see tavi device waiting\n`);
       return EXIT.resumeNotApplicable;
     }
-    const { deviceName: name, deviceArea: area, deviceAbout: about, deviceBoard: board, into, replaces, marked } = options;
+    const {
+      deviceName: name,
+      deviceArea: area,
+      deviceAbout: about,
+      deviceBelongs: belongs,
+      deviceBoard: board,
+      into,
+      replaces,
+      marked,
+    } = options;
     const digest = review?.declares === undefined ? undefined : review.digest;
     const before = into === undefined || replaces === undefined ? { unitId: null } : await unitOfBoard(options, io, host, into, replaces);
     if ("exit" in before) return before.exit;
@@ -650,7 +693,7 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
         action: "accept",
         unit: unit.id,
         cameAt: unit.cameAt,
-        ...definedOnly({ name, area, about, board, into, replaces, digest, marked, sounding: options.sounding }),
+        ...definedOnly({ name, area, about, belongs, board, into, replaces, digest, marked, sounding: options.sounding }),
       },
       (result) => {
         const accepted = result as HardwareAccepted;
@@ -939,6 +982,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
     const lines = [
       `${device.id}, called ${device.name}${device.area === null ? "" : `, in ${device.area}`}`,
       ...(device.about === null ? [] : [`  ${device.about}`]),
+      `  ${whoseText(shown.whose)}`,
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
       ...(device.language === null && device.voice === null && device.voiceCore === null ? [] : speechLines(device).slice(1)),
