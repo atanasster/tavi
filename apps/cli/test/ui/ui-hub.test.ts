@@ -2,6 +2,7 @@ import type { SignInStateResult } from "@tavi/contracts";
 import { delay, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { AnnouncedPage } from "../../src/features/hub/announce.js";
 import { followHub } from "../../src/server/ui-hub.js";
 
 const ORIGIN = "http://127.0.0.1:8790";
@@ -20,6 +21,7 @@ function following(options: { readonly ownerAwayMs?: number } = {}) {
   let missing: readonly string[] = [];
   let looks = 0;
   const opened: (readonly string[])[] = [];
+  const announced: (AnnouncedPage | undefined)[] = [];
   const reported: { readonly revision: number; readonly origins: readonly string[] }[] = [];
   const follower = followHub({
     origin: ORIGIN,
@@ -35,6 +37,7 @@ function following(options: { readonly ownerAwayMs?: number } = {}) {
       reported.push({ revision, origins });
       return Promise.resolve();
     },
+    announcer: { say: (where) => announced.push(where) },
     retryMs: 5,
     ...options,
   });
@@ -42,6 +45,7 @@ function following(options: { readonly ownerAwayMs?: number } = {}) {
   return {
     follower,
     opened,
+    announced,
     reported,
     looks: () => looks,
     say: (next: SignInStateResult | undefined) => (state = next),
@@ -113,6 +117,30 @@ describe("a bridge that follows the hub", () => {
     await waitFor(() => reported.length === 2);
     expect(opened.at(-1)).toEqual([]);
     expect(reported.at(-1)).toEqual({ revision: 2, origins: [] });
+  });
+
+  it("is announced where it did open, under the server's id, and no more once the hub is off or its owner stays away", async () => {
+    const { follower, announced, reported, say, miss } = following({ ownerAwayMs: 10 });
+    await waitFor(() => reported.length === 1);
+    // An owner that names no id, as one from before there was one to name.
+    expect(announced).toEqual([undefined]);
+    const on: SignInStateResult = { ...ON, server: "0123456789abcdef", reach: { port: 8790, addresses: [ADDRESS, "10.0.0.7"], names: [] } };
+    miss(["10.0.0.7"]);
+    say(on);
+    follower.look();
+    await waitFor(() => announced.length > 1);
+    expect(announced[1]).toEqual({ server: "0123456789abcdef", port: 8790, addresses: [ADDRESS] });
+    say({ mode: "solo", revision: 3 });
+    follower.look();
+    await waitFor(() => reported.at(-1)?.revision === 3);
+    expect(announced.at(-1)).toBeUndefined();
+    miss([]);
+    say(on);
+    follower.look();
+    await waitFor(() => announced.at(-1)?.addresses.length === 2);
+    say(undefined);
+    follower.look();
+    await waitFor(() => announced.at(-1) === undefined);
   });
 
   it("tries an address that did not open again, and names nothing meanwhile", async () => {

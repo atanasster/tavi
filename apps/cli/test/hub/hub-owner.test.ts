@@ -122,8 +122,11 @@ describe("the hub's settings", () => {
       admin: { name: "Ana", hasPassword: true },
     });
     const reach = { port: 8800, addresses: ["192.168.1.20"], names: ["study.local"] };
-    expect(hub.state()).toEqual({ mode: "hub", revision: 1, reach });
-    expect((await open()).state()).toEqual({ mode: "hub", revision: 0, reach });
+    // Made as it is first turned on, and the same from then on.
+    const { server } = hub.state();
+    expect(server).toMatch(/^[0-9a-f]{16}$/);
+    expect(hub.state()).toEqual({ mode: "hub", revision: 1, reach, server });
+    expect((await open()).state()).toEqual({ mode: "hub", revision: 0, reach, server });
   });
 
   it("does not turn on before the main admin has a password, or with one that will not do", async () => {

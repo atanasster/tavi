@@ -111,6 +111,9 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  * (`search`) are additive: an owner advertises what it implements in
  * `ready.features`, so they need no version.
  *
+ * v11 names the server in the sign-in state, for `tavi ui` to announce itself under: a bridge of v10 cannot read such a
+ * state, and would close the hub's addresses half a minute later, so it is refused at the handshake instead.
+ *
  * v10 gives a request its `caller`, the person a page is signed in as, which only `tavi ui`'s bridge may send: an older
  * owner would drop it unread and answer a member as the operator, so a bridge that sends it is refused at the handshake
  * instead. With it come the `people`, `sign-in` and `hub` commands and the `sign-in-ended` and `hub-changed` frames.
@@ -154,7 +157,7 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  */
 
 /** Bumped whenever a frame's meaning changes; a mismatch is refused, not guessed. */
-export const IPC_PROTOCOL_VERSION = 10;
+export const IPC_PROTOCOL_VERSION = 11;
 
 /** The documented remedy for a pre-connect version mismatch. */
 function protocolMismatchMessage(owner: number, client: number): string {

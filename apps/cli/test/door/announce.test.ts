@@ -3,7 +3,9 @@ import { hostname, userInfo } from "node:os";
 import { delay, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
-import { openDoorAnnouncer, placeToSay, type Announce } from "../../src/features/door/announce.js";
+import { openDoorAnnouncer, placeToSay } from "../../src/features/door/announce.js";
+import { openPageAnnouncer } from "../../src/features/hub/announce.js";
+import type { Announce } from "../../src/shared/announcer.js";
 
 type Said = Parameters<Announce>[0];
 const WHERE = { server: "0123456789abcdef", name: "Tavi 0123", port: 9443, addresses: ["192.168.1.20"] };
@@ -117,5 +119,34 @@ describe("where the door is, said on the network", () => {
     const reach = { port: 9443, addresses: ["192.168.1.20", "10.0.0.7"], known };
     expect(placeToSay(reach, ["10.0.0.7"])).toEqual(WHERE);
     expect(placeToSay(undefined, [])).toBeUndefined();
+  });
+});
+
+describe("where the web UI is, said on the network", () => {
+  it("names the server's id alone, under a host of its own beside the door's", async () => {
+    const heard: Said[] = [];
+    const log: string[] = [];
+    const page = openPageAnnouncer(
+      (line) => log.push(line),
+      (service, failed) => {
+        heard.push(service);
+        failed(new Error("no route"));
+        return () => Promise.resolve();
+      },
+    );
+    page.say({ server: WHERE.server, port: 8790, addresses: WHERE.addresses });
+    await waitFor(() => heard.length === 1);
+    expect(heard).toEqual([
+      {
+        name: WHERE.server,
+        type: "tavi",
+        port: 8790,
+        hostname: `${WHERE.server}-ui.local`,
+        txt: { txtvers: "1" },
+        restrictedAddresses: ["192.168.1.20"],
+      },
+    ]);
+    expect(log).toEqual(["ui: the phone app cannot find it by looking on the network: no route"]);
+    await page.close();
   });
 });

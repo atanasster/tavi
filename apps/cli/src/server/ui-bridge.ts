@@ -57,7 +57,9 @@ import { cookiesNamed, createUiAuth, UNREACHABLE, type PageSession } from "./ui-
 
 import { isForwarded, peerOf } from "./peer.js";
 import { createPluginUiRoute, isPlainNetwork, pluginFrameSource } from "./plugin-ui-route.js";
+import { openPageAnnouncer } from "../features/hub/announce.js";
 import { servedHosts, type HubNetwork } from "../features/hub/hosts.js";
+import type { Announce } from "../shared/announcer.js";
 import { oauthCallbackPage } from "../features/oauth/flow.js";
 
 /** Where a provider sends the browser back after an OAuth sign-in. */
@@ -208,6 +210,8 @@ export interface UiBridgeOptions {
   readonly network?: HubNetwork;
   /** Serve the network where the owner says, from now on (`tavi hub`), in place of `network`. */
   readonly followsHub?: boolean;
+  /** How a bridge that follows the hub says on the network where it is; a test's own. */
+  readonly announce?: Announce;
   /** The owner came back speaking another IPC protocol: this bridge can serve it no more. */
   readonly onOtherProtocol?: () => void;
   /** A test's shorter timings for the screens on `/display/socket`. */
@@ -1339,7 +1343,8 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       return [...failed];
     });
   if (options.network !== undefined) await serveOn(options.network);
-  if (options.followsHub === true) hub = followHub({ origin, state: auth.hubState, report: auth.serving, serveOn });
+  const announcer = options.followsHub === true ? openPageAnnouncer(log, options.announce) : undefined;
+  if (announcer !== undefined) hub = followHub({ origin, state: auth.hubState, report: auth.serving, serveOn, announcer });
 
   return {
     origin,
@@ -1354,6 +1359,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     async close() {
       closing = true;
       hub?.close();
+      const goodbye = announcer?.close();
       clearInterval(heartbeat);
       for (const tab of [...tabs]) closeTab(tab, 1001, "tavi ui is stopping");
       for (const client of sockets.clients) client.terminate();
@@ -1363,6 +1369,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       await reaching(async () => {
         for (const address of [...listeners.keys()]) await leave(address);
       });
+      await goodbye;
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

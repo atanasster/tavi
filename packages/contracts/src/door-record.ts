@@ -8,6 +8,8 @@ import { ServerNameSchema, serverNameOf } from "./units.js";
 
 /** What a door announces itself as (DNS-SD), under the id of its server. */
 export const DOOR_SERVICE = "tavi-door";
+/** What the web UI announces itself as while the hub is on, under the same id: the phone app finds it by that. */
+export const PAGE_SERVICE = "tavi";
 /** The record's own version. One of another version is read as if there were none. */
 const DOOR_RECORD_VERSION = "1";
 

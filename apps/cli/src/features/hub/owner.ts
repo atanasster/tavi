@@ -24,6 +24,7 @@ import { isTrustedProxyEntry } from "@tavi/runtime";
 import { createFollowers, type Follower } from "../../shared/followers.js";
 import { jsonOf } from "../../shared/json-of.js";
 import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
+import { serverIdOf } from "../../shared/server-id.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { passwordRefusal } from "../people/passwords.js";
 import type { SignIns } from "../people/sign-ins.js";
@@ -130,6 +131,8 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     return { ...plain, urls, proxies: [...new Set([...here, ...(publicUrl === undefined ? [] : trustedProxies)])] };
   };
   let reach = await reachOf(settings);
+  /** None while the hub was never on: a server nobody looks for needs no id. */
+  let server = settings.mode === "hub" ? await serverIdOf(options.settings) : undefined;
 
   const urlsOf = (): readonly string[] => {
     if (settings.mode === "solo") return [];
@@ -165,6 +168,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     if (next.trustedProxies !== settings.trustedProxies) await options.settings.set(PROXIES_SETTING, JSON.stringify(next.trustedProxies));
     if (next.tailscalePort !== settings.tailscalePort)
       await options.settings.set(TAILSCALE_PORT_SETTING, next.tailscalePort === undefined ? "" : String(next.tailscalePort));
+    if (next.mode === "hub") server ??= await serverIdOf(options.settings);
     await options.settings.set(HUB_MODE_KEY, next.mode);
     settings = next;
     reach = await reachOf(next);
@@ -307,7 +311,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     state: () => ({
       mode: settings.mode,
       revision: bridges.revision(),
-      ...(settings.mode === "hub" ? definedOnly({ reach, home: settings.home }) : {}),
+      ...(settings.mode === "hub" ? definedOnly({ reach, home: settings.home, server }) : {}),
     }),
     urls: () => {
       const [urls, answering] = [urlsOf(), bridges.open()];

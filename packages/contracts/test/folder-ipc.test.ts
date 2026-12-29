@@ -22,8 +22,8 @@ const run = { prompt: "hi", workspaceId: "default", principal: "operator", opera
 describe("protocol 7", () => {
   it("refuses an older peer with the standard upgrade message", () => {
     // v8, v9 (a spoken device's, its sensors') and v10 (who a request is from) came after: a protocol-7 peer is refused the same way.
-    expect(IPC_PROTOCOL_VERSION).toBe(10);
-    expect(protocolMismatchError(6).message).toBe("the running `tavi serve` speaks protocol 6; this CLI speaks 10 — restart the service");
+    expect(IPC_PROTOCOL_VERSION).toBe(11);
+    expect(protocolMismatchError(6).message).toBe("the running `tavi serve` speaks protocol 6; this CLI speaks 11 — restart the service");
   });
 
   it("adds folder and browse to the contract and, deliberately, to the bridge's allowlist", () => {

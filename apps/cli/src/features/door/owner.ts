@@ -25,7 +25,6 @@ import {
   type HubListen,
   type LinkNotAsked,
   SERVER_NAME_MAX_BYTES,
-  ServerIdSchema,
   ServerNameSchema,
   UNIT_SHOWN,
   controllerName,
@@ -40,6 +39,7 @@ import { createFollowers, type Follower } from "../../shared/followers.js";
 import { jsonOf } from "../../shared/json-of.js";
 import { createPairingCodes } from "../../shared/pairing-codes.js";
 import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import { serverIdOf } from "../../shared/server-id.js";
 import { HOST_ADDRESSES, homeAddresses, isPrivateAddress, type HostAddresses } from "../hub/addresses.js";
 import { HOUSEHOLD_ROOT_REF, type WritableCredentialStore } from "../credentials/store.js";
 import { isPage, type Caller } from "../people/caller.js";
@@ -57,8 +57,6 @@ const ON_SETTING = "door.on";
 /** A JSON array of addresses; absent or `auto`, whatever this computer has on a home network. */
 const LISTEN_SETTING = "door.listen";
 const PORT_SETTING = "door.port";
-/** What this server is looked up by, made once. */
-const SERVER_ID_SETTING = "door.id";
 /** What a person has new devices list it as; absent or empty, a name made of that id. */
 const NAME_SETTING = "door.name";
 
@@ -271,14 +269,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     return kept === null ? await keepRoot(makeRoot(options.now())) : (JSON.parse(kept) as KeptRoot);
   };
 
-  /** Kept once it is made: every unit that joined looks this server up by it. */
-  const serverId = async (): Promise<string> => {
-    const kept = ServerIdSchema.safeParse(await options.settings.get(SERVER_ID_SETTING));
-    if (kept.success) return kept.data;
-    const made = randomBytes(8).toString("hex");
-    await options.settings.set(SERVER_ID_SETTING, made);
-    return made;
-  };
+  const serverId = async (): Promise<string> => await serverIdOf(options.settings);
 
   const nameNow = async (): Promise<DoorName> => ({ name: named ?? serverNameOf(await serverId()), given: named !== undefined });
   /** Has new devices list this server as `next`, or says what they do. */

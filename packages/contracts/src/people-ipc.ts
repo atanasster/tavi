@@ -15,6 +15,7 @@ import {
   SignInLabelSchema,
   SignInViaSchema,
 } from "./people.js";
+import { ServerIdSchema } from "./units.js";
 import { LocaleSchema, TimeZoneSchema } from "./workspace-settings.js";
 
 /**
@@ -224,12 +225,13 @@ export type SignInPayload = z.infer<typeof SignInPayloadSchema>;
 export type SignInAction = SignInPayload["action"];
 
 export const SignInWatchResultSchema = z.strictObject({ subscriptionId: IdSchema });
-/** `reach`: where the web UI is to be served on the network, and `home`, what the household calls it, with the hub on. `revision` moves with every change. */
+/** `reach`: where the web UI is to be served on the network, `home`, what the household calls it, and `server`, the id it is announced under, with the hub on. `revision` moves with every change. */
 export const SignInStateResultSchema = z.strictObject({
   mode: z.enum(HUB_MODES),
   revision: z.number().int().nonnegative(),
   reach: HubReachSchema.optional(),
   home: PersonNameSchema.optional(),
+  server: ServerIdSchema.optional(),
 });
 export type SignInStateResult = z.infer<typeof SignInStateResultSchema>;
 

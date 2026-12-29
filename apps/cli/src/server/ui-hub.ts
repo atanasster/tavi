@@ -2,8 +2,10 @@ import type { SignInStateResult } from "@tavi/contracts";
 import { isLoopbackHostname } from "@tavi/node-kit";
 import { createTrustedProxies } from "@tavi/runtime";
 
+import type { AnnouncedPage } from "../features/hub/announce.js";
 import { servedHosts, type HubNetwork } from "../features/hub/hosts.js";
 import { isTailnetUrl } from "../shared/address-ranges.js";
+import type { Announcer } from "../shared/announcer.js";
 import { followOwner, type OwnerFollower } from "./follow-owner.js";
 
 /**
@@ -21,12 +23,14 @@ export interface HubFollowerOptions {
   readonly state: () => Promise<SignInStateResult | undefined>;
   readonly report: (revision: number, origins: readonly string[]) => Promise<void>;
   readonly serveOn: (network: HubNetwork) => Promise<readonly string[]>;
+  /** Says on the network where it is open. */
+  readonly announcer?: Pick<Announcer<AnnouncedPage>, "say"> | undefined;
   readonly retryMs?: number;
   readonly ownerAwayMs?: number;
 }
 
-export function followHub({ origin, state, report, serveOn, retryMs, ownerAwayMs }: HubFollowerOptions): OwnerFollower {
-  const act = async ({ reach, revision }: SignInStateResult): Promise<boolean> => {
+export function followHub({ origin, state, report, serveOn, announcer, retryMs, ownerAwayMs }: HubFollowerOptions): OwnerFollower {
+  const act = async ({ reach, revision, server }: SignInStateResult): Promise<boolean> => {
     const { port = 0, addresses = [], names = [], urls = [], proxies = [] } = reach ?? {};
     // What is in front of it on this computer finds it at the loopback address; from elsewhere it finds the others.
     const fromHere = createTrustedProxies(proxies).trusts(LOOPBACK);
@@ -41,6 +45,7 @@ export function followHub({ origin, state, report, serveOn, retryMs, ownerAwayMs
     };
     const missed = await serveOn(network);
     const open = addresses.filter((address) => !missed.includes(address));
+    announcer?.say(server === undefined ? undefined : { server, port, addresses: open });
     // A name leads to this computer's addresses: with none of them open it leads nowhere.
     const served = servedHosts(origin, port, {
       port,
@@ -55,5 +60,9 @@ export function followHub({ origin, state, report, serveOn, retryMs, ownerAwayMs
     );
     return missed.length === 0;
   };
-  return followOwner({ state, act, away: async () => void (await serveOn(NOWHERE)), retryMs, ownerAwayMs });
+  const away = async (): Promise<void> => {
+    announcer?.say(undefined);
+    await serveOn(NOWHERE);
+  };
+  return followOwner({ state, act, away, retryMs, ownerAwayMs });
 }

@@ -23,6 +23,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
 import { runUi, type UiCommandOptions } from "../../src/features/ui/client.js";
+import { HOST_ADDRESSES, homeAddresses } from "../../src/features/hub/addresses.js";
+import type { Announce } from "../../src/shared/announcer.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
 import { startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
@@ -491,9 +493,18 @@ describe("following the hub", () => {
   };
 
   /** An owner, and a bridge told that the owner's computer is at `ADDRESS`. */
-  async function following() {
+  async function following(address = ADDRESS) {
     const directory = directories.create();
     const owner = await hubOwner(directory, running);
+    // Nothing of a test's is said on the network it runs on.
+    const announced: string[] = [];
+    const announce: Announce = ({ name, type, port }) => {
+      announced.push(`${name} ${type} ${String(port)}`);
+      return () => {
+        announced.push("goodbye");
+        return Promise.resolve();
+      };
+    };
     const dial = async (): Promise<Connection | undefined> => {
       const connection = await discoveryDialer(directory)();
       return connection === undefined
@@ -507,11 +518,11 @@ describe("following the hub", () => {
               const answer = await connection.request(command, payload, id, options);
               const state = answer.result as SignInStateResult | undefined;
               if (command !== "sign-in" || !answer.ok || state?.reach === undefined) return answer;
-              return { ...answer, result: { ...state, reach: { ...state.reach, addresses: [ADDRESS] } } };
+              return { ...answer, result: { ...state, reach: { ...state.reach, addresses: [address] } } };
             },
           };
     };
-    const bridge = await startUiBridge({ dataDirectory: directory, followsHub: true, dial });
+    const bridge = await startUiBridge({ dataDirectory: directory, followsHub: true, dial, announce });
     running.push(() => bridge.close());
     const turn = async (payload: HubPayload): Promise<HubStatus> => {
       const answer = await owner.terminal.request("hub", payload, `hub-${String((turns += 1))}`);
@@ -523,9 +534,21 @@ describe("following the hub", () => {
         (response) => response.status,
         () => undefined,
       );
-    return { ...owner, bridge, turn, load };
+    return { ...owner, bridge, turn, load, announced };
   }
   let turns = 0;
+
+  it("is announced under the server's id where it is open to the home, and says goodbye as it closes", async (ctx) => {
+    const [address] = homeAddresses(HOST_ADDRESSES);
+    if (address === undefined) return ctx.skip();
+    const { bridge, turn, announced } = await following(address);
+    const port = await freePort();
+    await turn({ action: "on", password: PASSWORD, port });
+    await waitFor(() => announced.length === 1);
+    expect(announced[0]).toMatch(new RegExp(`^[0-9a-f]{16} tavi ${String(port)}$`));
+    await bridge.close();
+    expect(announced.slice(1)).toEqual(["goodbye"]);
+  });
 
   it("opens when the hub is turned on, moves with its port, and closes with everybody signed out when it is turned off", async (ctx) => {
     const { bridge, turn, load, sessionId } = await following();
