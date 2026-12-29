@@ -2,7 +2,7 @@ import type { ModelPort, ModelRequest, ReplyResult, RunResult } from "@tavi/cont
 import { createFixtureModel, type ScriptedTurn } from "@tavi/test-support/fakes";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { temporaryDirectories, waitFor, delay } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CliIo } from "../../src/cli/io.js";
 import { handOnSteers } from "../../src/server/reply.js";
@@ -71,6 +71,22 @@ async function start(model: ModelPort): Promise<{ handle: ServeHandle; client: I
   clients.push(client);
   return { handle, client };
 }
+
+/**
+ * Waits until the owner, once the turn was over, looked for steers to hand on: a test's own, recorded sooner, could be
+ * handed on by the owner. The turn looks for them too, while it runs.
+ */
+const ownersHandOn = ({ tasks, transcripts }: ReturnType<ServeHandle["runtime"]["store"]["asPort"]>["repositories"]) => {
+  const openSteers = transcripts.openSteers.bind(transcripts);
+  let looked = false;
+  vi.spyOn(transcripts, "openSteers").mockImplementation(async (taskId) => {
+    const over = (await tasks.get(taskId))?.status === "completed" && !(await tasks.hasRunningAdmission(taskId));
+    const steers = await openSteers(taskId);
+    looked ||= over;
+    return steers;
+  });
+  return () => waitFor(() => looked);
+};
 
 const run = async (client: IpcClient, operationKey: string): Promise<RunResult> => {
   const started = await client.request(
@@ -278,9 +294,10 @@ describe("steering a running turn", () => {
 
   it("hands nothing on for a cancelled task", async () => {
     const { handle, client } = await start(createFixtureModel({ turns: [{ text: "first" }] }));
-    const started = await run(client, "op-cancelled");
     const repositories = handle.runtime.store.asPort().repositories;
-    await waitFor(async () => (await repositories.tasks.get(started.taskId))?.status === "completed");
+    const handedOn = ownersHandOn(repositories);
+    const started = await run(client, "op-cancelled");
+    await handedOn();
     await repositories.transcripts.recordSteer({
       steerId: "steer-c",
       taskId: started.taskId,
@@ -306,9 +323,10 @@ describe("steering a running turn", () => {
 
   it("reads whether a turn runs and whether the chat waits by indexed reads, never the whole admission list", async () => {
     const { handle, client } = await start(createFixtureModel({ turns: [{ text: "first" }, { text: "second" }] }));
-    const started = await run(client, "op-indexed");
     const repositories = handle.runtime.store.asPort().repositories;
-    await waitFor(async () => (await repositories.tasks.get(started.taskId))?.status === "completed");
+    const handedOn = ownersHandOn(repositories);
+    const started = await run(client, "op-indexed");
+    await handedOn();
     expect(await repositories.tasks.hasRunningAdmission(started.taskId)).toBe(false);
     await repositories.transcripts.recordSteer({
       steerId: "steer-i",
