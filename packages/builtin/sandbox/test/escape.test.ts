@@ -389,12 +389,11 @@ describe.skipIf(!RUNS)(`escape cases (${MODE ?? "skipped"}, ${process.platform})
   }, 60_000);
 
   it.skipIf(!LINUX)(
-    "E14: cannot mount or chroot; a nested user namespace stays inside the sandbox",
+    "E14: cannot mount, chroot or make a user namespace of its own",
     async () => {
       for (const line of ["mkdir -p m && mount -t tmpfs none m", "chroot / true"]) expect(refused(await sh(line)), line).toBe(true);
-      // srt 0.0.79 leaves user namespaces open inside (kernel attack surface): one is made…
-      expect((await sh("unshare -r id -u")).stdout).toBe(`${RAN}\n0\n`);
-      // …and gains nothing the sandbox denies.
+      // srt refuses a user namespace of the command's own: with one it could detach the read-only binds.
+      expect((await sh("unshare -r id -u")).stdout).toBe(`${RAN}\n`);
       for (const line of [`unshare -r cat ${join(home, ".ssh", "id_ed25519")}`, "unshare -r sh -c 'mount -t tmpfs none /mnt'"])
         expect(failed(await sh(line)), line).toBe(true);
     },

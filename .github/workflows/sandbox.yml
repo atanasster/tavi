@@ -91,6 +91,11 @@ jobs:
           /home/linuxbrew/.linuxbrew/bin/brew install lima
           echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
           sudo chmod 666 /dev/kvm || true
+      # Ubuntu's own AppArmor rule takes the capabilities of a user namespace made in a container too, whatever the
+      # container's options: these jobs prove Tavi on a Docker host without it (ubuntu-24.04-* prove one with it).
+      - name: User namespaces for the containers that use them
+        if: matrix.job == 'docker-nested' || matrix.job == 'docker-unconfined' || matrix.job == 'arm64'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: scripts/sandbox-matrix.sh run ${{ matrix.job }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
