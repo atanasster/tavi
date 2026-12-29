@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { deviceHolders, giveDevice, holderOfDevice } from "../../../src/features/device/holder.js";
 
-/** Whom a device answers as (plans/SHARED-DEVICE-PLAN.md, 4.2). */
+/** Whom a device answers as. */
 
 const HERE = new Set(["operator", "p-sam"]);
 const home = (accountsOn: boolean) => ({ mainPerson: "operator", accountsOn, isHere: (id: string) => HERE.has(id) });

@@ -24,6 +24,13 @@ paths = [
 ]
 
 [[allowlists]]
+description = "Example keys that scripts/export-schemas.mjs makes for the wire formats' vectors"
+condition = "AND"
+paths = ['''^docs/schemas/vectors/(join-session|match-number)\.json$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']
+
+[[allowlists]]
 description = "The fake secrets tests use, inside test folders only"
 condition = "AND"
 paths = ['''(^|/)tests?/''']

@@ -10,7 +10,7 @@ import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { ADMIN, DEVICE, SCREEN, sharedHomeOf, WHERE } from "../support/shared-home.js";
 
 /**
- * What of the main admin's reaches a device that anybody in the room can speak to (plans/SHARED-DEVICE-PLAN.md).
+ * What of the main admin's reaches a device that anybody in the room can speak to.
  *
  * Each probe puts something of the main admin's where a device might come by it, and says whether it did. In a home of
  * one person it must, which also shows that the probe can see it. In a home where others have accounts it must not.
