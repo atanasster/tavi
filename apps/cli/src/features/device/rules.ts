@@ -4,6 +4,7 @@ import {
   DeviceRuleSchema,
   type MANIFEST_SUGGESTED_ACTS,
   devicesOfRule,
+  isHousehold,
   keyedError,
   manifestBodies,
   type DeviceManifest,
@@ -62,8 +63,10 @@ export interface DeviceRulesDependencies {
   /** A device as it is known now. */
   readonly look: (deviceId: string) => Promise<WatchedDevice | undefined>;
   readonly workspaceId: () => string;
-  /** Whom the devices speak for. */
+  /** Whose chats a rule may name: whoever set Tavi up. */
   readonly mainPerson: () => string;
+  /** Whom a device answers as (`holder.ts`): what a rule tells one begins a turn as them. */
+  readonly holderOf: (deviceId: string) => string | undefined;
   readonly calls: Pick<DeviceCalls, "say" | "show" | "call" | "stop">;
   /** Moves something in place, once somebody is known to be there or it was said there. */
   readonly move: Movers["move"];
@@ -303,6 +306,12 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
   /** Nobody attends what a rule asks: it is asked only of a device that says or shows its answer to whoever is there. */
   const converses = async (deviceId: string): Promise<boolean> => answersThere(await turnDeviceOf(registry, deviceId));
 
+  /** Whether a rule may tell a device something: the household's, or the main admin's own. */
+  const mayBeTold = (deviceId: string): boolean => {
+    const theirs = deps.holderOf(deviceId);
+    return isHousehold(theirs) || theirs === deps.mainPerson();
+  };
+
   /** Why the rule could not act as things are approved now. */
   const whyNot = async (rule: DeviceRule): Promise<Parameters<typeof keyedError> | undefined> => {
     const own = await deps.look(rule.device);
@@ -338,6 +347,7 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
       const to = registry.get(does.to.id);
       if (to === undefined) return ["NOT_FOUND", "error.hardware.unknown", { id: does.to.id }];
       if (to.id === rule.device) return ["CONFLICT", "error.chats.itself"];
+      if (!mayBeTold(to.id)) return ["CONFLICT", "error.chats.anothersDevice", { name: to.handle }];
       if (!(await converses(to.id))) return ["CONFLICT", "error.rules.noChat", { id: to.handle }];
     }
     if (does.do === "tell" && does.to.kind === "chat") {
@@ -371,7 +381,7 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
     const canDo = async (watched: WatchedDevice, act: (typeof MANIFEST_SUGGESTED_ACTS)[number]): Promise<boolean> =>
       act === "stop" ||
       (act === "tell"
-        ? by === deps.mainPerson() && (await converses(watched.device.id))
+        ? by === deps.mainPerson() && mayBeTold(watched.device.id) && (await converses(watched.device.id))
         : act !== "ask" && doesFor(watched, undefined).acts.includes(act));
     const all = manifests.flatMap((manifest) =>
       (manifest.suggests ?? []).map(async ({ on, do: act, to }): Promise<DeviceRuleOffers["suggested"]> => {
@@ -481,7 +491,7 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
               does: [...acts.filter((one) => one !== "look"), ...simple.map(({ tool }) => tool.name)],
               readings: reads.filter((one) => !STATES_READ.includes(one)),
               senses: reads.includes("presence"),
-              answers: by === deps.mainPerson() && id !== device.id && (await converses(id)),
+              answers: by === deps.mainPerson() && id !== device.id && mayBeTold(id) && (await converses(id)),
             },
           ];
         }),
@@ -503,8 +513,8 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
       };
     },
     add: async (device, asked, by) => {
-      // A device speaks as the home's main person: nobody else has it tell something.
-      if (asked.does.do === "tell" && by !== deps.mainPerson()) throw keyedError("CONFLICT", "error.chats.notTheDevices");
+      // What it tells may be a chat of the main admin's: nobody else has one written to.
+      if (asked.does.do === "tell" && by !== deps.mainPerson()) throw keyedError("CONFLICT", "error.rules.notYoursToTell");
       const rule = await resolved(device, DeviceRuleAskedSchema.parse(asked));
       const why = await whyNot(rule);
       if (why !== undefined) throw keyedError(...why);

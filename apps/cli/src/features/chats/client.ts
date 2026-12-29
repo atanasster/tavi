@@ -9,6 +9,8 @@ import { runFamily } from "../../cli/owner.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { terminalText } from "../../shared/terminal-text.js";
 import { ownerWords, storeWords } from "../../shared/terminal-words.js";
+import { holderOfDevice } from "../device/holder.js";
+import { homeOnDisk } from "../hub/mode.js";
 import { chatsCommand } from "./owner.js";
 import type { ChatsCommandOptions } from "./parse.js";
 
@@ -28,7 +30,11 @@ export async function chatsCliCommand(options: ResolvedDataDirectory<ChatsComman
     offline: async (store) => {
       const { repositories } = store.asPort();
       const viewer = { principalOf: () => "operator", ownOnly: false };
-      const answer = await chatsCommand({ viewer, repositories, now: nowTimestamp }, asks);
+      const home = await homeOnDisk(store, repositories.people);
+      const answer = await chatsCommand(
+        { viewer, repositories, holderOf: (device) => holderOfDevice(device, home), now: nowTimestamp },
+        asks,
+      );
       return answer.ok ? print(answer.result, await storeWords(store, asks.workspaceId)) : refusalExit(io, answer.error);
     },
   });

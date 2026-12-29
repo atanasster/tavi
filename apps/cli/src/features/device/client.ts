@@ -38,7 +38,6 @@ import {
   MANIFEST_MAX_BYTES,
   type HardwarePayload,
   type Permit,
-  DEFAULT_WORKSPACE_ID,
   type ServedDeviceInfo,
   doorLink,
   UNIT_SHOWN,
@@ -429,7 +428,7 @@ async function changeHardware(
       const { openDeviceRegistry } = await import("./registry.js");
       const { hardwareCommand } = await import("./hardware.js");
       const { holderOfDevice } = await import("./holder.js");
-      const { accountHolders, accountsAreOn } = await import("../hub/mode.js");
+      const { homeOnDisk } = await import("../hub/mode.js");
       const { freePorts, samePort } = await import("./ports.js");
       const { repositories } = store.asPort();
       const registry = await openDeviceRegistry({
@@ -444,9 +443,7 @@ async function changeHardware(
         },
         warn: (message, fields) => io.stderr(`tavi device: ${message}: ${JSON.stringify(fields)}\n`),
       });
-      const mainPerson = (await repositories.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId ?? "operator";
-      const accountsOn = await accountsAreOn(store);
-      const holders = await accountHolders(store, repositories.people, DEFAULT_WORKSPACE_ID);
+      const home = await homeOnDisk(store, repositories.people);
       const answer = await hardwareCommand(
         {
           registry,
@@ -473,13 +470,12 @@ async function changeHardware(
           pages: undefined,
           repositories,
           whose: {
-            holderOf: (device) =>
-              holderOfDevice(device, { mainPerson, accountsOn, isHere: (person) => person === mainPerson || holders.includes(person) }),
-            accountsOn: async () => accountsOn,
+            holderOf: (device) => holderOfDevice(device, home),
+            accountsOn: async () => home.accountsOn,
             answersNow: async () => false,
           },
           now: nowTimestamp,
-          by: mainPerson,
+          by: home.mainPerson,
         },
         payload,
         hostCaller(false),

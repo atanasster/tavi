@@ -1,4 +1,5 @@
 import {
+  HOUSEHOLD_PRINCIPAL_ID,
   canonicalJson,
   type DeviceManifest,
   type DeviceRecord,
@@ -68,7 +69,7 @@ const HALL = {
 } as unknown as DeviceManifest;
 const DONE: DeviceCallEnd = { how: "ended", outcome: "done" };
 
-function home(rules: DeviceRule[] = []) {
+function home(rules: DeviceRule[] = [], holders: Readonly<Record<string, string>> = {}) {
   const manifests: Record<string, DeviceManifest> = { box: BOX, hall: HALL };
   const did: string[] = [];
   const broken = new Set<"hush" | "look" | "move" | "away">();
@@ -113,6 +114,7 @@ function home(rules: DeviceRule[] = []) {
             } as unknown as WatchedDevice),
     workspaceId: () => "default",
     mainPerson: () => "operator",
+    holderOf: (id) => holders[id] ?? "operator",
     calls: { say: says("say"), show: says("show"), call: says("call"), stop: (id) => void did.push(`cancel ${id}`) },
     move: async ({ target }, run) => {
       did.push(`moves ${target.device.id}`);
@@ -320,15 +322,31 @@ describe("a rule of a device", () => {
       ["error.hardware.unknown", [RED, { do: "stop", device: "attic" }]],
       ["error.chats.nobodyCalled", [RED, { do: "tell", to: "attic", words: "Hello" }]],
       ["error.chats.itself", [RED, { do: "tell", to: "box", words: "Hello" }]],
-      // A device speaks as the home's main person.
-      ["error.chats.notTheDevices", [RED, { do: "tell", to: "garden", words: "Hello" }, {}, "p-sam"]],
-      ["error.chats.notTheDevices", [RED, { do: "tell", to: "hall", words: "Hello" }, {}, "p-sam"]],
+      // It may be a chat of the main admin's that is told.
+      ["error.rules.notYoursToTell", [RED, { do: "tell", to: "garden", words: "Hello" }, {}, "p-sam"]],
+      ["error.rules.notYoursToTell", [RED, { do: "tell", to: "hall", words: "Hello" }, {}, "p-sam"]],
     ];
     for (const [why, asked] of refused) expect(await makes(...asked), why).toBe(why);
     expect(rules).toEqual([]);
     expect(await makes(RED, { do: "call", device: "HALL".toLowerCase(), tool: "ring", input: { times: 2 } })).toBe("made");
     expect(await makes(RED, { do: "tell", to: "garden", words: "Hello" })).toBe("made");
     expect(rules.at(-1)).toMatchObject({ does: { to: { kind: "chat", id: "t1" } } });
+  });
+
+  it("tells the household's devices and the main admin's own, and never another person's", async () => {
+    const rules: DeviceRule[] = [];
+    const holders: Record<string, string> = { hall: "p-sam" };
+    const { makes, happens, engine, did } = home(rules, holders);
+    const tells = { do: "tell", to: "hall", words: "Hello" } as const;
+    const answers = async () => (await engine.offers(record("box"), "operator")).devices.find(({ id }) => id === "hall")?.answers;
+    expect([await makes(RED, tells), await answers()]).toEqual(["error.chats.anothersDevice", false]);
+    holders["hall"] = HOUSEHOLD_PRINCIPAL_ID;
+    expect([await makes(RED, tells), await answers()]).toEqual(["made", true]);
+    // Given to Sam since: the rule is there, and tells nothing.
+    holders["hall"] = "p-sam";
+    const before = did.length;
+    await happens("button.pressed", { button: "red" });
+    expect(did).toHaveLength(before);
   });
 
   it("offers what it can be made of", async () => {

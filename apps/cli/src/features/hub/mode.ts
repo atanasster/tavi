@@ -1,4 +1,5 @@
 import { DEFAULT_WORKSPACE_ID, HUB_MODE_KEY, isHousehold, type PeopleRepositoryPort } from "@tavi/contracts";
+import type { HomeNow } from "../device/holder.js";
 
 interface ModeStore {
   readonly getMeta: (key: string) => Promise<string | undefined>;
@@ -35,4 +36,15 @@ export async function accountHolders(
   return (await people.list(workspaceId))
     .filter((person) => !person.primary && person.state === "active")
     .map((person) => person.principalId);
+}
+
+/** Who is at home, as it is kept: for whatever asks whom a device answers as while no owner runs. */
+export async function homeOnDisk(store: ModeStore, people: Pick<PeopleRepositoryPort, "list">): Promise<HomeNow> {
+  const mainPerson = (await people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId ?? "operator";
+  const others = await accountHolders(store, people, DEFAULT_WORKSPACE_ID);
+  return {
+    mainPerson,
+    accountsOn: await accountsAreOn(store),
+    isHere: (person) => person === mainPerson || others.includes(person),
+  };
 }
