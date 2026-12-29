@@ -12,7 +12,7 @@ reference is in [CLI.md](CLI.md#tavi-plugins).
 
 ## Managing plugins
 
-![Settings → Advanced → Plugins: one plugin to review, the plugins you added, how to add more, and the built-in ones folded](assets/screens/settings-plugins.png)
+![Settings → Advanced → Plugins: one plugin to review, the plugins you added, how to add more, and where plugins show](assets/screens/settings-plugins.png)
 
 Tavi's plugin registry lets the operator list, install, review, enable
 and configure plugins from `tavi plugins` or the **Plugins** view of `tavi ui`.

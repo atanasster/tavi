@@ -26,7 +26,7 @@ Ask a follow-up in the same chat, such as "Only direct flights, and add a return
 
 ## 4. Turn flight search off or on
 
-Open **Settings → Abilities → Flights**. Turn off **Search for flights** and Tavi browses flight sites itself instead; turn off **Google Flights too** to leave Google Flights out. Without a key, Google Flights gives fares for one-way trips only, so for a return trip Tavi lists its one-way fares each way beside Kiwi.com's round trips, and its link first: choose **Add key…** beside **SerpApi key**, paste a free key from [SerpApi](https://serpapi.com/users/sign_up) (250 searches a month) and choose **Store key** to search round trips on Google Flights too. `tavi config set travel.flightSearch off` does the same as the first switch.
+Open **Settings → Abilities → Flights**. Turn off **Search for flights** and Tavi browses flight sites itself instead; turn off **Google Flights too** to leave Google Flights out. Without a key, Google Flights gives fares for one-way trips only, so for a return trip Tavi lists its one-way fares each way beside Kiwi.com's round trips, and its link first: with both switches on, choose **Add key…** beside **SerpApi key**, paste a free key from [SerpApi](https://serpapi.com/users/sign_up) (250 searches a month) and choose **Store key** to search round trips on Google Flights too. `tavi config set travel.flightSearch off` does the same as the first switch.
 
 ![Settings → Abilities → Flights: Search for flights turned off, and Google Flights under it, which needs it on](../../assets/use-cases/web-and-browser/search-flights/04-turn-flight-search-off-or-on.webp)
 

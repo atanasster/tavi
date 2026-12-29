@@ -423,13 +423,10 @@ export async function chooseSuggestedForFlagged(page: Page, dialog: Locator): Pr
   return flagged;
 }
 
-/** Scrolls the review in the dialog to `toolId`'s row, centred, and back to its left edge, for its picture. */
+/** Scrolls the review in the dialog to `toolId`, centred, for its picture. */
 export async function showToolRow(dialog: Locator, toolId: string): Promise<void> {
   await dialog
-    .locator("tr", { hasText: toolId })
+    .locator(".mcp-tools > li", { hasText: toolId })
     .first()
-    .evaluate((row) => {
-      row.scrollIntoView({ block: "center", inline: "start" });
-      for (let at: HTMLElement | null = row.parentElement; at !== null; at = at.parentElement) at.scrollLeft = 0;
-    });
+    .evaluate((tool) => tool.scrollIntoView({ block: "center" }));
 }

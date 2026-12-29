@@ -37,7 +37,7 @@ Choose the notice: it opens the server's review in **Settings → Apps**. A chan
 
 Turn on **Leave out** for `read_note` and `fetch_page`, and choose **Approve 1.0.0**. The tools you kept go on as before, and the notice closes. In the terminal, `tavi mcp approve mcp.notes 1.0.0 --disable read_note --disable fetch_page` does the same; to keep a changed tool instead, give it an effect with `--effect read_note=read-only`.
 
-![The review's tools, read_note and fetch_page with Leave out on, above Approve 1.0.0](../../assets/use-cases/connected-apps/review-mcp-changes/05-leave-out-what-you-don-t-trust.webp)
+![The review's tools: fetch_page and read_note with Leave out on and their other choices greyed, above Approve 1.0.0](../../assets/use-cases/connected-apps/review-mcp-changes/05-leave-out-what-you-don-t-trust.webp)
 
 ## 6. Check what it offers now
 

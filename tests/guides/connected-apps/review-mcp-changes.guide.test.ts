@@ -3,7 +3,6 @@ import { join } from "node:path";
 
 import { expect } from "vitest";
 
-import { spanning } from "../support/automation.js";
 import { addNotes, notesApp, notesHome, notesReview, toolStates } from "../support/mcp.js";
 import { pressRow, settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
@@ -41,17 +40,12 @@ walkGuide("connected-apps/review-mcp-changes", {
       await page.locator("aside.center-rail").getByText("Review notes' tools").click();
       const dialog = page.getByRole("dialog");
       await dialog.locator(".mcp-tools").waitFor();
-      const row = dialog.locator("tr", { hasText: "mcp.notes.read_note" });
+      const row = dialog.locator(".mcp-tools > li", { hasText: "mcp.notes.read_note" });
       await expect(row.getByText("Changed since you approved it", { exact: true }).isVisible()).resolves.toBe(true);
-      // What changed, field by field, folded in the full-width row under the tool until opened.
-      const changes = row.locator("xpath=following-sibling::tr[1]");
-      await changes.locator("details", { hasText: "What changed since it was approved" }).evaluate((details: HTMLDetailsElement) => {
-        details.open = true;
-      });
+      // What changed, field by field, open under the tool's words.
+      await expect(row.locator(".mcp-definition-changes li").first().isVisible()).resolves.toBe(true);
       await row.scrollIntoViewIfNeeded();
-      const span = await spanning(page, row, changes);
-      await walk.shot(span.box);
-      await span.remove();
+      await walk.shot(row);
     },
     "weigh-the-warnings": async (walk) => {
       const page = await walk.page();
@@ -73,9 +67,10 @@ walkGuide("connected-apps/review-mcp-changes", {
       for (const tool of ["read_note", "fetch_page"]) await dialog.getByRole("switch", { name: `Leave out ${tool}` }).click();
       const approve = dialog.getByRole("button", { name: "Approve 1.0.0" });
       await expect(approve.isEnabled()).resolves.toBe(true);
-      const tools = dialog.locator(".mcp-tools");
-      await tools.scrollIntoViewIfNeeded();
-      await walk.shot(dialog.locator(".mcp-review"));
+      await dialog.locator(".modal-content").evaluate((content) => {
+        content.scrollTop = content.scrollHeight;
+      });
+      await walk.shot(dialog);
       await approve.click();
       await expect
         .poll(() => toolStates(walk), { timeout: 15_000 })

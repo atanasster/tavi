@@ -1544,7 +1544,7 @@ and an idea that uses the web says when no search provider is set up.
 
 ## Settings
 
-![Settings: what needs you, then one line each on models, apps, home devices, people and access, beside the list of pages](assets/screens/settings-overview.png)
+![Settings: what needs you, then one line each on models, apps, home devices and people, beside the list of pages](assets/screens/settings-overview.png)
 
 `/settings` is an overview: what needs you (no model chosen yet, an app to
 repair, a device that asks to be added), and one line on how things are now,
@@ -1627,7 +1627,7 @@ other page opens Account, and a search finds nothing of the others. The pages:
   facts** to see an example). **Layers for** shows them for a plain task or for
   one agent. Changes apply from the next message.
 
-  ![Settings → Instructions: Your prompt with the shipped default in use, Persona and Shipped default beside it, and under them the layers a chat starts with](assets/screens/settings-system-prompt.png)
+  ![Settings → Instructions: Your prompt with the shipped default in use, Shipped default beside it, and What a chat starts with below](assets/screens/settings-system-prompt.png)
 
 - **Abilities**: what Tavi can do besides talking. Each row that leads to a page
   says how it is now. On the page itself are **Titles and summaries** (whether a

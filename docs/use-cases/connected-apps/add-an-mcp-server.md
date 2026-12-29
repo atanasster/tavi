@@ -18,7 +18,7 @@ Run `tavi mcp add notes --dir ./notes-server -- node server.mjs`. Tavi copies th
 
 Open **Settings → Apps**, then **notes**, and choose **Review tools…** beside **Its tools**. The review shows what runs and what it reaches, then every tool with what Tavi takes it to do, from what the server says about it: `list_notes` and `read_note` only read, `add_note` changes things.
 
-![Review mcp.notes@1.0.0: the command, which runs apart from Tavi, and no network, and the tools add_note (changes things), list_notes and read_note (only reads) with Approve 1.0.0](../../assets/use-cases/connected-apps/add-an-mcp-server/02-review-its-tools.webp)
+![Review notes 1.0.0: the command, which runs apart from Tavi, and no network, and the tools add_note (changes things), list_notes and read_note (only reads) with Approve 1.0.0](../../assets/use-cases/connected-apps/add-an-mcp-server/02-review-its-tools.webp)
 
 ## 3. Approve it
 

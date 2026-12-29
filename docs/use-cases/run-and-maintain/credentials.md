@@ -27,7 +27,7 @@ A connection names its key by reference: `tavi models add lumen --base-url <url>
 
 Open **Settings → Advanced → Stored keys**, or run `tavi credentials list`. A value is never shown again, here or anywhere. The page calls each key by what uses it, here **lumen**, used by Models, and keeps its name in the store under **Details**. **Replace…** stores a new value through a masked form. **Delete…**, in the **⋯** menu, says first what stops working without the key. **Encryption** says whether the store is encrypted and where its key is.
 
-![Settings → Advanced → Stored keys: lumen, used by Models, with Replace…; Encryption on, its key in credentials.key; and Add a key by name; no values are shown](../../assets/use-cases/run-and-maintain/credentials/03-see-what-is-stored.webp)
+![Settings → Advanced → Stored keys: lumen, used by Models, with Replace…; Encryption on, its key in Tavi's own folder; and Add a key by name; no values are shown](../../assets/use-cases/run-and-maintain/credentials/03-see-what-is-stored.webp)
 
 ## 4. Rotate the key
 
