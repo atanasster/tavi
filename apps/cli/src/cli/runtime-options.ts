@@ -268,7 +268,7 @@ export function runtimeOptionsFor(
         }),
       }),
     },
-    // The connections saved in Settings → Channels, for every workspace,
+    // The connections saved in Settings → Apps, for every workspace,
     // opened by composition's channel host.
     openSavedChannels: true,
   };

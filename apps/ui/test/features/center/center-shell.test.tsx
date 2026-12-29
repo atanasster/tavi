@@ -622,8 +622,8 @@ describe("Settings → Permissions", () => {
     await click([...page.querySelectorAll("a")].find((link) => link.textContent === "Revoke in Permissions"));
     expect(address.path()).toBe("/settings/permissions");
     expect([...page.querySelectorAll(".rule-pointed")].map((row) => row.id)).toEqual(["rule-rule-2"]);
-    const subview = (label: string) => [...page.querySelectorAll(".settings-nav button")].find((button) => button.textContent === label);
-    await click(subview("General"));
+    const subview = (label: string) => [...page.querySelectorAll(".settings-nav a")].find((button) => button.textContent === label);
+    await click(subview("Abilities"));
     await click(subview("Permissions"));
     expect(page.querySelector('[id="rule-rule-2"]')).not.toBeNull();
     expect(page.querySelector(".rule-pointed")).toBeNull();

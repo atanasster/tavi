@@ -36,7 +36,7 @@ describe("which apps a Google revoke would end too", () => {
     expect(keptBy(calendar, [calendar, { appName: "Gmail", accountId: "gmail-1", clientId: "legacy-id" }], GOOGLE)).toEqual(["Gmail"]);
   });
 
-  it("hands Settings → Channels each account's keeping apps, by account id, and none for an account no other app shares", () => {
+  it("hands Settings → Apps each account's keeping apps, by account id, and none for an account no other app shares", () => {
     const app = (name: string, accounts: readonly { readonly accountId: string; readonly keptBy?: readonly string[] }[]) =>
       ({ name, accounts }) as unknown as ConnectableApp;
     const kept = keptByAccount([

@@ -98,7 +98,7 @@ export interface DiscordConnectorOptions {
   /** The workspace's language, read as each command is answered: its private answers speak it (`bg`), English otherwise. */
   readonly locale?: () => string | undefined;
   /**
-   * The plugin's own messages (`ctx.t`, its `locales/<lang>.json`): the status and setup words Settings → Channels
+   * The plugin's own messages (`ctx.t`, its `locales/<lang>.json`): the status and setup words Settings → Apps
    * shows, in the workspace's language when it is not English. Absent, or a key with no message, the English.
    */
   readonly t?: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -330,7 +330,7 @@ function createInstance(
   };
 
   /**
-   * Words a person reads in Settings → Channels (a status, a setup line): `key`'s message in the workspace's language,
+   * Words a person reads in Settings → Apps (a status, a setup line): `key`'s message in the workspace's language,
    * or `english` when the language is English, or the pack has no message for it.
    */
   const say = (key: string, english: string, params?: Readonly<Record<string, string | number>>): string => {

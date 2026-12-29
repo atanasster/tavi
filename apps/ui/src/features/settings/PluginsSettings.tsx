@@ -535,7 +535,7 @@ export function PluginsSettings({
       <h2 className="settings-section-title">{t("settings.plugins.installed")}</h2>
       {data !== undefined && external.length === 0 ? <Empty>{t("settings.plugins.empty")}</Empty> : null}
       <ul className="rows">{external.map(row)}</ul>
-      {/* MCP servers are apps: Settings → Connected apps. */}
+      {/* MCP servers are apps: Settings → Apps. */}
       <p className="muted">
         {withParts(t("settings.plugins.mcpElsewhere"), {
           link: (

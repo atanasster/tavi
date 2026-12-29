@@ -66,9 +66,9 @@ Each card's **⋯** menu steers what comes next:
 - **Remind me…** sets a reminder that says the idea at the time you pick, read on your workspace's clock. It doesn't run anything.
 - **Don't use "…"** stops Tavi using that memory, chat or your brief for ideas, and ends the ideas that quoted it.
 
-![Settings → Ideas: the switches for looking and suggestions, the sources ideas may read, and the brief](assets/screens/settings-ideas.png)
+![Settings → Abilities → Ideas: the switches for looking and suggestions, the sources ideas may read, and the brief](assets/screens/settings-ideas.png)
 
-**Settings → Ideas** undoes every one of these: *Bring back* a hidden idea (refused while all 12 places are pinned), *Unmute* a section, *Use again* a source (a chat is named by its title). It also holds:
+**Settings → Abilities → Ideas** undoes every one of these: *Bring back* a hidden idea (refused while all 12 places are pinned), *Unmute* a section, *Use again* a source (a chat is named by its title). It also holds:
 - the switches: ideas on or off, suggestions in an empty chat, and which sources ideas may read;
 - your brief;
 - when Tavi last looked and looks next;
@@ -79,7 +79,7 @@ Each card's **⋯** menu steers what comes next:
 
 ![The Ideas tab with Tune open: the brief's box above the cards, with Save and Cancel](assets/screens/ideas-tune.png)
 
-**Refresh** asks for new ideas now; the tab checks back every few seconds and says what the look found, or, after two minutes, that it is still looking. A refresh asked while a look is under way waits for its own run. **Tune** edits your *brief*, the topics ideas should favour or avoid ("More about the garden, nothing about money."); saved, it says whether a look will read it (not while Ideas, or the brief's switch, are off). When no *Fast* model is set, the tab says so and links to Settings → Models. Ideas still come; they are matched by the words you used alone and keep their plain wording. When Ideas are off, the tab says so, shows no cards, and links to Settings → Ideas.
+**Refresh** asks for new ideas now; the tab checks back every few seconds and says what the look found, or, after two minutes, that it is still looking. A refresh asked while a look is under way waits for its own run. **Tune** edits your *brief*, the topics ideas should favour or avoid ("More about the garden, nothing about money."); saved, it says whether a look will read it (not while Ideas, or the brief's switch, are off). When no *Fast* model is set, the tab says so and links to Settings → Models. Ideas still come; they are matched by the words you used alone and keep their plain wording. When Ideas are off, the tab says so, shows no cards, and links to Settings → Abilities → Ideas.
 
 A page can read and steer ideas, but it cannot switch the provider or the digest, or change the hours or the budget. Those send your words somewhere new or decide what runs unattended, so they stay in the terminal (`tavi ideas provider`, `digest`, `hours`, `budget`).
 
@@ -90,7 +90,7 @@ A new chat shows up to three suggestions:
 - your best ideas;
 - when there are no ideas, things Tavi can do here, such as *Search the web* or *Set a reminder*.
 
-A suggestion fills the box and selects the part for you to type over, like `[topic]`. It never sends. The suggestions step aside once you type, and come back if you clear the box. If you clear an idea's words, or leave the chat, the message you send next is no longer linked to that idea; nor is it when the owner refused to mark the idea tried. Home shows no idea suggestions, only *Continue* and what Tavi can do, since an idea is tried in a new chat. **More ideas →** opens the tab. Turn them off in Settings → Ideas.
+A suggestion fills the box and selects the part for you to type over, like `[topic]`. It never sends. The suggestions step aside once you type, and come back if you clear the box. If you clear an idea's words, or leave the chat, the message you send next is no longer linked to that idea; nor is it when the owner refused to mark the idea tried. Home shows no idea suggestions, only *Continue* and what Tavi can do, since an idea is tried in a new chat. **More ideas →** opens the tab. Turn them off in Settings → Abilities → Ideas.
 
 ## In chat and in the terminal
 
@@ -117,6 +117,6 @@ Ideas are split across a host boundary (`@tavi/agent-host`), a provider contract
 | **Built-in Provider** | `packages/builtin/defaults/src/ideas.ts` (`@tavi/plugin-defaults`) | Default `tavi.ideasagent` (`BUILTIN_IDEAS_PROVIDER_ID`) Ideas provider: matches approved memories, untainted chat summaries, and the user brief against `IDEA_CATALOGUE`; with the `Fast` model slot, one turn picks the templates that fit the person (`TRIAGE_SYSTEM`) and another rewords those that cite something of theirs. |
 | **Host & Owner IPC** | `packages/agent-host/src/hosts/ideas-host.ts`, `apps/cli/src/features/ideas/owner.ts` | `IdeasHost` (daily timer and suggestion lifecycle) and owner IPC handlers (`ideasProviderViews`): census calculation, basis/capability verification, daily token budget enforcement, rate-limited refresh, weekly channel digest dispatch, and read-only *Ready* step pre-execution. |
 | **Persistence** | `packages/runtime/src/persistence/ideas-repository.ts`, `packages/runtime/src/persistence/store-handlers.ts` | Worker-thread SQLite persistence (`SqliteIdeaRepository`) for offered ideas, pins, dismissals, muted sections, excluded sources, rewritten prompt examples, and cascade deletion when a cited memory or chat is forgotten. |
-| **CLI & Web Canvas** | `apps/cli/src/features/ideas/*`, `apps/ui/src/features/ideas/*` | `tavi ideas` CLI commands, `/ideas` slash command, empty-chat suggestion chips, the **Ideas** tab (`IdeaCard.tsx`), and **Settings → Ideas**. |
+| **CLI & Web Canvas** | `apps/cli/src/features/ideas/*`, `apps/ui/src/features/ideas/*` | `tavi ideas` CLI commands, `/ideas` slash command, empty-chat suggestion chips, the **Ideas** tab (`IdeaCard.tsx`), and **Settings → Abilities → Ideas**. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how `IdeasHost` is wired in the runtime composition pipeline. How the built-in provider's wording is measured is in [evals/ideas](../evals/ideas/README.md).

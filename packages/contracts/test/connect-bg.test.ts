@@ -36,10 +36,10 @@ const bg = createTranslator({ en: CORE_EN, bg: CORE_BG }, "bg");
 describe("connect words in Bulgarian", () => {
   it("asks for a sign-in over a channel", () => {
     expect(connectNeedText({ appName: "Gmail" }, bg)).toBe(
-      "Gmail иска да влезеш отново. Отвори Tavi на компютъра си → Свързани приложения.",
+      "Gmail иска да влезеш отново. Отвори Tavi на компютъра си → Настройки → Приложения.",
     );
     expect(connectNeedText({ appName: "Gmail", health: "not-set-up" }, bg)).toBe(
-      "В Gmail още няма вход. Отвори Tavi на компютъра си → Свързани приложения.",
+      "В Gmail още няма вход. Отвори Tavi на компютъра си → Настройки → Приложения.",
     );
   });
 

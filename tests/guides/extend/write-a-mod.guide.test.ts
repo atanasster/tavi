@@ -69,7 +69,7 @@ walkGuide("extend/write-a-mod", {
       await turnEnded(page);
       const recent = walk.taviJson<Shown>("plugins", "show", ID).hookActivity?.recent ?? [];
       expect(recent.some((row) => row.event === "tool.check" && /deletes files recursively/.test(row.detail))).toBe(true);
-      await walk.open("/settings/plugins");
+      await walk.open("/settings/advanced/plugins");
       const row = page.locator(`[id="plugin-row-${ID}"]`);
       await row.getByRole("button", { name: `Hook activity for ${ID}` }).click();
       await row.getByRole("list", { name: `Recent hook activity for ${ID}` }).waitFor();

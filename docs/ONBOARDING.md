@@ -30,7 +30,7 @@ tavi plugins enable mcp.todoist
 tavi config set tasks.home mcp:todoist
 ```
 
-Nothing is copied between the two lists ([AUTOMATION.md](AUTOMATION.md#to-dos)). `tavi setup tasks` asks again; **Settings → General → Your to-do list** and `tavi config set tasks.home` change it any time.
+Nothing is copied between the two lists ([AUTOMATION.md](AUTOMATION.md#to-dos)). `tavi setup tasks` asks again; **Settings → Abilities → Your to-do list** and `tavi config set tasks.home` change it any time.
 
 ### Headless setup
 
@@ -88,7 +88,7 @@ Once you finish setup (its last screen's **Go to Home**), Home says when your fi
 
 An app connected anywhere counts: a chat's *Connect* card says when connecting also finishes a setup step, with a link to it, and the checklist updates once the sheet closes.
 
-**Settings → General → Run setup again** goes through every step, done ones included (`/welcome?all=1`).
+**Settings → Advanced → Run setup again** goes through every step, done ones included (`/welcome?all=1`).
 
 ## What setup writes
 

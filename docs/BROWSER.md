@@ -121,8 +121,8 @@ as the one who set Tavi up, is under
 write on a channel included, is a folder in `<workspace>-<hash>-people/` beside
 it. Because all of a person's sessions share it, every browser read counts as
 personal data. **Clear…** beside Browser profile forgets yours and closes your open
-browser sessions first: in Settings → General, or in Settings → My account while
-the hub is on. `tavi browser clear-profile [--workspace <id>]` does it for the
+browser sessions first: in Settings → Abilities → Web browser, or in Settings →
+Account while the hub is on. `tavi browser clear-profile [--workspace <id>]` does it for the
 one who set Tavi up, and with `--everyone` for every person in the workspace.
 
 A session opened with `profile: "ephemeral"` (`browser.create_session`) uses
@@ -715,7 +715,7 @@ about you.
   its fares include its own fee and often run well above the airline's, so
   every answer with its fares says so (`note`).
 - **Google Flights**, unless `travel.googleFlights` is off. With a SerpApi key
-  stored as the credential `serpapi` (Settings → General → Flight search, or
+  stored as the credential `serpapi` (Settings → Abilities → Flight search, or
   `tavi credentials set serpapi`), it asks Google Flights through SerpApi
   (`serpapi.com`, 250 free searches a month, one per flight search), round
   trips included: a round trip's fares are the whole trip's price for the
@@ -773,7 +773,7 @@ gives you with the fares, and which the browser uses when no source answers.
   booking.com replaces the built-in Booking.com notes while it is on.
   `tavi browser site-notes --propose <host>` writes a site's recipe as a
   proposed note (off) in `site-notes/`, for you to review, edit and turn on;
-  **Save as a site note** beside a recipe in Settings → General does the same
+  **Save as a site note** beside a recipe in Settings → Abilities → Web browser does the same
   through the owner (the `browser` command's `propose-site-note`, the same
   code), and says the note is off and how to turn it on. Neither writes over a
   note already there.
@@ -789,7 +789,7 @@ gives you with the fares, and which the browser uses when no source answers.
   check `browser.act` makes, stopping at the first that does not match or would
   commit (`--stop-replay <host>` undoes it). A workspace keeps recipes for at
   most 500 sites, forgetting the one used longest ago. `tavi browser recipes
-  [--forget <host> | --forget-all]` and Settings → General list and forget them.
+  [--forget <host> | --forget-all]` and Settings → Abilities → Web browser list and forget them.
 - **Site profiles.** A plugin can ship site profiles for the sites it browses,
   each off until you turn it on (`tavi apps sites <app> <site> on|off`, or the
   app's page in Connected apps). A profile's hosts open without
@@ -1073,7 +1073,7 @@ All take `--data-dir <path>`. Full options are in
 | Setting | Where | Effect |
 | :--- | :--- | :--- |
 | `--browser-allow-host <host>` | `tavi serve`, `tavi run` | Hosts the browser may open when nobody was asked |
-| `browser.noThumbnailHosts` | `tavi config set`, Settings → General | Hosts whose pages get no thumbnail and no live frame |
+| `browser.noThumbnailHosts` | `tavi config set`, Settings → Abilities → Web browser | Hosts whose pages get no thumbnail and no live frame |
 | `browser.sessionIdleMinutes` | `tavi config set` | Minutes a session its chat left idle stays open (default 30, at most 1440; `0`: until closed) |
 | `browser.downloadMaxMiB` | `tavi config set` | The largest download kept, in MiB (default 256, 1–4096) |
 | `browser.visionEngine` | `tavi config set` | `generic` (default) or `native` (experimental): what drives acting by sight; a local connection always uses `generic` |
@@ -1082,7 +1082,7 @@ All take `--data-dir <path>`. Full options are in
 | `TAVI_BROWSER_HEADED=1` | Environment of `tavi serve` | A real, off-screen window instead of headless |
 | `TAVI_BROWSER_LINUX_CHROMIUM` | Environment of `tavi serve` | On Linux, `auto` (default): the full Chromium where it starts confined, else the headless shell; `headless-shell`: the shell only |
 | `--sandbox-tier unavailable` | `tavi serve` | Run the browser unconfined on Linux |
-| `travel.flightSearch`, `travel.googleFlights` | `tavi config set`, Settings → General | Flight search tool, and its Google Flights links |
+| `travel.flightSearch`, `travel.googleFlights` | `tavi config set`, Settings → Abilities | Flight search tool, and its Google Flights links |
 | `extraction`, `fast`, `main` roles | `tavi models set-role`, Settings → Models | The models that read pages and act by sight |
 | `tavi.browserview` | `tavi plugins enable/disable` | The live view |
 

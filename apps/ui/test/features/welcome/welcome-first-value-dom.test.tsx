@@ -294,7 +294,7 @@ describe("the ideas step", () => {
     );
     const cards = [...page.querySelectorAll(".welcome-card")].map((card) => card.textContent ?? "");
     expect(cards[0]).toContain("Missing: a web search provider. Tavi can open the pages it is given, but cannot search for them");
-    expect(cards[0]).toContain("Settings → Web search");
+    expect(cards[0]).toContain("Settings → Abilities → Web search");
     expect(cards[1]).not.toContain("Missing");
     const ready = status();
     const withSearch = await mount(

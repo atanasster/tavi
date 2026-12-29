@@ -2,7 +2,7 @@ import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
 import { Failure } from "./Parts.js";
 
 /** What a field hands its control: the id its label names, what describes it, and whether it is wrong. */
-export interface FieldControl {
+interface FieldControl {
   readonly id: string;
   readonly "aria-describedby"?: string;
   readonly "aria-invalid"?: true;

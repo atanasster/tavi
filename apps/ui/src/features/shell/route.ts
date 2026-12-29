@@ -21,14 +21,15 @@ import { said, saidCoreEntry } from "./said.js";
  * - `/ideas` — the Ideas tab;
  * - `/welcome` and `/welcome/<stepId>` — setup's Welcome, at that step;
  *   `?all=1` walks every step, done ones too;
- * - `/settings` and `/settings/<view>` — the settings, at that view.
+ * - `/settings` — Settings' overview: what needs the reader, and how things are now;
+ * - `/settings/<view>` and `/settings/<view>/<sub>` — a page of Settings, and one under it.
  *
  * Routines merged into Schedule, and the
  * addresses they had redirect, so bookmarks and links in delivered reports
  * keep working: `/routines` and `/settings/schedules` are Schedule, and
  * `/routines/<routineId>[/runs/<runId>]` the same page under it. They parse
  * as the new page, and the address bar is corrected by `replaceState`, as for
- * any spelling that is not the one.
+ * any spelling that is not the one. So do the addresses of Settings' former pages (`FORMER_SETTINGS`).
  *
  * A path the grammar does not know is the chat, and the address bar is
  * corrected rather than left naming a page that does not exist. Anything
@@ -55,78 +56,73 @@ export const ROUTES: readonly { readonly value: Route; readonly label: string }[
   saidCoreEntry("settings", "nav.route.settings"),
 ];
 
-/** The views inside Settings; one URL segment each. */
+/** The pages of Settings; one URL segment each. `overview` is `/settings` itself. */
 export type SettingsView =
-  | "general"
-  | "apps"
-  | "messaging"
+  | "overview"
+  | "account"
+  | "memory"
   | "people"
-  | "models"
-  | "search"
-  | "credentials"
-  | "system-prompt"
-  | "plugins"
-  | "permissions"
-  | "ideas"
-  | "household"
   | "hardware"
   | "access"
-  | "account"
-  | "devices";
+  | "models"
+  | "instructions"
+  | "abilities"
+  | "apps"
+  | "permissions"
+  | "advanced";
 
 export const SETTINGS_VIEWS: readonly { readonly value: SettingsView; readonly label: string }[] = [
-  saidCoreEntry("general", "nav.settings.general"),
-  saidCoreEntry("apps", "nav.settings.apps"),
-  saidCoreEntry("models", "nav.settings.models"),
-  saidCoreEntry("search", "nav.settings.search"),
-  saidCoreEntry("system-prompt", "nav.settings.systemPrompt"),
-  saidCoreEntry("credentials", "nav.settings.credentials"),
-  saidCoreEntry("messaging", "nav.settings.channels"),
+  saidCoreEntry("overview", "nav.settings.overview"),
+  saidCoreEntry("account", "nav.settings.account"),
+  saidCoreEntry("memory", "nav.settings.memory"),
   saidCoreEntry("people", "nav.settings.people"),
-  saidCoreEntry("plugins", "nav.settings.plugins"),
-  saidCoreEntry("permissions", "nav.settings.permissions"),
-  // Offered only by an owner that advertises `ideas`.
-  saidCoreEntry("ideas", "nav.settings.ideas"),
   saidCoreEntry("hardware", "nav.settings.hardware"),
   // Offered only while people sign in to this Tavi.
-  saidCoreEntry("household", "nav.settings.household"),
   saidCoreEntry("access", "nav.settings.access"),
-  saidCoreEntry("account", "nav.settings.account"),
-  saidCoreEntry("devices", "nav.settings.devices"),
+  saidCoreEntry("models", "nav.settings.models"),
+  saidCoreEntry("instructions", "nav.settings.instructions"),
+  saidCoreEntry("abilities", "nav.settings.abilities"),
+  saidCoreEntry("apps", "nav.settings.apps"),
+  saidCoreEntry("permissions", "nav.settings.permissions"),
+  saidCoreEntry("advanced", "nav.settings.advanced"),
 ];
+
+/** The pages under a page of Settings that this build has a name for; a device, a person and a provider are named by their ids. */
+export const SETTINGS_SUBS = {
+  abilities: [
+    saidCoreEntry("web-search", "nav.abilities.search"),
+    saidCoreEntry("browser", "nav.abilities.browser"),
+    // Offered only by an owner that advertises `ideas`.
+    saidCoreEntry("ideas", "nav.abilities.ideas"),
+  ],
+  advanced: [saidCoreEntry("plugins", "nav.advanced.plugins"), saidCoreEntry("keys", "nav.advanced.keys")],
+  apps: [saidCoreEntry("channels", "nav.apps.channels")],
+  people: [saidCoreEntry("channels", "nav.people.channels")],
+} as const satisfies Partial<Record<SettingsView, readonly { readonly value: string; readonly label: string }[]>>;
+
+/** The pages that have one for each thing on them, named by its id. */
+const SETTINGS_BY_ID: ReadonlySet<SettingsView> = new Set(["hardware", "people", "models"]);
+
+/** What a page under `view` is called, where this build has a name for it. */
+export const settingsSubLabel = (view: SettingsView, sub: string | undefined): string | undefined =>
+  (SETTINGS_SUBS as Partial<Record<SettingsView, readonly { readonly value: string; readonly label: string }[]>>)[view]?.find(
+    (entry) => entry.value === sub,
+  )?.label;
+
+/** Whether `view` has a page under it by the name of `sub`. */
+const hasSub = (view: SettingsView, sub: string): boolean => SETTINGS_BY_ID.has(view) || settingsSubLabel(view, sub) !== undefined;
 
 interface SettingsGroup {
   readonly label: string;
   readonly views: readonly SettingsView[];
 }
 
-/** Settings' views in the nav's groups, on one person's Tavi: what the workspace runs, what it reaches, and what it is allowed. */
+/** Settings' list, in its groups; the overview stands above them. */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  said("shell.route.settingsGroup.workspace", { views: ["general", "models", "search", "system-prompt"] }),
-  said("shell.route.settingsGroup.connections", { views: ["apps", "credentials", "messaging", "people", "hardware"] }),
-  said("shell.route.settingsGroup.control", { views: ["plugins", "permissions", "ideas"] }),
-];
-
-/** The same while people sign in to this Tavi: what is a person's own, and what is everybody's, an admin's to see to. */
-export const HOUSEHOLD_GROUPS: readonly SettingsGroup[] = [
-  said("shell.route.settingsGroup.you", { views: ["account", "devices", "permissions"] }),
-  said("shell.route.settingsGroup.home", {
-    views: [
-      "household",
-      "access",
-      "hardware",
-      "general",
-      "models",
-      "apps",
-      "messaging",
-      "people",
-      "plugins",
-      "search",
-      "credentials",
-      "system-prompt",
-      "ideas",
-    ],
-  }),
+  said("shell.route.settingsGroup.you", { views: ["account", "memory"] }),
+  said("shell.route.settingsGroup.home", { views: ["people", "hardware", "access"] }),
+  said("shell.route.settingsGroup.tavi", { views: ["models", "instructions", "abilities", "apps"] }),
+  said("shell.route.settingsGroup.control", { views: ["permissions", "advanced"] }),
 ];
 
 /** The Command Center's sections; one URL segment each. */
@@ -147,10 +143,10 @@ export const DEFAULT_CENTER_SECTION: CenterSection = "activity";
 const CENTER_SECTION_NAMES: ReadonlySet<string> = new Set(CENTER_SECTIONS.map((section) => section.value));
 
 /** The view a bare `/settings` names, and the one a reader who has not opened Settings sees. */
-export const DEFAULT_SETTINGS_VIEW: SettingsView = "models";
+export const DEFAULT_SETTINGS_VIEW: SettingsView = "overview";
 
 /** The settings views with something of a person's own; the rest are the household's, an admin's to open. */
-const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["account", "devices", "permissions"];
+const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["overview", "account", "memory", "permissions"];
 
 /** The settings view shown for the one an address names: a member's own, whatever it names. */
 export const settingsViewFor = (view: SettingsView, admin: boolean): SettingsView =>
@@ -167,6 +163,10 @@ export interface PageRoute {
    * leaving Settings and returning keeps the view rather than resetting it.
    */
   readonly view: SettingsView;
+  /** The page under that view: one of `SETTINGS_SUBS`, or the id of a device, a person or a provider. */
+  readonly settingsSub?: string | undefined;
+  /** The setting that a search found, by its words, for its page to point out: the page's alone, never in the address. */
+  readonly settingsFind?: { readonly name: string } | undefined;
   /** The session the URL names, when it names one. */
   readonly taskId: string | undefined;
   /** The routine the URL names, in the Center's Schedule section. */
@@ -216,8 +216,32 @@ function segments(pathname: string): readonly string[] {
     });
 }
 
-/** Settings views by the name their page shows, where it is not the view's id. */
-const SETTINGS_VIEW_ALIASES: Readonly<Record<string, string>> = { "web-search": "search" };
+/** Where Settings' former pages are now, by the address each had; `web-search` is what a reader would guess. */
+const FORMER_SETTINGS: ReadonlyMap<string, { readonly view: SettingsView; readonly sub?: string }> = new Map([
+  ["general", { view: "overview" }],
+  ["devices", { view: "account" }],
+  ["household", { view: "people" }],
+  ["messaging", { view: "apps", sub: "channels" }],
+  ["system-prompt", { view: "instructions" }],
+  ["search", { view: "abilities", sub: "web-search" }],
+  ["web-search", { view: "abilities", sub: "web-search" }],
+  ["ideas", { view: "abilities", sub: "ideas" }],
+  ["plugins", { view: "advanced", sub: "plugins" }],
+  ["credentials", { view: "advanced", sub: "keys" }],
+]);
+
+/** A page of Settings, with nothing open of the one the reader came from: what a move to it sets. */
+export const settingsPage = (view: SettingsView, sub?: string, find?: string) =>
+  ({
+    route: "settings",
+    view,
+    settingsSub: sub,
+    settingsFind: find === undefined ? undefined : { name: find },
+    appsTab: undefined,
+    appId: undefined,
+    appConnect: undefined,
+    appsQuery: undefined,
+  }) as const satisfies Partial<PageRoute>;
 
 /**
  * The page a pathname names. Only the shapes above are routes: `/settings/`
@@ -260,21 +284,23 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
     };
   // Settings → Schedules folded into Schedule.
   if (first === "settings" && second === "schedules" && parts.length === 2) return schedule();
-  // Connected apps' own pages: the catalog, an app, and its connect sheet over it.
+  // Apps' own pages: the catalog, the channels, an app, and its connect sheet over it.
   if (first === "settings" && second === "apps" && parts.length >= 3 && parts.length <= 4) {
     const third = parts[2] as string;
+    if (settingsSubLabel("apps", third) !== undefined && parts.length === 3)
+      return { route: "settings", view: "apps", settingsSub: third, taskId: undefined };
     if (third === "discover" && parts.length === 3) return { route: "settings", view: "apps", taskId: undefined, appsTab: "discover" };
     if (parts.length === 3) return { route: "settings", view: "apps", taskId: undefined, appId: third };
     if (parts[3] === "connect") return { route: "settings", view: "apps", taskId: undefined, appId: third, appConnect: true };
   }
-  if (first === "settings" && parts.length <= 2) {
-    // A view by the name its page shows (`web-search`, the Web search page) is its view.
-    const named = second === undefined ? undefined : (SETTINGS_VIEW_ALIASES[second] ?? second);
-    return {
-      route: "settings",
-      view: named !== undefined && SETTINGS_VIEW_NAMES.has(named) ? (named as SettingsView) : DEFAULT_SETTINGS_VIEW,
-      taskId: undefined,
-    };
+  if (first === "settings" && parts.length <= 3) {
+    const [, , third] = parts;
+    const former = parts.length === 2 && second !== undefined ? FORMER_SETTINGS.get(second) : undefined;
+    const view =
+      former?.view ?? (second !== undefined && SETTINGS_VIEW_NAMES.has(second) ? (second as SettingsView) : DEFAULT_SETTINGS_VIEW);
+    // A page this build does not have under a view is the view.
+    const sub = former?.sub ?? (third !== undefined && hasSub(view, third) ? third : undefined);
+    return { route: "settings", view, ...(sub === undefined ? {} : { settingsSub: sub }), taskId: undefined };
   }
   if (first === "tasks" && parts.length === 2 && second !== undefined) return { ...CHAT, taskId: second };
   if (first === "tasks" && parts.length === 3 && second !== undefined && isChatPanelTab(parts[2]))
@@ -316,11 +342,14 @@ export function routePath(page: PageRoute): string {
   if (page.route === "ideas") return "/ideas";
   if (page.route === "welcome")
     return `${page.stepId === undefined ? "/welcome" : `/welcome/${encodeURIComponent(page.stepId)}`}${page.welcomeAll === true ? "?all=1" : ""}`;
-  if (page.route === "settings" && page.view === "apps") {
+  if (page.route === "settings" && page.view === "apps" && page.settingsSub === undefined) {
     if (page.appId !== undefined) return `/settings/apps/${encodeURIComponent(page.appId)}${page.appConnect === true ? "/connect" : ""}`;
     return page.appsTab === "discover" ? "/settings/apps/discover" : "/settings/apps";
   }
-  if (page.route === "settings") return page.view === DEFAULT_SETTINGS_VIEW ? "/settings" : `/settings/${page.view}`;
+  if (page.route === "settings") {
+    if (page.view === DEFAULT_SETTINGS_VIEW) return "/settings";
+    return `/settings/${page.view}${page.settingsSub === undefined ? "" : `/${encodeURIComponent(page.settingsSub)}`}`;
+  }
   if (page.taskId === undefined) return "/";
   const task = `/tasks/${encodeURIComponent(page.taskId)}`;
   return page.panel === undefined ? task : `${task}/${page.panel}`;
@@ -362,9 +391,12 @@ export const appsPath = (
     ...(where.connect === true ? { appConnect: true } : {}),
   });
 
-/** A settings view's address, at `hash` (an anchor inside it, unescaped by the caller) when given. */
-export const settingsPath = (view: SettingsView, hash?: string): string =>
-  `${routePath({ route: "settings", view, taskId: undefined })}${hash === undefined ? "" : `#${hash}`}`;
+/** The address of a settings view, or of the page `sub` under it. */
+export const settingsPath = (view: SettingsView, sub?: string): string =>
+  routePath({ route: "settings", view, settingsSub: sub, taskId: undefined });
+
+/** A permission rule's address: Permissions, at that rule. */
+export const rulePath = (ruleId: string): string => `${settingsPath("permissions")}#rule-${encodeURIComponent(ruleId)}`;
 
 /** A plain primary click, which the page follows in place; a modified one opens the address as the browser would. */
 export const isPlainClick = (event: {

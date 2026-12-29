@@ -30,7 +30,7 @@ import { accessOf } from "./mcp.js";
  * Channel connections as app accounts.
  * One that signs in (OAuth) is connected, reconnected and disconnected from
  * its app's page; one with keys, and every channel's settings, stay
- * in Settings → Channels.
+ * in Settings → Apps.
  */
 
 export interface ChannelSourceInput {

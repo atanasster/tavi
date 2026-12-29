@@ -296,7 +296,7 @@ export function composeRoutines(composed: WorkflowContext) {
       allowedHosts: options.httpAllowedHosts ?? [],
       renderer: renderer.capabilities(),
     });
-    // What the worker now holds: a change in Allowed people is measured against it.
+    // What the worker now holds: a change in People on channels is measured against it.
     for (const [workspaceId, sent] of Object.entries(people)) workerPeople.set(workspaceId, [...sent].sort().join("\u0000"));
   };
   /** A research tool that is not registered because its pack is not installed: said so, with how to install it. */
@@ -345,7 +345,7 @@ export function composeRoutines(composed: WorkflowContext) {
         refusal !== undefined
           ? refusal.message
           : tool === "web_search"
-            ? `No web search provider is configured. Add one in ${englishOf(navPath("nav.route.settings", "nav.settings.search"))}.`
+            ? `No web search provider is configured. Add one in ${englishOf(navPath("nav.route.settings", "nav.settings.abilities", "nav.abilities.search"))}.`
             : `The ${tool} tool this routine researches with is not available. Restart \`tavi serve\`; if it persists, check the owner's tool configuration.`,
       );
     }

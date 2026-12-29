@@ -364,9 +364,7 @@ describe("the channels step", () => {
     await click(button(page, "Telegram"));
     await type(page.querySelector("input[type='password']"), "wrong");
     await click(button(page, "Test and add"));
-    expect(page.querySelector("[role='alert']")?.textContent).toContain(
-      "It could not be removed (locked): remove it in Settings → Channels.",
-    );
+    expect(page.querySelector("[role='alert']")?.textContent).toContain("It could not be removed (locked): remove it in Settings → Apps.");
   });
 
   it("says a code can't reach a bot that isn't running in the canvas's words, linking to Channels (QA 2033)", async () => {
@@ -379,7 +377,7 @@ describe("the channels step", () => {
         refusal: {
           code: "NOT_CONFIGURED",
           message:
-            "Telegram isn't running: Telegram getMe failed for connection tg-1: Unauthorized. Fix it in Settings → Channels (or `tavi channels list`) first: a code sent to it could not arrive.",
+            "Telegram isn't running: Telegram getMe failed for connection tg-1: Unauthorized. Fix it in Settings → Apps (or `tavi channels list`) first: a code sent to it could not arrive.",
           details: { notListening: true, label: "Telegram" },
         },
       },
@@ -390,9 +388,9 @@ describe("the channels step", () => {
     await click(button(page, "Get a code"));
     const alert = page.querySelector("[role='alert']");
     expect(alert?.textContent).toBe(
-      "Telegram isn't running, so a code sent to it could not arrive. Fix it in Settings → Channels, which says why.",
+      "Telegram isn't running, so a code sent to it could not arrive. Fix it in Settings → Apps, which says why.",
     );
-    expect(alert?.querySelector('a[href="/settings/messaging"]')).not.toBeNull();
+    expect(alert?.querySelector('a[href="/settings/apps/channels"]')).not.toBeNull();
   });
 
   it("offers a new code once one expired, and says when a check fails", async () => {
@@ -464,7 +462,7 @@ describe("the channels step", () => {
     // Said once, by the step: not again under the choices.
     expect(page.textContent).not.toContain("Strangers are never answered");
     await click(button(page, "Telegram (in Settings)"));
-    expect(onSettings).toHaveBeenCalledWith("messaging");
+    expect(onSettings).toHaveBeenCalledWith("apps", "channels");
     unmountAll();
     const nobody = channelOwner({ "channels:people": { people: [], household: [] } });
     const alone = await mount(

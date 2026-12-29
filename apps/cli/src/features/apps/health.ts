@@ -268,7 +268,7 @@ export function channelAccountHealth(
 
 /**
  * A channel's repair: a sign-in from its app's page, the rest in
- * Settings → Channels. A channel that signs in with a key (`secretKey`, its
+ * Settings → Apps. A channel that signs in with a key (`secretKey`, its
  * descriptor's first field) is repaired by pasting a new one.
  */
 export function channelAccountRepair(appName: string, health: AppHealth, connectionId: string, secretKey?: string): AppRepair | undefined {

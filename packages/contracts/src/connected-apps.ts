@@ -311,7 +311,7 @@ export const AppAccountViewSchema = z.strictObject({
   /** Bound people act with this account. */
   people: z.boolean(),
   sharing: z.enum(APP_SHARING),
-  /** A channel connection the apps page lists but connects through Settings → Channels. */
+  /** A channel connection the apps page lists but connects through Settings → Apps. */
   readOnly: z.boolean().default(false),
   /** A plugin's or a server's account that is turned on, which its page can turn off. Absent for a channel's. */
   on: z.boolean().optional(),

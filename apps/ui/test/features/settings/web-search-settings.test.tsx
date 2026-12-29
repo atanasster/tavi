@@ -7,7 +7,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { mountSettled as mount, unmountAll } from "../../support/dom.js";
 
-/** Settings → Web search: each provider's row, as the owner lists them. */
+/** Settings → Abilities → Web search: each provider's row, as the owner lists them. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,7 +23,7 @@ function owner(answer: Record<string, unknown>): SettingsClient {
 
 afterEach(unmountAll);
 
-describe("Settings → Web search", () => {
+describe("Settings → Abilities → Web search", () => {
   it("names a provider's instance after a separator, its disabled state as a status, and its actions as text buttons", async () => {
     const view = await mount(
       <InWorkspace client={owner({ providers })}>

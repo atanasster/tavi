@@ -58,7 +58,7 @@ walkGuide("web-and-browser/set-up-web-search", {
       ).toEqual(["brave"]);
     },
     "check-them-in-the-canvas": async (walk) => {
-      const page = await walk.open("/settings/search");
+      const page = await walk.open("/settings/abilities/web-search");
       await page.getByRole("heading", { name: "Web search" }).first().waitFor();
       await page.getByRole("button", { name: "Disable brave" }).waitFor();
       await page.getByRole("button", { name: "Enable tavily" }).waitFor();

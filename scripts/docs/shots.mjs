@@ -141,14 +141,14 @@ export const SHOTS = [
   { name: "center-schedule", route: "/center/schedule" },
   { name: "center-heartbeat", route: "/center/heartbeat" },
   { name: "center-memory", route: "/center/identity" },
-  { name: "settings-general", route: "/settings/general" },
+  { name: "settings-overview", route: "/settings" },
   { name: "settings-models", route: "/settings/models" },
-  { name: "settings-search", route: "/settings/search" },
+  { name: "settings-search", route: "/settings/abilities/web-search" },
   { name: "settings-apps", route: "/settings/apps" },
   { name: "settings-permissions", route: "/settings/permissions" },
   {
     name: "settings-plugins",
-    route: "/settings/plugins",
+    route: "/settings/advanced/plugins",
     // The seeded plugin's folder is in this run's throwaway directory: shown as a usual data directory's instead.
     prepare: (page) =>
       page.evaluate(() => {
@@ -157,9 +157,9 @@ export const SHOTS = [
           node.textContent = node.textContent.replace(/\S*[\\/]tavi-docs-[^\\/\s]+[\\/]/g, "~/Library/Application Support/tavi/");
       }),
   },
-  { name: "settings-system-prompt", route: "/settings/system-prompt" },
-  { name: "settings-credentials", route: "/settings/credentials" },
-  { name: "settings-ideas", route: "/settings/ideas" },
+  { name: "settings-system-prompt", route: "/settings/instructions" },
+  { name: "settings-credentials", route: "/settings/advanced/keys" },
+  { name: "settings-ideas", route: "/settings/abilities/ideas" },
   { name: "settings-discover", route: "/settings/apps/discover" },
   {
     name: "chat-phone",

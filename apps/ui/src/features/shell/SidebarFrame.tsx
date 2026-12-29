@@ -98,6 +98,7 @@ export function SidebarFrame({
   const words = PANEL_WORDS[panel];
   const { width, dragging, separator } = useResizablePanel(SIDEBAR_BOUNDS, { initialWidth, onWidthChange });
   const newWords = newLabel ?? t("shell.sidebar.newChat");
+  const Title = panel === "settings" ? "p" : "h2";
 
   return (
     <nav
@@ -106,7 +107,8 @@ export function SidebarFrame({
       aria-label={t(words.label)}
     >
       <div className="sidebar-head">
-        <h2>{typeof words.title === "string" ? t(words.title) : translateCore(words.title.core)}</h2>
+        {/* No heading over Settings' pages: the first one read there is the page's own. */}
+        <Title className="sidebar-title">{typeof words.title === "string" ? t(words.title) : translateCore(words.title.core)}</Title>
         <div className="sidebar-head-actions">
           {onNewOwn === undefined ? null : (
             <IconButton

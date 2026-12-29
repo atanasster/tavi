@@ -703,7 +703,7 @@ describe("the household rule", () => {
 });
 
 describe("channels and plugins", () => {
-  it("lists a Gmail connection read-only, with a reconnect that opens Settings → Channels", async () => {
+  it("lists a Gmail connection read-only, with a reconnect that opens Settings → Apps", async () => {
     const { context } = fake({ connections: [connection({ authState: "expired" })] });
     const [app] = await list(context);
     expect(app).toMatchObject({

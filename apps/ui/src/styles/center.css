@@ -934,15 +934,6 @@ a.center-need {
     gap: var(--space-1);
   }
 
-  .settings-nav .sidebar-body {
-    display: flex;
-    gap: var(--space-1);
-  }
-
-  .settings-nav-heading {
-    display: none;
-  }
-
   .center-nav-item {
     width: auto;
     padding: var(--space-1-5) var(--space-2-5);

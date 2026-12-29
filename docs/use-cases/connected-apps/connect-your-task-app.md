@@ -2,14 +2,14 @@
 
 Keep your to-dos where you already keep them: connect Todoist with one sign-in, make it Tavi's task home, and let Tavi add tasks there once you approve. About ten minutes.
 
-> **Uses:** Todoist (`mcp.todoist`: `add-tasks`, `find-tasks`) · **Settings → Connected apps** · the task home (`tasks.home`) · approvals
+> **Uses:** Todoist (`mcp.todoist`: `add-tasks`, `find-tasks`) · **Settings → Apps** · the task home (`tasks.home`) · approvals
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Todoist account, connected one way: by signing in here, or with a token ([Connect Todoist with an API token](connect-todoist-with-a-token.md)), not both
 
 ## 1. Add Todoist from Discover
 
-Open **Settings → Connected apps**, then **Discover**, and choose **Add** on **Todoist**. Its server is Doist's own, and its client registers itself, so there is no client of yours to make. If you added **Todoist (API token)** already, **Add** asks first: **Switch to Todoist** deletes that token and adds this one as `mcp.todoist`, its tools to review again.
+Open **Settings → Apps**, then **Discover**, and choose **Add** on **Todoist**. Its server is Doist's own, and its client registers itself, so there is no client of yours to make. If you added **Todoist (API token)** already, **Add** asks first: **Switch to Todoist** deletes that token and adds this one as `mcp.todoist`, its tools to review again.
 
-![Settings → Connected apps → Discover: Tavi's presets, Todoist and Todoist (API token) among them, each with its Add button](../../assets/use-cases/connected-apps/connect-your-task-app/01-add-todoist-from-discover.webp)
+![Settings → Apps → Discover: Tavi's presets, Todoist and Todoist (API token) among them, each with its Add button](../../assets/use-cases/connected-apps/connect-your-task-app/01-add-todoist-from-discover.webp)
 
 ## 2. Sign in to Todoist
 

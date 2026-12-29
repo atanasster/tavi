@@ -1,8 +1,8 @@
 # Building a channel plugin
 
 A channel plugin adds a way to talk to the agent: a chat app, a mailbox, SMS. Once it is installed, it works like the built-in Telegram and email channels:
-- You add its connections in Settings → Channels, from a form drawn from the plugin's own description.
-- You allow people on it in Allowed people.
+- You add its connections in Settings → Apps, from a form drawn from the plugin's own description.
+- You allow people on it in People on channels.
 - The agent is told about it each turn, replies on it, and sends to it with `messaging.send_to`.
 - Approvals and questions reach people through it.
 
@@ -28,9 +28,9 @@ The reference for every field is [PLUGINS.md → Channel plugins](PLUGINS.md#cha
 flowchart LR
   P[Provider] -- webhook --> I[Tavi ingress<br/>caps, rate limits, replay]
   I --> V[your verify] --> H[your handle] --> E[events]
-  E --> A[Allowed people?] -- yes --> T[agent turn]
+  E --> A[People on channels?] -- yes --> T[agent turn]
   T -- messaging.send / send_to --> S[your send] --> P
-  O[Settings → Channels] --> C[your descriptor's form]
+  O[Settings → Apps] --> C[your descriptor's form]
 ```
 
 **What you write:**
@@ -127,7 +127,7 @@ What each choice does:
 - **`settings`.** Non-secret fields: the operator's form shows them, and your code receives them as `config`. `pattern` is matched against the whole value.
 - **`auth.kind: "secrets"`.** These become masked fields kept in the credential store. Your code reads them with `credentials.get(key)`.
 - **`sender` and `target`.** These say what a person's id and a send target look like.
-  - `normalize: "e164"` turns `+1 (555) 123-4567` into `+15551234567` everywhere: in Allowed people, in `send_to` and in the allowlist.
+  - `normalize: "e164"` turns `+1 (555) 123-4567` into `+15551234567` everywhere: in People on channels, in `send_to` and in the allowlist.
   - `authentication: "provider"` means Meta vouches for each sender. Email uses `per-message`; see Part 2.
 - **`ingress`.**
   - Meta sends every number's events to one address per app, so the route is **provider-scoped**: `/hooks/p/whatsapp/webhook`.
@@ -423,7 +423,7 @@ tavi plugins install ./acme-whatsapp
 tavi plugins show acme.whatsapp
 ```
 
-`show` (and Settings → Plugins) presents the channel for review before any of its code runs. It says *"Receives messages from outside and can send as you on WhatsApp"* and lists every address it reaches: its webhook routes with their body caps, and for an OAuth channel its sign-in, token and account addresses and scopes. Read the files, then:
+`show` (and Settings → Advanced → Plugins) presents the channel for review before any of its code runs. It says *"Receives messages from outside and can send as you on WhatsApp"* and lists every address it reaches: its webhook routes with their body caps, and for an OAuth channel its sign-in, token and account addresses and scopes. Read the files, then:
 
 ```bash
 tavi plugins approve acme.whatsapp 1.0.0
@@ -437,7 +437,7 @@ Restart `tavi serve`: enabling takes effect on the owner's next start. The plugi
 
 ### Step 9: add a connection and point the provider at it
 
-In **Settings → Channels**, choose **WhatsApp**, then **Add connection**. Fill in the phone number ID and the three secrets, then save; the connection opens at once. Or from a terminal, with each secret read from a file:
+In **Settings → Apps**, choose **WhatsApp**, then **Add connection**. Fill in the phone number ID and the three secrets, then save; the connection opens at once. Or from a terminal, with each secret read from a file:
 
 ```bash
 tavi channels add whatsapp --phoneNumberId 1029384756 --secret-file accessToken=./token --secret-file appSecret=./app-secret --secret-file verifyToken=./verify-token
@@ -453,7 +453,7 @@ Then, in Meta's app settings, set the webhook callback URL to `https://hooks.exa
 
 ### Step 10: allow people and talk to it
 
-Nobody can reach the agent until you allow them. In **Settings → Allowed people**:
+Nobody can reach the agent until you allow them. In **Settings → People**:
 1. Choose the WhatsApp connection.
 2. Enter the person's number, which is normalized to E.164.
 3. Enter a person ID: `operator` for yourself, or an ID of their own for anyone else. Someone with their own ID keeps their own memory, and you decide their approvals.
@@ -508,7 +508,7 @@ const token = await credentials.accessToken();   // refreshed by the host; throw
 
 The OAuth settings that need a choice:
 - **`client`.**
-  - `{ "source": "operator" }` makes each operator enter their own OAuth app. Settings → Channels shows an **OAuth app** form, and `setupHelp` should tell them how to create one.
+  - `{ "source": "operator" }` makes each operator enter their own OAuth app. Settings → Apps shows an **OAuth app** form, and `setupHelp` should tell them how to create one.
   - `{ "source": "plugin", "clientId": … }` ships your own app.
   - Tavi registers no app with any provider. Getting yours reviewed by Google is between you and Google.
 - **`redirect`.**

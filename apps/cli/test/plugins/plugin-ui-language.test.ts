@@ -142,7 +142,7 @@ describe("a UI plugin's words for its frames", () => {
     expect(stale).not.toHaveProperty("messages");
   });
 
-  it("lists the built-in browser view in Settings → Plugins in its Bulgarian pack's words", () => {
+  it("lists the built-in browser view in Settings → Advanced → Plugins in its Bulgarian pack's words", () => {
     const { canvas, entry } = canvasWithBrowserView();
     const view = {
       id: BUILTIN_BROWSER_VIEW_PLUGIN,

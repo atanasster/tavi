@@ -21,7 +21,7 @@ walkGuide("extend/install-a-plugin", {
       expect(screen.join("\n")).toMatch(/acme\.units\.convert\s+read-only/);
     },
     "approve-and-enable-it": async (walk) => {
-      const page = await walk.open("/settings/plugins");
+      const page = await walk.open("/settings/advanced/plugins");
       const row = page.locator(`[id="plugin-row-${ID}"]`);
       await row.getByText("awaits review", { exact: true }).waitFor();
       await walk.shot(row);
@@ -51,7 +51,7 @@ walkGuide("extend/install-a-plugin", {
       await walk.shot(undefined, { mask: [page.locator("main .markdown")] });
     },
     "turn-it-off-or-remove-it": async (walk) => {
-      const page = await walk.open("/settings/plugins");
+      const page = await walk.open("/settings/advanced/plugins");
       const row = page.locator(`[id="plugin-row-${ID}"]`);
       await row.getByRole("button", { name: `Disable ${ID}` }).click();
       await expect.poll(() => plugin(walk, ID)?.enabled, { timeout: 15_000 }).toBe(false);

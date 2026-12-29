@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Which plugin contributions this page paused for sending too much
- * (the flood guard), so Settings → Plugins can
+ * (the flood guard), so Settings → Advanced → Plugins can
  * say so. Kept for the page's life only: a reload gives a plugin a fresh try.
  */
 

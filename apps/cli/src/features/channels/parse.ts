@@ -6,7 +6,7 @@ import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 
 /**
  * `tavi channels`: the same
- * `channels` command Settings → Channels speaks, from a terminal — on the
+ * `channels` command Settings → Apps speaks, from a terminal — on the
  * live owner when `tavi serve` runs, else on the data directory itself.
  * Every channel is configured the same way, from its descriptor: settings by
  * their keys as flags, secrets from files.

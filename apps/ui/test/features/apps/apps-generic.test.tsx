@@ -59,7 +59,7 @@ function Harness({ start }: { readonly start: AppsWhere }) {
   const [where, setWhere] = useState(start);
   return (
     <InWorkspace client={client} workspaceId="default">
-      <ConnectedApps where={where} onWhere={setWhere} />
+      <ConnectedApps onOpen={() => undefined} where={where} onWhere={setWhere} />
     </InWorkspace>
   );
 }

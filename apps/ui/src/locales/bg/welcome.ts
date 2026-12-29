@@ -179,9 +179,9 @@ export const welcome = {
     "Моделите ти работят на този компютър, но търсенето в мрежата — не: {provider} получава всяка заявка за търсене, която Tavi изпраща.",
   "welcome.search.whereSelfHosted":
     "Моделите ти работят на този компютър. {provider} работи там, където го хостваш: получава всяка заявка за търсене, която Tavi изпраща, и я предава на търсачките, които са му зададени.",
-  "welcome.search.exists": `Вече има доставчик на търсене {kind}: провери го или го промени в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.search")}.`,
+  "welcome.search.exists": `Вече има доставчик на търсене {kind}: провери го или го промени в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,
   "welcome.search.notChanged": "Не успях да променя доставчика на търсене.",
-  "welcome.search.credentialTaken": `Данните за достъп {credential} вече се ползват: добави доставчика в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.search")} с друго име.`,
+  "welcome.search.credentialTaken": `Данните за достъп {credential} вече се ползват: добави доставчика в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")} с друго име.`,
   "welcome.search.notAdded": "Не успях да добавя доставчика на търсене.",
   "welcome.search.keyNotStored": "Не успях да запазя ключа.",
   "welcome.search.notEnabled": "Не успях да включа доставчика на търсене.",
@@ -209,7 +209,7 @@ export const welcome = {
   "welcome.tasks.use": "Ползвай {app}",
   "welcome.tasks.todoistBody": "Дръж задачите си в Todoist: Tavi добавя, търси и приключва задачи там и пита, преди да изтрие нещо.",
   "welcome.tasks.connectTodoist": "Свържи Todoist",
-  "welcome.tasks.later": `Нищо не се копира между двата списъка. Можеш да смениш избора по-късно в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.general")} или с {command}.`,
+  "welcome.tasks.later": `Нищо не се копира между двата списъка. Можеш да смениш избора по-късно в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.abilities")} или с {command}.`,
 
   "welcome.channels.scope": "Избери приложението за чат, което ползваш. Там на Tavi могат да пишат само хората, които сдвоиш.",
   "welcome.channels.seeAll": "Всички канали",
@@ -221,7 +221,7 @@ export const welcome = {
   "welcome.channels.back": "Към каналите",
 
   "welcome.channel.refused": "Промяната на канала беше отказана.",
-  "welcome.channel.notRemoved": `{reason} (Не успях да го премахна: {message}. Премахни го в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.channels")}.)`,
+  "welcome.channel.notRemoved": `{reason} (Не успях да го премахна: {message}. Премахни го в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.apps")}.)`,
   "welcome.channel.notSetUp": "Не успях да настроя {channel}: {message}.",
   "welcome.channel.checkFailed": "{channel} не мина проверката: {detail}. Провери и опитай пак.",
   "welcome.channel.noReason": "без посочена причина",
@@ -263,7 +263,7 @@ export const welcome = {
   "welcome.ideas.usesAsking": "{capabilities} — пита, преди да действа",
   "welcome.ideas.tryLabel": "Пробвай: {idea}",
   "welcome.ideas.try": "Пробвай",
-  "welcome.ideas.missingSearch": `Липсва: доставчик за търсене в мрежата. Tavi може да отваря страниците, които му дадеш, но не може да ги търси, докато не добавиш доставчик в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.search")}.`,
+  "welcome.ideas.missingSearch": `Липсва: доставчик за търсене в мрежата. Tavi може да отваря страниците, които му дадеш, но не може да ги търси, докато не добавиш доставчик в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,
   "welcome.summary.notDone": "Още не е настроено: {steps}.",
   "welcome.summary.later":
     "Довърши ги, когато поискаш, от „Стъпки за настройка“ в „Начало“ („Продължи настройката“) или с {command} в терминал.",

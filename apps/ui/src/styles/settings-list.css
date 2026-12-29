@@ -1,0 +1,105 @@
+/* ---------- The list of Settings' pages (features/settings/SettingsList), and the overview ---------- */
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings-list .center-search {
+  width: 100%;
+}
+
+.settings-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.settings-list-group > .eyebrow {
+  margin: 0 0 var(--space-1);
+  padding-inline: var(--space-2-5);
+}
+
+.settings-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-sm);
+  color: hsl(var(--muted-foreground));
+  text-decoration: none;
+}
+
+.settings-item:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.settings-item[aria-current="page"] {
+  background: hsl(var(--primary) / var(--tint-medium));
+  color: hsl(var(--primary));
+}
+
+.settings-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-item-where {
+  display: block;
+  color: hsl(var(--muted-foreground));
+}
+
+/* What waits stands out from how things are, by its edge as well as its words. */
+.settings-needs .setting-rows {
+  border-color: hsl(var(--warning));
+}
+
+/* The way up from a page: over it, on its column's left edge, and there while the page scrolls. */
+.settings-up {
+  flex: none;
+  padding: var(--space-3) var(--space-6) 0;
+}
+
+.settings-up:has(+ .settings-column) {
+  --width-page: var(--width-settings);
+}
+
+.settings-up > .back-link {
+  display: block;
+  width: fit-content;
+  margin: 0;
+  margin-inline-start: max(0%, (100% - var(--width-page)) / 2);
+  padding-block: var(--space-1);
+  font-size: var(--text-control);
+}
+
+/* The setting that a search found: it has the keyboard, and keeps its mark when that moves on. */
+.setting-found {
+  outline: var(--focus-width) solid hsl(var(--primary));
+  outline-offset: var(--space-0-5);
+  border-radius: var(--radius-sm);
+}
+
+/* A phone's list is the page: each line as high as a thumb needs, in the page's own colour. */
+@media (--phone) {
+  .settings .settings-list ul {
+    gap: 0;
+  }
+
+  .settings .settings-item {
+    min-height: var(--size-touch-row);
+    font-size: var(--text-md);
+    color: hsl(var(--foreground));
+  }
+
+  .settings-up {
+    padding-block-start: var(--space-2);
+  }
+
+  .settings-up > .back-link {
+    padding-block: var(--space-2-5);
+  }
+}

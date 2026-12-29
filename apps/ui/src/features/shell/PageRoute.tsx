@@ -5,6 +5,7 @@ import type { useUnseenReminders } from "../center/ReminderNotifications.js";
 import type { CanvasStore } from "../chat/store/types.js";
 import type { usePluginSlots } from "../plugin-host/use-plugin-slots.js";
 import type { usePageRoute } from "./route.js";
+import { settingsPage } from "./route.js";
 import type { useChatNavigation } from "./use-chat-navigation.js";
 import type { useOwnerFeatures } from "./use-owner-features.js";
 import { reloadAfterReset } from "../startup/reset.js";
@@ -13,6 +14,8 @@ import { lazyModule } from "../../ui/lazy-module.js";
 import { Notice, Pending } from "../../ui/Parts.js";
 import { useT } from "../../lib/i18n.js";
 
+import type { SettingsWaiting } from "../settings/SettingsList.js";
+import type { OpenSettings } from "../settings/SettingsLink.js";
 import type { AccountActions } from "./account.js";
 import { useWorkspace } from "./Workspace.js";
 
@@ -58,6 +61,9 @@ export function PageRoute({
   features,
   sections,
   section,
+  asking,
+  settingsWaiting,
+  onOpenSettings,
   centered,
   scheduleOnly,
   scheduleTick,
@@ -89,6 +95,10 @@ export function PageRoute({
   readonly features: readonly string[];
   readonly sections: ReturnType<typeof useOwnerFeatures>["sections"];
   readonly section: ReturnType<typeof useOwnerFeatures>["section"];
+  /** How many devices ask to be added, and how many things wait on each page of Settings, for an admin. */
+  readonly asking: number;
+  readonly settingsWaiting: SettingsWaiting;
+  readonly onOpenSettings: OpenSettings;
   readonly centered: boolean;
   readonly scheduleOnly: boolean;
   /** Schedule alone's refetch key. */
@@ -145,8 +155,8 @@ export function PageRoute({
           <IdeasPage
             key={workspaceId}
             onTry={tryIdeaPrompt}
-            onModels={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
-            onSettings={() => navigate((current) => ({ ...current, route: "settings", view: "ideas" }))}
+            onModels={() => navigate((current) => ({ ...current, ...settingsPage("models") }))}
+            onSettings={() => navigate((current) => ({ ...current, ...settingsPage("abilities", "ideas") }))}
             onOpenTask={(taskId) => void follow(taskId)}
             onOpenMemory={sections.includes("identity") ? () => openSection("identity") : undefined}
           />
@@ -166,8 +176,8 @@ export function PageRoute({
             onLeave={() =>
               navigate((current) => ({ ...current, route: "chat", taskId: undefined, stepId: undefined, welcomeAll: undefined }))
             }
-            onSettings={(next) =>
-              navigate((current) => ({ ...current, route: "settings", view: next, stepId: undefined, welcomeAll: undefined }))
+            onSettings={(next, sub) =>
+              navigate((current) => ({ ...current, ...settingsPage(next, sub), stepId: undefined, welcomeAll: undefined }))
             }
             onModelsChanged={onModelsChanged}
             onTry={tryIdeaPrompt}
@@ -205,9 +215,9 @@ export function PageRoute({
             onOpenBrowserSession={followBrowserSession}
             onPermissions={(ruleId) => {
               setRuleFocus(ruleId);
-              navigate((current) => ({ ...current, route: "settings", view: "permissions" }));
+              navigate((current) => ({ ...current, ...settingsPage("permissions") }));
             }}
-            onModels={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
+            onModels={() => navigate((current) => ({ ...current, ...settingsPage("models") }))}
           />
         ) : scheduleOnly ? (
           <div className="center center-alone">
@@ -234,20 +244,28 @@ export function PageRoute({
       ) : (
         <Settings
           view={view}
+          sub={page.settingsSub}
+          find={page.settingsFind}
           ruleId={ruleFocus}
+          connected={connected}
           ideas={offersIdeas}
+          memory={sections.includes("identity")}
+          hardware={features.includes("hardware")}
+          asking={asking}
+          waiting={settingsWaiting}
           account={account}
+          onOpen={onOpenSettings}
+          onMemory={() => openSection("identity")}
           onAccountChanged={onAccountChanged}
           pluginRevision={feed.revisions.plugin ?? 0}
           apps={{ tab: page.appsTab ?? "connected", appId: page.appId, connect: page.appConnect, query: page.appsQuery }}
           onApps={(where) =>
             navigate((current) => ({
               ...current,
-              view: "apps",
+              ...settingsPage("apps"),
               appsTab: where.tab,
               appId: where.appId,
               appConnect: where.connect,
-              appsQuery: undefined,
             }))
           }
           onOpenTask={(taskId) => void follow(taskId)}

@@ -20,14 +20,14 @@ export interface Loaded {
   readonly catalog: readonly ChannelDescriptor[];
   readonly list: ChannelsListAnswer;
   readonly people: ChannelsPeopleAnswer["people"];
-  /** Whether `people` was read: elsewhere than Allowed people a failed read leaves the page usable, saying nothing of who is allowed. */
+  /** Whether `people` was read: elsewhere than People on channels a failed read leaves the page usable, saying nothing of who is allowed. */
   readonly peopleKnown: boolean;
   /** The reader's own principal, when the owner named it: "This is me" allows a sender under it. */
   readonly me?: string;
   /** Everyone Tavi knows here, whom a sender may be allowed as. */
   readonly household: ChannelsPeopleAnswer["household"];
 }
-/** The page's data, with the people allowed: required on Allowed people, and only shown elsewhere. */
+/** The page's data, with the people allowed: required on People on channels, and only shown elsewhere. */
 export async function load(client: SettingsClient, workspaceId: string, peopleRequired: boolean): Promise<Outcome<Loaded>> {
   const [catalog, list, bound] = await Promise.all([
     request<ChannelsCatalogAnswer>(client, { action: "catalog", workspaceId }),

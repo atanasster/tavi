@@ -109,9 +109,9 @@ describe("IPC v2 constants", () => {
       "browser",
       // A chat's own instructions.
       "chat-context",
-      // Settings → General's Reset instance, and `tavi reset` on a live owner.
+      // Settings → Advanced's Reset instance, and `tavi reset` on a live owner.
       "reset-instance",
-      // Settings → Channels and `tavi channels`.
+      // Settings → Apps and `tavi channels`.
       "channels",
       // A chat's working folder and the canvas's attach picker.
       "folder",

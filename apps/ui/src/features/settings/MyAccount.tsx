@@ -20,7 +20,7 @@ import { useWorkspace } from "../shell/Workspace.js";
 import { personRenamed } from "../startup/person.js";
 import { BrowserProfile } from "./BrowserSettings.js";
 import { FormActions } from "./FormParts.js";
-import { SignedInOn } from "./MyDevices.js";
+import { SignedInOn } from "./SignedInOn.js";
 import { timeZoneOptions, workspaceSettingsActions } from "./workspace-api.js";
 
 type Profile = Omit<Extract<PeoplePayload, { action: "profile" }>, "action">;
@@ -32,7 +32,7 @@ const HOUSEHOLD = "";
 let savedAnew = false;
 
 /**
- * Settings → My account: what this person is called, their password, the language and time zone Tavi uses with them,
+ * Settings → Account: what this person is called, their password, the language and time zone Tavi uses with them,
  * where they are signed in, and what its browser keeps for them.
  */
 export function MyAccount({ account, onChanged }: { readonly account: AccountActions; readonly onChanged: () => void }) {

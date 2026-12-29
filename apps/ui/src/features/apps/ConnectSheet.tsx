@@ -53,7 +53,7 @@ export function ConnectSheet({
   const t = useT();
   // However the sheet closes, setup's checklist reads its status again: it unmounts on every close.
   useEffect(() => () => announceOnboardingChanged(), []);
-  // A secret field says "encrypted" only when the credential store is: read once, as Settings → Credentials reads it.
+  // A secret field says "encrypted" only when the credential store is: read once, as Settings → Advanced → Stored keys reads it.
   const [stored, setStored] = useState(() => storedWords(undefined));
   useEffect(() => {
     let live = true;

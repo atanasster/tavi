@@ -2,7 +2,7 @@
 
 Keep a provider's key in Tavi's credential store, replace it when the provider issues a new one, and check that the store is encrypted, with its key in your OS keychain. The example is a made-up provider, Lumen AI. About five minutes.
 
-> **Uses:** the credential store (`tavi credentials list`, `key`, `encrypt`) · model connections (`tavi models test lumen`) · **Settings → Credentials**
+> **Uses:** the credential store (`tavi credentials list`, `key`, `encrypt`) · model connections (`tavi models test lumen`) · **Settings → Advanced → Stored keys**
 > **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a key from your provider, saved in a file only you can read (`chmod 600`)
 
 ## 1. Store the key
@@ -25,7 +25,7 @@ A connection names its key by reference: `tavi models add lumen --base-url <url>
 
 ## 3. See what is stored
 
-Open **Settings → Credentials**, or run `tavi credentials list`. Both list the names only: a value is never shown again, here or anywhere. Under the notice, the page says whether the store is encrypted and where its key is. **Replace** stores a new value through a masked form, and **Delete** removes one. `tavi credentials delete <name>` also names any connection that still uses the key it removed.
+Open **Settings → Advanced → Stored keys**, or run `tavi credentials list`. Both list the names only: a value is never shown again, here or anywhere. Under the notice, the page says whether the store is encrypted and where its key is. **Replace** stores a new value through a masked form, and **Delete** removes one. `tavi credentials delete <name>` also names any connection that still uses the key it removed.
 
 ![Settings, Credentials: encrypted with its key in credentials.key, the reference lumen.apiKey with Replace and Delete, and Set a credential; no values are shown](../../assets/use-cases/run-and-maintain/credentials/03-see-what-is-stored.webp)
 
@@ -40,7 +40,7 @@ When the provider gives you a new key, save it to a file and store it under the 
 
 ## 5. Check where the encryption key is
 
-Run `tavi credentials key`. A data directory made by this version of Tavi is encrypted from the start, and the command names the OS keychain item that holds its key (the macOS Keychain, or a Secret Service keyring on Linux); on a computer with no keychain the key is the file `credentials.key` in the data directory. An older directory says the store is not encrypted. **Settings → Credentials** says the same in one line: "Encrypted; key in the macOS Keychain", or "Not encrypted: run `tavi credentials encrypt`".
+Run `tavi credentials key`. A data directory made by this version of Tavi is encrypted from the start, and the command names the OS keychain item that holds its key (the macOS Keychain, or a Secret Service keyring on Linux); on a computer with no keychain the key is the file `credentials.key` in the data directory. An older directory says the store is not encrypted. **Settings → Advanced → Stored keys** says the same in one line: "Encrypted; key in the macOS Keychain", or "Not encrypted: run `tavi credentials encrypt`".
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/credentials/05-check-where-the-encryption-key-is-dark.svg">

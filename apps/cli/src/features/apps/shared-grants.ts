@@ -62,7 +62,7 @@ export function keptByNote(keptBy: readonly string[]): string {
     : `: its sign-in forgotten here; ${keptBy.join(" and ")} stays connected, so the provider still lists Tavi until you disconnect ${keptBy.length > 1 ? "them" : "it"} too`;
 }
 
-/** Each account's `keptBy`, by account id, as the apps' projection worked it out: what Settings → Channels weighs a disconnect by. */
+/** Each account's `keptBy`, by account id, as the apps' projection worked it out: what Settings → Apps weighs a disconnect by. */
 export function keptByAccount(apps: readonly ConnectableApp[]): ReadonlyMap<string, readonly string[]> {
   return new Map(
     apps.flatMap((app) =>

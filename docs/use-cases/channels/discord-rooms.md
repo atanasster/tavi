@@ -2,7 +2,7 @@
 
 Talk to Tavi in Discord, in a DM with a bot of your own and in the server channels you choose. Tavi answers only the people you allow, and only when someone addresses it. About fifteen minutes.
 
-> **Uses:** the Discord channel plugin (`discord.channel`, `tavi plugins show discord.channel`) · channels (`tavi channels add discord`, **Settings → Channels**) · rooms (`tavi channels rooms <connection>`) · **Settings → Allowed people**
+> **Uses:** the Discord channel plugin (`discord.channel`, `tavi plugins show discord.channel`) · channels (`tavi channels add discord`, **Settings → Apps**) · rooms (`tavi channels rooms <connection>`) · **Settings → People**
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a clone of Tavi's repository with the plugin built (`pnpm --filter @tavi/plugin-discord build`) · a Discord account and a server where you may add bots, such as a test server of your own
 
 ## 1. Install the Discord plugin
@@ -25,7 +25,7 @@ A channel cannot run as a sandboxed worker, so its approval must say so: run `ta
 
 ## 3. Create your bot
 
-Open the Discord Developer Portal (discord.com/developers), make a **New Application**, and under **Bot** turn **Public Bot** off and choose **Reset Token**. Save the token in a file only you can read, such as `discord-bot.token`. Tavi's own Discord form, under **Settings → Channels → Add connection**, says the same.
+Open the Discord Developer Portal (discord.com/developers), make a **New Application**, and under **Bot** turn **Public Bot** off and choose **Reset Token**. Save the token in a file only you can read, such as `discord-bot.token`. Tavi's own Discord form, under **Settings → Apps → Add connection**, says the same.
 
 ![Connect Discord: the setup help (create an application, add a bot, turn Public Bot off, paste its token, invite it, allow your user ID, add rooms) and the Bot token field](../../assets/use-cases/channels/discord-rooms/03-create-your-bot.webp)
 
@@ -40,14 +40,14 @@ Run `tavi channels add discord --secret-file token=discord-bot.token`. Tavi stor
 
 ## 5. Invite the bot to your server
 
-Choose **Open app** on the Discord row of **Settings → Channels**: your bot's account has an **Invite the bot to a server** link (`tavi channels test <connection> --to <channel-id>` prints it too). Open it, pick your server and choose **Authorize**. It asks only for what Tavi uses: reading and sending messages, threads, files, polls and events.
+Choose **Open app** on the Discord row of **Settings → Apps**: your bot's account has an **Invite the bot to a server** link (`tavi channels test <connection> --to <channel-id>` prints it too). Open it, pick your server and choose **Authorize**. It asks only for what Tavi uses: reading and sending messages, threads, files, polls and events.
 
 <!-- cover -->
 ![Connected apps, Discord: the bot's account, connected, with Invite the bot to a server](../../assets/use-cases/channels/discord-rooms/05-invite-the-bot-to-your-server.webp)
 
 ## 6. Allow yourself
 
-Open **Settings → Allowed people**, pick the Discord connection, tick **This is me**, give a display name and choose **Pair with a code**. In Discord, send the code to your bot in a DM, then choose **Yes, it's me** when Tavi asks **Is this you?**
+Open **Settings → People**, pick the Discord connection, tick **This is me**, give a display name and choose **Pair with a code**. In Discord, send the code to your bot in a DM, then choose **Yes, it's me** when Tavi asks **Is this you?**
 
 ![The pairing panel: a message from your own account carried the code, Is this you?, with Not me and Yes, it's me](../../assets/use-cases/channels/discord-rooms/06-allow-yourself.webp)
 

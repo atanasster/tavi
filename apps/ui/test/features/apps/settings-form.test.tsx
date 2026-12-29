@@ -59,7 +59,7 @@ describe("SettingsForm", () => {
     expect(offeredWords()).toEqual(["Choose…", "Poll", "Push"]);
     await close();
     expect(control(view, "API key")?.getAttribute("placeholder")).toBe("Stored as a credential; leave empty to keep it");
-    expect(view.textContent).toContain("A list: set it in Settings → Plugins.");
+    expect(view.textContent).toContain("A list: set it in Settings → Advanced → Plugins.");
     expect(view.querySelector("details summary")?.textContent).toBe("More settings");
     expect(view.querySelector("details")?.contains(control(view, "Debug"))).toBe(true);
   });

@@ -350,7 +350,7 @@ describe("/ideas in Bulgarian", () => {
       "Още в раздела „Идеи“.",
     ]);
     await repositories.ideas.saveSettings({ workspaceId: "default", patch: { enabled: false }, now: NOW.toISOString() });
-    expect(await say("")).toBe("Идеите са изключени. Включи ги в Настройки → Идеи или с tavi ideas on.");
+    expect(await say("")).toBe("Идеите са изключени. Включи ги в Настройки → Възможности → Идеи или с tavi ideas on.");
   });
 
   it("takes the Bulgarian word in an English workspace, and answers in English", async () => {

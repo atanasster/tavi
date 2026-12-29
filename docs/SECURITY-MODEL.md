@@ -1224,7 +1224,7 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   the tool card says how many were masked. A call that would write a
   placeholder back — into a file, a command, a message — is refused, so a
   masked secret is never erased from a file. `tavi config set
-  tools.redactResults off` (or Settings → General) turns the masking off for a
+  tools.redactResults off` (or Settings → Permissions) turns the masking off for a
   workspace. A routine's `web_search` snippets have a credential fragment too
   short for any of those shapes (`sk-abc123`, a short `ghp_`, `AIza…` or
   bearer value) masked as `[redacted]` whatever the setting, and the stored

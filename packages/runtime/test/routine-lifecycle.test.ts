@@ -58,7 +58,7 @@ async function asynchronous(ready: () => boolean | string) {
 }
 
 it("records why setup is needed, bumps the version once, and keeps the evaluation pending for a retry", async () => {
-  const reason = "No web search provider is configured. Add one in Settings → Web search, then restart `tavi serve`.";
+  const reason = "No web search provider is configured. Add one in Settings → Abilities → Web search, then restart `tavi serve`.";
   const f = await asynchronous(() => reason);
   await f.evaluation.drain();
   const first = await f.routines.get(scope, f.routineId);

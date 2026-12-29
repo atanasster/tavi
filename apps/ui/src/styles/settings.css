@@ -80,18 +80,6 @@
   white-space: nowrap;
 }
 
-/* On a phone the zone fills the row beside Save, so Use host zone always takes the line under them: its words on
-   the column's edge, its padding outside it. */
-@media (--phone) {
-  .timezone-actions > .select-trigger {
-    flex: 1 1 50%;
-  }
-
-  .timezone-actions > .ghost:last-child {
-    margin-inline-start: calc(-1 * var(--space-3));
-  }
-}
-
 /* Site recipes: one hairline row per site, its name, counts and buttons on one line and its steps under them. */
 .site-recipes {
   margin-block: 0;
@@ -492,7 +480,7 @@
   gap: var(--space-3);
 }
 
-/* Settings → Credentials: what a stored reference is for, the reference itself under it. */
+/* Settings → Advanced → Stored keys: what a stored reference is for, the reference itself under it. */
 .credential-name {
   display: grid;
   gap: var(--space-1);

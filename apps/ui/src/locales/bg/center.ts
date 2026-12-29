@@ -211,7 +211,7 @@ export const center = {
   "center.rail.server.scope": "{plugin}: иска повече достъп",
   "center.rail.reviewIt": "Прегледай го или изпълни {command}",
   "center.rail.label": "Иска внимание",
-  "center.rail.connectedApps": "Свързани приложения",
+  "center.rail.connectedApps": "Приложения",
   "center.rail.channelsToReconnect": "Канали за повторно свързване",
   "center.rail.nothingElse": "Нищо друго не те чака.",
   "center.rail.nothing": "Нищо не те чака.",
@@ -997,7 +997,7 @@ export const center = {
   "center.heartbeatWatch.saved": "Запазено.",
 
   "center.heartbeatTargets.unreadable": "Не успях да прочета каналите: {error}",
-  "center.heartbeatTargets.noChannels": `Свържи канал от ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.channels")}, за да ти пиша и там.`,
+  "center.heartbeatTargets.noChannels": `Свържи канал от ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.apps")}, за да ти пиша и там.`,
   "center.heartbeatTargets.full": "Най-много {count} канала: премахни един, за да добавиш друг.",
   "center.heartbeatTargets.where": "Къде",
   "center.heartbeatTargets.home": "„Начало“ (винаги, когато е включено)",

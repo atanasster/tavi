@@ -268,7 +268,7 @@ export async function composeChannels(composed: OauthContext) {
       releaseDescriptor();
     };
   };
-  // Every messaging connection this owner opens, saved in Settings → Channels,
+  // Every messaging connection this owner opens, saved in Settings → Apps,
   // opened by `tavi.channelhost` once the channel plugins installed their channels.
   const channels = new ChannelHost({
     messaging,

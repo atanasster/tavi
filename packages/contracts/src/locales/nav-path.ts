@@ -1,7 +1,7 @@
 import { fillMessage, type Locale } from "../i18n.js";
 import type { nav } from "./en/nav.js";
 
-/** A place in the canvas, by the key of its nav label: a route, a Settings view or a Command Center section. */
+/** A place in the canvas, by the key of its nav label: a route, a Settings view or a page under it, or a Command Center section. */
 export type NavKey = Exclude<keyof typeof nav, `nav.path.${string}`>;
 
 /** A menu path's places, outermost first: two or three. */
@@ -24,9 +24,10 @@ export function navPathIn(words: NavWords, ...places: NavPlaces): string {
     : fillMessage(words["nav.path.three"], { ...pair, third: words[third] }, locale);
 }
 
-/** The places that may follow `place` in a path: Settings its views, the Center its sections, and a section the rail's parts in it. */
+/** The places that may follow `place` in a path: Settings its views, a view the pages under it, the Center its sections, and a section the rail's parts in it. */
 function nextPlaces(place: string, keys: readonly string[]): readonly string[] {
   if (place === "nav.route.settings") return keys.filter((key) => key.startsWith("nav.settings."));
+  if (place.startsWith("nav.settings.")) return keys.filter((key) => key.startsWith(`${place.replace("nav.settings.", "nav.")}.`));
   if (place === "nav.route.center" || place === "nav.route.commandCenter" || place.startsWith("nav.center."))
     return keys.filter((key) => key.startsWith("nav.center."));
   return [];

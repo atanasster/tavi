@@ -11,7 +11,7 @@ import {
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
-/** One connection the host is configured to open: a row saved in Settings → Channels. */
+/** One connection the host is configured to open: a row saved in Settings → Apps. */
 export interface ChannelRecord {
   readonly connectionId: string;
   readonly providerId: string;

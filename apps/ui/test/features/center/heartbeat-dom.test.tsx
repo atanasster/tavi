@@ -623,7 +623,7 @@ describe("Center → Heartbeat", () => {
         <Heartbeat />
       </InWorkspace>,
     );
-    expect(none.querySelector(".heartbeat-targets")?.textContent).toContain("Connect a channel in Settings → Channels");
+    expect(none.querySelector(".heartbeat-targets")?.textContent).toContain("Connect a channel in Settings → Apps");
     unmountAll();
     const targets = Array.from({ length: 8 }, (_, index) => ({ connectionId: "tg-1", to: String(index) }));
     const full = await mount(

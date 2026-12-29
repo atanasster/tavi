@@ -12,12 +12,12 @@ language](#adding-a-language).
 ## Choosing a language
 
 One language for the whole workspace, and, while people sign in to this Tavi,
-a person's own from Settings → My account for what only they read: each part of Tavi follows it once that
+a person's own from Settings → Account for what only they read: each part of Tavi follows it once that
 part is translated ([what follows it](#what-follows-the-language)). English is
 the default. `tavi onboard` asks for the language first on a first run (Enter
 keeps English), and a full `tavi setup` asks again. In the canvas, Welcome has
-the picker in its rail on every step, and Settings → General has it as
-**Language**: a pick is saved and the page switches at once. On a workspace
+the picker in its rail on every step, and Settings → Account (Settings →
+People while the hub is on) has it as **Language**: a pick is saved and the page switches at once. On a workspace
 with no language set yet, Welcome picks Bulgarian when it is the first of the
 browser's languages that Tavi speaks (`bg` ahead of any `en`), and English
 otherwise. An owner from before languages shows no picker. Change it any time with:
@@ -37,7 +37,7 @@ with the other workspace settings in [CONFIGURATION.md](CONFIGURATION.md#workspa
 | `bg` | Български (Bulgarian) |
 
 While people sign in to this Tavi (`tavi hub on`), this is the household's
-language, and each person may choose their own in Settings → My account: the
+language, and each person may choose their own in Settings → Account: the
 canvas, their chats and what Tavi sends them then follow theirs. A room or group
 chat keeps the household's.
 
@@ -68,9 +68,9 @@ The Pulse page:
 
 ![The Pulse page in Bulgarian: suggestions of what to watch, how often, active hours, the days of the week пн to нд and how to tell you](assets/screens/bg/04-center-pulse.png)
 
-Settings → General, where the language is chosen:
+Settings → Account, where the language is chosen:
 
-![Settings → General in Bulgarian, with the Език (Language) picker set to Български above the time zone](assets/screens/bg/08-settings-general.png)
+![Settings → Account in Bulgarian, with the Език (Language) picker set to Български above the time zone](assets/screens/bg/08-settings-account.png)
 
 The Ideas tab on a phone:
 
@@ -132,7 +132,7 @@ Mailgun channels, the guard's hook disclosure and the reason on its approval
 card, the flight search's approval card (in the language of the workspace the
 search runs in), and the frame of the daily brief's PDF.
 The Discord, Jobs, Trends, Places and Places: health plugins ship Bulgarian
-language packs; Discord's status and setup notes in Settings → Channels come
+language packs; Discord's status and setup notes in Settings → Apps come
 from its pack. The MCP presets (Discover, each preset's page, its key and the
 steps to get one) and the setup steps of Google's shared client are in the
 `presets` part of the core catalogue. A third-party console's buttons and

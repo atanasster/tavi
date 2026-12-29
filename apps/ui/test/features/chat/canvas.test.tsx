@@ -681,16 +681,16 @@ describe("the canvas", () => {
     expect(html).toMatch(/<button type="submit"[^>]*aria-disabled="true"/);
   });
 
-  it("puts Models, Web search and Credentials inside Settings", () => {
+  it("puts Web search inside Settings, under Abilities", () => {
     const client = { request: () => new Promise<never>(() => undefined) };
     const html = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <SettingsNav view="search" onView={noop} />
-        <Settings view="search" />
+        <SettingsNav view="abilities" onOpen={noop} />
+        <Settings view="abilities" sub="web-search" />
       </WorkspaceProvider>,
     );
-    for (const label of ["Models", "Web search", "Credentials"]) expect(html).toContain(`>${label}<`);
-    expect(html).toMatch(/aria-current="page"><span class="center-nav-label">Web search</);
+    for (const label of ["Models", "Abilities", "Advanced"]) expect(html).toContain(`>${label}<`);
+    expect(html).toMatch(/aria-current="page"[^>]*>.*?<span class="settings-item-label">Abilities</);
     expect(html).toContain("<h1>Web search</h1>");
   });
 

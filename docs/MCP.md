@@ -29,7 +29,7 @@ progress, structured output and images, `.mcpb` bundles and the MCP Registry.
 
 ## In the canvas
 
-Settings → **Connected apps** ([APPS.md](APPS.md)) shows each server as an
+Settings → **Apps** ([APPS.md](APPS.md)) shows each server as an
 app. From there you can:
 - add a preset, a registry entry, or a server by its address or npm package;
 - sign in, from this computer or another;
@@ -158,7 +158,7 @@ anything in it:
 
 ## The MCP Registry
 
-`tavi mcp search [words]`, and **Discover** in Settings → Plugins → MCP
+`tavi mcp search [words]`, and **Discover** in Settings → Advanced → Plugins → MCP
 servers, search the [MCP Registry](https://registry.modelcontextprotocol.io)
 (its `v0.1` API; `tavi mcp registry <url>` names another, `--default` goes
 back, and only the CLI changes it). Each entry shows its publisher's name,

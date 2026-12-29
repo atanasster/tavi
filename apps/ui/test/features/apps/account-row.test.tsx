@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { AppAccountViewSchema } from "@tavi/contracts";
 import { AccountRow } from "../../../src/features/apps/AccountRow.js";
 
-/** A channel account, as Connected apps lists it: set up in Settings → Channels, so shown read-only. */
+/** A channel account, as Connected apps lists it: set up in Settings → Apps, so shown read-only. */
 const channel = AppAccountViewSchema.parse({
   accountId: "telegram-1",
   label: "Telegram",

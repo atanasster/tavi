@@ -85,7 +85,7 @@ describe("a call waiting for its account", () => {
     expect(asked).toEqual([
       {
         key: "connect",
-        question: "Google Calendar needs you to sign in again. Open Tavi on your computer → Connected apps.",
+        question: "Google Calendar needs you to sign in again. Open Tavi on your computer → Settings → Apps.",
         deadlineMs: 30 * 60_000,
         connect: request,
       },

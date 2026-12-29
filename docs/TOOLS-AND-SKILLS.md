@@ -143,7 +143,7 @@ at `tools.search` and names no near ids, which the task may not be shown.
 
 ### `models.toolDeferral` and local models
 
-`models.toolDeferral` (`auto`, `on`, `off`; Settings → General → **Rarely used
+`models.toolDeferral` (`auto`, `on`, `off`; Settings → Advanced → **Rarely used
 tools**) decides whether an attended chat defers the families under `v2`.
 `auto`, the default, defers them unless the chat runs on a local model, which
 may search badly and keeps the whole list; `on` always defers; `off` never. A

@@ -2,7 +2,7 @@
 
 Write a mod, a plugin that hooks into each turn, that makes Tavi ask before a shell command that deletes files, with a reason on the approval card. About fifteen minutes.
 
-> **Uses:** mods (a `tool.check` hook) · the shell (`sandbox.run`) · approvals · plugins (`tavi plugins show <id>`, **Settings → Plugins**)
+> **Uses:** mods (a `tool.check` hook) · the shell (`sandbox.run`) · approvals · plugins (`tavi plugins show <id>`, **Settings → Advanced → Plugins**)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md))
 
 ## 1. Write the mod
@@ -86,9 +86,9 @@ Start a new chat and ask for something the guard catches, such as `Use the shell
 
 ## 5. See what the mod decided
 
-Choose **Deny…**, give a reason and **Deny**. Then open **Settings → Plugins** and choose **Hook activity** under **Guard**: each decision the hook made is listed with its tool, the verdict before and after it (here **ask → ask**), and its reason.
+Choose **Deny…**, give a reason and **Deny**. Then open **Settings → Advanced → Plugins** and choose **Hook activity** under **Guard**: each decision the hook made is listed with its tool, the verdict before and after it (here **ask → ask**), and its reason.
 
-![Settings → Plugins, Guard: its tool.check hook with what it can read, and Hook activity open: one decision, tool.check on sandbox.run, ask → ask, This command deletes files recursively](../../assets/use-cases/extend/write-a-mod/05-see-what-the-mod-decided.webp)
+![Settings → Advanced → Plugins, Guard: its tool.check hook with what it can read, and Hook activity open: one decision, tool.check on sandbox.run, ask → ask, This command deletes files recursively](../../assets/use-cases/extend/write-a-mod/05-see-what-the-mod-decided.webp)
 
 ## What Tavi will and won't do
 

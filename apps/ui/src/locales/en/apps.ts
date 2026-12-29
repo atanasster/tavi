@@ -194,7 +194,7 @@ export const apps = {
   // ChannelSheet
   "apps.channel.notInstalled": "{channel} is no longer installed.",
   "apps.channel.add": "Add {channel}",
-  "apps.channel.notSimple": `{channel} needs settings this sheet does not ask for: add it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.channels")}.`,
+  "apps.channel.notSimple": `{channel} needs settings this sheet does not ask for: add it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.apps")}.`,
   "apps.channel.close": "Close",
   "apps.channel.paired": "Paired on {channel}: your messages there reach Tavi.",
   "apps.channel.added": "{channel} is added and answers.",
@@ -220,7 +220,7 @@ export const apps = {
   "apps.settings.required": "{label} (required)",
   "apps.settings.credential": "Stored as a credential; leave empty to keep it",
   "apps.settings.choose": "Choose…",
-  "apps.settings.list": `A list: set it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.plugins")}.`,
+  "apps.settings.list": `A list: set it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.advanced", "nav.advanced.plugins")}.`,
   // ToolDecisions
   "apps.tools.allow": "Allow",
   "apps.tools.ask": "Ask",
@@ -364,7 +364,7 @@ export const apps = {
   "apps.signIn.typeParts": "Or type its code and state",
   "apps.signIn.finish": "Finish",
   // ConnectedApps
-  "apps.page.title": "Connected apps",
+  "apps.page.title": "Apps",
   "apps.page.description": "The accounts and apps Tavi works with. Nothing is read until you connect, and you choose what each may change.",
   "apps.page.connected": "Connected",
   "apps.page.discover": "Discover",

@@ -17,6 +17,7 @@ import { PluginPanelTab } from "../plugin-host/PluginPanelTab.js";
 import { contributionKey } from "../plugin-host/slots.js";
 import type { usePluginSlots } from "../plugin-host/use-plugin-slots.js";
 import type { usePageRoute } from "./route.js";
+import { settingsPage } from "./route.js";
 import { nameAtHome, useAtHome } from "./AtHome.js";
 import { headerStatusLabel, TASK_STATUS_LABELS, type shellState } from "./shell.js";
 import { workersWait } from "../workers/WorkerNeeds.js";
@@ -319,7 +320,7 @@ export function ChatPanelView({
                         editable={chatEditable}
                         draft={draftInstructions}
                         onDraft={setDraftInstructions}
-                        onSettings={admin ? () => navigate((now) => ({ ...now, route: "settings", view: "system-prompt" })) : undefined}
+                        onSettings={admin ? () => navigate((now) => ({ ...now, ...settingsPage("instructions") })) : undefined}
                         onSoul={sections.includes("identity") ? () => openSection("identity") : undefined}
                         onOpenTask={(taskId) => void follow(taskId)}
                         onSaved={chatChanged}

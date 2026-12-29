@@ -189,7 +189,7 @@ export const apps = {
   // ChannelSheet
   "apps.channel.notInstalled": "{channel} вече не е инсталиран.",
   "apps.channel.add": "Добави {channel}",
-  "apps.channel.notSimple": `{channel} иска настройки, които тук не питам: добави го в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.channels")}.`,
+  "apps.channel.notSimple": `{channel} иска настройки, които тук не питам: добави го в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.apps")}.`,
   "apps.channel.close": "Затвори",
   "apps.channel.paired": "Връзката с {channel} е готова: съобщенията ти оттам стигат до Tavi.",
   "apps.channel.added": "{channel} е добавен и отговаря.",
@@ -214,7 +214,7 @@ export const apps = {
   "apps.settings.required": "{label} (задължително)",
   "apps.settings.credential": "Пази се като данни за достъп; остави празно, за да не се променя",
   "apps.settings.choose": "Избери…",
-  "apps.settings.list": `Списък: задава се в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.plugins")}.`,
+  "apps.settings.list": `Списък: задава се в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.advanced", "nav.advanced.plugins")}.`,
   // ToolDecisions
   "apps.tools.allow": "Разреши",
   "apps.tools.ask": "Питай",
@@ -355,7 +355,7 @@ export const apps = {
   "apps.signIn.typeParts": "Или въведи code и state",
   "apps.signIn.finish": "Завърши",
   // ConnectedApps
-  "apps.page.title": "Свързани приложения",
+  "apps.page.title": "Приложения",
   "apps.page.description":
     "Акаунтите и приложенията, с които работи Tavi. Нищо не се чете, докато не свържеш, и ти избираш какво може да променя всяко.",
   "apps.page.connected": "Свързани",

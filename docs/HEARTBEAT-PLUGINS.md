@@ -62,7 +62,7 @@ sequenceDiagram
 - `usesTurns: true` lets you call `host.runTurn`, a metered AI turn limited to the heartbeat's read-only tools.
 - `maxTickSeconds` (1–600) is your check's deadline. Past it, the check's `signal` aborts and the check is recorded as failed.
 
-**Step 2: register the provider.** Call `provideHeartbeat` once, in `register`. Tavi takes your `tick`, `precheck` and `status` functions when you call it, so changing the object later changes nothing, and they answer only while the plugin runs. `status()`, if you give one, returns `{ ready, detail? }`: `tavi doctor` shows it (the detail masked and cut to 200 characters) and warns when you say you're not ready. Your plugin's details and its review in `tavi plugins show` and *Settings → Plugins* show what your provider asks to receive and which signal sources it adds. If your plugin declares a `/heartbeat` command, it is listed as `/<your plugin>:heartbeat`: the bare name stays the built-in's.
+**Step 2: register the provider.** Call `provideHeartbeat` once, in `register`. Tavi takes your `tick`, `precheck` and `status` functions when you call it, so changing the object later changes nothing, and they answer only while the plugin runs. `status()`, if you give one, returns `{ ready, detail? }`: `tavi doctor` shows it (the detail masked and cut to 200 characters) and warns when you say you're not ready. Your plugin's details and its review in `tavi plugins show` and *Settings → Advanced → Plugins* show what your provider asks to receive and which signal sources it adds. If your plugin declares a `/heartbeat` command, it is listed as `/<your plugin>:heartbeat`: the bare name stays the built-in's.
 
 ```js
 export default {

@@ -5,7 +5,7 @@ import type { OnboardingFlowStep, OnboardingStatus, PluginUiPlacement } from "@t
 import type { SettingsClient } from "../../lib/ipc.js";
 import type { PluginFrameClient } from "../plugin-host/PluginFrame.js";
 import type { ResolvedContribution } from "../plugin-host/slots.js";
-import type { SettingsView } from "../shell/route.js";
+import type { OpenSettings } from "../settings/SettingsLink.js";
 
 export interface WelcomeProps {
   readonly client: SettingsClient;
@@ -20,7 +20,7 @@ export interface WelcomeProps {
   readonly onStep: (stepId: string | undefined, options?: { readonly replace?: boolean }) => void;
   /** Leave for Home: Do this later, Don't show again, or done. */
   readonly onLeave: () => void;
-  readonly onSettings: (view: SettingsView) => void;
+  readonly onSettings: OpenSettings;
   /** The model changed: the shell reads its target again. */
   readonly onModelsChanged?: () => void;
   /** Loads the page again at a path (a test records it). */

@@ -11,7 +11,7 @@ import { pick, selected } from "../../pick.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { button, clickSettled as click, mountSettled as mount } from "../../support/dom.js";
 
-/** MCP servers in Settings → Plugins: what each control asks the owner. */
+/** MCP servers in Settings → Advanced → Plugins: what each control asks the owner. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

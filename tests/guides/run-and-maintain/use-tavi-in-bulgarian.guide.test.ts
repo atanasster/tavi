@@ -79,12 +79,12 @@ walkGuide(SLUG, {
       connectModel(walk.tavi);
     },
     "change-it-in-settings": async (walk) => {
-      const page = await walk.open("/settings/general");
+      const page = await walk.open("/settings/account");
       const picker = page.getByRole("combobox", { name: bg["settings.language.label"] });
       await picker.waitFor({ timeout: 30_000 });
       // The picker is a listbox button: it shows the language it is set to.
       await expect.poll(async () => (await picker.textContent()) ?? "", { timeout: 15_000 }).toContain("Български");
-      await page.getByRole("heading", { name: bg["settings.general.title"] }).first().waitFor();
+      await page.getByRole("heading", { name: bg["settings.account.title"] }).first().waitFor();
       await walk.shot();
     },
     "chat-in-bulgarian": async (walk) => {

@@ -1147,7 +1147,7 @@ export const terminal = {
   "cli.needs.review": { one: "{n} result to review", other: "{n} results to review" },
   "cli.needs.reviewHow": "decide: tavi artifacts list, then approve or reject",
   "cli.needs.connect": "sign in to {app} again",
-  "cli.needs.connectHow": "tavi apps connect, or Connected apps in tavi ui",
+  "cli.needs.connectHow": "tavi apps connect, or Settings → Apps in tavi ui",
   "prompt.folders.atLeast": "at least {size}",
   "prompt.folders.noneOld": "No runs' folders unused for more than {days} days to move.",
   "prompt.folders.noneChat": "No chat {chat}'s folder to move.",

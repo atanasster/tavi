@@ -785,7 +785,7 @@ describe("configuration commands under an owner", () => {
     expect(JSON.stringify(stored)).not.toContain("sk-live-123");
     expect(statSync(join(directory, "credentials", "stripe.apiKey")).mode & 0o777).toBe(0o600);
     expect((await client.request("credentials", { action: "list" }, "list")).result).toMatchObject({ credentials: ["stripe.apiKey"] });
-    // Where the at-rest key is kept, never the key: what Settings → Credentials says.
+    // Where the at-rest key is kept, never the key: what Settings → Advanced → Stored keys says.
     expect((await client.request("credentials", { action: "list" }, "where")).result).toMatchObject({
       encryption: { kept: expect.stringMatching(/^(none|file|keychain)$/) },
     });

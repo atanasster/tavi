@@ -188,7 +188,7 @@ describe("Gmail through the UI", () => {
     await page.waitForSelector(".canvas", { timeout: 20_000 });
 
     // Added from the catalog, with its label.
-    await page.goto(`${bridge.origin}/settings/messaging`);
+    await page.goto(`${bridge.origin}/settings/apps/channels`);
     await chooseOption(page.getByLabel("New connection channel"), "gmail");
     await page.getByRole("button", { name: "Add connection" }).click();
     await page.getByLabel("Label to read").fill("tavi");
@@ -221,7 +221,7 @@ describe("Gmail through the UI", () => {
     await page.getByText("ana@example.com ·").waitFor({ timeout: 20_000 });
 
     // Signed in: the operator's OAuth app (the store is encrypted from the directory's first open), then Google.
-    await page.goto(`${bridge.origin}/settings/messaging`);
+    await page.goto(`${bridge.origin}/settings/apps/channels`);
     await page.getByRole("button", { name: /Edit Gmail/ }).click();
     await page.getByLabel("OAuth client ID").fill("operator-client.apps.googleusercontent.com");
     await page.getByLabel("OAuth client secret").fill("operator-secret");

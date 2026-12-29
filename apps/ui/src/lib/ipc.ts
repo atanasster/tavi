@@ -1,3 +1,4 @@
+import { delay } from "./delay.js";
 import type { ClientResponse, TaviClient } from "@tavi/client/browser";
 import { errorTextIn, type IpcCommand, type TextRef } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -96,7 +97,7 @@ const turnedAway = (outcome: Outcome<unknown>): boolean =>
 export async function loadPatiently<T>(load: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
   let outcome = await load();
   if (!turnedAway(outcome)) return outcome;
-  await new Promise((resolve) => setTimeout(resolve, BUSY_RETRY_MS));
+  await delay(BUSY_RETRY_MS);
   outcome = await load();
   return turnedAway(outcome) ? { ok: false, message: translateNow("common.ipc.busy"), code: "BUDGET_EXCEEDED" } : outcome;
 }

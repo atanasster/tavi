@@ -3,14 +3,15 @@ import type { WorkspaceSettingsAnswer } from "@tavi/contracts";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { GeneralSettings } from "../../../src/features/settings/GeneralSettings.js";
+import { Abilities } from "../../../src/features/settings/Abilities.js";
+import { Advanced } from "../../../src/features/settings/Advanced.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { mountSettled as mount, settle, unmountAll } from "../../support/dom.js";
 import { offeredWords, close, open, pick, selected } from "../../pick.js";
 
 /**
- * Settings → General's skill suggestions, rarely used tools and to-do list:
+ * Settings → Abilities' skill suggestions and to-do list, and Advanced's rarely used tools:
  * each writes its workspace setting with the revision the page read, and the
  * default clears the key.
  */
@@ -73,14 +74,16 @@ function owner(initial: WorkspaceSettingsAnswer["settings"]) {
   return { client, writes };
 }
 
+const noop = () => undefined;
 const page = async (client: SettingsClient) =>
   await mount(
     <InWorkspace client={client} workspaceId="default">
-      <GeneralSettings />
+      <Abilities ideas onOpen={noop} />
+      <Advanced household={false} onOpen={noop} />
     </InWorkspace>,
   );
 
-describe("skill suggestions in Settings → General", () => {
+describe("skill suggestions in Settings → Abilities", () => {
   it("are on by default, turn off with the switch, and back on by clearing the key", async () => {
     const { client, writes } = owner({});
     const view = await page(client);
@@ -98,7 +101,7 @@ describe("skill suggestions in Settings → General", () => {
   });
 });
 
-describe("rarely used tools in Settings → General", () => {
+describe("rarely used tools in Settings → Advanced", () => {
   it("shows auto by default, sets on or off, and clears the key for auto", async () => {
     const { client, writes } = owner({});
     const view = await page(client);
@@ -113,7 +116,7 @@ describe("rarely used tools in Settings → General", () => {
   });
 });
 
-describe("the to-do list in Settings → General", () => {
+describe("the to-do list in Settings → Abilities", () => {
   it("offers Tavi and the MCP servers this workspace allows and has enabled", async () => {
     const { client, writes } = owner({});
     const view = await page(client);

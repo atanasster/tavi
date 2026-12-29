@@ -12,7 +12,7 @@ reference is in [CLI.md](CLI.md#tavi-plugins).
 
 ## Managing plugins
 
-![Settings → Plugins: one installed plugin awaiting review, with Approve, Reject, Enable and Remove, then the optional built-ins](assets/screens/settings-plugins.png)
+![Settings → Advanced → Plugins: one installed plugin awaiting review, with Approve, Reject, Enable and Remove, then the optional built-ins](assets/screens/settings-plugins.png)
 
 Tavi's plugin registry lets the operator list, install, review, enable
 and configure plugins from `tavi plugins` or the **Plugins** view of `tavi ui`.
@@ -81,8 +81,8 @@ owner:
 | `tavi.tasksummaries` | no | `core` | Writes each task's title and summary in its own loop, never on the path that finishes a task |
 | `tavi.reminderrule` | no | `core` | Seeds each workspace once with the `seeded-reminders`, `seeded-todos`, `seeded-web-search`, `seeded-memory-propose` and `seeded-skills-propose` allow rules |
 | `tavi.localmessaging` | yes | `core` | The local connection each workspace's terminal and canvas chats go through: without it no message typed there reaches a task |
-| `tavi.channelhost` | yes | `core` | Opens the saved connections of every installed channel, built-in or a plugin's, saved in Settings → Channels, and applies Settings changes live |
-| `tavi.telegram`, `tavi.mailgun`, `tavi.gmail` | no | `telegram`, `mailgun`, `gmail` | One built-in channel each (Telegram, email through Mailgun, Gmail): disabled, its channel is not installed from the next start, and a channel plugin may take its provider id, with the saved connections under it (disable warns). `tavi.telegram` not installed (`@tavi/plugin-telegram`, with `@tavi/channel-kit`): the plugin is not composed, `tavi channels types` does not offer Telegram, `tavi channels add telegram` and anything that changes a saved bot's settings or secrets, tests or pairs it say how to install it, while a saved bot stays saved, listed as stopped with that reason, can be turned off and on, and can still be removed; a channel plugin cannot take the `telegram` provider id meanwhile; doctor names the saved connections that stay closed. `tavi.gmail` not installed (`@tavi/plugin-gmail`) is the same for Gmail, and its Google sign-in besides: signing a saved account in, its OAuth client, testing and probing it say how to install it; its token stays saved (and counts in Google's shared grant, so signing another Google app out does not revoke it at Google); `tavi channels disconnect` and `remove` (and Settings → Channels) delete the token here only, saying it was not revoked at Google; changing Google's OAuth client signs it out here, to be connected again once the pack is back; an email trigger on it does not fire, which turning it on, `tavi schedules show` and doctor say. `tavi.mailgun` not installed (`@tavi/plugin-mailgun`) is the same for Mailgun: a saved connection keeps its API key and signing key, `tavi channels add mailgun`, changing its settings or keys, testing and probing it say how to install it; its webhook is not served (a delivery is answered 404 unread, and the owner's log says why), and an email trigger on it does not fire, which turning it on, `tavi schedules show` and doctor say |
+| `tavi.channelhost` | yes | `core` | Opens the saved connections of every installed channel, built-in or a plugin's, saved in Settings → Apps, and applies Settings changes live |
+| `tavi.telegram`, `tavi.mailgun`, `tavi.gmail` | no | `telegram`, `mailgun`, `gmail` | One built-in channel each (Telegram, email through Mailgun, Gmail): disabled, its channel is not installed from the next start, and a channel plugin may take its provider id, with the saved connections under it (disable warns). `tavi.telegram` not installed (`@tavi/plugin-telegram`, with `@tavi/channel-kit`): the plugin is not composed, `tavi channels types` does not offer Telegram, `tavi channels add telegram` and anything that changes a saved bot's settings or secrets, tests or pairs it say how to install it, while a saved bot stays saved, listed as stopped with that reason, can be turned off and on, and can still be removed; a channel plugin cannot take the `telegram` provider id meanwhile; doctor names the saved connections that stay closed. `tavi.gmail` not installed (`@tavi/plugin-gmail`) is the same for Gmail, and its Google sign-in besides: signing a saved account in, its OAuth client, testing and probing it say how to install it; its token stays saved (and counts in Google's shared grant, so signing another Google app out does not revoke it at Google); `tavi channels disconnect` and `remove` (and Settings → Apps) delete the token here only, saying it was not revoked at Google; changing Google's OAuth client signs it out here, to be connected again once the pack is back; an email trigger on it does not fire, which turning it on, `tavi schedules show` and doctor say. `tavi.mailgun` not installed (`@tavi/plugin-mailgun`) is the same for Mailgun: a saved connection keeps its API key and signing key, `tavi channels add mailgun`, changing its settings or keys, testing and probing it say how to install it; its webhook is not served (a delivery is answered 404 unread, and the owner's log says why), and an email trigger on it does not fire, which turning it on, `tavi schedules show` and doctor say |
 | `tavi.browserview` | no | `browser` | The live view of the agent's browser in the web canvas (UI only; see below); not installed (`@tavi/plugin-browser-view`), the canvas is not offered it, enabling it says how to install it, and `tavi doctor` lists the pack as missing |
 
 **Pack** is the part of Tavi the plugin comes in. A full install has every
@@ -135,7 +135,7 @@ home sensors, the router, the guard and the three channels) is **not
 installed** when that package is not beside Tavi. A full install has all of
 them; a device install has none until `tavi plugins install` adds its pack. When
 one is missing, `tavi plugins list` and `show` say
-`not installed` in the state column, Settings → Plugins shows it so with the
+`not installed` in the state column, Settings → Advanced → Plugins shows it so with the
 command that adds it and no switch or settings, `tavi doctor` lists it under
 `pluginPackages.missing`, and setup does not offer what needs it (its channel,
 or voice messages without the video plugin). Enabling it is refused with
@@ -143,7 +143,7 @@ or voice messages without the video plugin). Enabling it is refused with
 (exit `4`, as every "not installed" refusal; one whose missing piece is a pack it
 needs names that pack). A built-in whose pack cannot run on this computer (the
 macOS-only `tavi.desktop` on Linux or Windows) is never offered: `tavi plugins
-list` and Settings → Plugins leave it out, `tavi doctor` does not count it as
+list` and Settings → Advanced → Plugins leave it out, `tavi doctor` does not count it as
 missing, and enabling it says `tavi.desktop runs only on darwin, not on this
 computer.` (exit `4`). `tavi plugins list` shows no owner phase for a plugin
 that is not installed: what stands in for the guard's missing code is not the
@@ -211,7 +211,7 @@ owner reads from those files as it starts. It shows the chat's browser
 sessions live — each frame, the address and title, a status chip, the box of
 the element an action is on, a switcher between sessions — in the chat panel's
 top strip while the chat is active, and as a **Browser** tab. Disabling it
-(`tavi plugins disable tavi.browserview`, or Settings → Plugins) removes the
+(`tavi plugins disable tavi.browserview`, or Settings → Advanced → Plugins) removes the
 view at once, with no restart, and nothing streams.
 
 ## External plugins
@@ -297,7 +297,7 @@ Every field, at a glance; the larger blocks are described after the table.
 
   The document runs in a sandboxed iframe with an opaque origin. `tavi ui` serves an enabled plugin's approved files at `/plugin-ui/<id>/<content-hash>/<path>` — only `.html .js .css .svg .png .webp .woff2 .json`, re-hashed against the approved hash before first use, and with the owner asked again before each document, so a disabled or rejected plugin is refused from its next load. A document's CSP names only its own path as a source and allows no network (`connect-src 'none'`); its data reaches it only from the canvas.
 
-  A role (`browser-view`) is filled per workspace by one plugin — the built-in `tavi.browserview` unless `tavi plugins ui set-role` (or Settings → Plugins → **Canvas**) chooses another enabled, approved plugin that declares it, after its disclosure is confirmed; one that can no longer fill it falls back to the built-in. `tavi plugins ui place` moves a contribution to other slots or hides it. The live browser view is the built-in `tavi.browserview`; replacing it is a plugin that declares the `browser-view` role. [`examples/ui-plugins/minimal-browser-view`](../examples/ui-plugins/minimal-browser-view/) is the smallest one: a manifest, a document and one script that asks for `browser.live`, shows each frame and acknowledges it.
+  A role (`browser-view`) is filled per workspace by one plugin — the built-in `tavi.browserview` unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Canvas**) chooses another enabled, approved plugin that declares it, after its disclosure is confirmed; one that can no longer fill it falls back to the built-in. `tavi plugins ui place` moves a contribution to other slots or hides it. The live browser view is the built-in `tavi.browserview`; replacing it is a plugin that declares the `browser-view` role. [`examples/ui-plugins/minimal-browser-view`](../examples/ui-plugins/minimal-browser-view/) is the smallest one: a manifest, a document and one script that asks for `browser.live`, shows each frame and acknowledges it.
 - `mods` (optional): its hooks into the turn and its slash commands, under the `tavi.mods/1` ABI (see [Mods](#mods-hooks-into-the-turn)). A `mods` block declares at least one hook or command.
   - `hooks` (up to 16) are each `{ event, match?, onFailure?, disclosure }`:
     - `event` one of `turn.start`, `prompt.submit`, `model.step`, `tool.check`, `tool.call`, `tool.result`, `turn.complete`, `heartbeat.tick`, `heartbeat.item` (the heartbeat's own events: an observer of each check, and each item before it is told, which a hook may hold back or make wait for the summary — see [MODS.md](MODS.md));
@@ -312,7 +312,7 @@ Every field, at a glance; the larger blocks are described after the table.
   - `mutating` or `external`: an approval round, unless `serve --allow <tool>` exempts it.
   - `proves` (optional): up to four Ideas categories (`places`, `care`, `jobs`, `trends`, `travel`, …) the tool lets Tavi offer ideas for while it is registered ([IDEAS.md](IDEAS.md)); a read-only tool that proves one may be offered to an idea's prepared first step.
   - `minRisk` (optional: `low`, `medium`, `high` or `critical`): the least risk the approval gate gives any call of the tool, which the card's **Flagged** line names ("rates this tool at least medium risk"). It only raises the risk the effect implies, never lowers it, and the gate may raise it further (a chat that read untrusted content makes the call high risk, and the card's **Why am I asked?** says why); `critical` means every call is asked, whatever a rule says, and approved once only.
-  - `untrustedOutput` (optional, default `true`): the tool returns third-party content (pages, messages, files). Once its output is in the conversation, the chat is tainted: later calls that send data out or keep it ask once, are rated at least high risk and are never approvable `always`. A tool that returns only the plugin's own data declares `"untrustedOutput": false`; approval shows that tool as *trusted output* (`tavi plugins show`, Settings → Plugins), so declare it only when it is true. Leaving the field out is untrusted.
+  - `untrustedOutput` (optional, default `true`): the tool returns third-party content (pages, messages, files). Once its output is in the conversation, the chat is tainted: later calls that send data out or keep it ask once, are rated at least high risk and are never approvable `always`. A tool that returns only the plugin's own data declares `"untrustedOutput": false`; approval shows that tool as *trusted output* (`tavi plugins show`, Settings → Advanced → Plugins), so declare it only when it is true. Leaving the field out is untrusted.
   - `sink` (optional: `network`, `search`, `persist` or `none`; default `network`): where the tool's input goes, as the approval gate reads it once a chat is tainted. `network` is a request carrying what the model chose; `search` is a query to a third party, which asks once only when the chat also holds personal or secret data; `persist` writes something that outlives the chat, which always asks under taint, and only a `mutating` tool may declare it; `none` sends nothing anywhere and never asks under taint. Only a `read-only` tool may declare `none`, and in a confined worker a `none` tool's request is refused: `fetch`, `node:http(s)` and new sockets fail, and the call fails with `NOT_AUTHORIZED`. That guard catches a mistake, not a hostile plugin, whose own work queued outside the call is outside it.
   - A `read-only` tool whose `sink` is `search` or `none` may be named in a routine's research tools, and then runs in that routine's unattended research step, within its run's grant. Declare those sinks only when they are true: the routine's research step trusts them.
   - `attendedOnly` (optional, only `true`): a person decides every call of the tool. The approval gate asks each call once, whatever an allow rule, a session grant or `--allow` says, and a run nobody attends (a schedule, a heartbeat) refuses it. Use it for a tool whose call starts something that runs later without the person, such as a background watch.
@@ -323,7 +323,7 @@ Every field, at a glance; the larger blocks are described after the table.
 - `sites` (optional): up to 32 `.json` files in the plugin, each a site profile (`abi: "tavi.sites/1"`, `SiteProfileSchema` in `packages/contracts/src/site-profiles.ts`): the hosts it names, what Tavi may do there (`access.mode`: `read`, `assist-only`, `stage` or `none`; `navigate: false` for a site Tavi never browses itself, only reading a page the person opened; `watchable` for unattended reads), its page budgets, and its terms. Install checks each one; they are hash-pinned with the version, and each is off until the operator turns it on (Connected apps, *Sites this app may browse*, or `tavi apps sites <app> <site> on`).
 - `siteNotes` (optional): up to 32 `.json` files in the plugin, each a site note (`abi: "tavi.sitenotes/1"`, `SiteNoteSchema` in `packages/contracts/src/site-notes.ts`): what is known of a site, its hosts and path globs, an optional search URL on its own hosts and a result schema, with no code and no regular expression. Install checks each one (it is there, parses, and its id is the only one); they are hash-pinned with the version, and a note is off until the operator turns on the plugin's site of the same id (`tavi apps sites <app> <id> on`, which takes a note's id where no site profile shares it). The agent reads an enabled note as reference notes on the site, never as instructions. See [BROWSER.md](BROWSER.md).
 - `routineTemplates` (optional): up to four routine report templates, each its `id` (`<name>-v<n>`, never `news-v1`), report words, research and synthesis prompts and the `tools` its research uses ([AUTOMATION.md](AUTOMATION.md#agent-routines)). They are reviewed with the version, offered while the plugin runs, and copied into each routine revision saved with one; an id another plugin already provides fails the load.
-- `config`: at most 32 settings, typed `string`, `number`, `boolean` or `credential`. A `required` one must be set before the plugin can be enabled. A setting's optional `label` (up to 60 characters) is what its app's Settings form in Connected apps calls it, its key otherwise; `advanced: true` folds it under that form's *More settings*. A `credential` setting holds a *reference* under `plugins.<id>.`, never a secret: store the value with `tavi credentials set plugins.acme.weather.apiKey --file …` (or the canvas's Credentials view), set the setting to that reference, and read it in the plugin with `context.secret(key)`. A reference outside the namespace is refused, and model connections cannot name a plugin's key. Put API keys here, not in a `string` setting: settings are stored unencrypted and shown by `show` and the canvas.
+- `config`: at most 32 settings, typed `string`, `number`, `boolean` or `credential`. A `required` one must be set before the plugin can be enabled. A setting's optional `label` (up to 60 characters) is what its app's Settings form in Connected apps calls it, its key otherwise; `advanced: true` folds it under that form's *More settings*. A `credential` setting holds a *reference* under `plugins.<id>.`, never a secret: store the value with `tavi credentials set plugins.acme.weather.apiKey --file …` (or Settings → Advanced → Stored keys), set the setting to that reference, and read it in the plugin with `context.secret(key)`. A reference outside the namespace is refused, and model connections cannot name a plugin's key. Put API keys here, not in a `string` setting: settings are stored unencrypted and shown by `show` and the canvas.
 
 ### Module API
 
@@ -538,11 +538,11 @@ so it runs in the owner's process and is approved with `--in-process` (see
 
 ## Channel plugins
 
-A plugin can add a messaging channel — a chat app, a mailbox, SMS — that the agent is reached on and sends through exactly as it is through the built-in Telegram and Mailgun email channels: its connections are configured in Settings → Channels (or `tavi channels`) from the channel's own description, people are allowed on it in Allowed people, the agent is told of it each turn and sends to it with `messaging.send_to`, and approvals and questions reach it. [CHANNELS.md](CHANNELS.md) is the operator's side. **[CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md) builds one step by step**; this section is the reference.
+A plugin can add a messaging channel — a chat app, a mailbox, SMS — that the agent is reached on and sends through exactly as it is through the built-in Telegram and Mailgun email channels: its connections are configured in Settings → Apps (or `tavi channels`) from the channel's own description, people are allowed on it in People on channels, the agent is told of it each turn and sends to it with `messaging.send_to`, and approvals and questions reach it. [CHANNELS.md](CHANNELS.md) is the operator's side. **[CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md) builds one step by step**; this section is the reference.
 
 ### Writing a channel plugin
 
-**The manifest declares the channel.** `provides: ["channel"]`, the channel's descriptor in `channels` (at most 4), and `channelAbi`, the version of the channel contract it is built for (`CHANNEL_ABI`, 2 in this build, which still loads 1; a channel declaring `groups` needs 2, [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md#part-3-group-chats-channel-abi-2)). A plugin built for another contract is refused when the owner starts, reported as needing an update, and none of its code runs. The descriptor is reviewed with the plugin, before any of its code runs: `tavi plugins show` and Settings → Plugins say **"Receives messages from outside and can send as you on <label>"** and list every address the channel reaches — its OAuth authorize, token, revoke and account addresses and scopes, its webhook routes with their body caps, and the hosts its descriptor declares — and whether removing one of its connections erases what it brought in after 24 hours (`retention: "purge-on-remove"`). Removing such a plugin's last version schedules that purge for each of its connections.
+**The manifest declares the channel.** `provides: ["channel"]`, the channel's descriptor in `channels` (at most 4), and `channelAbi`, the version of the channel contract it is built for (`CHANNEL_ABI`, 2 in this build, which still loads 1; a channel declaring `groups` needs 2, [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md#part-3-group-chats-channel-abi-2)). A plugin built for another contract is refused when the owner starts, reported as needing an update, and none of its code runs. The descriptor is reviewed with the plugin, before any of its code runs: `tavi plugins show` and Settings → Advanced → Plugins say **"Receives messages from outside and can send as you on <label>"** and list every address the channel reaches — its OAuth authorize, token, revoke and account addresses and scopes, its webhook routes with their body caps, and the hosts its descriptor declares — and whether removing one of its connections erases what it brought in after 24 hours (`retention: "purge-on-remove"`). Removing such a plugin's last version schedules that purge for each of its connections.
 
 ```json
 {
@@ -563,7 +563,7 @@ A plugin can add a messaging channel — a chat app, a mailbox, SMS — that the
 The descriptor (`ChannelDescriptorSchema`, `@tavi/contracts`) is everything core knows of the channel:
 
 - `kind` — `chat`, `email` or `sms`: what the conversation is, never sniffed from an id.
-- `settings` — the non-secret fields a connection takes (`string`, `number`, `boolean`, `choice`; `required`, `default`, `pattern`, `help`). Settings → Channels draws its form from them.
+- `settings` — the non-secret fields a connection takes (`string`, `number`, `boolean`, `choice`; `required`, `default`, `pattern`, `help`). Settings → Apps draws its form from them.
 - `auth` — `secrets` (masked fields kept in the credential store), `oauth2` (the host runs the whole sign-in; see below) or `none`.
 - `sender` / `target` — how a person's id and a send target look: a label, a placeholder, a `pattern` matched whole, and a normalization (`none`, `lowercase` for addresses, `e164` for phone numbers). `sender.authentication` is `provider` when the provider vouches for every sender, or `per-message` when each message carries its own evidence (email), in which case unverified messages are held unless the operator trusts that person's.
 - `ingress` — webhook routes the host mounts: `/hooks/<connection>/<name>`, or once per provider at `/hooks/p/<providerId>/<name>` for a provider that sends every account's events to one address (the connector's `ingress.connectionFor` names the connection from the request; one that names none is matched by each connection's `verify`, and a provider-scoped route's rate limit is the provider's). Each has its methods and a body cap the host enforces before any plugin code runs.
@@ -623,7 +623,7 @@ Tavi does not ship WhatsApp; this is how you would add it. [`tests/fixtures/chan
 
 ## Apps
 
-A plugin with tools is an app in Settings → Connected apps
+A plugin with tools is an app in Settings → Apps
 ([APPS.md](APPS.md)) whether it says so or not: it is named from its
 manifest, and its tool names are the titles. Its manifest's optional `apps`
 block, under the `tavi.apps/1` ABI, says how it presents instead:
@@ -673,7 +673,7 @@ older Tavi refuses the whole manifest, as it does any block it does not know,
 because manifests are strict; leave the block out for one.
 
 The block is part of the version: it is reviewed and hash-pinned with it.
-Its text is the author's. A version's review, in Settings → Plugins and in
+Its text is the author's. A version's review, in Settings → Advanced → Plugins and in
 `tavi plugins show`, quotes it as the author's words, and an app's page
 marks its tool sentences the same way. Only the first app of a block is shown today; a block may
 name up to 4.
@@ -719,11 +719,11 @@ enabling, disabling or choosing it takes effect at once, without a restart.
 - `overlay.takeover`: reserved. Taking the browser over always uses Tavi's own
   surface.
 
-`tavi plugins ui place` or Settings → Plugins → **Canvas** moves a
+`tavi plugins ui place` or Settings → Advanced → Plugins → **Canvas** moves a
 contribution to other slots, or hides it.
 
 **Roles.** `browser-view` is filled per workspace by one plugin, the built-in
-unless `tavi plugins ui set-role` (or Settings → Plugins → **Canvas**) chooses
+unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Canvas**) chooses
 another enabled, approved plugin that declares it. Only the chosen plugin's
 `browser-view` contribution is shown. One that can no longer fill the role
 falls back to the built-in.
@@ -1193,7 +1193,7 @@ Approval decides where a plugin's code runs:
   records the new choice (who decided it; when its bytes were reviewed is kept)
   and, for the running version, takes effect at the next owner start.
 
-Settings → Plugins on the canvas shows the same choice: each version under
+Settings → Advanced → Plugins on the canvas shows the same choice: each version under
 review says whether it would run as a worker (with its network domains and raw
 secrets) or why it cannot, a running plugin is tagged `worker` or
 `UNSANDBOXED`, and **Approve** approves a version as a worker. An in-process
@@ -1276,7 +1276,7 @@ version and a new review. `tavi mcp add` writes these manifests for you;
 them back on. [MCP.md](MCP.md) covers adding, reviewing, approving, signing in
 to and running servers, and the presets (Home Assistant, Google Calendar,
 Google Maps). In the canvas, MCP servers, channel connections and plugins are
-all apps in Settings → **Connected apps**; [APPS.md](APPS.md) is its guide.
+all apps in Settings → **Apps**; [APPS.md](APPS.md) is its guide.
 
 ## Plugin state store
 

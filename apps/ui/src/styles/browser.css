@@ -168,7 +168,7 @@
   font-size: var(--text-sm);
 }
 
-/* Settings → General: the no-thumbnail host list, wide enough to read. */
+/* Settings → Abilities → Web browser: the no-thumbnail host list, wide enough to read. */
 .thumbnail-hosts {
   flex: 1 1 var(--basis-list);
   min-width: 0;

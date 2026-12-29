@@ -509,7 +509,7 @@ export const channelSecretFields = (descriptor: ChannelDescriptor): readonly Cha
  * The channel this terminal offers: the first of the flow's `featured`, else
  * the default, else the first installed, that is added with secrets alone (an
  * OAuth channel connects in the browser; one with a required setting in
- * Settings → Channels).
+ * Settings → Apps).
  */
 function featuredChannel(channels: readonly ChannelDescriptor[], featured?: readonly string[]): ChannelDescriptor | undefined {
   const order = featured ?? [DEFAULT_FEATURED_CHANNEL, ...channels.map((channel) => channel.providerId)];
@@ -669,7 +669,7 @@ export async function channelsStep(context: StepContext): Promise<void> {
         : `${GLYPHS.todo} ${t("onboard.say.addChannel", {
             title,
             commands: featured.map((kind) => `\`tavi channels add ${kind}\``).join(t("onboard.say.or")),
-            path: renderTextRef(navPath("nav.route.settings", "nav.settings.channels"), t) ?? "",
+            path: renderTextRef(navPath("nav.route.settings", "nav.settings.apps"), t) ?? "",
           })}`,
     );
     return;

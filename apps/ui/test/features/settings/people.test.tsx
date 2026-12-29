@@ -63,7 +63,13 @@ async function household(
   { refuse = {}, urls = [HOME] }: { refuse?: Refusals; urls?: string[] } = {},
 ) {
   const asked: PeoplePayload[] = [];
-  const request = async (_command: string, given?: unknown) => {
+  const request = async (command: string, given?: unknown) => {
+    // What everyone starts with: at the end of the page, and its own tests' matter.
+    if (command === "workspace-settings")
+      return {
+        ok: true,
+        result: { workspaceId: "default", revision: 1, settings: {}, effective: { timezone: "UTC" }, hostTimezone: "UTC" },
+      };
     const payload = given as PeoplePayload;
     const error = refuse[payload.action]?.(payload);
     if (error !== undefined) {
@@ -79,7 +85,7 @@ async function household(
   };
   const view = await mountSettled(
     <InWorkspace client={{ request } as unknown as SettingsClient} timeZone="UTC">
-      <People account={{ signOut: async () => ({ ok: true, value: undefined }) }} origin={HOME} />
+      <People onOpen={() => undefined} account={{ signOut: async () => ({ ok: true, value: undefined }) }} origin={HOME} />
     </InWorkspace>,
   );
   const { press, dialog, inDialog } = pageOf(view);

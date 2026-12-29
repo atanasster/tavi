@@ -29,7 +29,7 @@ import type { UiKey } from "../../locales/en.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
- * Settings → Plugins → Canvas:
+ * Settings → Advanced → Plugins → Canvas:
  * which plugin is the **Browser view** for this workspace, and where each UI
  * contribution is shown. The same document `tavi plugins ui` writes
  * (`uiRoles`, `uiPlacements`), each write a compare-and-set on the revision

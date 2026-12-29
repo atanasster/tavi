@@ -11,7 +11,7 @@ import { useCallback, useState } from "react";
 
 import { ConnectSheet } from "../apps/ConnectSheet.js";
 import { toolsByAccess } from "../apps/model.js";
-import type { SettingsView } from "../shell/route.js";
+import type { OpenSettings } from "../settings/SettingsLink.js";
 import { appActions } from "../apps/apps-api.js";
 import { useT, translateNow } from "../../lib/i18n.js";
 import { mapOutcome, type Outcome, type SettingsClient } from "../../lib/ipc.js";
@@ -33,7 +33,7 @@ export interface ConnectStepProps {
   readonly workspaceId: string;
   readonly step: OnboardingFlowStep;
   readonly onStatus: (status: OnboardingStatus) => void;
-  readonly onSettings: (view: SettingsView) => void;
+  readonly onSettings: OpenSettings;
 }
 
 /** The status again after a change, so the step's state comes from live facts. */
@@ -169,7 +169,7 @@ export function ChannelsStep(props: ConnectStepProps) {
   const paired = pairedOn ?? ofFeatured.find((connection) => bound.has(connection.connectionId))?.label;
   const seeAll = (
     <p>
-      <Button variant="link" onClick={() => props.onSettings("messaging")}>
+      <Button variant="link" onClick={() => props.onSettings("apps", "channels")}>
         {t("welcome.channels.seeAll")}
       </Button>
     </p>
@@ -218,7 +218,7 @@ export function ChannelsStep(props: ConnectStepProps) {
                     {candidate.label}
                   </Button>
                 ) : (
-                  <Button key={candidate.providerId} className="welcome-choice" onClick={() => props.onSettings("messaging")}>
+                  <Button key={candidate.providerId} className="welcome-choice" onClick={() => props.onSettings("apps", "channels")}>
                     {t("welcome.channels.inSettings", { channel: candidate.label })}
                   </Button>
                 ),

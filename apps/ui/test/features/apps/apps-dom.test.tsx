@@ -13,7 +13,7 @@ import { InWorkspace } from "../../support/workspace.js";
 import { clickSettled as click, mountSettled as mount, rerender, settle, unmountAll } from "../../support/dom.js";
 import { calendarAccount, calendarReach } from "../../support/apps.js";
 
-/** Settings → Connected apps: what the page shows, and what each control asks the owner. */
+/** Settings → Apps: what the page shows, and what each control asks the owner. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -231,7 +231,7 @@ function owner(
     readonly testFails?: boolean;
     /** The server lists its tools without checking the key. */
     readonly keyUnchecked?: boolean;
-    /** Where the credential store's at-rest key is, as Settings → Credentials reads it; absent, an owner that says nothing. */
+    /** Where the credential store's at-rest key is, as Settings → Advanced → Stored keys reads it; absent, an owner that says nothing. */
     readonly encryption?: "none" | "file" | "keychain";
     /** A Todoist added already by its other way in: an add without `switch` is refused with the offer. */
     readonly otherWayIn?: boolean;
@@ -372,6 +372,7 @@ function Harness({
   return (
     <InWorkspace client={client} workspaceId="default">
       <ConnectedApps
+        onOpen={() => undefined}
         where={where}
         onOpenTask={(taskId) => opened.push(taskId)}
         onWhere={(next) => {
@@ -602,12 +603,12 @@ describe("Discover", () => {
     expect(sent.filter((entry) => entry.command === "apps" && entry.payload["action"] === "catalog").length).toBeGreaterThan(catalogs);
   });
 
-  it("sends a channel whose settings the sheet does not ask for to Settings → Channels", async () => {
+  it("sends a channel whose settings the sheet does not ask for to Settings → Apps", async () => {
     const { view, sent } = await page([], { tab: "discover" });
     const post = [...view.querySelectorAll("article")].find((card) => card.getAttribute("aria-label") === "Post");
     await click(post?.querySelector("button"));
     const dialog = view.querySelector("dialog") as HTMLElement;
-    expect(dialog.textContent).toContain("Post needs settings this sheet does not ask for: add it in Settings → Channels.");
+    expect(dialog.textContent).toContain("Post needs settings this sheet does not ask for: add it in Settings → Apps.");
     expect(dialog.querySelector("input")).toBeNull();
     expect(sent.some((entry) => entry.command === "channels" && entry.payload["action"] === "save")).toBe(false);
   });
@@ -912,7 +913,7 @@ describe("an app's page", () => {
       expect(
         sent.some((entry) => entry.command === "mcp" && entry.payload["action"] === "show" && entry.payload["pluginId"] === "mcp.cal"),
       ).toBe(true);
-      await click(button(view, "← Connected apps"));
+      await click(button(view, "← Apps"));
       expect(moves.at(-1)).toEqual({ tab: "connected" });
       expect([...view.querySelectorAll("h2")].map((heading) => heading.textContent)).toContain("Connected");
       const reviews = sent.filter((entry) => entry.command === "mcp" && entry.payload["action"] === "show").length;
@@ -1407,7 +1408,7 @@ describe("what the page keeps current and says", () => {
       const { client, sent } = owner(apps);
       const at = (revision: number) => (
         <InWorkspace client={client} workspaceId="default">
-          <ConnectedApps where={{ tab: "connected" }} onWhere={() => undefined} revision={revision} />
+          <ConnectedApps onOpen={() => undefined} where={{ tab: "connected" }} onWhere={() => undefined} revision={revision} />
         </InWorkspace>
       );
       const view = await mount(at(1));

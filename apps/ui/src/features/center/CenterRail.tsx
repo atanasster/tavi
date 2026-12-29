@@ -5,7 +5,7 @@ import { Icon, type IconName } from "../../ui/Icon.js";
 import { AppLink } from "../shell/AppLink.js";
 import { Pending } from "../../ui/Parts.js";
 import { useChannelNames } from "../shell/ChannelNames.js";
-import { appsPath, centerPath, schedulePath, type CenterSection } from "../shell/route.js";
+import { appsPath, centerPath, schedulePath, type CenterSection, settingsPath } from "../shell/route.js";
 import { mcpReviewPath } from "../settings/McpServers.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { WAITING_ANCHOR } from "./Inbox.js";
@@ -71,13 +71,13 @@ const WAITING: readonly {
   },
 ];
 
-/** An OAuth connection whose sign-in lapsed: named by its channel, it opens Settings → Channels. */
+/** An OAuth connection whose sign-in lapsed: named by its channel, it opens Settings → Apps. */
 function ReconnectLink({ item }: { readonly item: NonNullable<CenterSummaryAnswer["reconnect"]>[number] }) {
   const t = useT();
   const channels = useChannelNames();
   const name = item.label ?? channels.label(item.providerId) ?? item.providerId;
   return (
-    <AppLink href="/settings/messaging" className="center-need" onFollow={undefined}>
+    <AppLink href={settingsPath("apps", "channels")} className="center-need" onFollow={undefined}>
       <span className="center-need-icon" aria-hidden="true">
         <Icon name="info" size="sm" />
       </span>
@@ -162,7 +162,7 @@ const SERVER_NOTICE_WORDS: Readonly<
 function ServerNotice({ item }: { readonly item: NonNullable<CenterSummaryAnswer["servers"]>[number] }) {
   const t = useT();
   const words = SERVER_NOTICE_WORDS[item.kind];
-  // Opens the server's review in Settings → Plugins, where a drift is read and decided.
+  // Opens the server's review in Settings → Advanced → Plugins, where a drift is read and decided.
   return (
     <AppLink href={mcpReviewPath(item.pluginId)} className="center-need" onFollow={undefined}>
       <span className="center-need-icon" aria-hidden="true">

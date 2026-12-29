@@ -2163,7 +2163,7 @@ describe("approval decisions", () => {
     const page = await mount(<App store={store} client={silent} workspaceId="default" />);
     const notice = [...page.querySelectorAll(".round .notice")].find((node) => node.textContent?.startsWith("Always allow"));
     expect([...(notice?.querySelectorAll("code") ?? [])].map((node) => node.textContent)).toEqual(["files.write notes/*.md"]);
-    expect(notice?.textContent).toContain("take it back in Settings → Hardware.");
+    expect(notice?.textContent).toContain("take it back in Settings → Home devices.");
     expect(notice?.textContent).toContain("under Other chats.");
   });
   it("says an Always allow in another person's chat is for their chats", async () => {
@@ -3029,7 +3029,7 @@ describe("the shell, for assistive technology", () => {
     expect(await violations(page)).toEqual([]);
 
     await click([...page.querySelectorAll(".bar .view")].find((button) => button.textContent === "Settings"));
-    expect(document.title).toMatch(/Settings – Models – tavi$/);
+    expect(document.title).toMatch(/^\(1\) Settings – tavi$/);
     expect(await violations(page)).toEqual([]);
   });
 });
@@ -3083,7 +3083,7 @@ describe("a page somebody is signed in on", () => {
   it("shows an admin what an address names, and a member the chat in place of a page that is not theirs", async () => {
     for (const [path, person, title] of [
       ["/settings/models", signedIn("admin"), /Settings – Models/],
-      ["/settings/models", signedIn("member"), /Settings – My account/],
+      ["/settings/models", signedIn("member"), /Settings – Account/],
       ["/welcome", signedIn("member"), /^Chat/],
       ["/ideas", signedIn("member"), /^Chat/],
       // Ideas are the main admin's alone.

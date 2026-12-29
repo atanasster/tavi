@@ -375,7 +375,7 @@ export async function composeExternalPlugins(composed: BuiltinPluginsContext) {
         await registerSearch();
         await configureRoutineBindings();
         peopleChanged.current = configureRoutineBindings;
-        // A change in Allowed people while routines were first configured is taken now, not lost.
+        // A change in People on channels while routines were first configured is taken now, not lost.
         if (options.workspaces.some((grant) => workerPeople.get(grant.workspaceId) !== peopleKey(grant.workspaceId)))
           await configureRoutineBindings();
         if (ownership !== undefined) await routineRuns.recoverPreviousOwner();

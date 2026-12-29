@@ -362,7 +362,7 @@ describe("tavi ui: the listener", () => {
     const navigation = { ...hostOf(bridge), "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
 
     // A path the build ships no file at, reached as a document: the entry point.
-    const deep = await http(bridge, "GET", "/settings/system-prompt", navigation);
+    const deep = await http(bridge, "GET", "/settings/instructions", navigation);
     expect(deep.status).toBe(200);
     expect(deep.headers["content-type"]).toContain("text/html");
     expect(deep.body).toContain("<title>canvas</title>");

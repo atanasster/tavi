@@ -382,7 +382,7 @@ export const channels = {
   "channel.ideas.busy": "Ideas are being looked for elsewhere; try /ideas in a minute.",
   "channel.ideas.queued": "A look is under way; another follows it.",
   "channel.ideas.looking": "Looking for new ideas; /ideas shows them in a moment.",
-  /** {path} is the settings page: "Settings → Ideas". */
+  /** {path} is the settings page: "Settings → Abilities → Ideas". */
   "channel.ideas.off": "Ideas are off. Turn them on in {path}, or with tavi ideas on.",
   "channel.ideas.none": "No ideas yet. /ideas refresh looks for some.",
   "channel.ideas.heading": "Ideas for you:",
@@ -408,7 +408,7 @@ export const channels = {
   "channel.room.flood": "I'm getting a lot of messages here, so I'm skipping some. I'll pick up again in a minute.",
   /** Said once a day to a bound person whose mail the provider could not verify. */
   "channel.mail.unverified":
-    "Your message arrived, but it could not be verified as coming from you (its sender authentication did not pass), so it was not acted on. If your mail provider is set up correctly this was not you; otherwise ask the operator to trust your unverified mail in Allowed people.",
+    "Your message arrived, but it could not be verified as coming from you (its sender authentication did not pass), so it was not acted on. If your mail provider is set up correctly this was not you; otherwise ask the operator to trust your unverified mail in People on channels.",
   /** A connection's test, when the person gave no words of their own. */
   "channel.test.message": "This is a test message from Tavi: the connection works.",
   // What a room is told when it is added, and when its context becomes `recent`.

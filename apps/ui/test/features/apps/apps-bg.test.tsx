@@ -67,7 +67,7 @@ const client: SettingsClient = {
 const page = (where: AppsWhere) =>
   mount(
     <InWorkspace client={client} workspaceId="default">
-      <ConnectedApps where={where} onWhere={() => undefined} />
+      <ConnectedApps onOpen={() => undefined} where={where} onWhere={() => undefined} />
     </InWorkspace>,
   );
 
@@ -75,7 +75,7 @@ describe("Connected apps in Bulgarian", () => {
   it("heads the page and its tabs, and offers the kill switch", async () => {
     const view = await page({ tab: "connected" });
     const text = view.textContent ?? "";
-    expect(text).toContain("Свързани приложения");
+    expect(text).toContain("Приложения");
     expect(text).toContain("Открий");
     expect(text).toContain("Аварийно спиране: Изключи всички MCP приложения");
     for (const word of ["Connected apps", "Discover", "Connected", "The kill switch", "Turn every MCP app off"])
@@ -107,7 +107,7 @@ describe("Connected apps in Bulgarian", () => {
     };
     const view = await mount(
       <InWorkspace client={repairing} workspaceId="default">
-        <ConnectedApps where={{ tab: "connected" }} onWhere={() => undefined} />
+        <ConnectedApps onOpen={() => undefined} where={{ tab: "connected" }} onWhere={() => undefined} />
       </InWorkspace>,
     );
     const text = view.textContent ?? "";

@@ -58,26 +58,26 @@ describe("menu paths from the nav's labels", () => {
 
   it("leaves the English of messages that name a place as it was", () => {
     expect(keyedError("NOT_CONFIGURED", "error.channels.connectFromPage", { channel: "Gmail" }).message).toBe(
-      "Gmail signs in through this page: connect it from Settings → Channels in `tavi ui`",
+      "Gmail signs in through this page: connect it from Settings → Apps in `tavi ui`",
     );
     expect(keyedError("NOT_AUTHORIZED", "error.routine.ownerRevoked", { owner: "sam", action: "run" }).message).toBe(
-      "sam is no longer allowed in this workspace: their routine can be viewed or archived, not run. Allow them again in Settings → Allowed people to use it.",
+      "sam is no longer allowed in this workspace: their routine can be viewed or archived, not run. Allow them again in Settings → People to use it.",
     );
     expect(englishOf(textRef("error.channels.signInNeedsEncryption", { channel: "Gmail" }))).toBe(
-      "Connecting Gmail keeps a sign-in token: turn on credential encryption first (`tavi credentials encrypt`, or Encrypt credentials in Settings → Channels)",
+      "Connecting Gmail keeps a sign-in token: turn on credential encryption first (`tavi credentials encrypt`, or Encrypt credentials in Settings → Apps)",
     );
     expect(englishOf(textRef("app.connect.need.notSetUp", { app: "Maps" }))).toBe(
-      "Maps isn't signed in yet. Open Tavi on your computer → Connected apps.",
+      "Maps isn't signed in yet. Open Tavi on your computer → Settings → Apps.",
     );
     expect(MEMORY_CARD_OPEN_HINT).toBe("Open Tavi to review: Center → Soul & memory.");
   });
 
   it("says a keyed error's path in Bulgarian", () => {
     expect(renderTextRef(textRef("error.apps.configureInChannels", { app: "Gmail" }), bg)).toBe(
-      "Настройките на Gmail са в Настройки → Канали",
+      "Настройките на Gmail са в Настройки → Приложения",
     );
     expect(renderTextRef(textRef("app.connect.need.signInAgain", { app: "Maps" }), bg)).toBe(
-      "Maps иска да влезеш отново. Отвори Tavi на компютъра си → Свързани приложения.",
+      "Maps иска да влезеш отново. Отвори Tavi на компютъра си → Настройки → Приложения.",
     );
   });
 

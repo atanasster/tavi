@@ -78,8 +78,8 @@ const wordsOf = ({ name, area, about }: ServedDeviceInfo): DeviceWords => ({ nam
 
 const waits = ({ manifests }: ServedDeviceInfo): boolean => manifests.some(({ state }) => state !== "approved");
 
-/** Settings → Hardware: the home's own small devices, for an admin to let in, name, place, approve and take out. */
-export function Hardware() {
+/** Settings → Home devices: the home's own small devices, for an admin to let in, name, place, approve and take out. */
+export function Hardware({ deviceId }: { /** Which device is unfolded as the page opens. */ readonly deviceId?: string | undefined }) {
   const t = useT();
   const locale = useLocale();
   const { client } = useWorkspace();
@@ -96,7 +96,7 @@ export function Hardware() {
   const { busy, note, tone, run, say } = useAction(reload);
   const { askProven, dialog } = useProven();
   const [open, setOpen] = useState<Open>();
-  const [unfolded, setUnfolded] = useState<string>();
+  const [unfolded, setUnfolded] = useState(deviceId);
   /** The one that was let in last, whose readings are offered a room by where it is, or else by its name. */
   const [justIn, setJustIn] = useState<{ readonly id: string; readonly room: string }>();
   const close = (): void => setOpen(undefined);

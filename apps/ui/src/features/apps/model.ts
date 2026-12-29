@@ -278,7 +278,7 @@ export function andList(names: readonly string[]): string {
 }
 
 /**
- * Who keeps a provider's grant a disconnect leaves behind, said the same in Connected apps and Settings → Channels;
+ * Who keeps a provider's grant a disconnect leaves behind, said the same in Connected apps and Settings → Apps;
  * `provider` absent, the provider is not named.
  */
 export function keptByWords(kept: readonly string[], provider: string | undefined): string {

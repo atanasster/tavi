@@ -955,7 +955,7 @@ interface IdeaRepositoryPortDefinition {
   /**
    * The sources the person set aside, with the kind each was when they did —
    * read from the idea they set it aside on, which no longer quotes it — so
-   * Settings → Ideas can name a chat as a chat. A kind is absent once that
+   * Settings → Abilities → Ideas can name a chat as a chat. A kind is absent once that
    * idea is gone (pruned, or deleted with what it quoted).
    */
   excludedSources(workspaceId: string, now: string): readonly { readonly ref: string; readonly kind?: IdeaBasisKind }[];

@@ -40,7 +40,7 @@ import { assertLocalFilesystem } from "@tavi/runtime";
  * A unit whose `serve` invocation names no destination starts, fires the
  * schedule, collects, renders — and then cannot send anything, silently, because
  * `messagingAllowedDestinations` defaults to empty. (Channels themselves are the
- * ones saved in Settings → Channels; this command does not open the database to
+ * ones saved in Settings → Apps; this command does not open the database to
  * look.) Printing the unit without a word about it is
  * how an operator ends up with a service that looks armed and never delivers.
  */

@@ -32,7 +32,7 @@ describe("the nav's labels", () => {
         core["nav.route.center"],
         core["nav.route.settings"],
       ]);
-      expect(SETTINGS_VIEWS.find((view) => view.value === "messaging")?.label).toBe(core["nav.settings.channels"]);
+      expect(SETTINGS_VIEWS.find((view) => view.value === "apps")?.label).toBe(core["nav.settings.apps"]);
       expect(CENTER_SECTIONS.find((section) => section.value === "identity")?.label).toBe(core["nav.center.identity"]);
       expect(translateCore("nav.center.heartbeat")).toBe(core["nav.center.heartbeat"]);
     }

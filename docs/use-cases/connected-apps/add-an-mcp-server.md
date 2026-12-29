@@ -2,7 +2,7 @@
 
 Give Tavi the tools of any MCP server, a program on your computer or a service on the web: add it, read every tool it offers, approve it, and use it in a chat. A server on your computer runs in a sandbox of its own, with no network and none of your files. About ten minutes.
 
-> **Uses:** MCP servers (`tavi mcp show mcp.notes`, `tavi mcp logs mcp.notes`) · **Settings → Connected apps** · approvals
+> **Uses:** MCP servers (`tavi mcp show mcp.notes`, `tavi mcp logs mcp.notes`) · **Settings → Apps** · approvals
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · an MCP server: here, a small notes server in a folder, `notes-server`, started with `node server.mjs`
 
 ## 1. Add the server
@@ -16,7 +16,7 @@ Run `tavi mcp add notes --dir ./notes-server -- node server.mjs`. Tavi copies th
 
 ## 2. Review its tools
 
-Open **Settings → Connected apps**, then **notes**, and choose **Review notes' tools**. The review shows what runs and what it reaches, then every tool with the effect Tavi suggests from what the server says about it: `list_notes` and `read_note` only read, `add_note` changes something.
+Open **Settings → Apps**, then **notes**, and choose **Review notes' tools**. The review shows what runs and what it reaches, then every tool with the effect Tavi suggests from what the server says about it: `list_notes` and `read_note` only read, `add_note` changes something.
 
 ![Review mcp.notes@1.0.0: proposed, sandboxed, the command and no network, and the tools add_note (mutating), list_notes and read_note (read-only) with Approve 1.0.0](../../assets/use-cases/connected-apps/add-an-mcp-server/02-review-its-tools.webp)
 

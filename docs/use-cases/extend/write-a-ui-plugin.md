@@ -2,7 +2,7 @@
 
 Put a view of your own in the canvas's chat panel: here, your own live view of the agent's browser, made from the smallest example that ships with Tavi. A plugin that only adds to the canvas runs no code in Tavi itself, and sees only what its manifest says it receives. About fifteen minutes.
 
-> **Uses:** plugins (`tavi plugins ui list`, **Settings → Plugins**) · the canvas's live browser view (`browser.live`) · the agent's browser
+> **Uses:** plugins (`tavi plugins ui list`, **Settings → Advanced → Plugins**) · the canvas's live browser view (`browser.live`) · the agent's browser
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md)) · a copy of the Tavi repository, for its `examples/` folder
 
 ## 1. Copy the example and install it
@@ -16,7 +16,7 @@ Copy `examples/ui-plugins/minimal-browser-view` to a folder of your own, `~/tavi
 
 ## 2. Review what it receives
 
-Open **Settings → Plugins**. Under **Installed**, the plugin says what it adds: its contribution, the places it shows (`chat.panel.top`, `chat.panel.tab`), and the one channel it receives, `browser.live`, with the manifest's own words for what that carries. It has no tools and no code that runs in Tavi.
+Open **Settings → Advanced → Plugins**. Under **Installed**, the plugin says what it adds: its contribution, the places it shows (`chat.panel.top`, `chat.panel.tab`), and the one channel it receives, `browser.live`, with the manifest's own words for what that carries. It has no tools and no code that runs in Tavi.
 
 ![The plugin under Installed, awaiting review: Canvas: live (role browser-view), its places, receives browser.live and what it carries, with Approve 1.0.0, Reject and Remove](../../assets/use-cases/extend/write-a-ui-plugin/02-review-what-it-receives.webp)
 

@@ -176,8 +176,8 @@ describe("signing in to the web UI in a browser", () => {
     await laptop.goto(bridge.origin);
     await signIn(laptop);
     await laptop.getByRole("button", { name: "Account: Admin" }).click();
-    await laptop.getByRole("menuitem", { name: "My devices" }).click();
-    await heading(laptop, "My devices");
+    await laptop.getByRole("menuitem", { name: "Your account" }).click();
+    await heading(laptop, "Account");
     const others = laptop.locator(".setting-row").filter({ hasText: "Last used" });
     await others.getByRole("button", { name: /^Sign out / }).click();
     // Both tabs of the device signed out leave for the sign-in page, which knows the name.
@@ -279,18 +279,13 @@ describe("signing in to the web UI in a browser", () => {
     }
     // An address that names a page of the household's opens the member's own.
     for (const [view, title] of [
-      ["models", "My account"],
-      ["credentials", "My account"],
+      ["models", "Account"],
+      ["advanced/keys", "Account"],
       ["permissions", "Permissions"],
     ] as const) {
       await page.goto(`${bridge.origin}/settings/${view}`);
       await heading(page, title);
-      expect(await page.locator(".settings-nav .center-nav-item").allInnerTexts()).toEqual([
-        "My account",
-        "My devices",
-        "Permissions",
-        "Memory",
-      ]);
+      expect(await page.locator(".settings-nav .settings-item").allInnerTexts()).toEqual(["Overview", "Account", "Memory", "Permissions"]);
       await page.waitForLoadState("networkidle");
     }
     await page.goto(`${bridge.origin}/welcome`);
@@ -306,7 +301,7 @@ describe("signing in to the web UI in a browser", () => {
     const refused = refusals(admin);
     await admin.goto(bridge.origin);
     await signIn(admin, "Sam");
-    await admin.goto(`${bridge.origin}/settings/household`);
+    await admin.goto(`${bridge.origin}/settings/people`);
     await heading(admin, "People");
     await admin.getByRole("button", { name: "Invite someone" }).click();
     await admin.getByLabel("Their name").fill("Nana");
@@ -345,7 +340,7 @@ describe("signing in to the web UI in a browser", () => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto(`http://study.local:${String(bridge.port)}`);
     await signIn(page, "Sam");
-    await page.goto(`http://study.local:${String(bridge.port)}/settings/household`);
+    await page.goto(`http://study.local:${String(bridge.port)}/settings/people`);
     await heading(page, "People");
     const box = async (selector: string) => {
       const found = await page.locator(selector).first().boundingBox();
@@ -391,7 +386,7 @@ describe("signing in to the web UI in a browser", () => {
     await signIn(page, "Sam");
     for (const [view, title] of [
       ["models", "Models"],
-      ["credentials", "Credentials"],
+      ["credentials", "Stored keys"],
     ] as const) {
       await page.goto(`${bridge.origin}/settings/${view}`);
       await heading(page, title);

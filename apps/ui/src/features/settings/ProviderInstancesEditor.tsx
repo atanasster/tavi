@@ -4,7 +4,7 @@ import { useT } from "../../lib/i18n.js";
 import { Select } from "../../ui/Select.js";
 import { Button } from "../../ui/Button.js";
 
-/** Declarative provider configuration; credentials are references to the Credentials view. */
+/** Declarative provider configuration; credentials are references to Stored keys. */
 export function ProviderInstancesEditor({
   declarations,
   instances,

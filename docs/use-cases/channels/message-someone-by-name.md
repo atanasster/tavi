@@ -2,12 +2,12 @@
 
 Say who to message the way you'd say it to a person, `Send Ana a message…`, and Tavi finds Ana's chat from the people you allowed, shows you exactly where it will go, and sends it once you agree. About five minutes.
 
-> **Uses:** messaging by name (`messaging.send_to`, `messaging.channels`) · allowed people (**Settings → Allowed people**, `tavi channels people`) · the send allowlist (`--messaging-allow-destination` on `tavi serve`) · approvals
+> **Uses:** messaging by name (`messaging.send_to`, `messaging.channels`) · allowed people (**Settings → People**, `tavi channels people`) · the send allowlist (`--messaging-allow-destination` on `tavi serve`) · approvals
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · your Telegram bot added ([Connect a Telegram bot](pair-telegram.md)) · the person has sent your bot a message on Telegram · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Allow them, with a name
 
-Open **Settings → Allowed people**, enter a **Person ID** for them (`ana`) and the **Display name** Tavi should know them by (`Ana`), and choose **Pair with a code**. They send the code to your bot, and you choose **Allow them** once Tavi shows it was them.
+Open **Settings → People**, enter a **Person ID** for them (`ana`) and the **Display name** Tavi should know them by (`Ana`), and choose **Pair with a code**. They send the code to your bot, and you choose **Allow them** once Tavi shows it was them.
 
 ![Allow a person: Person ID ana and Display name Ana filled in, above Pair with a code and Allow person](../../assets/use-cases/channels/message-someone-by-name/01-allow-them-with-a-name.webp)
 

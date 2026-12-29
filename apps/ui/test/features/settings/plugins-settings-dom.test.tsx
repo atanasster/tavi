@@ -919,6 +919,6 @@ it("names a plugin's settings by their labels, each with one hint under its own 
   };
   expect(hintOf("Contact")).toBe("An email or URL OpenStreetMap can reach you at.");
   expect(hintOf("afdcKey")).toBe(
-    "Your free api.data.gov key. A credential reference, never the secret: store the value under it in the Credentials view.",
+    "Your free api.data.gov key. A credential reference, never the secret: store its value in Stored keys, under the same name.",
   );
 });

@@ -2,7 +2,7 @@
 
 Keep fewer full model requests, delete finished delivery records and old chat folders now rather than waiting for Tavi's own sweep, and, when you want a clean slate, reset everything. About five minutes.
 
-> **Uses:** workspace settings (`tavi config set models.keptRequests <number>`) · the retention sweep (`tavi prune`) · chats' folders (`tavi tasks folders prune`) · starting over (`tavi reset --yes`, or **Settings → General → Reset instance**)
+> **Uses:** workspace settings (`tavi config set models.keptRequests <number>`) · the retention sweep (`tavi prune`) · chats' folders (`tavi tasks folders prune`) · starting over (`tavi reset --yes`, or **Settings → Advanced → Reset instance**)
 > **Before you start:** Tavi set up and running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · before step 5, a backup ([Back up, export and restore your data](back-up-and-restore.md))
 
 ## 1. Keep fewer model requests
@@ -44,7 +44,7 @@ Each chat has a working folder. With `tavi serve` still stopped, run `tavi tasks
 
 ## 5. Start over
 
-To go back to a fresh install, run `tavi reset --yes`, or choose **Reset instance…** at the bottom of **Settings → General** and type `reset`. Every chat, memory, schedule, setting, saved key and installed plugin is deleted, and nothing is kept, so back up first. Any file of yours in the data directory is left where it is, and named.
+To go back to a fresh install, run `tavi reset --yes`, or choose **Reset instance…** at the bottom of **Settings → Advanced** and type `reset`. Every chat, memory, schedule, setting, saved key and installed plugin is deleted, and nothing is kept, so back up first. Any file of yours in the data directory is left where it is, and named.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/free-up-space/05-start-over-dark.svg">

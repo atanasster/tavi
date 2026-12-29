@@ -8,6 +8,7 @@ import { TakeoverOverlay } from "../takeover/TakeoverOverlay.js";
 import type { SettingsClient } from "../../lib/ipc.js";
 import { KeySheet } from "./KeySheet.js";
 import type { Navigate } from "./route.js";
+import { settingsPage } from "./route.js";
 import type { shellState } from "./shell.js";
 import type { useChatNavigation } from "./use-chat-navigation.js";
 import { useAdmin } from "./Workspace.js";
@@ -63,8 +64,8 @@ export function ShellOverlays({
           labels={{ newTask: newLabel }}
           onAction={{
             newTask: newSession,
-            settings: () => navigate((current) => ({ ...current, route: "settings" })),
-            ...(admin ? { models: () => navigate((current) => ({ ...current, route: "settings", view: "models" })) } : {}),
+            settings: () => navigate((current) => ({ ...current, route: "settings", settingsFind: undefined })),
+            ...(admin ? { models: () => navigate((current) => ({ ...current, ...settingsPage("models") })) } : {}),
           }}
         />
       ) : null}

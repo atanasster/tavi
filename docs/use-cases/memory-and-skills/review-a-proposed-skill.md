@@ -38,7 +38,7 @@ Choose **Approve**, then **Yes, approve**: Tavi wrote it, not you, so it asks on
 
 ## What Tavi will and won't do
 
-Proposing is not asked about (Settings → Permissions lists the rule `seeded-skills-propose`; remove it to be asked each time). A proposal is only text, at most 500 lines, with no scripts and no tool list, and it is never used before you approve and activate it, even when the same text was approved before. Tavi offers one on its own at most once a chat, never after reading untrusted content, never while five wait, and never on a topic you turned down with **Don't suggest this** in the last 30 days; **Skill suggestions** in Settings → General turns its own offers off. A skill from a chat is read as that chat's words, not yours. See [SKILLS.md](../../SKILLS.md#skills).
+Proposing is not asked about (Settings → Permissions lists the rule `seeded-skills-propose`; remove it to be asked each time). A proposal is only text, at most 500 lines, with no scripts and no tool list, and it is never used before you approve and activate it, even when the same text was approved before. Tavi offers one on its own at most once a chat, never after reading untrusted content, never while five wait, and never on a topic you turned down with **Don't suggest this** in the last 30 days; **Skill suggestions** in Settings → Abilities turns its own offers off. A skill from a chat is read as that chat's words, not yours. See [SKILLS.md](../../SKILLS.md#skills).
 
 ## Related
 

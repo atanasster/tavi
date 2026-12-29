@@ -117,7 +117,7 @@ describe("a routine's status, as its page presents it", () => {
     expect(routineStatusView(revoked).notice).toMatchObject({
       tone: "warning",
       title: "Owner no longer allowed",
-      detail: expect.stringContaining("ana was removed from Allowed people"),
+      detail: expect.stringContaining("ana was removed from People on channels"),
     });
     // Once archived there is nothing left to do with it.
     expect(routineStatusView({ ...revoked, routine: { ...revoked.routine, status: "archived" } }).archive).toBe(false);
@@ -125,7 +125,7 @@ describe("a routine's status, as its page presents it", () => {
 
   it("offers the fix with the notice, and checks readiness on its own only when something blocks the routine", () => {
     const blocked = routineStatusView(detail({ status: "credential-blocked", activeRevision: 1 }, { status: "passed" }));
-    expect(blocked.notice?.action).toEqual({ kind: "link", label: "Open credentials", href: settingsPath("credentials") });
+    expect(blocked.notice?.action).toEqual({ kind: "link", label: "Open credentials", href: settingsPath("advanced", "keys") });
     expect(blocked.checkReadiness).toBe(true);
     // A member cannot open the household's credentials: they read who can fix it.
     const forMember = routineStatusView(

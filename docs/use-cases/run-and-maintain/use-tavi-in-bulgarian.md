@@ -2,7 +2,7 @@
 
 Choose Bulgarian once and the whole workspace follows it: setup, the web canvas, Tavi's answers, your Telegram chat and the terminal. About five minutes.
 
-> **Uses:** the workspace's language (`tavi config set workspace.locale bg`) · **Settings → General** in the canvas · channels (Telegram)
+> **Uses:** the workspace's language (`tavi config set workspace.locale bg`) · **Settings → Account** in the canvas · channels (Telegram)
 > **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](../get-started/install.md)) · for step 4, your Telegram bot, paired to you ([Connect a Telegram bot](../channels/pair-telegram.md))
 
 ## 1. Choose Bulgarian when you set up
@@ -16,9 +16,9 @@ Run `tavi onboard`. On a first run it asks for the language before anything else
 
 ## 2. Change it in Settings
 
-To change it later, open **Settings → General** (**Настройки → Общи** in Bulgarian) and pick from **Language** (**Език**). The pick is saved at once and the page redraws in the new language. From the terminal, `tavi config set workspace.locale bg` does the same, and `tavi config set workspace.locale en` goes back to English.
+To change it later, open **Settings → Account** (**Настройки → Профил** in Bulgarian), or **Settings → People** where people sign in to your Tavi, and pick from **Language** (**Език**). The pick is saved at once and the page redraws in the new language. From the terminal, `tavi config set workspace.locale bg` does the same, and `tavi config set workspace.locale en` goes back to English.
 
-![Settings → General in Bulgarian: Настройки and Общи in the menu, and the Език picker set to Български](../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/02-change-it-in-settings.webp)
+![Settings → Account in Bulgarian: Настройки and Профил in the menu, and the Език picker set to Български](../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/02-change-it-in-settings.webp)
 
 ## 3. Chat in Bulgarian
 

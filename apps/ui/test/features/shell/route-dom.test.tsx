@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { initialRunState, type RunState } from "@tavi/client/browser";
 import { act } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
 import { App } from "../../../src/App.js";
@@ -10,7 +10,7 @@ import { pageRoutesReady } from "../../../src/features/shell/PageRoute.js";
 import type { PageNavigation } from "../../../src/features/shell/route.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
-import { click, flush, mountSettled, unmountAll } from "../../support/dom.js";
+import { click, fill, flush, mountSettled, unmountAll } from "../../support/dom.js";
 
 /**
  * The page's address in the shell: a refresh, a bookmark or Back lands
@@ -42,6 +42,7 @@ beforeAll(() => Promise.all([pageRoutesReady(), panelTabsReady()]));
 
 afterEach(() => {
   unmountAll();
+  vi.unstubAllGlobals();
   document.getElementById(ANNOUNCER_ID)?.remove();
 });
 
@@ -195,9 +196,10 @@ function fakeStore(initial: CanvasState, open?: (taskId: string) => Promise<void
 }
 
 const tab = (page: HTMLElement, scope: string, label: string): Element | undefined =>
-  [...page.querySelectorAll(`${scope} button`)].find((button) => button.textContent === label);
+  [...page.querySelectorAll(`${scope} :is(button, a)`)].find((button) => button.textContent === label);
 const currentTab = (page: HTMLElement, scope: string): string | undefined =>
-  [...page.querySelectorAll(`${scope} button`)].find((button) => button.getAttribute("aria-current") === "page")?.textContent ?? undefined;
+  [...page.querySelectorAll(`${scope} :is(button, a)`)].find((button) => button.getAttribute("aria-current") === "page")?.textContent ??
+  undefined;
 const sessionButton = (page: HTMLElement, text: string): Element | undefined =>
   [...page.querySelectorAll(".session")].find((button) => button.textContent?.includes(text));
 
@@ -249,25 +251,84 @@ function ideasOwner(idea: ReturnType<typeof fareIdea>, asked: string[] = []): Se
 
 describe("the page's address in the shell", () => {
   it("opens the route the address names, so a refresh is not always the chat", async () => {
-    const settings = fakeNavigation("/settings/system-prompt");
+    const settings = fakeNavigation("/settings/instructions");
     const { store } = fakeStore({ connection: "ready", runs: [] });
     const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={settings.navigation} />);
     expect(page.querySelector(".composer")).toBeNull();
     expect(currentTab(page, ".bar .views")).toBe("Settings");
-    expect(currentTab(page, ".settings-nav")).toBe("System prompt");
+    expect(currentTab(page, ".settings-nav")).toBe("Instructions");
   });
 
   it("moves between Settings views from its own nav, leaving an app's page behind, and folds it to a rail", async () => {
     const address = fakeNavigation("/settings/apps/google-calendar");
     const { store } = fakeStore({ connection: "ready", runs: [] });
     const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={address.navigation} />);
-    expect(currentTab(page, ".settings-nav")).toBe("Connected apps");
-    await click(tab(page, ".settings-nav", "Web search"));
-    expect(address.path()).toBe("/settings/search");
-    expect(currentTab(page, ".settings-nav")).toBe("Web search");
+    expect(currentTab(page, ".settings-nav")).toBe("Apps");
+    await click(tab(page, ".settings-nav", "Abilities"));
+    expect(address.path()).toBe("/settings/abilities");
+    expect(currentTab(page, ".settings-nav")).toBe("Abilities");
     await click(page.querySelector('.settings-nav [aria-label="Hide settings"]'));
     expect(page.querySelector(".settings-nav")).toBeNull();
     expect(page.querySelector(".sidebar-rail")).not.toBeNull();
+  });
+
+  it("goes to Settings' overview when Settings is pressed inside it, and leaves a page under another by its link", async () => {
+    const address = fakeNavigation("/settings/advanced/keys");
+    const { store } = fakeStore({ connection: "ready", runs: [] });
+    const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={address.navigation} />);
+    expect(currentTab(page, ".settings-nav")).toBe("Advanced");
+    await click(page.querySelector(".settings-up a"));
+    expect(address.path()).toBe("/settings/advanced");
+    expect(page.querySelector(".settings-up")).toBeNull();
+    await click(tab(page, ".bar .views", "Settings"));
+    expect(address.path()).toBe("/settings");
+    expect(currentTab(page, ".settings-nav")).toBe("Overview");
+  });
+
+  it("goes on from the new page where the link that was followed is gone, and points a found setting out once", async () => {
+    const address = fakeNavigation("/settings/advanced/keys");
+    const { store } = fakeStore({ connection: "ready", runs: [] });
+    const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={address.navigation} />);
+    const up = page.querySelector<HTMLElement>(".settings-up a");
+    up?.focus();
+    await click(up);
+    expect(document.activeElement?.id).toBe("main");
+    const search = async (typed: string): Promise<void> => {
+      await fill(page.querySelector('.settings-nav input[type="search"]'), typed);
+      const found = page.querySelector<HTMLElement>(".settings-nav .settings-item");
+      found?.focus();
+      await click(found);
+    };
+    await search("model");
+    expect(address.path()).toBe("/settings/models");
+    expect(document.activeElement?.id).toBe("main");
+    await search("wipe");
+    expect(address.path()).toBe("/settings/advanced");
+    expect(page.querySelector(".setting-found")?.textContent).toContain("Reset instance");
+    expect(document.activeElement).toBe(page.querySelector(".setting-found"));
+    await click(tab(page, ".bar .views", "Chat"));
+    await click(tab(page, ".bar .views", "Settings"));
+    expect(address.path()).toBe("/settings/advanced");
+    expect(page.querySelector(".setting-found")).toBeNull();
+  });
+
+  it("on a phone, has no list beside a page but a way back to it, which an app's page has of its own", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media.includes("720px"),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const address = fakeNavigation("/settings/models");
+    const { store } = fakeStore({ connection: "ready", runs: [] });
+    const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={address.navigation} />);
+    expect(page.querySelector(".settings-nav")).toBeNull();
+    await click(page.querySelector(".settings-up a"));
+    expect(address.path()).toBe("/settings");
+    expect(page.querySelector(".settings-up")).toBeNull();
+    expect(page.querySelectorAll("main .settings-item").length).toBeGreaterThan(5);
+    const app = fakeNavigation("/settings/apps/mail");
+    const other = await mount(<App store={store} client={silent} workspaceId="default" navigation={app.navigation} />);
+    expect(other.querySelector(".settings-up")).toBeNull();
   });
 
   it("redirects the old Routines and Settings → Schedules addresses to Schedule, replacing the entry", async () => {
@@ -513,8 +574,8 @@ describe("the page's address in the shell", () => {
     // Clicking the route the reader is already on is not a step: no second entry.
     await click(tab(page, ".bar .views", "Settings"));
     expect(address.writes).toHaveLength(1);
-    await click(tab(page, ".settings-nav", "System prompt"));
-    expect(address.path()).toBe("/settings/system-prompt");
+    await click(tab(page, ".settings-nav", "Instructions"));
+    expect(address.path()).toBe("/settings/instructions");
 
     // A session chosen in the sidebar is a page of its own.
     await click(tab(page, ".bar .views", "Chat"));
@@ -525,9 +586,9 @@ describe("the page's address in the shell", () => {
     expect(page.querySelector(".composer")).not.toBeNull();
 
     // Back: the address moves outside the page, and the page follows it.
-    await address.go("/settings/system-prompt");
+    await address.go("/settings/instructions");
     expect(page.querySelector(".composer")).toBeNull();
-    expect(currentTab(page, ".settings-nav")).toBe("System prompt");
+    expect(currentTab(page, ".settings-nav")).toBe("Instructions");
     await address.go("/");
     expect(page.querySelector(".composer")).not.toBeNull();
     expect(page.querySelector(".task-header")?.textContent).toContain("the newest");
@@ -1125,7 +1186,7 @@ describe("setup's first-run redirect", () => {
     for (const [path, owner] of [
       ["/", onboardingOwner(false)],
       ["/", onboardingOwner(true, [])],
-      ["/settings/system-prompt", onboardingOwner(true)],
+      ["/settings/instructions", onboardingOwner(true)],
     ] as const) {
       window.sessionStorage.clear();
       const address = fakeNavigation(path);

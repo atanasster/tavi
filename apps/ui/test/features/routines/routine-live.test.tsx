@@ -154,7 +154,7 @@ describe("a routine's page", () => {
     const fake = owner(detail("credential-blocked"));
     const page = await mountSettled(<Overview client={fake.client} />);
     const link = [...page.querySelectorAll<HTMLAnchorElement>(".status-notice a")].find((item) => item.textContent === "Open credentials");
-    expect(link?.getAttribute("href")).toBe(settingsPath("credentials"));
+    expect(link?.getAttribute("href")).toBe(settingsPath("advanced", "keys"));
     expect(fake.count("readiness")).toBe(1);
     expect(page.textContent).toContain("blocked by credential");
   });

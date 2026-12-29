@@ -12,12 +12,15 @@ import { Button } from "../../ui/Button.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
 import { RowAction } from "../../ui/RowAction.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
 import type { AccountActions } from "../shell/account.js";
 import { usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { DeviceRows } from "./DeviceRows.js";
 import { deviceName } from "./device-name.js";
 import { useHousehold } from "./household-api.js";
+import { HomeDefaults } from "./HomeDefaults.js";
 import { InviteDialog, LinkDialog, RoleSelect } from "./InviteDialog.js";
+import { SettingsLink, type OpenSettings } from "./SettingsLink.js";
 
 /** What is open over the page. */
 type Open =
@@ -28,7 +31,18 @@ type Open =
   | { readonly what: "remove"; readonly person: Person };
 
 /** Settings → People: everyone who signs in to this Tavi, for an admin to invite, change and remove. */
-export function People({ account, origin }: { readonly account: AccountActions; readonly origin?: string }) {
+export function People({
+  account,
+  origin,
+  personId,
+  onOpen,
+}: {
+  readonly account: AccountActions;
+  readonly origin?: string;
+  /** Whose part of the page is open as it opens. */
+  readonly personId?: string | undefined;
+  readonly onOpen: OpenSettings;
+}) {
   const t = useT();
   const { client } = useWorkspace();
   const timeZone = useTimeZone();
@@ -37,7 +51,7 @@ export function People({ account, origin }: { readonly account: AccountActions; 
   const { busy, note, tone, run } = useAction(reload);
   const { askHousehold, dialog } = useHousehold();
   const [open, setOpen] = useState<Open>();
-  const [unfolded, setUnfolded] = useState<string>();
+  const [unfolded, setUnfolded] = useState(personId);
   const close = (): void => setOpen(undefined);
 
   const end = async (person: Person, device: SignIn): Promise<void> =>
@@ -267,6 +281,15 @@ export function People({ account, origin }: { readonly account: AccountActions; 
           }
         />
       ) : null}
+      <SettingGroup title={t("settings.channelsPage.title")}>
+        <SettingsLink
+          to={["people", "channels"]}
+          label={t("settings.channelsPage.peopleTitle")}
+          help={t("settings.channelsPage.peopleDescription")}
+          onOpen={onOpen}
+        />
+      </SettingGroup>
+      <HomeDefaults household />
       {dialog}
     </section>
   );

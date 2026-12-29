@@ -20,7 +20,7 @@ import { MESSAGING_DISPLAY_NAME_MAX } from "./messaging.js";
 /**
  * The `channels` IPC command: every
  * channel's connections, configured from its descriptor rather than from a
- * page written for it. Settings → Channels and `tavi channels` both speak it,
+ * page written for it. Settings → Apps and `tavi channels` both speak it,
  * and only the operator does: no tool reaches it.
  */
 

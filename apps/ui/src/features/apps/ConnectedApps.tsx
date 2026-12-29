@@ -6,6 +6,7 @@ import { ANNOUNCER_ID } from "../shell/a11y.js";
 import { useT } from "../../lib/i18n.js";
 import { FilterChip, LoadState, PageHead, PageNote, SearchField } from "../../ui/Parts.js";
 import { mcpActions } from "../settings/plugins-api.js";
+import { SettingsLink, type OpenSettings } from "../settings/SettingsLink.js";
 import { appActions } from "./apps-api.js";
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
@@ -34,7 +35,7 @@ import { Command } from "../../ui/Command.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
- * Settings → Connected apps: the
+ * Settings → Apps: the
  * apps the owner holds, the catalog to add more, and each app's page. The
  * view is drawn from the owner's read model only, so an app a plugin adds
  * appears here with no change to the page.
@@ -72,11 +73,14 @@ export function ConnectedApps({
   where,
   onWhere,
   onOpenTask,
+  onOpen,
   revision = 0,
 }: {
   readonly where: AppsWhere;
   readonly onWhere: (where: AppsWhere) => void;
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
+  /** Opens another page of Settings: the channels' own. */
+  readonly onOpen: OpenSettings;
   /** The Center feed's `plugin` revision: an install or removal elsewhere re-reads the list. */
   readonly revision?: number;
 }) {
@@ -133,21 +137,31 @@ export function ConnectedApps({
           }}
         />
       ) : (
-        <ConnectedList
-          revision={revision}
-          review={review}
-          onReview={(appId, pluginId) => {
-            setReview(undefined);
-            dropReviewQuery();
-            setReviewFor({ appId, pluginId });
-            onWhere({ tab: "connected", appId });
-          }}
-          onOpen={(appId, connect) => {
-            setConnectFor(connect ?? {});
-            onWhere({ tab: "connected", appId, connect: connect !== undefined });
-          }}
-          onDiscover={(query) => onWhere({ tab: "discover", ...(query === undefined ? {} : { query }) })}
-        />
+        <>
+          <ConnectedList
+            revision={revision}
+            review={review}
+            onReview={(appId, pluginId) => {
+              setReview(undefined);
+              dropReviewQuery();
+              setReviewFor({ appId, pluginId });
+              onWhere({ tab: "connected", appId });
+            }}
+            onOpen={(appId, connect) => {
+              setConnectFor(connect ?? {});
+              onWhere({ tab: "connected", appId, connect: connect !== undefined });
+            }}
+            onDiscover={(query) => onWhere({ tab: "discover", ...(query === undefined ? {} : { query }) })}
+          />
+          <div className="setting-rows">
+            <SettingsLink
+              to={["apps", "channels"]}
+              label={t("settings.channelsPage.title")}
+              help={t("settings.channelsPage.description")}
+              onOpen={onOpen}
+            />
+          </div>
+        </>
       )}
     </section>
   );

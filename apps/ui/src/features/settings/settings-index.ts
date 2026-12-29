@@ -1,0 +1,207 @@
+import { translateNow } from "../../lib/i18n.js";
+import type { UiKey } from "../../locales/en.js";
+import { SETTINGS_SUBS, SETTINGS_VIEWS, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
+
+/** Whose Settings these are, and what the owner offers them. */
+export interface SettingsOffer {
+  readonly admin: boolean;
+  /** People sign in to this Tavi. */
+  readonly accounts: boolean;
+  /** The owner offers Ideas. */
+  readonly ideas: boolean;
+}
+
+/** A setting that can be searched for, by the words its page shows. */
+interface SettingEntry {
+  readonly view: SettingsView;
+  readonly sub?: string;
+  /** Its name, as its row or heading says it. */
+  readonly label: UiKey;
+  readonly help?: UiKey;
+  /** What else people call it. */
+  readonly words?: UiKey;
+  /** Shown where people sign in, or only where nobody does; on both when absent. */
+  readonly where?: "accounts" | "solo";
+  /** Listed for an admin alone, on a page that a member has too. */
+  readonly admin?: true;
+}
+
+const on = (view: SettingsView, sub: string | undefined, entries: readonly Omit<SettingEntry, "view" | "sub">[]): readonly SettingEntry[] =>
+  entries.map((entry) => ({ view, ...(sub === undefined ? {} : { sub }), ...entry }));
+
+/** One entry for each setting on the pages, which `settings-index.test.tsx` checks both ways against the pages themselves. */
+export const SETTINGS_INDEX: readonly SettingEntry[] = [
+  ...on("account", undefined, [
+    { label: "settings.account.name", help: "settings.account.nameHint", where: "accounts" },
+    { label: "settings.account.password", words: "settings.find.password", where: "accounts" },
+    { label: "settings.language.label", help: "settings.language.hint", words: "settings.find.language" },
+    { label: "settings.general.timezone", help: "settings.account.timezoneHint", words: "settings.find.timezone" },
+    { label: "settings.browser.profile.title", words: "settings.find.browserProfile", where: "accounts" },
+  ]),
+  ...on("memory", undefined, [{ label: "settings.memory.open", help: "settings.memory.openHint", words: "settings.find.memories" }]),
+  ...on("people", undefined, [
+    { label: "settings.language.label", help: "settings.home.about", words: "settings.find.language", where: "accounts" },
+    { label: "settings.general.timezone", help: "settings.home.about", words: "settings.find.timezone", where: "accounts" },
+  ]),
+  ...on("access", undefined, [
+    { label: "settings.access.here", help: "settings.access.hereAbout", where: "accounts" },
+    { label: "settings.access.home", help: "settings.access.homeAbout", words: "settings.find.homeNetwork", where: "accounts" },
+    { label: "settings.access.tailscale", help: "settings.access.tailscaleAbout", words: "settings.find.tailscale", where: "accounts" },
+  ]),
+  ...on("models", undefined, [
+    { label: "settings.modelsPage.default", help: "settings.modelsPage.defaultPurpose", words: "settings.find.models" },
+    { label: "settings.modelsPage.connections", words: "settings.find.providers" },
+    { label: "settings.modelsPage.roles" },
+    { label: "settings.modelsPage.role.main", help: "settings.modelsPage.purpose.main" },
+    { label: "settings.modelsPage.role.extraction", help: "settings.modelsPage.purpose.extraction" },
+    { label: "settings.modelsPage.role.compaction", help: "settings.modelsPage.purpose.compaction" },
+    { label: "settings.modelsPage.role.fast", help: "settings.modelsPage.purpose.fast" },
+    { label: "settings.modelsPage.role.embedding", help: "settings.modelsPage.purpose.embedding" },
+    { label: "settings.modelsPage.role.vision", help: "settings.modelsPage.purpose.vision" },
+    { label: "settings.video.analysers", words: "settings.find.video" },
+  ]),
+  ...on("abilities", undefined, [
+    { label: "settings.tools.summaries.title", words: "settings.find.summaries" },
+    { label: "settings.tools.skills.title", words: "settings.find.skills" },
+    { label: "settings.tools.tasksHome.title", words: "settings.find.tasks" },
+    { label: "settings.tools.flights.title", words: "settings.find.flights" },
+    { label: "settings.tools.prices.title", words: "settings.find.prices" },
+    { label: "settings.tools.video.title", words: "settings.find.video" },
+    { label: "settings.tools.weather.title", words: "settings.find.weather" },
+  ]),
+  ...on("abilities", "browser", [
+    { label: "settings.browser.thumbnails.title", words: "settings.find.thumbnails" },
+    { label: "settings.browser.profile.title", words: "settings.find.browserProfile", where: "solo" },
+    { label: "settings.browser.recipes.title", words: "settings.find.recipes" },
+  ]),
+  ...on("abilities", "ideas", [
+    { label: "ideas.settings.switches" },
+    { label: "ideas.settings.sources" },
+    { label: "ideas.settings.brief", words: "settings.find.digest" },
+    { label: "ideas.settings.hidden" },
+    { label: "ideas.settings.muted" },
+    { label: "ideas.settings.excluded" },
+    { label: "ideas.settings.startOver" },
+  ]),
+  ...on("permissions", undefined, [
+    { label: "settings.permissions.untrusted", words: "settings.find.untrusted", admin: true },
+    { label: "settings.redact.title", help: "settings.redact.help", words: "settings.find.redact", admin: true },
+    { label: "settings.permissions.rules", words: "settings.find.rules" },
+    { label: "settings.permissions.grants", words: "settings.find.grants" },
+  ]),
+  ...on("advanced", "plugins", [{ label: "settings.plugins.installed" }]),
+  ...on("advanced", undefined, [
+    { label: "settings.general.setup", help: "settings.general.setupHint", words: "settings.find.setup" },
+    { label: "settings.tools.deferral.title", words: "settings.find.deferral" },
+    { label: "settings.reset.title", words: "settings.find.reset" },
+  ]),
+];
+
+/** What else people call a page, and one line about it, for those whose own name says too little. */
+const PAGES: Readonly<Record<Exclude<SettingsView, "overview">, { readonly help: UiKey; readonly words?: UiKey }>> = {
+  account: { help: "settings.about.account", words: "settings.find.account" },
+  memory: { help: "settings.about.memory", words: "settings.find.memory" },
+  people: { help: "settings.about.people", words: "settings.find.people" },
+  hardware: { help: "settings.about.hardware", words: "settings.find.hardware" },
+  access: { help: "settings.about.access", words: "settings.find.access" },
+  models: { help: "settings.about.models", words: "settings.find.models" },
+  instructions: { help: "settings.about.instructions", words: "settings.find.instructions" },
+  abilities: { help: "settings.about.abilities", words: "settings.find.abilities" },
+  apps: { help: "settings.about.apps", words: "settings.find.apps" },
+  permissions: { help: "settings.about.permissions", words: "settings.find.permissions" },
+  advanced: { help: "settings.about.advanced" },
+};
+const SUB_PAGES: Readonly<Record<string, UiKey>> = {
+  "abilities/web-search": "settings.find.search",
+  "abilities/browser": "settings.find.browser",
+  "abilities/ideas": "settings.find.ideas",
+  "advanced/plugins": "settings.find.plugins",
+  "advanced/keys": "settings.find.keys",
+  "apps/channels": "settings.find.channels",
+  "people/channels": "settings.find.channelPeople",
+};
+
+/** One line on what a page of Settings holds. */
+export const settingsAbout = (view: Exclude<SettingsView, "overview">): string => translateNow(PAGES[view].help);
+
+/** The pages of Settings that `offer` has, the overview apart. */
+export const offeredSettings = (offer: SettingsOffer): readonly Exclude<SettingsView, "overview">[] =>
+  SETTINGS_VIEWS.map(({ value }) => value).filter(
+    (view): view is Exclude<SettingsView, "overview"> =>
+      view !== "overview" && settingsViewFor(view, offer.admin) === view && (offer.accounts || view !== "access"),
+  );
+
+/** Whether `offer` has the page `sub` under `view`. */
+export const offersSub = (view: SettingsView, sub: string, { ideas, accounts }: SettingsOffer): boolean =>
+  view === "abilities" && sub === "ideas" ? ideas : view === "people" && sub === "channels" ? accounts : true;
+
+/** What a search found: a page, or a setting on one. */
+export interface FoundSetting {
+  readonly view: SettingsView;
+  readonly sub?: string | undefined;
+  readonly label: string;
+  /** The pages it is under, outermost first. */
+  readonly where: readonly string[];
+  /** It is a setting on that page, which points it out; the page itself otherwise. */
+  readonly row: boolean;
+}
+
+/** How many a search shows. */
+const FOUND_MAX = 12;
+
+const plain = (text: string): string => text.toLocaleLowerCase();
+
+/**
+ * The pages and settings that `typed` finds for `offer`, in the page's language: each of its words stands in
+ * one's name, help or other names. Those found by their name come first.
+ */
+export function findSettings(typed: string, offer: SettingsOffer): readonly FoundSetting[] {
+  const wanted = plain(typed)
+    .split(/\s+/u)
+    .filter((word) => word !== "");
+  if (wanted.length === 0) return [];
+  const views = offeredSettings(offer);
+  const labelOf = (view: SettingsView): string => SETTINGS_VIEWS.find(({ value }) => value === view)?.label ?? view;
+  const found: { readonly entry: FoundSetting; readonly rank: number }[] = [];
+  const consider = (entry: FoundSetting, ...others: readonly (UiKey | undefined)[]): void => {
+    const name = plain(entry.label);
+    const all = [name, ...others.flatMap((key) => (key === undefined ? [] : [plain(translateNow(key))]))].join(" ");
+    if (!wanted.every((word) => all.includes(word))) return;
+    found.push({ entry, rank: wanted.every((word) => name.includes(word)) ? 0 : 1 });
+  };
+  for (const view of views) {
+    consider({ view, label: labelOf(view), where: [], row: false }, PAGES[view].help, PAGES[view].words);
+    for (const { value: sub, label } of (SETTINGS_SUBS as Partial<Record<SettingsView, readonly { value: string; label: string }[]>>)[
+      view
+    ] ?? [])
+      if (offersSub(view, sub, offer)) consider({ view, sub, label, where: [labelOf(view)], row: false }, SUB_PAGES[`${view}/${sub}`]);
+  }
+  for (const { view, sub, label, help, words, where, admin } of SETTINGS_INDEX) {
+    if (!views.includes(view as Exclude<SettingsView, "overview">) || (admin === true && !offer.admin)) continue;
+    if (where !== undefined && (where === "accounts") !== offer.accounts) continue;
+    if (sub !== undefined && !offersSub(view, sub, offer)) continue;
+    const under = settingsSubLabel(view, sub);
+    consider(
+      { view, sub, label: translateNow(label), where: [labelOf(view), ...(under === undefined ? [] : [under])], row: true },
+      help,
+      words,
+    );
+  }
+  return found
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, FOUND_MAX)
+    .map(({ entry }) => entry);
+}
+
+/** What on a page is a setting's name: a row's, a heading's, a step's. A row that leads to another page of Settings is that page's. */
+const NAMES = [
+  '.setting-name:not(a[href^="/settings/"] *)',
+  ".role-name",
+  ".access-step-head strong",
+  ".settings :is(h2, h3.eyebrow):not(.setting-group > h2, .visually-hidden)",
+].join(", ");
+
+/** The names of the settings that `page` shows now, with the element of each. */
+export function settingNames(page: ParentNode): readonly { readonly name: string; readonly element: HTMLElement }[] {
+  return [...page.querySelectorAll<HTMLElement>(NAMES)].map((element) => ({ name: element.textContent.trim(), element }));
+}

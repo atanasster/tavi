@@ -1,5 +1,5 @@
 import { RHUMB_CREDENTIAL_REF, servedByOwnBindingOnly } from "@tavi/contracts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { hostOf } from "../../lib/format.js";
 import { translateNow, useT } from "../../lib/i18n.js";
@@ -67,7 +67,11 @@ type Picking = { readonly slot: "default"; readonly connectionId?: string } | { 
  * Adding a connection is a dialog that ends by asking for a default model when
  * the workspace has none.
  */
-export function ModelBrowser() {
+export function ModelBrowser({
+  providerId,
+}: {
+  /** Whose settings are open as the page opens. */ readonly providerId?: string | undefined;
+}) {
   const t = useT();
   const { workspaceId } = useWorkspace();
   const { client } = useWorkspace();
@@ -83,6 +87,11 @@ export function ModelBrowser() {
   const { busy, note, tone, run, say } = useAction(reload);
   const [adding, setAdding] = useState(false);
   const [managing, setManaging] = useState<ConnectionSummary | undefined>();
+  useEffect(() => {
+    // Once the providers are read; closed, it stays closed.
+    const named = providerId === undefined ? undefined : data?.connections.find(({ connectionId }) => connectionId === providerId);
+    if (named !== undefined) setManaging(named);
+  }, [providerId, data === undefined]);
   const [picking, setPicking] = useState<Picking | undefined>();
   /** A model whose native video waits on its disclosure being read and confirmed. */
   const [disclosing, setDisclosing] = useState<

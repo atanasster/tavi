@@ -61,8 +61,8 @@ none. "Keep me signed in on this device" lasts thirty days from the last use;
 without it the sign-in ends with the browser, or after twelve hours. The page
 speaks the browser's language when Tavi has it, until somebody signs in.
 
-The top bar then has your account button. **My devices**, there and in Settings,
-lists where you are signed in: each device's browser, where it connected from
+The top bar then has your account button. **Your account**, there, opens Settings → **Account**,
+which lists where you are signed in: each device's browser, where it connected from
 and when it was last used. **Sign out** beside one ends it at once: its pages
 leave for the sign-in page. Signing out, or another person signing in, clears
 what the browser kept of your use of Tavi; the names on the sign-in page and the
@@ -78,13 +78,13 @@ and where it connected from, and asks: **Allow** signs it in as you, **Not mine*
 turns it away. The code works once, for five minutes, and stops working after
 five wrong ones, when you close the dialog, or when you make another.
 
-Settings → **My account** is each person's own: the name they sign in with and
+Settings → **Account** is each person's own: the name they sign in with and
 the others see, their password, their language and their time zone, and where
-they are signed in, the same list as **My devices**. A language or a zone is
+they are signed in. A language or a zone is
 saved as you pick it, and its row says **Saved**; a name shows **Save** beside
 it once you change it. What Tavi does not take is said on the row, and the
 language or zone from before is put back. A language or zone left at "As the
-household" is the one in Settings → General; one of your own
+household" is the one under Settings → People; one of your own
 is what Tavi uses with you, on the page, in your chats and on your channels, and
 your heartbeat's hours go by it. Schedules, reminders and to-dos made before a
 change keep the zone they were made in. A name somebody else here has is refused.
@@ -134,7 +134,7 @@ signs in, on how many devices, and the invites nobody answered yet.
   first is away or has lost their phone.
 
 `tavi people` does the same in a terminal ([CLI.md](CLI.md#tavi-people)).
-**Allowed people**, further down in Settings, is where a sender on a messaging
+**People on channels**, a page under it, is where a sender on a messaging
 channel is allowed as one of these people, or as somebody new.
 
 ### Access
@@ -169,7 +169,7 @@ pairing code carry the address that reaches furthest, and let you choose another
 
 ### Hardware
 
-**Settings → Hardware**, for an admin, is the home's own small devices and the
+**Settings → Home devices**, for an admin, is the home's own small devices and the
 boards they are made of ([DEVICE.md](DEVICE.md#devices-by-name)). Those that wait
 for you come first.
 
@@ -585,7 +585,7 @@ which carries them. Below, the section shows the prompt the chat's next turn get
 (the workspace's base as it is now, then its instructions) with about how many
 tokens of the context budget it takes before memory and skills (warned when
 close to it or over, when calls are refused), and sends you to Settings →
-System prompt or Soul & memory for the inherited layers. A chat's instructions
+Instructions or Soul & memory for the inherited layers. A chat's instructions
 apply wherever the owner runs it: the web canvas, the terminal, Telegram or
 email alike. `tavi tasks instructions <task-id> [show|history|set
 "<text>"|reset]` reads and saves the same instructions from a terminal.
@@ -633,7 +633,7 @@ The slots are `chat.panel.top`, `chat.panel.tab`, `overlay.takeover`,
 `center.browser`, `center.heartbeat` and `onboarding.step`. `tavi plugins ui
 list | set-role | place` chooses which plugin fills each role and where
 contributions show ([CLI.md](CLI.md#tavi-plugins-ui), [MODS.md](MODS.md));
-**Settings → Plugins → Canvas** offers every place a person may put a
+**Settings → Advanced → Plugins → Canvas** offers every place a person may put a
 contribution (the chat panel's top and tabs, the Center's Browser and
 heartbeat, a Welcome step), never the takeover overlay. A `while-active`
 contribution in the top slot shows while what it shows is active: a
@@ -1457,7 +1457,7 @@ the model receives them, each with its length: the shipped default (struck
 through when your prompt replaces it), your prompt, an agent's persona, and the runtime facts and memory context, which are written per response (open
 **Sample facts** to see an example). **Layers for** shows them for a plain task
 (**None (plain tasks)**, the default) or for one agent. Below it, **Your
-prompt** is the same editor as Settings → System prompt (Save checks the
+prompt** is the same editor as Settings → Instructions (Save checks the
 revision you started from; if someone saved meanwhile your draft is kept, with
 **Reload saved** and **Copy draft**; **Use shipped default** stages a reset),
 **Persona** picks an agent and edits its persona the same way (for an agent a
@@ -1519,55 +1519,36 @@ and an idea that uses the web says when no search provider is set up.
 
 ## Settings
 
-![Settings → General: setup, timezone, task summaries and the other workspace switches](assets/screens/settings-general.png)
+![Settings: what needs you, then one line each on models, apps, home devices, people and access, beside the list of pages](assets/screens/settings-overview.png)
 
-Settings' views are listed in the left column, in three groups — Workspace
-(General, Models, Web search, System prompt), Connections (Connected apps,
-Credentials, Channels, Allowed people, Hardware) and Control (Plugins, Permissions,
-Ideas, listed only when the owner offers it) — and on a phone as a strip of
-tabs above the page. While the hub is on there are two groups instead: **You**
-([My account, My devices](#signing-in), and Memory, which opens Center →
-Identity) and **Our home**, with [People](#people), [Access](#access), Hardware and all the views above. A
-member has the first only: the address of any other view opens My account. It has
-these views:
+`/settings` is an overview: what needs you (no model chosen yet, an app to
+repair, a device that asks to be added), and one line on how things are now,
+each a link to its page. The pages are listed in the left column under a search,
+in four groups — **You** (Account, Memory), **Home** (People, Home devices, and
+Access while the hub is on), **Tavi** (Models, Instructions, Abilities, Apps) and
+**Control** (Permissions, Advanced) — with a count on a page where something
+waits. On a phone the overview is the list itself, and each page has a link back
+to it.
 
-- **General**: **Setup**, whose **Run setup again** goes through every setup
-  step again (the model, about you, apps, channels, search and first ideas),
-  keeping what is set up unless you change it ([ONBOARDING.md](ONBOARDING.md));
-  **Language**, the language Tavi speaks in the canvas, chats and channels
-  (each named in its own language: English, Български), saved and switched to
-  the moment you pick one ([LANGUAGES.md](LANGUAGES.md));
-  the workspace timezone the agent states the local time in (the
-  zone in effect, whether it is the host's default, a searchable picker and
-  **Use host zone**); **Task summaries** (the switch that turns generated task
-  titles and summaries off, and the model that writes them: by default the
-  **Fast** role's model when one is bound, else the model the task itself used,
-  and never a remote model for a task that ran on a local one); **Flight search**;
-  **Skill suggestions** (whether the agent may offer, unasked, to save a
-  procedure that worked as a skill for your review: `skills.suggestions`);
-  **Rarely used tools** (automatic, always or never waiting behind
-  `tools.search`: `models.toolDeferral`); **Secrets in tool results** (keys
-  and tokens a tool returns are masked as `[redacted:<kind>]` before the model,
-  the archive or the page sees them, and a write that would put a placeholder
-  back into a file is refused: `tools.redactResults`); **Video** (**Let the
-  agent read videos**, `video.enabled`, and how many days videos from chats
-  and uploads are kept; [VIDEO.md](VIDEO.md)); **Your to-do list** (Tavi's own
-  list, or a task app connected as an MCP server that this workspace allows
-  and has enabled: `tasks.home`); **Browser thumbnails** (the hosts whose pages never get one, comma-separated,
-  `*.example.com` for a domain and its subdomains, `none` to block no host by
-  name, with **Reset to defaults**); the browser's site recipes, each with
-  **Save as a site note** (a proposed note in the data directory's
-  `site-notes/`, shown off with the `tavi browser site-notes --on <id>` that
-  turns it on) and **Forget**, and **Clear
-  browser profile…** (see [BROWSER.md](BROWSER.md)); and last, **Reset
-  instance**: after you type `reset`, the owner deletes everything it keeps
-  (every workspace's chats, tasks, memory, schedules and settings, artifacts,
-  saved credentials, installed plugins and logs), starts again on the empty data
-  directory, and the page reloads as on a new install.
-- **Connected apps**: the apps and channels Tavi can use, their accounts, sites
-  and tool decisions, with a **Discover** catalog (`/settings/apps`,
-  `/settings/apps/discover`, `/settings/apps/<app>`). See [APPS.md](APPS.md)
-  and [MCP.md](MCP.md).
+**Search settings** finds a page or a setting by its name, its help or another
+word for it ("api key" finds Stored keys, "bot" finds Channels), in the page's
+language, and opens the page with the setting marked.
+
+A member's list has Account, Memory and Permissions only: the address of any
+other page opens Account, and a search finds nothing of the others. The pages:
+
+- **Account**: [your own](#signing-in) name, password, language, time zone and
+  signed-in devices. Where nobody signs in it has the language Tavi speaks in the
+  canvas, chats and channels (each named in its own language: English,
+  Български), saved and switched to the moment you pick one
+  ([LANGUAGES.md](LANGUAGES.md)), and the time zone the agent states the local
+  time in, whose first entry is the zone of Tavi's own computer.
+- **Memory**: whether Tavi remembers and learns from chats, and the way to what
+  it remembers, in Center → Soul & memory ([MEMORY.md](MEMORY.md)).
+- **People**: [who signs in](#people), what everyone starts with (the language
+  and time zone of whoever chose none), and **People on channels**. Where nobody
+  signs in, the page is the people on channels.
+- **Home devices**, the small devices around the home ([below People](#access)), and **[Access](#access)**.
 - **Models**: roles first, the workspace default and each role, saying whether
   it has its own model, uses the default, or is not set. **Set** opens one
   searchable picker for the primary model and up to three ordered fallbacks,
@@ -1605,14 +1586,38 @@ these views:
   credential `rhumb`), after which the owner checks daily which models in use
   retire, are redirected or change price; with one stored, **Check now** runs
   `tavi models sync` and says what it found.
-- **Web search**: add, test, enable, disable and remove providers, each named
-  once by its kind (its own id beside it only when that differs).
-- **System prompt**: the built-in base prompt, or a workspace's own, with the
+- **Instructions**: the built-in base prompt, or a workspace's own, with the
   shipped text shown and an override saved as a revision.
 
-  ![Settings → System prompt: the built-in default in an editor with its character count, Save, Discard and Write a custom prompt, and the shipped default folded below](assets/screens/settings-system-prompt.png)
+  ![Settings → Instructions: the built-in default in an editor with its character count, Save, Discard and Write a custom prompt, and the shipped default folded below](assets/screens/settings-system-prompt.png)
 
-- **Credentials**: the stored references, each with what it is for where its
+- **Abilities**: what Tavi can do besides talking. **Task summaries** (the switch
+  that turns generated task titles and summaries off, and the model that writes
+  them: by default the **Fast** role's model when one is bound, else the model the
+  task itself used, and never a remote model for a task that ran on a local one);
+  **Skill suggestions** (whether the agent may offer, unasked, to save a
+  procedure that worked as a skill for your review: `skills.suggestions`);
+  **Your to-do list** (Tavi's own list, or a task app connected as an MCP server
+  that this workspace allows and has enabled: `tasks.home`); **Flight search**;
+  **Share prices**; **Video** (**Let the agent read videos**, `video.enabled`, and
+  how many days videos from chats and uploads are kept; [VIDEO.md](VIDEO.md)). It
+  leads to three pages of its own:
+  - **Web search**: add, test, enable, disable and remove providers, each named
+    once by its kind (its own id beside it only when that differs).
+  - **Web browser**: **Browser thumbnails** (the hosts whose pages never get one,
+    comma-separated, `*.example.com` for a domain and its subdomains, `none` to
+    block no host by name, with **Reset to defaults**); **Browser profile**,
+    cleared here where nobody signs in and under Account otherwise; and the site
+    recipes, each with **Save as a site note** (a proposed note in the data
+    directory's `site-notes/`, shown off with the `tavi browser site-notes --on
+    <id>` that turns it on) and **Forget** (see [BROWSER.md](BROWSER.md)).
+  - **Ideas** (when the owner offers it): what Ideas hides, mutes and excludes,
+    and turning them off. See [IDEAS.md](IDEAS.md).
+- **Apps**: the apps Tavi can use, their accounts, sites and tool decisions, with
+  a **Discover** catalog (`/settings/apps`, `/settings/apps/discover`,
+  `/settings/apps/<app>`), and the way to **Channels**. See [APPS.md](APPS.md)
+  and [MCP.md](MCP.md).
+- **Stored keys**, under **Advanced**: the stored references, each with what it is for where its
   name says so ("ollama API key", "Channel token") above the reference itself;
   set a value through a masked form
   (sent once, never shown again) or delete one. A read-only line under the
@@ -1620,7 +1625,7 @@ these views:
   `tavi credentials key` does: "Encrypted; key in the macOS Keychain" (or the
   Secret Service keyring, or `credentials.key` in the data directory), or "Not
   encrypted: run `tavi credentials encrypt`".
-- **Channels** and **Allowed people**: the workspace's channel connections
+- **Channels**, under **Apps**, and **People on channels**: the workspace's channel connections
   (Telegram, Mailgun email, Gmail, and any channel a plugin adds) and who may
   chat with the agent through each. See [CHANNELS.md](CHANNELS.md).
   - Each connection shows its status (when it last took a message in or sent
@@ -1641,8 +1646,8 @@ these views:
     in place). The owner refreshes its token; signing in again must be the same
     account, and changing the channel's OAuth app asks each of its connections
     to connect again.
-  - Your own account on a channel is allowed with **This is me** in Allowed
-    people (shown as *you*): it acts as whoever is signed in, so its chats
+  - Your own account on a channel is allowed with **This is me** in People
+    on channels (shown as *you*): it acts as whoever is signed in, so its chats
     join yours in the app (and Home, with `chat.home-dm`) and you approve its
     rounds with the buttons in that chat. An account already allowed under
     another ID is first revoked (**Revoke access**), then allowed again.
@@ -1669,7 +1674,17 @@ these views:
     *provider missing* until the channel is back.
   - While a message's turn runs, the channel shows the agent typing (Telegram,
     Discord).
-- **Plugins**: built-in and installed plugins with their state in the running
+- **Advanced**: things you rarely need. **Setup**, whose **Run setup again** goes
+  through every setup step again (the model, about you, apps, channels, search
+  and first ideas), keeping what is set up unless you change it
+  ([ONBOARDING.md](ONBOARDING.md)); **Rarely used tools** (automatic, always or
+  never waiting behind `tools.search`: `models.toolDeferral`); and last, **Reset
+  instance**: after you type `reset`, the owner deletes everything it keeps
+  (every workspace's chats, tasks, memory, schedules and settings, artifacts,
+  saved credentials, installed plugins and logs), starts again on the empty data
+  directory, and the page reloads as on a new install. It leads to Stored keys
+  and to Plugins.
+- **Plugins**, under **Advanced**: built-in and installed plugins with their state in the running
   owner; install a plugin directory, approve or reject a version, enable or
   disable, and edit an installed plugin's settings. Tavi's other built-ins are
   folded under **Built in · N** (opened when one is off or not ready), and the
@@ -1689,9 +1704,10 @@ these views:
   Your rules come first; the ones shipped with Tavi are folded under
   **Shipped with Tavi · N**, opened when an approval points at one.
   Each chat grant names its chat by title, as a link to it, with the task id
-  beside it. See [SECURITY-MODEL.md](SECURITY-MODEL.md).
-- **Ideas** (when the owner offers it): what Ideas hides, mutes and excludes,
-  and turning them off. See [IDEAS.md](IDEAS.md).
+  beside it. **Hide keys and passwords** masks keys and tokens a tool returns as
+  `[redacted:<kind>]` before the model, the archive or the page sees them, and a
+  write that would put such a mark back into a file is refused
+  (`tools.redactResults`). See [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
 The forms these views open (a schedule, a provider, a credential, a routine) are
 dialogs: the title and the Cancel/Save row stay put while a long form scrolls
@@ -1719,7 +1735,8 @@ the main column until the chat or page is ready:
 | `/center/schedule/schedules/<scheduleId>` | A plain schedule's page |
 | `/ideas` | The Ideas tab |
 | `/welcome`, `/welcome/<stepId>` | Setup's Welcome, at that step (`?all=1` walks every step) |
-| `/settings`, `/settings/<view>` | Settings at that view (`models` by default); a view is named by its id (`search` for Web search, also `web-search`), and an unknown one opens Models |
+| `/settings` | Settings' overview; an unknown page of Settings opens it too |
+| `/settings/<page>[/<part>]` | A page of Settings (`account`, `memory`, `people`, `hardware`, `access`, `models`, `instructions`, `abilities`, `apps`, `permissions`, `advanced`) and a page under it (`abilities/web-search`, `abilities/browser`, `abilities/ideas`, `apps/channels`, `people/channels`, `advanced/plugins`, `advanced/keys`). The addresses from before (`general`, `system-prompt`, `search`, `credentials`, `messaging`, `plugins`, `ideas`, `household`, `devices`) open the page that has their content now, and the address bar is corrected |
 | `/settings/apps/<app>[/connect]` | A connected app's page, and its connect sheet |
 
 `/routines`, `/routines/<routineId>[/runs/<runId>]` and `/settings/schedules`
@@ -1849,6 +1866,6 @@ page follows it again.
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
 | **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, workers' cards and read-only view, and the right-hand chat panel (Activity with what is coming up, Files, and Setup: instructions, memory, other chats, details) (`Activity`, `Files`, `Setup`, with `Schedule`, `Memory`, `Instructions`, `Reach` and `Details` inside them). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
-| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My account`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
+| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings' overview, list and search (`SettingsOverview.tsx`, `SettingsList.tsx`, `settings-index.ts`), its pages (`SettingsPage.tsx`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture) for how the web canvas and terminal UI share `@tavi/client`.

@@ -197,7 +197,7 @@ export function localizedUiEntries(entries: readonly PluginUiEntry[], locale: Lo
 }
 
 /**
- * A UI built-in's listing (Settings → Plugins) in `locale`: its description and
+ * A UI built-in's listing (Settings → Advanced → Plugins) in `locale`: its description and
  * its frames' titles and disclosures from its own pack in the canvas build,
  * read only under the hash the owner started with; as listed otherwise.
  */

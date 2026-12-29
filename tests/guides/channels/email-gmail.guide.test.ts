@@ -15,7 +15,7 @@ walkGuide(GUIDE, {
     "label-the-mail-tavi-reads": async (walk) => {
       // Before you start: the person's Gmail signed in through their own Google client.
       connectionId = await gmailSignedIn(walk, GUIDE);
-      const page = await walk.open("/settings/messaging");
+      const page = await walk.open("/settings/apps/channels");
       await dismissChecklist(page);
       await page.getByRole("button", { name: "Edit Gmail" }).click();
       const dialog = page.getByRole("dialog");
@@ -42,7 +42,7 @@ walkGuide(GUIDE, {
       await walk.shot(undefined, { mask: [page.locator("main .markdown")] });
     },
     "check-the-connection": async (walk) => {
-      const page = await walk.open("/settings/messaging");
+      const page = await walk.open("/settings/apps/channels");
       const row = page.locator("li.row", { hasText: "Gmail" }).first();
       await row.waitFor();
       expect(connection(walk, "gmail").status.lastSendAt).toBeDefined();

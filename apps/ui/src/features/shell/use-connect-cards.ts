@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { CanvasStore } from "../chat/store/types.js";
 import type { SettingsClient } from "../../lib/ipc.js";
 import type { Navigate } from "./route.js";
+import { settingsPage } from "./route.js";
 
 /**
  * What a chat's connect card does: *Continue* is the person's message in the
@@ -33,11 +34,8 @@ export function useConnectCards({
       onDiscover: (name: string) =>
         navigate((now) => ({
           ...now,
-          route: "settings",
-          view: "apps",
+          ...settingsPage("apps"),
           appsTab: "discover",
-          appId: undefined,
-          appConnect: undefined,
           appsQuery: name,
         })),
       // A connect card names the setup step it finishes, where the owner offers setup.

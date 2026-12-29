@@ -360,7 +360,7 @@ you set up something that sends them:
 
 ## Turning it off
 
-`tavi config set video.enabled off` (or Settings → General) turns the video
+`tavi config set video.enabled off` (or Settings → Abilities) turns the video
 tools off for a workspace. `tavi doctor`'s `video` section says:
 - which FFmpeg was found, and how video runs are confined;
 - whether the sandbox works here;

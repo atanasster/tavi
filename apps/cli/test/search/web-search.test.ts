@@ -764,7 +764,7 @@ describe("composition", () => {
     await bare.store
       .asPort()
       .repositories.searchProviders.add({ providerId: "home", kind: "searxng", baseUrl: "http://127.0.0.1:8888", enabled: true, now: AT });
-    // Allowed over a channel under a principal of their own (Settings → Channels → People): the routine bindings
+    // Allowed over a channel under a principal of their own (Settings → People): the routine bindings
     // resolve web_search for them as the owner starts, which refused them and stopped the owner.
     await bare.store.asPort().repositories.messagingIdentityBindings.bind({
       connectionId: "telegram-1",

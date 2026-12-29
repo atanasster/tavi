@@ -6,13 +6,13 @@ Connected apps is one place for every account and app Tavi works with:
 - plugins.
 
 Each app has the same page whatever kind it is. The canvas shows it under
-**Settings → Connected apps** (`/settings/apps`), and the terminal under
+**Settings → Apps** (`/settings/apps`), and the terminal under
 `tavi apps` ([CLI.md](CLI.md#tavi-apps)). Both read one model the owner
 answers, the `apps` command.
 
 ## The list and Discover
 
-![Settings → Connected apps before any app is connected: Add buttons for suggested apps and Discover apps](assets/screens/settings-apps.png)
+![Settings → Apps before any app is connected: Add buttons for suggested apps and Discover apps](assets/screens/settings-apps.png)
 
 **Connected** lists your apps, grouped by health:
 - needs you;
@@ -34,7 +34,7 @@ up*; `tavi apps list` prints the commands that store the key and name it. A
 key field says "Stored encrypted" only once `tavi credentials encrypt` has
 run. Until then it says the key is not encrypted.
 
-![Settings → Connected apps → Discover: a search box over Tavi's presets: Home Assistant, Google Maps and Todoist, each with its tags and an Add button](assets/screens/settings-discover.png)
+![Settings → Apps → Discover: a search box over Tavi's presets: Home Assistant, Google Maps and Todoist, each with its tags and an Add button](assets/screens/settings-discover.png)
 
 **Discover** lists, in this order:
 - Tavi's presets (Home Assistant, Google Maps, Todoist, and Linear, Notion,
@@ -45,7 +45,7 @@ run. Until then it says the key is not encrypted.
   added in a sheet of its own: its setup help, a button for each page it starts at
   (*Open @BotFather*, *Open the Developer Portal*), its keys typed and
   tested, then, for a channel that pairs, a one-time code to pair yourself;
-  one that needs settings too (Mailgun email) is added in Settings → Channels;
+  one that needs settings too (Mailgun email) is added in Settings → Apps;
 - for words you type, the MCP Registry.
 
 A preset already added shows **Open**. Todoist's two presets are two ways into
@@ -101,11 +101,11 @@ connected from its page like any other app
   tools are no longer offered, and it keeps everything: its fix then turns
   it on again), and the commands for each fix. Settings are drawn the same way for a plugin and a server,
   from its own fields, with the rarely needed ones under *More settings*; a
-  channel's stay in Settings → Channels.
+  channel's stay in Settings → Apps.
 
 A channel that signs in, such as Gmail, is an app too. Its connections are
 the page's accounts: they connect, reconnect and disconnect there, and each
-row in Settings → Channels has *Open app*. Its settings stay in Channels.
+row in Settings → Apps has *Open app*. Its settings stay in Channels.
 *Add another account* adds a second connection and signs it in.
 
 *Add another account* is offered for a channel that signs in and for a Tavi
@@ -333,6 +333,6 @@ Connected apps unify MCP presets/servers, OAuth-backed channels, and plugins beh
 | **Contracts** | `packages/contracts/src/connected-apps.ts`, `app-basics.ts`, `app-connect.ts` | Schemas for app descriptors, health states (`needs_you`, `connected`, `paused`), account sharing (`personal` vs `shared`), per-tool permissions (`allow`, `ask`, `block`), and durable `apps.request_connect` waits. |
 | **Owner App Registry & Sources** | `apps/cli/src/features/apps/registry.ts`, `owner.ts`, `health.ts`, `permissions.ts`, `sharing.ts`, `shared-grants.ts`, `mailbox-tools.ts`, `mailbox-catalog.ts`, `oauth-clients.ts`, `connect-waits.ts`, `activity.ts`, `tool.ts`, `sources/{channel,mcp,plugin}.ts` | Aggregates MCP servers (`sources/mcp.ts`), channels (`sources/channel.ts`), and plugins (`sources/plugin.ts`) into one catalog; manages shared Google OAuth clients (`oauth-clients.ts`), Gmail per-account `.search`/`.read`/`.draft`/`.send_draft` tools (`mailbox-tools.ts`), and 30-minute connect waits (`connect-waits.ts`). |
 | **OAuth Flows** | `apps/cli/src/features/oauth/*` | Loopback callback listener, public ingress `/oauth/callback` routing, manual `--paste` URL completion, and RFC 8628 device-code flow. |
-| **CLI & Web Canvas** | `apps/cli/src/features/apps/{client,parse,text}.ts`, `apps/ui/src/features/apps/*` | Implements `tavi apps` (`list`, `catalog`, `show`, `connect`, `disconnect`, `permission`, `mailbox`, `sites`, `client`) and **Settings → Connected apps** (`/settings/apps`). |
+| **CLI & Web Canvas** | `apps/cli/src/features/apps/{client,parse,text}.ts`, `apps/ui/src/features/apps/*` | Implements `tavi apps` (`list`, `catalog`, `show`, `connect`, `disconnect`, `permission`, `mailbox`, `sites`, `client`) and **Settings → Apps** (`/settings/apps`). |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [MCP.md](MCP.md) for how connected apps interact with the MCP host and channel host.

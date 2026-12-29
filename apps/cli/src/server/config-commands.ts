@@ -880,7 +880,7 @@ export function credentialsCommand(deps: ConfigDependencies, input: CredentialsP
       switch (input.action) {
         case "list": {
           const { valid, invalid } = await listCredentialRefs(deps.dataDirectory);
-          // Where the at-rest key is kept (as `tavi credentials key` says), never the key or its path: Settings → Credentials shows it.
+          // Where the at-rest key is kept (as `tavi credentials key` says), never the key or its path: Settings → Advanced → Stored keys shows it.
           const where = await credentialKeyLocation(deps.dataDirectory);
           return {
             credentials: valid,
@@ -1159,7 +1159,7 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
   if (schedule === undefined) {
     return Promise.resolve(refuse("NOT_FOUND", `no schedule ${JSON.stringify(input.scheduleId)} exists in workspace ${workspaceId}`));
   }
-  // Its owner no longer allowed (revoked from Allowed people): it may be shown, paused or removed, never run, resumed or changed.
+  // Its owner no longer allowed (revoked from People on channels): it may be shown, paused or removed, never run, resumed or changed.
   if (
     deps.actsIn !== undefined &&
     !deps.actsIn(schedule.workspaceId, schedule.principalId) &&

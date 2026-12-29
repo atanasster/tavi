@@ -407,7 +407,7 @@ An external heartbeat provider gets this memory only with `tavi heartbeat egress
 | Heartbeat check | Only the host's block of the operator's accepted records (A.5); no ordinary manifest | No | No |
 | Routine, and a scheduled prompt's fire | No (`apps/cli/src/features/routines/workflow.ts` strips memory; a `schedule`-origin turn gets no manifest and no `memory.*` or `sessions.search` tool) | No | No |
 
-A messaging sender is bound to their own principal (Settings → Allowed people, `tavi bindings bind`), so their turns read *their* memory, not yours. In the Center you see other people's memory and proposals only as counts.
+A messaging sender is bound to their own principal (Settings → People, `tavi bindings bind`), so their turns read *their* memory, not yours. In the Center you see other people's memory and proposals only as counts.
 
 **Group chats**. A group's words are its members', and they all read its answers, so a group conversation's turns, its forum topics' and their workers' run with `reach: "chat-only"`:
 - they read only the chat's own notes (a topic also its group's), never the person's `personal`, `personal_workspace`, persona or shared memory, preferences included. The memory service enforces this for every read and write, so `memory.search`, `memory.list` and `memory.get` find only notes, and an explicit personal scope is refused;

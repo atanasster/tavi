@@ -67,7 +67,7 @@ async function account(refusal?: { readonly code: string; readonly message: stri
   return { view, asked, language, timezone, changed: () => changed };
 }
 
-describe("My account", () => {
+describe("Account", () => {
   it("clears what the agent's browser keeps for this person", async () => {
     const { view } = await account();
     // The command is a terminal's, which a member has none of.
@@ -105,12 +105,12 @@ describe("My account", () => {
     await open(language());
     expect(offeredWords()[0]).toBe("As the household: English");
     await pick(language(), "bg");
-    await vi.waitFor(() => expect(translateNow("settings.account.title")).toBe("Моят профил"));
+    await vi.waitFor(() => expect(translateNow("settings.account.title")).toBe("Профил"));
     await settle();
     // Said in the new language, though the page was drawn anew.
     expect(view.textContent).toContain(translateNow("ui.setting.saved"));
     await pick(language(), "");
-    await vi.waitFor(() => expect(translateNow("settings.account.title")).toBe("My account"));
+    await vi.waitFor(() => expect(translateNow("settings.account.title")).toBe("Account"));
     await settle();
     expect(asked).toEqual([
       { action: "profile", language: "bg" },

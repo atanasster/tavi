@@ -33,15 +33,23 @@ import { translateNow, useT } from "../../lib/i18n.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
- * Settings → Channels and Allowed people:
+ * Settings → Apps → Channels, and People on channels:
  * every form here is drawn from a channel's descriptor, so a channel a plugin
  * adds is configured the same way as the builtin ones, with no page of its own.
  */
 
-/** How often Channels and Allowed people read the connections again while open. */
+/** How often Channels and People on channels read the connections again while open. */
 const CHANNELS_REFRESH_MS = 15_000;
 
-export function ChannelsSettings({ people = false }: { people?: boolean }) {
+export function ChannelsSettings({
+  people = false,
+  solo = false,
+}: {
+  /** Who may write there, rather than the channels themselves. */
+  readonly people?: boolean;
+  /** Nobody signs in to this Tavi: those who write on channels are its people, with no page of others over them. */
+  readonly solo?: boolean;
+}) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
   const loaded = useLoaded(() => load(client, workspaceId, people));
@@ -52,7 +60,7 @@ export function ChannelsSettings({ people = false }: { people?: boolean }) {
     <section className="settings">
       <PageHead
         className="settings-head"
-        title={people ? t("settings.channelsPage.peopleTitle") : t("settings.channelsPage.title")}
+        title={people ? t(solo ? "settings.household.title" : "settings.channelsPage.peopleTitle") : t("settings.channelsPage.title")}
         description={people ? t("settings.channelsPage.peopleDescription") : t("settings.channelsPage.description")}
       />
       <LoadState error={loaded.error || undefined} reload={loaded.reload} loading={loaded.loading && loaded.data === undefined} />
@@ -374,7 +382,7 @@ function AllowedLine({ people }: { people: Loaded["people"] }) {
   );
 }
 
-/** Allowed people for one connection, from its row on Channels: the same form as Allowed people, without picking the connection. */
+/** People on channels for one connection, from its row on Channels: the same form as People on channels, without picking the connection. */
 function ConnectionPeople({
   data,
   connectionId,
@@ -441,7 +449,7 @@ function settingWords(field: ChannelField, value: unknown): string | undefined {
 /**
  * A channel's connections on its app's page (Connected apps → the channel):
  * each one's name, account, settings, which secrets are saved, and who may
- * reach the agent through it — edited here or in Settings → Channels, with the
+ * reach the agent through it — edited here or in Settings → Apps, with the
  * same forms.
  */
 export function ChannelAppConnections({ providerId }: { providerId: string }) {

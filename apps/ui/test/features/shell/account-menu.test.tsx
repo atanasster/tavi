@@ -2,9 +2,10 @@
 import type { SignIn } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { MyDevices } from "../../../src/features/settings/MyDevices.js";
+import { SignedInOn } from "../../../src/features/settings/SignedInOn.js";
 import { Bar } from "../../../src/features/shell/Bar.js";
 import { AccountMenu } from "../../../src/features/shell/AccountMenu.js";
+import { useAction } from "../../../src/hooks/use-action.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { button, click, clickSettled, mount, mountSettled } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
@@ -22,6 +23,17 @@ const device = (id: string, label: string, over: Partial<SignIn> = {}): SignIn =
   ...over,
 });
 
+/** The list as Account shows it, with what came of a deed said over it. */
+function SignedIn({ account }: { readonly account: Parameters<typeof SignedInOn>[0]["account"] }) {
+  const { busy, note, run } = useAction(() => undefined);
+  return (
+    <>
+      {note}
+      <SignedInOn account={account} busy={busy} run={run} />
+    </>
+  );
+}
+
 async function devices() {
   let held = [device("s1", "Safari on iPhone"), device("s2", "Chrome on macOS", { via: "loopback" })];
   const asked: unknown[] = [];
@@ -34,7 +46,7 @@ async function devices() {
   };
   const view = await mountSettled(
     <InWorkspace client={{ request } as unknown as SettingsClient} timeZone="UTC">
-      <MyDevices
+      <SignedIn
         account={{
           signOut: async () => {
             signedOut += 1;
@@ -49,7 +61,7 @@ async function devices() {
   return { view, rows, end, asked, signedOut: () => signedOut };
 }
 
-describe("My devices", () => {
+describe("where a person is signed in", () => {
   it("lists where the person is signed in, and signs a device out at once", async () => {
     const { view, rows, end, asked } = await devices();
     expect(rows()).toEqual([
@@ -72,12 +84,12 @@ describe("My devices", () => {
 });
 
 describe("the account button", () => {
-  it("says whose page it is, and leads to their devices and out", async () => {
+  it("says whose page it is, and leads to it and out", async () => {
     const done: string[] = [];
     const view = await mount(
       <AccountMenu
         name="Ana"
-        onDevices={() => done.push("devices")}
+        onAccount={() => done.push("account")}
         onAddDevice={() => done.push("add")}
         onSignOut={() => done.push("out")}
       />,
@@ -85,10 +97,10 @@ describe("the account button", () => {
     const menu = view.querySelector('[aria-haspopup="menu"]');
     expect(menu?.getAttribute("aria-label")).toBe("Account: Ana");
     await click(menu);
-    await click(button(view, "My devices"));
+    await click(button(view, "Your account"));
     await click(menu);
     await click(button(view, "Sign out"));
-    expect(done).toEqual(["devices", "out"]);
+    expect(done).toEqual(["account", "out"]);
   });
 
   it("is in the top bar only when there is an account, with why signing out failed under it", async () => {
@@ -99,7 +111,7 @@ describe("the account button", () => {
         </InWorkspace>,
       );
     expect((await bar({})).querySelector('[aria-haspopup="menu"]')).toBeNull();
-    const account = <AccountMenu name="Ana" onDevices={() => undefined} onAddDevice={() => undefined} onSignOut={() => undefined} />;
+    const account = <AccountMenu name="Ana" onAccount={() => undefined} onAddDevice={() => undefined} onSignOut={() => undefined} />;
     const view = await bar({ account, accountFailure: "tavi ui is not answering" });
     expect(view.querySelector(".avatar")?.textContent).toBe("A");
     expect(view.querySelector('[role="alert"]')?.textContent).toBe("tavi ui is not answering");

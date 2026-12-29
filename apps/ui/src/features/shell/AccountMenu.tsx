@@ -5,12 +5,12 @@ import { Menu } from "../../ui/Menu.js";
 /** The top bar's account button: who the page is signed in as, and what they do about it. */
 export function AccountMenu({
   name,
-  onDevices,
+  onAccount,
   onAddDevice,
   onSignOut,
 }: {
   readonly name: string;
-  readonly onDevices: () => void;
+  readonly onAccount: () => void;
   readonly onAddDevice: () => void;
   readonly onSignOut: () => void;
 }) {
@@ -20,7 +20,7 @@ export function AccountMenu({
       label={t("shell.account.menu", { name })}
       className="account-button"
       items={[
-        { label: t("shell.account.devices"), onSelect: onDevices },
+        { label: t("shell.account.account"), onSelect: onAccount },
         { label: t("shell.addDevice.title"), onSelect: onAddDevice },
         { label: t("shell.account.signOut"), onSelect: onSignOut },
       ]}

@@ -269,7 +269,7 @@ it("offers Remove only for an operator allow rule, since a page may not remove a
         result:
           (payload as { action: string }).action === "rules"
             ? { rules: [rule("a1", "allow"), rule("d1", "deny"), rule("q1", "ask"), rule("s1", "allow", "shipped")] }
-            : { grants: [] },
+            : { settings: {}, effective: {}, grants: [] },
       }),
   };
   const page = await mount(
@@ -301,7 +301,10 @@ it("shows a member whose rules are theirs, and offers to remove those alone", as
     request: (_command, payload) =>
       Promise.resolve({
         ok: true,
-        result: (payload as { action: string }).action === "rules" ? { rules: [rule("own", "operator"), rule("shared")] } : { grants: [] },
+        result:
+          (payload as { action: string }).action === "rules"
+            ? { rules: [rule("own", "operator"), rule("shared")] }
+            : { settings: {}, effective: {}, grants: [] },
       }),
   };
   const page = await mount(
@@ -341,7 +344,7 @@ it("says a rule's decision, and a note Tavi wrote, in Bulgarian; the owner's own
         result:
           (payload as { action: string }).action === "rules"
             ? { rules: [rule("r1", "allow", REMINDER_ALLOW_RULE_NOTE), rule("r2", "deny", "my own words")] }
-            : { grants: [] },
+            : { settings: {}, effective: {}, grants: [] },
       }),
   };
   await setLocale("bg");
@@ -384,7 +387,7 @@ it("marks what a rule's matcher would hide", async () => {
                   },
                 ],
               }
-            : { grants: [] },
+            : { settings: {}, effective: {}, grants: [] },
       }),
   };
   const page = await mount(
@@ -415,7 +418,7 @@ it("says which tasks an origin-scoped rule covers: an ipc rule covers the termin
         result:
           (payload as { action: string }).action === "rules"
             ? { rules: [rule("i1", "ipc"), rule("w1", "web"), rule("m1", "messaging"), rule("a1")] }
-            : { grants: [] },
+            : { settings: {}, effective: {}, grants: [] },
       }),
   };
   const page = await mount(
@@ -451,7 +454,7 @@ it("marks a rule an app's page set as holding in every workspace", async () => {
         result:
           (payload as { action: string }).action === "rules"
             ? { rules: [rule("apps-page-x", "*"), rule("r1", "default")] }
-            : { grants: [] },
+            : { settings: {}, effective: {}, grants: [] },
       }),
   };
   const page = await mount(
@@ -482,7 +485,7 @@ it("tags a rule's source only where its list does not say it, and starts its not
         result:
           (payload as { action: string }).action === "rules"
             ? { rules: [rule("o1", "operator", "approved always"), rule("f1", "flag", "from a flag"), rule("s1", "shipped", "reads only")] }
-            : { grants: [] },
+            : { settings: {}, effective: {}, grants: [] },
       }),
   };
   const page = await mount(
@@ -521,7 +524,7 @@ it("leads a grant's row with the site it reaches, then its tools", async () => {
         result:
           (payload as { action: string }).action === "rules"
             ? { rules: [] }
-            : { grants: [grant("g1", "browser.act"), grant("g2", "browser.navigate")] },
+            : { settings: {}, effective: {}, grants: [grant("g1", "browser.act"), grant("g2", "browser.navigate")] },
       }),
   };
   const page = await mount(
@@ -557,13 +560,17 @@ it("shows one decision's session grants as one row with one Revoke", async () =>
             ? { rules: [] }
             : action === "grants"
               ? {
+                  settings: {},
+                  effective: {},
                   grants: [
                     grant("g1", "browser.create_session", "a1"),
                     grant("g2", "browser.navigate", "a1"),
                     grant("g3", "sandbox.run", "a2"),
                   ],
                 }
-              : { revoked: true },
+              : action === "get"
+                ? { settings: {}, effective: {} }
+                : { revoked: true },
       });
     },
   };
@@ -595,7 +602,10 @@ it("names a grant's chat by its title, as a link to the chat, with its id beside
       const action = (payload as { action: string }).action;
       return Promise.resolve({
         ok: true,
-        result: action === "rules" ? { rules: [] } : { grants: [grant("task-1", "Shopping notes"), grant("task-2")] },
+        result:
+          action === "rules"
+            ? { rules: [] }
+            : { settings: {}, effective: {}, grants: [grant("task-1", "Shopping notes"), grant("task-2")] },
       });
     },
   };
@@ -633,7 +643,7 @@ it("shows security.taint on the Permissions page, offers only a stricter mode, a
         if (action === "set") stored = (payload as { value: "enforce" }).value;
         return Promise.resolve({ ok: true, result: answer() });
       }
-      return Promise.resolve({ ok: true, result: action === "rules" ? { rules: [] } : { grants: [] } });
+      return Promise.resolve({ ok: true, result: action === "rules" ? { rules: [] } : { settings: {}, effective: {}, grants: [] } });
     },
   };
   const page = await mount(

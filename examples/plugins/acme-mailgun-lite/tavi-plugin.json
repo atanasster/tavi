@@ -62,7 +62,7 @@
       "account": { "setting": "from", "fallback": "tavi@{domain}" },
       "retention": "purge-on-remove",
       "hosts": ["api.mailgun.net", "api.eu.mailgun.net"],
-      "setupHelp": "Add a Mailgun inbound route whose action forwards to this connection's webhook address (<public address>/hooks/<connection id>/inbound), and allow each sender's address in Allowed people. Text only: mail with attachments is not taken."
+      "setupHelp": "Add a Mailgun inbound route whose action forwards to this connection's webhook address (<public address>/hooks/<connection id>/inbound), and allow each sender's address in People on channels. Text only: mail with attachments is not taken."
     }
   ]
 }

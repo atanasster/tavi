@@ -104,7 +104,7 @@ walkGuide("web-and-browser/browse-with-tavi", {
       await walk.shot(page.locator("main"));
     },
     "forget-what-the-browser-kept": async (walk) => {
-      const page = await walk.open("/settings/general");
+      const page = await walk.open("/settings/abilities/browser");
       const clear = page.getByRole("button", { name: /^Clear browser profile/ });
       await clear.scrollIntoViewIfNeeded();
       await clear.click();

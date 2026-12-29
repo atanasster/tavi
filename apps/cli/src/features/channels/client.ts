@@ -408,7 +408,7 @@ export async function runChannelsCli(options: ChannelsCommandOptions, ask: Chann
   };
   /**
    * Signing in from a terminal: the owner runs the flow as
-   * for Settings → Channels; the provider's redirect comes back to a listener
+   * for Settings → Apps; the provider's redirect comes back to a listener
    * here on 127.0.0.1 (the port the channel's OAuth app takes, or any), which
    * hands it to the owner — or to the public address, for a channel signing in
    * through it.

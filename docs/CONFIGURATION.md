@@ -27,8 +27,8 @@ basics for you ([ONBOARDING.md](ONBOARDING.md)).
 | :--- | :--- | :--- |
 | Credentials | `<data-dir>/credentials/`, one 0600 file per reference; `credentials.key` when encrypted (the key itself, or a reference to it in the OS keychain) | `tavi credentials` |
 | Model connections, default model, roles | the database | `tavi models`, Settings → Models |
-| Base system prompt | the database, per workspace | `tavi system-prompt`, Settings → System prompt |
-| Workspace settings | the database, per workspace | `tavi config`, Settings → General |
+| Base system prompt | the database, per workspace | `tavi system-prompt`, Settings → Instructions |
+| Workspace settings | the database, per workspace | `tavi config`, Settings |
 | Web search providers | the database; provider selection in `<data-dir>/web-providers.json` | `tavi search`, the **Web search** view |
 | Use from other devices (the hub): on or off, its port and addresses, its Tailscale address, a reverse proxy in front of it (`hub.publicUrl`, `hub.trustedProxies`) | the database | `tavi hub`; see [CLI.md](CLI.md#tavi-hub) |
 | Video analysers | `<data-dir>/video/analyzers.json` (read when `serve` starts) | edit the file; see [VIDEO.md](VIDEO.md) |
@@ -43,7 +43,7 @@ noted below.
 
 ## Credentials
 
-![Settings → Credentials: one stored reference, openrouter, with Replace and Delete, and Set a credential; values are never shown](assets/screens/settings-credentials.png)
+![Settings → Advanced → Stored keys: one stored reference, openrouter, with Replace and Delete, and Set a credential; values are never shown](assets/screens/settings-credentials.png)
 
 ```bash
 tavi credentials set <ref> --file <path>      # store a value (from a 0600 file, not a symlink)
@@ -468,11 +468,11 @@ credentials in it. Resetting it does not erase the per-task copies.
 
 `tavi config` reads and changes one workspace's settings (`--workspace <id>`,
 default `default`). On a live owner the change applies to the next model call;
-without one the data directory is changed directly. Settings → General in the
-canvas changes most of the same keys, `skills.suggestions` (**Skill
-suggestions**), `models.toolDeferral` (**Rarely used tools**) and `tasks.home`
-(**Your to-do list**, listing Tavi and the MCP servers this workspace allows
-and has enabled) among them.
+without one the data directory is changed directly. The canvas
+changes most of the same keys in Settings: `skills.suggestions` (**Skill
+suggestions**) and `tasks.home` (**Your to-do list**, listing Tavi and the MCP
+servers this workspace allows and has enabled) under **Abilities**, and
+`models.toolDeferral` (**Rarely used tools**) under **Advanced**.
 
 ```bash
 tavi config get [key]           # one setting, or every setting
@@ -553,8 +553,9 @@ tavi config unset <key>         # back to the default
 Each workspace has a timezone. The agent is told the current local time in it
 on every model call, so "tomorrow" or "next Monday at 10" resolves in your zone
 rather than the server's. Until you choose one, the owner host's zone applies.
-Settings → General picks it from a searchable list, with **Use host zone** to
-go back to the default; the CLI does the same:
+Settings → Account (Settings → People while the hub is on) picks it from a
+searchable list, whose first entry, the zone of Tavi's computer, goes back to
+the default; the CLI does the same:
 
 ```bash
 tavi config get workspace.timezone              # workspace.timezone = Europe/London (default: host zone)
@@ -567,7 +568,7 @@ model call, including in a task that is already running.
 
 While people sign in to this Tavi (`tavi hub on`), this zone and the language are
 the household's: they are for everybody who has not chosen their own in Settings →
-My account.
+Account.
 
 The web canvas says times in this zone too, not the browser's: a question's
 deadline and answer receipt, when a memory record was last used, routine runs
@@ -601,7 +602,7 @@ several connections: if any of them was local, no remote model summarizes it
 
 To turn summaries off (no call is made; tasks that finish from then on keep the
 first line of their prompt as the title, while a task summarized earlier keeps
-its generated title and summary), use Settings → General or:
+its generated title and summary), use Settings → Abilities or:
 
 ```bash
 tavi config set activity.summaries off
@@ -611,7 +612,7 @@ tavi config unset activity.summaryModel                  # back to fast, else ea
 
 ## Web search
 
-![Settings → Web search: the providers web_search asks](assets/screens/settings-search.png)
+![Settings → Abilities → Web search: the providers web_search asks](assets/screens/settings-search.png)
 
 `web_search` uses a single available provider automatically. With several,
 select a provider or fallback chain in `web-providers.json` (see

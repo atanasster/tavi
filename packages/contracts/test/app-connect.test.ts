@@ -7,13 +7,13 @@ import { APPROVAL_HISTORY_STATES_BY_KIND, ConnectRequestSchema, NeedRowSchema, c
 describe("a connect need", () => {
   it("is told on a channel in Tavi's words alone: no link, no token", () => {
     const text = connectNeedText({ appName: "Google Calendar" });
-    expect(text).toBe("Google Calendar needs you to sign in again. Open Tavi on your computer → Connected apps.");
+    expect(text).toBe("Google Calendar needs you to sign in again. Open Tavi on your computer → Settings → Apps.");
     expect(text).not.toMatch(/https?:|www\.|\?|token/i);
   });
 
   it("asks a first sign-in of an account never signed in, not a sign-in again (QA 2091)", () => {
     expect(connectNeedText({ appName: "Google", health: "not-set-up" })).toBe(
-      "Google isn't signed in yet. Open Tavi on your computer → Connected apps.",
+      "Google isn't signed in yet. Open Tavi on your computer → Settings → Apps.",
     );
   });
 

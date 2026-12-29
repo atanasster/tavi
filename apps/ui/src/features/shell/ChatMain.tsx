@@ -22,6 +22,7 @@ import type { useChatModel } from "../chat/use-chat-model.js";
 import { IdeaChips } from "../ideas/IdeaChips.js";
 import { targetNotice } from "../settings/models-api.js";
 import type { usePageRoute } from "./route.js";
+import { settingsPage } from "./route.js";
 import type { shellState } from "./shell.js";
 import type { useChatNavigation } from "./use-chat-navigation.js";
 import type { useOwnerFeatures } from "./use-owner-features.js";
@@ -216,7 +217,7 @@ export function ChatMain({
         photoUnseen={photoUnseen}
         modelNotice={targetNotice(target)}
         unconfigured={target?.unconfigured === true}
-        onModels={admin ? () => navigate((current) => ({ ...current, route: "settings", view: "models" })) : undefined}
+        onModels={admin ? () => navigate((current) => ({ ...current, ...settingsPage("models") })) : undefined}
         folderChip={
           unstarted && !phone && features.includes(FOLDER_FEATURE) && features.includes(BROWSE_FEATURE) ? (
             <DraftFolderChip key={`${workspaceId}:draft:folder`} draft={draftFolders} onChange={setDraftFolders} />
@@ -256,7 +257,7 @@ export function ChatMain({
             target={shownModel}
             chat={current?.key ?? next.kind}
             onPick={pickModel}
-            onManage={() => navigate((current) => ({ ...current, route: "settings", view: "models" }))}
+            onManage={() => navigate((current) => ({ ...current, ...settingsPage("models") }))}
             onLocal={setLocalModel}
             onPhotoUnseen={setPhotoUnseen}
           />

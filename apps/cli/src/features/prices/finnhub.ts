@@ -145,7 +145,7 @@ export function finnhubReader(options: {
   ): Promise<T> => {
     const token = await key();
     if (token === undefined)
-      throw new TaviError("UNAVAILABLE", "no Finnhub key is stored (Settings → General → Share prices, or tavi credentials set finnhub)");
+      throw new TaviError("UNAVAILABLE", "no Finnhub key is stored (Settings → Abilities → Share prices, or tavi credentials set finnhub)");
     const url = `${ORIGIN}/api/v1/${path}?${new URLSearchParams(parameters).toString()}`;
     return await askService(service, url, schema, signal, { "X-Finnhub-Token": token });
   };

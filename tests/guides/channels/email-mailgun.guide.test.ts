@@ -41,7 +41,7 @@ walkGuide(GUIDE, {
       expect(screen.join("\n")).toContain("saved");
     },
     "route-your-mail-to-tavi": async (walk) => {
-      const page = await walk.open("/settings/messaging");
+      const page = await walk.open("/settings/apps/channels");
       await dismissChecklist(page);
       // The row names the connection by its address, not its id (step 1 printed that).
       await page

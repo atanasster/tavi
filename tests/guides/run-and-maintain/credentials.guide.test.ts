@@ -53,7 +53,7 @@ walkGuide("run-and-maintain/credentials", {
       await expect.poll(() => lastKey(server)).toBe(keyHash(FIRST_KEY));
     },
     "see-what-is-stored": async (walk) => {
-      const page = await walk.open("/settings/credentials");
+      const page = await walk.open("/settings/advanced/keys");
       await page.locator("section.settings").getByText("lumen.apiKey").waitFor();
       // The store's encryption, in one read-only line: encrypted with its key somewhere, or not with the command that does it.
       await page

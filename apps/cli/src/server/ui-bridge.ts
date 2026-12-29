@@ -656,7 +656,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   /**
    * A path the build ships no file at, reached as a top-level document load:
-   * `/settings/system-prompt` in the address bar, or that URL refreshed. Only
+   * `/settings/instructions` in the address bar, or that URL refreshed. Only
    * such a load is a route — a subresource request for the same path is still
    * a 404, and no path is ever opened on the filesystem.
    */
@@ -885,7 +885,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
         } catch {
           outcome = {
             ok: false,
-            message: `The owner did not answer; connect again from ${englishOf(navPath("nav.route.settings", "nav.settings.channels"))}.`,
+            message: `The owner did not answer; connect again from ${englishOf(navPath("nav.route.settings", "nav.settings.apps"))}.`,
           };
         }
       }

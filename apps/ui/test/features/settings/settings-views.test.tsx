@@ -10,6 +10,7 @@ import { PasswordInput } from "../../../src/features/settings/PasswordInput.js";
 import { SystemPromptSettings } from "../../../src/features/settings/SystemPromptSettings.js";
 import { WebSearchFormModal } from "../../../src/features/settings/WebSearchFormModal.js";
 import { WebSearchSettings } from "../../../src/features/settings/WebSearchSettings.js";
+import { SETTINGS_SUBS } from "../../../src/features/shell/route.js";
 import { WorkspaceProvider } from "../../../src/features/shell/Workspace.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -21,28 +22,35 @@ import { InWorkspace } from "../../support/workspace.js";
  * the settings route — while rendering nothing and appearing in no tab.
  */
 const SETTINGS_VIEW_HEADING: Readonly<Record<SettingsView, string>> = {
-  general: "General",
-  apps: "Connected apps",
-  models: "Models",
-  search: "Web search",
-  "system-prompt": "System prompt",
-  credentials: "Credentials",
-  messaging: "Channels",
-  people: "Allowed people",
-  plugins: "Plugins",
-  permissions: "Permissions",
-  ideas: "Ideas",
-  household: "People",
-  hardware: "Hardware",
+  overview: "Settings",
+  account: "Account",
+  memory: "Memory",
+  people: "People",
+  hardware: "Home devices",
   access: "Access",
-  account: "My account",
-  devices: "My devices",
+  models: "Models",
+  instructions: "Instructions",
+  abilities: "Abilities",
+  apps: "Apps",
+  permissions: "Permissions",
+  advanced: "Advanced",
 };
 
 /** The ported views, as first rendered (before their data loads). */
 
 const client = { request: () => new Promise<never>(() => undefined) };
 const noop = () => undefined;
+const account = { signOut: () => Promise.resolve({ ok: true, value: undefined } as const) };
+
+/** The pages that Settings' nav lists, in order. */
+const listed = (nav: Partial<Parameters<typeof SettingsNav>[0]>, admin = true): readonly (string | undefined)[] =>
+  [
+    ...renderToStaticMarkup(
+      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={admin}>
+        <SettingsNav view="models" onOpen={noop} {...nav} />
+      </WorkspaceProvider>,
+    ).matchAll(/settings-item-label">([^<]*)/gu),
+  ].map(([, label]) => label);
 
 describe("the settings views", () => {
   it("renders the web search form with tavi's four kinds, a masked key and no instance field for a hosted kind", () => {
@@ -86,7 +94,7 @@ describe("the settings views", () => {
         <CredentialsSettings />
       </InWorkspace>,
     );
-    expect(credentials).toContain("<h1>Credentials</h1>");
+    expect(credentials).toContain("<h1>Stored keys</h1>");
     expect(credentials).toContain("never shown here");
     // The system prompt editor (step 4): its heading and activation copy render
     // before the load answers, so a slow owner is not a blank page. (The
@@ -97,93 +105,57 @@ describe("the settings views", () => {
         <SystemPromptSettings />
       </InWorkspace>,
     );
-    expect(systemPrompt).toContain("<h1>System prompt</h1>");
+    expect(systemPrompt).toContain("<h1>Instructions</h1>");
     expect(systemPrompt).toContain("each existing chat&#x27;s next message, run under it");
     expect(systemPrompt).toContain("Loading system prompt…");
   });
 
-  it("renders every `SettingsView`, and offers exactly one tab per view", () => {
-    const views = Object.keys(SETTINGS_VIEW_HEADING) as SettingsView[];
-    for (const view of views) {
-      // Ideas is offered only by an owner that advertises it, People, My account and My devices only where people sign in; here all are.
-      const html = renderToStaticMarkup(
+  it("renders every `SettingsView` and every page under one, headed by the name it is listed by, and lists each once", () => {
+    const heading = (view: SettingsView, sub?: string) =>
+      renderToStaticMarkup(
         <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-          <Settings view={view} ideas account={{ signOut: () => Promise.resolve({ ok: true, value: undefined }) }} />
+          <Settings view={view} sub={sub} ideas account={account} />
+        </WorkspaceProvider>,
+      ).match(/<h1>([^<]*)</u)?.[1];
+    const views = Object.keys(SETTINGS_VIEW_HEADING) as SettingsView[];
+    for (const view of views) expect(heading(view), view).toBe(SETTINGS_VIEW_HEADING[view]);
+    for (const [view, subs] of Object.entries(SETTINGS_SUBS) as [SettingsView, readonly { value: string; label: string }[]][])
+      for (const { value, label } of subs) expect(heading(view, value), `${view}/${value}`).toBe(label);
+    expect(listed({ ideas: true, accounts: true })).toEqual(["Overview", ...views.slice(1).map((view) => SETTINGS_VIEW_HEADING[view])]);
+  });
+
+  it("shows a member their own pages alone, whichever the address names", () => {
+    const shell = renderToStaticMarkup(
+      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
+        <Settings view="advanced" sub="keys" account={account} />
+      </WorkspaceProvider>,
+    );
+    expect(shell).toContain("<h1>Account</h1>");
+    expect(shell).not.toContain("Stored keys");
+    const overview = renderToStaticMarkup(
+      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
+        <Settings view="overview" account={account} />
+      </WorkspaceProvider>,
+    );
+    expect([...overview.matchAll(/setting-name">([^<]*)/gu)].map(([, name]) => name)).toEqual(["Account", "Memory", "Permissions"]);
+    expect(listed({ accounts: true, view: "advanced" }, false)).toEqual(["Overview", "Account", "Memory", "Permissions"]);
+  });
+
+  it("lists nothing until it is known whose page it is, rather than a member's pages to an admin", () => {
+    expect(listed({ accounts: true, known: false }, false)).toEqual([]);
+  });
+
+  it("offers Ideas, and Access, only where the owner does, and says how signing in begins", () => {
+    const page = (view: SettingsView, sub?: string) =>
+      renderToStaticMarkup(
+        <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
+          <Settings view={view} sub={sub} />
         </WorkspaceProvider>,
       );
-      // Each page's own heading, not just the shared tab strip: a view wired
-      // into the union but not into the render block would otherwise pass.
-      expect(html, `${view} renders no page of its own`).toContain(`<h1>${SETTINGS_VIEW_HEADING[view]}</h1>`);
-    }
-    // Settings' nav is the only route to a settings view, so it must name each
-    // one exactly once — a view with no entry is unreachable, and an entry whose
-    // label the page does not bear is a dead end.
-    const nav = renderToStaticMarkup(
-      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <SettingsNav view="models" onView={noop} ideas accounts />
-      </WorkspaceProvider>,
-    );
-    expect(nav.match(/center-nav-item"/g)).toHaveLength(views.length);
-    for (const view of views) expect(nav, `${view} has no tab`).toContain(SETTINGS_VIEW_HEADING[view]);
-  });
-
-  it("shows a member their own views alone, whichever the address names", () => {
-    const account = { signOut: () => Promise.resolve({ ok: true, value: undefined } as const) };
-    const shell = renderToStaticMarkup(
-      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
-        <SettingsNav view="credentials" onView={noop} accounts onMemory={noop} />
-        <Settings view="credentials" account={account} />
-      </WorkspaceProvider>,
-    );
-    expect(shell.match(/center-nav-label">[^<]*/gu)?.map((label) => label.split(">")[1])).toEqual([
-      "My account",
-      "My devices",
-      "Permissions",
-      "Memory",
-    ]);
-    expect(shell).toContain('aria-current="page"');
-    expect(shell).toContain("<h1>My account</h1>");
-    for (const absent of ["Credentials", "Our home"]) expect(shell).not.toContain(absent);
-  });
-
-  it("lists nothing until it is known whose page it is, rather than a member's views to an admin", () => {
-    const nav = renderToStaticMarkup(
-      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
-        <SettingsNav view="access" onView={noop} accounts known={false} onMemory={noop} />
-      </WorkspaceProvider>,
-    );
-    expect(nav).not.toContain("center-nav-item");
-  });
-
-  it("puts what is one's own apart from the household's, for an admin of a Tavi people sign in to", () => {
-    const nav = renderToStaticMarkup(
-      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <SettingsNav view="models" onView={noop} accounts ideas onMemory={noop} />
-      </WorkspaceProvider>,
-    );
-    expect(nav.match(/settings-nav-heading">[^<]*/gu)?.map((heading) => heading.split(">")[1])).toEqual(["You", "Our home"]);
-    expect(nav.indexOf("Memory")).toBeLessThan(nav.indexOf("Our home"));
-  });
-
-  it("offers Settings → Ideas only where the owner does", () => {
-    const shell = renderToStaticMarkup(
-      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <Settings view="ideas" />
-        <SettingsNav view="ideas" onView={noop} />
-      </WorkspaceProvider>,
-    );
-    expect(shell).not.toContain(">Ideas<");
-    expect(shell).toContain("This owner does not offer Ideas.");
-  });
-
-  it("offers Settings → People, My account and My devices only where people sign in, and says how that begins", () => {
-    const shell = renderToStaticMarkup(
-      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <Settings view="household" />
-        <SettingsNav view="general" onView={noop} />
-      </WorkspaceProvider>,
-    );
-    for (const absent of ["My account", "My devices", ">People<", ">You<", "Our home", ">Memory<"]) expect(shell).not.toContain(absent);
-    expect(shell).toContain("Nobody signs in to this Tavi");
+    expect(page("abilities")).not.toContain("/settings/abilities/ideas");
+    expect(page("abilities", "ideas")).toContain("This owner does not offer Ideas.");
+    expect(listed({})).not.toContain("Access");
+    expect(listed({})).toEqual(expect.arrayContaining(["Account", "People"]));
+    for (const view of ["access", "account"] as const) expect(page(view)).toContain("Nobody signs in to this Tavi");
   });
 });

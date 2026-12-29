@@ -13,7 +13,7 @@ import { useWorkspace } from "../shell/Workspace.js";
  * recurring* (a repeating idea) and *Remind me*, each through its form, More like this, Not
  * now, Not interested, Not interested in its section, and *Don't use this* for
  * each source it rests on. Each is one signal to the owner, which the next run
- * honours; every one is undone in Settings → Ideas. A disclosure, not an ARIA
+ * honours; every one is undone in Settings → Abilities → Ideas. A disclosure, not an ARIA
  * menu: a list of buttons that Escape or a click elsewhere closes.
  *
  * The forms *Make it recurring* and *Remind me* open are the page's, not the

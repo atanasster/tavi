@@ -434,8 +434,8 @@ export class OAuthFlows {
     if (flow === undefined || this.#deps.now() >= flow.expiresAt)
       return {
         ok: false,
-        message: `This sign-in link is no longer valid. Start again from ${englishOf(navPath("nav.route.settings", "nav.settings.channels"))}.`,
-        ...said(t("page.oauth.linkInvalid", { path: renderTextRef(navPath("nav.route.settings", "nav.settings.channels"), t) ?? "" })),
+        message: `This sign-in link is no longer valid. Start again from ${englishOf(navPath("nav.route.settings", "nav.settings.apps"))}.`,
+        ...said(t("page.oauth.linkInvalid", { path: renderTextRef(navPath("nav.route.settings", "nav.settings.apps"), t) ?? "" })),
       };
     try {
       const answer = await this.#answer(flow, input, t);

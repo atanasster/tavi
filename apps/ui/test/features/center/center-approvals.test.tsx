@@ -310,7 +310,7 @@ describe("waiting approvals", () => {
     const { client } = owner({ rows: [{ ...row, record: { ...row.record, toolId: "devices.call" } }] });
     const page = await mount(inbox(client));
     await settle();
-    expect(page.querySelector(".center-card .center-card-hint")?.textContent).toContain("take it back in Settings → Hardware.");
+    expect(page.querySelector(".center-card .center-card-hint")?.textContent).toContain("take it back in Settings → Home devices.");
   });
 
   it("asks a second, explicit step before approving a critical round, and sends the task card's approve", async () => {
@@ -1028,7 +1028,7 @@ describe("the rail", () => {
 });
 
 describe("the rail's reconnects", () => {
-  it("asks to reconnect a channel whose sign-in lapsed, by its name, into Settings → Channels", async () => {
+  it("asks to reconnect a channel whose sign-in lapsed, by its name, into Settings → Apps", async () => {
     const page = await mount(
       <CenterRail
         summary={summary({
@@ -1042,7 +1042,7 @@ describe("the rail's reconnects", () => {
     );
     const links = [...page.querySelectorAll<HTMLAnchorElement>('[aria-label="Channels to reconnect"] a')];
     expect(links.map((link) => link.querySelector(".center-need-title")?.textContent)).toEqual(["Reconnect Work mail", "Reconnect inbox"]);
-    expect(links[0]?.getAttribute("href")).toBe("/settings/messaging");
+    expect(links[0]?.getAttribute("href")).toBe("/settings/apps/channels");
     expect(links[1]?.textContent).toContain("asks for access it was not granted");
     expect(page.textContent).not.toContain("Nothing is waiting on you.");
   });
@@ -1069,7 +1069,7 @@ describe("the rail's reconnects", () => {
         onSection={() => undefined}
       />,
     );
-    const links = [...page.querySelectorAll<HTMLAnchorElement>('[aria-label="Connected apps"] a')];
+    const links = [...page.querySelectorAll<HTMLAnchorElement>('[aria-label="Apps"] a')];
     expect(links.map((link) => link.querySelector(".center-need-title")?.textContent)).toEqual(["Reconnect Work mail"]);
     expect(links[0]?.getAttribute("href")).toBe("/settings/apps/mail-app");
     expect(page.querySelector('[aria-label="Channels to reconnect"]')).toBeNull();
@@ -1098,7 +1098,7 @@ describe("the rail's reconnects", () => {
       },
     ];
     const page = await mount(<CenterRail summary={summary({ apps })} onSection={() => undefined} />);
-    const links = [...page.querySelectorAll<HTMLAnchorElement>('[aria-label="Connected apps"] a')];
+    const links = [...page.querySelectorAll<HTMLAnchorElement>('[aria-label="Apps"] a')];
     expect(links.map((link) => link.getAttribute("href"))).toEqual(["/settings/apps?review=mcp.kb", "/settings/apps/acme-notes"]);
   });
 
@@ -1143,7 +1143,7 @@ describe("the rail's reconnects", () => {
         }}
       />,
     );
-    const list = page.querySelector('[aria-label="Connected apps"]') as HTMLElement;
+    const list = page.querySelector('[aria-label="Apps"]') as HTMLElement;
     expect([...list.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(["/settings/apps/acme-notes"]);
     const [retry, enable] = [...list.querySelectorAll("button")];
     await act(async () => retry?.click());
@@ -1182,7 +1182,7 @@ describe("the rail's reconnects", () => {
       />,
     );
     expect(empty.querySelector('[aria-label="Channels to reconnect"]')).toBeNull();
-    expect(empty.querySelector('[aria-label="Connected apps"]')).toBeNull();
+    expect(empty.querySelector('[aria-label="Apps"]')).toBeNull();
   });
 });
 

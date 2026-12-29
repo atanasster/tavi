@@ -81,7 +81,7 @@
       },
       "hosts": ["discord.com", "gateway.discord.gg", "*.discord.gg", "cdn.discordapp.com", "media.discordapp.net"],
       "retention": "purge-on-remove",
-      "setupHelp": "Create an application at discord.com/developers, add a bot, turn Public Bot off, paste its token. Open the invite link Tavi shows, DM the bot, allow your user ID in Allowed people, then add rooms.",
+      "setupHelp": "Create an application at discord.com/developers, add a bot, turn Public Bot off, paste its token. Open the invite link Tavi shows, DM the bot, allow your user ID in People on channels, then add rooms.",
       "setupLinks": [{ "label": "Open the Developer Portal", "url": "https://discord.com/developers/applications" }]
     }
   ],

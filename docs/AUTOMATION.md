@@ -808,7 +808,7 @@ tavi reminders list [--status active,paused,done,cancelled] | show <id>
 tavi reminders snooze <id> --minutes <1-10080> | pause <id> | resume <id> | cancel <id>
 ```
 
-Local times are read in your time zone: your own from Settings → My account
+Local times are read in your time zone: your own from Settings → Account
 while people sign in to this Tavi, else the workspace's (`--zone` for another), and
 `add` prints when the reminder will fire. `--days`, `--monthly` and `--yearly`
 each go with `--repeat`, one of them at a time. A snooze is any span from one
@@ -1077,7 +1077,7 @@ your own provenance leave the run as it was. See
 ### Setup and evaluation
 
 A routine needs a default model (Settings → Models) and a web search provider
-(Settings → Web search). Without them the routine's page says **Setup needed**
+(Settings → Abilities → Web search). Without them the routine's page says **Setup needed**
 and names what is missing; once both are added to the running owner, with no
 restart, the evaluation is retried on its own. A failed evaluation can be run
 again with **Evaluate again**, and the page offers only the actions its status

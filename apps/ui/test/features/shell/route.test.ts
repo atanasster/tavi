@@ -11,8 +11,9 @@ import {
   ROUTES,
   schedulePath,
   settingsPath,
-  HOUSEHOLD_GROUPS,
+  rulePath,
   SETTINGS_GROUPS,
+  SETTINGS_SUBS,
   SETTINGS_VIEWS,
   type CenterSection,
   type PageRoute,
@@ -99,8 +100,6 @@ describe("the page's address", () => {
     expect(parseRoute("//settings//models")).toEqual(settings("models"));
     // A view this build does not have: the settings, at their default view.
     expect(parseRoute("/settings/telepathy")).toEqual(settings(DEFAULT_SETTINGS_VIEW));
-    // The Web search page by the name it shows.
-    expect(parseRoute("/settings/web-search")).toEqual(settings("search"));
     // Nothing else is a page.
     expect(parseRoute("/old-link")).toEqual(chat(undefined));
     expect(parseRoute("/tasks")).toEqual(chat(undefined));
@@ -128,15 +127,37 @@ describe("the page's address", () => {
     expect(routePath(chat("task-1"))).toBe("/tasks/task-1");
     expect(routePath(schedule())).toBe("/center/schedule");
     expect(routePath(settings(DEFAULT_SETTINGS_VIEW))).toBe("/settings");
-    expect(routePath(settings("system-prompt"))).toBe("/settings/system-prompt");
+    expect(routePath(settings("instructions"))).toBe("/settings/instructions");
     expect(routePath(settings("people"))).toBe("/settings/people");
-    expect(routePath(settings("general"))).toBe("/settings/general");
+    expect(routePath({ ...settings("people"), settingsSub: "p/1" })).toBe("/settings/people/p%2F1");
   });
 
-  it("names the General view, listed first, without making it the default", () => {
-    expect(parseRoute("/settings/general")).toEqual(settings("general"));
-    expect(SETTINGS_VIEWS[0]).toEqual({ value: "general", label: "General" });
-    expect(DEFAULT_SETTINGS_VIEW).toBe("models");
+  it("opens Settings on its overview, and a page under another by its address", () => {
+    expect(DEFAULT_SETTINGS_VIEW).toBe("overview");
+    for (const [view, subs] of Object.entries(SETTINGS_SUBS))
+      for (const { value } of subs) {
+        const page = { ...settings(view as PageRoute["view"]), settingsSub: value };
+        expect(parseRoute(`/settings/${view}/${value}`)).toEqual(page);
+        expect(routePath(page)).toBe(`/settings/${view}/${value}`);
+      }
+    for (const view of ["hardware", "people", "models"] as const)
+      expect(parseRoute(`/settings/${view}/some%20id`)).toEqual({ ...settings(view), settingsSub: "some id" });
+  });
+
+  it("sends every address Settings had to where its content is now", () => {
+    const moved: Readonly<Record<string, string>> = {
+      general: "/settings",
+      search: "/settings/abilities/web-search",
+      "web-search": "/settings/abilities/web-search",
+      ideas: "/settings/abilities/ideas",
+      "system-prompt": "/settings/instructions",
+      credentials: "/settings/advanced/keys",
+      plugins: "/settings/advanced/plugins",
+      messaging: "/settings/apps/channels",
+      household: "/settings/people",
+      devices: "/settings/account",
+    };
+    for (const [old, now] of Object.entries(moved)) expect(routePath(parseRoute(`/settings/${old}`)), old).toBe(now);
   });
 
   it("names the Command Center and each of its sections, Activity by default", () => {
@@ -198,11 +219,11 @@ describe("the page's address", () => {
 });
 
 describe("settingsPath", () => {
-  it("spells a settings view as routePath does, at an anchor when given", () => {
-    expect([settingsPath("permissions", "rule-r%201"), settingsPath("models"), settingsPath("general")]).toEqual([
+  it("spells a page of Settings as routePath does, and a rule at its anchor", () => {
+    expect([rulePath("r 1"), settingsPath("overview"), settingsPath("advanced", "keys")]).toEqual([
       "/settings/permissions#rule-r%201",
       "/settings",
-      "/settings/general",
+      "/settings/advanced/keys",
     ]);
   });
 });
@@ -235,8 +256,7 @@ describe("Connected apps' routes", () => {
     it("says the tables' words in the page's language when they are read", async () => {
       await setLocale("bg");
       expect(ROUTES.map((route) => route.label)).toEqual(["Чат", "Идеи", "Център", "Настройки"]);
-      expect(SETTINGS_GROUPS.map((group) => group.label)).toEqual(["Работно пространство", "Връзки", "Контрол"]);
-      expect(HOUSEHOLD_GROUPS.map((group) => group.label)).toEqual(["Ти", "Нашият дом"]);
+      expect(SETTINGS_GROUPS.map((group) => group.label)).toEqual(["Ти", "У дома", "Tavi", "Контрол"]);
       expect(TASK_STATUS_LABELS.idle).toBe("готов");
     });
   });

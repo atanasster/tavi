@@ -75,7 +75,7 @@ describe("/ideas", () => {
     ]);
     // Off, it lists nothing, as the tab shows no cards.
     await repositories.ideas.saveSettings({ workspaceId: "default", patch: { enabled: false }, now: NOW.toISOString() });
-    expect(await say("")).toBe("Ideas are off. Turn them on in Settings → Ideas, or with tavi ideas on.");
+    expect(await say("")).toBe("Ideas are off. Turn them on in Settings → Abilities → Ideas, or with tavi ideas on.");
   });
 
   it("refreshes through the host, and is the operator's only", async () => {

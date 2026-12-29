@@ -35,7 +35,7 @@ import { FieldParts } from "../../ui/Field.js";
  * The Soul pane: the layers a new task's
  * instructions are assembled from, as `system-prompt preview` lists them, and
  * an editor for the two an operator writes — the workspace prompt (the same
- * editor as Settings → System prompt) and an agent's persona — beside the
+ * editor as Settings → Instructions) and an agent's persona — beside the
  * shipped default, read-only. Every save applies from the next message.
  */
 

@@ -25,7 +25,7 @@ walkGuide("web-and-browser/save-a-site-note", {
       await findBooksForRecipe(walk, site);
     },
     "save-the-recipe-as-a-site-note": async (walk) => {
-      const page = await walk.open("/settings/general");
+      const page = await walk.open("/settings/abilities/browser");
       await page.getByText("Site recipes", { exact: true }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
       await page.getByRole("button", { name: `Save as a site note: ${HOST}` }).click();
       await page.getByText(`Saved as the site note ${NOTE}, off`).waitFor();

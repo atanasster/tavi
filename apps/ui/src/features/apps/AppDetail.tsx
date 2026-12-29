@@ -324,7 +324,7 @@ export function AppDetail({
           <Section title={t("apps.detail.privacy")}>
             <DataAndPrivacy app={app} />
           </Section>
-          {/* A channel's settings stay in Settings → Channels. */}
+          {/* A channel's settings stay in Settings → Apps. */}
           {app.settings.length > 0 && app.source.kind !== "channel" && app.accounts[0] !== undefined && !app.accounts[0].readOnly ? (
             <Section title={t("apps.detail.settings")} anchor="settings">
               {/* Each account has its own settings: the one chosen is the one saved. */}
@@ -414,7 +414,7 @@ export function AppDetail({
                       {t("apps.detail.turnOff", { name: app.accounts.length > 1 ? account.label : app.name })}
                     </Button>
                   ))}
-                {/* A channel is removed from Settings → Channels. */}
+                {/* A channel is removed from Settings → Apps. */}
                 {app.source.kind === "channel" ? null : (
                   <Button size="sm" variant="danger" disabled={busyNow} onClick={() => setRemoving(true)}>
                     {t("apps.detail.remove", { app: app.name })}
@@ -561,7 +561,7 @@ function AppHead({ app, busy, onRepair }: { readonly app: ConnectableApp; readon
           <p className="meta-sm">{withParts(t("apps.detail.fixFromTerminal"), { command: <code>{repair.cli}</code> })}</p>
         )
       ) : fix === "channels" ? (
-        <AppLink href={settingsPath("messaging")} className="button-primary" onFollow={undefined}>
+        <AppLink href={settingsPath("apps", "channels")} className="button-primary" onFollow={undefined}>
           {t("apps.detail.inChannels", { action: repair === undefined ? app.name : repairTitle(repair) })}
         </AppLink>
       ) : (

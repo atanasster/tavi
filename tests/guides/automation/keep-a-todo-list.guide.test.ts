@@ -61,7 +61,7 @@ walkGuide("automation/keep-a-todo-list", {
       await expect.poll(() => todos(walk).find((todo) => todo.todoId === milk?.todoId)?.status, { timeout: 15_000 }).toBe("done");
     },
     "choose-where-your-to-dos-live": async (walk) => {
-      const page = await walk.open("/settings/general");
+      const page = await walk.open("/settings/abilities");
       const heading = page.getByRole("heading", { name: "Your to-do list" });
       const choice = page.getByRole("combobox", { name: "to-do list" });
       await heading.scrollIntoViewIfNeeded();

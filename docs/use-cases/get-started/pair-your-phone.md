@@ -7,7 +7,7 @@ Reach Tavi from Telegram on your phone: add your own bot in Welcome, scan a QR c
 
 ## 1. Open Message Tavi from your phone
 
-In the canvas, open **Welcome** (or **Settings → General → Run setup again**), go to **Message Tavi from your phone** and choose **Telegram**. Tavi asks for one thing, your bot's token, and says where to get it.
+In the canvas, open **Welcome** (or **Settings → Advanced → Run setup again**), go to **Message Tavi from your phone** and choose **Telegram**. Tavi asks for one thing, your bot's token, and says where to get it.
 
 ![Welcome's Message Tavi from your phone step with Telegram chosen: the note to create a bot with @BotFather, the Bot token field, and Back and Test and add](../../assets/use-cases/get-started/pair-your-phone/01-open-message-tavi-from-your-phone.webp)
 

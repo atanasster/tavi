@@ -48,7 +48,6 @@ describe("the canvas keeps ai-finance's design rules", () => {
       "DeviceHome",
       "DevicePermits",
       "DeviceSetting",
-      "GeneralSettings",
       "GeneralToolSettings",
       "HardwareReview",
       "McpServers",

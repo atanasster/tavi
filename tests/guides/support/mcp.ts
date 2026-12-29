@@ -1,7 +1,7 @@
 /**
  * What the connected-apps MCP guides' walks share: the notes server they add (a fixture run with `node`, copied by
  * `tavi mcp add --dir`), its home folder in the walk's data directory, its review read back as JSON, and its review
- * opened in Settings → Connected apps.
+ * opened in Settings → Apps.
  */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -49,7 +49,7 @@ export const notesReview = (walk: { taviJson<T>(...args: string[]): T }): Review
 export const toolStates = (walk: { taviJson<T>(...args: string[]): T }): Record<string, string> =>
   Object.fromEntries(notesReview(walk).tools.map((tool) => [tool.name, tool.state]));
 
-/** Opens the notes app's page in Settings → Connected apps, settled on its heading. */
+/** Opens the notes app's page in Settings → Apps, settled on its heading. */
 export async function notesApp(walk: { open(route: string): Promise<Page> }): Promise<Page> {
   const page = await walk.open("/settings/apps/mcp.notes");
   await page.locator("header.apps-head h1", { hasText: "notes" }).waitFor();

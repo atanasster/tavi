@@ -41,7 +41,7 @@ walkGuide(GUIDE, {
       await installDiscord(walk, { install: true, approve: true });
     },
     "create-your-bot": async (walk) => {
-      const page = await walk.open("/settings/messaging");
+      const page = await walk.open("/settings/apps/channels");
       await dismissChecklist(page);
       await pick(page, page.getByRole("combobox", { name: "New connection channel" }), "Discord");
       await page.getByRole("button", { name: "Add connection" }).click();
@@ -62,7 +62,7 @@ walkGuide(GUIDE, {
       expect(screen.join("\n")).toContain(connectionId);
     },
     "invite-the-bot-to-your-server": async (walk) => {
-      const page = await walk.open("/settings/messaging");
+      const page = await walk.open("/settings/apps/channels");
       await page.locator("li.row", { hasText: "Discord" }).first().getByRole("link", { name: "Open app" }).click();
       const invite = page.getByRole("link", { name: "Invite the bot to a server" });
       await invite.waitFor({ timeout: 60_000 });

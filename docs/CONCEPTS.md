@@ -47,7 +47,7 @@ The terms `tavi --help` and these docs use.
 | **run** | One fire of a schedule, routine or reminder. |
 | **task** | The runtime's and the operator's word for any of the above (`tavi tasks`, task ids). |
 | **session** | Only a browser session. |
-| **sign-in** | What lets a browser in: the credential a `tavi ui` link gives a tab, or, with the hub on, a person's, given for a name and a password, a link, or a code allowed on another of their devices, and listed under **My devices**. |
+| **sign-in** | What lets a browser in: the credential a `tavi ui` link gives a tab, or, with the hub on, a person's, given for a name and a password, a link, or a code allowed on another of their devices, and listed under **Account**. |
 | **hub** | Tavi opened to the home network, where each person signs in (`tavi hub`, off by default). The guide is [FAMILY-HUB.md](FAMILY-HUB.md). |
 | **admin**, **member** | A person's role while the hub is on. A member has a Tavi of their own; an admin also looks after what the home shares: models, apps, channels, people. The **main admin** made the first account, and is who a terminal acts as. |
 | **owner** | The `tavi serve` process that owns a data directory. While it runs, other `tavi` commands are its clients and run on it ([The owner](#the-owner)). |
@@ -482,8 +482,8 @@ other host. A `file:` or other non-web URL is refused without asking.
 so the chat's next turn finds its pages and sign-ins as they were; it is closed
 by `tavi browser close <session-id>` or `tavi browser close --inactive`. Each
 person in a workspace keeps a browser profile of their own under `<data-dir>/browser-profiles/`
-(cookies, consent choices, sign-ins); Settings → General →
-Browser profile → **Clear…** (Settings → My account while the hub is on) or `tavi browser
+(cookies, consent choices, sign-ins); Settings → Abilities →
+Web browser → Browser profile → **Clear…** (Settings → Account while the hub is on) or `tavi browser
 clear-profile [--workspace <id>]` forgets yours.
 
 **History is kept 30 days.** Each session's pages are recorded by scheme, host,

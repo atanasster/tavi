@@ -618,8 +618,8 @@ Each feature directory co-locates its CLI flag parser (`parse.ts`), client comma
 | `apps/ui/src/features/needs/` | Shared operator question card and receipt (`NeedCard.tsx`), background need toast, desktop notification offer, and favicon dot (`NeedNotify.tsx`). |
 | `apps/ui/src/features/routines/` | Routine detail pages (`RoutineOverview.tsx` with its runs, checks and revisions in `RoutineSections.tsx`, `RoutineChecks.tsx` and `RoutineRevisions.tsx`; `RoutineForms.tsx`), pinned skill/model inspection (`RunInspector.tsx`), and run evidence/report viewer (`RunReport.tsx`, `RunRecords.tsx`, `RunDeliveries.tsx`). |
 | `apps/ui/src/features/ideas/` | `/ideas` catalog and personalised suggestion cards with **Try it**, **Pin**, **Dismiss**, and **Schedule**. |
-| `apps/ui/src/features/settings/` | Settings views (`General`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels` / `Allowed people` in `ChannelsSettings.tsx`, `Plugins`, `Permissions`, `Ideas`). |
-| `apps/ui/src/features/apps/` | **Settings → Connected apps** (`/settings/apps`, `/settings/apps/discover`, `/settings/apps/<app>`) unified over MCP servers, channels, and plugins. |
+| `apps/ui/src/features/settings/` | Settings: the overview, the list with its search (`SettingsList.tsx`, `settings-index.ts`), and its pages (`SettingsPage.tsx`; `Channels` / `People on channels` in `ChannelsSettings.tsx`). |
+| `apps/ui/src/features/apps/` | **Settings → Apps** (`/settings/apps`, `/settings/apps/discover`, `/settings/apps/<app>`) unified over MCP servers, channels, and plugins. |
 | `apps/ui/src/features/takeover/` | Full-window interactive browser takeover modal (`You're in control`) over the live DevTools screencast. |
 | `apps/ui/src/features/plugin-host/` | Sandboxed `<iframe sandbox="allow-scripts">` host speaking the `tavi.ui/1` `postMessage` protocol (`tavi.browserview` and third-party UI plugins). |
 
@@ -880,7 +880,7 @@ Every document in `docs/` (also indexed by reader in [docs/README.md](README.md)
 | [PDF.md](PDF.md) | Single-use confined PDFium + `@cantoo/pdf-lib` parser child, Tesseract WASM OCR, form staging, and filled-PDF review | [PDF.md#architecture](PDF.md#architecture) |
 | [VIDEO.md](VIDEO.md) | Confined FFmpeg decoding, contact sheets, whisper.cpp transcription, RTMPose 3D pose estimation, and opt-in native video | [VIDEO.md#architecture](VIDEO.md#architecture) |
 | [CHANNELS.md](CHANNELS.md) | Telegram, Gmail, Mailgun, and Discord connections, QR/deep-link/code pairing, group rooms, and channel approvals | [CHANNELS.md#architecture](CHANNELS.md#architecture) |
-| [APPS.md](APPS.md) | Connected apps (`tavi apps`, Settings → Connected apps), Personal vs Shared household rules, OAuth sign-in, and site profiles | [APPS.md#architecture](APPS.md#architecture) |
+| [APPS.md](APPS.md) | Connected apps (`tavi apps`, Settings → Apps), Personal vs Shared household rules, OAuth sign-in, and site profiles | [APPS.md#architecture](APPS.md#architecture) |
 | [MCP.md](MCP.md) | Local sandboxed stdio and remote HTTP/OAuth MCP servers, shipped presets, tool hash pinning, drift diffs and `list_changed` checks, overlap and shadowing warnings, and auto-search tool budgets | [MCP.md#architecture](MCP.md#architecture) |
 | [AUTOMATION.md](AUTOMATION.md) | Reminders (`tavi reminders`, with monthly and yearly repeats), to-dos (`tavi todos`, `tasks.home`), cron/interval schedules (`tavi schedules`, and `schedules.*` from a chat), child agents, and multi-agent research/writer routines | [AUTOMATION.md#architecture](AUTOMATION.md#architecture) |
 | [HEARTBEAT.md](HEARTBEAT.md) | Zero-token signal checks, fast-model triage, active hours, morning/evening summaries, and watched pages | [HEARTBEAT.md#architecture](HEARTBEAT.md#architecture) |

@@ -324,7 +324,7 @@
   font-size: var(--text-sm);
   color: hsl(var(--muted-foreground));
 }
-/* The search step's fields are bare label-and-control pairs (shared with Settings → Search's form). */
+/* The search step's fields are bare label-and-control pairs (shared with Settings → Abilities → Web search's form). */
 .welcome-search {
   display: flex;
   flex-direction: column;

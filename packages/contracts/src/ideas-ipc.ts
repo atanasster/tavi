@@ -39,7 +39,7 @@ export const IDEA_PERSON_SIGNALS = [
 ] as const;
 
 export const IdeasPayloadSchema = z.discriminatedUnion("action", [
-  /** Active ideas, best first; `includeInactive` adds tried, done, snoozed and dismissed ones (Settings → Ideas' undo). */
+  /** Active ideas, best first; `includeInactive` adds tried, done, snoozed and dismissed ones (Settings → Abilities → Ideas' undo). */
   z.strictObject({ action: z.literal("list"), ...scope, category: IdeaCategorySchema.optional(), includeInactive: z.boolean().optional() }),
   z.strictObject({ action: z.literal("chips"), ...scope, limit: z.number().int().min(1).max(IDEA_CHIPS_MAX).optional() }),
   z.strictObject({ action: z.literal("try"), ...scope, id: IdSchema }),
@@ -123,7 +123,7 @@ export const IdeasListAnswerSchema = z.object({
   mutedCategories: z.array(IdeaCategorySchema).readonly(),
   /** The basis refs the person excluded. */
   excludedBasis: z.array(z.string()).readonly(),
-  /** The same, each with the kind it was when set aside (Settings → Ideas names a chat as a chat); absent from an older owner. */
+  /** The same, each with the kind it was when set aside (Settings → Abilities → Ideas names a chat as a chat); absent from an older owner. */
   excludedSources: z
     .array(z.object({ ref: z.string(), kind: z.enum(IDEA_BASIS_KINDS).optional(), title: z.string().max(200).optional() }))
     .readonly()

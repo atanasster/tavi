@@ -218,7 +218,7 @@ export function personNamed(person: PersonInput, household: Household): string {
   const principalId = person.principal.trim();
   return person.name.trim() || (household.find((known) => known.principalId === principalId)?.name ?? principalId);
 }
-/** The person fields of Allowed people, also asked when a test's target is allowed from the Test dialog. */
+/** The person fields of People on channels, also asked when a test's target is allowed from the Test dialog. */
 export function PersonFields({
   descriptor,
   value,
@@ -420,7 +420,7 @@ export function PeopleEditor({
   return (
     <>
       {/* Who is allowed comes first; the form to allow someone else follows it. */}
-      {/* On Allowed people the page's own note, boxed and held in view; in a channel's People dialog a plain line. */}
+      {/* On People on channels the page's own note, boxed and held in view; in a channel's People dialog a plain line. */}
       {only === undefined ? (
         <PageNote tone={tone} note={note || undefined} />
       ) : (

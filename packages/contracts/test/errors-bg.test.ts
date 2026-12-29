@@ -79,7 +79,7 @@ describe("channel errors", () => {
       "-100 is not a room of tg-1: `tavi channels rooms tg-1` lists them",
     );
     expect(keyedError("NOT_CONFIGURED", "error.channels.notListeningWhy", { channel: "Telegram", why: "401 Unauthorized" }).message).toBe(
-      "Telegram isn't running: 401 Unauthorized. Fix it in Settings → Channels (or `tavi channels list`) first: a code sent to it could not arrive.",
+      "Telegram isn't running: 401 Unauthorized. Fix it in Settings → Apps (or `tavi channels list`) first: a code sent to it could not arrive.",
     );
     expect(
       keyedError("INVALID_INPUT", "error.channels.fieldChoice", { channel: "Email", field: "Mode", choices: "imap, pop" }).message,
@@ -249,10 +249,10 @@ describe("connected apps' errors", () => {
   it("keeps the English byte for byte", () => {
     expect(keyedError("NOT_FOUND", "error.apps.notFound", { appId: "gmail" }).message).toBe("no app gmail");
     expect(keyedError("UNSUPPORTED", "error.apps.configureInChannels", { app: "Gmail" }).message).toBe(
-      "configure Gmail in Settings → Channels",
+      "configure Gmail in Settings → Apps",
     );
     expect(keyedError("UNSUPPORTED", "error.apps.connectInChannels", { app: "Gmail" }).message).toBe(
-      "connect Gmail in Settings → Channels (`tavi channels connect`)",
+      "connect Gmail in Settings → Apps (`tavi channels connect`)",
     );
     expect(keyedError("INVALID_INPUT", "error.apps.toolLeftOut", { tool: "Send mail" }).message).toBe(
       "Send mail is left out by its review; change that in the review",
@@ -273,7 +273,7 @@ describe("connected apps' errors", () => {
       "You signed in as a@x.org, but this connection is b@x.org. Add it as another account instead, or disconnect this one first.",
     );
     expect(keyedError("NOT_CONFIGURED", "error.oauth.revoked", { channel: "Gmail" }).message).toBe(
-      "Gmail's sign-in was revoked or expired: reconnect it in Settings → Channels",
+      "Gmail's sign-in was revoked or expired: reconnect it in Settings → Apps",
     );
   });
 
@@ -292,7 +292,7 @@ describe("connected apps' errors", () => {
 
   it("says them in Bulgarian", () => {
     expect(renderTextRef(textRef("error.apps.configureInChannels", { app: "Gmail" }), bg)).toBe(
-      "Настройките на Gmail са в Настройки → Канали",
+      "Настройките на Gmail са в Настройки → Приложения",
     );
     expect(renderTextRef(textRef("error.apps.toolUnreviewed", { tool: "Send mail" }), bg)).toBe(
       "„Send mail“ чака преглед: първо го прегледай",

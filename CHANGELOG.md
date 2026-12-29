@@ -14,17 +14,28 @@ change behaviour or stored data.
 - "Show me the air sensor", asked of a device with a screen, opens the page of what that sensor measures as well as
   answering, once a person lets the device read it and show it
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
-- Before you correct a reading by a better instrument, Settings → **Hardware** says what the device shows now, and by how
+- Before you correct a reading by a better instrument, Settings → **Home devices** says what the device shows now, and by how
   much more or less it will show. A device that was just let in is offered a room by the place you gave it.
 
 - A device of your own can report what is not a number: a door or a window that opens, a leak, smoke or carbon monoxide, and
-  whether somebody is in a room. In Settings → **Hardware**, in the phone app or with `tavi sensor place` each gets a room and
+  whether somebody is in a room. In Settings → **Home devices**, in the phone app or with `tavi sensor place` each gets a room and
   a name; it is shown and answered about, and its alarm is told as a home system's is. One that is not heard is never called
   closed or quiet. It is no certified alarm: for smoke and carbon monoxide, keep a detector that sounds by itself
   ([DEVICE.md](docs/DEVICE.md#doors-and-alarms-of-your-own-devices)).
-- What a device's screen shows of your home's sensors is set in Settings → **Hardware** and in the phone app too: each kind
+- What a device's screen shows of your home's sensors is set in Settings → **Home devices** and in the phone app too: each kind
   always, for five minutes once somebody asks, or never. Until now only `tavi device shows` could say all three
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
+
+### Changed
+
+- Settings opens on an overview: what needs you, then one line each on models, apps, home devices, people and access. Its
+  pages stand in four groups, **You**, **Home**, **Tavi** and **Control**, and a search over them finds a page or a single
+  setting by its name or by what else it is called. On a phone, Settings is that list, and each page has a way back.
+- **General** is gone: language and time zone are under **Account**, what everyone starts with under **People**, what Tavi can
+  do under **Abilities**, and setup and reset under **Advanced**. **Hardware** is now **Home devices**, **System prompt** is
+  **Instructions**, **Connected apps** is **Apps**, and **Credentials** is **Stored keys**. Old addresses still open the
+  right page ([WEB-UI.md](docs/WEB-UI.md#settings)).
+- A language or a time zone is saved as you pick it, and says so on its row.
 
 ### Fixed
 

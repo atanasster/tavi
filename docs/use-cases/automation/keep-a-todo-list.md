@@ -2,7 +2,7 @@
 
 Tell Tavi what you need to do, in a chat or from the terminal, tick things off in the Command Center, and take the list with you. About five minutes.
 
-> **Uses:** to-dos (`todos.add`, `todos.list`, `todos.complete`, `tavi todos list`) · **Center → Schedule** · **Settings → General → Your to-do list**
+> **Uses:** to-dos (`todos.add`, `todos.list`, `todos.complete`, `tavi todos list`) · **Center → Schedule** · **Settings → Abilities → Your to-do list**
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Ask Tavi to add to your list
@@ -29,9 +29,9 @@ Open **Center → Schedule** and scroll to **To-dos**: your open to-dos, by list
 
 ## 4. Choose where your to-dos live
 
-If you already keep tasks in an app such as Todoist, connect it as an MCP server (`tavi mcp add todoist --preset todoist`, then sign in), and choose it under **Settings → General → Your to-do list**. "Add to my list" then goes to your app, and Tavi's own list keeps only its own follow-ups. Nothing is synced between the two.
+If you already keep tasks in an app such as Todoist, connect it as an MCP server (`tavi mcp add todoist --preset todoist`, then sign in), and choose it under **Settings → Abilities → Your to-do list**. "Add to my list" then goes to your app, and Tavi's own list keeps only its own follow-ups. Nothing is synced between the two.
 
-![Settings, General: Your to-do list, set to Tavi, with the note that a task app connected as an MCP server can take its place](../../assets/use-cases/automation/keep-a-todo-list/04-choose-where-your-to-dos-live.webp)
+![Settings, Abilities: Your to-do list, set to Tavi, with the note that a task app connected as an MCP server can take its place](../../assets/use-cases/automation/keep-a-todo-list/04-choose-where-your-to-dos-live.webp)
 
 ## 5. Take your list with you
 

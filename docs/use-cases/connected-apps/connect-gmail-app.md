@@ -2,12 +2,12 @@
 
 Turn Gmail on for your Google account, then let the agent search, read and draft in your mailbox, and send only the drafts you approve. About five minutes once Google is set up.
 
-> **Uses:** a Google account's mailbox (`gmail.<account>.search`, `.read`, `.draft` and `.send_draft`) · **Settings → Connected apps** · approvals
+> **Uses:** a Google account's mailbox (`gmail.<account>.search`, `.read`, `.draft` and `.send_draft`) · **Settings → Apps** · approvals
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a Google account added and signed in ([Connect Google Calendar](connect-google-calendar.md), steps 1 to 5)
 
 ## 1. Let the agent read your mailbox
 
-Open **Settings → Connected apps**, then **Google**, and on your account tick **Let the agent read and draft in this mailbox**. The account gains its own search, read and draft tools; it still sends nothing (`tavi apps mailbox gmail <account> read` does the same, where `<account>` is the account's id, such as `gmail-15de0532`, that `tavi apps show gmail` lists).
+Open **Settings → Apps**, then **Google**, and on your account tick **Let the agent read and draft in this mailbox**. The account gains its own search, read and draft tools; it still sends nothing (`tavi apps mailbox gmail <account> read` does the same, where `<account>` is the account's id, such as `gmail-15de0532`, that `tavi apps show gmail` lists).
 
 ![Google's Accounts: you@gmail.com, with Let the agent read and draft in this mailbox ticked and Send drafts I approve not ticked](../../assets/use-cases/connected-apps/connect-gmail-app/01-let-the-agent-read-your-mailbox.webp)
 

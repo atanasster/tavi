@@ -349,17 +349,15 @@ it("closes a pairing in a browser whose scrollIntoView returns a promise, withou
 
 it("says a code can't reach a connection that isn't running in the canvas's words, linking to Channels (QA 2033)", async () => {
   const message =
-    "Pager isn't running: Pager getMe failed for connection pager-1: Unauthorized. Fix it in Settings → Channels (or `tavi channels list`) first: a code sent to it could not arrive.";
+    "Pager isn't running: Pager getMe failed for connection pager-1: Unauthorized. Fix it in Settings → Apps (or `tavi channels list`) first: a code sent to it could not arrive.";
   await mount(true, list.connections, [], undefined, {
     pair: { refusal: { code: "NOT_CONFIGURED", message, details: { notListening: true, label: "Pager" } } },
   });
   await fill("Person ID", "bo");
   await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Pair with a code")!.click());
   const alert = host.querySelector('[role="alert"]');
-  expect(alert?.textContent).toBe(
-    "Pager isn't running, so a code sent to it could not arrive. Fix it in Settings → Channels, which says why.",
-  );
-  expect(alert?.querySelector('a[href="/settings/messaging"]')?.textContent).toBe("Settings → Channels");
+  expect(alert?.textContent).toBe("Pager isn't running, so a code sent to it could not arrive. Fix it in Settings → Apps, which says why.");
+  expect(alert?.querySelector('a[href="/settings/apps/channels"]')?.textContent).toBe("Settings → Apps");
   expect(host.textContent).not.toContain("tavi channels list");
   expect(host.textContent).not.toContain("getMe");
 });
@@ -1277,7 +1275,7 @@ it("reads the connections again while the page is open, so a connection's last m
   }
 });
 
-it("on Allowed people, says an allowed person as the page's note, the display name's use under its field, and a revoke by the person's ID", async () => {
+it("on People on channels, says an allowed person as the page's note, the display name's use under its field, and a revoke by the person's ID", async () => {
   const bo = { connectionId: "pager-1", externalSenderId: "+15550199", principalId: "bo", workspaceId: "default" };
   await mount(true, list.connections, [bo]);
   // A placeholder a phone cut short is now an example, its meaning said under the field.

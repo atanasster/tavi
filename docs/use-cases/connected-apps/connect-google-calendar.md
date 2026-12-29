@@ -2,7 +2,7 @@
 
 Let Tavi read your calendars and free time, and add or change events once you approve each one. You set up Google once, with a Desktop app client of your own that every Google account in Tavi then shares. About ten minutes the first time, most of it in the Google Cloud console.
 
-> **Uses:** a Google account (`gmail.<account>.list_events`, `.create_event`) · **Settings → Connected apps** · approvals
+> **Uses:** a Google account (`gmail.<account>.list_events`, `.create_event`) · **Settings → Apps** · approvals
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Google account
 
 ## 1. Encrypt your credentials
@@ -16,9 +16,9 @@ Run `tavi credentials encrypt`. A Google sign-in keeps a refresh token, and your
 
 ## 2. Add Google from Discover
 
-Open **Settings → Connected apps**, then **Discover**, and choose **Add** on **Google**. Tavi adds a Google account and opens its connect sheet.
+Open **Settings → Apps**, then **Discover**, and choose **Add** on **Google**. Tavi adds a Google account and opens its connect sheet.
 
-![Settings → Connected apps → Discover: the channels, Google among them with its Add button](../../assets/use-cases/connected-apps/connect-google-calendar/02-add-google-from-discover.webp)
+![Settings → Apps → Discover: the channels, Google among them with its Add button](../../assets/use-cases/connected-apps/connect-google-calendar/02-add-google-from-discover.webp)
 
 ## 3. Turn on its calendar
 

@@ -12,7 +12,7 @@ import { RowAction, ROW_LINK_CLASS } from "../../ui/RowAction.js";
  * One account of an app: who it
  * is, how it is, where it is used, whether it is Personal or Shared, and what
  * can be done with it. A channel that connects with keys rather than a
- * sign-in is set up in Settings → Channels, so it is shown, not changed, here.
+ * sign-in is set up in Settings → Apps, so it is shown, not changed, here.
  */
 export function AccountRow({
   account,
@@ -91,7 +91,7 @@ export function AccountRow({
       </span>
       {account.readOnly ? (
         <span className="actions">
-          <AppLink href={settingsPath("messaging")} className={ROW_LINK_CLASS} onFollow={undefined}>
+          <AppLink href={settingsPath("apps", "channels")} className={ROW_LINK_CLASS} onFollow={undefined}>
             {account.health === "ready" ? t("apps.account.openInChannels") : t("apps.account.reconnectInChannels", { app: appName })}
           </AppLink>
         </span>

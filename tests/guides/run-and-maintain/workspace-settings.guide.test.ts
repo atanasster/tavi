@@ -28,15 +28,16 @@ walkGuide("run-and-maintain/workspace-settings", {
       expect(settings(walk).settings.timezone).toBe("Europe/Berlin");
     },
     "change-one-on-the-canvas": async (walk) => {
-      const page = await walk.open("/settings/general");
-      const zone = page.getByRole("heading", { name: "Timezone" });
-      await page.getByText("Europe/Berlin").first().waitFor();
+      const account = await walk.open("/settings/account");
+      await account.getByRole("combobox", { name: "Timezone" }).filter({ hasText: "Europe/Berlin" }).waitFor();
+      const page = await walk.open("/settings/abilities");
+      const summaries = page.getByRole("heading", { name: "Task summaries" });
       const box = page.getByRole("checkbox", { name: "Summarize finished tasks" });
       await box.click();
       await expect.poll(() => settings(walk).effective.activitySummaries, { timeout: 15_000 }).toBe(false);
       await expect.poll(() => box.isChecked(), { timeout: 15_000 }).toBe(false);
-      await zone.scrollIntoViewIfNeeded();
-      const span = await spanning(page, zone, page.getByText("Summarize finished tasks"));
+      await summaries.scrollIntoViewIfNeeded();
+      const span = await spanning(page, summaries, page.getByText("Summarize finished tasks"));
       await walk.shot(span.box);
       await span.remove();
     },

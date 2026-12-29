@@ -233,7 +233,7 @@ describe("composeTaviRuntime — real Mailgun connector and webhook wiring", () 
         },
         payload,
       );
-    // The connection as Settings → Channels saves it, and the public address as its Webhooks section does.
+    // The connection as Settings → Apps saves it, and the public address as its Webhooks section does.
     await channels({
       action: "save",
       workspaceId: "default",

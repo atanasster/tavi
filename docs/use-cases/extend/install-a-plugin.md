@@ -2,7 +2,7 @@
 
 Add a plugin's tools to Tavi: install its folder, read what it declares, approve it, and use it in a chat. The example is `acme-units`, a unit converter that ships with Tavi. About five minutes.
 
-> **Uses:** plugins (`tavi plugins show <id>`, **Settings → Plugins**) · the plugin's own tool (`acme.units.convert`) · the web canvas and the terminal
+> **Uses:** plugins (`tavi plugins show <id>`, **Settings → Advanced → Plugins**) · the plugin's own tool (`acme.units.convert`) · the web canvas and the terminal
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a copy of the Tavi repository, for its `examples/` folder
 
 ## 1. Install the folder
@@ -25,9 +25,9 @@ Run `tavi plugins show acme.units` to see what you'd be trusting: its tools, eac
 
 ## 3. Approve and enable it
 
-Open **Settings → Plugins**. The plugin is listed under **Installed** as **awaits review**, with what the version declares. Choose **Approve 0.1.0**, then **Enable**. It runs as a confined worker that can only reach its own folder.
+Open **Settings → Advanced → Plugins**. The plugin is listed under **Installed** as **awaits review**, with what the version declares. Choose **Approve 0.1.0**, then **Enable**. It runs as a confined worker that can only reach its own folder.
 
-![Settings → Plugins: Units, acme.units, awaits review, version 0.1.0 declaring the read-only tool acme.units.convert, with Approve 0.1.0, Reject, Enable and Remove](../../assets/use-cases/extend/install-a-plugin/03-approve-and-enable-it.webp)
+![Settings → Advanced → Plugins: Units, acme.units, awaits review, version 0.1.0 declaring the read-only tool acme.units.convert, with Approve 0.1.0, Reject, Enable and Remove](../../assets/use-cases/extend/install-a-plugin/03-approve-and-enable-it.webp)
 
 ## 4. Restart Tavi
 
@@ -47,7 +47,7 @@ Start a new chat and ask something only the tool answers well, such as `How many
 
 ## 6. Turn it off or remove it
 
-Back in **Settings → Plugins**, **Disable** withdraws its tools at once. **Remove** then deletes every installed version and its settings; your own copy of the folder is untouched. From the terminal, it's `tavi plugins disable acme.units` and `tavi plugins remove acme.units`.
+Back in **Settings → Advanced → Plugins**, **Disable** withdraws its tools at once. **Remove** then deletes every installed version and its settings; your own copy of the folder is untouched. From the terminal, it's `tavi plugins disable acme.units` and `tavi plugins remove acme.units`.
 
 ![The confirmation: Remove Units? Every installed version of acme.units and its settings are deleted, with Cancel and Remove](../../assets/use-cases/extend/install-a-plugin/06-turn-it-off-or-remove-it.webp)
 

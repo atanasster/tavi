@@ -37,27 +37,30 @@ const unfold = async (page: Page): Promise<void> =>
 
 /** Each screen: its address, and what is pressed on it before it is measured. */
 const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => Promise<void> }[] = [
+  { at: "" },
+  { at: "", open: async (page) => await page.locator('input[type="search"]').first().fill("telegram") },
   { at: "account" },
   { at: "account", open: async (page) => await page.locator('[aria-haspopup="dialog"]').first().click() },
-  { at: "devices" },
   { at: "permissions" },
-  { at: "household" },
+  { at: "people" },
+  { at: "people/channels" },
   { at: "access" },
-  { at: "general" },
   { at: "models" },
-  { at: "search" },
-  { at: "credentials" },
-  { at: "system-prompt" },
-  { at: "plugins" },
-  { at: "ideas" },
+  { at: "instructions" },
+  { at: "abilities" },
+  { at: "abilities/web-search" },
+  { at: "abilities/browser" },
+  { at: "abilities/ideas" },
+  { at: "advanced" },
+  { at: "advanced/plugins" },
+  { at: "advanced/keys" },
   { at: "apps" },
   { at: "apps/discover" },
-  { at: "messaging" },
-  { at: "people" },
+  { at: "apps/channels" },
   { at: "hardware" },
   { at: "hardware", open: async (page) => await page.locator(`[aria-controls="hardware-mini-tavi"]`).click() },
-  { at: "people", open: unfold },
-  { at: "messaging", open: unfold },
+  { at: "people/channels", open: unfold },
+  { at: "apps/channels", open: unfold },
 ];
 
 async function quiet(page: Page): Promise<void> {
@@ -101,7 +104,7 @@ describe.skipIf(!existsSync(cli))("Settings, in a home", () => {
     const { origin } = new URL(link);
     const wrong: string[] = [];
     for (const [index, { at, open }] of SCREENS.entries()) {
-      const screen = `${touch ? "touch" : locale}-${String(size.width)}-${String(index)}-${at.replaceAll("/", "-")}`;
+      const screen = `${touch ? "touch" : locale}-${String(size.width)}-${String(index)}-${at === "" ? "overview" : at.replaceAll("/", "-")}`;
       const picture = async (): Promise<unknown> => await page.screenshot({ path: join(PICTURES, `${screen}.png`), fullPage: true });
       await page.goto(`${origin}/settings/${at}`);
       await quiet(page);

@@ -4572,7 +4572,7 @@ async function dispatchCommand(
         runtime.logger.error("providers could not be read again after a configuration change", { error: errorMessage(error) }),
       );
   // A page names no principal: a routine it names is addressed as its owner's —
-  // the workspace's, or a person's from Allowed people — and a list is the workspace's.
+  // the workspace's, or a person's from People on channels — and a list is the workspace's.
   let routinesOfWorkspace = false;
   let routineOwnerRevoked = false;
   if (command === "routines" && isRecord(payload) && ownOnly) {
@@ -5278,7 +5278,7 @@ async function dispatchCommand(
       } finally {
         await refreshAccountTools(runtime);
         // Allowing, revoking, pairing or removing a connection changes who acts in the workspace, even part way.
-        if (PEOPLE_ACTIONS.has(value.action)) await peopleReadAgain(runtime, "a change to Allowed people");
+        if (PEOPLE_ACTIONS.has(value.action)) await peopleReadAgain(runtime, "a change to People on channels");
       }
     },
     "ui-preferences": async (value) => {

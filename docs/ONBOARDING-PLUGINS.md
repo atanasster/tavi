@@ -31,7 +31,7 @@ Your flow never stores, sends or runs anything. That is what makes it safe to in
 ```
 
 - **`provides` and `onboarding.abi`.** Together they say the plugin supplies a flow built for contract `tavi.onboarding/1`. A plugin built for another contract is refused before any of its code runs, and each needs the other.
-- **`disclosure`** is shown when the person reviews the plugin (`tavi plugins show`, Settings → Plugins), after Tavi's own sentence: the flow receives setup's checklist, what Tavi can do here and the ids of what is available, nothing of the person's.
+- **`disclosure`** is shown when the person reviews the plugin (`tavi plugins show`, Settings → Advanced → Plugins), after Tavi's own sentence: the flow receives setup's checklist, what Tavi can do here and the ids of what is available, nothing of the person's.
 - **`receives`** (optional): `["status-detail"]` asks for each step's words as Tavi shows them (a provider and model name, an account label, when it was verified, its rows). The review says so, and only with it approved does the flow get them; without it, `status` carries each step's kind and state alone.
 
 **Offline.** A plugin's flow runs in a running owner (`tavi serve`) only: plain `tavi onboard` with no owner never loads plugin code, so it walks the built-in flow and says so in the status (`flowFallback`).

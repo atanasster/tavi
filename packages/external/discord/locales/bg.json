@@ -6,7 +6,7 @@
     "channels.discord.auth.fields.token.help": "Discord Developer Portal → твоето приложение → Bot → Reset Token. Изключи Public Bot.",
     "channels.discord.sender.label": "Потребителски ID в Discord",
     "channels.discord.target.label": "ID на канала или dm:<потребителски ID>",
-    "channels.discord.setupHelp": "Създай приложение на discord.com/developers, добави бот, изключи Public Bot и постави токена му. Отвори връзката за покана, която Tavi показва, пиши на бота лично, разреши своя потребителски ID в „Разрешени хора“ и после добави стаи."
+    "channels.discord.setupHelp": "Създай приложение на discord.com/developers, добави бот, изключи Public Bot и постави токена му. Отвори връзката за покана, която Tavi показва, пиши на бота лично, разреши своя потребителски ID в „Хора в каналите“ и после добави стаи."
   },
   "messages": {
     "status.tripped": "Discord отказа твърде много заявки за десет минути: връзката спря, за да не бъде блокиран ботът; отвори я отново, след като оправиш причината",

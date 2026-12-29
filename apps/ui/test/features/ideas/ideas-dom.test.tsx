@@ -356,8 +356,8 @@ describe("the Ideas tab", () => {
       { action: "feedback", signal: "exclude-basis", category: undefined, basisRef: "mem-1", id: "id-travel.fare-watch" },
       { action: "feedback", signal: "exclude-basis", category: undefined, basisRef: "task-1", id: "id-travel.fare-watch" },
     ]);
-    expect(notes[2]).toBe("Hidden for a week. Bring it back in Settings → Ideas.");
-    expect(notes[4]).toBe("No more Travel & errands ideas. Unmute it in Settings → Ideas.");
+    expect(notes[2]).toBe("Hidden for a week. Bring it back in Settings → Abilities → Ideas.");
+    expect(notes[4]).toBe("No more Travel & errands ideas. Unmute it in Settings → Abilities → Ideas.");
     // Each action read the list again.
     expect(sent.filter((payload) => payload["action"] === "list")).toHaveLength(1 + actions.length);
     // Escape closes the menu and gives focus back to its button.
@@ -367,7 +367,7 @@ describe("the Ideas tab", () => {
     expect(document.activeElement).toBe(card()?.querySelector(".idea-menu > button"));
   });
 
-  it("Settings → Ideas brings back what the menu hid, and changes the switches a page may", async () => {
+  it("Settings → Abilities → Ideas brings back what the menu hid, and changes the switches a page may", async () => {
     const hidden = [
       idea("travel.hotels", { status: "snoozed" }),
       idea("work.cv", { status: "dismissed", basis: [{ kind: "task", ref: "task-9" }] }),
@@ -463,7 +463,7 @@ describe("the Ideas tab", () => {
     expect(sent.map((payload) => payload["action"])).toEqual(["list", "unpin"]);
   });
 
-  it("Settings → Ideas edits the brief, says when it looks next, and starts over only once confirmed", async () => {
+  it("Settings → Abilities → Ideas edits the brief, says when it looks next, and starts over only once confirmed", async () => {
     // A muted section: Unmute every section is offered only while one is.
     const { client, sent } = owner({ nextAt: "2026-10-20T05:00:00.000Z", mutedCategories: ["shopping"] });
     const page = await mount(
@@ -817,7 +817,7 @@ describe("the Ideas tab", () => {
         <IdeasPage onTry={() => undefined} onSettings={() => opened.push("ideas")} />
       </InWorkspace>,
     );
-    expect(page.querySelector(".ideas-off p")?.textContent).toBe("Ideas are off — turn them on in Settings → Ideas.");
+    expect(page.querySelector(".ideas-off p")?.textContent).toBe("Ideas are off — turn them on in Settings → Abilities → Ideas.");
     expect(page.querySelectorAll(".idea-card")).toHaveLength(0);
     expect(page.querySelector(".ideas-empty")).toBeNull();
     expect(
@@ -898,7 +898,7 @@ describe("the Ideas tab", () => {
     expect(toggle?.getAttribute("aria-controls")).toBe(page.querySelector(".idea-menu-panel")?.id);
   });
 
-  it("Settings → Ideas names a set-aside chat by its title, says why the last look came to nothing, shows the digest, and a failed reload", async () => {
+  it("Settings → Abilities → Ideas names a set-aside chat by its title, says why the last look came to nothing, shows the digest, and a failed reload", async () => {
     const { client } = owner(
       {
         lastRun: run({ outcome: "skipped", reason: "Outside the ideas hours" }),
@@ -1077,7 +1077,7 @@ describe("the Ideas tab", () => {
     await click(button(on, "Save"));
     expect(announced()).toBe("Brief saved.");
     expect(document.activeElement).toBe(button(on, "Tune"));
-    // Settings → Ideas knows both switches, and says which keeps the brief unread.
+    // Settings → Abilities → Ideas knows both switches, and says which keeps the brief unread.
     const saved = async (settings: Partial<IdeaSettings>): Promise<string | null | undefined> => {
       unmountAll();
       const page = await mount(

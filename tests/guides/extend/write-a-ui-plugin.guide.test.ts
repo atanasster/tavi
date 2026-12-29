@@ -33,7 +33,7 @@ function copyTheExample(): string {
   return dir;
 }
 
-/** The plugin's row under Settings → Plugins → Installed. */
+/** The plugin's row under Settings → Advanced → Plugins → Installed. */
 const row = (page: Page) => page.locator(`[id="plugin-row-${ID}"]`);
 
 walkGuide("extend/write-a-ui-plugin", {
@@ -48,7 +48,7 @@ walkGuide("extend/write-a-ui-plugin", {
       expect(screen.join("\n")).toContain(`installed ${ID}@1.0.0 (proposed)`);
     },
     "review-what-it-receives": async (walk) => {
-      const page = await walk.open("/settings/plugins");
+      const page = await walk.open("/settings/advanced/plugins");
       await row(page).getByText("awaits review", { exact: true }).waitFor();
       await expect(row(page).textContent()).resolves.toContain("receives browser.live");
       await walk.shot(row(page));

@@ -35,7 +35,7 @@ describe("other chat-app messages in Bulgarian", () => {
     expect(coreEnglish("channel.test.message")).toBe("This is a test message from Tavi: the connection works.");
     expect(bg("channel.test.message")).toBe("Това е пробно съобщение от Tavi: връзката работи.");
     expect(coreEnglish("channel.mail.unverified")).toBe(
-      "Your message arrived, but it could not be verified as coming from you (its sender authentication did not pass), so it was not acted on. If your mail provider is set up correctly this was not you; otherwise ask the operator to trust your unverified mail in Allowed people.",
+      "Your message arrived, but it could not be verified as coming from you (its sender authentication did not pass), so it was not acted on. If your mail provider is set up correctly this was not you; otherwise ask the operator to trust your unverified mail in People on channels.",
     );
     expect(bg("channel.mail.unverified")).toMatch(/^Съобщението ти пристигна, но не можах да проверя/);
   });

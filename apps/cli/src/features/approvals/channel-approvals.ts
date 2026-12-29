@@ -131,7 +131,7 @@ export interface ChannelApprovalDependencies {
   readonly channelName?: (connectionId: string) => string | undefined;
   /**
    * The principal a workspace belongs to. A round in the task of anyone else
-   * there — a person from Allowed people — is decided only by it, unless they
+   * there — a person from People on channels — is decided only by it, unless they
    * have an account (`hasAccount`): the person is told it waits for the
    * operator, and offered no way to decide it. Without it, a task's own
    * principal decides its rounds.
@@ -360,7 +360,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     if (operator === undefined || operator === principalId) return principalId;
     return (await deps.hasAccount?.(workspaceId, principalId)) === true ? principalId : operator;
   };
-  /** Whether a task's rounds are its workspace operator's to decide, not its own person's (someone from Allowed people without an account). */
+  /** Whether a task's rounds are its workspace operator's to decide, not its own person's (someone from People on channels without an account). */
   const operatorDecides = async (task: RoundTask): Promise<boolean> => (await deciderOf(task)) !== turnPersonOf(task);
   const mayDecide = async (task: RoundTask, actor: { readonly workspaceId: string; readonly principalId: string }): Promise<boolean> =>
     task.workspaceId === actor.workspaceId && actor.principalId === (await deciderOf(task));
@@ -1354,7 +1354,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
         );
       return await refuse("no-round", t("channel.approval.decide.noRound", { taskId }));
     }
-    // The round of someone without an account is the operator's alone (Allowed people).
+    // The round of someone without an account is the operator's alone (People on channels).
     if (!(await mayDecide(task, actor))) return await refuse("operator-decides", t(OPERATOR_DECIDES));
     // A form fill whose values this chat did not show in full, or showed masked without a verified source, is
     // approved only in Tavi; one announced by email, only through its link. Rejecting stays open.

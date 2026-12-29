@@ -24,7 +24,7 @@ import { withParts } from "../../ui/with-parts.js";
  * pick a kind, name it, give SearXNG its instance and a hosted kind its key.
  * The checks are the owner's (`validateWebSearchForm`), made before it is asked;
  * the key goes into a credential of its own and is never shown again. Adding
- * only: a provider's key is rotated on the Credentials view.
+ * only: a provider's key is rotated under Stored keys.
  */
 export function WebSearchFormModal({
   taken,

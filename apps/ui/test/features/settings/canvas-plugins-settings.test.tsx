@@ -11,7 +11,7 @@ import { InWorkspace } from "../../support/workspace.js";
 import { flush, mountSettled } from "../../support/dom.js";
 
 /**
- * Settings → Plugins → Canvas: the Browser
+ * Settings → Advanced → Plugins → Canvas: the Browser
  * view picker, its disclosure confirmation, the fallback warning and
  * placement overrides, all written to the workspace's settings document.
  */
@@ -89,7 +89,7 @@ const pick = async (select: Element | null, value: string): Promise<void> => {
 
 const ROLE = '[aria-label="Browser view"]';
 
-describe("Settings → Plugins → Canvas", () => {
+describe("Settings → Advanced → Plugins → Canvas", () => {
   it("asks again, with the disclosure, before another plugin may watch the browser, and writes the role once confirmed", async () => {
     const { client, writes } = fakeOwner([entry("tavi.browserview"), entry("acme.view")]);
     const page = await settings(client);

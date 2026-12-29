@@ -10,9 +10,9 @@ import { mountSettled as mount, settle, unmountAll } from "../../support/dom.js"
 import { offeredWords, open, pick, selected } from "../../pick.js";
 
 /**
- * The language picker: every language pack named in its own language, a pick
- * saved to `workspace.locale` and the page switched at once; Welcome's sets a
- * workspace with no language yet to the browser's, when Tavi speaks it.
+ * Welcome's language picker: every language pack named in its own language, a pick
+ * saved to `workspace.locale` and the page switched at once; a workspace
+ * with no language yet is set to the browser's, when Tavi speaks it.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,9 +20,9 @@ import { offeredWords, open, pick, selected } from "../../pick.js";
 /**
  * An owner's workspace settings: `older` names no language in effect and
  * refuses the key, as an owner from before languages does; a write whose
- * revision is not the current one is refused, as the settings store does.
+ * revision is not the current one is refused, as the settings store does; `refuses` refuses each.
  */
-function owner(stored?: Locale, { older = false }: { readonly older?: boolean } = {}) {
+function owner(stored?: Locale, { older = false, refuses = older }: { readonly older?: boolean; readonly refuses?: boolean } = {}) {
   let answer: WorkspaceSettingsAnswer = {
     workspaceId: "default",
     revision: 1,
@@ -36,7 +36,7 @@ function owner(stored?: Locale, { older = false }: { readonly older?: boolean } 
       const body = payload as Record<string, unknown>;
       if (body["action"] === "set" && body["key"] === "locale") {
         writes.push(body);
-        if (older || body["expectedRevision"] !== answer.revision) {
+        if (refuses || body["expectedRevision"] !== answer.revision) {
           return Promise.resolve({ ok: false, error: { code: "CONFLICT", message: "stale revision" } } as never);
         }
         const locale = body["value"] as Locale;
@@ -57,12 +57,6 @@ function owner(stored?: Locale, { older = false }: { readonly older?: boolean } 
   return { client, writes, elsewhere };
 }
 
-/** What the owner answers for the workspace's settings now. */
-async function settingsOf(client: SettingsClient): Promise<WorkspaceSettingsAnswer> {
-  return ((await client.request("workspace-settings", { action: "get", workspaceId: "default" })) as { result: WorkspaceSettingsAnswer })
-    .result;
-}
-
 afterEach(async () => {
   unmountAll();
   vi.unstubAllGlobals();
@@ -73,7 +67,6 @@ describe("the language picker", () => {
   it("names each language in its own words and shows the workspace's", async () => {
     const { client } = owner();
     const page = await mount(<LanguageChoice client={client} workspaceId="default" />);
-    expect(page.querySelector("h2")?.textContent).toBe("Language");
     const trigger = page.querySelector('[aria-label="Language"]');
     expect(selected(trigger)).toBe("en");
     await open(trigger);
@@ -91,7 +84,7 @@ describe("the language picker", () => {
   it("in Welcome, sets a workspace with no language to the browser's Bulgarian", async () => {
     vi.stubGlobal("navigator", { languages: ["bg-BG", "en"] });
     const { client, writes } = owner();
-    await mount(<LanguageChoice client={client} workspaceId="default" compact suggest />);
+    await mount(<LanguageChoice client={client} workspaceId="default" />);
     await vi.waitFor(() => expect(currentLocale()).toBe("bg"));
     expect(writes.map((write) => write["value"])).toEqual(["bg"]);
   });
@@ -99,45 +92,34 @@ describe("the language picker", () => {
   it("leaves a language already chosen as it is, whatever the browser asks for", async () => {
     vi.stubGlobal("navigator", { languages: ["bg-BG"] });
     const { client, writes } = owner("en");
-    await mount(<LanguageChoice client={client} workspaceId="default" compact suggest />);
+    await mount(<LanguageChoice client={client} workspaceId="default" />);
     await settle();
     expect(writes).toEqual([]);
   });
 
   it("saves with the latest revision after another save on the page moved it on", async () => {
     const { client, writes, elsewhere } = owner();
-    const page = await mount(<LanguageChoice client={client} workspaceId="default" compact />);
+    const page = await mount(<LanguageChoice client={client} workspaceId="default" />);
     elsewhere();
     await pick(page.querySelector('[aria-label="Language"]'), "bg");
     await vi.waitFor(() => expect(currentLocale()).toBe("bg"));
     expect(writes.map((write) => write["expectedRevision"])).toEqual([2]);
   });
 
-  it("saves the household's language without switching the page, whose reader may have their own", async () => {
-    const { client, writes } = owner();
-    const page = await mount(<LanguageChoice client={client} workspaceId="default" household />);
-    await settle();
-    await pick(page.querySelector('[aria-label="Language"]'), "bg");
-    await vi.waitFor(() => expect(writes).toHaveLength(1));
-    await settle();
-    expect(currentLocale()).toBe("en");
-  });
-
   it("says why a refused pick was not saved and stays in its language", async () => {
-    const { client } = owner();
-    const settings = { answer: { ...(await settingsOf(client)), revision: 0 }, reload: vi.fn() };
-    const page = await mount(<LanguageChoice client={client} workspaceId="default" settings={settings} />);
+    const { client } = owner(undefined, { refuses: true });
+    const page = await mount(<LanguageChoice client={client} workspaceId="default" />);
     await pick(page.querySelector('[aria-label="Language"]'), "bg");
     await settle();
     expect(page.textContent).toContain("stale revision");
-    expect(settings.reload).toHaveBeenCalled();
+    expect(selected(page.querySelector('[aria-label="Language"]'))).toBe("en");
     expect(currentLocale()).toBe("en");
   });
 
   it("offers nothing, and suggests nothing, on an owner from before languages", async () => {
     vi.stubGlobal("navigator", { languages: ["bg-BG"] });
     const { client, writes } = owner(undefined, { older: true });
-    const page = await mount(<LanguageChoice client={client} workspaceId="default" compact suggest />);
+    const page = await mount(<LanguageChoice client={client} workspaceId="default" />);
     await settle();
     expect(page.querySelector('[aria-label="Language"]')).toBeNull();
     expect(writes).toEqual([]);

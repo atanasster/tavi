@@ -345,7 +345,7 @@ export const ChannelDescriptorSchema = z
     description: z.string().min(1).max(500),
     settings: z.array(ChannelFieldSchema).max(30),
     auth: ChannelAuthSchema,
-    /** How a sender looks in Allowed people, and how its messages are authenticated. */
+    /** How a sender looks in People on channels, and how its messages are authenticated. */
     sender: IdentityShapeSchema.extend({ authentication: z.enum(["provider", "per-message"]) }).strict(),
     /** What `send_to`, routines and `ask_user` accept as a destination on this channel. */
     target: IdentityShapeSchema,

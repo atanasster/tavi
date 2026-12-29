@@ -2,7 +2,7 @@
 
 Turn the steps that worked on a site into a site note of your own: a short file that says how to use the site, which you can edit, and which the agent reads every time it reaches that site once you turn it on. About five minutes.
 
-> **Uses:** site recipes (Settings → General) · site notes (`tavi browser site-notes`)
+> **Uses:** site recipes (Settings → Abilities → Web browser) · site notes (`tavi browser site-notes`)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
 
 ## 1. Ask Tavi to find something on a site
@@ -13,7 +13,7 @@ In a new chat, ask for something a site lists, and name the site: "Open books.ex
 
 ## 2. Save the recipe as a site note
 
-Open **Settings → General**, find the site under **Site recipes** and choose **Save as a site note**. Tavi writes the note to `site-notes/` in its data directory, off, and says so with the command that turns it on. `tavi browser site-notes --propose <host>` does the same from the terminal; neither writes over a note that is already there.
+Open **Settings → Abilities → Web browser**, find the site under **Site recipes** and choose **Save as a site note**. Tavi writes the note to `site-notes/` in its data directory, off, and says so with the command that turns it on. `tavi browser site-notes --propose <host>` does the same from the terminal; neither writes over a note that is already there.
 
 <!-- cover -->
 ![Site recipes: the site's row with Save as a site note and Forget, and the message Saved as the site note recipe-127-0-0-1, off, with how to turn it on](../../assets/use-cases/web-and-browser/save-a-site-note/02-save-the-recipe-as-a-site-note.webp)

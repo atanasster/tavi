@@ -257,7 +257,7 @@ export function Welcome(props: WelcomeProps) {
               {t("welcome.rail.who")}
             </Button>
           )}
-          <LanguageChoice client={client} workspaceId={workspaceId} compact suggest />
+          <LanguageChoice client={client} workspaceId={workspaceId} />
         </header>
         <div className="welcome-main">
           {fallback === undefined ? null : (

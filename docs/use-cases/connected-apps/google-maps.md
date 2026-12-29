@@ -2,12 +2,12 @@
 
 Let Tavi ground answers about places, routes and weather in Google Maps, with your own Maps Platform key, each answer linking its Google Maps sources. About ten minutes.
 
-> **Uses:** Google Maps Grounding Lite (`mcp.gmaps`: `search_places`, `compute_routes`, `search_along_route`, `lookup_weather`) · **Settings → Connected apps** · the credential store (`tavi credentials list`)
+> **Uses:** Google Maps Grounding Lite (`mcp.gmaps`: `search_places`, `compute_routes`, `search_along_route`, `lookup_weather`) · **Settings → Apps** · the credential store (`tavi credentials list`)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Google account, for Google's Maps Demo Key or a Maps Platform API key (the sheet links where to get each)
 
 ## 1. Add Google Maps
 
-Open **Settings → Connected apps → Discover** and choose **Add** on **Google Maps**. Its sheet says where the calls go (`mapstools.googleapis.com`), that what comes back is treated as untrusted content, and asks whether the key is yours alone or one others you allowed may use too; its tools are listed once you review them. **Shared** only makes lending possible: people you allowed use it once you tick **People you allowed may use it** on its page, and every call they make is billed to your key, so keep a key you pay for **Personal** unless you mean to lend it. Choose **Next**.
+Open **Settings → Apps → Discover** and choose **Add** on **Google Maps**. Its sheet says where the calls go (`mapstools.googleapis.com`), that what comes back is treated as untrusted content, and asks whether the key is yours alone or one others you allowed may use too; its tools are listed once you review them. **Shared** only makes lending possible: people you allowed use it once you tick **People you allowed may use it** on its page, and every call they make is billed to your key, so keep a key you pay for **Personal** unless you mean to lend it. Choose **Next**.
 
 ![Connect Google Maps: What it can do, with where the calls go, Personal or Shared, and Next](../../assets/use-cases/connected-apps/google-maps/01-add-google-maps.webp)
 

@@ -175,9 +175,9 @@ export const welcome = {
     "Your models run on this computer, but web searches do not: {provider} receives every search query Tavi sends.",
   "welcome.search.whereSelfHosted":
     "Your models run on this computer. {provider} runs where you host it: it receives every search query Tavi sends and passes it on to the search engines it is set to use.",
-  "welcome.search.exists": `A {kind} search provider is set up already: test or change it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.search")}.`,
+  "welcome.search.exists": `A {kind} search provider is set up already: test or change it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,
   "welcome.search.notChanged": "The search provider was not changed.",
-  "welcome.search.credentialTaken": `The credential {credential} is already in use: add the provider in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.search")} under another name.`,
+  "welcome.search.credentialTaken": `The credential {credential} is already in use: add the provider in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")} under another name.`,
   "welcome.search.notAdded": "The search provider was not added.",
   "welcome.search.keyNotStored": "The key was not stored.",
   "welcome.search.notEnabled": "The search provider was not turned on.",
@@ -206,7 +206,7 @@ export const welcome = {
   "welcome.tasks.todoistBody":
     "Keep your to-dos in Todoist: Tavi adds, finds and completes tasks there, and asks before anything is deleted.",
   "welcome.tasks.connectTodoist": "Connect Todoist",
-  "welcome.tasks.later": `Nothing is copied between the two. Change it later in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.general")}, or with {command}.`,
+  "welcome.tasks.later": `Nothing is copied between the two. Change it later in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.abilities")}, or with {command}.`,
 
   "welcome.channels.scope": "Pick the chat app you use. Only people you pair can message Tavi there.",
   "welcome.channels.seeAll": "See all channels",
@@ -218,7 +218,7 @@ export const welcome = {
   "welcome.channels.back": "Back to channels",
 
   "welcome.channel.refused": "The channel change was refused.",
-  "welcome.channel.notRemoved": `{reason} It could not be removed ({message}): remove it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.channels")}.`,
+  "welcome.channel.notRemoved": `{reason} It could not be removed ({message}): remove it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.apps")}.`,
   "welcome.channel.notSetUp": "{channel} was not set up: {message}.",
   "welcome.channel.checkFailed": "{channel} failed its check: {detail}. Check it and try again.",
   "welcome.channel.noReason": "no reason given",
@@ -260,7 +260,7 @@ export const welcome = {
   "welcome.ideas.usesAsking": "{capabilities} — asks before acting",
   "welcome.ideas.tryLabel": "Try it: {idea}",
   "welcome.ideas.try": "Try it",
-  "welcome.ideas.missingSearch": `Missing: a web search provider. Tavi can open the pages it is given, but cannot search for them until you add one in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.search")}.`,
+  "welcome.ideas.missingSearch": `Missing: a web search provider. Tavi can open the pages it is given, but cannot search for them until you add one in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,
   "welcome.summary.notDone": "Not set up yet: {steps}.",
   "welcome.summary.later": "Finish them any time from the Setup checklist on Home (Continue setup), or with {command} in a terminal.",
 } as const;

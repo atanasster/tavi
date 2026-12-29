@@ -1,5 +1,6 @@
 import { useT } from "../../lib/i18n.js";
 import { AppLink } from "../shell/AppLink.js";
+import { settingsPath } from "../shell/route.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
@@ -13,14 +14,14 @@ export function notRunningChannel(refusal: { readonly details?: Readonly<Record<
   return details?.["notListening"] === true && typeof details["label"] === "string" ? details["label"] : undefined;
 }
 
-/** Why a code cannot be handed out, and where to fix it: Settings → Channels, which says what went wrong. */
+/** Why a code cannot be handed out, and where to fix it: Settings → Apps, which says what went wrong. */
 export function ChannelNotRunning({ label }: { readonly label: string }) {
   const t = useT();
   return (
     <>
       {withParts(t("settings.channels.notRunning", { label }), {
         link: (
-          <AppLink href="/settings/messaging" onFollow={undefined}>
+          <AppLink href={settingsPath("apps", "channels")} onFollow={undefined}>
             {t("settings.channels.notRunningLink")}
           </AppLink>
         ),

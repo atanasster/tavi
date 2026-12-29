@@ -56,7 +56,7 @@ walkGuide("web-and-browser/search-flights", {
       await walk.shot(undefined, { mask: [page.locator("main .markdown")], frame: "answer" });
     },
     "turn-flight-search-off-or-on": async (walk) => {
-      const page = await walk.open("/settings/general");
+      const page = await walk.open("/settings/abilities");
       await page.getByRole("heading", { name: "Flight search" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
       // The switch follows the owner: it turns off once the owner has stored the change.
       await page.getByRole("checkbox", { name: "Search flights with Kiwi.com" }).click();

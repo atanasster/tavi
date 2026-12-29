@@ -40,6 +40,8 @@ import {
   NO_SCHEDULE_PAGE,
   ROUTES,
   SETTINGS_VIEWS,
+  settingsPage,
+  settingsSubLabel,
   settingsViewFor,
   usePageRoute,
   type PageNavigation,
@@ -47,6 +49,7 @@ import {
 import { shellState } from "./features/shell/shell.js";
 import { useAddressedTask } from "./features/shell/use-addressed-task.js";
 import { useChatNavigation } from "./features/shell/use-chat-navigation.js";
+import type { OpenSettings } from "./features/settings/SettingsLink.js";
 import { useAsking } from "./features/shell/use-asking.js";
 import { useOwnerFeatures } from "./features/shell/use-owner-features.js";
 import { usePanelLayout, type PanelPlace } from "./features/shell/use-panel-layout.js";
@@ -252,6 +255,12 @@ export function App({
     route === "settings" && view === "hardware",
   );
   const feed = useCenterFeed(client, workspaceId, centered);
+  const broken = admin ? (feed.summary?.apps?.length ?? 0) : 0;
+  const settingsWaiting = useMemo(() => ({ hardware: unitsAsking, apps: broken }), [unitsAsking, broken]);
+  const openSettings = useCallback<OpenSettings>(
+    (...where) => navigate((current) => ({ ...current, ...settingsPage(...where) })),
+    [navigate],
+  );
   // The workspace's language, as the owner names it with each summary: a change made in
   // Settings, the terminal or onboarding reaches the page with the next one.
   const locale = feed.summary?.locale;
@@ -412,13 +421,15 @@ export function App({
   useScrollToBrowserTool(toolTarget, route === "chat" ? current : undefined, store, setToolTarget);
   const chatModel = useChatModel(client, workspaceId, current, toHome);
   const { reloadTarget, shownModel, reloadChatModel, newChatModel, setNewChatModel } = chatModel;
+  const shownView = settingsViewFor(view, admin);
   // With the Center offered, what waits is its count — every task's needs, memory proposals and fired reminders — not this page's sessions.
   const waiting = centered ? waitingCount(feed.summary) : shell.needs;
   useTabTitle(waiting, !centered && (state.directory?.needsTruncated ?? false), [
     route === "welcome" ? t("app.tab.setup") : ROUTES.find((entry) => entry.value === route)?.label,
     route === "settings"
       ? known
-        ? SETTINGS_VIEWS.find((entry) => entry.value === settingsViewFor(view, admin))?.label
+        ? (settingsSubLabel(shownView, page.settingsSub) ??
+          (shownView === "overview" ? undefined : SETTINGS_VIEWS.find((entry) => entry.value === shownView)?.label))
         : undefined
       : route === "center"
         ? CENTER_SECTIONS.find((entry) => entry.value === section)?.label
@@ -524,7 +535,16 @@ export function App({
         <Bar
           state={state}
           route={route}
-          onRoute={(next) => navigate((current) => ({ ...current, route: next, ...NO_SCHEDULE_PAGE }))}
+          onRoute={(next) =>
+            navigate((current) => ({
+              ...current,
+              // Pressed again there, Settings is its first page: on a phone, the list of the others.
+              ...(next === "settings" && current.route === "settings"
+                ? settingsPage("overview")
+                : { route: next, settingsFind: undefined }),
+              ...NO_SCHEDULE_PAGE,
+            }))
+          }
           needs={shell.needs}
           center={centered ? { waiting: waitingCount(feed.summary) } : undefined}
           scheduleOnly={scheduleOnly}
@@ -536,7 +556,7 @@ export function App({
             me === undefined ? undefined : (
               <AccountMenu
                 name={me.person.name}
-                onDevices={() => navigate((current) => ({ ...current, route: "settings", view: "devices" }))}
+                onAccount={() => navigate((current) => ({ ...current, ...settingsPage("account") }))}
                 onAddDevice={() => setAddingDevice(true)}
                 onSignOut={() => void signOut()}
               />
@@ -573,21 +593,12 @@ export function App({
             ideas={offersIdeas}
             accounts={account !== undefined}
             known={known}
-            asking={unitsAsking}
-            onSettingsView={(next) =>
-              navigate((current) => ({
-                ...current,
-                view: next,
-                appsTab: undefined,
-                appId: undefined,
-                appConnect: undefined,
-                appsQuery: undefined,
-              }))
-            }
+            settingsWaiting={settingsWaiting}
+            onOpenSettings={openSettings}
           />
           <main className="main" id="main" tabIndex={-1}>
             {routeError === undefined ? null : <Failure alert={false}>{routeError}</Failure>}
-            <ViewBoundary resetKey={`${route}:${view}`} onRetry={retryPageRoutes}>
+            <ViewBoundary resetKey={`${route}:${view}:${page.settingsSub ?? ""}`} onRetry={retryPageRoutes}>
               {route === "chat" ? (
                 <ChatMain
                   state={state}
@@ -630,6 +641,9 @@ export function App({
                   features={features}
                   sections={sections}
                   section={section}
+                  asking={unitsAsking}
+                  settingsWaiting={settingsWaiting}
+                  onOpenSettings={openSettings}
                   centered={centered}
                   scheduleOnly={scheduleOnly}
                   scheduleTick={scheduleTick}

@@ -19,7 +19,7 @@ It runs as a confined worker ([SANDBOX.md](SANDBOX.md)). Its network is only the
 OpenStreetMap's services (Overpass, Photon, Nominatim), Overture Maps'
 catalogue and bucket, OpenRouteService, the fuel, charging and licence
 registers, and the civic open-data portals, 24 hosts in all, listed in its
-manifest. It shows in Settings → **Connected apps** as **Places**, a Shared app:
+manifest. It shows in Settings → **Apps** as **Places**, a Shared app:
 place data is public, so other people's chats in your household may use it.
 
 ## Sources

@@ -219,7 +219,7 @@ describe("only the operator adds a server", () => {
       }
     };
     walk(src);
-    // The CLI, and the owner's `mcp` IPC handler (`add` from Settings → Plugins): both the operator's only, by
+    // The CLI, and the owner's `mcp` IPC handler (`add` from Settings → Advanced → Plugins): both the operator's only, by
     // the owner's socket and token; no tool, chat, channel, hook or model output reaches either.
     expect(importers.sort()).toEqual(["features/mcp/actions.ts", "features/mcp/cli-command.ts", "features/mcp/parse.ts"]);
   });

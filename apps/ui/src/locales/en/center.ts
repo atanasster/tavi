@@ -214,7 +214,7 @@ export const center = {
   /** `{command}` is the command that decides it, as code. */
   "center.rail.reviewIt": "Review it, or {command}",
   "center.rail.label": "Needs attention",
-  "center.rail.connectedApps": "Connected apps",
+  "center.rail.connectedApps": "Apps",
   "center.rail.channelsToReconnect": "Channels to reconnect",
   "center.rail.nothingElse": "Nothing else is waiting on you.",
   "center.rail.nothing": "Nothing is waiting on you.",
@@ -1003,7 +1003,7 @@ export const center = {
   "center.heartbeatWatch.saved": "Saved.",
 
   "center.heartbeatTargets.unreadable": "The channels could not be read: {error}",
-  "center.heartbeatTargets.noChannels": `Connect a channel in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.channels")} to be messaged there too.`,
+  "center.heartbeatTargets.noChannels": `Connect a channel in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.apps")} to be messaged there too.`,
   "center.heartbeatTargets.full": "At most {count} channel targets: remove one to add another.",
   "center.heartbeatTargets.where": "Where",
   "center.heartbeatTargets.home": "Home (always, when it is on)",

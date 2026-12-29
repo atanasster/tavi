@@ -40,7 +40,7 @@ function ideas<T>(client: SettingsClient, payload: Record<string, unknown>, sche
   return read(client, "ideas", payload, schema);
 }
 
-/** The active ideas; with `includeInactive`, also the tried, snoozed and dismissed ones Settings → Ideas can restore. */
+/** The active ideas; with `includeInactive`, also the tried, snoozed and dismissed ones Settings → Abilities → Ideas can restore. */
 export function listIdeas(client: SettingsClient, workspaceId: string, includeInactive = false): Promise<Outcome<IdeasListAnswer>> {
   return ideas(client, { action: "list", workspaceId, ...(includeInactive ? { includeInactive } : {}) }, IdeasListAnswerSchema);
 }

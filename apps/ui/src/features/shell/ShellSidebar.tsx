@@ -5,6 +5,8 @@ import type { TaskListRow } from "@tavi/contracts";
 import { CenterNav } from "../center/CenterNav.js";
 import type { CanvasStore } from "../chat/store/types.js";
 import { SessionDirectory } from "../sessions/SessionDirectory.js";
+import type { SettingsWaiting } from "../settings/SettingsList.js";
+import type { OpenSettings } from "../settings/SettingsLink.js";
 import { SettingsNav } from "../settings/SettingsNav.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
 import type { Route, SettingsView } from "./route.js";
@@ -14,9 +16,10 @@ import type { useChatNavigation } from "./use-chat-navigation.js";
 import type { useOwnerFeatures } from "./use-owner-features.js";
 
 /**
- * The shell's left zone: the Center's nav on the Center and Settings' on
- * Settings (each a strip of tabs on a phone), the chat list on Chat and Ideas,
- * each folded to its rail; nothing on Setup.
+ * The shell's left zone: the Center's nav on the Center (a strip of tabs on a
+ * phone) and Settings' on Settings (none on a phone, whose overview is the
+ * list), the chat list on Chat and Ideas, each folded to its rail; nothing on
+ * Setup.
  */
 export function ShellSidebar({
   route,
@@ -46,8 +49,8 @@ export function ShellSidebar({
   ideas,
   accounts,
   known,
-  asking,
-  onSettingsView,
+  settingsWaiting,
+  onOpenSettings,
 }: {
   readonly route: Route;
   /** Setup is a page of its own: no chats beside it. */
@@ -84,9 +87,9 @@ export function ShellSidebar({
   readonly accounts: boolean;
   /** Whose page this is has been read. */
   readonly known: boolean;
-  /** How many devices ask to be added, for an admin. */
-  readonly asking: number;
-  readonly onSettingsView: (view: SettingsView) => void;
+  /** How many things on each page of Settings wait, for an admin. */
+  readonly settingsWaiting: SettingsWaiting;
+  readonly onOpenSettings: OpenSettings;
 }) {
   return (
     <ViewBoundary resetKey={route} what="panel">
@@ -97,15 +100,14 @@ export function ShellSidebar({
           <SidebarRail panel="center" onExpand={() => setSidebar(true)} />
         )
       ) : route === "settings" ? (
-        sidebar || phone ? (
+        phone ? null : sidebar ? (
           <SettingsNav
             view={settingsView}
             ideas={ideas}
             accounts={accounts}
             known={known}
-            asking={asking}
-            onView={onSettingsView}
-            onMemory={() => openSection("identity")}
+            waiting={settingsWaiting}
+            onOpen={onOpenSettings}
             onCollapse={() => setSidebar(false)}
           />
         ) : (

@@ -7,7 +7,7 @@ import { DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
 import { workspaceWords } from "./common.js";
 
 /**
- * Settings → System prompt.
+ * Settings → Instructions.
  *
  * The editor's whole job is to make one thing legible: what an operator saves
  * here applies from each chat's next message, not to a turn already running, so

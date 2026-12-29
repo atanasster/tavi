@@ -369,7 +369,7 @@ describe("the web search form", () => {
     const { fake } = client(owner({ addRefused: "search provider brave already exists" }));
     expect(await saveWebSearchProvider(fake, { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toEqual({
       ok: false,
-      message: "search provider brave already exists (the key was stored as search.brave; the Credentials view deletes it)",
+      message: "search provider brave already exists (the key was stored as search.brave; Stored keys deletes it)",
     });
     const refusedKey = client(owner({ setRefused: "credentials are not writable here" }));
     expect(await saveWebSearchProvider(refusedKey.fake, { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toEqual({
@@ -392,7 +392,7 @@ describe("the web search form", () => {
     expect(await searchActions.test(fake, "home")).toEqual({ ok: true, value: "home answered with 2 results." });
     expect(await searchActions.remove(fake, { providerId: "brave", credentialRef: "search.brave" })).toEqual({
       ok: true,
-      value: "brave removed. Its key search.brave stays stored; the Credentials view deletes it.",
+      value: "brave removed. Its key search.brave stays stored; Stored keys deletes it.",
     });
     expect(sent.map((request) => request.payload)).toEqual([
       { action: "enable", providerId: "home" },

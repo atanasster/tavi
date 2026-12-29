@@ -63,7 +63,7 @@ export interface IdeasPageProps extends IdeaLinks {
   readonly onTry: (prompt: string, ideaId: string) => void;
   /** Settings → Models, when no fast model is set. */
   readonly onModels?: (() => void) | undefined;
-  /** Settings → Ideas, where Ideas that are off are turned on. */
+  /** Settings → Abilities → Ideas, where Ideas that are off are turned on. */
   readonly onSettings?: (() => void) | undefined;
 }
 
@@ -255,7 +255,7 @@ export function IdeasPage({ onTry, onModels, onSettings, onOpenTask, onOpenMemor
           onCancel={closeTune}
           onSaved={() => {
             closeTune();
-            // The list says whether Ideas are on, not whether they may read the brief: Settings → Ideas says that.
+            // The list says whether Ideas are on, not whether they may read the brief: Settings → Abilities → Ideas says that.
             setNote(off ? t("ideas.brief.savedOff") : t("ideas.brief.saved"));
             // A rewritten brief ends the ideas that quoted it and drops its words from pinned ones: shown as they are now.
             void load();

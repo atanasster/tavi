@@ -70,7 +70,7 @@ export interface IdeasCommandDependencies {
   readonly routineExists?: (workspaceId: string, principalId: string, routineId: string) => Promise<boolean>;
   /** Whether the operator has a chat on a connection the digest can be sent to; absent offline, where it is not checked. */
   readonly digestReachable?: (workspaceId: string, principalId: string, connectionId: string) => Promise<boolean>;
-  /** A chat's title, so a set-aside chat is named (Settings → Ideas); absent, it is named by id. */
+  /** A chat's title, so a set-aside chat is named (Settings → Abilities → Ideas); absent, it is named by id. */
   readonly chatTitle?: (workspaceId: string, taskId: string) => Promise<string | undefined>;
   /** Whether the workspace has a fast model, which words ideas for the person (the tab says when it has none). */
   readonly modelSet?: (workspaceId: string) => Promise<boolean>;
@@ -302,7 +302,7 @@ export async function ideasCommand(deps: IdeasCommandDependencies, payload: Idea
         };
       }
       case "chips": {
-        // Off in Settings → Ideas: no chips at all. Ideas off, or none to offer: chips for what Tavi can do here.
+        // Off in Settings → Abilities → Ideas: no chips at all. Ideas off, or none to offer: chips for what Tavi can do here.
         const { settings } = await ideas.settings(workspaceId);
         if (!settings.chips) return { ok: true, result: { chips: [] } };
         const limit = payload.limit ?? IDEA_CHIPS_MAX;

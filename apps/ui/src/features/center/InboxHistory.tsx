@@ -6,7 +6,7 @@ import { appendPage, refreshFirstPage, useOlderPage, type Paged } from "../../li
 import { Empty } from "../../ui/Empty.js";
 import { FilterChip, LoadMore, LoadState, PersonChips } from "../../ui/Parts.js";
 import { AppLink } from "../shell/AppLink.js";
-import { settingsPath, taskPath } from "../shell/route.js";
+import { rulePath, taskPath } from "../shell/route.js";
 import { listHistory } from "./approvals-api.js";
 import {
   deciderLabel,
@@ -255,10 +255,7 @@ function HistoryRow({
             <span className={`center-scope center-scope-${item.scope}`}>{SCOPE_LABELS[item.scope]}</span>
             {item.scope === "always" && item.ruleId !== undefined ? (
               <div>
-                <AppLink
-                  href={settingsPath("permissions", `rule-${encodeURIComponent(item.ruleId)}`)}
-                  onFollow={() => onPermissions(item.ruleId)}
-                >
+                <AppLink href={rulePath(item.ruleId)} onFollow={() => onPermissions(item.ruleId)}>
                   {t("center.inboxHistory.revoke")}
                 </AppLink>
               </div>

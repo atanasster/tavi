@@ -41,7 +41,7 @@ Tavi looks for new ideas once a day, between 08:00 and 22:00 by default. Run `ta
 
 ## What Tavi will and won't do
 
-An idea never runs on its own: **Try it** only fills the message box, and a routine made from one is checked before it starts. Ideas read only your approved, non-sensitive memory, your own chats and your brief, never private chats or sensitive memory, and **Settings → Ideas** brings back anything you hid. The details are in [IDEAS.md](../../IDEAS.md).
+An idea never runs on its own: **Try it** only fills the message box, and a routine made from one is checked before it starts. Ideas read only your approved, non-sensitive memory, your own chats and your brief, never private chats or sensitive memory, and **Settings → Abilities → Ideas** brings back anything you hid. The details are in [IDEAS.md](../../IDEAS.md).
 
 ## Related
 

@@ -109,7 +109,7 @@ content, at most once a conversation, while fewer than five wait, not on a topic
 down in the last 30 days (the same skill id, or an id or name that differs
 only in case, spacing or punctuation: `Weekly Report!` is `weekly-report`),
 and not when you turned suggestions off (`tavi config set skills.suggestions
-off`, or **Skill suggestions** in Settings → General). A proposal that waits
+off`, or **Skill suggestions** in Settings → Abilities). A proposal that waits
 for review more than 30 days is shown as expired (`tavi skills list`, `show
 --body` and the Skills panel): nothing rejects it for you, and it stays yours
 to approve or reject, but it no longer counts toward the five. A proposal

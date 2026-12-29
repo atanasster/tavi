@@ -166,9 +166,9 @@ describe("an OAuth callback page in Bulgarian", () => {
     const outcome = await flows.callback({ state: "no-such-state-0000000" });
     expect(outcome).toEqual({
       ok: false,
-      message: "This sign-in link is no longer valid. Start again from Settings → Channels.",
+      message: "This sign-in link is no longer valid. Start again from Settings → Apps.",
       locale: "bg",
-      said: `Тази връзка за вход вече не е валидна. Започни отново от ${coreIn("bg")("nav.route.settings")} → ${coreIn("bg")("nav.settings.channels")}.`,
+      said: `Тази връзка за вход вече не е валидна. Започни отново от ${coreIn("bg")("nav.route.settings")} → ${coreIn("bg")("nav.settings.apps")}.`,
     });
     const page = oauthCallbackPage(outcome);
     expect(page.body).toContain('<html lang="bg">');

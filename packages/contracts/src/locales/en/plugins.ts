@@ -139,7 +139,7 @@ export const plugins = {
   "plugins.gmail.scope.mail": "Read and label your mail, write drafts, and send as you (only while Gmail is on)",
   "plugins.gmail.scope.calendar": "See your calendars and free time, and add or change events (only while the calendar is on)",
   "plugins.gmail.setupHelp":
-    "Set up Google once from Connected apps (Set up Google): a Google Cloud project of your own with the Gmail and Calendar APIs, a published consent screen, and an OAuth client of type Desktop app, whose downloaded JSON you drop there; or enter its client ID and secret here. Your other Google apps use the same client. An app left in Testing signs in for 7 days at a time. Mail sent through this channel goes out as you, from your address, into your Sent folder.",
+    "Set up Google once from Settings → Apps (Set up Google): a Google Cloud project of your own with the Gmail and Calendar APIs, a published consent screen, and an OAuth client of type Desktop app, whose downloaded JSON you drop there; or enter its client ID and secret here. Your other Google apps use the same client. An app left in Testing signs in for 7 days at a time. Mail sent through this channel goes out as you, from your address, into your Sent folder.",
 
   // ——— Mailgun's setup words (`tavi.mailgun`).
   "plugins.mailgun.app.name": "Email (Mailgun)",
@@ -158,7 +158,7 @@ export const plugins = {
   "plugins.mailgun.signingKey.help": "Mailgun → Webhooks → HTTP webhook signing key: a separate secret from the API key.",
   "plugins.mailgun.address": "Email address",
   "plugins.mailgun.setupHelp":
-    "Add a Mailgun inbound route that forwards to this connection's webhook address (behind your https reverse proxy), and allow each sender's address in Allowed people.",
+    "Add a Mailgun inbound route that forwards to this connection's webhook address (behind your https reverse proxy), and allow each sender's address in People on channels.",
 
   // ——— The guard (`tavi.guard`): what its hook discloses, and why it asks, as an approval card says it.
   "plugins.guard.disclosure": "Asks before a shell command that deletes or overwrites files, and says what it would touch.",

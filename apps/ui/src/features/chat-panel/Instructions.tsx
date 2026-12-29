@@ -42,7 +42,7 @@ export function Instructions({
   /** A new chat's instructions, held by the page until its first message carries them. */
   readonly draft?: string | undefined;
   readonly onDraft?: ((text: string) => void) | undefined;
-  /** Settings → System prompt; absent for a person who may not open it. */
+  /** Settings → Instructions; absent for a person who may not open it. */
   readonly onSettings?: (() => void) | undefined;
   readonly onSoul?: (() => void) | undefined;
   readonly onOpenTask?: ((taskId: string) => void) | undefined;

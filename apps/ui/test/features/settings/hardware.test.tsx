@@ -253,7 +253,7 @@ async function hardware({
   };
 }
 
-describe("Settings → Hardware", () => {
+describe("Settings → Home devices", () => {
   it("lists what waits first, and says that something does", async () => {
     const { view } = await hardware();
     const rows = [...view.querySelectorAll(".household-person")].map((row) => row.textContent);
@@ -1381,7 +1381,7 @@ const WAITING: HardwareUnit = {
   review: { ...pending, board: null },
 };
 
-describe("Settings → Hardware, a new board", () => {
+describe("Settings → Home devices, a new board", () => {
   const code = (dialog: HTMLElement) => dialog.querySelector('input[name="code"]') as HTMLInputElement;
 
   it("is found on the network, says what it is, and is joined by its code", async () => {
@@ -1691,7 +1691,7 @@ describe("Settings → Hardware, a new board", () => {
   });
 });
 
-describe("Settings → Hardware, a device that asks to be added", () => {
+describe("Settings → Home devices, a device that asks to be added", () => {
   const ASKING: AskingUnit = { ...NEAR, since: AT };
   const ASKS = '[aria-label="Devices that ask to be added"]';
   const ADD = `Add Comfort coach, ${UNIT.slice(0, 8)} at ${NEAR.at}`;
@@ -1833,7 +1833,7 @@ describe("Settings → Hardware, a device that asks to be added", () => {
   });
 });
 
-describe("Settings → Hardware, what new devices list this Tavi as", () => {
+describe("Settings → Home devices, what new devices list this Tavi as", () => {
   it("is said with where they reach it, and changed by an admin", async () => {
     const { view, asked, press, dialog, inDialog } = await hardware();
     expect(view.textContent).toContain("New devices list this Tavi as Tavi 0123.");

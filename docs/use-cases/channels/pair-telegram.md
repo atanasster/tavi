@@ -2,7 +2,7 @@
 
 Talk to Tavi from Telegram through a bot of your own: add the bot from a terminal, pair your account with a one-time code, and say hello. About five minutes.
 
-> **Uses:** channels (`tavi channels list`, **Settings → Channels**) · allowed people (**Settings → Allowed people**, `tavi channels people`) · pairing with a one-time code
+> **Uses:** channels (`tavi channels list`, **Settings → Apps**) · allowed people (**Settings → People**, `tavi channels people`) · pairing with a one-time code
 > **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · Telegram on your phone or computer
 
 ## 1. Create a bot and add it
@@ -25,7 +25,7 @@ Run `tavi channels list`. Your bot's row says **running** once Telegram has acce
 
 ## 3. Pair your account
 
-Open **Settings → Allowed people**, tick **This is me**, give yourself a **Display name**, and choose **Pair with a code**. Send the code to your bot within ten minutes: scan the QR code with your phone, tap **Open in Telegram**, or send `/link` and the code. From a terminal, `tavi channels link telegram` does the same.
+Open **Settings → People**, tick **This is me**, give yourself a **Display name**, and choose **Pair with a code**. Send the code to your bot within ten minutes: scan the QR code with your phone, tap **Open in Telegram**, or send `/link` and the code. From a terminal, `tavi channels link telegram` does the same.
 
 <!-- cover -->
 ![The pairing panel: the code to send, valid until a time, the QR code, the /link command, Open in Telegram, and Cancel and Check now](../../assets/use-cases/channels/pair-telegram/03-pair-your-account.webp)
@@ -34,7 +34,7 @@ Open **Settings → Allowed people**, tick **This is me**, give yourself a **Dis
 
 Tavi shows who sent the code and asks **Is this you?** Choose **Yes, it's me** if it was. You're listed under your display name, marked **you**, with your Telegram user ID.
 
-![Allowed people: you, with your Telegram user ID and the Telegram connection, and Revoke access](../../assets/use-cases/channels/pair-telegram/04-confirm-it-was-you.webp)
+![People on channels: you, with your Telegram user ID and the Telegram connection, and Revoke access](../../assets/use-cases/channels/pair-telegram/04-confirm-it-was-you.webp)
 
 ## 5. Say hello
 

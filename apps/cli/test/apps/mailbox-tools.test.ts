@@ -471,7 +471,7 @@ describe("drafting and sending", () => {
 describe("a lapsed sign-in that a person may be asked about", () => {
   it("waits for the mailbox to be connected again, through the call's ask", async () => {
     const lapsed = async (): Promise<string> => {
-      throw new TaviError("NOT_CONFIGURED", "Gmail's sign-in expired: reconnect it in Settings → Channels", {
+      throw new TaviError("NOT_CONFIGURED", "Gmail's sign-in expired: reconnect it in Settings → Apps", {
         details: { signIn: true, connectionId: "gmail-1" },
       });
     };
@@ -498,7 +498,7 @@ describe("a lapsed sign-in that a person may be asked about", () => {
 
   it("fails the call as before when its re-run meets the lapsed sign-in again: one re-run per call", async () => {
     const lapsed = async (): Promise<string> => {
-      throw new TaviError("NOT_CONFIGURED", "Gmail's sign-in expired: reconnect it in Settings → Channels", {
+      throw new TaviError("NOT_CONFIGURED", "Gmail's sign-in expired: reconnect it in Settings → Apps", {
         details: { signIn: true, connectionId: "gmail-1" },
       });
     };
@@ -516,7 +516,7 @@ describe("a lapsed sign-in that a person may be asked about", () => {
 
 describe("a lapsed sign-in", () => {
   const lapsed = async (): Promise<string> => {
-    throw new TaviError("NOT_CONFIGURED", "Gmail's sign-in expired: reconnect it in Settings → Channels", {
+    throw new TaviError("NOT_CONFIGURED", "Gmail's sign-in expired: reconnect it in Settings → Apps", {
       details: { signIn: true, connectionId: "gmail-1" },
     });
   };
@@ -536,7 +536,7 @@ describe("a lapsed sign-in", () => {
         { query: "x" },
         { executionPolicy: { mode: "unattended", humanQuestionsAllowed: false, workerWaitsAllowed: false } },
       ),
-    ).rejects.toMatchObject({ code: "NOT_CONFIGURED", message: expect.stringContaining("reconnect it in Settings → Channels") });
+    ).rejects.toMatchObject({ code: "NOT_CONFIGURED", message: expect.stringContaining("reconnect it in Settings → Apps") });
   });
 
   it("treats Gmail refusing a sign-in revoked before its token expired as a lapsed one", async () => {

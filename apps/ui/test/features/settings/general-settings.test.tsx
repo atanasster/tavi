@@ -3,13 +3,14 @@ import { DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS, parseNoThumbnailHosts, type Workspa
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 
-import { GeneralSettings } from "../../../src/features/settings/GeneralSettings.js";
+import { Abilities, WebBrowserSettings } from "../../../src/features/settings/Abilities.js";
+import { Advanced } from "../../../src/features/settings/Advanced.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { button, clickSettled as click, mountSettled as mount, settle, unmountAll } from "../../support/dom.js";
 
 /**
- * Settings → General's task summaries:
+ * What the General page held, now under Abilities, its Web browser, and Advanced. Task summaries:
  * on by default, the switch writes `activitySummaries`, and the model choice
  * defaults to the fast role's model, else each task's own.
  */
@@ -122,18 +123,20 @@ function owner(initial: WorkspaceSettingsAnswer["settings"], older = false, disa
   return { client, writes };
 }
 
+const noop = () => undefined;
+
 /** The checkbox inside the label that reads `text`, or undefined. */
 const checkbox = (page: ParentNode, text: string): HTMLInputElement | undefined =>
   [...page.querySelectorAll<HTMLInputElement>("label > input[type=checkbox]")].find(
     (input) => (input.parentElement?.textContent ?? "").trim() === text,
   );
 
-describe("task summaries in Settings → General", () => {
+describe("task summaries in Settings → Abilities", () => {
   it("are on by default, turn off with the switch, and use the fast role, else each task's own model, until one is chosen", async () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     expect(page.textContent).toContain("Task summaries");
@@ -160,7 +163,7 @@ describe("task summaries in Settings → General", () => {
     const { client } = owner({ activitySummaryModel: { connectionId: "ollama", model: "llama3" } });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     expect(page.querySelector('[aria-label="summary model"]')?.textContent).toContain("llama3 (Ollama)");
@@ -175,27 +178,33 @@ async function type(input: HTMLInputElement, value: string): Promise<void> {
   });
 }
 
-describe("an older owner in Settings → General", () => {
+describe("an older owner in Settings → Abilities", () => {
   it("shows neither task summaries nor thumbnail hosts when the owner does not answer for them", async () => {
     const { client } = owner({}, true);
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
-    expect(page.textContent).toContain("Timezone");
+    expect(page.textContent).toContain("Share prices");
     expect(page.textContent).not.toContain("Task summaries");
     expect(checkbox(page, "Summarize finished tasks")).toBeUndefined();
-    expect(page.textContent).not.toContain("Browser thumbnails");
+    const browser = await mount(
+      <InWorkspace client={client} workspaceId="default">
+        <WebBrowserSettings household={false} />
+      </InWorkspace>,
+    );
+    expect(browser.textContent).toContain("Browser profile");
+    expect(browser.textContent).not.toContain("Browser thumbnails");
   });
 });
 
-describe("browser thumbnail hosts in Settings → General", () => {
+describe("browser thumbnail hosts in Settings → Abilities → Web browser", () => {
   it("shows the defaults, saves a list, checks it first, and resets to the defaults", async () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <WebBrowserSettings household={false} />
       </InWorkspace>,
     );
     const field = () => page.querySelector<HTMLInputElement>('input[aria-label="hosts without thumbnails"]') as HTMLInputElement;
@@ -228,7 +237,7 @@ describe("browser thumbnail hosts in Settings → General", () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <WebBrowserSettings household={false} />
       </InWorkspace>,
     );
     const field = page.querySelector<HTMLInputElement>('input[aria-label="hosts without thumbnails"]') as HTMLInputElement;
@@ -240,12 +249,12 @@ describe("browser thumbnail hosts in Settings → General", () => {
   });
 });
 
-describe("how long videos are kept, in Settings → General", () => {
+describe("how long videos are kept, in Settings → Abilities", () => {
   it("saves like the page's other fields: primary, and only once the number has changed and is in range (Mac mini UI check)", async () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     const field = () => page.querySelector<HTMLInputElement>('input[aria-label="days a video is kept"]') as HTMLInputElement;
@@ -265,7 +274,7 @@ describe("how long videos are kept, in Settings → General", () => {
   });
 });
 
-describe("a save the owner refuses, in Settings → General", () => {
+describe("a save the owner refuses, in Settings → Abilities", () => {
   it("is said as a failure, an alert, not in the grey of a saved one", async () => {
     const { client } = owner({});
     const refusing: SettingsClient = {
@@ -276,7 +285,7 @@ describe("a save the owner refuses, in Settings → General", () => {
     };
     const page = await mount(
       <InWorkspace client={refusing} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     const field = page.querySelector<HTMLInputElement>('input[aria-label="days a video is kept"]') as HTMLInputElement;
@@ -289,34 +298,40 @@ describe("a save the owner refuses, in Settings → General", () => {
   });
 });
 
-describe("a plugin turned off in Settings → General", () => {
+describe("a plugin turned off", () => {
   it("shows no setting only the browser, flight search or video plugin reads while it is off", async () => {
-    const page = async (disabledPlugins?: string[]) =>
-      await mount(
-        <InWorkspace client={owner({}, false, disabledPlugins).client} workspaceId="default">
-          <GeneralSettings />
+    const pages = async (disabledPlugins?: string[]) => {
+      const { client } = owner({}, false, disabledPlugins);
+      return await mount(
+        <InWorkspace client={client} workspaceId="default">
+          <Abilities ideas onOpen={noop} />
+          <WebBrowserSettings household={false} />
         </InWorkspace>,
       );
-    const on = await page();
-    expect(checkbox(on, "Search flights with Kiwi.com")).not.toBeNull();
+    };
+    const link = 'a[href="/settings/abilities/browser"]';
+    const on = await pages();
+    expect(checkbox(on, "Search flights with Kiwi.com")).toBeDefined();
     expect(on.querySelector('input[aria-label="let the agent read videos"]')).not.toBeNull();
+    expect(on.querySelector(link)).not.toBeNull();
     expect(on.textContent).toContain("Browser profile");
     expect(on.textContent).toContain("Browser thumbnails");
-    const off = await page(["tavi.browser", "tavi.flights", "tavi.video"]);
+    const off = await pages(["tavi.browser", "tavi.flights", "tavi.video"]);
     expect(checkbox(off, "Search flights with Kiwi.com")).toBeUndefined();
     expect(off.querySelector('input[aria-label="let the agent read videos"]')).toBeNull();
+    expect(off.querySelector(link)).toBeNull();
     expect(off.textContent).not.toContain("Browser profile");
     expect(off.textContent).not.toContain("Browser thumbnails");
-    expect(off.textContent).toContain("Timezone");
+    expect(off.textContent).toContain("The browser is turned off under Plugins.");
   });
 });
 
-describe("flight search and site recipes in Settings → General", () => {
+describe("flight search and site recipes in Settings → Abilities", () => {
   it("turns the flight search and its best-effort Google Flights back end off, each on its own", async () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     expect(page.textContent).toContain("best effort");
@@ -333,7 +348,7 @@ describe("flight search and site recipes in Settings → General", () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     expect(page.textContent).toContain("one-way trips only");
@@ -356,7 +371,7 @@ describe("flight search and site recipes in Settings → General", () => {
   it("names where the weather comes from, with links", async () => {
     const page = await mount(
       <InWorkspace client={owner({}).client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     await settle();
@@ -368,7 +383,7 @@ describe("flight search and site recipes in Settings → General", () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     const field = page.querySelector<HTMLInputElement>("#finnhub-key");
@@ -388,7 +403,7 @@ describe("flight search and site recipes in Settings → General", () => {
   it("names each switch by the words beside it, so a name holds its visible text", async () => {
     const page = await mount(
       <InWorkspace client={owner({}).client} workspaceId="default">
-        <GeneralSettings />
+        <Abilities ideas onOpen={noop} />
       </InWorkspace>,
     );
     const mismatched = [...page.querySelectorAll<HTMLInputElement>("label > input[type=checkbox][aria-label]")]
@@ -401,7 +416,7 @@ describe("flight search and site recipes in Settings → General", () => {
     const { client } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <WebBrowserSettings household={false} />
       </InWorkspace>,
     );
     await settle();
@@ -418,7 +433,7 @@ describe("saving a site recipe as a site note", () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <WebBrowserSettings household={false} />
       </InWorkspace>,
     );
     await settle();
@@ -439,13 +454,13 @@ describe("saving a site recipe as a site note", () => {
   });
 });
 
-describe("Reset instance in Settings → General", () => {
+describe("Reset instance in Settings → Advanced", () => {
   it("asks for the typed word, sends it, and hands the page over to start again", async () => {
     const { client, writes } = owner({});
     let reset = 0;
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings onReset={() => (reset += 1)} />
+        <Advanced household={false} onOpen={noop} onReset={() => (reset += 1)} />
       </InWorkspace>,
     );
     await act(async () => button(page, "Reset instance…")?.click());
@@ -469,7 +484,7 @@ describe("Reset instance in Settings → General", () => {
     const { client } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings household />
+        <Advanced household onOpen={noop} />
       </InWorkspace>,
     );
     expect(button(page, "Reset instance…")).toBeUndefined();
@@ -480,7 +495,7 @@ describe("Reset instance in Settings → General", () => {
     const { client, writes } = owner({});
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Advanced household={false} onOpen={noop} />
       </InWorkspace>,
     );
     await act(async () => button(page, "Reset instance…")?.click());
@@ -490,13 +505,15 @@ describe("Reset instance in Settings → General", () => {
   });
 });
 
-describe("Run setup again in Settings → General", () => {
+describe("Run setup again in Settings → Advanced", () => {
   it("opens every setup step through onRunSetup, writing nothing, and is absent where the owner offers no setup", async () => {
     const { client, writes } = owner({});
     let runs = 0;
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings
+        <Advanced
+          household={false}
+          onOpen={noop}
           onRunSetup={() => {
             runs += 1;
           }}
@@ -511,7 +528,7 @@ describe("Run setup again in Settings → General", () => {
     unmountAll();
     const without = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <GeneralSettings />
+        <Advanced household={false} onOpen={noop} />
       </InWorkspace>,
     );
     expect(button(without, "Run setup again")).toBeUndefined();

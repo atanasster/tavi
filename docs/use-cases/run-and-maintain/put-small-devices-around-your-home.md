@@ -16,7 +16,7 @@ Give each place a device: `tavi device add kitchen --name "Kitchen"`, then `tavi
 
 ## 2. Let a board in
 
-Boards reach Tavi through a door that is shut until you open it: run `tavi door on`, then keep `tavi door serve` running (`tavi service unit --door` prints a service for it). For a board with a label, run `tavi device join`, or choose **Find a new board** in **Settings → Hardware**: it finds the board on your network, asks for the code on the label, and shows you what the board says it is before you make it a board of the kitchen (in the terminal, with `tavi device accept 0b0b0b0b --into kitchen`, with the id that `join` shows). For one that asks for six digits, run `tavi device pair kitchen` and give it the code, which lets in one board and is good for ten minutes. The desk's board comes in the same way.
+Boards reach Tavi through a door that is shut until you open it: run `tavi door on`, then keep `tavi door serve` running (`tavi service unit --door` prints a service for it). For a board with a label, run `tavi device join`, or choose **Find a new board** in **Settings → Home devices**: it finds the board on your network, asks for the code on the label, and shows you what the board says it is before you make it a board of the kitchen (in the terminal, with `tavi device accept 0b0b0b0b --into kitchen`, with the id that `join` shows). For one that asks for six digits, run `tavi device pair kitchen` and give it the code, which lets in one board and is good for ten minutes. The desk's board comes in the same way.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/02-let-a-board-in-dark.svg">
@@ -52,13 +52,13 @@ Some things should not wait for a model. `tavi device rule kitchen --when button
 
 ## 6. See them all in the web UI
 
-Open **Settings → Hardware**. Each device is there by its name, and **Manage** opens the rest: what it last measured and says it is, its name and voice, its settings, who may use it and its rules. Letting a board in, approving, permits, settings and rules are all done there too; only the door is turned on in the terminal.
+Open **Settings → Home devices**. Each device is there by its name, and **Manage** opens the rest: what it last measured and says it is, its name and voice, its settings, who may use it and its rules. Letting a board in, approving, permits, settings and rules are all done there too; only the door is turned on in the terminal.
 
 A device that measures has more there: the room it is in, how often it measures, which of its readings are remembered and for how long, and which of your screens show them, always or only when somebody asks. Does a better thermometer show something else? Type what that one shows, and Tavi says by how much the device will be corrected from then on. To ask one device about another, "show me the balcony sensor", let it read that one under who may use it. For its page to open as well, give the sensor a room and turn that screen on for it.
 
 A device that watches a door, a leak, smoke or carbon monoxide, or whether somebody is in, has those under **What it watches**: give each a room, and a door or an alarm a name such as "Under the sink". Ask "Is there a leak?" from then on. A sensor that is not heard is never called dry or closed, and taking a device out while its alarm sounds asks you once more. This is no certified alarm: for smoke and carbon monoxide, also have a detector that sounds by itself ([Connect your home's sensors](connect-your-homes-sensors.md)).
 
-A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → General → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
+A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → Abilities → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
 
 <!-- cover -->
 ![Settings, Hardware, the kitchen: what it last measured, what it says it is, and its name](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)

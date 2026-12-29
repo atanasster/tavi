@@ -84,7 +84,7 @@ walkGuide("extend/write-a-channel-plugin", {
       expect(screen.join("\n")).toContain(`installed ${ID}@1.0.0 (proposed)`);
     },
     "review-what-it-reaches": async (walk) => {
-      const page = await walk.open("/settings/plugins");
+      const page = await walk.open("/settings/advanced/plugins");
       const row = page.locator(`[id="plugin-row-${ID}"]`);
       await row.getByText("awaits review", { exact: true }).waitFor();
       await expect(row.textContent()).resolves.toMatch(/Receives messages from outside and can send as you on Parrot/i);
@@ -122,7 +122,7 @@ walkGuide("extend/write-a-channel-plugin", {
           },
         )
         .toBe("running");
-      const channels = await walk.open("/settings/messaging");
+      const channels = await walk.open("/settings/apps/channels");
       const connection = channels.locator("li.row", { hasText: "Parrot" }).first();
       await connection.waitFor();
       await walk.shot(connection);

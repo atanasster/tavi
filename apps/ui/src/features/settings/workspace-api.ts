@@ -32,30 +32,6 @@ export const resetInstance = (client: SettingsClient): Promise<Outcome<ResetInst
 export const workspaceSettingsActions = {
   load: (client: SettingsClient, workspaceId: string) =>
     ask<WorkspaceSettingsAnswer>(client, "workspace-settings", { action: "get", workspaceId }),
-  async setTimezone(
-    client: SettingsClient,
-    workspaceId: string,
-    timezone: string,
-    expectedRevision: number,
-  ): Promise<Outcome<string | undefined>> {
-    const written = await ask<WorkspaceSettingsAnswer>(client, "workspace-settings", {
-      action: "set",
-      workspaceId,
-      key: "timezone",
-      value: timezone,
-      expectedRevision,
-    });
-    return mapOutcome(written, (value) => translateNow("settings.workspace.timezoneSet", { zone: value.effective.timezone }));
-  },
-  async useHostTimezone(client: SettingsClient, workspaceId: string, expectedRevision: number): Promise<Outcome<string | undefined>> {
-    const written = await ask<WorkspaceSettingsAnswer>(client, "workspace-settings", {
-      action: "unset",
-      workspaceId,
-      key: "timezone",
-      expectedRevision,
-    });
-    return mapOutcome(written, (value) => translateNow("settings.workspace.hostZone", { zone: value.hostTimezone }));
-  },
   /** The language Tavi speaks (`workspace.locale`): the canvas, chats and channels alike. */
   setLanguage: (
     client: SettingsClient,
@@ -211,22 +187,6 @@ export const workspaceSettingsActions = {
         ? translateNow("settings.workspace.tasksHomeTavi")
         : translateNow("settings.workspace.tasksHomeServer", { server }),
     );
-  },
-  /** Masking credential shapes in tool results on or off. On is the default, so turning it on clears the key. */
-  async setRedactToolResults(
-    client: SettingsClient,
-    workspaceId: string,
-    on: boolean,
-    expectedRevision: number,
-  ): Promise<Outcome<string | undefined>> {
-    const written = await ask<WorkspaceSettingsAnswer>(
-      client,
-      "workspace-settings",
-      on
-        ? { action: "unset", workspaceId, key: "redactToolResults", expectedRevision }
-        : { action: "set", workspaceId, key: "redactToolResults", value: "off", expectedRevision },
-    );
-    return mapOutcome(written, () => translateNow(on ? "settings.workspace.redactOn" : "settings.workspace.redactOff"));
   },
   /** The video tools on or off. On is the default, so turning them on clears the key. */
   async setVideoEnabled(

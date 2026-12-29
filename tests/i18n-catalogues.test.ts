@@ -258,7 +258,7 @@ describe("language packs", () => {
     expect(titleCased("Готово… Да")).toBe(false);
     expect(titleCased("Първи ред\nВтори ред")).toBe(false);
     expect(titleCased("Пише в България")).toBe(false);
-    expect(titleCased("Отвори Настройки → Свързани приложения.")).toBe(false);
+    expect(titleCased("Отвори Настройки → Приложения.")).toBe(false);
     expect(titleCased("Отвори Настройки и Модели")).toBe(true);
     expect(FOREIGN_QUOTES.test("Отвори «Настройки»")).toBe(true);
     expect(FOREIGN_QUOTES.test("Отвори “Настройки”")).toBe(true);

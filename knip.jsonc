@@ -62,8 +62,8 @@
         "@fontsource-variable/bricolage-grotesque",
         "@fontsource-variable/onest"
       ],
-      // The overflow probe: tests/integration/overflow.bg.real.test.ts reads it by path and runs it in each page.
-      "entry": ["scripts/overflow-probe.js"]
+      // The probes: tests/integration's real walks read them by path and run them in each page.
+      "entry": ["scripts/*-probe.js"]
     },
     "packages/builtin/browser": {
       // Playwright launches these by path as the confined Chromium and its in-sandbox shim.

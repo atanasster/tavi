@@ -87,7 +87,7 @@ Give `models test`, `models discover` and `schedules run` a request timeout of a
   - A write changes that one key and stores the whole document as a compare-and-set against `expectedRevision`, or against the revision it read when that is omitted; a stale one is `CONFLICT`.
   - An invalid zone is `INVALID_INPUT` naming the value.
 
-  Every action answers `{ workspaceId, revision, settings, effective: { timezone, activitySummaries, browserNoThumbnailHosts, homeChat, homeDmLink, keptModelRequests, promptLayout, travelFlightSearch, travelGoogleFlights, pdfEnabled, redactToolResults, memory }, hostTimezone }`. `settings` is what is stored. Settings → General hides an `effective` field the owner does not report; this build always sends them. The `effective` fields:
+  Every action answers `{ workspaceId, revision, settings, effective: { timezone, activitySummaries, browserNoThumbnailHosts, homeChat, homeDmLink, keptModelRequests, promptLayout, travelFlightSearch, travelGoogleFlights, pdfEnabled, redactToolResults, memory }, hostTimezone }`. `settings` is what is stored. Settings hides an `effective` field the owner does not report; this build always sends them. The `effective` fields:
 
   | Field | Meaning |
   | --- | --- |

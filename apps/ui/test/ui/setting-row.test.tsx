@@ -221,7 +221,7 @@ describe("a setting's row", () => {
           help="Where it looks"
           value="Tavily"
           link={(className, children) => (
-            <a className={className} href="/settings/search">
+            <a className={className} href="/settings/abilities/web-search">
               {children}
             </a>
           )}

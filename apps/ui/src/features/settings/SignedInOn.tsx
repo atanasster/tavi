@@ -1,10 +1,9 @@
 import type { PeopleSignInsResult, SignIn } from "@tavi/contracts";
 
-import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import { ask, mapOutcome } from "../../lib/ipc.js";
-import { LoadState, PageHead, PageNote } from "../../ui/Parts.js";
+import { LoadState } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow, ValueRow } from "../../ui/SettingRow.js";
 import type { AccountActions } from "../shell/account.js";
@@ -61,18 +60,5 @@ export function SignedInOn({
         );
       })}
     </SettingGroup>
-  );
-}
-
-/** Settings → My devices: the devices of My account, by themselves. */
-export function MyDevices({ account }: { readonly account: AccountActions }) {
-  const t = useT();
-  const { busy, note, tone, run } = useAction(() => undefined);
-  return (
-    <section className="settings settings-column">
-      <PageHead className="settings-head" title={t("settings.devices.title")} />
-      <PageNote tone={tone} note={note} />
-      <SignedInOn account={account} busy={busy} run={run} />
-    </section>
   );
 }

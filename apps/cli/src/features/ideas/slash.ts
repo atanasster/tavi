@@ -66,7 +66,11 @@ export function ideasSlashCommand(
     if (!("ideas" in answer.result)) return { text: USAGE };
     // Off, the tab shows no cards: neither does this, whatever is still stored.
     if (answer.result.enabled === false)
-      return { text: t("channel.ideas.off", { path: renderTextRef(navPath("nav.route.settings", "nav.settings.ideas"), t) ?? "" }) };
+      return {
+        text: t("channel.ideas.off", {
+          path: renderTextRef(navPath("nav.route.settings", "nav.settings.abilities", "nav.abilities.ideas"), t) ?? "",
+        }),
+      };
     const top = answer.result.ideas.filter((idea) => idea.status === "active").slice(0, IDEA_FOR_YOU_MAX);
     if (top.length === 0) return { text: t("channel.ideas.none") };
     const lines = top.map((idea, index) =>

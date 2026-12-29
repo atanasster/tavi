@@ -2,7 +2,7 @@
 
 Talk to Tavi from a chat service it doesn't know yet: a plugin that takes the service's messages from a webhook and sends Tavi's replies to its API. The example is Parrot, a made-up team chat. About thirty minutes.
 
-> **Uses:** channel plugins (`tavi plugins list`) · channels (`tavi channels list`, **Settings → Channels**) · allowed people (**Settings → Allowed people**)
+> **Uses:** channel plugins (`tavi plugins list`) · channels (`tavi channels list`, **Settings → Apps**) · allowed people (**Settings → People**)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md)) · a chat service with an official API that posts each new message to a webhook and takes replies over HTTP
 
 ## 1. Describe the channel
@@ -145,15 +145,15 @@ export function register({ registerChannel, z, TaviError }) {
 
 ## 3. Review what it reaches
 
-Open **Settings → Plugins**. Before any of its code runs, the plugin says it **receives messages from outside and can send as you on Parrot**, and lists its webhook route with its size limit. A channel runs inside Tavi's own process, never as a confined worker, so it is approved in-process, and only from the terminal: the row names the command. Approve only code you have read.
+Open **Settings → Advanced → Plugins**. Before any of its code runs, the plugin says it **receives messages from outside and can send as you on Parrot**, and lists its webhook route with its size limit. A channel runs inside Tavi's own process, never as a confined worker, so it is approved in-process, and only from the terminal: the row names the command. Approve only code you have read.
 
 ![The acme.parrot row awaiting review: receives messages from outside and can send as you on Parrot, its inbox webhook route and body cap, with the tavi plugins approve acme.parrot 1.0.0 --in-process command to run, Reject and Remove](../../assets/use-cases/extend/write-a-channel-plugin/03-review-what-it-reaches.webp)
 
 ## 4. Approve it, enable it and add a connection
 
-Run `tavi plugins approve acme.parrot 1.0.0 --in-process`, choose **Enable** (or `tavi plugins enable acme.parrot`), and restart `tavi serve`. Then add a connection with your API's address and the two secrets, each read from a file: `tavi channels add parrot --apiUrl https://parrot.example/api --secret-file apiToken=./parrot-token --secret-file webhookSecret=./parrot-webhook-secret`. **Settings → Channels** offers the same form, drawn from your manifest, and shows the connection running, with **No one allowed** until you allow someone.
+Run `tavi plugins approve acme.parrot 1.0.0 --in-process`, choose **Enable** (or `tavi plugins enable acme.parrot`), and restart `tavi serve`. Then add a connection with your API's address and the two secrets, each read from a file: `tavi channels add parrot --apiUrl https://parrot.example/api --secret-file apiToken=./parrot-token --secret-file webhookSecret=./parrot-webhook-secret`. **Settings → Apps** offers the same form, drawn from your manifest, and shows the connection running, with **No one allowed** until you allow someone.
 
-![Settings → Channels: the Parrot connection, running, marked No one allowed: it answers no one until you allow a person on it](../../assets/use-cases/extend/write-a-channel-plugin/04-approve-it-enable-it-and-add-a-connection.webp)
+![Settings → Apps: the Parrot connection, running, marked No one allowed: it answers no one until you allow a person on it](../../assets/use-cases/extend/write-a-channel-plugin/04-approve-it-enable-it-and-add-a-connection.webp)
 
 ## 5. Point the service at Tavi
 
@@ -166,7 +166,7 @@ Choose a port for Tavi's webhook listener, `tavi channels ingress --port 48733`,
 
 ## 6. Allow yourself
 
-Nobody reaches Tavi until you allow them. Open **Settings → Allowed people**, choose the Parrot connection, enter your own Parrot user, `u-sam`, tick **This is me**, and choose **Allow person**. Someone else gets a person ID of their own instead, with their own memory, and you decide their approvals.
+Nobody reaches Tavi until you allow them. Open **Settings → People**, choose the Parrot connection, enter your own Parrot user, `u-sam`, tick **This is me**, and choose **Allow person**. Someone else gets a person ID of their own instead, with their own memory, and you decide their approvals.
 
 ![Allow a person: the Parrot connection, Parrot user u-sam, This is me ticked, and Allow person](../../assets/use-cases/extend/write-a-channel-plugin/06-allow-yourself.webp)
 

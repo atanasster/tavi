@@ -17,7 +17,7 @@ describe("apps answer text", () => {
       appsAnswerText({ action: "add", workspaceId: "default" } as never, { added: { appId, pluginId } });
     expect(add("google-maps", "mcp.gmaps")).toBe(
       [
-        "added google-maps (mcp.gmaps); give it your Maps API key in Settings → Connected apps, or:",
+        "added google-maps (mcp.gmaps); give it your Maps API key in Settings → Apps, or:",
         "  tavi credentials set plugins.mcp.gmaps.apiKey --file <file>",
         "  tavi plugins config mcp.gmaps --set apiKey=plugins.mcp.gmaps.apiKey",
         "",

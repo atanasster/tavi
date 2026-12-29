@@ -2,7 +2,7 @@
 
 See every setting your workspace has, change one from the terminal or the web canvas, and put it back to its default. About three minutes.
 
-> **Uses:** workspace settings (`tavi config get`, `tavi config set workspace.timezone Europe/Berlin`, `tavi config unset workspace.timezone`) · **Settings → General** in the canvas
+> **Uses:** workspace settings (`tavi config get`, `tavi config set workspace.timezone Europe/Berlin`, `tavi config unset workspace.timezone`) · **Settings** in the canvas
 > **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for step 3, the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. See every setting
@@ -25,9 +25,9 @@ Run `tavi config set workspace.timezone Europe/Berlin`. The change reaches Tavi'
 
 ## 3. Change one on the canvas
 
-Open **Settings → General**. The time zone you just set is shown under **Timezone**. Untick **Summarize finished tasks** under **Task summaries**: it's saved as you click, and finished chats keep the first line of their prompt as their title instead of a generated one.
+Open **Settings → Account**: the time zone you just set is beside **Timezone**. Then open **Settings → Abilities** and untick **Summarize finished tasks** under **Task summaries**: it's saved as you click, and finished chats keep the first line of their prompt as their title instead of a generated one.
 
-![Settings → General: Timezone Europe/Berlin, and Task summaries with Summarize finished tasks unticked](../../assets/use-cases/run-and-maintain/workspace-settings/03-change-one-on-the-canvas.webp)
+![Settings → Abilities: Task summaries with Summarize finished tasks unticked](../../assets/use-cases/run-and-maintain/workspace-settings/03-change-one-on-the-canvas.webp)
 
 ## 4. Mistype a value
 

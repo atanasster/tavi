@@ -11,7 +11,7 @@ import { InWorkspace } from "../../support/workspace.js";
 import { button, click, mount, rerender, unmountAll } from "../../support/dom.js";
 
 /**
- * Settings → System prompt.
+ * Settings → Instructions.
  *
  * The behaviours here are the ones easy to get wrong: the
  * draft must survive a reload that a failed save triggers, a custom override
@@ -104,7 +104,7 @@ describe("the system prompt editor", () => {
   it("shows the shipped default on a first visit, and cannot save it as an override", async () => {
     const { client, sent } = scripted(() => ok(answer()));
     const container = await mount(editor(client));
-    expect(container.querySelector("h1")?.textContent).toBe("System prompt");
+    expect(container.querySelector("h1")?.textContent).toBe("Instructions");
     expect(field(container).value).toBe(SHIPPED);
     expect(field(container).readOnly).toBe(true);
     expect(container.textContent).toContain("Built-in default");
@@ -286,7 +286,7 @@ describe("the system prompt editor", () => {
     const pending = new Promise<never>(() => undefined);
     const client = { request: () => pending } as unknown as SettingsClient;
     const container = await mount(editor(client));
-    expect(container.querySelector("h1")?.textContent).toBe("System prompt");
+    expect(container.querySelector("h1")?.textContent).toBe("Instructions");
     expect(container.textContent).toContain("Loading system prompt…");
   });
 
@@ -398,7 +398,7 @@ describe("the system prompt editor", () => {
     );
     const container = await mount(editor(client));
     const area = field(container);
-    expect(area.getAttribute("aria-label")).toBe("System prompt");
+    expect(area.getAttribute("aria-label")).toBe("Instructions");
     const described = area.getAttribute("aria-describedby") ?? "";
     for (const id of described.split(/\s+/)) expect(container.querySelector(`#${id}`), id).not.toBeNull();
     expect(area.getAttribute("maxlength")).toBe("20000");

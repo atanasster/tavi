@@ -206,7 +206,7 @@ export interface ReminderDeliveryDependencies extends ReminderTargetDependencies
   readonly now: () => string;
   /**
    * Whether the reminder's owner still acts in its workspace. One revoked from
-   * Allowed people is shown in the app only: nothing reaches their chat, and its
+   * People on channels is shown in the app only: nothing reaches their chat, and its
    * prompt starts no task. Absent, every owner is.
    */
   readonly ownerAllowed?: (workspaceId: string, principalId: string) => boolean;

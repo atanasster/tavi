@@ -239,7 +239,7 @@ export async function runPluginAction(
       const handover =
         channel === undefined
           ? undefined
-          : `${channel.descriptor.label}'s saved connections stay, with their credentials and paired people: a channel plugin approved for provider ${channel.descriptor.providerId} now opens them. Remove them in ${englishOf(navPath("nav.route.settings", "nav.settings.channels"))} (\`tavi channels remove\`) first if no other plugin should.`;
+          : `${channel.descriptor.label}'s saved connections stay, with their credentials and paired people: a channel plugin approved for provider ${channel.descriptor.providerId} now opens them. Remove them in ${englishOf(navPath("nav.route.settings", "nav.settings.apps"))} (\`tavi channels remove\`) first if no other plugin should.`;
       const warning = [cleanupWarning, handover].filter((line): line is string => line !== undefined).join(" ");
       return { result, restartRequired: runs, ...(warning === "" ? {} : { cleanupWarning: warning }) };
     }

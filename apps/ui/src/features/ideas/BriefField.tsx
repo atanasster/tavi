@@ -2,7 +2,7 @@ import { IDEA_BRIEF_MAX } from "@tavi/contracts";
 import { useT } from "../../lib/i18n.js";
 import { FieldParts } from "../../ui/Field.js";
 
-/** The brief ideas are written from, as the tab's *Tune* and Settings → Ideas both edit it. */
+/** The brief ideas are written from, as the tab's *Tune* and Settings → Abilities → Ideas both edit it. */
 export function BriefField({
   id,
   value,

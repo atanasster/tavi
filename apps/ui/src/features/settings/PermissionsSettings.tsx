@@ -15,12 +15,17 @@ import {
 import { translateCore, useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import { workspaceSettingsActions } from "./workspace-api.js";
+import { useSaveSetting, type HeldSettings } from "./use-workspace-settings.js";
 import { permissionActions } from "./plugins-api.js";
 import { Notice, PageHead, PageNote, Pending } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { LoadError } from "./FormParts.js";
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import { useSetting } from "../../hooks/use-setting.js";
+import { Details } from "../../ui/Details.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { SwitchRow } from "../../ui/SettingRow.js";
 import { Empty } from "../../ui/Empty.js";
 import { RowAction } from "../../ui/RowAction.js";
 import { useAdmin, usePeople, usePerson, useWorkspace } from "../shell/Workspace.js";
@@ -291,6 +296,9 @@ export function PermissionsSettings({
           </div>
         </section>
       )}
+      {admin && settings.data?.effective.redactToolResults !== undefined ? (
+        <HideSecrets answer={settings.data} reload={settings.reload} replace={settings.replace} />
+      ) : null}
       <h2 className="settings-section-title">{t("settings.permissions.rules")}</h2>
       {rules.error === undefined ? null : <LoadError error={rules.error} reload={reload} />}
       {rules.loading && rules.data === undefined ? (
@@ -321,6 +329,31 @@ export function PermissionsSettings({
         <ul className="rows">{decisions.map(grantRow)}</ul>
       )}
     </section>
+  );
+}
+
+/** Covering what looks like a key in a tool's answer: on by default, and the mark it leaves is never written back. */
+function HideSecrets(held: HeldSettings) {
+  const t = useT();
+  const save = useSaveSetting(held);
+  // On is the default, so turning it on clears the key.
+  const setting = useSetting(held.answer.effective.redactToolResults !== false, (on) => save("redactToolResults", on ? undefined : "off"));
+  return (
+    <SettingGroup title={t("settings.redact.group")}>
+      <SwitchRow
+        label={t("settings.redact.title")}
+        help={t("settings.redact.help")}
+        setting={setting}
+        details={
+          <Details of={t("settings.redact.title")}>
+            {withParts(t("settings.redact.more"), {
+              placeholder: <code>[redacted:&lt;kind&gt;]</code>,
+              command: <Command>tavi config set tools.redactResults off</Command>,
+            })}
+          </Details>
+        }
+      />
+    </SettingGroup>
   );
 }
 

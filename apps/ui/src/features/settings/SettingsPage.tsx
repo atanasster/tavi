@@ -1,52 +1,77 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
+import { usePhone } from "../../hooks/page.js";
+import { useT } from "../../lib/i18n.js";
+import { Command } from "../../ui/Command.js";
+import { Notice, PageHead } from "../../ui/Parts.js";
+import { withParts } from "../../ui/with-parts.js";
 import { ConnectedApps, type AppsWhere } from "../apps/ConnectedApps.js";
 import { IdeasSettings } from "../ideas/IdeasSettings.js";
-import { settingsViewFor, type SettingsView } from "../shell/route.js";
+import type { AccountActions } from "../shell/account.js";
+import { AppLink } from "../shell/AppLink.js";
+import { SETTINGS_VIEWS, settingsPath, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
+import { Abilities, WebBrowserSettings } from "./Abilities.js";
 import { Access } from "./Access.js";
+import { Advanced } from "./Advanced.js";
 import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
-import { GeneralSettings } from "./GeneralSettings.js";
 import { Hardware } from "./Hardware.js";
+import { SoloAccount } from "./HomeDefaults.js";
+import { MemorySettings } from "./MemorySettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
 import { MyAccount } from "./MyAccount.js";
-import { MyDevices } from "./MyDevices.js";
 import { People } from "./People.js";
-import type { AccountActions } from "../shell/account.js";
 import { PermissionsSettings } from "./PermissionsSettings.js";
 import { PluginsSettings } from "./PluginsSettings.js";
+import type { OpenSettings } from "./SettingsLink.js";
+import type { SettingsWaiting } from "./SettingsList.js";
+import { SettingsOverview } from "./SettingsOverview.js";
 import { SystemPromptSettings } from "./SystemPromptSettings.js";
+import { usePointedSetting } from "./use-pointed-setting.js";
 import { WebSearchSettings } from "./WebSearchSettings.js";
-import { useT } from "../../lib/i18n.js";
-import { Notice } from "../../ui/Parts.js";
-import { Command } from "../../ui/Command.js";
-import { withParts } from "../../ui/with-parts.js";
 
-/** Settings' views, under the one route they belong to; the nav between them is in the left column (`SettingsNav`). */
+/** The pages of Settings, under the one route they belong to; the list of them is in the left column (`SettingsNav`). */
 export function Settings({
   view: named,
+  sub: namedSub,
+  find,
   ruleId,
   apps = { tab: "connected" },
   onApps = () => undefined,
+  onOpen = () => undefined,
   onOpenTask,
+  onMemory = () => undefined,
   onModelsChanged,
   onReset,
   onRunSetup,
   onPluginOff,
   pluginRevision = 0,
+  connected = true,
   ideas = false,
+  memory = true,
+  hardware = true,
+  asking = 0,
+  waiting,
   account,
   onAccountChanged = () => undefined,
 }: {
   readonly view: SettingsView;
+  /** The page under it: one of `SETTINGS_SUBS`, or the id of a device or a person. */
+  readonly sub?: string | undefined;
+  /** The setting that a search found: its page points it out. */
+  readonly find?: { readonly name: string } | undefined;
   /** A rule Permissions points out: the one an approval's "Always" row linked to. */
   readonly ruleId?: string | undefined;
-  /** Where Connected apps is (its tab, an app, its connect sheet), and how to go elsewhere in it. */
+  /** Where Apps is (its tab, an app, its connect sheet), and how to go elsewhere in it. */
   readonly apps?: AppsWhere;
   readonly onApps?: (where: AppsWhere) => void;
+  /** Opens another page of Settings. */
+  readonly onOpen?: OpenSettings;
   /** Opens a chat in place, from an app's Recent activity. */
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
+  /** Opens what Tavi remembers, in the Center. */
+  readonly onMemory?: () => void;
   /**
    * Leaving Models may have moved the workspace's default, which the footer
    * strip names: it is re-read rather than left to disagree with this view
@@ -59,56 +84,141 @@ export function Settings({
   readonly onRunSetup?: (() => void) | undefined;
   /** Plugins disabled or rejected a version of a plugin: its status lines leave the chats. */
   readonly onPluginOff?: (pluginId: string) => void;
-  /** The Center feed's `plugin` revision, which Connected apps re-reads its list on. */
+  /** The Center feed's `plugin` revision, which Apps re-reads its list on. */
   readonly pluginRevision?: number;
-  /** The owner offers Ideas: Settings → Ideas is shown. */
+  /** What the owner offers is known: it answers. */
+  readonly connected?: boolean;
+  /** What the owner offers: Ideas, a memory, small devices. */
   readonly ideas?: boolean;
-  /** People sign in to this Tavi: Settings → People, Access, My account and My devices are shown. */
+  readonly memory?: boolean;
+  readonly hardware?: boolean;
+  /** How many devices ask to be added, and how many things wait on each page, for an admin. */
+  readonly asking?: number;
+  readonly waiting?: SettingsWaiting;
+  /** People sign in to this Tavi: there are Access, and people and an account of one's own. */
   readonly account?: AccountActions | undefined;
   /** What the page says of its person may be another now: it reads them again. */
   readonly onAccountChanged?: () => void;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
-  const view = settingsViewFor(named, useAdmin());
+  const admin = useAdmin();
+  const phone = usePhone();
+  const view = settingsViewFor(named, admin);
+  // A page under one that is not this person's is not theirs either.
+  const sub = view === named ? namedSub : undefined;
+  const accounts = account !== undefined;
+  const offer = { admin, accounts, ideas };
+  usePointedSetting(find);
+  // The link that was followed is often gone with the page it was on: the keyboard goes on from the new page.
+  const at = `${view}/${sub ?? ""}`;
+  const shown = useRef(at);
+  useEffect(() => {
+    if (shown.current === at) return;
+    shown.current = at;
+    if (find === undefined && document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+  }, [at, find]);
   const wasModels = useRef(view === "models");
   useEffect(() => {
     // Only on the way out of Models, so browsing the other two costs no read.
     if (wasModels.current && view !== "models") onModelsChanged?.();
     wasModels.current = view === "models";
   }, [view, onModelsChanged]);
+
+  const under = settingsSubLabel(view, sub);
+  const page = (): ReactNode => {
+    switch (view) {
+      case "overview":
+        return (
+          <SettingsOverview
+            key={workspaceId}
+            offer={offer}
+            hardware={hardware}
+            asking={asking}
+            {...(waiting === undefined ? {} : { waiting })}
+            onOpen={onOpen}
+            onApp={(appId) => onApps({ tab: "connected", appId })}
+          />
+        );
+      case "account":
+        return account === undefined ? <SoloAccount key={workspaceId} /> : <MyAccount account={account} onChanged={onAccountChanged} />;
+      case "memory":
+        return <MemorySettings key={workspaceId} offered={memory} connected={connected} onOpen={onOpen} onMemory={onMemory} />;
+      case "people":
+        return account === undefined || sub === "channels" ? (
+          <ChannelsSettings key={`${workspaceId}:people`} people solo={account === undefined} />
+        ) : (
+          <People key={sub ?? ""} account={account} personId={sub} onOpen={onOpen} />
+        );
+      case "hardware":
+        return <Hardware key={sub ?? ""} deviceId={sub} />;
+      case "access":
+        return accounts ? (
+          <Access />
+        ) : (
+          <section className="settings settings-column">
+            <PageHead className="settings-head" title={t("settings.access.title")} />
+            <p>{withParts(t("settings.devices.hubOff"), { command: <Command>tavi hub on</Command> })}</p>
+          </section>
+        );
+      case "models":
+        return <ModelBrowser providerId={sub} />;
+      case "instructions":
+        // Keyed by workspace: the editor's draft belongs to one workspace's prompt,
+        // and a switch must remount rather than carry it across.
+        return <SystemPromptSettings key={workspaceId} />;
+      case "abilities":
+        return sub === "web-search" ? (
+          <WebSearchSettings />
+        ) : sub === "browser" ? (
+          <WebBrowserSettings key={workspaceId} household={accounts} />
+        ) : sub === "ideas" ? (
+          ideas ? (
+            <IdeasSettings key={workspaceId} />
+          ) : (
+            <Notice>{t(connected ? "settings.page.noIdeas" : "shell.page.waiting")}</Notice>
+          )
+        ) : (
+          <Abilities key={workspaceId} ideas={ideas} onOpen={onOpen} />
+        );
+      case "apps":
+        return sub === "channels" ? (
+          <ChannelsSettings key={`${workspaceId}:channels`} />
+        ) : (
+          <ConnectedApps
+            key={workspaceId}
+            revision={pluginRevision}
+            where={apps}
+            onWhere={onApps}
+            onOpenTask={onOpenTask}
+            onOpen={onOpen}
+          />
+        );
+      case "permissions":
+        return <PermissionsSettings key={workspaceId} highlight={ruleId} />;
+      case "advanced":
+        return sub === "plugins" ? (
+          <PluginsSettings workspaceId={workspaceId} onPluginOff={onPluginOff} />
+        ) : sub === "keys" ? (
+          <CredentialsSettings />
+        ) : (
+          <Advanced key={workspaceId} household={accounts} onOpen={onOpen} onRunSetup={onRunSetup} onReset={onReset} />
+        );
+    }
+  };
+  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page has its own.
+  const up = under !== undefined ? view : phone && view !== "overview" && apps.appId === undefined ? "overview" : undefined;
   return (
     <>
-      {view === "ideas" ? ideas ? <IdeasSettings key={workspaceId} /> : <Notice>{t("settings.page.noIdeas")}</Notice> : null}
-      {view === "household" || view === "access" || view === "account" || view === "devices" ? (
-        account === undefined ? (
-          <Notice>{withParts(t("settings.devices.hubOff"), { command: <Command>tavi hub on</Command> })}</Notice>
-        ) : view === "household" ? (
-          <People account={account} />
-        ) : view === "access" ? (
-          <Access />
-        ) : view === "account" ? (
-          <MyAccount account={account} onChanged={onAccountChanged} />
-        ) : (
-          <MyDevices account={account} />
-        )
-      ) : null}
-      {view === "general" ? (
-        <GeneralSettings key={workspaceId} onReset={onReset} onRunSetup={onRunSetup} household={account !== undefined} />
-      ) : null}
-      {view === "apps" ? (
-        <ConnectedApps key={workspaceId} revision={pluginRevision} where={apps} onWhere={onApps} onOpenTask={onOpenTask} />
-      ) : null}
-      {view === "hardware" ? <Hardware /> : null}
-      {view === "models" ? <ModelBrowser /> : null}
-      {view === "search" ? <WebSearchSettings /> : null}
-      {view === "messaging" || view === "people" ? <ChannelsSettings key={`${workspaceId}:${view}`} people={view === "people"} /> : null}
-      {view === "credentials" ? <CredentialsSettings /> : null}
-      {view === "plugins" ? <PluginsSettings workspaceId={workspaceId} onPluginOff={onPluginOff} /> : null}
-      {view === "permissions" ? <PermissionsSettings key={workspaceId} highlight={ruleId} /> : null}
-      {/* Keyed by workspace: the editor's draft belongs to one workspace's prompt,
-          and a switch must remount rather than carry it across. */}
-      {view === "system-prompt" ? <SystemPromptSettings key={workspaceId} /> : null}
+      {up === undefined ? null : (
+        <nav className="settings-up" aria-label={t("settings.page.up")}>
+          <AppLink className="back-link" href={settingsPath(up)} onFollow={() => onOpen(up)}>
+            <span aria-hidden="true">←</span>{" "}
+            {up === "overview" ? t("settings.overview.title") : SETTINGS_VIEWS.find(({ value }) => value === up)?.label}
+          </AppLink>
+        </nav>
+      )}
+      {page()}
     </>
   );
 }

@@ -2,7 +2,7 @@
 
 Give Tavi a search provider so it can look things up on the web: Tavily works without a key to start with, and Brave Search or Serper take a key you store once. About five minutes.
 
-> **Uses:** web search (`web_search`, `tavi search list`) · the credentials file (`tavi credentials list`) · the canvas's **Settings → Web search**
+> **Uses:** web search (`web_search`, `tavi search list`) · the credentials file (`tavi credentials list`) · the canvas's **Settings → Abilities → Web search**
 > **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for Brave Search or Serper, an API key from that provider
 
 ## 1. Start with Tavily, no key needed
@@ -52,7 +52,7 @@ With one provider enabled, Tavi uses it without asking which. Turn the keyless o
 
 ## 6. Check them in the canvas
 
-Open **Settings → Web search**. It lists the same providers, each with the key it uses by name, and **Test**, **Enable** or **Disable**, and **Remove**.
+Open **Settings → Abilities → Web search**. It lists the same providers, each with the key it uses by name, and **Test**, **Enable** or **Disable**, and **Remove**.
 
 ![Settings, Web search: tavily keyless and disabled, and brave with the key search.brave, each with Test, Enable or Disable, and Remove](../../assets/use-cases/web-and-browser/set-up-web-search/06-check-them-in-the-canvas.webp)
 

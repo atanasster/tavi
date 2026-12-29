@@ -29,7 +29,7 @@ import { Command } from "../../ui/Command.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
- * Settings → Ideas: the switches — ideas on, the
+ * Settings → Abilities → Ideas: the switches — ideas on, the
  * empty chat's suggestions, what ideas may read — and the undo for every ⋯
  * action: ideas hidden for now or for good come back, muted sections unmute,
  * and sources set aside are used again. The provider is shown, and switched

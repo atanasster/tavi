@@ -139,7 +139,7 @@ async function discordWithRoom(walk: Walk): Promise<string> {
 }
 
 /**
- * Allowed people, on the canvas: asks for a one-time code for the person of the connection named `label` — yourself (`me`), or someone
+ * People on channels, on the canvas: asks for a one-time code for the person of the connection named `label` — yourself (`me`), or someone
  * with an ID of their own — and has the person send it (`how`, an instruction naming the code). Returns the pairing
  * panel once a message claimed the code, its sender's platform name replaced, for the step's picture; confirming it
  * is the caller's.
@@ -297,7 +297,7 @@ export async function gmailSignedIn(walk: Walk, guide: string): Promise<string> 
   return connectionId;
 }
 
-/** Allows the person's own address on the connection named `label` from Allowed people, as themselves: the form, for its picture. */
+/** Allows the person's own address on the connection named `label` from People on channels, as themselves: the form, for its picture. */
 export async function allowYourAddress(walk: Walk, label: string, address: string): Promise<{ page: Page; form: Locator }> {
   const page = await walk.open("/settings/people");
   const form = page.locator("form", { has: page.getByRole("heading", { name: "Allow a person" }) });

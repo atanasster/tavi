@@ -628,7 +628,7 @@ describe("the channels command", () => {
     };
     await expect(
       run({ action: "pair", workspaceId: "default", connectionId: chat.connectionId, principalId: "operator" }, { channels: failed }),
-    ).rejects.toThrow("Telegram isn't running: Telegram getMe failed: Unauthorized. Fix it in Settings → Channels");
+    ).rejects.toThrow("Telegram isn't running: Telegram getMe failed: Unauthorized. Fix it in Settings → Apps");
     // The canvas says it in its own words, from these facts (QA 2033).
     await expect(
       run({ action: "pair", workspaceId: "default", connectionId: chat.connectionId, principalId: "operator" }, { channels: failed }),

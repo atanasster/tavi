@@ -2,7 +2,6 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SettingsNav } from "../../../src/features/settings/SettingsNav.js";
 import { Bar } from "../../../src/features/shell/Bar.js";
 import { useAsking } from "../../../src/features/shell/use-asking.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
@@ -15,17 +14,16 @@ const noop = () => undefined;
 const DOT = ".unread-dot";
 
 describe("the dot while a device asks to be added", () => {
-  it("is worn by Settings and by its Hardware, and says what it is", async () => {
+  it("is worn by Settings, and says what it is", async () => {
     const shell = async (asking: number) =>
       await mount(
         <InWorkspace>
           <Bar state={{ connection: "ready", runs: [] } as never} route="chat" onRoute={noop} needs={0} asking={asking} />
-          <SettingsNav view="general" asking={asking} onView={noop} />
         </InWorkspace>,
       );
     expect((await shell(0)).querySelector(DOT)).toBeNull();
     const dots = [...(await shell(1)).querySelectorAll(DOT)];
-    expect(dots.map((dot) => dot.closest("button")?.textContent)).toEqual(["Settings", "Hardware"]);
+    expect(dots.map((dot) => dot.closest("button")?.textContent)).toEqual(["Settings"]);
     expect(dots[0]?.getAttribute("aria-label")).toBe("1 device asks to be added.");
   });
 

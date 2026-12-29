@@ -494,7 +494,7 @@ describe("PluginFrame", () => {
       );
     await settle();
     expect(calls.floods).toBe(1);
-    // Settings → Plugins says which one was paused.
+    // Settings → Advanced → Plugins says which one was paused.
     expect(floodedPlugins().has("acme.view/live")).toBe(true);
     expect(live.watches[0]?.closed).toBe(true);
     await send({ abi, type: "shortcut", key: "Escape" });

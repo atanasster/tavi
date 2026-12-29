@@ -105,7 +105,7 @@ export class OAuthBroker {
     if (token === undefined)
       throw refusedEarly(
         "NOT_CONFIGURED",
-        `${descriptor.label} is not connected: connect it in ${englishOf(navPath("nav.route.settings", "nav.settings.channels"))}`,
+        `${descriptor.label} is not connected: connect it in ${englishOf(navPath("nav.route.settings", "nav.settings.apps"))}`,
         {
           signIn: true,
           connectionId: connection.connectionId,
@@ -141,7 +141,7 @@ export class OAuthBroker {
       // Marked as a sign-in, so a mailbox tool's chat shows the Connect card.
       throw refusedEarly(
         "NOT_CONFIGURED",
-        `${descriptor.label}'s sign-in expired: reconnect it in ${englishOf(navPath("nav.route.settings", "nav.settings.channels"))}`,
+        `${descriptor.label}'s sign-in expired: reconnect it in ${englishOf(navPath("nav.route.settings", "nav.settings.apps"))}`,
         {
           signIn: true,
           connectionId,

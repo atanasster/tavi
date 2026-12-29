@@ -23,9 +23,9 @@ Run `tavi browser recipes`. Each site lists the steps that last led to results, 
 
 ## 3. Read the steps in Settings
 
-Open **Settings → General** and scroll to **Site recipes**. Each site shows how many steps it has and when they last worked, with **Save as a site note** and **Forget**; open **Steps** to read them.
+Open **Settings → Abilities → Web browser** and scroll to **Site recipes**. Each site shows how many steps it has and when they last worked, with **Save as a site note** and **Forget**; open **Steps** to read them.
 
-![Settings → General: Browser profile with Clear…, then Site recipes with the site's three steps open](../../assets/use-cases/web-and-browser/site-recipes-and-profile/03-read-the-steps-in-settings.webp)
+![Settings → Abilities → Web browser: Browser profile with Clear…, then Site recipes with the site's three steps open](../../assets/use-cases/web-and-browser/site-recipes-and-profile/03-read-the-steps-in-settings.webp)
 
 ## 4. Check where the browser went
 
@@ -47,7 +47,7 @@ When a site has changed and its steps no longer fit, run `tavi browser recipes -
 
 ## 6. Clear the browser profile
 
-The browser keeps cookies, the choices you made on consent banners, and the sites you signed in to when it handed you the page. To sign it out everywhere, choose **Clear…** beside **Browser profile** in **Settings → General**, then **Clear profile**; `tavi browser clear-profile` does the same. Its open sessions close first.
+The browser keeps cookies, the choices you made on consent banners, and the sites you signed in to when it handed you the page. To sign it out everywhere, choose **Clear…** beside **Browser profile** in **Settings → Abilities → Web browser**, then **Clear profile**; `tavi browser clear-profile` does the same. Its open sessions close first.
 
 ![Clear the browser profile? Cookies, consent choices and sign-ins are forgotten, and the agent's open browser sessions close, with Cancel and Clear profile](../../assets/use-cases/web-and-browser/site-recipes-and-profile/06-clear-the-browser-profile.webp)
 

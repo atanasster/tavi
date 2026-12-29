@@ -11,7 +11,7 @@ import { createDiscordConnectorDefinition } from "../src/connector.js";
 import { VERSION } from "../src/index.js";
 
 /**
- * The connector's status and setup words in Settings → Channels, in a Bulgarian workspace: said through the plugin's
+ * The connector's status and setup words in Settings → Apps, in a Bulgarian workspace: said through the plugin's
  * own messages (`ctx.t` over `locales/bg.json`), as the host says them; English as before in an English one.
  */
 
@@ -82,7 +82,7 @@ describe("the Discord connector in Bulgarian", () => {
     );
   });
 
-  it("names a missing token in Bulgarian on the status Settings → Channels shows", async () => {
+  it("names a missing token in Bulgarian on the status Settings → Apps shows", async () => {
     const instance = await started("bg", {}, null);
     await expect(instance.start()).rejects.toThrow("has no bot token");
     expect(instance.status()).toMatchObject({ state: "failed", detail: "липсва токен на бота", repair: "credentials" });

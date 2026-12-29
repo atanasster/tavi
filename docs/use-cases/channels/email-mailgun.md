@@ -2,7 +2,7 @@
 
 Give Tavi an email address of its own on your domain, such as `tavi@mail.example.com`, through your Mailgun account: email it from anywhere and it answers from that address. About twenty minutes, plus Mailgun's own domain setup.
 
-> **Uses:** the Mailgun email channel (`tavi.mailgun`, `tavi channels add mailgun`) · the webhook listener (`tavi channels ingress --port 48734`) · **Settings → Allowed people**
+> **Uses:** the Mailgun email channel (`tavi.mailgun`, `tavi channels add mailgun`) · the webhook listener (`tavi channels ingress --port 48734`) · **Settings → People**
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Mailgun account with a sending domain it verified (a domain in Mailgun's EU region adds `--set region=eu` in step 1) · an https address that reaches this computer, such as a reverse proxy or a tunnel, for the mail coming in
 
 ## 1. Add the Mailgun connection
@@ -25,14 +25,14 @@ Mail reaches Tavi as Mailgun's webhook, on a listener on this computer only. Cho
 
 ## 3. Route your mail to Tavi
 
-In Mailgun, open **Receiving** and create a route: match the recipient `tavi@mail.example.com`, and forward to `https://tavi.example.com/hooks/<connection-id>/inbound`, with the connection's id as step 1 printed it (`tavi channels list` shows it too). In Tavi, **Settings → Channels** lists the connection by its address; its **Webhooks** section shows the port you set, and the public address once you gave one.
+In Mailgun, open **Receiving** and create a route: match the recipient `tavi@mail.example.com`, and forward to `https://tavi.example.com/hooks/<connection-id>/inbound`, with the connection's id as step 1 printed it (`tavi channels list` shows it too). In Tavi, **Settings → Apps** lists the connection by its address; its **Webhooks** section shows the port you set, and the public address once you gave one.
 
 <!-- cover -->
-![Settings → Channels: the Email connection, running as tavi@mail.example.com, and Webhooks with the local port](../../assets/use-cases/channels/email-mailgun/03-route-your-mail-to-tavi.webp)
+![Settings → Apps: the Email connection, running as tavi@mail.example.com, and Webhooks with the local port](../../assets/use-cases/channels/email-mailgun/03-route-your-mail-to-tavi.webp)
 
 ## 4. Allow your own address
 
-Open **Settings → Allowed people**, pick the Email connection, enter the address you write from, tick **This is me** and choose **Allow person**. A message is admitted only when Mailgun verified its sender (SPF and DKIM both pass for your address's domain); anything else is held.
+Open **Settings → People**, pick the Email connection, enter the address you write from, tick **This is me** and choose **Allow person**. A message is admitted only when Mailgun verified its sender (SPF and DKIM both pass for your address's domain); anything else is held.
 
 ![Allow a person: the Email connection, the address you@example.com, This is me ticked, a display name, and Allow person](../../assets/use-cases/channels/email-mailgun/04-allow-your-own-address.webp)
 

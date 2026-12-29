@@ -27,8 +27,8 @@ walkGuide("web-and-browser/site-recipes-and-profile", {
       expect(screen.join("\n")).toContain(`${HOST} — `);
     },
     "read-the-steps-in-settings": async (walk) => {
-      const page = await walk.open("/settings/general");
-      await page.getByRole("heading", { name: "Tavi’s browser" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+      const page = await walk.open("/settings/abilities/browser");
+      await page.getByRole("heading", { name: "Site recipes" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
       await page.getByText("Steps", { exact: true }).click();
       await page.getByText("click button “Sort by price”").waitFor();
       await expect(page.getByRole("button", { name: `Save as a site note: ${HOST}` }).isVisible()).resolves.toBe(true);
@@ -49,7 +49,7 @@ walkGuide("web-and-browser/site-recipes-and-profile", {
       expect(walk.taviJson<Recipes>("browser", "recipes").recipes).toEqual([]);
     },
     "clear-the-browser-profile": async (walk) => {
-      const page = await walk.open("/settings/general");
+      const page = await walk.open("/settings/abilities/browser");
       await page.getByRole("button", { name: "Clear browser profile…" }).click();
       const dialog = page.getByRole("dialog", { name: "Clear the browser profile?" });
       await dialog.getByRole("button", { name: "Clear profile" }).waitFor();
