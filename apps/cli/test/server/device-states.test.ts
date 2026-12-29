@@ -9,7 +9,7 @@ import { deviceCliCommand } from "../../src/features/device/client.js";
 import { type DeviceCliOptions, parseDevice } from "../../src/features/device/parse.js";
 import { loadedSensorHub } from "../../src/features/device/sensors.js";
 import { readSensorSetting, saveSensorSetting } from "../../src/features/sensor/setting.js";
-import { homeWith, programOf } from "../support/device-calls.js";
+import { homeWith, PANEL, programOf } from "../support/device-calls.js";
 
 /** Names that no line of Tavi's knows: what each watches is said by the manifest alone. */
 const CELLAR = {
@@ -20,24 +20,6 @@ const CELLAR = {
     { id: "hatch", kind: "contact.door" },
     { id: "who", kind: "presence.room" },
   ],
-};
-const PANEL = {
-  manifest: 1,
-  device: { model: "panel" },
-  capabilities: {
-    shows: {
-      catalog: ["caption"],
-      face: "procedural",
-      width: 128,
-      height: 128,
-      shape: "rect",
-      color: "rgb565",
-      update: "fast",
-      pointer: "none",
-      buttons: 0,
-      text: { scripts: ["latin"], lines: 6, columns: 16 },
-    },
-  },
 };
 
 describe("a door, an alarm and presence of a device's own, in a home", () => {

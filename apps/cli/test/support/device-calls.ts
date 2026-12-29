@@ -24,6 +24,26 @@ import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { householdOf } from "./household.js";
 import { withDevices } from "./named-devices.js";
 
+/** A board with a screen, which measures nothing. */
+export const PANEL = {
+  manifest: 1,
+  device: { model: "panel" },
+  capabilities: {
+    shows: {
+      catalog: ["caption"],
+      face: "procedural",
+      width: 128,
+      height: 128,
+      shape: "rect",
+      color: "rgb565",
+      update: "fast",
+      pointer: "none",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 6, columns: 16 },
+    },
+  },
+};
+
 const directories = temporaryDirectories({ prefix: "tavi-call-" });
 export const running: (() => unknown)[] = [];
 afterEach(async () => {

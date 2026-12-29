@@ -2,7 +2,7 @@ import { HardwareCorrectedSchema, HardwareHomeSchema, HardwareMeasuredSchema, ty
 import { waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
-import { homeWith, programOf } from "../support/device-calls.js";
+import { homeWith, PANEL, programOf } from "../support/device-calls.js";
 
 /** Names that no line of Tavi's knows: what they are for is said by the manifest alone. */
 const POOL = {
@@ -34,26 +34,6 @@ const POOL = {
       exec: { class: "read", maxMs: 5_000 },
     },
   ],
-};
-
-/** A board with a screen, which measures nothing. */
-const PANEL = {
-  manifest: 1,
-  device: { model: "panel" },
-  capabilities: {
-    shows: {
-      catalog: ["caption"],
-      face: "procedural",
-      width: 128,
-      height: 128,
-      shape: "rect",
-      color: "rgb565",
-      update: "fast",
-      pointer: "none",
-      buttons: 0,
-      text: { scripts: ["latin"], lines: 6, columns: 16 },
-    },
-  },
 };
 
 describe("a device among the home's sensors, from a page", () => {

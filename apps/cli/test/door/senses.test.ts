@@ -7,6 +7,17 @@ import { boardSenses } from "../../src/features/door/senses.js";
 
 const SECOND = 1_000;
 
+const MANIFEST = { slot: 0, capability: { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability };
+/** A board with no button, question or speech of its own, by the test's clock. */
+const ALONE = {
+  mute: () => undefined,
+  questionOf: () => undefined,
+  pressed: () => false,
+  talk: { down: () => undefined, up: () => undefined },
+  ask: () => () => Promise.resolve(),
+  nowMs: () => Date.now(),
+};
+
 describe("a board's own readings", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -20,17 +31,12 @@ describe("a board's own readings", () => {
     const owner = { takes: true };
     const began = Date.now();
     const senses = boardSenses({
-      slots: [{ slot: 0, capability: { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability }],
+      slots: [MANIFEST],
       tell: async ({ data = {}, ageMs }) => {
         if (owner.takes) told.push({ id: String(data["reading"]), value: Number(data["value"]), ageMs, atMs: Date.now() - began });
         return await Promise.resolve(owner.takes);
       },
-      mute: () => undefined,
-      questionOf: () => undefined,
-      pressed: () => false,
-      talk: { down: () => undefined, up: () => undefined },
-      ask: () => () => Promise.resolve(),
-      nowMs: () => Date.now(),
+      ...ALONE,
     });
     const says = (id: string, value: number, ageMs = 0) => senses.declared({ type: "reading", id, value, ageMs }, 0);
     return { told, owner, senses, says };
@@ -107,18 +113,13 @@ describe("a board's sensors that say a state", () => {
     const owner = { takes: true };
     const began = Date.now();
     const senses = boardSenses({
-      slots: manifest ? [{ slot: 0, capability: { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability }] : [],
+      slots: manifest ? [MANIFEST] : [],
       tell: async ({ kind, data = {}, ageMs }) => {
         if (kind === "device.reading") readings.push(data);
         else told.push({ id: String(data["state"]), on: data["on"], ageMs, atMs: Date.now() - began });
         return await Promise.resolve(owner.takes);
       },
-      mute: () => undefined,
-      questionOf: () => undefined,
-      pressed: () => false,
-      talk: { down: () => undefined, up: () => undefined },
-      ask: () => () => Promise.resolve(),
-      nowMs: () => Date.now(),
+      ...ALONE,
     });
     const says = (id: string, on: boolean, ageMs = 0) => senses.event({ type: "event", id, ageMs, data: { on } }, 0);
     return { told, readings, owner, senses, says };

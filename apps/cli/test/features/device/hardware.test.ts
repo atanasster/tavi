@@ -31,6 +31,31 @@ afterEach(() => {
 const refusedWith = (key: string, code: string) => ({ ok: false, error: { code, i18n: { key: `error.${key}` } } });
 const DIGEST = "5e".repeat(32);
 
+/** What a household answers with nothing running but its door: each test says what is different in its own. */
+const HOUSE = {
+  platform: "linux",
+  answers: async () => true,
+  hasSidecar: () => false,
+  states: undefined,
+  reports: async () => [],
+  unproven: async () => undefined,
+  door: async () => "on",
+  doorRuns: async () => true,
+  ports: NO_PORTS,
+  listening: undefined,
+  server: undefined,
+  pair: undefined,
+  ticket: undefined,
+  joiner: undefined,
+  rules: undefined,
+  settings: undefined,
+  home: undefined,
+  watches: undefined,
+  pages: undefined,
+  now: nowTimestamp,
+  by: "operator",
+} as const satisfies Partial<HardwareDependencies>;
+
 describe("the devices of a home, from a page", () => {
   it("wait for the password of who signed in a while ago, for what lets something in, puts it in force or takes it out", async () => {
     const directory = directories.create();
@@ -40,30 +65,13 @@ describe("the devices of a home, from a page", () => {
       await registry.describe("hall", "ear", '{"device":{"model":"ear-one"},"manifest":1}');
       const digest = registry.get("hall")?.manifests[0]?.waiting?.digest ?? "";
       const deps: HardwareDependencies = {
+        ...HOUSE,
         registry,
         dataDirectory: directory,
-        platform: "linux",
-        answers: async () => true,
-        hasSidecar: () => false,
-        states: undefined,
-        reports: async () => [],
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
-        door: async () => "on",
-        doorRuns: async () => true,
-        ports: NO_PORTS,
-        listening: undefined,
-        server: undefined,
         pair: async () => ({ ok: true, result: { code: "123456", expiresAt: "", port: 1, addresses: [], running: true } }),
         ticket: async () => ({ ok: true, result: { ticket: {} as never, expiresAt: "", running: true } }),
-        joiner: undefined,
-        rules: undefined,
-        settings: undefined,
-        home: undefined,
-        watches: undefined,
-        pages: undefined,
         repositories,
-        now: nowTimestamp,
-        by: "operator",
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
       // The pages on its screen are known to an owner that runs, and to no other.
@@ -153,30 +161,11 @@ describe("the devices of a home, from a page", () => {
       const on = async (platform: "win32" | "linux") =>
         await hardwareCommand(
           {
+            ...HOUSE,
             registry,
             dataDirectory: directory,
             platform,
-            answers: async () => true,
-            hasSidecar: () => false,
-            states: undefined,
-            reports: async () => [],
-            unproven: async () => undefined,
-            door: async () => "on",
-            doorRuns: async () => true,
-            ports: NO_PORTS,
-            listening: undefined,
-            server: undefined,
-            pair: undefined,
-            ticket: undefined,
-            joiner: undefined,
-            rules: undefined,
-            settings: undefined,
-            home: undefined,
-            watches: undefined,
-            pages: undefined,
             repositories,
-            now: nowTimestamp,
-            by: "operator",
           },
           listen,
           hostCaller(false),
@@ -197,29 +186,13 @@ describe("the devices of a home, from a page", () => {
       const [at, unit] = ["192.168.1.40:80", "5f".repeat(16)];
       const tried: unknown[] = [];
       const deps: HardwareDependencies = {
+        ...HOUSE,
         registry,
         dataDirectory: directory,
-        platform: "linux",
-        answers: async () => true,
-        hasSidecar: () => false,
-        states: undefined,
-        reports: async () => [],
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "off",
-        doorRuns: async () => true,
-        ports: NO_PORTS,
-        listening: undefined,
-        server: undefined,
-        pair: undefined,
         ticket: async () => refuseKeyed("CONFLICT", "error.door.off"),
         repositories,
-        now: nowTimestamp,
-        by: "operator",
-        rules: undefined,
-        settings: undefined,
-        home: undefined,
-        watches: undefined,
-        pages: undefined,
         joiner: {
           nearby: async () => [{ at, says }],
           asks: async () => undefined,
@@ -362,29 +335,10 @@ describe("the devices of a home, from a page", () => {
         now: nowTimestamp(),
       });
       const deps: HardwareDependencies = {
+        ...HOUSE,
         registry,
         dataDirectory: directory,
-        platform: "linux",
-        answers: async () => true,
-        hasSidecar: () => false,
-        states: undefined,
-        reports: async () => [],
-        unproven: async () => undefined,
-        door: async () => "on",
-        doorRuns: async () => true,
-        ports: NO_PORTS,
-        listening: undefined,
-        server: undefined,
-        pair: undefined,
-        ticket: undefined,
-        joiner: undefined,
-        rules: undefined,
-        settings: undefined,
-        home: undefined,
-        watches: undefined,
-        pages: undefined,
         repositories,
-        now: nowTimestamp,
         by: "ada",
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
@@ -480,30 +434,12 @@ describe("the devices of a home, from a page", () => {
     const directory = directories.create();
     await withDevices(directory, async (registry, repositories) => {
       const deps: HardwareDependencies = {
+        ...HOUSE,
         registry,
         dataDirectory: "/data",
-        platform: "linux",
-        answers: async () => true,
         hasSidecar: (id) => id === "cellar",
-        states: undefined,
-        reports: async () => [],
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
-        door: async () => "on",
-        doorRuns: async () => true,
-        ports: NO_PORTS,
-        listening: undefined,
-        server: undefined,
-        pair: undefined,
-        ticket: undefined,
-        joiner: undefined,
-        rules: undefined,
-        settings: undefined,
-        home: undefined,
-        watches: undefined,
-        pages: undefined,
         repositories,
-        now: nowTimestamp,
-        by: "operator",
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
       const settled: string[] = [];
@@ -641,30 +577,12 @@ describe("the devices of a home, from a page", () => {
       await registry.add("cellar");
       await registry.admit("hall", "ear", DIGEST);
       const deps: HardwareDependencies = {
+        ...HOUSE,
         registry,
         dataDirectory: directory,
-        platform: "linux",
-        answers: async () => true,
         hasSidecar: (id) => id === "cellar",
-        states: undefined,
-        reports: async () => [],
-        unproven: async () => undefined,
         door: async () => "off",
-        doorRuns: async () => true,
-        ports: NO_PORTS,
-        listening: undefined,
-        server: undefined,
-        pair: undefined,
-        ticket: undefined,
-        joiner: undefined,
-        rules: undefined,
-        settings: undefined,
-        home: undefined,
-        watches: undefined,
-        pages: undefined,
         repositories,
-        now: nowTimestamp,
-        by: "operator",
       };
       const ask = async (payload: HardwarePayload, over: Partial<HardwareDependencies> = {}, page = false) =>
         await hardwareCommand({ ...deps, ...over }, payload, hostCaller(page));
