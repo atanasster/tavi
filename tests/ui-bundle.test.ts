@@ -34,7 +34,8 @@ import { run } from "./support/process.js";
  * that draws each turn's steps and the agents it started where they happened, which were views of their own before, and the
  * chat panel's Setup (then 538 KiB; the panel's Files tab is a chunk of its own),
  * and the same day by 5 KiB more, for the words of what a device measures: its room, what is comfortable there, and a reading
- * put right (then 541 KiB).
+ * put right (then 541 KiB), and all JavaScript's by 5 KiB, for saying of each kind of reading when a device's screen shows it
+ * (then 1120 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -54,7 +55,7 @@ if (!built) {
 
 const KIB = 1024;
 const FIRST_LOAD_GZIP_BUDGET = 545 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1120 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1125 * KIB;
 
 interface BundleReport {
   readonly entry: string;
