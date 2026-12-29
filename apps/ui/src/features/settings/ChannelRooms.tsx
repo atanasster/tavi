@@ -16,9 +16,8 @@ import { request } from "./channels-api.js";
 import { Button } from "../../ui/Button.js";
 import { RowAction } from "../../ui/RowAction.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Command } from "../../ui/Command.js";
 import { translateCore, useT } from "../../lib/i18n.js";
-import { withParts } from "../../ui/with-parts.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /**
  * A group channel's rooms and grants: whether each room reads its recent
@@ -84,13 +83,12 @@ export function RoomsAndGrants({ connection, onClose }: { connection: ChannelCon
       {rooms === undefined ? (
         <Empty>{t("settings.rooms.loading")}</Empty>
       ) : !rooms.rooms.length ? (
-        <Empty>
-          {unlisted.length
-            ? t("settings.rooms.emptyPick")
-            : withParts(t("settings.rooms.emptyAdd"), {
-                command: <Command>{`tavi channels rooms ${connectionId} add <id>`}</Command>,
-              })}
-        </Empty>
+        <>
+          <Empty>{t(unlisted.length ? "settings.rooms.emptyPick" : "settings.rooms.emptyAdd")}</Empty>
+          {unlisted.length ? null : (
+            <CommandDetails of={t("settings.rooms.rooms")} command={`tavi channels rooms ${connectionId} add <id>`} />
+          )}
+        </>
       ) : (
         <ul className="rows">
           {rooms.rooms.map((room) => {

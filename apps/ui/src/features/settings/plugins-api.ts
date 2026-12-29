@@ -253,15 +253,13 @@ export const mcpActions = {
       ...(enabled ? { workspaceId } : {}),
     });
     return mapOutcome(written, () =>
-      enabled
-        ? translateNow("settings.mcpApi.enabledIn", { pluginId, workspaceId })
-        : translateNow("settings.pluginsApi.disabled", { name: pluginId }),
+      enabled ? translateNow("settings.mcpApi.enabledIn", { pluginId }) : translateNow("settings.pluginsApi.disabled", { name: pluginId }),
     );
   },
   async people(client: SettingsClient, pluginId: string, on: boolean, workspaceId: string): Promise<Outcome<string | undefined>> {
     const set = await ask(client, "mcp", { action: "people", pluginId, on, workspaceId });
     return mapOutcome(set, () =>
-      on ? translateNow("settings.mcpApi.peopleOn", { pluginId, workspaceId }) : translateNow("settings.mcpApi.peopleOff", { pluginId }),
+      on ? translateNow("settings.mcpApi.peopleOn", { pluginId }) : translateNow("settings.mcpApi.peopleOff", { pluginId }),
     );
   },
   async off(client: SettingsClient): Promise<Outcome<string | undefined>> {

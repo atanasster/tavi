@@ -10,6 +10,7 @@ import { mapOutcome, type Outcome } from "../../lib/ipc.js";
 import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
 import { Command } from "../../ui/Command.js";
+import { Details } from "../../ui/Details.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { Modal } from "../../ui/Modal.js";
 import { LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
@@ -18,6 +19,7 @@ import { Switch } from "../../ui/Switch.js";
 import { withParts } from "../../ui/with-parts.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { askHub } from "../welcome/hub-api.js";
+import { CommandDetails } from "./CommandDetails.js";
 import { useProven } from "./household-api.js";
 
 /** What is open over the page. */
@@ -72,11 +74,8 @@ export function Access({ origin = globalThis.location?.origin }: { /** The page'
     return (
       <section className="settings">
         <PageHead className="settings-head" title={t("settings.access.title")} />
-        <Notice role="status">
-          {closed === "tailscale"
-            ? t("settings.access.closedHere")
-            : withParts(t("settings.access.closedHome"), { command: <Command>tavi ui</Command> })}
-        </Notice>
+        <Notice role="status">{t(closed === "tailscale" ? "settings.access.closedHere" : "settings.access.closedHome")}</Notice>
+        {closed === "tailscale" ? null : <CommandDetails of={t("settings.access.title")} command="tavi ui" />}
       </section>
     );
   return (
@@ -116,14 +115,15 @@ export function Access({ origin = globalThis.location?.origin }: { /** The page'
       {open?.what === "home-off" ? (
         <Confirm
           title={t("settings.access.homeOffTitle")}
-          message={withParts(t("settings.access.homeOffAbout"), {
-            ui: <Command>tavi ui</Command>,
-            hub: <Command>tavi hub on</Command>,
-          })}
+          message={t("settings.access.homeOffAbout")}
           action={t("settings.access.turnOff")}
           onClose={close}
           onConfirm={turnHomeOff}
-        />
+        >
+          <Details of={t("settings.access.home")}>
+            {withParts(t("settings.access.homeOffMore"), { ui: <Command>tavi ui</Command>, hub: <Command>tavi hub on</Command> })}
+          </Details>
+        </Confirm>
       ) : null}
       {open?.what === "tailscale-off" ? (
         <Confirm
@@ -194,9 +194,7 @@ function Steps({
           end={<span className="badge badge-muted">{t("settings.access.fromTerminal")}</span>}
         >
           <Addresses urls={[publicUrl]} {...shared} />
-          <p className="settings-description">
-            {withParts(t("settings.access.ownChange"), { command: <Command>tavi hub on --public-url</Command> })}
-          </p>
+          <CommandDetails of={t("settings.access.own")} command="tavi hub on --public-url" />
         </Step>
       )}
     </ol>
@@ -258,9 +256,10 @@ function Addresses({
         ))}
       </ul>
       {first === undefined ? (
-        <Notice>
-          {withParts(t(followed ? "settings.access.notOpened" : "settings.access.notServed"), { command: <Command>tavi ui</Command> })}
-        </Notice>
+        <>
+          <Notice>{t(followed ? "settings.access.notOpened" : "settings.access.notServed")}</Notice>
+          <CommandDetails of={urls[0] ?? t("settings.access.title")} command="tavi ui" />
+        </>
       ) : (
         <div className="actions">
           <Button onClick={() => onQr(first)}>{t("settings.access.showQr")}</Button>

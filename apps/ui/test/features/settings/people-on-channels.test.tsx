@@ -216,7 +216,7 @@ describe("letting somebody write by a code", () => {
     expect(dialog().textContent).toContain("These chats join yours, and you approve what Tavi asks right there.");
     await inDialog("Get a code");
     expect(writes).toEqual([{ action: "pair", workspaceId: "default", connectionId: "pager-1", principalId: "operator" }]);
-    expect(dialog().textContent).toContain("Send this code to the agent on Pager from your own account");
+    expect(dialog().textContent).toContain("Send this code to Tavi on Pager from your own account");
     await inDialog("Check now");
     expect(dialog().textContent).toContain("Is this you?");
     expect([...dialog().querySelectorAll(".actions button")].map((one) => one.textContent)).toEqual(["Not me", "Yes, it's me"]);
@@ -334,7 +334,7 @@ describe("letting somebody write by a code", () => {
       return page;
     };
     const { dialog, inDialog } = await start({});
-    expect(dialog().textContent).toContain("Ask Bo to send this code to the agent on Pager");
+    expect(dialog().textContent).toContain("Ask Bo to send this code to Tavi on Pager");
     expect(dialog().textContent).not.toContain("already linked");
     await inDialog("Check now");
     expect(dialog().querySelector('p[role="status"]')?.textContent).toBe("No message with the code yet.");

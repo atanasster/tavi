@@ -106,7 +106,7 @@ describe("the settings views", () => {
       </InWorkspace>,
     );
     expect(systemPrompt).toContain("<h1>Instructions</h1>");
-    expect(systemPrompt).toContain("each existing chat&#x27;s next message, run under it");
+    expect(systemPrompt).toContain("A change applies from each chat&#x27;s next message");
     expect(systemPrompt).toContain("Loading system prompt…");
   });
 
@@ -153,7 +153,7 @@ describe("the settings views", () => {
         </WorkspaceProvider>,
       );
     expect(page("abilities")).not.toContain("/settings/abilities/ideas");
-    expect(page("abilities", "ideas")).toContain("This owner does not offer Ideas.");
+    expect(page("abilities", "ideas")).toContain("This Tavi does not offer Ideas.");
     expect(listed({})).not.toContain("Access");
     expect(listed({})).toEqual(expect.arrayContaining(["Account", "People"]));
     for (const view of ["access", "account"] as const) expect(page(view)).toContain("Nobody signs in to this Tavi");

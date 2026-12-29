@@ -22,9 +22,9 @@ Open **Settings → Apps → Find an app** and pick **Google**. Its sheet says w
 
 ## 3. Turn on its calendar
 
-The first step lists what each part may do. Tick **Let the agent use your calendar**, untick **Write to Tavi through it** (this guide is about the calendar), keep **Personal**, and choose **Next**. The sign-in will ask Google only for what you ticked.
+The first step lists what each part may do. Tick **Let Tavi use your calendar**, untick **Write to Tavi through it** (this guide is about the calendar), keep **Personal**, and choose **Next**. The sign-in will ask Google only for what you ticked.
 
-![Connect Google, step 1 What it can do: Let the agent use your calendar ticked, the mailbox boxes and Write to Tavi through it unticked, and Personal chosen](../../assets/use-cases/connected-apps/connect-google-calendar/03-turn-on-its-calendar.webp)
+![Connect Google, step 1 What it can do: Let Tavi use your calendar ticked, the mailbox boxes and Write to Tavi through it unticked, and Personal chosen](../../assets/use-cases/connected-apps/connect-google-calendar/03-turn-on-its-calendar.webp)
 
 ## 4. Set up Google
 

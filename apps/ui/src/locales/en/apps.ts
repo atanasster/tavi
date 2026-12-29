@@ -22,9 +22,9 @@ export const apps = {
   "apps.ceiling.waiting": "Waits for the review of this app.",
   "apps.ceiling.critical": "Asked every time: it can reach a lock, an alarm or other people's things.",
   "apps.ceiling.neverAlways":
-    "Tavi asks before MCP tools change or send; allow one chat at a time from the approval card. Allowing without asking is a CLI rule (tavi permissions add).",
-  "apps.ceiling.cliAllow": "Allowing a change without asking is a CLI rule (tavi permissions add).",
-  "apps.ceiling.cliBlocked": "Blocked by a rule made in the CLI (tavi permissions rm to remove it).",
+    "Tavi asks before it changes or sends anything here; you can allow one chat at a time as it asks. Allowing it for good is done on Tavi's computer.",
+  "apps.ceiling.cliAllow": "Allowing a change without asking is done on Tavi's computer.",
+  "apps.ceiling.cliBlocked": "Blocked by a rule made on Tavi's computer, and removed there.",
   "apps.isolation.remote": "its provider's server, reached over https",
   "apps.isolation.sandboxed": "a program on this computer, sandboxed",
   "apps.isolation.unsandboxed": "a program on this computer, not sandboxed: it may reach any network",
@@ -78,7 +78,7 @@ export const apps = {
   "apps.detail.addAccount": "Add…",
   "apps.detail.sites": "Sites this app may browse",
   "apps.detail.sitesNote":
-    "Each is off until you turn it on. On, the agent browses it in your browser within the rules shown, with your session and its page limits.",
+    "Each is off until you turn it on. On, Tavi opens it in your browser within the rules shown, as you, and up to its page limit.",
   /** Said after the site's own reason, from the owner. */
   "apps.detail.siteWatchable": "Read on a schedule too, where its robots.txt allows.",
   "apps.detail.activity": "Recent activity",
@@ -124,11 +124,9 @@ export const apps = {
 
   "apps.lend.title": "Let people use {account}?",
   /** `{identity}` is " (the account)" or nothing; `{with}` is `withKey`, `withSignIn` or nothing. */
-  "apps.lend.messageRead": "The people you allowed in this workspace will be able to ask Tavi to read your {app}{identity}{with}.",
-  "apps.lend.messageChange":
-    "The people you allowed in this workspace will be able to ask Tavi to read and change your {app}{identity}{with}.",
-  "apps.lend.messageSend":
-    "The people you allowed in this workspace will be able to ask Tavi to read, change and send through your {app}{identity}{with}.",
+  "apps.lend.messageRead": "The people you allowed will be able to ask Tavi to read your {app}{identity}{with}.",
+  "apps.lend.messageChange": "The people you allowed will be able to ask Tavi to read and change your {app}{identity}{with}.",
+  "apps.lend.messageSend": "The people you allowed will be able to ask Tavi to read, change and send through your {app}{identity}{with}.",
   "apps.lend.withKey": ", with your key",
   "apps.lend.withSignIn": ", with your sign-in",
   "apps.lend.action": "Let them use it",
@@ -145,7 +143,7 @@ export const apps = {
   "apps.privacy.nowhere": "Nowhere off this computer",
   "apps.privacy.andLan": "{where}, and your local network",
   "apps.privacy.runs": "What runs",
-  "apps.privacy.credentials": "Credentials it receives",
+  "apps.privacy.credentials": "Keys it receives",
   "apps.privacy.raw": "{credential} (handed over as itself)",
   "apps.privacy.returns": "What it returns",
   "apps.privacy.untrusted": "Tavi reads it as something a stranger could have written: it follows no orders in it.",
@@ -183,7 +181,7 @@ export const apps = {
   "apps.account.finishSetup": "Finish setting up",
   "apps.account.signIn": "Sign in",
   "apps.account.test": "Test",
-  "apps.account.notOffered": "Not offered in any workspace yet.",
+  "apps.account.notOffered": "Not offered to chats yet.",
   "apps.account.usedByPeopleOnly": "Not in your own chats yet; used by people you allowed.",
   "apps.account.usedIn": "Used in your chats in {workspaces}.",
   "apps.account.usedInAndByPeople": "Used in your chats in {workspaces}, and by people you allowed.",
@@ -233,7 +231,7 @@ export const apps = {
   "apps.settings.default": "Default: {value}",
   /** `{label}` is the field's own name, from the owner. */
   "apps.settings.required": "{label} (required)",
-  "apps.settings.credential": "Stored as a credential; leave empty to keep it",
+  "apps.settings.credential": "Kept under Stored keys; leave empty to keep it",
   "apps.settings.choose": "Choose…",
   "apps.settings.list": `A list: set it in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.advanced", "nav.advanced.plugins")}.`,
   // ToolDecisions
@@ -291,7 +289,7 @@ export const apps = {
   "apps.connect.keyUnchecked": "{app} lists its tools without checking the key, so a wrong key shows only when Tavi first uses a tool.",
   "apps.connect.connected": "Connected {app}.",
   "apps.connect.connectedAs": "Connected {app} as {identity}.",
-  "apps.connect.reviewIfAsked": "Review its tools before the agent uses them, if it asks you to.",
+  "apps.connect.reviewIfAsked": "Review its tools before Tavi uses them, if it asks you to.",
   "apps.connect.offeredOnceReviewed": "Its tools are offered once you have reviewed what each may do.",
   "apps.connect.reviewItsTools": "Review its tools",
   "apps.connect.later": "Later",
@@ -307,9 +305,9 @@ export const apps = {
   "apps.connect.callsGoYours": "Calls go only to the address you give it.",
   "apps.connect.callsStay": "Calls stay on this computer ({isolation}).",
   "apps.connect.returns":
-    "What it returns is treated as untrusted content. Tavi asks before anything changes or is sent; you can tighten this later.",
+    "Tavi reads what it returns as it reads pages, mail and files: it asks before anything changes or is sent. You can tighten this later.",
   "apps.connect.returnsPersonal":
-    "What it returns is treated as untrusted, personal data. Tavi asks before anything changes or is sent; you can tighten this later.",
+    "Tavi reads what it returns as it reads pages, mail and files, and treats it as personal: it asks before anything changes or is sent. You can tighten this later.",
   "apps.connect.anyNetwork": "any network",
   /** The hosts an app's calls go to, joined with commas. */
   "apps.connect.toHosts": "{hosts}",
@@ -318,8 +316,8 @@ export const apps = {
   "apps.connect.shared": "Shared: people you allowed may use it too",
   "apps.connect.sharedMcp": "Shared: people you allowed may use it too, once you let them on its page",
   "apps.connect.turnOn": "What to turn on (each asks before it changes or sends anything)",
-  "apps.connect.calendar": "Let the agent use your calendar",
-  "apps.connect.mailboxRead": "Let the agent read and draft in your mailbox",
+  "apps.connect.calendar": "Let Tavi use your calendar",
+  "apps.connect.mailboxRead": "Let Tavi read and draft in your mailbox",
   "apps.connect.mailboxSend": "Send drafts I approve",
   "apps.connect.next": "Next",
   "apps.connect.fileTooLarge": "That file is too large to be a client file.",
@@ -423,7 +421,7 @@ export const apps = {
   "apps.way.use": "Use this way…",
   "apps.discover.search": "Search apps",
   "apps.discover.noMatch": 'Nothing of Tavi\'s matches "{query}". Search the MCP Registry below.',
-  "apps.discover.registryNote": "Tavi does not review registry listings; you review each tool before the agent can use it.",
+  "apps.discover.registryNote": "Tavi does not review registry listings; you review each tool before Tavi can use it.",
   "apps.discover.byAddress": "Add an MCP server by its address or npm package",
 
   "apps.discover.add": "Add",

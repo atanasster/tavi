@@ -113,7 +113,7 @@ describe("the account button", () => {
     expect((await bar({})).querySelector('[aria-haspopup="menu"]')).toBeNull();
     const account = <AccountMenu name="Ana" onAccount={() => undefined} onAddDevice={() => undefined} onSignOut={() => undefined} />;
     const view = await bar({ account, accountFailure: "tavi ui is not answering" });
-    expect(view.querySelector(".avatar")?.textContent).toBe("A");
+    expect(view.querySelector(".avatar")?.getAttribute("data-initial")).toBe("A");
     expect(view.querySelector('[role="alert"]')?.textContent).toBe("tavi ui is not answering");
   });
 });

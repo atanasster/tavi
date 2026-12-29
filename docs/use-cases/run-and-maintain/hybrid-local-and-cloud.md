@@ -7,9 +7,9 @@ Keep your workspace default and private work on your local model server (such as
 
 ## 1. Keep your default on your local server
 
-Open **Settings → Models** and confirm that **Default** and every chat role (**Main**, **Extraction**, **Compaction**, **Fast**) point at your local server (`ser8` / `qwen4-35b`). New chats start locally by default, with zero cloud calls.
+Open **Settings → Models** and confirm that **Default** and every chat job (**Main**, **Extraction**, **Compaction**, **Fast**) point at your local server (`ser8` / `qwen4-35b`). New chats start locally by default, with zero cloud calls.
 
-![Settings, Models showing the workspace default and chat roles pinned to qwen4-35b on ser8](../../assets/use-cases/run-and-maintain/hybrid-local-and-cloud/01-keep-your-default-on-your-local-server.webp)
+![Settings, Models showing the default and the chat jobs pinned to qwen4-35b on ser8](../../assets/use-cases/run-and-maintain/hybrid-local-and-cloud/01-keep-your-default-on-your-local-server.webp)
 
 ## 2. Start a private local chat
 

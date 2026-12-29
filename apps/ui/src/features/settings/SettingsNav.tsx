@@ -1,3 +1,4 @@
+import { DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
 import { useT } from "../../lib/i18n.js";
 import { withParts } from "../../ui/with-parts.js";
 import { settingsViewFor, type SettingsView } from "../shell/route.js";
@@ -44,7 +45,12 @@ export function SettingsNav({
           onOpen={onOpen}
         />
       ) : null}
-      <p className="scope meta-sm center-nav-foot">{withParts(t("settings.nav.workspace"), { workspaceId: <code>{workspaceId}</code> })}</p>
+      {/* Most people have the one workspace, and need not know there is such a thing. */}
+      {workspaceId === DEFAULT_WORKSPACE_ID ? null : (
+        <p className="scope meta-sm center-nav-foot">
+          {withParts(t("settings.nav.workspace"), { workspaceId: <code>{workspaceId}</code> })}
+        </p>
+      )}
     </SidebarFrame>
   );
 }

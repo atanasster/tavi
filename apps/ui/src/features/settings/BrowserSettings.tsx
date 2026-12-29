@@ -154,13 +154,10 @@ function SiteRecipes() {
       },
       { reload: false },
     );
-  const savedWords = ({ id, file }: SavedNote): ReactNode =>
+  const savedWords = ({ id }: SavedNote): ReactNode =>
     withParts(t("settings.browser.recipes.saved"), {
       id: <strong>{id}</strong>,
       off: <strong>{t("settings.browser.recipes.off")}</strong>,
-      file: <code>site-notes/{file}</code>,
-      command: <Command>{`tavi browser site-notes --on ${id}`}</Command>,
-      serve: <Command>tavi serve</Command>,
     });
   return (
     <>
@@ -198,6 +195,15 @@ function SiteRecipes() {
                     {kept === undefined ? null : savedWords(kept)}
                   </span>
                   <Details of={host}>
+                    {kept === undefined ? null : (
+                      <p>
+                        {withParts(t("settings.browser.recipes.savedMore"), {
+                          file: <code>site-notes/{kept.file}</code>,
+                          command: <Command>{`tavi browser site-notes --on ${kept.id}`}</Command>,
+                          serve: <Command>tavi serve</Command>,
+                        })}
+                      </p>
+                    )}
                     <ol>
                       {steps.map((step, index) => (
                         <li key={index}>{recipeStepText(step)}</li>

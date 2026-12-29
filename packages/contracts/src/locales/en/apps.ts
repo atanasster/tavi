@@ -18,7 +18,7 @@ export const apps = {
   "app.repair.versionWaits": "Version {versions} waits for your review.",
   "app.repair.aVersionWaits": "A version waits for your review.",
   "app.repair.toolsWaiting": {
-    one: "{n} of its tools are new or changed and won't be used until you review them.",
+    one: "{n} of its tools is new or changed and won't be used until you review it.",
     other: "{n} of its tools are new or changed and won't be used until you review them.",
   },
   "app.repair.finishSetup": "Finish setting up {app}",

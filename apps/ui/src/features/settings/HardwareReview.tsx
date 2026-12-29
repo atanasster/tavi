@@ -6,6 +6,7 @@ import { useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
 import { Notice, Summary } from "../../ui/Parts.js";
+import { SwitchField } from "../../ui/SwitchField.js";
 
 type Declares = NonNullable<HardwareManifest["declares"]>;
 
@@ -105,9 +106,7 @@ export function HardwareReview({
       {marked && state !== "approved" ? (
         <>
           <Notice>{t("settings.hardware.marked")}</Notice>
-          <label>
-            <input type="checkbox" checked={read} onChange={(event) => onRead(event.target.checked)} /> {t("settings.hardware.markedRead")}
-          </label>
+          <SwitchField label={t("settings.hardware.markedRead")} on={read} onToggle={() => onRead(!read)} />
         </>
       ) : null}
       {children}

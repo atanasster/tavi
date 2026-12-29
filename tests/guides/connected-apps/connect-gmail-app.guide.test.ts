@@ -18,7 +18,7 @@ walkGuide(GUIDE, {
   model: true,
   timeoutMs: 1_800_000,
   steps: {
-    "let-the-agent-read-your-mailbox": async (walk) => {
+    "let-tavi-read-your-mailbox": async (walk) => {
       // Before you start: a Google account added and signed in, as Connect Google Calendar leaves it.
       walk.needsUser("google");
       await googleAccountSignedIn(walk, GUIDE, `${account("googleEmail")}, ticking every box`);

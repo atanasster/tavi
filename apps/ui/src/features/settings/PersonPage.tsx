@@ -20,6 +20,7 @@ import { InviteDialog, LinkDialog } from "./InviteDialog.js";
 import { hasAccount, roleWord, type PeopleData } from "./People.js";
 import { SettingsUp } from "./SettingsLink.js";
 import { signInWords } from "./sign-in-words.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /** What is open over the page. */
 type Open =
@@ -212,7 +213,9 @@ export function PersonPage({
               return gone;
             })
           }
-        />
+        >
+          <CommandDetails of={name} command="tavi people export" />
+        </Confirm>
       ) : null}
       {dialog}
     </section>

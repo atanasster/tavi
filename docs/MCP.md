@@ -34,9 +34,11 @@ app. From there you can:
 - add a preset, a registry entry, or a server by its address or npm package;
 - sign in, from this computer or another;
 - set its settings;
-- review every tool with its marks: a DOUBTFUL or FLAGGED tool keeps Approve
-  off until you choose its effect or leave it out;
-- approve it, enable it in this workspace, or open it to other people;
+- review every tool: what it does (only reads, changes things, or reaches others)
+  and how high its risk is at least. One marked **Doubtful** or **Look closely**
+  ([DOUBTFUL and FLAGGED](#the-review) in the terminal) keeps Approve off
+  until you choose what it does or leave it out;
+- approve it, turn it on, or open it to other people;
 - set each tool to Allow, Ask or Block;
 - read its log and its recent activity;
 - remove it, or turn MCP off.

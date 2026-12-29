@@ -126,7 +126,7 @@ describe("WebSearchFormModal", () => {
     // SearXNG takes no key: the one typed for Brave is dropped, the typed name kept.
     await click(view.querySelector('input[value="searxng"]'));
     expect(byLabel(view, "Name").value).toBe("mine");
-    await type(byLabel(view, "Instance address"), "http://127.0.0.1:8888");
+    await type(byLabel(view, "Address"), "http://127.0.0.1:8888");
     await click(button(view, "Save"));
     expect(saved).toEqual([{ kind: "searxng", providerId: "mine", baseUrl: "http://127.0.0.1:8888", apiKey: "" }]);
   });

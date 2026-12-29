@@ -1,3 +1,4 @@
+import { Details } from "../../ui/Details.js";
 import { useEffect, useState } from "react";
 
 import type { ChannelConnectionView, ChannelDescriptor, ChannelsDeleteAnswer, ChannelsRemovePreviewAnswer } from "@tavi/contracts";
@@ -290,20 +291,22 @@ function RemoveConnection({
       {preview.tasks.length ? (
         <>
           <p className="settings-description">{t("settings.channelsPage.exportFirst")}</p>
-          <ul>
-            {preview.tasks.map((taskId) => (
-              <li key={taskId}>
-                <Command>{`tavi tasks history ${taskId} export`}</Command>
-              </li>
-            ))}
-          </ul>
-          {preview.moreTasks > 0 ? (
-            <p className="settings-description">
-              {withParts(t("settings.channelsPage.moreTasks", { count: String(preview.moreTasks) }), {
-                command: <Command>tavi tasks</Command>,
-              })}
-            </p>
-          ) : null}
+          <Details of={connection.label}>
+            <ul>
+              {preview.tasks.map((taskId) => (
+                <li key={taskId}>
+                  <Command>{`tavi tasks history ${taskId} export`}</Command>
+                </li>
+              ))}
+            </ul>
+            {preview.moreTasks > 0 ? (
+              <p>
+                {withParts(t("settings.channelsPage.moreTasks", { count: String(preview.moreTasks) }), {
+                  command: <Command>tavi tasks</Command>,
+                })}
+              </p>
+            ) : null}
+          </Details>
         </>
       ) : null}
       {preview.routineTargets.length || preview.heartbeats ? (

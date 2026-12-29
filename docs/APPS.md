@@ -153,8 +153,8 @@ account's rows:
 
 | On the sheet | On the app's page |
 | :--- | :--- |
-| **Let the agent use your calendar** | **Use the calendar** ([below](#a-google-accounts-calendar)) |
-| **Let the agent read and draft in your mailbox** | **Read the mailbox and write drafts** ([below](#a-gmail-mailbox)) |
+| **Let Tavi use your calendar** | **Use the calendar** ([below](#a-google-accounts-calendar)) |
+| **Let Tavi read and draft in your mailbox** | **Read the mailbox and write drafts** ([below](#a-gmail-mailbox)) |
 | **Send drafts I approve** | **Send the drafts you approve** |
 | **Reach Tavi through this account** | **Write to Tavi through it**: Gmail as a channel, reading only mail with its label ([CHANNELS.md](CHANNELS.md#gmail)) |
 

@@ -106,7 +106,7 @@ describe("the review and its marks", () => {
     expect(text).toContain("url https://docs.example/mcp");
     expect(text).toContain("every call sends its arguments to https://docs.example/mcp");
     expect(text).toContain("Its instructions (shown to you, never to the model)");
-    expect(text).toContain("DOUBTFUL: claims read-only but has a write name");
+    expect(text).toContain("Doubtful: it says that it only reads, but its name says that it writes");
   });
 
   it("a doubtful claim blocks Approve until an effect is chosen or the tool is left out", async () => {
@@ -119,9 +119,11 @@ describe("the review and its marks", () => {
     );
     const approve = button(document.body, "Approve 1.0.0");
     expect(approve?.hasAttribute("disabled")).toBe(true);
-    expect(document.body.textContent).toContain("Choose an effect, or leave out, every DOUBTFUL or FLAGGED tool before approving.");
-    await select(byAria(document.body, "Effect of clear_cache"), "mutating");
-    await select(byAria(document.body, "Floor of delete_doc"), "critical");
+    expect(document.body.textContent).toContain(
+      "For each tool marked Doubtful or Look closely, choose what it does, or leave it out, before approving.",
+    );
+    await select(byAria(document.body, "What clear_cache does"), "mutating");
+    await select(byAria(document.body, "Risk of delete_doc, at least"), "critical");
     expect(button(document.body, "Approve 1.0.0")?.hasAttribute("disabled")).toBe(false);
     await click(button(document.body, "Approve 1.0.0"));
     // What the review shows is what is saved: every tool's effect, and the floor chosen.
@@ -152,11 +154,11 @@ describe("the review and its marks", () => {
         <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
-    expect(selected(byAria(document.body, "Effect of note"))).toBe("mutating");
-    expect(selected(byAria(document.body, "Effect of clear_cache"))).toBe("");
-    expect(document.body.textContent).toContain("CHANGED since it was approved");
+    expect(selected(byAria(document.body, "What note does"))).toBe("mutating");
+    expect(selected(byAria(document.body, "What clear_cache does"))).toBe("");
+    expect(document.body.textContent).toContain("Changed since you approved it");
     expect(button(document.body, "Approve 1.0.0")?.hasAttribute("disabled")).toBe(true);
-    await select(byAria(document.body, "Effect of clear_cache"), "read-only");
+    await select(byAria(document.body, "What clear_cache does"), "read-only");
     await click(button(document.body, "Approve 1.0.0"));
     expect(sent.find((entry) => entry.payload["action"] === "approve")?.payload).toMatchObject({
       effects: { note: "mutating", clear_cache: "read-only", search: "read-only" },
@@ -207,7 +209,7 @@ describe("the review and its marks", () => {
         <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
-    await select(byAria(document.body, "Effect of clear_cache"), "mutating");
+    await select(byAria(document.body, "What clear_cache does"), "mutating");
     expect(button(document.body, "Approve 1.0.0")?.hasAttribute("disabled")).toBe(true);
     expect(document.body.textContent).toContain("tavi mcp approve mcp.docs 1.0.0 --unsandboxed");
   });
@@ -244,7 +246,7 @@ describe("adding a server by its address (in Connected apps → Discover)", () =
     };
     await setValue(inputs[0] as HTMLInputElement, "docs");
     await setValue(inputs[1] as HTMLInputElement, "https://docs.example/mcp");
-    await click(inputs[2]);
+    await click(form.querySelector('[role="switch"]'));
     await click(button(form, "Add server"));
     expect(added).toEqual([
       { slug: "docs", form: { kind: "url", url: "https://docs.example/mcp", headers: ["Authorization=Bearer @token"], lan: false } },

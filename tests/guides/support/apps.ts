@@ -200,8 +200,8 @@ export async function googleAccountSignedIn(
   const page = await walk.open("/settings/apps/discover");
   await (await catalogRow(page, "Google")).click();
   const sheet = dialogOf(page);
-  await sheet.getByLabel("Let the agent use your calendar").check();
-  if (options.mailbox === true) await sheet.getByLabel("Let the agent read and draft in your mailbox").check();
+  await sheet.getByLabel("Let Tavi use your calendar").check();
+  if (options.mailbox === true) await sheet.getByLabel("Let Tavi read and draft in your mailbox").check();
   await sheet.getByLabel("Write to Tavi through it").uncheck();
   await sheet.getByRole("button", { name: "Next" }).click();
   await giveGoogleClient(sheet);
@@ -412,11 +412,11 @@ export async function addTodoistTask(walk: Walk & WalkShots): Promise<void> {
 }
 
 /**
- * In the review open in the dialog, each FLAGGED (or DOUBTFUL) tool waits on "Choose…": the person reads it and,
+ * In the review open in the dialog, each marked tool waits on "Choose…": the person reads it and,
  * as the guides say, takes the suggested effect (the server's own annotation). Returns how many were flagged.
  */
 export async function chooseSuggestedForFlagged(page: Page, dialog: Locator): Promise<number> {
-  const unchosen = dialog.getByRole("combobox", { name: /^Effect of / }).filter({ hasText: "Choose…" });
+  const unchosen = dialog.getByRole("combobox", { name: /^What .+ does$/ }).filter({ hasText: "Choose…" });
   const flagged = await unchosen.count();
   while ((await unchosen.count()) > 0) await pick(page, unchosen.first(), /\(suggested\)$/);
   expect(await dialog.getByRole("button", { name: /^Approve / }).isEnabled()).toBe(true);

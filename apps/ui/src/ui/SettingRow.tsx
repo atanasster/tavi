@@ -384,7 +384,8 @@ export function ActionRow({
               aria-label={deed.name}
               aria-haspopup={deed.asks === true ? "dialog" : undefined}
               aria-describedby={ids.described}
-              disabled={busy || deed.disabled}
+              busy={busy}
+              disabled={deed.disabled}
               onClick={deed.onPress}
             >
               {deed.label}

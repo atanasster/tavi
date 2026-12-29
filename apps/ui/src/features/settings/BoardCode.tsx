@@ -4,11 +4,11 @@ import { useNow } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
 import { localTime } from "../../lib/time.js";
 import { Button } from "../../ui/Button.js";
-import { Command } from "../../ui/Command.js";
 import { Modal } from "../../ui/Modal.js";
 import { Notice } from "../../ui/Parts.js";
 import { withParts } from "../../ui/with-parts.js";
 import { useTimeZone } from "../shell/Workspace.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /** The code a board joins with, and that it did. */
 export function BoardCode({
@@ -65,7 +65,12 @@ export function BoardCode({
                   where: <code>{code.addresses.map((address) => doorLink(address, code.port)).join(", ")}</code>,
                 })}
           </p>
-          {heard ? null : <Notice>{withParts(t("settings.hardware.doorUnheard"), { command: <Command>tavi door serve</Command> })}</Notice>}
+          {heard ? null : (
+            <>
+              <Notice>{t("settings.hardware.doorUnheard")}</Notice>
+              <CommandDetails of={t("settings.hardware.add")} command="tavi door serve" />
+            </>
+          )}
         </>
       ) : null}
       <div className="actions">

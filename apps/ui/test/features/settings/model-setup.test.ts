@@ -49,7 +49,7 @@ describe("connection setup", () => {
       "models:discover",
     ]);
     expect(fake.sent[3]?.payload).toMatchObject({ credentialRef: fake.sent[2]?.payload["reference"], baseUrl: form.baseUrl });
-    expect(result).toMatchObject({ ok: true, value: expect.stringContaining("restart") });
+    expect(result).toMatchObject({ ok: true, value: expect.stringContaining("until it starts again") });
     expect(result).toMatchObject({ value: expect.stringContaining("Discovered 1 model.") });
   });
   it("never replaces a taken key during add", async () => {
@@ -76,7 +76,7 @@ describe("connection setup", () => {
     expect(fake.sent[2]?.payload).toMatchObject({ value: "local-no-key" });
   });
   it("validates before any owner mutation", () => {
-    expect(connectionProblem({ ...form, baseUrl: "https://user:password@example.test" })).toContain("HTTP(S)");
+    expect(connectionProblem({ ...form, baseUrl: "https://user:password@example.test" })).toContain("http(s)");
     expect(connectionProblem({ ...form, key: "" })).toContain("key");
     expect(connectionProblem({ ...form, streamFirstByteSeconds: "0" })).toContain("3600");
     expect(connectionProblem({ ...form, streamFirstByteSeconds: "3601" })).toContain("3600");
@@ -127,7 +127,7 @@ describe("connection setup", () => {
     const rotated = owner();
     expect(await rebindModel(rotated.client, "account", "account.apiKey", "new-key")).toMatchObject({
       ok: true,
-      value: expect.stringContaining("restart"),
+      value: expect.stringContaining("until it starts again"),
     });
     expect(rotated.sent.map((row) => row.payload["action"])).toEqual(["set", "rebind"]);
   });

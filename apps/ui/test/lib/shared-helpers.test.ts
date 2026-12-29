@@ -7,7 +7,7 @@ import { manyPeople, personName, previewText } from "../../src/features/center/m
 import { groupByDay, relativeDay, todayIn, durationText } from "../../src/lib/time.js";
 import { transitionSaid } from "../../src/features/center/reminder-model.js";
 import { readChunks } from "../../src/lib/chunks.js";
-import { firstLine, hostOf } from "../../src/lib/format.js";
+import { firstLine, hostOf, siteOf } from "../../src/lib/format.js";
 import { ask, attempt, BUSY_RETRY_MS, loadPatiently, read, withList, type SettingsClient } from "../../src/lib/ipc.js";
 import { readStored, readStoredJson, removeStored, writeStored, writeStoredJson } from "../../src/lib/storage.js";
 import { loadTranscriptPage, readTaskRecord } from "../../src/features/chat/tasks-api.js";
@@ -53,6 +53,7 @@ describe("format", () => {
 
   it("says a failure as its message, a URL as its host", () => {
     expect([messageOf(new Error("boom")), messageOf("plain"), messageOf(42)]).toEqual(["boom", "plain", "42"]);
+    expect([siteOf("https://api.example.com/v1"), siteOf("http://localhost:1234/v1")]).toEqual(["example.com", "localhost:1234"]);
     expect([hostOf("https://api.example.com:8443/v1"), hostOf("not a url"), hostOf("not a url", ""), hostOf(undefined)]).toEqual([
       "api.example.com:8443",
       "not a url",

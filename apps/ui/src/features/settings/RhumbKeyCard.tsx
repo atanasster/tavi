@@ -3,7 +3,6 @@ import { useState } from "react";
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
 import { Card } from "../../ui/Card.js";
-import { Command } from "../../ui/Command.js";
 import { RHUMB_SIGN_UP_URL } from "./lifecycle-api.js";
 import { KeyField } from "./PasswordInput.js";
 import { withParts } from "../../ui/with-parts.js";
@@ -42,7 +41,7 @@ export function RhumbKeyCard({
       }
     >
       {stored ? (
-        <p className="muted">{withParts(t("settings.rhumb.stored"), { command: <Command>tavi doctor</Command> })}</p>
+        <p className="muted">{t("settings.rhumb.stored")}</p>
       ) : (
         <form
           className="rhumb-key"

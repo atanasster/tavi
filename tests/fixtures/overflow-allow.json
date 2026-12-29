@@ -57,5 +57,12 @@
     "within": "ul.heartbeat-suggestions",
     "locale": "qps",
     "why": "A heartbeat suggestion is a sentence on a chip and wraps by design; only the stretched qps words make it two lines at 375, Bulgarian keeps one."
+  },
+  {
+    "kind": "cut",
+    "selector": "button.button-sm.ghost",
+    "within": "div.model-picker-controls",
+    "locale": "qps",
+    "why": "A model's name is cut where the room beside Send ends (composer.css): only the stretched qps Send leaves too little for this one at 375, Bulgarian shows it whole."
   }
 ]

@@ -43,12 +43,12 @@ walkGuide("run-and-maintain/lan-model-server", {
       await page.getByRole("button", { name: /Custom/ }).click();
       const requiresKey = page.getByLabel("Server requires a key");
       if (await requiresKey.isChecked()) await requiresKey.uncheck();
-      const localOnly = page.getByLabel("Operator-controlled local server");
+      const localOnly = page.getByLabel("Local only: chats on this server never go to a cloud model");
       if (!(await localOnly.isChecked())) await localOnly.check();
-      await page.getByLabel("Model endpoint").fill(endpointUrl);
+      await page.getByLabel("Model address").fill(endpointUrl);
       await page.getByLabel("Connection label").fill("SER8");
       await page.getByLabel("Connection name").fill("ser8");
-      await page.getByLabel("First-byte timeout in seconds").fill("600");
+      await page.getByLabel("Seconds to wait for an answer to begin").fill("600");
       await walk.shot();
       await page.getByRole("button", { name: "Connect and discover models" }).click();
       await page.getByText("SER8").first().waitFor({ timeout: 30_000 });

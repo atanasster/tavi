@@ -1,4 +1,4 @@
-import { DEFAULT_WORKSPACE_ID, MAX_SYSTEM_PROMPT_CODE_UNITS } from "@tavi/contracts";
+import { MAX_SYSTEM_PROMPT_CODE_UNITS } from "@tavi/contracts";
 
 import { translateNow } from "../../lib/i18n.js";
 
@@ -34,10 +34,3 @@ export function restartNote(result: unknown, family: "models" | "search"): strin
 }
 
 export type FormErrors<T> = Partial<Record<keyof T, string>>;
-
-/** A workspace as a page names it: "this workspace" for the one most people have, its id for any other. */
-export function workspaceWords(workspaceId: string): string {
-  return workspaceId === DEFAULT_WORKSPACE_ID
-    ? translateNow("settings.common.thisWorkspace")
-    : translateNow("settings.common.namedWorkspace", { workspaceId });
-}

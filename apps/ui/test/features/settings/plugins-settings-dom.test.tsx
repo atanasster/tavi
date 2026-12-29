@@ -939,20 +939,20 @@ it("edits provider-only instances and sends validated credential references thro
   };
   const view = await plugins(client);
   await choose(view, "Acme Models", "Settings…");
-  await click(button(document.body, "Add provider instance"));
+  await click(button(document.body, "Add an account"));
   const input = (label: string) => {
     const found = byAria(document.body, label);
     if (!(found instanceof HTMLInputElement)) throw new Error(label);
     return found;
   };
-  await type(input("Instance 1 ID"), "home");
-  await type(input("Instance 1 account"), "home");
-  await type(input("Instance 1 model"), "model-one");
-  await type(input("Instance 1 apiKey reference"), "wrong.namespace");
+  await type(input("Account 1: its name here"), "home");
+  await type(input("Account 1: account ID"), "home");
+  await type(input("Account 1: model"), "model-one");
+  await type(input("Account 1: name of the key for apiKey"), "wrong.namespace");
   await click(button(document.body, "Save"));
   expect(document.body.textContent).toContain("must use its instance namespace");
   expect(sent.some((item) => item["action"] === "config")).toBe(false);
-  await type(input("Instance 1 apiKey reference"), "plugins.acme.models.home.key");
+  await type(input("Account 1: name of the key for apiKey"), "plugins.acme.models.home.key");
   await click(button(document.body, "Save"));
   expect(sent.find((item) => item["action"] === "config")).toEqual({
     action: "config",
@@ -1016,6 +1016,6 @@ it("names a plugin's settings by their labels, each with one hint under its own 
   };
   expect(hintOf("Contact")).toBe("An email or URL OpenStreetMap can reach you at.");
   expect(hintOf("afdcKey")).toBe(
-    "Your free api.data.gov key. A credential reference, never the secret: store its value in Stored keys, under the same name.",
+    "Your free api.data.gov key. A key's name, never the key: keep the key under Stored keys, by the same name.",
   );
 });

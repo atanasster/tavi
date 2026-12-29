@@ -58,7 +58,7 @@ walkGuide("run-and-maintain/credentials", {
       // Named by the connection that uses it; the reference is under Details.
       await settingRow(page, "lumen").getByText("Used by Models").waitFor();
       await settingRow(page, "Encryption")
-        .getByText(/^Encrypted; key in .+$/)
+        .getByText(/^Encrypted; .+$/)
         .waitFor();
       await walk.shot();
     },

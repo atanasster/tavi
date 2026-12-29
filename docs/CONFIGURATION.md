@@ -388,7 +388,7 @@ sees a video through at most three still images.
   time it is viewed) and turns it on only with `--yes`. In the canvas,
   Settings → Models lists each connection's models under **Native video**: a
   switch for each model that reads video, which shows the same words and asks
-  before it turns on, and **Probe** for any other. The picker badges a model
+  before it turns on, and **Test** for any other. The picker badges a model
   that reads video, and **Video analysers**' **Check** shows what `doctor` says
   of FFmpeg and the analyser chains.
 - **What it keeps.** The setting stays across edits of the connection, and goes

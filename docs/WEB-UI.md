@@ -1577,35 +1577,35 @@ other page opens Account, and a search finds nothing of the others. The pages:
   channel](#who-writes-on-a-channel), a page for each person, and what everyone starts
   with (the language and time zone of whoever chose none).
 - **Home devices**, the small devices around the home ([below People](#access)), and **[Access](#access)**.
-- **Models**: roles first, the workspace default and each role, saying whether
+- **Models**: its jobs first (`tavi models` calls them roles), the default and each job, saying whether
   it has its own model, uses the default, or is not set. **Set** opens one
   searchable picker for the primary model and up to three ordered fallbacks,
-  with a test before saving; **Use default** returns a role to the default
+  with a test before saving; **Use default** returns a job to the default
   (Embedding, which never uses the default, has **Clear** instead, which unbinds
-  it: memory search then matches words only). A chat role's picker leaves
+  it: memory search then matches words only). A chat job's picker leaves
   embedding models out; Embedding's lists only them and offers no fallbacks,
   and Vision names the model that describes pictures for a chat whose model
   reads none;
   since vectors from two models cannot be compared, and its **Test** sends one
   embedding rather than a chat. Below, the
   connections, each with its model count, **Rediscover**, and **Manage**
-  (replace its key, rebind its credential, change its first-byte timeout,
+  (replace its key, rebind its credential, change how long to wait for an answer to begin,
   turn **Local only** on or off as `tavi models add --local-only` does, remove
   it). Each connection has
   **Native video**, except a provider-managed one or an endpoint that takes no
   video: a switch for each model that reads video, which sends it whole clips
   in an attended chat instead of frames once you confirm what leaves the
-  machine, and **Probe** for any other model.
+  machine, and **Test** for any other model.
   **Video analysers** checks FFmpeg and which pose, transcription and
   on-screen-text analysers can run here ([VIDEO.md](VIDEO.md)). **Add
   connection** picks a provider, takes its key, discovers its models and, when
-  the workspace has no default yet, asks for one. Above the roles, a banner
-  names the models the default and the roles (fallbacks too) use that the
+  there is no default yet, asks for one. Above the jobs, a banner
+  names the models the default and the jobs (fallbacks too) use that the
   last lifecycle sync says are retired, redirected or retiring within 30 days,
   each with what may replace it: the provider's choice, then Rhumb's pick per
   kind of use, and a **Replace with …** button per model, saying what it was
-  suggested for. Replace lists every place the model is used in the workspace
-  (roles, fallbacks, routines, heartbeats, chats) and moves them only after
+  suggested for. Replace lists every place the model is used
+  (jobs, fallbacks, routines, heartbeats, chats) and moves them only after
   **Replace** in that dialog, as `tavi models replace` does (chats that ran
   on a local connection are left where they are when the new model is
   remote, and listed with that reason); a place that
@@ -1672,7 +1672,7 @@ other page opens Account, and a search finds nothing of the others. The pages:
     restart. Settings are saved in the database and secrets in the credential store.
   - A channel that signs in with OAuth uses its plugin's OAuth app or one of your
     own, entered once per channel, and is signed in with **Connect with …** in a
-    window of its own, once credentials are encrypted (**Encrypt credentials**
+    window of its own, once stored keys are encrypted (**Encrypt stored keys**
     in place). The owner refreshes its token; signing in again must be the same
     account, and changing the channel's OAuth app asks each of its connections
     to connect again.

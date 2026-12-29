@@ -415,7 +415,7 @@ A channel that signs in with OAuth (a mailbox, a workspace chat) connects throug
 
 **Encrypted credentials**
 
-- A sign-in keeps a refresh token, so it needs the credential store encrypted at rest (`tavi credentials encrypt`): until it is, the connection dialog offers **Encrypt credentials** in place of Connect, which rewrites every saved credential encrypted, with its key kept in the data directory, and a sign-in started any other way is refused.
+- A sign-in keeps a refresh token, so it needs the credential store encrypted at rest (`tavi credentials encrypt`): until it is, the connection dialog offers **Encrypt stored keys** in place of Connect, which rewrites every saved credential encrypted, with its key kept in the data directory, and a sign-in started any other way is refused.
 - An OAuth app's client secret, like a sign-in's token, is kept only once credentials are encrypted.
 
 **Connecting**

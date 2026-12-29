@@ -19,9 +19,9 @@ In the connect sheet, keep **Personal** and choose **Next**, then **Sign in to T
 
 ## 3. Review and turn on its tools
 
-Choose **Review its tools**. Todoist offers about fifty tools. Finding and reading only read; changing and completing tasks stay in your own account; adding tasks, comments or reminders Todoist itself marks as reaching outside it (**external**); and deleting a task, project, section or comment (`delete-object`) keeps a **high** floor. Some say **FLAGGED: its description reads like instructions**, with their **Effect** on **Choose…**, because their descriptions name Todoist's other tools: read each, and when it only does that, take its **(suggested)** effect. Choose **Approve**, then **Turn on**.
+Choose **Review its tools**. Todoist offers about fifty tools. Finding and reading only read; changing and completing tasks stay in your own account; adding tasks, comments or reminders Todoist itself marks as reaching outside it (**reaches others**); and deleting a task, project, section or comment (`delete-object`) is always **high** risk. Some say **Look closely: its description reads like instructions to Tavi**, with **What it does** on **Choose…**, because their descriptions name Todoist's other tools: read each, and when it only does that, take the one marked **(suggested)**. Choose **Approve**, then **Turn on**.
 
-![Review mcp.todoist@1.0.0: complete-tasks and delete-object, each with its suggested effect and floor, delete-object's high, and Approve 1.0.0](../../assets/use-cases/connected-apps/connect-your-task-app/03-review-and-turn-on-its-tools.webp)
+![Review mcp.todoist@1.0.0: complete-tasks and delete-object, each with what it does and its risk, delete-object's high, and Approve 1.0.0](../../assets/use-cases/connected-apps/connect-your-task-app/03-review-and-turn-on-its-tools.webp)
 
 ## 4. Make it your task home
 

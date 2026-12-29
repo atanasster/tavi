@@ -189,13 +189,7 @@ function CatalogRow({ entry, busy, onPress }: { readonly entry: CatalogEntry; re
   const t = useT();
   const there = entry.installed && entry.appId !== undefined;
   return (
-    <Button
-      variant="bare"
-      className="setting-row setting-link"
-      disabled={busy}
-      aria-haspopup={there ? undefined : "dialog"}
-      onClick={onPress}
-    >
+    <Button variant="bare" className="setting-row setting-link" busy={busy} aria-haspopup={there ? undefined : "dialog"} onClick={onPress}>
       <AppIcon category={entry.category} icon={entry.icon} />
       <span className="setting-words">
         <span className="setting-name">{entry.name}</span>

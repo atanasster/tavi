@@ -214,7 +214,7 @@ describe("Settings → Instructions", () => {
     const previews = sentOf(sent, "system-prompt", "preview").length;
     await type(view.querySelector("#system-prompt-text"), "Mine, again.");
     await click(button(view, "Save"));
-    expect(view.textContent).toContain("Saved. Changes apply from the next message in this workspace.");
+    expect(view.textContent).toContain("Saved. It applies from the next message.");
     expect(sentOf(sent, "system-prompt", "preview").length).toBe(previews + 1);
   });
 

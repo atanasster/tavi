@@ -142,7 +142,7 @@ describe("Stored keys", () => {
     const keychain = await kept({ kept: "keychain", keychain: "the macOS Keychain" });
     expect(helpOf(keychain)).toBe("Encrypted; key in the macOS Keychain");
     expect(keychain.querySelector(".setting-value")?.textContent).toBe("On");
-    expect(helpOf(await kept({ kept: "file" }))).toBe("Encrypted; key in credentials.key in the data directory");
+    expect(helpOf(await kept({ kept: "file" }))).toBe("Encrypted; the key is in Tavi's own folder");
     expect(helpOf(await kept({ kept: "systemd" }))).toBe("Encrypted; key kept by systemd");
     const plain = await kept({ kept: "none" });
     expect(plain.querySelector(".badge-warning")?.textContent).toBe("not encrypted");

@@ -133,8 +133,9 @@ describe("the site recipes", () => {
     expect(asked).toEqual([{ action: "propose-site-note", workspaceId: "default", host: "google.com" }]);
     const said = [...rowIn(page, "google.com").querySelectorAll('[role="status"]')].map((status) => status.textContent).join(" ");
     expect(said).toContain("Saved as the site note recipe-google-com, off");
-    expect(said).toContain("site-notes/recipe-google-com.json");
-    expect(said).toContain("tavi browser site-notes --on recipe-google-com");
+    const folded = rowIn(page, "google.com").querySelector("details")?.textContent;
+    expect(folded).toContain("site-notes/recipe-google-com.json");
+    expect(folded).toContain("tavi browser site-notes --on recipe-google-com");
     // Saved once: a second, which the owner would refuse, is not offered.
     expect(button(page, "Save as a site note")).toBeUndefined();
   });

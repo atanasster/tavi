@@ -428,10 +428,10 @@ it("asks for credential encryption before an OAuth connection can be signed in, 
   await openRow("Name, account and keys");
   const offersSignIn = () => [...host.querySelectorAll("button")].some((button) => button.textContent === "Connect with Inbox");
   expect(offersSignIn()).toBe(false);
-  await press("Encrypt credentials");
+  await press("Encrypt stored keys");
   expect(writes).toContainEqual({ command: "credentials", action: "encrypt" });
-  expect(host.textContent).toContain("Credentials are encrypted at rest.");
-  expect(host.textContent).toContain("do not decrypt with this data directory's key: old.key");
+  expect(host.textContent).toContain("Stored keys are encrypted.");
+  expect(host.textContent).toContain("cannot be read with this computer's encryption key: old.key");
   // Encrypted now, the dialog offers the sign-in.
   expect(offersSignIn()).toBe(true);
 });
@@ -526,8 +526,8 @@ it("shows a group channel's rooms and grants: turns a room's context on, saves a
     conversationId: "room-7",
     context: "recent",
   });
-  await fill("Grant scope id", "u-bob");
-  await fill("Grant tool", "fs.write");
+  await fill("The person's or room's ID", "u-bob");
+  await fill("Tool", "fs.write");
   await submit(host.querySelector("dialog form")!);
   expect(writes.find((write) => write["action"] === "grants" && write["op"] === "add")).toEqual({
     action: "grants",

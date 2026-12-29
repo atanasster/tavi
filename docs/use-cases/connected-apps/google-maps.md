@@ -7,7 +7,7 @@ Let Tavi ground answers about places, routes and weather in Google Maps, with yo
 
 ## 1. Pick Google Maps
 
-Open **Settings → Apps → Find an app** and pick **Google Maps**. Its sheet says where the calls go (`mapstools.googleapis.com`), that what comes back is treated as untrusted content, and asks whether the key is yours alone or one others you allowed may use too; its tools are listed once you review them. **Shared** only makes lending possible: people you allowed use it once you turn on **People on channels too** on its page, and every call they make is billed to your key, so keep a key you pay for **Personal** unless you mean to lend it. Choose **Next**.
+Open **Settings → Apps → Find an app** and pick **Google Maps**. Its sheet says where the calls go (`mapstools.googleapis.com`), that Tavi reads what comes back as it reads any page, and asks whether the key is yours alone or one others you allowed may use too; its tools are listed once you review them. **Shared** only makes lending possible: people you allowed use it once you turn on **People on channels too** on its page, and every call they make is billed to your key, so keep a key you pay for **Personal** unless you mean to lend it. Choose **Next**.
 
 ![Connect Google Maps: What it can do, with where the calls go, Personal or Shared, and Next](../../assets/use-cases/connected-apps/google-maps/01-pick-google-maps.webp)
 
@@ -19,9 +19,9 @@ The sheet's **Your key** step links Google's pages: **Get a Demo Key** to try it
 
 ## 3. Review its tools
 
-Once its tools are listed, choose **Review its tools**: all six only read. Some say **FLAGGED: its description reads like instructions**, with their **Effect** on **Choose…**: Google's descriptions name its other tools, and one holds a link, the shapes a poisoned tool hides orders in. Read each flagged description; when it only points at Google's other tools, set its **Effect** to **read-only (suggested)**.
+Once its tools are listed, choose **Review its tools**: all six only read. Some say **Look closely: its description reads like instructions to Tavi**, with **What it does** on **Choose…**: Google's descriptions name its other tools, and one holds a link, the shapes a poisoned tool hides orders in. Read each flagged description; when it only points at Google's other tools, set it to **only reads (suggested)**.
 
-![Review mcp.gmaps@1.0.0: resolve_names, search_along_route (flagged) and search_places, each set to read-only, and Approve 1.0.0](../../assets/use-cases/connected-apps/google-maps/03-review-its-tools.webp)
+![Review mcp.gmaps@1.0.0: resolve_names, search_along_route (marked Look closely) and search_places, each set to only reads, and Approve 1.0.0](../../assets/use-cases/connected-apps/google-maps/03-review-its-tools.webp)
 
 ## 4. Turn it on
 

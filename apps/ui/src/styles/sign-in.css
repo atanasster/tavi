@@ -12,6 +12,10 @@
   font-weight: var(--weight-semibold);
 }
 
+.avatar[data-initial]::before {
+  content: attr(data-initial);
+}
+
 .avatar-lg {
   width: var(--size-avatar-lg);
   height: var(--size-avatar-lg);

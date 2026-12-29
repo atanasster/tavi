@@ -118,17 +118,17 @@ describe("an MCP review's effect and floor pickers", () => {
         <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
-    expect(await optionsOf("Ефект на search")).toEqual(["само за четене", "променя данни (предложен)", "излиза навън"]);
-    expect(await optionsOf("Минимален риск на search")).toEqual(["няма (нисък)", "среден", "висок", "критичен"]);
+    expect(await optionsOf("Какво прави search")).toEqual(["само чете", "променя неща (предложено)", "стига до други"]);
+    expect(await optionsOf("Риск на search, поне")).toEqual(["нисък", "среден", "висок", "критичен"]);
   });
 
-  it("keep the English ids in English", async () => {
+  it("name them in plain English too", async () => {
     await mount(
       <InWorkspace client={toolClient}>
         <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
-    expect(await optionsOf("Effect of search")).toEqual(["read-only", "mutating (suggested)", "external"]);
-    expect(await optionsOf("Floor of search")).toEqual(["none (low)", "medium", "high", "critical"]);
+    expect(await optionsOf("What search does")).toEqual(["only reads", "changes things (suggested)", "reaches others"]);
+    expect(await optionsOf("Risk of search, at least")).toEqual(["low", "medium", "high", "critical"]);
   });
 });

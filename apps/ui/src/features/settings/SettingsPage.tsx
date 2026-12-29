@@ -2,9 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { usePhone } from "../../hooks/page.js";
 import { useT } from "../../lib/i18n.js";
-import { Command } from "../../ui/Command.js";
 import { Notice, PageHead } from "../../ui/Parts.js";
-import { withParts } from "../../ui/with-parts.js";
 import { ConnectedApps, type AppsWhere } from "../apps/ConnectedApps.js";
 import { IncomingAddress } from "../apps/IncomingAddress.js";
 import { IdeasSettings } from "../ideas/IdeasSettings.js";
@@ -33,6 +31,7 @@ import { SettingsOverview } from "./SettingsOverview.js";
 import { usePointedSetting } from "./use-pointed-setting.js";
 import { VideoSettings } from "./VideoSettings.js";
 import { WebSearchSettings } from "./WebSearchSettings.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /** The pages of Settings, under the one route they belong to; the list of them is in the left column (`SettingsNav`). */
 export function Settings({
@@ -164,7 +163,8 @@ export function Settings({
         ) : (
           <section className="settings settings-column">
             <PageHead className="settings-head" title={t("settings.access.title")} />
-            <p>{withParts(t("settings.devices.hubOff"), { command: <Command>tavi hub on</Command> })}</p>
+            <p className="setting-help">{t("settings.devices.hubOff")}</p>
+            <CommandDetails of={t("settings.access.title")} command="tavi hub on" />
           </section>
         );
       case "models":

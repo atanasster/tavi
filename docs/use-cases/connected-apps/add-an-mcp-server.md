@@ -16,13 +16,13 @@ Run `tavi mcp add notes --dir ./notes-server -- node server.mjs`. Tavi copies th
 
 ## 2. Review its tools
 
-Open **Settings → Apps**, then **notes**, and choose **Review tools…** beside **Its tools**. The review shows what runs and what it reaches, then every tool with the effect Tavi suggests from what the server says about it: `list_notes` and `read_note` only read, `add_note` changes something.
+Open **Settings → Apps**, then **notes**, and choose **Review tools…** beside **Its tools**. The review shows what runs and what it reaches, then every tool with what Tavi takes it to do, from what the server says about it: `list_notes` and `read_note` only read, `add_note` changes things.
 
-![Review mcp.notes@1.0.0: proposed, sandboxed, the command and no network, and the tools add_note (mutating), list_notes and read_note (read-only) with Approve 1.0.0](../../assets/use-cases/connected-apps/add-an-mcp-server/02-review-its-tools.webp)
+![Review mcp.notes@1.0.0: the command, which runs apart from Tavi, and no network, and the tools add_note (changes things), list_notes and read_note (only reads) with Approve 1.0.0](../../assets/use-cases/connected-apps/add-an-mcp-server/02-review-its-tools.webp)
 
 ## 3. Approve it
 
-Choose **Approve 1.0.0**. A tool that claims to only read but has a name that writes, or whose description reads like instructions, keeps Approve off until you choose its effect or leave it out. `tavi mcp approve mcp.notes 1.0.0` does the same in the terminal.
+Choose **Approve 1.0.0**. A tool that claims to only read but has a name that writes, or whose description reads like instructions, keeps Approve off until you choose what it does or leave it out. `tavi mcp approve mcp.notes 1.0.0` does the same in the terminal.
 
 ![The notes app's page, Paused: Turn notes on, It is turned off; its tools aren't offered, with Turn on](../../assets/use-cases/connected-apps/add-an-mcp-server/03-approve-it.webp)
 

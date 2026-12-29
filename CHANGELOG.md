@@ -70,6 +70,10 @@ change behaviour or stored data.
   ([WEB-UI.md](docs/WEB-UI.md#settings)).
 - Settings → **Instructions** has the personas and the layers a chat starts with beside your prompt. The Command Center's **Soul &
   memory** is now **Memory & skills**: what Tavi remembers, the chats' notes and its skills.
+- Settings says things in plain words, in English and in Bulgarian: the workspace is left out while there is one, the parts of
+  Models are its **Jobs**, a review of an MCP server's tools says what each does (only reads, changes things, or reaches others)
+  and how high its risk is, and commands stand behind **Details**. A button you press from the keyboard keeps the focus while it
+  works, and gets it back when the dialog that it opened closes.
 
 ### Fixed
 

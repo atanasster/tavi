@@ -8,7 +8,7 @@ import { Details } from "../../src/ui/Details.js";
 import { SettingGroup } from "../../src/ui/SettingGroup.js";
 import { ActionRow, ChoiceRow, LinkRow, SliderRow, SwitchRow, TextRow, ValueRow } from "../../src/ui/SettingRow.js";
 import { pick, selected } from "../pick.js";
-import { button, clickSettled, fill, flush, mountSettled, settle } from "../support/dom.js";
+import { button, clickSettled, fill, flush, mountSettled, rerender, settle } from "../support/dom.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -211,6 +211,20 @@ describe("a setting's row", () => {
     await clickSettled(view.querySelector('[role="menuitem"]') as HTMLElement);
     expect(pressed).toEqual(["out", "forget"]);
     expect(view.textContent).toContain("Online");
+  });
+
+  it("keeps the focus on a button that is at work, whose presses do nothing meanwhile", async () => {
+    let pressed = 0;
+    const row = (busy: boolean) => <ActionRow label="Phone" busy={busy} deeds={[{ label: "Test", onPress: () => (pressed += 1) }]} />;
+    const view = await mountSettled(row(false));
+    const test = view.querySelector("button") as HTMLButtonElement;
+    test.focus();
+    await clickSettled(test);
+    await rerender(row(true));
+    expect(document.activeElement).toBe(test);
+    expect(test.getAttribute("aria-disabled")).toBe("true");
+    await clickSettled(test);
+    expect(pressed).toBe(1);
   });
 
   it("opens a page from anywhere on it, tells what is so, and folds away what few need, all in a named group", async () => {

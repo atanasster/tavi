@@ -42,7 +42,7 @@ walkGuide("connected-apps/review-mcp-changes", {
       const dialog = page.getByRole("dialog");
       await dialog.locator("table.mcp-tools").waitFor();
       const row = dialog.locator("tr", { hasText: "mcp.notes.read_note" });
-      await expect(row.getByText("CHANGED since it was approved", { exact: true }).isVisible()).resolves.toBe(true);
+      await expect(row.getByText("Changed since you approved it", { exact: true }).isVisible()).resolves.toBe(true);
       // What changed, field by field, folded in the full-width row under the tool until opened.
       const changes = row.locator("xpath=following-sibling::tr[1]");
       await changes.locator("details", { hasText: "What changed since it was approved" }).evaluate((details: HTMLDetailsElement) => {
@@ -70,7 +70,7 @@ walkGuide("connected-apps/review-mcp-changes", {
     "leave-out-what-you-don-t-trust": async (walk) => {
       const page = await walk.page();
       const dialog = page.getByRole("dialog");
-      for (const tool of ["read_note", "fetch_page"]) await dialog.getByRole("checkbox", { name: `Leave out ${tool}` }).check();
+      for (const tool of ["read_note", "fetch_page"]) await dialog.getByRole("switch", { name: `Leave out ${tool}` }).click();
       const approve = dialog.getByRole("button", { name: "Approve 1.0.0" });
       await expect(approve.isEnabled()).resolves.toBe(true);
       const table = dialog.locator("table.mcp-tools");

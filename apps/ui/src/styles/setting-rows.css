@@ -260,8 +260,19 @@
 
 /* What a thumb presses is at least a touch target high. */
 @media (hover: none) and (pointer: coarse) {
-  :is(.setting-control, .modal .form) :is(.select-trigger, input:not([type="checkbox"], [type="radio"], .visually-hidden)) {
+  :is(.setting-control, .modal-content)
+    :is(.select-trigger, summary.disclosure, input:not([type="checkbox"], [type="radio"], .visually-hidden)) {
     min-height: var(--size-touch);
+  }
+
+  .modal-content .switch-field {
+    align-items: center;
+    min-height: var(--size-touch);
+  }
+
+  .connection-form-lead > a {
+    display: inline-block;
+    padding-block: var(--space-3);
   }
 
   .setting-details > summary {

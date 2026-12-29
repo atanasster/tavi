@@ -37,7 +37,7 @@ walkGuide(GUIDE, {
     "turn-on-its-calendar": async (walk) => {
       const page = await walk.page();
       const sheet = dialogOf(page);
-      await sheet.getByLabel("Let the agent use your calendar").check();
+      await sheet.getByLabel("Let Tavi use your calendar").check();
       await sheet.getByLabel("Write to Tavi through it").uncheck();
       await expect(sheet.getByRole("radio", { name: /^Personal/ }).isChecked()).resolves.toBe(true);
       await walk.shot(sheet);

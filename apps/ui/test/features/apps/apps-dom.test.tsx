@@ -891,7 +891,7 @@ describe("an app's page", () => {
     expect(view.textContent).toContain("calendar.example.com");
     // An MCP write cannot be allowed here: that is no choice of the row, and the row says why.
     const create = rowIn(view, "Create an event");
-    expect(create.textContent).toContain("allow one chat at a time from the approval card");
+    expect(create.textContent).toContain("you can allow one chat at a time as it asks");
     await open(choiceOf(view, "Create an event"));
     expect(offeredWords()).toEqual(["Ask", "Block"]);
     await close();
