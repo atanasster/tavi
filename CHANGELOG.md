@@ -4,7 +4,14 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
-## Unreleased
+## 0.6.3 — 2026-12-29
+
+Settings redrawn, from an overview down to a page for each app, device and
+person; devices in shared rooms that answer as the household; doors, leaks and
+alarms of your own devices; and a chat deleted for good. 0.6.2 was not
+published, so coming from 0.6.1 you get
+[what is listed under it](https://github.com/atanasster/tavi/blob/v0.6.3/CHANGELOG.md#062--2026-12-28)
+too: small devices around the home, and the web chat's side panel.
 
 ### Added
 
