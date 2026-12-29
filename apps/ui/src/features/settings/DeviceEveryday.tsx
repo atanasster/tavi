@@ -1,4 +1,5 @@
 import {
+  isHousehold,
   kindsMeasured,
   unitWords,
   type DeviceReading,
@@ -57,7 +58,8 @@ export function DeviceEveryday({
         autoComplete="off"
         maxLength={NAME_MAX}
       />
-      {whose === undefined ? null : <DeviceWhoseRow whose={whose} give={give} />}
+      {/* With no accounts there is one person to have it, but for one that is still the household's. */}
+      {whose === undefined || !(whose.accountsOn || isHousehold(whose.answersAs)) ? null : <DeviceWhoseRow whose={whose} give={give} />}
       {home === undefined ? null : <Rooms device={device} home={home} stand={stand} changeHome={changeHome} />}
       {settings.data?.settings.filter(isEveryday).map((one) => (
         <DeviceSettingRow key={`${one.board ?? ""}/${one.id}`} setting={one} label={nameOf(t, one)} change={settings.change} />

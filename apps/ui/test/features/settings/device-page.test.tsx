@@ -124,8 +124,10 @@ describe("Settings → Home devices, a device's page", () => {
     await clickSettled(button(busy.view, "Make it mine"));
     expect(busy.view.textContent).toContain("Hall is answering somebody now");
     expect(busy.view.textContent).toContain(SAID);
-    // With no accounts nothing changed.
-    expect((await hardware({ at: "hall" })).view.textContent).not.toContain(SAID);
+    // With no accounts nothing changed, and there is nobody else to have it.
+    const alone = (await hardware({ at: "hall" })).view.textContent;
+    expect(alone).not.toContain(SAID);
+    expect(alone).not.toContain("Whose is it?");
   });
 
   it("offers the household the reminders that were set at it, each by its name", async () => {

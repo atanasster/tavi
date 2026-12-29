@@ -1,5 +1,8 @@
-import { answersATurn, EVERYONE_AT_HOME, openInSharedChat, PAGE_ACCESS_LEVELS } from "@tavi/contracts";
+import { join } from "node:path";
+
+import { answersATurn, EVERYONE_AT_HOME, HOUSEHOLD_PRINCIPAL_ID, openInSharedChat, PAGE_ACCESS_LEVELS } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { dailyRoutine } from "../support/daily-routine.js";
@@ -662,6 +665,61 @@ async function home() {
   };
 }
 
+/** Every command a member may ask, aimed at `at` by `asker`: each that shows something of it, or tells it from nothing. */
+async function wronglyAnswered(asker: Asking, at: Belongings): Promise<string[]> {
+  const wrong: string[] = [];
+  for (const [key, aim] of Object.entries(AIMED)) {
+    const [command = "", action] = key.split(" ");
+    for (const payload of aim(at)) {
+      const request = { ...(action === undefined ? {} : { action }), ...payload };
+      const said = `${key} ${JSON.stringify(payload)}`;
+      const answer = await asker.ask(command, request);
+      const absent = await asker.ask(command, absentIn(request, at) as Record<string, unknown>);
+      const text = JSON.stringify(answer.result ?? {});
+      // A request refused for its shape never reached what it is aimed at.
+      if (answer.error?.code === "INVALID_INPUT" && !REFUSED_FOR_WHAT_IT_SAYS.has(key))
+        wrong.push(`${said} is not a request: ${answer.error.message}`);
+      const seen = marksOf(at).filter((mark) => text.includes(mark));
+      if (seen.length > 0) wrong.push(`${said} shows ${seen.join(", ")}`);
+      // Refused in the very words of something that is not there, or taken as the asker's own.
+      if (answer.ok !== absent.ok || JSON.stringify(absentIn(answer.error, at)) !== JSON.stringify(absent.error))
+        wrong.push(`${said} answers ${JSON.stringify(answer).slice(0, 300)}, and for nothing ${JSON.stringify(absent).slice(0, 300)}`);
+    }
+  }
+  return wrong;
+}
+
+/** The household's rows in the database, by table; with `take`, the main admin's are made the household's first. */
+function householdRows(directory: string, take = false): Readonly<Record<string, unknown[]>> {
+  const database = new Database(join(directory, "tavi.sqlite"));
+  try {
+    const tables = database
+      .prepare("SELECT m.name FROM sqlite_schema m JOIN pragma_table_info(m.name) c ON c.name = 'principal_id' WHERE m.type = 'table'")
+      .pluck()
+      .all() as string[];
+    // Who the main admin is, and how they come in, stays theirs.
+    const theirs = tables.filter((name) => !/people|sign_in|binding|password/u.test(name));
+    if (take)
+      for (const name of theirs) {
+        const columns = database.pragma(`table_info(${name})`) as { name: string }[];
+        // A memory is found by its scope, which says whose it is a second time.
+        const scoped = columns.some((column) => column.name === "scope_key")
+          ? ", scope_key = replace(scope_key, 'p=operator', 'p=' || @to)"
+          : "";
+        database
+          .prepare(`UPDATE ${name} SET principal_id = @to${scoped} WHERE principal_id = 'operator'`)
+          .run({ to: HOUSEHOLD_PRINCIPAL_ID });
+      }
+    return Object.fromEntries(
+      theirs
+        .map((name) => [name, database.prepare(`SELECT * FROM ${name} WHERE principal_id = ?`).all(HOUSEHOLD_PRINCIPAL_ID)] as const)
+        .filter(([, rows]) => rows.length > 0),
+    );
+  } finally {
+    database.close();
+  }
+}
+
 describe("one person's page, aimed at another person's things", () => {
   it("has a request for every action a member may ask", () => {
     expect(Object.keys(AIMED).sort()).toEqual(memberActions());
@@ -675,27 +733,25 @@ describe("one person's page, aimed at another person's things", () => {
     const at = things[aimedAt];
     const [asker, owner] = [household[asking], household[asking === "sam" ? "admin" : "sam"]];
     const before = await kept(owner, at);
-    const wrong: string[] = [];
-    for (const [key, aim] of Object.entries(AIMED)) {
-      const [command = "", action] = key.split(" ");
-      for (const payload of aim(at)) {
-        const request = { ...(action === undefined ? {} : { action }), ...payload };
-        const said = `${key} ${JSON.stringify(payload)}`;
-        const answer = await asker.ask(command, request);
-        const absent = await asker.ask(command, absentIn(request, at) as Record<string, unknown>);
-        const text = JSON.stringify(answer.result ?? {});
-        // A request refused for its shape never reached what it is aimed at.
-        if (answer.error?.code === "INVALID_INPUT" && !REFUSED_FOR_WHAT_IT_SAYS.has(key))
-          wrong.push(`${said} is not a request: ${answer.error.message}`);
-        const seen = marksOf(at).filter((mark) => text.includes(mark));
-        if (seen.length > 0) wrong.push(`${said} shows ${seen.join(", ")}`);
-        // Refused in the very words of something that is not there, or taken as the asker's own.
-        if (answer.ok !== absent.ok || JSON.stringify(absentIn(answer.error, at)) !== JSON.stringify(absent.error))
-          wrong.push(`${said} answers ${JSON.stringify(answer).slice(0, 300)}, and for nothing ${JSON.stringify(absent).slice(0, 300)}`);
-      }
-    }
-    expect(wrong).toEqual([]);
+    expect(await wronglyAnswered(asker, at)).toEqual([]);
     expect(await kept(owner, at)).toEqual(before);
+  });
+
+  it("reads and changes nothing of the household's either, for a member who does not ask for that by name", async () => {
+    const { household, admins } = await home();
+    const at = { ...admins, principalId: HOUSEHOLD_PRINCIPAL_ID };
+    const { access, dataDirectory, devices, memory } = household.runtime;
+    // The household acts here once a device answers as it.
+    await devices.add("kitchen");
+    await waitFor(() => access.actsIn("default", HOUSEHOLD_PRINCIPAL_ID));
+    const before = householdRows(dataDirectory, true);
+    expect(Object.keys(before)).toEqual(expect.arrayContaining(["tavi_tasks", "tavi_reminders", "tavi_schedules", "tavi_memory_records"]));
+    const known = await memory.list({
+      actor: { workspaceId: "default", principalId: HOUSEHOLD_PRINCIPAL_ID, caller: "test", authority: "operator" },
+    });
+    expect(JSON.stringify(known)).toContain(admins.recordId);
+    expect(await wronglyAnswered(household.sam, at)).toEqual([]);
+    expect(householdRows(dataDirectory)).toEqual(before);
   });
 });
 

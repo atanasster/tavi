@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { canonicalJson, TODO_ALLOW_RULE_ID, type ClientEvent } from "@tavi/contracts";
+import { canonicalJson, HOUSEHOLD_PRINCIPAL_ID, TODO_ALLOW_RULE_ID, type ClientEvent } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -307,6 +307,36 @@ describe("the names that a device listens for", { timeout: 60_000 }, () => {
       await remember("after", `${SECRET}s`);
       await delay(1_000);
       expect(JSON.stringify(device.events)).not.toContain(SECRET);
+    }
+  });
+});
+
+describe("turning accounts on, off and on again", { timeout: 60_000 }, () => {
+  it("begins a new chat each time on a device served by name, and leaves every old one whole with whoever had it", async () => {
+    const { ask, letIn, repositories, say, told } = await homeOf(true);
+    /** Says it: whose chat it is said in, and what the model was given to answer it from. */
+    const heard = async (text: string) => {
+      told.length = 0;
+      const { taskId } = await say(text);
+      return { taskId, text, whose: (await repositories.tasks.get(taskId))?.principalId, given: told.join("\n") };
+    };
+    const alone = await heard(`Hello, it is ${SECRET} here`);
+    await letIn();
+    const shared = await heard("The bread is marzipan");
+    await ask("hub", { action: "off" });
+    const aloneAgain = await heard("Is it only me?");
+    await ask("hub", { action: "on" });
+    const sharedAgain = await heard("Is everybody back?");
+
+    const all = [alone, shared, aloneAgain, sharedAgain];
+    expect(all.map(({ whose }) => whose)).toEqual([ADMIN, HOUSEHOLD_PRINCIPAL_ID, ADMIN, HOUSEHOLD_PRINCIPAL_ID]);
+    expect(shared.given + sharedAgain.given).not.toContain(SECRET);
+    expect(aloneAgain.given).not.toContain("marzipan");
+    // Nothing is gone: the terminal reads each of them still.
+    expect(new Set(all.map(({ taskId }) => taskId)).size).toBe(4);
+    for (const { taskId, text, whose } of all) {
+      expect(JSON.stringify(await ask("tasks", { action: "transcript", taskId }))).toContain(text);
+      expect((await repositories.tasks.get(taskId))?.principalId).toBe(whose);
     }
   });
 });

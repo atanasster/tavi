@@ -10,7 +10,7 @@ import { ADMIN, DEVICE, SCREEN, sharedHomeOf, WHERE } from "../support/shared-ho
 
 /**
  * The speaker of the computer that Tavi runs on, in a home where people have accounts: it answers as the household, from a
- * Home that is the household's (plans/SHARED-DEVICE-PLAN.md, step 9). What of the main admin's it must not come by is in
+ * Home that is the household's. What of the main admin's it must not come by is in
  * `shared-device.test.ts`.
  */
 
