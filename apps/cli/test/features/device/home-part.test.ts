@@ -373,6 +373,52 @@ describe("a reading that only its device has a word for", () => {
     });
     await expect(full.asks(on)).rejects.toEqual(refused("error.home.screenFull"));
   });
+
+  it("is shown always, only when it is asked for, or never, as each kind of the home is", async () => {
+    const at: HomeSensors = {
+      rooms: [{ name: "Shed" }],
+      sensors: [
+        { sensor: "door", is: "door", room: "Shed" },
+        { sensor: "leak", is: "water", room: "Shed" },
+        { sensor: "who", is: "presence", room: "Shed" },
+        { ...placed(0, "mV"), sensor: "device:pool/r0" },
+        { ...placed(1, "mV"), sensor: "device:pool/r1", measure: { unit: "mV", digits: 0, title: "Thirst" } },
+      ],
+    };
+    const { asks, screen } = pool({ manifest: own(2), home: at, screen: { shows: ["co2"], showsAsked: ["noise"] } });
+    const says = async (on: boolean, asked?: boolean, kinds?: readonly HomeShow[]) => {
+      const answer = await asks({
+        ...{ action: "screen", screen: "panel", on },
+        ...(asked === undefined ? {} : { asked }),
+        ...(kinds === undefined ? {} : { kinds }),
+      });
+      const { shows, showsAsked } = screen() ?? {};
+      return { shows, showsAsked, has: (answer as { readonly has: unknown }).has };
+    };
+    const mine = ["of:made0", "of:made1"];
+    expect(await says(true, true)).toEqual({
+      ...{ shows: ["co2"], showsAsked: ["noise", ...mine] },
+      has: [
+        ...["doors", "alarms", "presence", "presence-day", "of:made0"].map((kind) => ({ kind })),
+        { kind: "of:made1", title: "Thirst" },
+      ],
+    });
+    // Not always is as it was: it does not end what is shown when it is asked for.
+    expect(await says(false)).toMatchObject({ shows: ["co2"], showsAsked: ["noise", ...mine] });
+    expect(await says(true)).toMatchObject({ shows: ["co2", ...mine], showsAsked: ["noise"] });
+    expect(await says(false, false)).toMatchObject({ shows: ["co2"], showsAsked: ["noise"] });
+    // One kind by itself, whatever this device measures.
+    expect(await says(true, undefined, ["doors"])).toMatchObject({ shows: ["co2", "doors"], showsAsked: ["noise"] });
+    expect(await says(true, true, ["doors"])).toMatchObject({ shows: ["co2"], showsAsked: ["noise", "doors"] });
+    expect(await says(false, false, ["doors", "noise"])).toMatchObject({ shows: ["co2"], showsAsked: [] });
+    // When somebody was in says who is in now: it goes with that, and that stays without it.
+    expect(await says(true, false, ["presence-day"])).toMatchObject({ shows: ["co2", "presence", "presence-day"] });
+    expect(await says(true, true, ["presence"])).toMatchObject({ shows: ["co2"], showsAsked: ["presence"] });
+    expect(await says(true, false, ["presence-day"])).toMatchObject({ shows: ["co2", "presence", "presence-day"], showsAsked: [] });
+    expect(await says(false, false, ["presence-day"])).toMatchObject({ shows: ["co2", "presence"], showsAsked: [] });
+    await says(true, false, ["presence-day"]);
+    expect(await says(false, false, ["presence"])).toMatchObject({ shows: ["co2"], showsAsked: [] });
+  });
 });
 
 describe("what measures a sensor of the home now", () => {

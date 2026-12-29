@@ -10,6 +10,7 @@ import {
   isOtherKind,
   HOME_OTHERS_MAX,
   HOME_OTHERS_SHOWN,
+  homeShowOf,
   keyedError,
   manifestBodies,
   unitWords,
@@ -23,6 +24,7 @@ import {
   type HomeMeasure,
   type HomeReadingKind,
   type HomeSensors,
+  showsInOrder,
   type HomeShow,
   type ManifestTool,
   type TaviError,
@@ -395,14 +397,19 @@ export function homePart({
       const meant =
         asked.action === "room" && asked.reading !== undefined ? [await declared(device, { ...asked, reading: asked.reading })] : readings;
       if (asked.action === "screen") {
+        const kinds = asked.kinds ?? [...new Set(readings.flatMap(({ is }): HomeShow[] => (is === undefined ? [] : [is])))];
+        const { home: now = NOTHING } = await home();
+        // Only now: what it shows is written whole, and another may have changed it meanwhile.
         const screen = registry.get(asked.screen);
         if (screen === undefined) throw keyedError("NOT_FOUND", "error.hardware.unknown", { id: asked.screen });
-        const kinds = [...new Set(readings.flatMap(({ is }): HomeShow[] => (is === undefined ? [] : [is])))];
-        const { home: now = NOTHING } = await home();
         // One that nothing in the home measures any more keeps no place from one that something does.
         const isThere = (kind: HomeShow): boolean => !isOtherKind(kind) || now.sensors.some(({ is }) => is === kind);
-        const others = screen.shows.filter((kind) => !kinds.includes(kind) && isThere(kind));
-        const shownAsked = screen.showsAsked.filter(isThere);
+        const always = asked.on && asked.asked !== true;
+        // Whether somebody was in says also who is in now: without that it goes too.
+        const isMeant = (kind: HomeShow): boolean =>
+          kinds.includes(kind) || (!always && kind === "presence-day" && kinds.includes("presence"));
+        const others = screen.shows.filter((kind) => !isMeant(kind) && isThere(kind));
+        const shownAsked = screen.showsAsked.filter((kind) => isThere(kind) && (asked.asked !== false || !isMeant(kind)));
         // As many of its own as there is room for beside what the screen has already, always or when it is asked.
         const shown = new Set([...others, ...shownAsked].filter(isOtherKind));
         const taken = kinds.filter((kind) => {
@@ -413,10 +420,10 @@ export function homePart({
         });
         if (asked.on && taken.length === 0 && kinds.length > 0)
           throw keyedError("CONFLICT", "error.home.screenFull", { name: screen.name, most: String(HOME_OTHERS_SHOWN) });
-        // Those that it shows only when it is asked stay so where they are turned off.
+        // Those that it shows only when it is asked stay so where they are turned off, but where those are meant too.
         await registry.show(screen.id, {
-          always: asked.on ? [...others, ...taken] : others,
-          ...(shownAsked.length === screen.showsAsked.length ? {} : { asked: shownAsked }),
+          always: always ? [...others, ...taken] : others,
+          asked: asked.on && !always ? [...shownAsked, ...taken] : shownAsked,
         });
       } else if (asked.action !== "home") await changeHome((before) => edited(before, device, meant, asked));
       const standing = (await settings.standing(device)).filter((one) => isCorrecting(one) && !one.held && isSetFromAfar(one.level));
@@ -447,6 +454,10 @@ export function homePart({
           comfortable === undefined && outside === undefined ? [] : [{ room: name, ...definedOnly({ comfortable, outside }) }],
         ),
         screens: shows.flat().map(({ id, name, shows: always, showsAsked }) => ({ id, name, shows: always, asked: showsAsked })),
+        has: showsInOrder(its.sensors.flatMap(({ is }) => (is === "presence" ? [is, "presence-day"] : [homeShowOf(is)]))).map((kind) => ({
+          kind,
+          ...definedOnly({ title: its.sensors.find((one) => one.is === kind)?.measure?.title }),
+        })),
         reads,
       };
     },

@@ -11,6 +11,7 @@ import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
 import {
   DeviceShowsSchema,
+  HomeShowSchema,
   HOME_HISTORY_KEEPS,
   HOME_OTHERS_MAX,
   HOME_READING_KINDS,
@@ -117,8 +118,18 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     off: homeKinds.optional(),
     keep: z.enum(HOME_HISTORY_KEEPS).optional(),
   }),
-  /** Has the device `screen` always show the kinds that this one measures, of every room, or show them no more. */
-  z.strictObject({ action: z.literal("screen"), id: said, screen: said, on: z.boolean() }),
+  /**
+   * When the device `screen` shows `kinds` of every room: without them, those that this one measures. `on`: always, or with
+   * `asked` for some minutes once somebody asks for them. Not `on`: not always any more, and with `asked: false` never.
+   */
+  z.strictObject({
+    action: z.literal("screen"),
+    id: said,
+    screen: said,
+    on: z.boolean(),
+    asked: z.boolean().optional(),
+    kinds: DeviceShowsSchema.min(1).optional(),
+  }),
   /**
    * What is comfortable in the whole home, or in one room of it; null, as it is until somebody says, and of a room as in the
    * rest of the home. `outside`: in that room nothing is.
@@ -429,6 +440,11 @@ export const HardwareHomeSchema = HardwareChangeSchema.extend({
   screens: z
     .array(z.strictObject({ id: NamedDeviceIdSchema, name: z.string(), shows: DeviceShowsSchema, asked: DeviceShowsSchema }))
     .readonly(),
+  /** All of the home that a screen may be let show, with what its maker calls one that Tavi has no word for. None from a server of before this. */
+  has: z
+    .array(z.strictObject({ kind: HomeShowSchema, title: z.string().optional() }))
+    .readonly()
+    .optional(),
   /** False where the home's sensors are not read: it can be told, and nothing comes of it. */
   reads: z.boolean(),
 });

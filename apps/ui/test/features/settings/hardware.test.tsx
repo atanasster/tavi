@@ -497,6 +497,11 @@ describe("Settings → Hardware", () => {
       screens: [{ id: "panel", name: "Panel", shows: ["alarms"], asked: ["temperature", "noise"] }],
       reads: true,
     };
+    /** The choice that is called so. */
+    const combo = (section: HTMLElement, words: string): HTMLElement => {
+      const label = [...section.querySelectorAll("label")].find((one) => one.textContent?.startsWith(words) === true);
+      return document.getElementById(label?.htmlFor ?? "") as HTMLElement;
+    };
     const measures = async (over: Partial<typeof POOL> = {}, refuse = {}) => {
       const page = await hardware({ home: { ...POOL, ...over }, refuse });
       await page.press("Manage Hall");
@@ -507,6 +512,43 @@ describe("Settings → Hardware", () => {
       };
       return { ...page, section, labelled };
     };
+
+    it("has a screen that shows of the home what somebody lets it, each kind by itself, though it measures nothing", async () => {
+      const has = [
+        { kind: "temperature" },
+        { kind: "doors" },
+        { kind: "presence" },
+        { kind: "of:turbidity", title: "Cloudiness" },
+      ] as const;
+      const screens: HardwareHome["screens"] = [{ id: "hall", name: "Hall", shows: ["temperature"], asked: ["of:turbidity", "co2"] }];
+      const { view, asked, press } = await hardware({ home: { ...POOL, readings: [], has, screens } });
+      await press("Manage Hall");
+      expect(view.querySelector('section[aria-label="What Hall measures"]')).toBeNull();
+      const section = view.querySelector<HTMLElement>('section[aria-label="What the screen of Hall shows"]') as HTMLElement;
+      expect(section.textContent).toContain("shows it for 5 minutes after that");
+      const says = (label: string) => combo(section, label).textContent;
+      // What it was let show and the home has no more can still be ended.
+      const labels = ["Temperature", "CO₂", "Doors and windows", "Whether somebody is in", "Cloudiness"];
+      expect([...section.querySelectorAll("label")].map((one) => one.textContent)).toEqual(labels);
+      expect(labels.map(says)).toEqual(["Always", "When somebody asks", "Never", "Never", "When somebody asks"]);
+      await pick(combo(section, "Doors and windows"), "asked");
+      await pick(combo(section, "Cloudiness"), "always");
+      await pick(combo(section, "Temperature"), "never");
+      const asks = { action: "screen", id: "hall", screen: "hall" };
+      expect(asked).toEqual([
+        { ...asks, kinds: ["doors"], on: true, asked: true },
+        { ...asks, kinds: ["of:turbidity"], on: true },
+        { ...asks, kinds: ["temperature"], on: false, asked: false },
+      ]);
+      expect(section.textContent).toContain("Hall is saved.");
+    });
+
+    it("says where the home has nothing yet for a screen to show", async () => {
+      const screens = [{ id: "hall", name: "Hall", shows: [], asked: [] }];
+      const { view, press } = await hardware({ home: { ...POOL, readings: [], has: [], screens } });
+      await press("Manage Hall");
+      expect(view.textContent).toContain("Your home has no sensors yet.");
+    });
 
     it("is of a room there is, or a new one, or of none", async () => {
       const { section, asked, press, labelled } = await measures();
@@ -528,9 +570,12 @@ describe("Settings → Hardware", () => {
     });
 
     it("is remembered, shown and called comfortable as somebody says, and what others have stays", async () => {
-      const { asked, press, labelled } = await measures();
+      const { section, asked, press, labelled } = await measures();
       await clickSettled(labelled("Temperature"));
-      await clickSettled(labelled("Panel"));
+      // It shows the temperature once somebody asks, and is let show it always.
+      const panel = combo(section, "Panel");
+      expect(panel.textContent).toBe("When somebody asks");
+      await pick(panel, "always");
       await fill(labelled("Temperature from"), "21,5");
       await press("Set Temperature");
       await press("Temperature: Back to the usual");
@@ -594,7 +639,7 @@ describe("Settings → Hardware", () => {
 
     it("has a room for each of two readings of one kind, and says what a screen shows only some of", async () => {
       const [surface] = POOL.readings;
-      const { section, asked, labelled } = await measures({
+      const { section, asked } = await measures({
         readings: [
           { ...(surface as DeviceReading), room: "Garden" },
           { ...(surface as DeviceReading), id: "bottom" },
@@ -607,14 +652,16 @@ describe("Settings → Hardware", () => {
           "Room of Temperature (surface)",
           "Room of Temperature (bottom)",
           "Room of Humidity",
-          "Panel (only Temperature)",
+          "Panel (now Temperature: Always; Humidity: Never)",
         ]),
       );
       await pick(section.querySelectorAll('[role="combobox"]')[1], "Bath");
-      await clickSettled(labelled("Panel"));
+      // Neither of the three is so of both: then none is said to be, and never can be picked.
+      expect(combo(section, "Panel").textContent).toBe("As it is now");
+      await pick(combo(section, "Panel"), "never");
       expect(asked).toEqual([
         { action: "room", id: "hall", reading: "bottom", room: "Bath" },
-        { action: "screen", id: "hall", screen: "panel", on: false },
+        { action: "screen", id: "hall", screen: "panel", on: false, asked: false },
       ]);
     });
 
@@ -627,7 +674,7 @@ describe("Settings → Hardware", () => {
         history: { kinds: ["of:turbidity"], keep: "month" },
         screens: [{ id: "panel", name: "Panel", shows: ["of:rootThirst"], asked: [] }],
       });
-      expect(section.textContent).toContain("Panel (only Root thirst)");
+      expect(section.textContent).toContain("Panel (now Root thirst: Always; Cloudiness: Never)");
       expect(section.textContent).toContain("What the other one shows (Root thirst, mT)");
       expect(section.textContent).not.toContain("Comfortable");
       expect(labelled("Cloudiness").checked).toBe(true);
@@ -672,7 +719,7 @@ describe("Settings → Hardware", () => {
         otherwise: [{ room: "Garden", comfortable: { temperature: [10, 30] } }],
       });
       expect(labelled("Temperature from").value).toBe("20");
-      await pick(section.querySelectorAll('[role="combobox"]')[2], "Garden");
+      await pick(combo(section, "For"), "Garden");
       expect(labelled("Temperature from").value).toBe("10");
       await fill(labelled("Temperature from"), "12");
       await press("Set Temperature");

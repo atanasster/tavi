@@ -17,6 +17,10 @@ change behaviour or stored data.
 - Before you correct a reading by a better instrument, Settings → **Hardware** says what the device shows now, and by how
   much more or less it will show. A device that was just let in is offered a room by the place you gave it.
 
+- What a device's screen shows of your home's sensors is set in Settings → **Hardware** and in the phone app too: each kind
+  always, for five minutes once somebody asks, or never. Until now only `tavi device shows` could say all three
+  ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
+
 ### Fixed
 
 - A copy of a reminder that was set in a chat on a local model runs on a local model only, as the first does: it ran on

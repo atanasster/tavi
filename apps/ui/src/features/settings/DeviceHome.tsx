@@ -4,6 +4,7 @@ import {
   figureWords,
   HOME_COMFORT_RANGE,
   HOME_COMFORTABLE,
+  HOME_ASKED_FOR_MS,
   HOME_COMFORT_KINDS,
   HOME_HISTORY_KEEPS,
   HOME_OTHERS_SHOWN,
@@ -11,8 +12,12 @@ import {
   HomeNameSchema,
   isOtherKind,
   kindsMeasured,
+  kindsToShow,
   readingName,
+  SCREEN_ASKS,
+  SCREEN_SHOWS_WHEN,
   unitWords,
+  whenShown,
   type DeviceReading,
   type HardwareCorrected,
   type HardwareHome,
@@ -21,6 +26,8 @@ import {
   type HomeComfortKind,
   type HomeHistoryKeep,
   type HomeReadingKind,
+  type HomeShow,
+  type ScreenShowsWhen,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
 import { useRef, useState, type ReactNode } from "react";
@@ -413,7 +420,72 @@ function Correct({
   );
 }
 
-/** What a device measures: which room that is of, what of it is remembered and shown, and one of its readings put right. */
+/** Always, only once somebody asks, or never. */
+function When({
+  label,
+  now,
+  save,
+}: {
+  readonly label: string;
+  /** None where it does not do the same with all of it, which the label then says. */
+  readonly now: ScreenShowsWhen | undefined;
+  readonly save: (when: ScreenShowsWhen) => Promise<boolean>;
+}) {
+  const t = useT();
+  return (
+    <Field label={label}>
+      {(control) => (
+        <Select
+          {...control}
+          value={now ?? "mixed"}
+          onChange={({ target: { value } }) => {
+            const when = SCREEN_SHOWS_WHEN.find((one) => one === value);
+            if (when !== undefined) void save(when);
+          }}
+        >
+          {now === undefined ? <option value="mixed">{t("settings.device.when.mixed")}</option> : null}
+          {SCREEN_SHOWS_WHEN.map((when) => (
+            <option key={when} value={when}>
+              {t(`settings.device.when.${when}`)}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
+  );
+}
+
+type OnScreen = HardwareHome["screens"][number];
+const kindName = (t: Translate, kind: HomeShow, name: string | undefined): string =>
+  name ??
+  (kind === "doors" || kind === "alarms" || kind === "presence" || kind === "presence-day" ? t(`settings.device.kind.${kind}`) : kind);
+
+/** What of the home the device's own screen shows, each kind by itself. */
+function ScreenShows({
+  screen,
+  has,
+  save,
+}: {
+  readonly screen: OnScreen;
+  readonly has: NonNullable<HardwareHome["has"]>;
+  readonly save: (kind: HomeShow, when: ScreenShowsWhen) => Promise<boolean>;
+}) {
+  const t = useT();
+  const locale = useLocale();
+  const kinds = kindsToShow(locale, has, [...screen.shows, ...screen.asked]);
+  if (kinds.length === 0) return <p className="meta-sm">{t("settings.device.screenNothing")}</p>;
+  return (
+    <>
+      <p className="meta-sm">{t("settings.device.screenShowsHint")}</p>
+      <p className="meta-sm">{t("settings.device.whenHint", { minutes: HOME_ASKED_FOR_MS / 60_000 })}</p>
+      {kinds.map(({ kind, name }) => (
+        <When key={kind} label={kindName(t, kind, name)} now={whenShown(screen, [kind])} save={async (when) => await save(kind, when)} />
+      ))}
+    </>
+  );
+}
+
+/** What a device measures: which room that is of, what of it is remembered and shown, and one of its readings put right; and what its own screen shows. */
 export function DeviceHome({
   device: { id, name },
   suggested,
@@ -430,10 +502,14 @@ export function DeviceHome({
     [id],
   );
   const { busy, note, tone, run } = useAction(() => undefined);
+  /** Beside which of the two what came of it is said. */
+  const [ofScreen, setOfScreen] = useState(false);
   const readings = data?.readings ?? [];
-  if (data !== undefined && readings.length === 0) return null;
+  const own = data?.has === undefined ? undefined : data.screens.find((screen) => screen.id === id);
+  if (data !== undefined && readings.length === 0 && own === undefined) return null;
   const change = async (asked: Asked): Promise<boolean> => {
     let done = false;
+    setOfScreen(asked.action === "screen" && asked.kinds !== undefined);
     await run("home", async () => {
       const answer = await ask<HardwareHome>(client, "hardware", asked);
       done = answer.ok;
@@ -458,6 +534,7 @@ export function DeviceHome({
     );
   const correct = async (one: DeviceReading, shows: number | null): Promise<boolean> => {
     let done = false;
+    setOfScreen(false);
     await run(`correct ${one.id}`, async () => {
       const { board, id: reading, unit, measureMs = 0 } = one;
       const answer = await ask<HardwareCorrected>(
@@ -524,11 +601,11 @@ export function DeviceHome({
         );
       })
     );
-  return (
+  const measures = (
     <section aria-label={t("settings.device.measuresOf", { name })}>
       <h4>{t("settings.device.measures")}</h4>
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
-        <PageNote tone={tone} note={note} />
+        {ofScreen ? null : <PageNote tone={tone} note={note} />}
       </LoadState>
       {data === undefined || data.reads ? null : <p className="meta-sm">{t("settings.device.notRead")}</p>}
       {otherUnit.length === 0 ? null : (
@@ -546,28 +623,28 @@ export function DeviceHome({
             <fieldset className="choices">
               <legend>{t("settings.device.screens")}</legend>
               <p className="meta-sm">{t("settings.device.screensHint")}</p>
+              <p className="meta-sm">{t("settings.device.whenHint", { minutes: HOME_ASKED_FOR_MS / 60_000 })}</p>
               {others.length <= HOME_OTHERS_SHOWN ? null : (
                 <p className="meta-sm">
                   {t("settings.device.screensMost", { most: HOME_OTHERS_SHOWN, readings: others.map(({ name }) => name).join(", ") })}
                 </p>
               )}
-              {data.screens.map(({ id: screen, name: its, shows }) => {
-                const some = kinds.filter(({ kind }) => shows.includes(kind));
-                const isAll = some.length === kinds.length;
+              {data.screens.map((screen) => {
+                const all = kinds.map(({ kind }) => kind);
+                const now = whenShown(screen, all);
+                const parts = SCREEN_SHOWS_WHEN.flatMap((when) => {
+                  const these = kinds.filter(({ kind }) => whenShown(screen, [kind]) === when).map((one) => one.name);
+                  return these.length === 0 ? [] : [`${these.join(", ")}: ${t(`settings.device.when.${when}`)}`];
+                });
                 return (
-                  <label key={screen}>
-                    <input
-                      type="checkbox"
-                      checked={some.length > 0}
-                      onChange={() => void change({ action: "screen", id, screen, on: some.length === 0 })}
-                    />
-                    {isAll || some.length === 0
-                      ? its
-                      : t("settings.device.screenSome", {
-                          name: its,
-                          readings: some.map((one) => one.name).join(", "),
-                        })}
-                  </label>
+                  <When
+                    key={screen.id}
+                    label={
+                      now === undefined ? t("settings.device.screenSome", { name: screen.name, readings: parts.join("; ") }) : screen.name
+                    }
+                    now={now}
+                    save={async (when) => await change({ action: "screen", id, screen: screen.id, ...SCREEN_ASKS[when] })}
+                  />
                 );
               })}
             </fieldset>
@@ -599,5 +676,21 @@ export function DeviceHome({
         </fieldset>
       )}
     </section>
+  );
+  return (
+    <>
+      {data !== undefined && readings.length === 0 ? null : measures}
+      {own === undefined || data?.has === undefined ? null : (
+        <section aria-label={t("settings.device.screenShowsOf", { name })}>
+          <h4>{t("settings.device.screenShows")}</h4>
+          {ofScreen ? <PageNote tone={tone} note={note} /> : null}
+          <ScreenShows
+            screen={own}
+            has={data.has}
+            save={async (kind, when) => await change({ action: "screen", id, screen: id, kinds: [kind], ...SCREEN_ASKS[when] })}
+          />
+        </section>
+      )}
+    </>
   );
 }

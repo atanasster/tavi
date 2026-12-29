@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { figureTyped, figureWords, lengthsToChoose, unitWords } from "../src/index.js";
+import { figureTyped, figureWords, kindsToShow, lengthsToChoose, unitWords, whenShown } from "../src/index.js";
 
 const said = (value: number, unit?: string, locale: "bg" | "en" = "en"): string =>
   figureWords(locale, value, unit).replaceAll("\u00a0", " ");
@@ -56,5 +56,30 @@ describe("a time to choose", () => {
   it("is none of what is no time, or has no range", () => {
     expect(lengthsToChoose({ min: -10, max: 10, step: 0.1, unit: "Cel" }, 0)).toBeUndefined();
     expect(lengthsToChoose({ unit: "s" }, 5)).toBeUndefined();
+  });
+});
+
+describe("what a screen may show", () => {
+  it("is each kind once and in order, by its name, and what it shows already though the home has it no more", () => {
+    const has = [{ kind: "of:turbidity", title: "Cloudiness" }, { kind: "doors" }, { kind: "humidity" }] as const;
+    expect(kindsToShow("en", has, ["humidity", "of:soilMoisture", "co2"])).toEqual([
+      { kind: "humidity", name: "Humidity" },
+      { kind: "co2", name: "CO₂" },
+      { kind: "doors" },
+      { kind: "of:turbidity", name: "Cloudiness" },
+      { kind: "of:soilMoisture", name: "Soil moisture" },
+    ]);
+    // Two that their makers call the same are told apart.
+    const same = (["of:a", "of:b"] as const).map((kind) => ({ kind, title: "Level" }));
+    expect(kindsToShow("en", same, []).map(({ name }) => name)).toEqual(["Level (a)", "Level (b)"]);
+  });
+
+  it("is shown always, once somebody asks, or never, and is none of these where that is not so of all of it", () => {
+    const screen = { shows: ["doors", "alarms"], asked: ["co2"] } as const;
+    expect(whenShown(screen, ["alarms", "doors"])).toBe("always");
+    expect(whenShown(screen, ["co2"])).toBe("asked");
+    expect(whenShown(screen, ["noise"])).toBe("never");
+    expect(whenShown(screen, ["co2", "doors"])).toBeUndefined();
+    expect(whenShown(screen, ["doors", "noise"])).toBeUndefined();
   });
 });

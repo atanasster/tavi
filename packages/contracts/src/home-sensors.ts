@@ -47,6 +47,8 @@ export const isReadingKind = (kind: string): kind is HomeReadingKind => isKnownR
 /** Which of the known ones a source's quantity is, if any; and which kind a device's quantity is, whatever it is. */
 export const homeReadingOf = (quantity: unknown): HomeKnownReading | undefined =>
   HOME_READING_KINDS.find((kind) => HOME_READINGS[kind] === quantity);
+/** What a source calls a kind of reading: the other way round. */
+export const homeQuantityOf = (kind: HomeReadingKind): string => (isOtherKind(kind) ? quantityOf(kind) : HOME_READINGS[kind]);
 export const homeKindOf = (quantity: string): HomeReadingKind => homeReadingOf(quantity) ?? `of:${quantity}`;
 /** So many other kinds a home may name, and so many of them one device shows: a board keeps room for each. */
 export const HOME_OTHERS_MAX = 8;
@@ -72,11 +74,31 @@ export const readingsInOrder = (kinds: readonly string[]): readonly HomeReadingK
 export const homeShowOf = (kind: HomeSensorKind): HomeShow =>
   kind === "door" || kind === "window" ? "doors" : kind === "water" || kind === "smoke" || kind === "co" ? "alarms" : kind;
 export const DEVICE_SHOWS_MESSAGE = `at most ${String(HOME_OTHERS_SHOWN)} kinds that only a device's own description names`;
+export const HomeShowSchema = z.union([z.enum(HOME_SHOWS), HomeOtherKindSchema]);
 /** So many of them, each by itself: what one device shows of the home always, or only once it is asked for it. A kind that is in neither is never sent to it. */
 export const DeviceShowsSchema = z
-  .array(z.union([z.enum(HOME_SHOWS), HomeOtherKindSchema]))
+  .array(HomeShowSchema)
   .max(HOME_SHOWS.length + HOME_OTHERS_SHOWN)
   .refine((kinds) => kinds.filter(isOtherKind).length <= HOME_OTHERS_SHOWN, DEVICE_SHOWS_MESSAGE);
+
+/** When a screen shows a kind: always, for some minutes once somebody asks for it, or never. */
+export const SCREEN_SHOWS_WHEN = ["always", "asked", "never"] as const;
+export type ScreenShowsWhen = (typeof SCREEN_SHOWS_WHEN)[number];
+/** When it shows `kinds`; none where it does not do the same with all of them. */
+export const whenShown = (
+  { shows, asked }: { readonly shows: readonly HomeShow[]; readonly asked: readonly HomeShow[] },
+  kinds: readonly HomeShow[],
+): ScreenShowsWhen | undefined => {
+  const each = new Set(kinds.map((kind): ScreenShowsWhen => (shows.includes(kind) ? "always" : asked.includes(kind) ? "asked" : "never")));
+  return each.size > 1 ? undefined : ([...each][0] ?? "never");
+};
+
+/** What `hardware`'s `screen` is told for each: `never` is also not once it is asked for. */
+export const SCREEN_ASKS = {
+  always: { on: true },
+  asked: { on: true, asked: true },
+  never: { on: false, asked: false },
+} as const satisfies Record<ScreenShowsWhen, { readonly on: boolean; readonly asked?: boolean }>;
 
 /** How long a kind that is shown only when it is asked for stays on a screen after it was. */
 export const HOME_ASKED_FOR_MS = 5 * 60_000;

@@ -1,5 +1,13 @@
 import { makersFigure } from "./device-manifest.js";
-import { HOME_TITLE_MAX, readingsInOrder, type HomeReadingKind } from "./home-sensors.js";
+import {
+  HOME_TITLE_MAX,
+  homeQuantityOf,
+  isReadingKind,
+  readingsInOrder,
+  showsInOrder,
+  type HomeReadingKind,
+  type HomeShow,
+} from "./home-sensors.js";
 import { INTL_LOCALE, type Locale } from "./i18n.js";
 import type { ENV_QUANTITIES } from "./sensor-kinds.js";
 
@@ -161,4 +169,24 @@ export function kindsMeasured(
     kind,
     name: kinds.filter((other) => other.name === name).length === 1 ? name : `${name} (${quantity})`,
   }));
+}
+
+/**
+ * What a screen can be let show, each once and in order: what the home has, and what the screen shows already. A reading has
+ * its name with it; what is no number is for whoever shows it to call.
+ */
+export function kindsToShow(
+  locale: Locale,
+  has: readonly { readonly kind: HomeShow; readonly title?: string | undefined }[],
+  already: readonly HomeShow[],
+): readonly { readonly kind: HomeShow; readonly name?: string }[] {
+  const kinds = showsInOrder([...has.map(({ kind }) => kind), ...already]);
+  const named = kindsMeasured(
+    locale,
+    kinds.filter(isReadingKind).map((is) => ({ is, quantity: homeQuantityOf(is), title: has.find(({ kind }) => kind === is)?.title })),
+  );
+  return kinds.map((kind) => {
+    const name = named.find((one) => one.kind === kind)?.name;
+    return name === undefined ? { kind } : { kind, name };
+  });
 }
