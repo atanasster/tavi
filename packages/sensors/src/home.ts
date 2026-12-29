@@ -32,6 +32,7 @@ import {
   type HomeShownMeasure,
   type HomeShow,
   type NamedSensor,
+  type StateSilence,
 } from "@tavi/contracts";
 
 import type { HomeRecorder } from "./history.js";
@@ -54,7 +55,7 @@ export const STATE_SILENT_MS = 6 * 60 * 60_000;
 export const SOURCE_DOWN_MS = 2 * 60_000;
 /** Two readings of a clock for one moment differ by as much: a time this little earlier is not an earlier one. */
 const CLOCKS_APART_MS = 2_000;
-/** The most facts kept: past it the oldest goes. */
+/** The most facts kept: past it the oldest goes, but for an alarm that sounds. */
 const FACTS_MAX = 1_024;
 /** When an alarm sensor was last heard is told to this, so a page is not sent again for each sign of life. */
 const HEARD_STEP_S = 600;
@@ -69,6 +70,12 @@ export interface HomeSensorNow {
   readonly lost: boolean;
 }
 
+/** The same of one that is looked for by its source, with since when on the monotonic clock. */
+export interface HomeSensorState extends HomeSensorNow {
+  readonly sensor: string;
+  readonly sinceMs: number;
+}
+
 export interface HomeLedger {
   heard(sign: HomeSensorSign): void;
   /** Their home system says that it cannot reach them, or that it does not know how they are. */
@@ -77,7 +84,13 @@ export interface HomeLedger {
   back(sensors: readonly string[]): void;
   /** Their home system cannot be reached. */
   down(sensors: readonly string[]): void;
+  /** When a door, an alarm or presence of `sensor` is not heard any more, where that is known of it: after `STATE_SILENT_MS` and `SOURCE_DOWN_MS` of any other. */
+  silentAfter(sensor: string, silence: StateSilence | undefined): void;
+  /** Forgets what those that `which` picks said: they are others now, or gone. */
+  forget(which: (sensor: string, is: HomeSensorFact["is"]) => boolean): void;
   now(sensor: string, is: HomeSensorFact["is"]): HomeSensorNow | undefined;
+  /** How the sensors are that are read through `source`. */
+  of(source: string): readonly HomeSensorState[];
   /** Told of anything that may make a page look different. Answers how to stop. */
   onChange(listener: () => void): () => void;
 }
@@ -98,7 +111,7 @@ interface Kept {
   /** When its sensor said the fact, and when it was last heard at all. */
   readonly said: Moment | undefined;
   readonly heard: Moment | undefined;
-  readonly sinceAt: number;
+  readonly since: Moment;
 }
 
 const valueOf = (fact: HomeSensorFact): number | boolean => {
@@ -133,8 +146,9 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
   const wallMs = options.wallMs ?? Date.now;
   const facts = new Map<string, Kept>();
   const silent = new Set<string>();
-  /** Since when each sensor's home system is away, on the monotonic clock. */
-  const downSince = new Map<string, number>();
+  /** Since when each sensor's home system is away. */
+  const downSince = new Map<string, Moment>();
+  const silences = new Map<string, StateSilence>();
   const listeners = new Set<() => void>();
   const changed = (): void => {
     for (const listener of listeners) listener();
@@ -149,6 +163,26 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
   const isOver = (fact: HomeSensorFact, heard: Moment | undefined, kept: Kept): boolean => {
     if (kept.said === undefined || (isAlarm(fact.is) && valueOf(fact) === true)) return false;
     return heard === undefined ? isAlarm(fact.is) && valueOf(kept.fact) === true : isEarlier(heard, kept.said);
+  };
+
+  const nowOf = ({ sensor, fact, heard, since: sinceIt }: Kept): HomeSensorState => {
+    const moment: Moment = { at: wallMs(), ms: options.monotonicMs() };
+    const agoMs = (then: Moment): number => Math.max(moment.ms - then.ms, moment.at - then.at);
+    const ageMs = heard === undefined ? undefined : agoMs(heard);
+    const down = downSince.get(sensor);
+    const isReading = isReadingKind(fact.is);
+    const { silentMs, awayMs = Number.POSITIVE_INFINITY } = silences.get(sensor) ?? { silentMs: STATE_SILENT_MS, awayMs: SOURCE_DOWN_MS };
+    // While its home system is away, how long its sensor is used to being silent says nothing.
+    const silentAfterMs = isReading ? Math.min(quiet.silentAfterMs(sensor), down === undefined ? Infinity : READING_SILENT_MS) : silentMs;
+    return {
+      sensor,
+      fact,
+      heardAt: heard?.at,
+      sinceAt: sinceIt.at,
+      sinceMs: sinceIt.ms,
+      lost:
+        ageMs === undefined || silent.has(sensor) || ageMs >= silentAfterMs || (!isReading && down !== undefined && agoMs(down) >= awayMs),
+    };
   };
 
   return {
@@ -181,10 +215,13 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
       if (fact !== undefined && (before === undefined || !isOver(fact, heard, before))) {
         const same = before !== undefined && valueOf(before.fact) === valueOf(fact);
         const saidSince = sinceMs === undefined ? undefined : at - sinceMs;
-        const sinceAt =
-          same && (saidSince === undefined || Math.abs(saidSince - before.sinceAt) <= CLOCKS_APART_MS)
-            ? before.sinceAt
-            : (saidSince ?? heard?.at ?? at);
+        const nowMs = options.monotonicMs();
+        const since =
+          same && (saidSince === undefined || Math.abs(saidSince - before.since.at) <= CLOCKS_APART_MS)
+            ? before.since
+            : sinceMs === undefined
+              ? (heard ?? { at, ms: nowMs })
+              : { at: at - sinceMs, ms: nowMs - sinceMs };
         facts.delete(key);
         facts.set(key, {
           sensor,
@@ -192,13 +229,14 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
           said: heard ?? (same ? before.said : undefined),
           // Another state with no time of its own: when its sensor was last heard was of the one before it.
           heard: heard === undefined && !same ? undefined : (before?.heard ?? heard),
-          sinceAt,
+          since,
         });
         if (facts.size > FACTS_MAX) {
-          const oldest = facts.keys().next().value;
+          // An alarm goes only by its own sensor's word, however long ago that was.
+          const oldest = [...facts].find(([, { fact: one }]) => !(isAlarm(one.is) && valueOf(one) === true))?.[0];
           if (oldest !== undefined) facts.delete(oldest);
         }
-        differs ||= !same || before.sinceAt !== sinceAt;
+        differs ||= !same || before.since.at !== since.at;
       }
       if (differs) changed();
     },
@@ -218,33 +256,31 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
       if (there.length > 0) changed();
     },
     down(sensors) {
-      const nowMs = options.monotonicMs();
+      const since: Moment = { at: wallMs(), ms: options.monotonicMs() };
       for (const sensor of sensors) {
-        if (!downSince.has(sensor)) downSince.set(sensor, nowMs);
+        if (!downSince.has(sensor)) downSince.set(sensor, since);
         quiet.broke(sensor);
       }
-      recorder?.away(sensors, { at: wallMs(), ms: nowMs });
+      recorder?.away(sensors, since);
+    },
+    silentAfter(sensor, silence) {
+      if (silence === undefined) silences.delete(sensor);
+      else silences.set(sensor, silence);
+    },
+    forget(which) {
+      const gone = [...facts].filter(([, { sensor, fact }]) => which(sensor, fact.is));
+      for (const [key] of gone) facts.delete(key);
+      for (const [, { sensor }] of gone)
+        if (ofSensor(sensor).length === 0) for (const known of [silences, downSince, silent]) known.delete(sensor);
+      if (gone.length > 0) changed();
     },
     now(sensor, is) {
       const kept = facts.get(keyOf(sensor, is));
       if (kept === undefined) return undefined;
-      const nowMs = options.monotonicMs();
-      const heard = kept.heard;
-      const ageMs = heard === undefined ? undefined : Math.max(nowMs - heard.ms, wallMs() - heard.at);
-      const since = downSince.get(sensor);
-      // While its home system is away, how long its sensor is used to being silent says nothing.
-      const silentAfterMs = Math.min(quiet.silentAfterMs(sensor), since === undefined ? Infinity : READING_SILENT_MS);
-      return {
-        fact: kept.fact,
-        heardAt: heard?.at,
-        sinceAt: kept.sinceAt,
-        lost:
-          ageMs === undefined ||
-          silent.has(sensor) ||
-          ageMs >= (isReadingKind(is) ? silentAfterMs : STATE_SILENT_MS) ||
-          (!isReadingKind(is) && since !== undefined && nowMs - since >= SOURCE_DOWN_MS),
-      };
+      const { fact, heardAt, sinceAt, lost } = nowOf(kept);
+      return { fact, heardAt, sinceAt, lost };
     },
+    of: (source) => [...facts.values()].filter(({ sensor }) => sensor.startsWith(`${source}:`)).map(nowOf),
     onChange(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

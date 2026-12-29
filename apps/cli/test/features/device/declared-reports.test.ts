@@ -1,4 +1,4 @@
-import { canonicalJson, type DeviceRecord } from "@tavi/contracts";
+import { canonicalJson, type DeviceManifestClaim, type DeviceRecord } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { reportRefusal } from "../../../src/features/device/declared.js";
@@ -6,7 +6,10 @@ import { reportRefusal } from "../../../src/features/device/declared.js";
 /** What a named device is told of a report that its approved manifest does not declare. */
 
 const MANIFEST = canonicalJson({ manifest: 1, device: { model: "ear" } });
-const registryOf = (approved: string, waiting: string | null = null) => ({ manifests: async () => [{ part: null, approved, waiting }] });
+const registryOf = (approved: string, waiting: string | null = null, named: readonly DeviceManifestClaim[] = []) => ({
+  manifests: async () => [{ part: null, approved, waiting }],
+  named: () => named,
+});
 const refusal = async (
   kind: "button.pressed" | "env.reading" | "device.reading" | "device.state",
   data?: Record<string, unknown>,
@@ -57,6 +60,9 @@ describe("how a sensor is that says a state", () => {
     const [water, door] = [probe("safety.water"), probe("contact.door")];
     expect(await says("sink", water, door)).toContain("its sink is something else now");
     expect(await says("sink", water, canonicalJson({ manifest: 1, device: { model: "probe" } }))).toContain("something else now");
+    // It named other firmware, whose text is still being asked for: what the sensor is by now is not known.
+    const unread = registryOf(water, null, [{ digest: "5e".repeat(32), bytes: 640 }]);
+    expect(await refusal("device.state", { state: "sink", on: false }, unread)).toContain("has not said yet what it is now");
     // Another sensor beside it changes nothing of this one.
     expect(await says("sink", water, probe("safety.water", { id: "hatch", kind: "contact.door" }))).toBeUndefined();
   });

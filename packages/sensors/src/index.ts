@@ -1,4 +1,4 @@
-import type { DeviceSensorResult } from "@tavi/contracts";
+import { BOARD_SENSOR_SOURCE, type DeviceSensorResult } from "@tavi/contracts";
 
 import { decideSensor } from "./decide.js";
 import { worldDigest, worldSignals, type WorldSignal } from "./digest.js";
@@ -8,7 +8,7 @@ import { createHomeLedger, type HomeLedger } from "./home.js";
 import { createSensorIngress, type SensorIngress } from "./ingress.js";
 import { createKindLimiter, hardRuleOf, type HardRuleInput, type KindLimiter } from "./limits.js";
 import { createQuietHabits } from "./quiet.js";
-import { createWorldState, type WorldState } from "./world-state.js";
+import { createWorldState, type StandingState, type WorldState } from "./world-state.js";
 
 export * from "./decide.js";
 export * from "./charts.js";
@@ -57,15 +57,32 @@ export interface SensorHub {
   readonly signals: () => readonly WorldSignal[];
 }
 
+/**
+ * How the doors and the alarms of the owner's own devices stand, by what the home has of them. A door that is not heard
+ * is neither open nor closed; an alarm that sounded stays one until its sensor says that it is over.
+ */
+const standingOf = (home: Pick<HomeLedger, "of">): readonly StandingState[] =>
+  home.of(BOARD_SENSOR_SOURCE).flatMap(({ sensor: source, fact, lost, sinceMs }): StandingState[] => {
+    if (fact.is === "contact") return lost ? [] : [{ source, kind: fact.open ? "contact.opened" : "contact.closed", sinceMs }];
+    return "on" in fact && fact.on ? [{ source, kind: `safety.${fact.is}`, sinceMs }] : [];
+  });
+
+/** The doors and the alarms of theirs that are not heard, of which nothing is known now. */
+const unheardOf = (home: Pick<HomeLedger, "of">): readonly string[] =>
+  home
+    .of(BOARD_SENSOR_SOURCE)
+    .flatMap(({ sensor, fact, lost }) => (lost && (fact.is === "contact" || ("on" in fact && !fact.on)) ? [sensor] : []));
+
 export function createSensorHub(options: { readonly monotonicMs: () => number; readonly wallMs?: () => number }): SensorHub {
   const limiter = createKindLimiter();
-  const world = createWorldState(options);
   const quiet = createQuietHabits();
   const recorder = createHomeRecorder({ ...options, quiet });
+  const home = createHomeLedger({ ...options, quiet, recorder });
+  const world = createWorldState({ ...options, standing: () => standingOf(home), unheard: () => unheardOf(home) });
   return {
     ingress: createSensorIngress(options),
     world,
-    home: createHomeLedger({ ...options, quiet, recorder }),
+    home,
     recorder,
     limiter,
     held: createHeldItems<HeldSensor>(),

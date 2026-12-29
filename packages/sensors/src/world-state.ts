@@ -2,6 +2,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import {
   CAMERA_ZONES,
   VISUAL_OBJECT_LABELS,
+  isSafetyKind,
   visualZoneKey,
   type CameraZone,
   type MotionTelemetryEvent,
@@ -175,6 +176,14 @@ export interface LastReport {
   readonly holds: boolean;
 }
 
+/** A door, or an alarm that sounds, of which something else knows how it stands: it holds for as long as that says so. */
+export interface StandingState {
+  readonly source: string;
+  readonly kind: "contact.opened" | "contact.closed" | "safety.water" | "safety.smoke" | "safety.co";
+  /** Since when, on the owner's monotonic clock. */
+  readonly sinceMs: number;
+}
+
 export interface WorldState {
   /** An observation that passed the ingress. */
   observe(observation: StampedObservation): void;
@@ -293,6 +302,15 @@ function tiltOf(entry: Entry | undefined): DeviceSlice["tilt"] {
 
 const isZone = (value: unknown): value is CameraZone => typeof value === "string" && (CAMERA_ZONES as readonly string[]).includes(value);
 
+const STANDING_KINDS: ReadonlySet<string> = new Set<StandingState["kind"]>([
+  "contact.opened",
+  "contact.closed",
+  "safety.water",
+  "safety.smoke",
+  "safety.co",
+]);
+const isStanding = (kind: string): kind is StandingState["kind"] => STANDING_KINDS.has(kind);
+
 interface Entry {
   readonly source: string;
   readonly key: string;
@@ -303,7 +321,14 @@ interface Entry {
   readonly cameAt: number;
 }
 
-export function createWorldState(options: { readonly monotonicMs: () => number }): WorldState {
+export function createWorldState(options: {
+  readonly monotonicMs: () => number;
+  /** What stands now beside what was observed. */
+  readonly standing?: () => readonly StandingState[];
+  /** The sources of such states that are not heard now. */
+  readonly unheard?: () => readonly string[];
+}): WorldState {
+  const { standing = () => [], unheard = () => [] } = options;
   const entries = new Map<string, Entry>();
   const intervals = new Map<string, number>();
   const lastSeen = new Map<string, number>();
@@ -534,18 +559,24 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         const value = dataOf(entry, "value");
         if (typeof quantity === "string" && typeof value === "number") readings[quantity] = value;
       }
-      const opened = current.filter((entry) => entry.observation.kind === "contact.opened");
-      const closed = current.filter((entry) => entry.observation.kind === "contact.closed");
+      const states: readonly StandingState[] = [
+        ...current.flatMap(({ source, observation: { kind, observedMs: sinceMs } }) =>
+          isStanding(kind) ? [{ source, kind, sinceMs }] : [],
+        ),
+        ...standing(),
+      ];
+      const opened = states.filter(({ kind }) => kind === "contact.opened");
+      const closed = states.filter(({ kind }) => kind === "contact.closed");
       const sound = dataOf(latest(nowMs, "audio.event"), "label");
       const azimuth = dataOf(latest(nowMs, "audio.direction"), "azimuthDeg");
       return {
         readings,
         ...(typeof sound === "string" ? { sound } : {}),
         ...(typeof azimuth === "number" ? { azimuthDeg: azimuth } : {}),
-        open: opened.map((entry) => entry.source),
-        closed: closed.map((entry) => entry.source),
-        openSince: Object.fromEntries(opened.map((entry) => [entry.source, entry.observation.observedMs])),
-        alarms: [...new Set(current.filter((entry) => entry.key.startsWith("safety.")).map((entry) => entry.key))],
+        open: opened.map(({ source }) => source),
+        closed: closed.map(({ source }) => source),
+        openSince: Object.fromEntries(opened.map(({ source, sinceMs }) => [source, sinceMs])),
+        alarms: [...new Set(states.flatMap(({ kind }) => (isSafetyKind(kind) ? [kind] : [])))],
       };
     },
     device() {
@@ -633,7 +664,10 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         ambient: world.ambient(),
         device: world.device(),
         visual: world.visual(),
-        sources: { live: sources.filter((source) => !stale(source, nowMs)), stale: sources.filter((source) => stale(source, nowMs)) },
+        sources: {
+          live: [...sources.filter((source) => !stale(source, nowMs)), ...new Set(standing().map(({ source }) => source))],
+          stale: [...sources.filter((source) => stale(source, nowMs)), ...unheard()],
+        },
       };
     },
   };

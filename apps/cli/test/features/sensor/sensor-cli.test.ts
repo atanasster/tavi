@@ -439,7 +439,7 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     expect(home.sensors).toHaveLength(3);
   });
 
-  it("place a reading of a device served by name, by its board or of one that is one thing", async () => {
+  it("place a sensor of a device served by name, by its board or of one that is one thing", async () => {
     const dataDirectory = directories.create();
     const run = async (options: Record<string, unknown>) => {
       const io = capture();
@@ -453,8 +453,11 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     expect((await run({ action: "home" })).out).toBe(
       "Balcony\n  temperature: device:greenhouse/coach/air.temp\n  humidity: device:Porch.1/rh\n",
     );
+    await run({ action: "place", sensor: "greenhouse/sink", is: "water", room: "Balcony", name: "Barrel" });
+    await run({ action: "place", sensor: "greenhouse/coach/flap", is: "window", name: "Flap" });
+    expect((await run({ action: "home" })).out).toContain('  water "Barrel": device:greenhouse/sink\n');
+    expect((await run({ action: "home" })).out).toContain('In no room\n  window "Flap": device:greenhouse/coach/flap\n');
     for (const [options, why] of [
-      [{ action: "place", sensor: "greenhouse/coach/air.temp", is: "door", name: "Gate" }, "a reading of a device is a number"],
       [{ action: "place", sensor: "greenhouse/a/b/c", is: "humidity", room: "Attic" }, "is not a sensor"],
       [{ action: "place", sensor: "greenhouse/", is: "humidity", room: "Attic" }, "is not a sensor"],
       [{ action: "place", sensor: "sensor.x", is: "humidity", room: "Attic", battery: "greenhouse/coach/pct" }, "a device's own battery"],

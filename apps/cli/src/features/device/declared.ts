@@ -466,7 +466,7 @@ export async function confirmsInForce(
 
 /** Why `device` may not report this, if it may not. */
 export async function reportRefusal(
-  registry: Pick<DeviceRegistry, "manifests">,
+  registry: Pick<DeviceRegistry, "manifests" | "named">,
   device: DeviceRecord,
   { event, kind, source, data = {} }: Extract<DevicePayload, { readonly action: "sensor" }>,
 ): Promise<DeviceAnswer | undefined> {
@@ -487,6 +487,9 @@ export async function reportRefusal(
       "NOT_AUTHORIZED",
       `nothing ${which} reports is taken until what it says it is is approved: tavi device show ${device.id}`,
     );
+  // Its firmware is another, and what that says it is has not come yet: a leak sensor of before may be a door by now.
+  if (reported === "device.state" && registry.named(device.id).some(({ part = null }) => part === board))
+    return refused("NOT_AUTHORIZED", `${which} has not said yet what it is now: its ${known.what(data)} is taken once it has`);
   // Its value is of what the new firmware says it is, which would be told in the old one's unit, or a leak as a door.
   if (
     (reported === "device.reading" && changed.get(board)?.has(String(data["reading"])) === true) ||

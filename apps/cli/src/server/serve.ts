@@ -63,7 +63,15 @@ import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch }
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
-import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf, screenInForce, speaksInForce } from "../features/device/declared.js";
+import {
+  approvedOf,
+  cameraInForce,
+  changedReadingsOf,
+  changedStatesOf,
+  changedToolsOf,
+  screenInForce,
+  speaksInForce,
+} from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
 import { PAGES_TOOL_ID } from "../features/device/page-tool.js";
@@ -286,6 +294,7 @@ import {
   sensorQuietHoursOf,
   type SensorQuietHours,
   DEFAULT_MOTION_REFLEXES,
+  SENSOR_EVENT_KINDS,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
   OTHERS_SINCE,
@@ -1602,10 +1611,15 @@ function homeBoardsOf(runtime: TaviRuntime): BoardSensors {
       known: async (id) => {
         const device = runtime.devices.get(id);
         if (device === undefined) return undefined;
-        const [approved, settings] = await Promise.all([approvedOf(runtime.devices, device), settingsOf(runtime).standing(device)]);
-        return { approved, settings };
+        const [approved, changedStates, settings] = await Promise.all([
+          approvedOf(runtime.devices, device),
+          changedStatesOf(runtime.devices, device),
+          settingsOf(runtime).standing(device),
+        ]);
+        return { approved, changedStates, settings };
       },
       ledger: async () => (await sensorHubOf(runtime)).home,
+      onState: () => offerSnapshotTool(runtime),
       monotonicMs,
       warn: (message, fields) => runtime.logger.warn(message, fields),
     });
@@ -1613,12 +1627,16 @@ function homeBoardsOf(runtime: TaviRuntime): BoardSensors {
   return made;
 }
 
+/** Whether what a device reported was believed, whatever came of it: one that no rule answers is still so. */
+const wasTaken = (result: DeviceSensorResult): boolean =>
+  result.kind !== "ignored" || !["flooded", "unknown-kind", "bad-data"].includes(result.reason);
+
 /** Of each device, the sources whose board was taken out or replaced, until that one is let go. */
 const replacedSources = new WeakMap<ServedDevice, Set<string>>();
 
 /**
  * Forgets what a board said that was taken out, or that another took the place of, whatever that one is called; and, of one
- * whose new firmware makes another thing of a reading, the figure that was the old one.
+ * whose new firmware makes another thing of a reading or a sensor, what was said of the old one.
  */
 function forgetBoardsGone(runtime: TaviRuntime): () => void {
   const boardsOf = new Map(runtime.devices.list().map(({ id, parts }) => [id, parts]));
@@ -1628,20 +1646,28 @@ function forgetBoardsGone(runtime: TaviRuntime): () => void {
     boardsOf.set(id, parts);
     if (kind === "removed") runtime.deviceCatalogs.forget(id);
     else for (const { part } of gone) runtime.deviceCatalogs.forget(id, part);
+    void homeBoardsOf(runtime).described(
+      id,
+      gone.map(({ part }) => part),
+    );
     const served = servedDevices.get(runtime)?.get(id);
     if (served === undefined) return;
     if (device.manifests.some(({ approved, waiting }) => approved !== null && waiting !== null))
-      void changedReadingsOf(runtime.devices, device).then(
-        (changed) => {
-          for (const [part, ids] of changed) {
-            const from = sourceOf(handle, part ?? undefined);
-            loadedSensorHub(served)?.world.forgetReports(
-              ({ kind, source, data }) =>
-                kind === "device.reading" &&
-                (source === from || (part === null && source.startsWith(`${from}/`))) &&
-                ids.has(String(data["reading"])),
-            );
-          }
+      void Promise.all([changedReadingsOf(runtime.devices, device), changedStatesOf(runtime.devices, device)]).then(
+        ([readings, states]) => {
+          for (const [reported, named, changed] of [
+            ["device.reading", "reading", readings],
+            ["device.state", "state", states],
+          ] as const)
+            for (const [part, ids] of changed) {
+              const from = sourceOf(handle, part ?? undefined);
+              loadedSensorHub(served)?.world.forgetReports(
+                ({ kind, source, data }) =>
+                  kind === reported &&
+                  (source === from || (part === null && source.startsWith(`${from}/`))) &&
+                  ids.has(String(data[named])),
+              );
+            }
         },
         (error: unknown) => runtime.logger.warn("a device's new description could not be read", { device: id, error: errorMessage(error) }),
       );
@@ -6302,9 +6328,15 @@ async function dispatchCommand(
             }),
             value,
           );
+        const cameMs = monotonicMs();
         let answer = await answers();
-        if (value.action === "sensor" && answer.ok && (answer.result as { readonly kind?: string }).kind === "noted")
-          void homeBoardsOf(runtime).reported(named.id, named.record()?.parts.length === 0 ? null : (value.source ?? null), value);
+        if (value.action === "sensor" && answer.ok && wasTaken(answer.result as DeviceSensorResult))
+          void homeBoardsOf(runtime).reported(named.id, named.record()?.parts.length === 0 ? null : (value.source ?? null), {
+            ...value,
+            kind: value.event === undefined ? value.kind : SENSOR_EVENT_KINDS[value.event],
+            paused: sensorStateOf(named).paused,
+            cameMs,
+          });
         if (value.action === "applied" && answer.ok) void homeBoardsOf(runtime).set(named.id, value.part ?? null);
         if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
         let device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);

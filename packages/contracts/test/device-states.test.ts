@@ -9,6 +9,7 @@ import {
   HOME_ALARM_KINDS,
   HOME_SENSOR_KINDS,
   homeKindOfState,
+  homeStatesOf,
   isDeviceStateKind,
   LinkClientMessageSchema,
   sensorDataProblem,
@@ -80,5 +81,24 @@ describe("when such a sensor is not heard any more", () => {
     expect(stateSilence(undefined).silentMs).toBeGreaterThan(2 * DEVICE_STATE_AGAIN_MS);
     expect(stateSilence({ mode: "sleeps", wakes: { everyS: 60 } }).silentMs).toBeGreaterThan(DEVICE_STATE_AGAIN_MS);
     expect(DEVICE_ALARM_AGAIN_MS).toBeLessThan(DEVICE_STATE_AGAIN_MS);
+  });
+
+  it("are the home's with whoever comes and goes, which is one sensor by the event of who came", () => {
+    const manifest = { manifest: 1, device: { model: "x" } } as const;
+    expect(
+      homeStatesOf({
+        ...manifest,
+        events: [
+          { id: "left", kind: "presence.left" },
+          { id: "came", kind: "presence.entered" },
+          { id: "sink", kind: "safety.water" },
+          { id: "b1", kind: "button.pressed" },
+        ],
+      }),
+    ).toEqual([
+      { id: "sink", is: "water", silence: stateSilence(undefined) },
+      { id: "came", is: "presence" },
+    ]);
+    expect(homeStatesOf(manifest)).toEqual([]);
   });
 });

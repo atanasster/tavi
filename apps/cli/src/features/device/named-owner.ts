@@ -79,7 +79,7 @@ const takenOut = (device: ServedDevice) =>
 
 /** Why the owner does not take `value` from `device`, if it does not: the device is no longer listed, or may not send it. */
 export async function namedDeviceRefusal(
-  registry: Pick<DeviceRegistry, "manifests">,
+  registry: Pick<DeviceRegistry, "manifests" | "named">,
   device: ServedDevice,
   value: DevicePayload,
 ): Promise<DeviceAnswer | undefined> {

@@ -67,10 +67,11 @@ Actions:
   place <sensor>             Say what a sensor is and where, for the screens
                              of your devices to show: --is <kind>, and --room,
                              --name or both. Placing it again changes it. It is
-                             read from its home system, and starts nothing. A
-                             reading of a device of yours is a sensor too, as
-                             <device>/<board>/<reading>. A device shows it once
-                             you turn that kind on (tavi device shows)
+                             read from its home system, and starts nothing.
+                             What a device of yours measures or watches is a
+                             sensor too, as <device>/<board>/<sensor>. A device
+                             shows it once you turn that kind on (tavi device
+                             shows)
   unplace <sensor>           Take it out again, all that it is or one --is
   room <name>                Change a room: its --picture, its name (--rename),
                              or its place among the rooms (--at)

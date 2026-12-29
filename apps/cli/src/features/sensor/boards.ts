@@ -3,16 +3,23 @@ import { isDeepStrictEqual } from "node:util";
 import {
   BOARD_SENSOR_SOURCE,
   boardSensorId,
+  homeFactOf,
   homeKindOf,
   homeSensorsOf,
+  homeStatesOf,
+  deviceOfSensor,
   isOtherKind,
+  isReadingKind,
   isRoomQuantity,
   isRoomUnit,
   manifestBodies,
+  type DeviceHomeSensor,
   type DeviceManifest,
   type DevicePayload,
+  type HomeAlarmKind,
   type HomeMeasure,
   type HomeReadingKind,
+  type HomeSensorFact,
   type HomeSensors,
   type HomeSensorSign,
 } from "@tavi/contracts";
@@ -22,13 +29,19 @@ import type { HomeLedger } from "@tavi/sensors";
 import type { StandingSetting } from "../device/settings.js";
 
 /**
- * The readings of the devices served by name, as sensors of the home (`sensor.home`): a person gives one its room as they do
- * a home system's, and from then on it is shown, remembered and told as any other is. What a reading is comes from the
- * manifest they approved, and nothing here knows of one device or another.
+ * The sensors of the devices served by name, as sensors of the home (`sensor.home`): a person gives one its room as they do
+ * a home system's, and from then on it is shown, remembered and told as any other is. What a sensor is comes from the
+ * manifest they approved, and nothing here knows of one device or another. How a door, an alarm and somebody's presence are
+ * is kept also of one with no room: a leak is one wherever it is.
  */
 
 type Reading = NonNullable<DeviceManifest["readings"]>[number];
-type Report = Pick<Extract<DevicePayload, { readonly action: "sensor" }>, "kind" | "data" | "ageMs">;
+type Report = Pick<Extract<DevicePayload, { readonly action: "sensor" }>, "kind" | "data" | "ageMs"> & {
+  /** Its person had it sense nothing for now: who is there is not told on. */
+  readonly paused?: boolean;
+  /** When it came, on the monotonic clock; now by default. */
+  readonly cameMs?: number;
+};
 
 const readingsOf = (manifest: DeviceManifest): readonly Reading[] => manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
 
@@ -64,18 +77,59 @@ function everyMsOf({ everyS }: Reading, board: string | null, settings: readonly
   return 1_000 * (typeof now === "number" ? Math.min(everyS.max, Math.max(everyS.min, now)) : everyS.max);
 }
 
-/** The sensors of the home that are `deviceId`'s readings, each with the board that measures it. */
-const placedOf = (home: HomeSensors | undefined, deviceId: string): readonly { readonly sensor: string; readonly board: string | null }[] =>
-  homeSensorsOf(home, BOARD_SENSOR_SOURCE).flatMap((path) => {
-    const [device, first, reading] = path.split("/");
-    if (device !== deviceId || first === undefined) return [];
-    return [{ sensor: `${BOARD_SENSOR_SOURCE}:${path}`, board: reading === undefined ? null : first }];
-  });
+/** The board that `sensor`, as the home names it, is of: null for a device that is one thing. */
+const boardOf = (sensor: string): string | null => {
+  const [, first = null, reading] = sensor.split("/");
+  return reading === undefined ? null : first;
+};
+/** The sensors of the home that are `deviceId`'s. */
+const placedOf = (home: HomeSensors | undefined, deviceId: string): readonly string[] =>
+  homeSensorsOf(home, BOARD_SENSOR_SOURCE)
+    .map((path) => `${BOARD_SENSOR_SOURCE}:${path}`)
+    .filter((sensor) => deviceOfSensor(sensor) === deviceId);
 
 /** What a person approved of a device's boards, by their names, and what each of its settings is now. */
 export interface KnownBoards {
   readonly approved: ReadonlyMap<string | null, DeviceManifest>;
   readonly settings: readonly StandingSetting[];
+  /** Of each board whose next manifest waits, its sensors that watch something else in it. */
+  readonly changedStates?: ReadonlyMap<string | null, ReadonlySet<string>>;
+}
+
+/** A sensor of a device's that says a state, as the home has it. */
+interface BoardState extends DeviceHomeSensor {
+  readonly board: string | null;
+  readonly sensor: string;
+}
+/** All of those that a person approved of `deviceId`. */
+export const statesOf = (deviceId: string, { approved }: Pick<KnownBoards, "approved">): readonly BoardState[] =>
+  [...approved].flatMap(([board, manifest]) =>
+    homeStatesOf(manifest).map((one) => ({ ...one, board, sensor: boardSensorId(deviceId, board, one.id) })),
+  );
+
+const factOf = (is: BoardState["is"], on: boolean): HomeSensorFact => {
+  const fact = homeFactOf(is);
+  if (fact === "contact") return { is: fact, open: on };
+  return is === "presence" ? { is, there: on } : { is: is as HomeAlarmKind, on };
+};
+/** Whether a report is one of those: what it says, and of which of its board's sensors. */
+function saidState({ kind, data = {} }: Report): { readonly id?: string; readonly on: boolean } | undefined {
+  if (kind === "device.state") {
+    const { state, on } = data;
+    return typeof state === "string" && typeof on === "boolean" ? { id: state, on } : undefined;
+  }
+  return kind === "presence.entered" || kind === "presence.left" ? { on: kind === "presence.entered" } : undefined;
+}
+/** Which sensor of `board` said a state, and what. */
+export function stateSaid(
+  states: readonly BoardState[],
+  board: string | null,
+  report: Report,
+): { readonly state: BoardState; readonly fact: HomeSensorFact } | undefined {
+  const said = saidState(report);
+  // Who came and who left is said by the one sensor that has no silence of its own.
+  const state = states.find((one) => one.board === board && (said?.id === undefined ? one.silence === undefined : one.id === said.id));
+  return said === undefined || state === undefined ? undefined : { state, fact: factOf(state.is, said.on) };
 }
 
 /** What a report that was taken says of a sensor of the home: undefined where it is none that a person placed as what it is. */
@@ -122,7 +176,9 @@ export interface BoardSensorsDependencies {
   readonly home: () => HomeSensors | undefined;
   /** Undefined of a device that was taken out. */
   readonly known: (deviceId: string) => Promise<KnownBoards | undefined>;
-  readonly ledger: () => Promise<Pick<HomeLedger, "heard" | "down">>;
+  readonly ledger: () => Promise<Pick<HomeLedger, "heard" | "down" | "silent" | "silentAfter" | "forget" | "of">>;
+  /** A door, an alarm or presence of a device's was told to it. */
+  readonly onState: () => void;
   readonly monotonicMs: () => number;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
 }
@@ -135,13 +191,20 @@ export interface BoardSensors {
   readonly connected: (deviceId: string, here: readonly (string | undefined)[]) => Promise<void>;
   /** A setting of `board` may be another now, and how often it measures with it. */
   readonly set: (deviceId: string, board: string | null) => Promise<void>;
+  /** What a person approved of the device may be another now, or it was taken out: what it says of a sensor that watches something else is not that one's, nor what a board said that another took the place of, one of `replaced`. */
+  readonly described: (deviceId: string, replaced?: readonly string[]) => Promise<void>;
 }
 
-export function boardSensors({ home, known, ledger, monotonicMs, warn }: BoardSensorsDependencies): BoardSensors {
+export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }: BoardSensorsDependencies): BoardSensors {
   /** The last that is being told of each device: a reading that is looked up must not come after the board that went away since. */
   const telling = new Map<string, Promise<void>>();
+  /** Which boards of each device were there when that was last said, and when it was. */
+  const lastHere = new Map<string, { readonly atMs: number; readonly here: readonly (string | undefined)[] }>();
+  /** The devices whose doors, alarms or presence it was told of. */
+  const said = new Set<string>();
+  /** Whether it was told of any, or is about to be. */
+  const saysStates = (deviceId: string): boolean => said.has(deviceId) || telling.has(deviceId);
   const inOrder = async (deviceId: string, tell: () => Promise<void>): Promise<void> => {
-    if (placedOf(home(), deviceId).length === 0) return;
     const told = (telling.get(deviceId) ?? Promise.resolve())
       .then(tell)
       .catch((error: unknown) =>
@@ -153,34 +216,80 @@ export function boardSensors({ home, known, ledger, monotonicMs, warn }: BoardSe
   };
   return {
     reported: async (deviceId, board, report) => {
-      if (report.kind !== "device.reading" && report.kind !== "env.reading") return;
-      const cameMs = monotonicMs();
+      const isState = saidState(report) !== undefined;
+      if (!isState && ((report.kind !== "device.reading" && report.kind !== "env.reading") || placedOf(home(), deviceId).length === 0))
+        return;
+      const cameMs = report.cameMs ?? monotonicMs();
       await inOrder(deviceId, async () => {
-        const [boards, { heard }] = await Promise.all([known(deviceId), ledger()]);
-        const sign = boards === undefined ? undefined : signOfBoard(home(), { ...boards, deviceId, board }, report);
-        if (sign !== undefined) heard({ ...sign, ageMs: (sign.ageMs ?? 0) + monotonicMs() - cameMs });
+        const boards = await known(deviceId);
+        if (boards === undefined) return;
+        const state = isState ? stateSaid(statesOf(deviceId, boards), board, report) : undefined;
+        // Taken before its board named firmware that makes something else of the sensor, which it is not to be told as.
+        if (state !== undefined && boards.changedStates?.get(board)?.has(state.state.id) === true) return;
+        const sign: HomeSensorSign | undefined =
+          state === undefined
+            ? signOfBoard(home(), { ...boards, deviceId, board }, report)
+            : { sensor: state.state.sensor, fact: state.fact, ageMs: report.ageMs ?? 0 };
+        if (sign === undefined) return;
+        const { heard, down, silent, silentAfter } = await ledger();
+        if (state?.state.is === "presence" && report.paused === true) {
+          // Nor is the last that was told so any more.
+          silent([sign.sensor]);
+          return;
+        }
+        if (state !== undefined) {
+          said.add(deviceId);
+          silentAfter(sign.sensor, state.state.silence);
+        }
+        heard({ ...sign, ageMs: (sign.ageMs ?? 0) + monotonicMs() - cameMs });
+        if (state !== undefined) onState();
+        // Its board went away while the report was being answered: that it was heard does not bring it back.
+        const last = lastHere.get(deviceId);
+        if (last !== undefined && last.atMs >= cameMs && !last.here.includes(board ?? undefined)) down([sign.sensor]);
       });
     },
-    connected: async (deviceId, here) =>
+    connected: async (deviceId, here) => {
+      lastHere.set(deviceId, { atMs: monotonicMs(), here });
+      if (!saysStates(deviceId) && placedOf(home(), deviceId).length === 0) return;
       await inOrder(deviceId, async () => {
-        const { heard, down } = await ledger();
+        const { heard, down, of } = await ledger();
         const placed = placedOf(home(), deviceId);
-        const isHere = ({ board }: { readonly board: string | null }): boolean => here.includes(board ?? undefined);
-        down(placed.filter((one) => !isHere(one)).map(({ sensor }) => sensor));
-        // A board that is back says nothing yet of what it measures.
-        for (const { sensor } of placed.filter(isHere)) heard({ sensor });
-      }),
-    set: async (deviceId, board) =>
+        const told = of(BOARD_SENSOR_SOURCE).filter(({ sensor }) => deviceOfSensor(sensor) === deviceId);
+        const isHere = (sensor: string): boolean => here.includes(boardOf(sensor) ?? undefined);
+        down([...new Set([...placed, ...told.map(({ sensor }) => sensor)])].filter((sensor) => !isHere(sensor)));
+        // A board that is back says nothing yet of what it measures. Of a door or an alarm only that sensor's own word counts: it may be broken.
+        for (const { sensor, is } of home()?.sensors ?? [])
+          if (isReadingKind(is) && placed.includes(sensor) && isHere(sensor)) heard({ sensor });
+      });
+    },
+    set: async (deviceId, board) => {
+      if (placedOf(home(), deviceId).length === 0) return;
       await inOrder(deviceId, async () => {
         const [boards, { heard }] = await Promise.all([known(deviceId), ledger()]);
         const manifest = boards?.approved.get(board);
         if (boards === undefined || manifest === undefined) return;
-        const placed = new Set(placedOf(home(), deviceId).map(({ sensor }) => sensor));
+        const placed = new Set(placedOf(home(), deviceId));
         for (const reading of readingsOf(manifest)) {
           const sensor = boardSensorId(deviceId, board, reading.id);
           if (reading.everyS?.setting !== undefined && placed.has(sensor))
             heard({ sensor, ...definedOnly({ everyMs: everyMsOf(reading, board, boards.settings) }) });
         }
-      }),
+      });
+    },
+    described: async (deviceId, replaced = []) => {
+      if (!saysStates(deviceId)) return;
+      await inOrder(deviceId, async () => {
+        const [boards, { forget, silent }] = await Promise.all([known(deviceId), ledger()]);
+        const states = boards === undefined ? [] : statesOf(deviceId, boards);
+        const its = new Set(states.map(({ sensor, is }) => `${sensor} ${homeFactOf(is)}`));
+        forget((sensor, is) => deviceOfSensor(sensor) === deviceId && !isReadingKind(is) && !its.has(`${sensor} ${is}`));
+        if (states.length === 0) said.delete(deviceId);
+        if (boards === undefined) lastHere.delete(deviceId);
+        // An alarm that sounds stays one while a person has not said yes to what its sensor is from now on, and until the new board speaks.
+        const isOther = ({ board, id }: BoardState): boolean =>
+          (board !== null && replaced.includes(board)) || boards?.changedStates?.get(board)?.has(id) === true;
+        silent(states.filter(isOther).map(({ sensor }) => sensor));
+      });
+    },
   };
 }

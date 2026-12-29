@@ -113,6 +113,7 @@ async function planted(more: readonly object[] = []) {
     home: () => home,
     known: async () => ({ approved: new Map([[null, read.manifest]]), settings: [] }),
     ledger: async () => hub.home,
+    onState: () => undefined,
     monotonicMs: () => clock.ms,
     warn: (message) => expect.unreachable(message),
   });

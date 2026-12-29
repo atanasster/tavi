@@ -80,3 +80,23 @@ export const stateSensorsOf = (manifest: DeviceManifest): readonly DeviceStateSe
       isDeviceStateKind(kind) ? [{ id, kind, reach: capabilities?.reach ?? manifest.capabilities?.reach }] : [],
     ),
   );
+
+/** What a device says of who came and who left, where it says that and no state: a board's radar, for one. */
+const ARRIVALS = ["presence.entered", "presence.left"] as const;
+
+/** A sensor of a device's own that a home may give a place: a door, an alarm or somebody's presence. */
+export interface DeviceHomeSensor {
+  readonly id: string;
+  readonly is: HomeStateKind;
+  /** When it is not heard any more; absent for one that only says who came and who left: a home system's sensor is silent as long. */
+  readonly silence?: StateSilence;
+}
+/** Those of `manifest`, by their ids. What it says of who comes and goes is one sensor, however many events that takes. */
+export function homeStatesOf(manifest: DeviceManifest): readonly DeviceHomeSensor[] {
+  const events = [manifest, ...(manifest.parts ?? [])].flatMap(({ events: its = [] }) => its);
+  const arrivals = ARRIVALS.flatMap((kind) => events.filter((event) => event.kind === kind))[0];
+  return [
+    ...stateSensorsOf(manifest).map(({ id, kind, reach }) => ({ id, is: homeKindOfState(kind), silence: stateSilence(reach) })),
+    ...(arrivals === undefined ? [] : [{ id: arrivals.id, is: "presence" as const }]),
+  ];
+}

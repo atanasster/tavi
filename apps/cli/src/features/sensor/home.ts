@@ -2,7 +2,6 @@ import {
   BOARD_SENSOR_SOURCE,
   HOME_COMFORT_KINDS,
   HOME_COMFORTABLE,
-  HOME_READING_KINDS,
   HOME_SENSORS_MESSAGE,
   HomeNameSchema,
   HomeSensorIdSchema,
@@ -10,7 +9,6 @@ import {
   homeFactOf,
   homeShowOf,
   isOtherKind,
-  isReadingKind,
   type HomeComfortable,
   HomeComfortableSchema,
   type HomeComfortKind,
@@ -39,7 +37,7 @@ const NOTHING: HomeSensors = { rooms: [], sensors: [] };
 class Refused extends Error {}
 
 /**
- * A sensor as it is kept, with the source it is read through: an endpoint is a Matter server's, any other path a reading of
+ * A sensor as it is kept, with the source it is read through: an endpoint is a Matter server's, any other path a sensor of
  * a device served by name, and the rest the home system's that is read.
  */
 function homeSensorId(said: string, sources: SensorSources): string {
@@ -50,7 +48,7 @@ function homeSensorId(said: string, sources: SensorSources): string {
       : `${sources["home-assistant"] === undefined && sources.mqtt !== undefined ? "mqtt" : "ha"}:${said}`;
   if (!HomeSensorIdSchema.safeParse(id).success)
     throw new Refused(
-      `${JSON.stringify(said)} is not a sensor: give an entity id, such as binary_sensor.front_door, a Matter endpoint, such as 4/1, or a reading of a device of yours, such as greenhouse/coach/air.temp`,
+      `${JSON.stringify(said)} is not a sensor: give an entity id, such as binary_sensor.front_door, a Matter endpoint, such as 4/1, or a sensor of a device of yours, such as greenhouse/coach/air.temp`,
     );
   return id;
 }
@@ -135,8 +133,6 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
     throw new Refused("no battery is read from a Matter server yet: leave --battery out, and look at the sensor's battery yourself");
   if (battery?.startsWith(`${BOARD_SENSOR_SOURCE}:`) === true)
     throw new Refused("a device's own battery is on its page, and is no sensor's here: leave --battery out");
-  if (sensor.startsWith(`${BOARD_SENSOR_SOURCE}:`) && !isReadingKind(is))
-    throw new Refused(`a reading of a device is a number: place it as one of ${HOME_READING_KINDS.join(", ")}`);
   const placed: NamedSensor = { sensor, is, ...definedOnly({ room, name, battery }) };
   // A door that is a window after all is the same one: both say whether it is open.
   const at = home.sensors.findIndex((one) => one.sensor === sensor && homeFactOf(one.is) === homeFactOf(is));

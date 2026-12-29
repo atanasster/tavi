@@ -1,4 +1,4 @@
-import { SENSOR_FLOOD_BURST, SENSOR_FLOOD_PER_SECOND, type SensorObservation } from "@tavi/contracts";
+import { SENSOR_FLOOD_BURST, SENSOR_FLOOD_PER_SECOND, type SensorObservation, type HomeSensorFact } from "@tavi/contracts";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -416,6 +416,60 @@ describe("the world state", () => {
     const accepted = hub.ingress.accept(observation("presence.entered"), AT);
     if (accepted.ok) hub.world.observe(accepted.observation);
     expect(hub.world.presence().state).toBe("present");
+  });
+});
+
+describe("the doors and alarms of the owner's own devices", () => {
+  const MINUTE = 60_000;
+  function hubOf() {
+    const time = clock();
+    const hub = createSensorHub({ ...time, wallMs: () => Date.parse(AT) + time.monotonicMs() });
+    const says = (sensor: string, fact: HomeSensorFact) => hub.home.heard({ sensor, fact, ageMs: 0 });
+    return { time, hub, says };
+  }
+
+  it("stand as the home has them: an alarm until it is over, a door for as long as it is heard, and since when it is open", () => {
+    const { time, hub, says } = hubOf();
+    hub.home.silentAfter("device:shed/gate", { silentMs: 30 * MINUTE, awayMs: 2 * MINUTE });
+    for (const sensor of ["device:shed/sink", "device:shed/tub"]) says(sensor, { is: "water", on: true });
+    says("device:shed/gate", { is: "contact", open: true });
+    expect(hub.digest()).toBe("Sounding: a water leak alarm. A door or window is open.");
+    expect(hub.signals().map(({ key }) => key)).toEqual(["sensor:alarm:safety.water"]);
+    // Said again every ten minutes, it is the same door that is open.
+    time.advance(10 * MINUTE);
+    says("device:shed/gate", { is: "contact", open: true });
+    const [, open] = hub.signals();
+    expect(open).toMatchObject({ key: "sensor:open:device:shed/gate", data: { minutes: 10 } });
+    time.advance(MINUTE);
+    says("device:shed/gate", { is: "contact", open: true });
+    expect(hub.signals()[1]?.hash).toBe(open?.hash);
+    time.advance(30 * MINUTE);
+    expect(hub.world.ambient()).toMatchObject({ open: [], closed: [], alarms: ["safety.water"] });
+    // One that is not heard is said to be so; one that sounds is live until it is over.
+    expect(hub.world.snapshot().sources.stale).toEqual(["device:shed/gate"]);
+    expect(hub.world.snapshot().sources.live).toContain("device:shed/sink");
+    time.advance(24 * 60 * MINUTE);
+    says("device:shed/tub", { is: "water", on: false });
+    expect(hub.digest()).toBe("Sounding: a water leak alarm.");
+    says("device:shed/sink", { is: "water", on: false });
+    expect(hub.digest()).toBeUndefined();
+  });
+
+  it("keep an alarm that sounds however much else is heard after it", () => {
+    const { hub, says } = hubOf();
+    says("device:shed/tub", { is: "water", on: false });
+    says("device:shed/sink", { is: "water", on: true });
+    for (let more = 0; more < 1_100; more += 1) says(`ha:binary_sensor.door_${String(more)}`, { is: "contact", open: false });
+    expect(hub.home.now("device:shed/tub", "water")).toBeUndefined();
+    expect(hub.digest()).toBe("Sounding: a water leak alarm.");
+  });
+
+  it("are none of a home system's, which says itself what may start something, and who is there is not among them", () => {
+    const { hub, says } = hubOf();
+    says("ha:binary_sensor.sink", { is: "water", on: true });
+    says("device:shed/radar", { is: "presence", there: true });
+    expect(hub.digest()).toBeUndefined();
+    expect(hub.world.presence().state).toBe("unknown");
   });
 });
 

@@ -143,6 +143,7 @@ describe("what the home is told of the boards", () => {
         return now.known;
       },
       ledger: async () => hub.home,
+      onState: () => undefined,
       monotonicMs: () => clock.ms,
       warn: (message) => void warned.push(message),
     });
@@ -196,5 +197,197 @@ describe("what the home is told of the boards", () => {
     expect(lost("air")).toBe(true);
     await boards.reported("porch", "air", warm);
     expect(lost("air")).toBe(false);
+  });
+});
+
+/** A leak sensor, a door and a radar on a board that is always there, and the same leak sensor on one that sleeps. */
+const WATCHES: DeviceManifest = {
+  manifest: 1,
+  device: { model: "made-up" },
+  events: [
+    { id: "sink", kind: "safety.water" },
+    { id: "way", kind: "contact.door" },
+    { id: "radar", kind: "presence.entered" },
+    { id: "radar-off", kind: "presence.left" },
+  ],
+};
+const SLEEPS: DeviceManifest = {
+  manifest: 1,
+  device: { model: "made-up" },
+  capabilities: { reach: { mode: "sleeps", wakes: { everyS: 3_600 } } },
+  events: [{ id: "sink", kind: "safety.water" }],
+};
+const says = (state: string, on: boolean, ageMs = 0) => ({ kind: "device.state", data: { state, on }, ageMs }) as const;
+
+describe("a door, an alarm or presence of a device's own", () => {
+  const MINUTE = 60_000;
+  const known = (approved: KnownBoards["approved"], more: Partial<KnownBoards> = {}): KnownBoards => ({ approved, settings: [], ...more });
+  const BOTH = new Map<string | null, DeviceManifest>([
+    ["near", WATCHES],
+    ["far", SLEEPS],
+  ]);
+  /** With no home that a person named: a leak is one wherever it is. */
+  function told() {
+    const clock = { ms: 1_000 };
+    const hub = createSensorHub({ monotonicMs: () => clock.ms, wallMs: () => Date.parse("2026-12-27T12:00:00Z") + clock.ms });
+    const now: { known: KnownBoards | undefined; held: Promise<void> } = { known: known(BOTH), held: Promise.resolve() };
+    const boards = boardSensors({
+      home: () => undefined,
+      known: async () => {
+        await now.held;
+        return now.known;
+      },
+      ledger: async () => hub.home,
+      onState: () => undefined,
+      monotonicMs: () => clock.ms,
+      warn: (message) => expect.unreachable(message),
+    });
+    const water = (board: string) => hub.home.now(`device:cellar/${board}/sink`, "water");
+    const door = () => hub.home.now("device:cellar/near/way", "contact");
+    return { boards, now, hub, water, door, pass: (ms: number) => void (clock.ms += ms) };
+  }
+
+  it("is not heard for as long as its own sensor says nothing, whatever else its board says", async () => {
+    const { boards, water, door, pass } = told();
+    await boards.connected("cellar", ["near", "far"]);
+    expect(water("near")).toBeUndefined();
+    await boards.reported("cellar", "near", says("sink", false));
+    await boards.reported("cellar", "near", says("way", false));
+    expect(water("near")).toMatchObject({ fact: { is: "water", on: false }, lost: false });
+    pass(20 * MINUTE);
+    await boards.reported("cellar", "near", says("way", true));
+    pass(10 * MINUTE);
+    await boards.connected("cellar", ["near", "far"]);
+    expect(water("near")).toMatchObject({ lost: true });
+    expect(door()).toMatchObject({ fact: { is: "contact", open: true }, lost: false });
+  });
+
+  it("is not heard two minutes after its board went away, and not by the board alone being back", async () => {
+    const { boards, water, pass } = told();
+    await boards.reported("cellar", "near", says("sink", false));
+    await boards.connected("cellar", []);
+    pass(2 * MINUTE - 1);
+    expect(water("near")).toMatchObject({ lost: false });
+    pass(1);
+    expect(water("near")).toMatchObject({ lost: true });
+    await boards.connected("cellar", ["near"]);
+    expect(water("near")).toMatchObject({ lost: true });
+    await boards.reported("cellar", "near", says("sink", false));
+    expect(water("near")).toMatchObject({ lost: false });
+  });
+
+  it("is waited for as long as a board that sleeps said that it does", async () => {
+    const { boards, water, pass } = told();
+    await boards.reported("cellar", "far", says("sink", false));
+    await boards.connected("cellar", []);
+    pass(125 * MINUTE - 1);
+    expect(water("far")).toMatchObject({ lost: false });
+    pass(1);
+    expect(water("far")).toMatchObject({ lost: true });
+  });
+
+  it("stays an alarm until its own sensor says that it is over", async () => {
+    const { boards, water, pass } = told();
+    await boards.reported("cellar", "near", says("sink", true));
+    await boards.connected("cellar", []);
+    pass(24 * 60 * MINUTE);
+    expect(water("near")).toMatchObject({ fact: { on: true }, lost: true, sinceAt: Date.parse("2026-12-27T12:00:01Z") });
+    // What was read before it sounded, and comes only now.
+    await boards.reported("cellar", "near", says("sink", false, 25 * 60 * MINUTE));
+    expect(water("near")).toMatchObject({ fact: { on: true } });
+    await boards.reported("cellar", "near", says("sink", false));
+    expect(water("near")).toMatchObject({ fact: { on: false }, lost: false });
+  });
+
+  it("goes away with its board, also where that goes as the last of it is still looked up", async () => {
+    const { boards, now, water, pass } = told();
+    let goOn = (): void => undefined;
+    now.held = new Promise((resolve) => (goOn = resolve));
+    const reported = boards.reported("cellar", "near", says("sink", false));
+    const gone = boards.connected("cellar", []);
+    goOn();
+    await Promise.all([reported, gone]);
+    pass(2 * MINUTE);
+    expect(water("near")).toMatchObject({ lost: true });
+  });
+
+  it("goes away with its board too where the last of it was still being answered", async () => {
+    const { boards, water, pass } = told();
+    const cameMs = 1_000;
+    pass(5);
+    await boards.connected("cellar", ["far"]);
+    await boards.reported("cellar", "near", { ...says("sink", false), cameMs });
+    pass(2 * MINUTE - 1);
+    expect(water("near")).toMatchObject({ lost: false });
+    pass(1);
+    expect(water("near")).toMatchObject({ lost: true });
+    // What it says once it is there again counts as ever.
+    await boards.connected("cellar", ["near", "far"]);
+    await boards.reported("cellar", "near", says("sink", false));
+    pass(20 * MINUTE);
+    expect(water("near")).toMatchObject({ lost: false });
+  });
+
+  it("goes away with its board also while what was approved of it cannot be read", async () => {
+    const { boards, now, water, pass } = told();
+    await boards.reported("cellar", "near", says("sink", false));
+    now.held = Promise.reject(new Error("no file"));
+    now.held.catch(() => undefined);
+    await boards.connected("cellar", []);
+    pass(2 * MINUTE);
+    expect(water("near")).toMatchObject({ lost: true });
+  });
+
+  it("is not heard until a board speaks that took the place of another, and an alarm of the old one stays", async () => {
+    const { boards, water, door } = told();
+    await boards.reported("cellar", "near", says("sink", true));
+    await boards.reported("cellar", "near", says("way", false));
+    await boards.described("cellar", ["near"]);
+    expect([water("near"), door()]).toMatchObject([{ fact: { on: true }, lost: true }, { lost: true }]);
+    await boards.reported("cellar", "near", says("sink", false));
+    expect(water("near")).toMatchObject({ fact: { on: false }, lost: false });
+  });
+
+  it("is not heard while its board says that the sensor watches something else, and forgotten once that is approved", async () => {
+    const { boards, now, water, door, hub } = told();
+    await boards.reported("cellar", "near", says("sink", true));
+    await boards.reported("cellar", "near", says("way", false));
+    now.known = known(BOTH, { changedStates: new Map([["near", new Set(["sink", "way"])]]) });
+    await boards.described("cellar");
+    // It sounded, and nobody said that it is over.
+    expect(water("near")).toMatchObject({ fact: { on: true }, lost: true });
+    expect(door()).toMatchObject({ lost: true });
+    // Taken before the new firmware was known of, and told after it.
+    await boards.reported("cellar", "near", says("sink", false));
+    expect(water("near")).toMatchObject({ fact: { on: true }, lost: true });
+    const other: DeviceManifest = { ...WATCHES, events: [{ id: "sink", kind: "safety.smoke" }] };
+    now.known = known(new Map([["near", other]]));
+    await boards.described("cellar");
+    expect([water("near"), door()]).toEqual([undefined, undefined]);
+    await boards.reported("cellar", "near", says("sink", true));
+    expect(hub.home.now("device:cellar/near/sink", "smoke")).toMatchObject({ fact: { on: true }, lost: false });
+    now.known = undefined;
+    await boards.described("cellar");
+    expect(hub.home.of("device")).toEqual([]);
+  });
+
+  it("is one sensor of presence, however its board says who comes and goes", async () => {
+    const { boards, hub } = told();
+    const radar = () => hub.home.now("device:cellar/near/radar", "presence");
+    await boards.reported("cellar", "near", { kind: "presence.entered" });
+    expect(radar()).toMatchObject({ fact: { there: true }, lost: false });
+    await boards.reported("cellar", "near", { kind: "presence.left" });
+    expect(radar()).toMatchObject({ fact: { there: false }, lost: false });
+    // While its person has it sense nothing, nobody knows who is there; a leak is one all the same.
+    await boards.reported("cellar", "near", { kind: "presence.entered", paused: true });
+    expect(radar()).toMatchObject({ lost: true });
+    await boards.reported("cellar", "near", { ...says("sink", true), paused: true });
+    expect(hub.world.ambient().alarms).toEqual(["safety.water"]);
+    await boards.reported("cellar", "near", { kind: "presence.entered" });
+    expect(radar()).toMatchObject({ fact: { there: true }, lost: false });
+    // What none of its sensors is, and what is no state.
+    await boards.reported("cellar", "near", says("attic", true));
+    await boards.reported("cellar", "near", { kind: "button.pressed", data: { button: "sink" } });
+    expect(hub.home.of("device").map(({ sensor }) => sensor)).toEqual(["device:cellar/near/sink", "device:cellar/near/radar"]);
   });
 });
