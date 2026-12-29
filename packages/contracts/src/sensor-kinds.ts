@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { sinceDeviceProtocol } from "./device-since.js";
+import { DeviceStateDataSchema } from "./device-states.js";
 import type { HomeSensorSign } from "./home-sensors.js";
 import { LinkNameSchema } from "./link-manifest.js";
 
@@ -154,6 +156,9 @@ const presenceTargetsData = z.strictObject({
   ...presenceTargetsShape,
 });
 
+/** The device protocol that has `device.state`: an owner of an earlier one takes none. */
+export const DEVICE_STATE_SINCE = 19;
+
 /** The sounds the sidecar's classifier names (`audio.event`'s `label`) that mean someone is at the door. */
 export const DOOR_SOUND_LABELS: readonly string[] = ["doorbell", "knock"];
 
@@ -187,6 +192,14 @@ export const SENSOR_KINDS = {
   "env.reading": { class: "ambient", data: z.strictObject({ quantity: z.enum(ENV_QUANTITIES), value: z.number().finite() }) },
   /** A reading a device's manifest declares, by its id there, in the unit that it gives. */
   "device.reading": { class: "ambient", data: z.strictObject({ reading: LinkNameSchema, value: z.number().finite() }) },
+  /**
+   * How a sensor is that a device's manifest declares with a kind of `DEVICE_STATE_KINDS`, by its id there: open or
+   * not, sounding or not, somebody there or not. What it watches is the manifest's to say, never the observation's.
+   */
+  "device.state": {
+    class: "ambient",
+    data: sinceDeviceProtocol(DEVICE_STATE_SINCE, z.strictObject({ state: LinkNameSchema, ...DeviceStateDataSchema.shape })),
+  },
   /** How long since the computer's last keyboard or mouse input. */
   "os.idle": { class: "os", data: z.strictObject({ seconds: z.number().int().min(0).max(31_536_000) }) },
   /** Whether another program is using the microphone (a call). */

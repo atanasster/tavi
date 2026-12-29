@@ -10,6 +10,7 @@
     "manifest.every": "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s.",
     "manifest.corrected": "A reading's correctedBy names one of the manifest's settings, an integer or a number whose unit is the reading's.",
     "manifest.refreshed": "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input.",
+    "manifest.state": "An event whose kind is a sensor's state (contact.door, contact.window, safety.water, safety.smoke, safety.co, presence.room) has an id that no reading of the manifest has, its parts included.",
     "manifest.tool.read-only": "A tool whose readOnlyHint is true is of class read."
   },
   "cases": [
@@ -3547,6 +3548,137 @@
       },
       "valid": false,
       "rule": "manifest.refreshed"
+    },
+    {
+      "name": "a sensor of a leak, a door and a room",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "cellar-probe",
+          "title": "Cellar probe"
+        },
+        "capabilities": {
+          "power": {
+            "source": "battery",
+            "gauge": true
+          },
+          "reach": {
+            "mode": "sleeps",
+            "wakes": {
+              "everyS": 3600
+            }
+          }
+        },
+        "events": [
+          {
+            "id": "sink",
+            "kind": "safety.water"
+          },
+          {
+            "id": "hatch",
+            "kind": "contact.door"
+          },
+          {
+            "id": "room",
+            "kind": "presence.room"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a leak under the id of a reading",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            }
+          }
+        ],
+        "events": [
+          {
+            "id": "air.temp",
+            "kind": "safety.water"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.state"
+    },
+    {
+      "name": "a door under the id of a part's reading",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "events": [
+          {
+            "id": "light",
+            "kind": "contact.door"
+          }
+        ],
+        "parts": [
+          {
+            "id": "a",
+            "readings": [
+              {
+                "id": "light",
+                "quantity": "illuminanceLux",
+                "unit": "lx"
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.state"
+    },
+    {
+      "name": "a press under the id of a reading, which is no sensor's state",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            }
+          }
+        ],
+        "events": [
+          {
+            "id": "air.temp",
+            "kind": "button.pressed"
+          }
+        ]
+      },
+      "valid": true
     },
     {
       "name": "a move that says it only reads",

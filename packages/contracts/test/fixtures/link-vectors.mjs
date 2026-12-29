@@ -26,6 +26,8 @@ const ACCEPTED = [
   ["a range reading", "client", { type: "sensor", part: "tof", ageMs: 12, reading: { type: "range", distanceMm: 812, status: "valid" } }],
   ["a radar's state from its OUT pin", "client", { type: "sensor", part: "radar", ageMs: 0, reading: { type: "gates", state: "moving" } }],
   ["a reading its manifest declares", "client", { type: "reading", id: "soil", value: 31.5, ageMs: 40 }],
+  ["a door its manifest declares, closed", "client", { type: "event", id: "hatch", ageMs: 0, data: { on: false } }],
+  ["an event with nothing more to say", "client", { type: "event", id: "b1", ageMs: 12 }],
   ["a list of its own, its first piece", "client", { type: "catalog", id: "poses", version: 3, n: 0, last: false, entries: [{ id: "wave", title: "Wave" }] }],
   ["a list's last piece, taught at the device", "client", { type: "catalog", id: "poses", version: 3, n: 1, last: true, entries: [{ id: "wave2", title: "Махане", version: 1 }] }],
   ["a list that holds nothing", "client", { type: "catalog", id: "poses", version: 4294967295, n: 0, last: true, entries: [] }],

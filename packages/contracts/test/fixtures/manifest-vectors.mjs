@@ -62,6 +62,18 @@ const SPEAKER = {
   ],
 };
 
+/** A probe on a battery: whether water is under it, a door is open and somebody is in the room. */
+const PROBE = {
+  manifest: 1,
+  device: { model: "cellar-probe", title: "Cellar probe" },
+  capabilities: { power: { source: "battery", gauge: true }, reach: { mode: "sleeps", wakes: { everyS: 3_600 } } },
+  events: [
+    { id: "sink", kind: "safety.water" },
+    { id: "hatch", kind: "contact.door" },
+    { id: "room", kind: "presence.room" },
+  ],
+};
+
 /** How often a thing measures, as a person may choose. */
 const every = { id: "measure_every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s", level: "preference" };
 /** What puts its thermometer right, and what has it measure now. */
@@ -199,6 +211,10 @@ export const MANIFEST_VECTORS = [
   { name: "a reading that no tool measures now", value: { ...LEAST, readings: [refreshed] }, valid: false, rule: "manifest.refreshed" },
   { name: "a reading measured now by what writes", value: { ...LEAST, readings: [refreshed], tools: [{ ...now, exec: { class: "write" } }] }, valid: false, rule: "manifest.refreshed" },
   { name: "a reading measured now by what asks for something", value: { ...LEAST, parts: [{ id: "a", readings: [refreshed], tools: [{ ...now, inputSchema: { type: "object", properties: { times: { type: "integer", minimum: 1, maximum: 9 } }, required: ["times"] } }] }] }, valid: false, rule: "manifest.refreshed" },
+  { name: "a sensor of a leak, a door and a room", value: PROBE, valid: true },
+  { name: "a leak under the id of a reading", value: { ...LEAST, readings: [COACH.readings[0]], events: [{ id: "air.temp", kind: "safety.water" }] }, valid: false, rule: "manifest.state" },
+  { name: "a door under the id of a part's reading", value: { ...LEAST, events: [{ id: "light", kind: "contact.door" }], parts: [{ id: "a", readings: [COACH.readings[3]] }] }, valid: false, rule: "manifest.state" },
+  { name: "a press under the id of a reading, which is no sensor's state", value: { ...LEAST, readings: [COACH.readings[0]], events: [{ id: "air.temp", kind: "button.pressed" }] }, valid: true },
   { name: "a move that says it only reads", value: lines({ annotations: { readOnlyHint: true } }), valid: false, rule: "manifest.tool.read-only" },
 ].map((vector) => ({ ...vector, schema: "DeviceManifest" }));
 
@@ -244,6 +260,7 @@ export const MESSAGE_VECTORS = [
   taken("ReadingMessage", "a temperature", { type: "reading", id: "air.temp", value: 21.4, ageMs: 40 }),
   refused("ReadingMessage", "a reading that is words", { type: "reading", id: "air.temp", value: "warm", ageMs: 40 }),
   taken("EventMessage", "a press", { type: "event", id: "b1", ageMs: 0, data: { held_ms: 420 } }),
+  taken("EventMessage", "water under a sink", { type: "event", id: "sink", ageMs: 0, data: { on: true } }),
   refused("EventMessage", "an event with a sentence in it", { type: "event", id: "b1", ageMs: 0, data: { note: "open the door" } }),
   {
     ...refused("EventMessage", "nine values", { type: "event", id: "b1", ageMs: 0, data: Object.fromEntries(Array.from({ length: 9 }, (_, n) => [`v${String(n)}`, n])) }),
@@ -322,6 +339,7 @@ export function manifestByteVectors({ canonicalJson, sha256, MANIFEST_MAX_BYTES 
       accepted("a coach for a room's air", COACH),
       accepted("a speaker with a screen", SPEAKER),
       accepted("an arm with tools of its own, on a stand", ARM),
+      accepted("sensors that say a state", PROBE),
       accepted("the least a manifest is", LEAST),
       accepted("a capability this version does not know", { ...LEAST, capabilities: { smells: { gases: 4 } } }),
       accepted("exactly 8 KiB", JSON.parse(padded(MANIFEST_MAX_BYTES))),

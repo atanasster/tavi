@@ -642,6 +642,9 @@ export const SCHEMA_VECTORS = {
     { name: "targets with no count", schema: "SensorKind.presence.targets", value: { t1Mm: 1800 }, valid: false },
     { name: "a battery at 64% on its supply", schema: "SensorKind.power.battery", value: { pct: 64, charging: true, external: true }, valid: true },
     { name: "a battery past 100%", schema: "SensorKind.power.battery", value: { pct: 101 }, valid: false },
+    { name: "water under a sink", schema: "SensorKind.device.state", value: { state: "sink", on: true }, valid: true },
+    { name: "a sensor that does not say how it is", schema: "SensorKind.device.state", value: { state: "sink" }, valid: false },
+    { name: "a sensor by no name", schema: "SensorKind.device.state", value: { on: false }, valid: false },
     { name: "air pressure", schema: "SensorKind.env.reading", value: { quantity: "pressureHpa", value: 1013.2 }, valid: true },
   ],
   inspect: [

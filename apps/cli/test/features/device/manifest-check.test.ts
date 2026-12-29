@@ -59,6 +59,34 @@ describe("tavi device check-manifest", () => {
     expect(manifestReportText(check({ ...COACH, tools: [{ name: "t" }] }))).toContain("at /tools/0/");
   });
 
+  it("says what each sensor that says a state watches, and when it is not heard any more", () => {
+    const events = [
+      { id: "sink", kind: "safety.water" },
+      { id: "b1", kind: "button.pressed" },
+    ];
+    const parts = [{ id: "stand", events: [{ id: "hatch", kind: "contact.door" }] }];
+    const said = (capabilities: object): string => manifestReportText(check({ ...COACH, capabilities, events, parts }));
+    expect(said({})).toContain(
+      [
+        "",
+        "  sensor sink: a water leak; not heard after 30 minutes with no word of it, or 2 minutes after the device went away",
+        "  sensor hatch: a door; not heard after 30 minutes with no word of it, or 2 minutes after the device went away",
+        "",
+      ].join("\n"),
+    );
+    expect(said({})).not.toContain("sensor b1");
+    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 3_600 } } })).toContain(
+      "a water leak; not heard after 125 minutes with no word of it\n",
+    );
+    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 86_400 } } })).toContain(
+      "a door; not heard after 6 hours with no word of it\n",
+    );
+    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 86_400 } } })).toContain("not heard between two wakes");
+    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 3_600 } } })).not.toContain("between two wakes");
+    expect(said({ reach: { mode: "sleeps" } })).toContain("does not say how often it wakes");
+    expect(manifestReportText(check(COACH))).not.toContain("not heard");
+  });
+
   it("prints a text of the longest there is whole", () => {
     const about = "😀".repeat(240);
     expect(manifestReportText(check({ ...COACH, about }))).toContain(`"${about}"`);

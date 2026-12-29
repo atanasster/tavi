@@ -21,6 +21,7 @@
     "safety.water": "#/$defs/SensorKind.safety.water",
     "env.reading": "#/$defs/SensorKind.env.reading",
     "device.reading": "#/$defs/SensorKind.device.reading",
+    "device.state": "#/$defs/SensorKind.device.state",
     "os.idle": "#/$defs/SensorKind.os.idle",
     "os.mic": "#/$defs/SensorKind.os.mic",
     "os.focus": "#/$defs/SensorKind.os.focus",
@@ -586,6 +587,24 @@
         "value"
       ],
       "additionalProperties": false
+    },
+    "SensorKind.device.state": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "state",
+        "on"
+      ],
+      "additionalProperties": false,
+      "x-tavi-since": 19
     },
     "SensorKind.os.idle": {
       "type": "object",

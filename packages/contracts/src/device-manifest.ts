@@ -14,6 +14,7 @@ import {
   ManifestPartIdSchema,
 } from "./link-manifest.js";
 import { MotionLimitsSchema } from "./motion-protocol.js";
+import { isDeviceStateKind } from "./device-states.js";
 import { ENV_QUANTITIES } from "./sensor-kinds.js";
 import { shownText } from "./shown-text.js";
 import { isRecord } from "./util.js";
@@ -175,7 +176,10 @@ export const ManifestReadingSchema = z.strictObject({
   refreshedBy: toolName.optional(),
 });
 
-/** Something it reports that happened: a sensor kind's name (`button.pressed`) where one fits. */
+/**
+ * Something it reports that happened: a sensor kind's name (`button.pressed`) where one fits. Or a sensor of its own that
+ * says a state and no number, by the kind of what it watches (`DEVICE_STATE_KINDS`): a door, a leak, a room.
+ */
 export const ManifestEventSchema = z.strictObject({
   id: LinkNameSchema,
   kind: z
@@ -531,6 +535,17 @@ const findMovingRead = (manifest: Shape): Path | undefined =>
     annotations?.readOnlyHint === true && exec.class !== "read" ? ["annotations", "readOnlyHint"] : undefined,
   );
 
+/** A sensor that says a state, under the id of a reading: a home names the two alike, and would take one for the other. */
+const findStateOfReading = (manifest: Shape): Path | undefined => {
+  const readings = new Set(bodiesOf(manifest).flatMap(({ body }) => (body.readings ?? []).map((reading) => reading.id)));
+  return inBodies(manifest, ({ events }) =>
+    under(
+      ["events"],
+      firstIn(events, (event) => (isDeviceStateKind(event.kind) && readings.has(event.id) ? ["id"] : undefined)),
+    ),
+  );
+};
+
 /** The rules a manifest's schema cannot say, by the message each is refused with. */
 export const MANIFEST_RULES = {
   unique: "ids, names and values are unique within their list, and a reading's, an event's and a tool's across the parts too",
@@ -541,6 +556,7 @@ export const MANIFEST_RULES = {
   every: "everyS names one of the manifest's settings, an integer in s",
   corrected: "correctedBy names one of the manifest's settings, a number in the reading's unit",
   refreshed: "refreshedBy names one of the manifest's tools, which only reads and requires nothing",
+  state: "a sensor that says a state has an id that none of the manifest's readings has",
 } as const;
 /** Where each rule is broken, for a report to say. */
 const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Path | undefined>> = {
@@ -552,6 +568,7 @@ const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Pa
   every: findNoEvery,
   corrected: findNoCorrection,
   refreshed: findNoRefresh,
+  state: findStateOfReading,
 };
 
 const ManifestShapeSchema = z.strictObject({
@@ -592,7 +609,8 @@ export const DeviceManifestSchema = ManifestShapeSchema.refine(held("unique"), M
   .refine(held("readOnly"), MANIFEST_RULES.readOnly)
   .refine(held("every"), MANIFEST_RULES.every)
   .refine(held("corrected"), MANIFEST_RULES.corrected)
-  .refine(held("refreshed"), MANIFEST_RULES.refreshed);
+  .refine(held("refreshed"), MANIFEST_RULES.refreshed)
+  .refine(held("state"), MANIFEST_RULES.state);
 export type DeviceManifest = z.infer<typeof DeviceManifestSchema>;
 
 /** Whether a reading's quantity is one the server already keeps for a room. */

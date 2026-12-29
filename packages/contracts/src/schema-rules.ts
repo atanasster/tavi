@@ -1,4 +1,5 @@
 import { DEVICE_PROTOCOL_SINCE } from "./device-since.js";
+import { DEVICE_STATE_KINDS } from "./device-states.js";
 import { z } from "zod";
 
 import {
@@ -212,6 +213,11 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     rule: "manifest.refreshed",
     text: "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input.",
     message: MANIFEST_RULES.refreshed,
+  },
+  {
+    rule: "manifest.state",
+    text: `An event whose kind is a sensor's state (${DEVICE_STATE_KINDS.join(", ")}) has an id that no reading of the manifest has, its parts included.`,
+    message: MANIFEST_RULES.state,
   },
   { rule: "manifest.tool.read-only", text: "A tool whose readOnlyHint is true is of class read.", message: MANIFEST_RULES.readOnly },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },

@@ -2461,6 +2461,10 @@
         {
           "rule": "manifest.refreshed",
           "text": "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input."
+        },
+        {
+          "rule": "manifest.state",
+          "text": "An event whose kind is a sensor's state (contact.door, contact.window, safety.water, safety.smoke, safety.co, presence.room) has an id that no reading of the manifest has, its parts included."
         }
       ]
     },

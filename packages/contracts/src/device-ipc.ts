@@ -1285,10 +1285,12 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   page of it holds (`device display`'s `pages`).
  * - 18: of the home's sensors also those that Tavi has no word for (`device.home`'s `measures`, and a room's `others`), and
  *   what is comfortable in a room of its own. A connection below it is sent the home without them.
+ * - 19: how a sensor of a device's own is that says a state and no number, a door, a leak or somebody's presence
+ *   (`device sensor` of the kind `device.state`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 18;
+export const DEVICE_PROTOCOL_VERSION = 19;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

@@ -257,6 +257,31 @@
       "valid": false
     },
     {
+      "name": "water under a sink",
+      "definition": "SensorKind.device.state",
+      "value": {
+        "state": "sink",
+        "on": true
+      },
+      "valid": true
+    },
+    {
+      "name": "a sensor that does not say how it is",
+      "definition": "SensorKind.device.state",
+      "value": {
+        "state": "sink"
+      },
+      "valid": false
+    },
+    {
+      "name": "a sensor by no name",
+      "definition": "SensorKind.device.state",
+      "value": {
+        "on": false
+      },
+      "valid": false
+    },
+    {
       "name": "air pressure",
       "definition": "SensorKind.env.reading",
       "value": {

@@ -4,7 +4,10 @@ import {
   MANIFEST_MAX_DEPTH,
   type ManifestErrorCode,
   type ReadDeviceManifest,
+  type DeviceStateKind,
   readDeviceManifest,
+  stateSensorsOf,
+  stateSilence,
 } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { manifestFlags, untrustedLine } from "@tavi/runtime";
@@ -75,6 +78,39 @@ function refusalText({ error, at, why }: ManifestReport): string {
   }
 }
 
+/** What a sensor that says a state watches, as its maker reads it. */
+const WATCHES = {
+  "contact.door": "a door",
+  "contact.window": "a window",
+  "safety.water": "a water leak",
+  "safety.smoke": "smoke",
+  "safety.co": "carbon monoxide",
+  "presence.room": "whether somebody is there",
+} as const satisfies Record<DeviceStateKind, string>;
+
+const inMinutes = (ms: number): string => {
+  const minutes = Math.round(ms / 60_000);
+  return minutes >= 120 && minutes % 60 === 0 ? `${String(minutes / 60)} hours` : `${String(minutes)} minutes`;
+};
+
+/** Its sensors that say a state, each with when a server says that it is not heard. */
+const stateLines = (manifest: DeviceManifest): readonly string[] =>
+  stateSensorsOf(manifest).flatMap(({ id, kind, reach }) => {
+    const { silentMs, awayMs } = stateSilence(reach);
+    const away = awayMs === undefined ? "" : `, or ${inMinutes(awayMs)} after the device went away`;
+    return [
+      `  sensor ${id}: ${WATCHES[kind]}; not heard after ${inMinutes(silentMs)} with no word of it${away}`,
+      ...(reach?.mode === "sleeps" && reach.wakes === undefined
+        ? ["    it sleeps and does not say how often it wakes: say it in reach.wakes.everyS, or the sensor is not heard while it sleeps"]
+        : []),
+      ...(awayMs === undefined && reach?.wakes !== undefined && reach.wakes.everyS * 1_000 >= silentMs
+        ? [
+            `    it wakes less often than that, so the sensor is not heard between two wakes: have it wake more often than every ${inMinutes(silentMs)}`,
+          ]
+        : []),
+    ];
+  });
+
 /** The report as `tavi device check-manifest` prints it. */
 export function manifestReportText(report: ManifestReport): string {
   const lines = [`Manifest in ${report.path}`];
@@ -89,6 +125,7 @@ export function manifestReportText(report: ManifestReport): string {
       settingsIn(manifest).map(({ setting }) => setting.id),
     )}`,
     ...(parts ?? []).map((part) => `  part ${part.id}: ${offers(part)}`),
+    ...stateLines(manifest),
     `  ${String(report.bytes)} of ${String(MANIFEST_MAX_BYTES)} bytes, digest ${report.digest ?? ""}`,
     ...report.flags.map((flag) => `  marked for the person who approves it, as it reads like an instruction or hides characters: ${flag}`),
     "It conforms.",

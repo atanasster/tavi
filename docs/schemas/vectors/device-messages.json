@@ -160,6 +160,19 @@
       "valid": true
     },
     {
+      "name": "water under a sink",
+      "definition": "EventMessage",
+      "value": {
+        "type": "event",
+        "id": "sink",
+        "ageMs": 0,
+        "data": {
+          "on": true
+        }
+      },
+      "valid": true
+    },
+    {
       "name": "an event with a sentence in it",
       "definition": "EventMessage",
       "value": {

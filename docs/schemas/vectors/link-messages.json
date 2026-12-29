@@ -244,6 +244,27 @@
       }
     },
     {
+      "name": "a door its manifest declares, closed",
+      "from": "client",
+      "message": {
+        "type": "event",
+        "id": "hatch",
+        "ageMs": 0,
+        "data": {
+          "on": false
+        }
+      }
+    },
+    {
+      "name": "an event with nothing more to say",
+      "from": "client",
+      "message": {
+        "type": "event",
+        "id": "b1",
+        "ageMs": 12
+      }
+    },
+    {
       "name": "a list of its own, its first piece",
       "from": "client",
       "message": {

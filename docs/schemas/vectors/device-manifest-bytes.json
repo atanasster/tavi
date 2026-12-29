@@ -18,6 +18,11 @@
       "digest": "c17493e47e145692373f31cbcd63269c3def3c7448d2d253aa0739c4ce9e9b58"
     },
     {
+      "name": "sensors that say a state",
+      "text": "{\"capabilities\":{\"power\":{\"gauge\":true,\"source\":\"battery\"},\"reach\":{\"mode\":\"sleeps\",\"wakes\":{\"everyS\":3600}}},\"device\":{\"model\":\"cellar-probe\",\"title\":\"Cellar probe\"},\"events\":[{\"id\":\"sink\",\"kind\":\"safety.water\"},{\"id\":\"hatch\",\"kind\":\"contact.door\"},{\"id\":\"room\",\"kind\":\"presence.room\"}],\"manifest\":1}",
+      "digest": "94fd7d4bebd4876862d91870811ac62542dd2e0fda2ab7fc82f6a944cc4c0d64"
+    },
+    {
       "name": "the least a manifest is",
       "text": "{\"device\":{\"model\":\"x\"},\"manifest\":1}",
       "digest": "cd603a5fca2ac4e543e45d624a514d0974a93354a7ed87ed4a52d63359649cf1"

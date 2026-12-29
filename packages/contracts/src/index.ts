@@ -84,6 +84,7 @@ export * from "./mcp-results.js";
 export * from "./onboarding-advice.js";
 export * from "./canonical-json.js";
 export * from "./device-manifest.js";
+export * from "./device-states.js";
 export * from "./turn-device.js";
 export {
   CALL_OUTCOMES,

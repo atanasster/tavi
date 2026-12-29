@@ -34,6 +34,7 @@ import {
   CallMessageSchema,
   CancelMessageSchema,
   CatalogMessageSchema,
+  EventMessageSchema,
   ProgressMessageSchema,
   ResultMessageSchema,
   SetMessageSchema,
@@ -213,6 +214,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("sensor"), part: LinkNameSchema, ageMs: u32, reading: z.looseObject({ type: z.string() }) }),
   /** A reading that its manifest declares, by its id there: for what no family of parts reads. */
   ReadingMessageSchema,
+  /** Something its manifest declares among its events, by its id there: how a sensor is that says a state (`device-states.ts`). */
+  EventMessageSchema,
   /** What a list of its own holds, and what became of a call: only from a client whose manifest declares the tool. */
   CatalogMessageSchema,
   AcceptMessageSchema,
