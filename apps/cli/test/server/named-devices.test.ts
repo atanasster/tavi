@@ -757,8 +757,8 @@ describe("devices served by name", () => {
     // Whether somebody is there is no reading, and nothing of this began a turn.
     const at = expect.any(String) as string;
     const near = { kind: "range.distance", distanceMm: 812, at };
-    const soil = { quantity: "soilMoisture", id: "soil", unit: "%", value: 31.5, at, stale: false };
-    const ear = { board: "ear", readings: [{ ...warm, at, stale: false }, soil], noticed: [near] };
+    const soil = { quantity: "soilMoisture", id: "soil", unit: "%", value: 31.5, at, saidAt: at, stale: false };
+    const ear = { board: "ear", readings: [{ ...warm, at, saidAt: at, stale: false }, soil], noticed: [near] };
     const eye = { board: "eye", readings: [], pressed: { button: "b1", at }, battery: { pct: 80, at } };
     expect(await reports()).toEqual([ear, eye]);
     expect(requests).toEqual([]);
