@@ -455,7 +455,8 @@ together; `serve --folder-cap`, `--chats-cap`) and the owner refuses writes
 below 1 GB free on the data directory's disk (`--free-space-floor`). With the
 owner stopped, `tavi tasks folders prune` moves runs' folders unused for 30
 days (`--older-than`) into `chats/.trash/`; a Home's, a side chat's or any one
-chat's folder goes only with `--chat <task-id>`. It skips a chat whose turn is
+chat's folder is pruned only with `--chat <task-id>` (deleting a chat deletes
+its folder). It skips a chat whose turn is
 in progress or whose folder settings cannot be read, and, by age, a folder a
 side chat reads. It prints its plan and asks first (`--yes` off a terminal,
 `--dry-run` to look only). The trash is deleted after 7 days, when a later

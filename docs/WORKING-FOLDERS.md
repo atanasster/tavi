@@ -638,8 +638,9 @@ that fire's folder.
 
 ### Cleaning up
 
-Folders are reclaimed by age and by explicit prune, never by deleting a chat. Stop the owner first: prune takes the data directory's ownership,
-as `tavi prune` does.
+Folders are reclaimed by age, by explicit prune, and when their chat is
+deleted. For a prune, stop the owner first: it takes the data directory's
+ownership, as `tavi prune` does.
 
 ```text
 tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <id>] [--dry-run] [--yes]
@@ -650,7 +651,8 @@ tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <
   was last active more than `--older-than` days ago (default `30`; `30d`
   works too).
 - `--chat <task-id>` clears that one chat's folder whatever its kind. This is
-  the only way to clear a Home's, a side chat's or an ordinary chat's folder.
+  the only way to clear a Home's folder, and a side chat's or an ordinary
+  chat's short of deleting the chat.
   A worker id names its root chat's folder. With `--chat`, age applies only
   when `--older-than` is given.
 - Prune skips a chat with a turn in progress (running, or waiting on an
@@ -669,6 +671,10 @@ tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <
 Forgetting (`tavi tasks history … forget`) and rewinding never touch files.
 Forget names the folder, its size and the prune command. Rewind says
 `Files in the chat's folder were not changed.`
+
+[Deleting a chat](WEB-UI.md#deleting-a-chat) (`tavi tasks delete`) deletes the
+folder Tavi made for it at once, and what of it waits in the trash. Host folders
+it attached are not touched.
 
 ### Backup, restore, reset
 

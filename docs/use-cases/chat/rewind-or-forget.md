@@ -50,11 +50,11 @@ In the chat panel's **Setup** tab, open **Memory** and choose **Forget history�
 
 ## What Tavi will and won't do
 
-Rewind and forget never touch the chat's folder or the files in it, and neither runs while a turn is still going or waiting on you. Forget is permanent; memory the chat taught stays unless you tick the box to forget it too (or add `--with-memory`), and side chats begun from this one keep their own copy. See [PRIVACY.md](../../PRIVACY.md) for what Tavi keeps.
+Rewind and forget never touch the chat's folder or the files in it, and neither runs while a turn is still going or waiting on you. Forget is permanent; memory the chat taught stays unless you tick the box to forget it too (or add `--with-memory`), and side chats begun from this one keep their own copy. To erase a whole chat, its folder and files with it, choose **Delete chat…** in the same place, or the bin beside the chat in the list, or run `tavi tasks delete <task-id>`: it asks first, and cannot be undone. Unlike forget, it also forgets what the chat taught, unless you clear the box (or add `--keep-memory`). **Home** has only **Forget history…**. See [PRIVACY.md](../../PRIVACY.md) for what Tavi keeps.
 
 ## Related
 
 - [Have your first conversation in the terminal](../get-started/first-chat.md)
 - [Compact a long chat into a new epoch](compact-a-long-chat.md)
 - [Chat without leaving a trace](private-chats.md)
-- Reference: [WEB-UI.md](../../WEB-UI.md#saved-history-rewind-and-forget), [CLI.md](../../CLI.md)
+- Reference: [WEB-UI.md](../../WEB-UI.md#saved-history-rewind-and-forget), [deleting a chat](../../WEB-UI.md#deleting-a-chat), [CLI.md](../../CLI.md)

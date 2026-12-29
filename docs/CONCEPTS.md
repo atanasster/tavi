@@ -89,6 +89,8 @@ lose in a host folder it attaches; reset never touches those.
 - Forgetting a chat's history (`tavi tasks history … forget`) and rewinding it
   never touch its folder. Forget names the folder, its size, and
   `tavi tasks folders prune --chat <task-id>` to clear it.
+- [Deleting a chat](WEB-UI.md#deleting-a-chat) deletes its own folder at once,
+  its copy in the trash too. Host folders it attached are not touched.
 - Each schedule, routine or reminder fire is a run with a folder of its own (a
   routine may pin a host folder instead; see [AUTOMATION.md](AUTOMATION.md)).
 - A chat's scratch, `.tmp/` in its folder, is emptied when its turn ends and

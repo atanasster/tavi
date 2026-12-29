@@ -1348,7 +1348,7 @@ tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <
 
 `tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <id>] [--dry-run] [--yes]` reclaims chats' own folders.
 
-- **What it takes.** Without `--chat` it takes every run's folder (`chatKind: "run"`: a schedule's, routine's or reminder's fire, a `tavi run`) whose chat was last active (`updated_at`) more than `--older-than` days ago (default 30; `30` and `30d` alike, 0 to 3650). With `--chat`, it takes that chat's folder — a worker's is its chat's — whatever its kind and, unless `--older-than` is given, its age: the only way a Home's, a side chat's or an ordinary chat's folder is cleared.
+- **What it takes.** Without `--chat` it takes every run's folder (`chatKind: "run"`: a schedule's, routine's or reminder's fire, a `tavi run`) whose chat was last active (`updated_at`) more than `--older-than` days ago (default 30; `30` and `30d` alike, 0 to 3650). With `--chat`, it takes that chat's folder — a worker's is its chat's — whatever its kind and, unless `--older-than` is given, its age: the only way a Home's folder is cleared, and a side chat's or an ordinary chat's short of deleting the chat.
 - **What it skips.**
   - A chat with a turn in progress (status `admitted`, `running` or `waiting`, a running admission, or a worker of its delegation tree that has not ended, since workers work in their chat's folder), and one whose folder record or task record cannot be read (nothing of it is deleted).
   - A folder a side chat reads as `parent-chat` is never taken by age (the plan names the side chat and `--chat`), and with `--chat` it is skipped while a side chat of it has a turn in progress.

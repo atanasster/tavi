@@ -376,6 +376,8 @@ At the next start the database worker, before it serves anything, forgets every 
 
 **Forgetting a chat**. `tavi tasks history <task> forget --before … | --epoch …` (or **Forget history…** in the chat panel's **Setup** tab, under **Memory**, which forgets all of it) erases saved turns (zeroed in the file, with the write-ahead log truncated after, as for a memory) and prunes checkpoints, drops the model requests kept for those turns (`keptModelRequests`), and also deletes the chat's fold archives written by then — stage-2 and epoch archives, tagged with the chat — and forgets the proposals it made then that still wait. The approved memories it taught stay unless asked: `--with-memory`, or the box **Also forget the N memories this chat taught**; otherwise forget says how many stay. Memory is forgotten only on a running owner, and only the chat's own person's (nobody decides another person's memory, invariant 21). Not reached: the newest 20 checkpoints and the current epoch summary, and side chats and workers begun from it (forget lists them).
 
+**Deleting a chat** ([WEB-UI.md](WEB-UI.md#deleting-a-chat), or `tavi tasks delete <task-id>`) goes further: its history goes whole, the newest checkpoints and the epoch summary included, and its workers go with it. The approved memories it taught its own person go too, unless the box **Also forget the N memories this chat taught** (ticked there) is cleared, or `--keep-memory` is given; its waiting proposals go either way. When the terminal deletes another person's chat, what it taught and proposed stays, being theirs. Its notes always go. Not reached: its side chats, which become chats of their own and keep what they were given, reports published from it, results it posted in other chats, and backups made before.
+
 ### A.5 The heartbeat reads memory, and never writes it
 
 Each heartbeat check gets a memory context built by `heartbeatMemoryContext` (`apps/cli/src/features/heartbeat/sources.ts`), none while memory is paused (`memory.enabled: false`, B.3):
@@ -545,6 +547,7 @@ On an Anthropic model behind OpenRouter, Tavi marks four cache breakpoints, all 
 - **Used here:** the records this chat's turns were given, with when each was last used.
 - **Context → Fresh context:** your next message starts a new epoch, which also runs the flush.
 - **History → Forget history…**: asks, then forgets the chat's whole saved history, the archives of its earlier turns and the proposals it made that still wait, and says what went. When the chat taught approved memories, a box **Also forget the N memories this chat taught** (off by default) forgets those too. The chat's folder is never touched.
+- **History → Delete chat…**: asks, then erases the whole chat, its folder too ([Deleting a chat](WEB-UI.md#deleting-a-chat)). Home has none.
 - **Global memory:** your approved memory, folded away, and a count of proposals waiting in the Command Center.
 
 A delegated agent's task shows the notes of the chat it works for, read-only.

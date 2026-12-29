@@ -35,7 +35,7 @@ Run `tavi prune --older-than 7`. It deletes the messages already handled, sends 
 
 ## 4. Tidy the chats' folders
 
-Each chat has a working folder. With `tavi serve` still stopped, run `tavi tasks folders prune --dry-run` to see which runs' folders haven't been used for 30 days, then without `--dry-run` to move them to the trash, which is emptied after 7 days. Your Home's and side chats' folders go only when you name one with `--chat <task-id>`.
+Each chat has a working folder. With `tavi serve` still stopped, run `tavi tasks folders prune --dry-run` to see which runs' folders haven't been used for 30 days, then without `--dry-run` to move them to the trash, which is emptied after 7 days. It takes your Home's and side chats' folders only when you name one with `--chat <task-id>`; deleting a chat deletes its folder at once.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/free-up-space/04-tidy-the-chats-folders-dark.svg">
