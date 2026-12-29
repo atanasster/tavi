@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
-import { readSetupCode, type HardwareJoin, type HardwareUnit, type NearbyUnit } from "@tavi/contracts";
+import {
+  readSetupCode,
+  type HardwareAsking,
+  type HardwareJoin,
+  type HardwareNumbers,
+  type HardwareUnit,
+  type NearbyUnit,
+} from "@tavi/contracts";
 
 import { usePoll } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
@@ -10,8 +17,9 @@ import { Field } from "../../ui/Field.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { CameraButton } from "../chat/CameraButton.js";
+import { MatchNumber } from "./MatchNumber.js";
 import { scanLabel } from "./scan-label.js";
-import { titleOf, type AskHardware } from "./units.js";
+import { isSameUnit, titleOf, type AskHardware } from "./units.js";
 import { UnitLetIn, type UnitActions } from "./WaitingUnits.js";
 
 /** A small board proves a code in some seconds, and each of its answers may take as long. */
@@ -24,7 +32,7 @@ const COMES_MS = 60_000;
 const saidAll = ({ manifest }: HardwareUnit): boolean => manifest === null || manifest.held;
 
 /**
- * Brings one unit in, in one window: its code, then the wait until it comes by itself, then what it is to be. Closed
+ * Brings one unit in, in one window: its number or its code, then the wait until it comes by itself, then what it is to be. Closed
  * meanwhile, the unit waits in the page's list.
  */
 export function AddUnit({
@@ -51,6 +59,14 @@ export function AddUnit({
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  /** One that asks shows a number to find here, until it is known to show a code. */
+  const [byCode, setByCode] = useState(asks === undefined || unit.says.proof === "button");
+  const asksNow = asks === "now";
+  useEffect(() => {
+    // It asks anew, and may show the other of the two.
+    if (asksNow && unit.says.proof === "code") setByCode(false);
+  }, [asksNow, unit.says.proof]);
+  const opened = useRef(waiting?.cameAt);
   /** When it was given its ticket, and when the one that waited before had come, if one of its id did. */
   const [given, setGiven] = useState<{ readonly before: string | undefined }>();
   const [late, setLate] = useState(false);
@@ -71,6 +87,13 @@ export function AddUnit({
     if (step !== "code") steps.current?.focus();
     if (step === "in") setWasHere(true);
   }, [step]);
+  const join = async (by: { readonly code?: string; readonly number?: string }): Promise<Outcome<HardwareJoin>> =>
+    await askHardware<HardwareJoin>({ action: "join", at: unit.at, unit: unit.says.unit, ...by }, { timeoutMs: JOIN_WAIT_MS });
+  const joined = (): void => {
+    // It may have come before the answer did.
+    setGiven({ before: opened.current });
+    look();
+  };
   return (
     <Modal
       title={t("settings.hardware.find.proveTitle", { title: titleOf(unit) })}
@@ -80,23 +103,39 @@ export function AddUnit({
     >
       <div ref={steps} tabIndex={-1} className="hardware-steps">
         {step === "code" ? (
-          <ProveUnit
-            unit={unit}
-            asks={asks}
-            busy={busy}
-            setBusy={setBusy}
-            join={async (code) =>
-              await askHardware<HardwareJoin>(
-                { action: "join", at: unit.at, unit: unit.says.unit, ...(code === undefined ? {} : { code }) },
-                { timeoutMs: JOIN_WAIT_MS },
-              )
-            }
-            onJoined={() => {
-              setGiven({ before: waiting?.cameAt });
-              look();
-            }}
-            notMine={notMine}
-          />
+          byCode || asks === undefined ? (
+            <ProveUnit
+              unit={unit}
+              asks={asks}
+              busy={busy}
+              setBusy={setBusy}
+              join={async (code) => await join(code === undefined ? {} : { code })}
+              onJoined={joined}
+              notMine={notMine}
+            />
+          ) : (
+            <MatchNumber
+              asks={asks}
+              setBusy={setBusy}
+              numbers={async (none) =>
+                await askHardware<HardwareNumbers>({
+                  action: "numbers",
+                  at: unit.at,
+                  unit: unit.says.unit,
+                  ...(none === undefined ? {} : { none }),
+                })
+              }
+              stillAsks={async () => {
+                const asking = await askHardware<HardwareAsking>({ action: "asking" });
+                return asking.ok && asking.value.units.some((one) => isSameUnit(one, unit));
+              }}
+              join={async (number) => await join({ number })}
+              onJoined={joined}
+              onCode={() => setByCode(true)}
+              notMine={notMine}
+              look={look}
+            />
+          )
         ) : null}
         <div role="status">
           {step === "comes" ? <p>{t("settings.hardware.add.comes")}</p> : null}
@@ -150,6 +189,9 @@ function ProveUnit({
     if (result.state === "refused") return t(`settings.hardware.find.refused.${result.why}`);
     return t(button ? "settings.hardware.find.notPressed" : "settings.hardware.find.later");
   };
+  const typed = useRef<HTMLInputElement>(null);
+  // It comes after the window opened, which put the focus elsewhere.
+  useEffect(() => typed.current?.focus(), []);
   const here = useRef(true);
   useEffect(() => {
     here.current = true;
@@ -158,10 +200,11 @@ function ProveUnit({
   /** With `busy` said already: one code at a time, and the dialog stays until it is known. */
   const prove = async (given: string): Promise<void> => {
     const answer = await join(button ? undefined : given);
-    if (!here.current) return;
     setBusy(false);
+    // Also where it asked anew meanwhile, and its number stands in the place of this.
     if (answer.ok && answer.value.state === "joined") onJoined();
-    else setProblem(answer.ok ? whatIsWrong(answer.value as Exclude<HardwareJoin, { readonly state: "joined" }>) : answer.message);
+    else if (here.current)
+      setProblem(answer.ok ? whatIsWrong(answer.value as Exclude<HardwareJoin, { readonly state: "joined" }>) : answer.message);
   };
   const begin = (): void => {
     setBusy(true);
@@ -206,7 +249,14 @@ function ProveUnit({
         >
           {(control) => (
             <span className="hardware-code-entry">
-              <input {...control} name="code" value={code} autoComplete="off" onChange={(event) => setCode(event.target.value)} />
+              <input
+                {...control}
+                ref={typed}
+                name="code"
+                value={code}
+                autoComplete="off"
+                onChange={(event) => setCode(event.target.value)}
+              />
               <CameraButton
                 disabled={busy || over}
                 label={t(asks === undefined ? "settings.hardware.find.scan" : "settings.hardware.asks.scan")}
@@ -219,6 +269,7 @@ function ProveUnit({
       )}
       <div role="status">
         {busy ? <p className="muted">{t("settings.hardware.find.proving")}</p> : null}
+        {asks === "now" && !button ? <p className="muted">{t("settings.hardware.match.sixDigits")}</p> : null}
         {over && problem === undefined ? <Notice>{t("settings.hardware.asks.over")}</Notice> : null}
       </div>
       <Failure message={problem} />

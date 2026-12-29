@@ -59,7 +59,7 @@ const NOT_KEPT: Readonly<Record<JoinRefusal, string>> = {
   ticket: "it could not read what it was given: update its firmware, or this Tavi",
   store: "it could not keep what it was given: its store is full or broken",
   later: "it takes nothing just now: try again in a while",
-  server: "another Tavi was chosen on its screen: choose this one there, and type the code it shows then",
+  server: "another Tavi was chosen on its screen: choose this one there, then Show a code, and type that",
 };
 
 const shortId = (unit: string): string => unit.slice(0, UNIT_SHOWN);
@@ -102,6 +102,7 @@ export async function joinUnitCommand(
     if (!ticket.result.running) return stop("no door listens for the unit: run `tavi door serve` first");
 
     let sameAs: readonly string[] = [];
+    let asking: readonly AskingUnit[] | undefined;
     if (options.port !== undefined) carrier = openConsoleCarrier(await line(options.port, options.baud ?? DEFAULT_CABLE_BAUD));
     else if (options.unitAddress !== undefined) {
       const place = readUnitPlace(options.unitAddress);
@@ -114,12 +115,13 @@ export async function joinUnitCommand(
       prompter.say("looking for units on your network…");
       const picked = await owner<HardwareAsking>({ action: "asking" });
       if ("exit" in picked) return picked.exit;
-      const asking = picked.result.units;
+      const askers = picked.result.units;
+      asking = askers;
       const near = await owner<HardwareNearby>({ action: "nearby" });
       // One that asks is there, though nothing could be looked for.
-      if ("exit" in near && asking.length === 0) return near.exit;
-      const others = "exit" in near ? [] : near.result.units.filter(({ at }) => !asking.some((one) => one.at === at));
-      const found = await chosen(asking, others, prompter);
+      if ("exit" in near && askers.length === 0) return near.exit;
+      const others = "exit" in near ? [] : near.result.units.filter(({ at }) => !askers.some((one) => one.at === at));
+      const found = await chosen(askers, others, prompter);
       if (found === undefined)
         return stop(
           "no unit on your network says it can be joined. Give its address, or plug it into this computer and use --cable <port>",
@@ -133,6 +135,14 @@ export async function joinUnitCommand(
     const join = await openUnitJoin(carrier, NODE_JOIN);
     const { says } = join;
     prompter.say(unitSays(says, sameAs));
+    if (asking === undefined) {
+      const askers = await owner<HardwareAsking>({ action: "asking" });
+      if ("exit" in askers) return askers.exit;
+      asking = askers.result.units;
+    }
+    // Only a page has the others to pick its number from.
+    if (asking.some((one) => one.says.unit === says.unit))
+      prompter.say("if its screen shows a number of six digits, choose Show a code on the device");
     // One that lost its network is given another, and stays where it is.
     if (says.state === "joined" && says.network) return stop(NOT_KEPT.joined);
     // A sealed unit makes no code but its maker's.

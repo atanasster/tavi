@@ -81,6 +81,7 @@ describe("tavi device join", () => {
       expect(out).toContain(words);
     expect(unit.given).toMatchObject({ token: TICKET.token });
     expect(asked).toEqual(["ticket", "asking", "nearby", "units"]);
+    expect(out).not.toContain("Show a code");
   });
 
   it("names first the unit whose person picked this Tavi on its screen, and once", async () => {
@@ -89,6 +90,8 @@ describe("tavi device join", () => {
     expect(out).toMatch(/1\. .+ — 127\.0\.0\.1:\d+, asks to be added/u);
     expect(out).toMatch(/2\. .+ — 192\.168\.1\.60:80/u);
     expect(out).not.toContain("3. ");
+    // Its number is found on a page alone.
+    expect(out).toContain("choose Show a code on the device");
   });
 
   it("gives one on a cable the network a person picks, and asks again for a password it did not take", async () => {
@@ -102,7 +105,7 @@ describe("tavi device join", () => {
     expect(out).toContain("the network did not take that password");
     expect(out).not.toContain("open sesame");
     expect(unit.heard.filter((one) => one === "given")).toHaveLength(2);
-    expect(asked).toEqual(["ticket", "units"]);
+    expect(asked).toEqual(["ticket", "asking", "units"]);
   });
 
   it("has one on a cable make another code when its label is lost, and one that makes none says so", async () => {
@@ -213,6 +216,7 @@ describe("a unit that asks to be added, at the terminal", () => {
     const text = askingLines(one("192.168.1.40:80")).join("\n");
     for (const words of [
       `${JOIN_UNIT.unit.slice(0, 8)}: asks to be added, and says it is `,
+      "Show a code",
       "tavi device join 192.168.1.40:80",
       `tavi device decline ${JOIN_UNIT.unit.slice(0, 8)}`,
     ])

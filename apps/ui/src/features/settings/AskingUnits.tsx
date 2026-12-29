@@ -6,7 +6,7 @@ import { RowAction } from "../../ui/RowAction.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { titleOf, unitFacts } from "./units.js";
 
-/** The units whose person picked this Tavi on their screen: each shows a code there, to be typed here. */
+/** The units whose person picked this Tavi on their screen: each shows a number there, to be found here, or a code, to be typed. */
 export function AskingUnits({
   units,
   nameOf,

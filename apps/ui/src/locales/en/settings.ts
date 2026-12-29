@@ -983,7 +983,8 @@ export const settings = {
   "settings.hardware.find.refused.ticket": "It could not read what it was given: update its firmware, or this Tavi.",
   "settings.hardware.find.refused.store": "It could not keep what it was given: its store is full or broken.",
   "settings.hardware.find.refused.later": "It takes nothing just now. Try again in a while.",
-  "settings.hardware.find.refused.server": "Another Tavi was chosen on its screen. Choose this one there, and type the code it shows then.",
+  "settings.hardware.find.refused.server":
+    "Another Tavi was chosen on its screen. Choose this one there, then go by the number or the code it shows.",
   "settings.hardware.find.joined": "{title} has what it needs. It appears here once it has connected.",
   "settings.hardware.asks.list": "Devices that ask to be added",
   "settings.hardware.asks.count": { one: "{count} device asks to be added.", other: "{count} devices ask to be added." },
@@ -1000,9 +1001,24 @@ export const settings = {
   "settings.hardware.asks.scan": "Scan its screen with the camera",
   "settings.hardware.asks.wrongLast": "That was the fifth wrong code, so this code is worth nothing now. Ask for a new one on the device.",
   "settings.hardware.asks.over":
-    "It does not ask any more: its code has ended, or somebody else added it or turned it away. Ask again on the device if it is yours.",
+    "It does not ask any more: its number or code has ended, or somebody else added it or turned it away. Ask again on the device if it is yours.",
   "settings.hardware.asks.turnedAway": "It is turned away, and is not listed again for ten minutes.",
-  "settings.hardware.add.comes": "The code is right. It has what it needs, and is starting anew: wait here for it…",
+  "settings.hardware.match.which":
+    "Choose only the number on the screen of the device in front of you. If you did not just pick this Tavi on a device, it is not yours.",
+  "settings.hardware.match.list": "Which number does it show?",
+  "settings.hardware.match.looking": "Looking at what it shows…",
+  "settings.hardware.match.checking": "Looking for that number…",
+  "settings.hardware.match.none": "It isn't here",
+  "settings.hardware.match.code": "It shows a code of eight digits",
+  "settings.hardware.match.another": "It shows another number by now. Choose that one.",
+  "settings.hardware.match.wrong":
+    "That is not the number on it, so nothing was added. On the device, choose this Tavi again for a new number.",
+  "settings.hardware.match.noneOf":
+    "Nothing was added. On the device in front of you, choose this Tavi again for a new number, or for its code.",
+  "settings.hardware.match.yes": "Now press Yes on the device",
+  "settings.hardware.match.yesWhy": "The number is right. The device waits for you to agree on its own screen.",
+  "settings.hardware.match.sixDigits": "Does it show a number of six digits instead? Choose “Show a code” on it.",
+  "settings.hardware.add.comes": "It has what it needs, and is starting anew: wait here for it…",
   "settings.hardware.add.late":
     "It has not come yet. Look at its screen: it may have lost your network. You can close this, and it waits for you in the list once it comes.",
   "settings.hardware.add.here": "It is here. Say what it is to be.",

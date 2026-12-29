@@ -7,7 +7,8 @@ import { madeAs } from "./manifest-text.js";
 export const askingLines = ({ at, says, since }: AskingUnit): string[] => [
   `${says.unit.slice(0, UNIT_SHOWN)}: asks to be added, and says it is ${madeAs(says.device)}`,
   `  since ${since}, at ${at}`,
-  `  bring it in with the code on its screen: tavi device join ${at}`,
+  "  if it shows a number, find that in Settings → Home devices, or choose Show a code on the device",
+  `  if it shows a code: tavi device join ${at}`,
   `  if it is not yours: tavi device decline ${says.unit.slice(0, UNIT_SHOWN)}`,
 ];
 

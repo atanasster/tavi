@@ -1,3 +1,4 @@
+import { IPC_PASSWORD_NEEDED } from "@tavi/contracts";
 import type {
   AskingUnit,
   ChatsAnswer,
@@ -84,6 +85,8 @@ export interface HardwareState {
   devices: ServedDeviceInfo[];
   waiting: HardwareUnit[];
   asking: AskingUnit[];
+  /** Those the number on its screen is among; none, it shows a code. */
+  numbers: string[];
   server: HardwareServer;
   reads: { rules: number; settings: number };
 }
@@ -98,6 +101,8 @@ export async function hardware({
   near = [],
   joins = [],
   asking = [],
+  numbers = [],
+  wait,
   server = { name: "Tavi 0123", given: false, door: "on", port: 9443, addresses: ["192.168.1.5"] },
   shares,
   ports = [],
@@ -120,9 +125,12 @@ export async function hardware({
   waiting?: HardwareUnit[];
   near?: NearbyUnit[];
   /** What each try at a unit's code is answered with. */
-  joins?: HardwareJoin[];
+  joins?: (HardwareJoin | "number-over" | "door-off" | "password" | "no-answer" | "no-unit" | Promise<HardwareJoin>)[];
   /** The units that ask to be added. */
   asking?: AskingUnit[];
+  numbers?: string[];
+  /** Before its word that a number was found nowhere is heard. */
+  wait?: Promise<void>;
   server?: HardwareServer;
   /** The owner of another page: both are on the same Tavi. */
   shares?: HardwareState;
@@ -148,7 +156,7 @@ export async function hardware({
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
   const asked: HardwarePayload[] = [];
-  const state: HardwareState = shares ?? { devices, waiting, asking, server, reads: { rules: 0, settings: 0 } };
+  const state: HardwareState = shares ?? { devices, waiting, asking, numbers, server, reads: { rules: 0, settings: 0 } };
   const request = async (command: string, given?: unknown) => {
     if (command === "chats") {
       const { action, ...payload } = given as ChatsPayload;
@@ -184,8 +192,10 @@ export async function hardware({
     }
     if (payload.action === "ports") return { ok: true, result: { ports } };
     if (payload.action === "asking") return { ok: true, result: { units: state.asking } };
+    if (payload.action === "numbers" && payload.none === undefined) return { ok: true, result: { numbers: state.numbers } };
     if (payload.action === "server" && payload.name === undefined) return { ok: true, result: state.server };
     asked.push(payload);
+    if (payload.action === "numbers") await wait;
     const error = refuse[payload.action];
     if (error !== undefined && !("password" in payload) && !("sounding" in payload)) return { ok: false, error };
     if (payload.action === "nearby") return { ok: true, result: { units: near } };
@@ -193,12 +203,22 @@ export async function hardware({
       state.server = { ...state.server, given: payload.name !== null, name: payload.name ?? "Tavi 0123" };
       return { ok: true, result: state.server };
     }
+    if (payload.action === "numbers") {
+      state.asking = [];
+      state.numbers = [];
+      return { ok: true, result: { numbers: [] } };
+    }
     if (payload.action === "turn-away") {
       state.asking = state.asking.filter(({ at, says: { unit } }) => at !== payload.at || unit !== payload.unit);
       return { ok: true, result: { units: state.asking } };
     }
     if (payload.action === "join") {
-      const join = joins.shift();
+      const join = await joins.shift();
+      if (join === "number-over") return { ok: false, error: { code: "CONFLICT", message: "That number is over" } };
+      if (join === "door-off") return { ok: false, error: { code: "CONFLICT", message: "The door is off" } };
+      if (join === "password") return { ok: false, error: { code: IPC_PASSWORD_NEEDED, message: "Your password again" } };
+      if (join === "no-unit") return { ok: false, error: { code: "UNAVAILABLE", message: "It does not answer" } };
+      if (join === "no-answer") throw new Error("Tavi did not answer");
       // As the owner does: one that was brought in, or whose code is worth nothing now, asks no more.
       if (join?.state === "joined" || (join?.state === "wrong" && join.left === 0))
         state.asking = state.asking.filter(({ says: { unit } }) => unit !== payload.unit);

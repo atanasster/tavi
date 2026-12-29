@@ -194,9 +194,11 @@ for you come first.
 - **A device that asks to be added** is at the top of the page, and Settings has a dot for as
   long as it asks. It asks because somebody picked this Tavi on its screen
   ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)); no board does yet. The name is what it
-  calls itself. **Add it** asks for the code it shows, waits until it has come, and goes on to its
-  name and **Let it in**, all in one window; type only the code on the screen of the device in
-  front of you. **Not mine** takes it off the list for ten minutes. Every admin sees the same list,
+  calls itself. **Add it** shows three numbers: choose the one on the screen of the device in front
+  of you, and once it was found press **Yes** there. A device that shows a code of eight digits
+  is asked for that. The window then waits until the device has come, and goes on to its name and
+  **Let it in**. A number that is not among the three, or a wrong one, adds nothing, and you
+  choose this Tavi again on the device. **Not mine** takes it off the list for ten minutes. Every admin sees the same list,
   and one that somebody added or turned away is gone from all of them.
 - **New devices list this Tavi as** says the name a device shows when it looks for one near it, and
   where it is then reached. **Change** gives it another, which everybody on your network can read.

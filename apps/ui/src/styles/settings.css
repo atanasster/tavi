@@ -306,6 +306,21 @@
   letter-spacing: var(--space-1);
 }
 
+.hardware-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.hardware-numbers > button {
+  flex: 1 1 auto;
+  height: auto;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Focused as its step changes, for a screen reader to go on from there; nothing to press. */
 .hardware-steps:focus {
   outline: none;

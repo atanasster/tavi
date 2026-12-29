@@ -995,7 +995,8 @@ export const settings = {
   "settings.hardware.find.refused.ticket": "Не можа да прочете това, което получи: обнови фърмуера ѝ или този Tavi.",
   "settings.hardware.find.refused.store": "Не можа да запази това, което получи: паметта ѝ е пълна или повредена.",
   "settings.hardware.find.refused.later": "Сега не приема нищо. Опитай пак след малко.",
-  "settings.hardware.find.refused.server": "На екрана му е избрано друго Tavi. Избери това там и въведи кода, който покаже тогава.",
+  "settings.hardware.find.refused.server":
+    "На екрана на устройството е избрано друго Tavi. Избери това Tavi там и продължи с числото или кода, които ще видиш.",
   "settings.hardware.find.joined": "{title} има всичко нужно. Ще се появи тук, щом се свърже.",
   "settings.hardware.asks.list": "Устройства, които искат да бъдат добавени",
   "settings.hardware.asks.count": {
@@ -1015,9 +1016,24 @@ export const settings = {
   "settings.hardware.asks.scan": "Сканирай екрана му с камерата",
   "settings.hardware.asks.wrongLast": "Това беше петият грешен код и този код вече не важи. Поискай нов на устройството.",
   "settings.hardware.asks.over":
-    "Вече не иска: кодът му е изтекъл или някой друг го е добавил или отказал. Ако е твое, поискай отново на устройството.",
+    "Устройството вече не чака да го добавиш. Може числото или кодът му да е изтекъл, или някой друг да го е добавил или отказал. Ако е твое, избери отново това Tavi на екрана му.",
   "settings.hardware.asks.turnedAway": "Отказано е и няма да се показва десет минути.",
-  "settings.hardware.add.comes": "Кодът е верен. Има всичко нужно и се рестартира: изчакай го тук…",
+  "settings.hardware.match.which":
+    "Избери само числото от екрана на устройството пред теб. Ако не си избрал току-що това Tavi на някое устройство, то не е твое.",
+  "settings.hardware.match.list": "Кое число виждаш на устройството?",
+  "settings.hardware.match.looking": "Проверявам какво има на екрана му…",
+  "settings.hardware.match.checking": "Проверявам числото…",
+  "settings.hardware.match.none": "Няма го тук",
+  "settings.hardware.match.code": "Виждам код от осем цифри",
+  "settings.hardware.match.another": "На устройството вече има друго число. Избери него.",
+  "settings.hardware.match.wrong":
+    "На устройството има друго число, затова нищо не е добавено. Избери отново това Tavi на екрана му, за да получиш ново число.",
+  "settings.hardware.match.noneOf":
+    "Нищо не е добавено. Избери отново това Tavi на екрана на устройството, за да получиш ново число или код.",
+  "settings.hardware.match.yes": "Сега натисни „Да“ на устройството",
+  "settings.hardware.match.yesWhy": "Числото съвпада. Остава само да потвърдиш на екрана на устройството.",
+  "settings.hardware.match.sixDigits": "Ако виждаш число от шест цифри, избери „Покажи код“ на устройството.",
+  "settings.hardware.add.comes": "Устройството получи всичко нужно и се рестартира. Изчакай го тук…",
   "settings.hardware.add.late":
     "Още не е дошло. Погледни екрана му: може да е загубило мрежата ти. Можеш да затвориш това и то ще те чака в списъка, щом дойде.",
   "settings.hardware.add.here": "Тук е. Кажи какво да бъде.",

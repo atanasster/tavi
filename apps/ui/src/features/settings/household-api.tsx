@@ -74,7 +74,7 @@ function PasswordAgain({ send, onSettled }: { readonly send: Send<unknown>; read
     <Modal
       title={t("settings.household.passwordTitle")}
       busy={working}
-      onClose={() => onSettled({ ok: false, message: translateNow("settings.household.unchanged") })}
+      onClose={() => onSettled({ ok: false, code: IPC_PASSWORD_NEEDED, message: translateNow("settings.household.unchanged") })}
     >
       <form
         className="form"

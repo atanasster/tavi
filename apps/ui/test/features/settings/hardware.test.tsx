@@ -297,7 +297,7 @@ describe("Settings → Home devices, a new board", () => {
     expect(dialog().textContent).toContain("That is not its code. 4\u00a0more tries.");
     await fill(code(dialog()), "4815 1623");
     await inDialog("Join it");
-    expect(dialog().textContent).toContain("The code is right.");
+    expect(dialog().textContent).toContain("It has what it needs");
     const join = { action: "join", at: NEAR.at, unit: UNIT };
     expect(asked).toEqual([{ action: "nearby" }, { ...join, code: "0000 0001" }, { ...join, code: "4815 1623" }]);
     // The person may go on with something else: it waits in the list once it came.
@@ -596,7 +596,7 @@ describe("Settings → Home devices, a device that asks to be added", () => {
     await fill(code(window), "4815 1623");
     await inDialog("Join it");
     expect(asked).toEqual([{ action: "join", at: NEAR.at, unit: UNIT, code: "4815 1623" }]);
-    expect(window.textContent).toContain("The code is right.");
+    expect(window.textContent).toContain("It has what it needs");
     expect(code(window)).toBeNull();
     // It came, and has not said yet what it is.
     const { review: _review, ...silent } = WAITING;
@@ -698,7 +698,300 @@ describe("Settings → Home devices, a device that asks to be added", () => {
     expect(code(dialog()).value).toBe("");
     await fill(code(dialog()), "48151623");
     await inDialog("Join it");
-    expect(dialog().textContent).toContain("The code is right.");
+    expect(dialog().textContent).toContain("It has what it needs");
+  });
+
+  describe("by the number on its screen", () => {
+    /** One that is held back until the test gives it. */
+    const answers = <T,>() => {
+      let resolve: (answer: T) => void = () => undefined;
+      const promise = new Promise<T>((settle) => (resolve = settle));
+      return { promise, resolve: (answer: T) => resolve(answer) };
+    };
+    const NUMBERS = ["017734", "482193", "935061"];
+    const later: HardwareJoin = { state: "later" };
+    const picked = { action: "join", at: NEAR.at, unit: UNIT, number: "482193" };
+
+    it("is found among three, and joins once Yes was pressed on it", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [later, later, joined] });
+      await page.press(ADD);
+      const window = page.dialog();
+      expect(code(window)).toBeNull();
+      expect(window.querySelector('[role="group"]')?.textContent).toBe("017 734482 193935 061");
+      expect(window.textContent).not.toContain("press Yes");
+      await page.inDialog("482 193");
+      expect(page.asked).toEqual([picked]);
+      expect(window.textContent).toContain("Now press Yes on the device");
+      expect(window.contains(document.activeElement)).toBe(true);
+      await passes(2_000);
+      expect(window.textContent).toContain("Now press Yes on the device");
+      await passes(2_000);
+      expect(page.asked).toEqual([picked, picked, picked]);
+      expect(window.textContent).toContain("It has what it needs");
+      page.state.waiting = [WAITING];
+      await passes(1_000);
+      expect(button(window, "Let it in")).toBeDefined();
+    });
+
+    it("is asked about no more once the window is closed", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [later, later, later] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      await act(async () => void page.dialog().dispatchEvent(new Event("cancel", { cancelable: true })));
+      expect(page.view.querySelector("dialog")).toBeNull();
+      await passes(10_000);
+      expect(page.asked).toEqual([picked]);
+    });
+
+    it("adds nothing for a wrong one, and shows the next ones when it asks anew", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [{ state: "wrong", left: 0 }] });
+      await page.press(ADD);
+      page.state.numbers = [];
+      await page.inDialog("017 734");
+      expect(page.dialog().textContent).toContain("That is not the number on it, so nothing was added.");
+      expect(button(page.dialog(), "It shows a code of eight digits")).toBeUndefined();
+      page.state.asking = [ASKING];
+      page.state.numbers = ["111111", "222222", "333333"];
+      await passes(LIVE_POLL_MS);
+      expect(button(page.dialog(), "222 222")).toBeDefined();
+      expect(page.dialog().textContent).not.toContain("nothing was added");
+    });
+
+    it("ends it when it is none of them", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS });
+      await page.press(ADD);
+      await page.inDialog("It isn't here");
+      expect(page.asked).toEqual([{ action: "numbers", at: NEAR.at, unit: UNIT, none: true }]);
+      expect(page.dialog().textContent).toContain("Nothing was added.");
+      expect(page.view.querySelector(ASKS)).toBeNull();
+    });
+
+    it("keeps a number nobody has seen here when none of those before it was right", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS });
+      await page.press(ADD);
+      page.state.numbers = ["111111", "222222", "333333"];
+      await page.inDialog("It isn't here");
+      expect(page.asked).toEqual([]);
+      expect(page.dialog().textContent).toContain("It shows another number by now.");
+      expect(button(page.dialog(), "222 222")).toBeDefined();
+    });
+
+    it("waits for it to come when it kept what it was given and says no more", async () => {
+      for (const ends of [[{ state: "refused", why: "joined" }], Array(40).fill("no-unit")] as const) {
+        const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [later, "no-answer", ...ends] });
+        await page.press(ADD);
+        await page.inDialog("482 193");
+        await passes(66_000);
+        expect(page.dialog().textContent).toContain("It has what it needs");
+      }
+    });
+
+    it("takes the code of one that shows that by now", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [joined] });
+      await page.press(ADD);
+      await page.inDialog("It shows a code of eight digits");
+      expect(document.activeElement).toBe(code(page.dialog()));
+      expect(page.dialog().textContent).toContain("Choose “Show a code” on it.");
+      await fill(code(page.dialog()), "48151623");
+      await page.inDialog("Join it");
+      expect(page.asked).toEqual([{ action: "join", at: NEAR.at, unit: UNIT, code: "48151623" }]);
+    });
+
+    it("shows the new ones when the number changed, and says so when there are none", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: ["number-over", later, "number-over"] });
+      await page.press(ADD);
+      page.state.numbers = ["111111", "482193", "333333"];
+      await page.inDialog("482 193");
+      expect(page.dialog().textContent).toContain("It shows another number by now.");
+      page.state.numbers = [];
+      page.state.asking = [];
+      await page.inDialog("111 111");
+      await passes(2_000);
+      expect(page.dialog().textContent).toContain("That number is over");
+      page.state.asking = [ASKING];
+      page.state.numbers = NUMBERS;
+      await passes(LIVE_POLL_MS);
+      expect(button(page.dialog(), "935 061")).toBeDefined();
+    });
+
+    it("goes on asking when an answer is lost, and waits for it to come when it was the last", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [later, "no-answer", "number-over"] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      await passes(2_000);
+      expect(page.dialog().textContent).toContain("Now press Yes on the device");
+      // It came before anybody knew that it had joined, and asks no more.
+      page.state.waiting = [WAITING];
+      page.state.asking = [];
+      page.state.numbers = [];
+      await passes(2_000);
+      expect(button(page.dialog(), "Let it in")).toBeDefined();
+    });
+
+    it("asks for a minute when no answer comes, and then shows the numbers again", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: ["no-unit", ...Array<"no-answer">(40).fill("no-answer")] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      expect(page.dialog().textContent).toContain("Looking for that number");
+      await passes(50_000);
+      expect(page.dialog().textContent).toContain("Looking for that number");
+      await passes(12_000);
+      expect(page.dialog().textContent).toContain("Tavi did not answer");
+      expect(button(page.dialog(), "482 193")?.disabled).toBe(false);
+      const { length } = page.asked;
+      await passes(10_000);
+      expect(page.asked).toHaveLength(length);
+      page.state.asking = [];
+      await passes(LIVE_POLL_MS);
+      expect(page.dialog().textContent).toContain("It does not ask any more");
+      for (const name of ["482 193", "It isn't here", "Not mine", "It shows a code of eight digits"])
+        expect(button(page.dialog(), name)?.disabled).toBe(true);
+    });
+
+    it("says why Tavi refuses over a number that still stands", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: ["door-off", later, "no-answer", "door-off"] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      expect(page.dialog().textContent).toContain("The door is off");
+      expect(page.dialog().textContent).not.toContain("another number");
+      // Nor did it join since one answer was lost.
+      await page.inDialog("482 193");
+      await passes(4_000);
+      expect(page.dialog().textContent).toContain("The door is off");
+      expect(button(page.dialog(), "482 193")).toBeDefined();
+    });
+
+    it("keeps saying why the device refused, for as long as its number is listed", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [{ state: "refused", why: "store" }] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      await passes(LIVE_POLL_MS * 3);
+      expect(page.dialog().textContent).toContain("its store is full or broken");
+      expect(button(page.dialog(), "482 193")).toBeUndefined();
+      page.state.numbers = ["111111", "222222", "333333"];
+      await passes(LIVE_POLL_MS);
+      expect(button(page.dialog(), "222 222")).toBeDefined();
+    });
+
+    it("takes a device that kept its place in another home for one that was not added", async () => {
+      const joins = [later, "no-answer", later, { state: "refused", why: "joined" }] as const;
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [...joins] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      await passes(6_000);
+      expect(page.dialog().textContent).not.toContain("It has what it needs");
+    });
+
+    it("asks for the password once, and goes back to the numbers when it is not given", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [later, "password"] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      await passes(2_000);
+      const prompt = [...page.view.querySelectorAll("dialog")].find((one) => one.querySelector('input[name="password"]') !== null);
+      expect(prompt).toBeDefined();
+      await act(async () => void prompt?.dispatchEvent(new Event("cancel", { cancelable: true })));
+      await passes(10_000);
+      expect(page.asked).toEqual([picked, picked]);
+      expect(page.view.querySelector('input[name="password"]')).toBeNull();
+      expect(page.view.textContent).toContain("Nothing was changed.");
+      expect(button(page.view, "482 193")?.disabled).toBe(false);
+    });
+
+    it("shows the new ones when an answer was lost and the number is over", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [later, "no-answer", "number-over"] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      page.state.numbers = ["111111", "222222", "333333"];
+      await passes(4_000);
+      expect(page.dialog().textContent).toContain("It shows another number by now.");
+      expect(page.dialog().textContent).not.toContain("It has what it needs");
+    });
+
+    it("asks for the code of one that was turned to it while its Yes was waited for", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [later, "number-over"] });
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      page.state.numbers = [];
+      await passes(2_000);
+      expect(code(page.dialog())).not.toBeNull();
+      expect(page.dialog().textContent).not.toContain("That number is over");
+    });
+
+    it("stays open until it is known what came of a number, also when the device asks anew meanwhile", async () => {
+      const held = answers<HardwareJoin>();
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, joins: [held.promise] });
+      const closes = async () => await act(async () => void page.dialog().dispatchEvent(new Event("cancel", { cancelable: true })));
+      await page.press(ADD);
+      await page.inDialog("482 193");
+      await closes();
+      page.state.asking = [];
+      await passes(LIVE_POLL_MS);
+      page.state.asking = [ASKING];
+      page.state.numbers = [];
+      await passes(LIVE_POLL_MS);
+      expect(page.dialog().textContent).toContain("Looking for that number");
+      await act(async () => held.resolve(joined));
+      expect(page.dialog().textContent).toContain("It has what it needs");
+      await closes();
+      expect(page.view.querySelector("dialog")).toBeNull();
+    });
+
+    it("goes on with one whose code was right, also when it asked anew before that was known", async () => {
+      const held = answers<HardwareJoin>();
+      const page = await hardware({ asking: [ASKING], joins: [held.promise] });
+      await page.press(ADD);
+      await fill(code(page.dialog()), "48151623");
+      await page.inDialog("Join it");
+      page.state.asking = [];
+      await passes(LIVE_POLL_MS);
+      // Now with a number, in the place of its code.
+      page.state.asking = [ASKING];
+      page.state.numbers = NUMBERS;
+      await passes(LIVE_POLL_MS);
+      expect(button(page.dialog(), "482 193")).toBeDefined();
+      await act(async () => held.resolve(joined));
+      expect(page.dialog().textContent).toContain("It has what it needs");
+      await act(async () => void page.dialog().dispatchEvent(new Event("cancel", { cancelable: true })));
+      expect(page.view.querySelector("dialog")).toBeNull();
+    });
+
+    it("stays open until none of them was heard, and says why it was not", async () => {
+      const held = answers<void>();
+      const refuse = { numbers: { code: "INTERNAL", message: "That did not work" } };
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS, wait: held.promise, refuse });
+      await page.press(ADD);
+      await page.inDialog("It isn't here");
+      const closes = async () => await act(async () => void page.dialog().dispatchEvent(new Event("cancel", { cancelable: true })));
+      await closes();
+      expect(page.dialog().textContent).toContain("Looking for that number");
+      await act(async () => held.resolve());
+      expect(page.dialog().textContent).toContain("That did not work");
+      expect(button(page.dialog(), "482 193")).toBeDefined();
+      await closes();
+      expect(page.view.querySelector("dialog")).toBeNull();
+    });
+
+    it("says that the numbers are others when the device asks anew, with the focus kept in the window", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS });
+      await page.press(ADD);
+      button(page.dialog(), "482 193")?.focus();
+      page.state.asking = [];
+      await passes(LIVE_POLL_MS);
+      page.state.asking = [ASKING];
+      page.state.numbers = ["111111", "222222", "333333"];
+      await passes(LIVE_POLL_MS);
+      expect(page.dialog().textContent).toContain("It shows another number by now.");
+      expect(button(page.dialog(), "222 222")).toBeDefined();
+      expect(page.dialog().contains(document.activeElement)).toBe(true);
+    });
+
+    it("is turned away with Not mine", async () => {
+      const page = await hardware({ asking: [ASKING], numbers: NUMBERS });
+      await page.press(ADD);
+      await page.inDialog("Not mine");
+      expect(page.asked).toEqual([{ action: "turn-away", at: NEAR.at, unit: UNIT }]);
+      expect(page.view.querySelector("dialog")).toBeNull();
+    });
   });
 
   it("says that one that is late to come may still come after the window is closed", async () => {
