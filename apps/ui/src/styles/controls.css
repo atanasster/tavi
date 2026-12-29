@@ -686,8 +686,9 @@ summary.disclosure {
 
 /* In a form laid out top to bottom, a field's control never touches what follows it: the form's buttons, or the
    next field's label, stand a step clear. A form that is itself a row (`.actions`, `.cluster`) keeps its items on
-   one line, with no such step. */
-:is(form:not(.actions, .cluster), .form, fieldset, .stack, .field)
+   one line, with no such step, and so does a grid of fields (`.settings-fields`): its own gap parts them, and a step
+   above one of two side by side would set it lower than the other. */
+:is(form:not(.actions, .cluster), .form, fieldset, .stack, .field):not(.settings-fields)
   > :is(
     input:not([type="checkbox"], [type="radio"]),
     textarea,
@@ -695,6 +696,7 @@ summary.disclosure {
     .password,
     .select-trigger,
     .field,
+    .field-block,
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), textarea, select, .password))
   )
   + :is(.actions, button[type="submit"], label) {
@@ -728,7 +730,7 @@ summary.disclosure {
 }
 
 /* As wide as its words, at its label's edge: not stretched, nor in the middle of the column. */
-:is(.choices, .household-detail .form) > .select-trigger {
+:is(.choices, .form, .field-block) > .select-trigger {
   align-self: flex-start;
   justify-self: start;
   max-width: 100%;

@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
-import { Field } from "../../src/ui/Field.js";
+import { Field, FieldParts } from "../../src/ui/Field.js";
+import { canvasCss } from "../css.js";
 import { click, mount } from "../support/dom.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,9 +49,9 @@ describe("Field", () => {
     const page = await mount(
       <>
         <p id="own">Own</p>
-        <Field id="f" label="Name" hint="A hint" hintAs="span" hintClassName="meta-sm">
+        <FieldParts id="f" label="Name" hint="A hint" hintAs="span" hintClassName="meta-sm">
           <input aria-describedby="own" />
-        </Field>
+        </FieldParts>
       </>,
     );
     const input = control(page);
@@ -99,12 +100,29 @@ describe("Field", () => {
     expect(described(input)).toEqual(["Paste the secret"]);
   });
 
+  it("is a block of its own, its hint muted, so two never run into each other wherever they are put", async () => {
+    const page = await mount(
+      <>
+        <Field label="Temperature" hint="In every room">
+          <input />
+        </Field>
+        <Field label="Humidity">
+          <input />
+        </Field>
+      </>,
+    );
+    const blocks = [...page.querySelectorAll(".field-block")];
+    expect(blocks.map((block) => block.textContent)).toEqual(["TemperatureIn every room", "Humidity"]);
+    expect(blocks[0]?.querySelector("p")?.className).toBe("field-hint");
+    expect(/\n\.field-block \{[^}]*\}/.exec(canvasCss())?.[0]).toContain("flex-direction: column");
+  });
+
   it("writes a space between its parts inline, and none otherwise", async () => {
     const inline = await mount(
       <p>
-        <Field label="Quality" hint="Words" hintAs="span" inline>
+        <FieldParts label="Quality" hint="Words" hintAs="span" inline>
           <input />
-        </Field>
+        </FieldParts>
       </p>,
     );
     expect(inline.textContent).toBe("Quality  Words");

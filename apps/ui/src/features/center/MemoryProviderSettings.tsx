@@ -10,7 +10,7 @@ import { Select } from "../../ui/Select.js";
 import { LoadError } from "../settings/FormParts.js";
 import { changeMemoryProvider, loadMemoryProvider } from "./memory-api.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /** What each egress switch says it lets the provider receive. */
 const EGRESS_LABELS: Readonly<Record<MemoryEgressField, { readonly label: UiKey; readonly hint: UiKey }>> = {
@@ -109,7 +109,7 @@ export function MemoryProviderSettings({ onChanged }: { readonly onChanged?: () 
     <section className="memory-provider" aria-labelledby={`${id}-title`}>
       <h4 id={`${id}-title`}>{t("center.memoryProvider.title")}</h4>
       <p>
-        <Field
+        <FieldParts
           id={`${id}-provider`}
           label={t("center.memoryProvider.label")}
           inline
@@ -133,7 +133,7 @@ export function MemoryProviderSettings({ onChanged }: { readonly onChanged?: () 
               </option>
             ))}
           </Select>
-        </Field>
+        </FieldParts>
       </p>
       {answer.fallback === undefined ? null : <Failure role="status">{answer.fallback}</Failure>}
       <ul className="list-reset memory-provider-egress" aria-label={t("center.memoryProvider.receives")}>

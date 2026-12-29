@@ -30,6 +30,8 @@ const FIXTURE = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.met
   readonly apps: readonly ConnectableApp[];
   readonly catalog: AppsCatalogAnswer;
 };
+/** The apps the owner lists: the fixture's, but where a test changes one. */
+let listed: readonly ConnectableApp[] = FIXTURE.apps;
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
@@ -37,14 +39,15 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = undefined;
+  listed = FIXTURE.apps;
 });
 
 const client: SettingsClient = {
   request: async (command, payload) => {
     const body = payload as Record<string, unknown>;
-    if (command === "apps" && body["action"] === "list") return { ok: true, result: { apps: FIXTURE.apps } } as ClientResponse;
+    if (command === "apps" && body["action"] === "list") return { ok: true, result: { apps: listed } } as ClientResponse;
     if (command === "apps" && body["action"] === "show")
-      return { ok: true, result: { app: FIXTURE.apps.find((app) => app.appId === body["appId"]) } } as ClientResponse;
+      return { ok: true, result: { app: listed.find((app) => app.appId === body["appId"]) } } as ClientResponse;
     if (command === "apps" && body["action"] === "catalog") return { ok: true, result: { catalog: FIXTURE.catalog } } as ClientResponse;
     if (command === "apps" && body["action"] === "activity")
       return { ok: true, result: { activity: { rows: [], readsListed: true } } } as ClientResponse;
@@ -106,5 +109,23 @@ describe("apps Tavi knows nothing about, on the canvas", () => {
     expect(cards.sort()).toEqual(["Weather", "docs"]);
     // Acme Notes is set up: Discover lists what is installed but not set up, so it is in Connected instead.
     expect(view.querySelector('article[aria-label="Acme Notes"]')).toBeNull();
+  });
+
+  it("says where an app's calls go in a sentence that fits it, an address not typed yet and this computer included", async () => {
+    const [first] = FIXTURE.apps;
+    if (first === undefined) throw new Error("no app");
+    const said = async (hosts: string[], isolation: ConnectableApp["source"]["isolation"]): Promise<string> => {
+      listed = [{ ...first, egress: { ...first.egress, anyNetwork: false, hosts }, source: { ...first.source, isolation } }];
+      const view = await page({ tab: "connected", appId: first.appId, connect: true });
+      const sentence = [...document.querySelectorAll("dialog p.muted")]
+        .map((line) => line.textContent ?? "")
+        .find((line) => /^Calls/u.test(line));
+      act(() => root?.unmount());
+      view.remove();
+      return sentence?.split(". ")[0] ?? "";
+    };
+    expect(await said(["mcp.example.com"], "remote")).toBe("Calls go to mcp.example.com (its provider's server, reached over https)");
+    expect(await said([], "remote")).toBe("Calls go only to the address you give it");
+    expect(await said([], "sandboxed")).toMatch(/^Calls stay on this computer \(/u);
   });
 });

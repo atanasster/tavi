@@ -29,7 +29,7 @@ import { Empty } from "../../ui/Empty.js";
 import { TabList } from "../../ui/Tabs.js";
 import { Button } from "../../ui/Button.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /**
  * The Soul pane: the layers a new task's
@@ -104,7 +104,7 @@ function SoulPane({
 
       {agents.length === 0 ? null : (
         <p className="soul-preview-for">
-          <Field id={`${id}-preview`} label={t("center.soul.layersFor")} inline>
+          <FieldParts id={`${id}-preview`} label={t("center.soul.layersFor")} inline>
             <Select value={previewAgent} onChange={(event) => setPreviewAgent(event.target.value)}>
               <option value={NO_AGENT}>{t("center.soul.noAgent")}</option>
               {agents.map((agent) => (
@@ -113,7 +113,7 @@ function SoulPane({
                 </option>
               ))}
             </Select>
-          </Field>
+          </FieldParts>
         </p>
       )}
       <PromptLayers agentId={previewAgent === NO_AGENT ? undefined : previewAgent} refresh={previewKey} />
@@ -403,7 +403,7 @@ function PersonaEditor({
 
   return (
     <div className="soul-form">
-      <Field id={`${ids}-agent`} label={t("center.soul.agent")}>
+      <FieldParts id={`${ids}-agent`} label={t("center.soul.agent")}>
         <Select
           value={agentId ?? ""}
           disabled={saving || pending !== undefined}
@@ -418,7 +418,7 @@ function PersonaEditor({
             </option>
           ))}
         </Select>
-      </Field>
+      </FieldParts>
       {pending === undefined ? null : (
         <InlineConfirm
           focusCancel

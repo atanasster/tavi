@@ -19,28 +19,7 @@ function FieldError({ id, message }: { readonly id: string; readonly message: st
   );
 }
 
-/**
- * A label and the one control it names, with the line that explains it
- * (`hint`) and what is wrong with it (`error`) after: the field owns the
- * wiring — the control's `id` (`useId` unless one is given), its
- * `aria-describedby` (the hint's and the error's ids, after any it carries)
- * and `aria-invalid` while there is an error. The control is an element,
- * cloned with those, or a function given them (a control whose props are
- * named otherwise). `inline` puts a space between the label, the control and
- * the hint, as a field written inside a line of text has. The hint is a
- * paragraph unless `hintAs` says otherwise; nothing is wrapped around the parts.
- */
-export function Field({
-  label,
-  id: given,
-  labelClassName,
-  hint,
-  hintAs: Hint = "p",
-  hintClassName,
-  error,
-  inline = false,
-  children,
-}: {
+interface FieldPartsProps {
   readonly label: ReactNode;
   readonly id?: string;
   readonly labelClassName?: string;
@@ -50,7 +29,31 @@ export function Field({
   readonly error?: string | undefined;
   readonly inline?: boolean;
   readonly children: ReactElement<ControlProps> | ((control: FieldControl) => ReactNode);
-}) {
+}
+
+/**
+ * A label and the one control it names, with the line that explains it
+ * (`hint`) and what is wrong with it (`error`) after: the field owns the
+ * wiring — the control's `id` (`useId` unless one is given), its
+ * `aria-describedby` (the hint's and the error's ids, after any it carries)
+ * and `aria-invalid` while there is an error. The control is an element,
+ * cloned with those, or a function given them (a control whose props are
+ * named otherwise). `inline` puts a space between the label, the control and
+ * the hint, as a field written inside a line of text has. The hint is a
+ * paragraph unless `hintAs` says otherwise. Nothing is wrapped around the parts: a place that
+ * lays them out itself uses these, and any other a `Field`.
+ */
+export function FieldParts({
+  label,
+  id: given,
+  labelClassName,
+  hint,
+  hintAs: Hint = "p",
+  hintClassName,
+  error,
+  inline = false,
+  children,
+}: FieldPartsProps) {
   const generated = useId();
   const id = given ?? generated;
   const hintId = `${id}-hint`;
@@ -77,5 +80,17 @@ export function Field({
       )}
       <FieldError id={errorId} message={error} />
     </>
+  );
+}
+
+/**
+ * A field as a block of its own, wherever it is put: its label, its control at the label's edge, then its hint and what
+ * is wrong with it. Two of them never run into each other, in a form or straight on a page.
+ */
+export function Field({ hintClassName = "field-hint", ...parts }: Omit<FieldPartsProps, "inline" | "hintAs">) {
+  return (
+    <div className="field-block">
+      <FieldParts hintClassName={hintClassName} {...parts} />
+    </div>
   );
 }

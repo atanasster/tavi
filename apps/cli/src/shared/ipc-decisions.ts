@@ -122,13 +122,17 @@ export function refuseKeyed(code: string, key: CanvasCoreKey, params?: TextRefPa
 
 /**
  * A thrown error as a refusal: its code, its words and, when they are Tavi's, their key (`TaviError.toData`).
- * Its `details` go along only when given here, as each command decides which facts a client reads.
+ * Its `details` go along only when given here, as each command decides which facts a client reads; but that the store
+ * had no room for the request always does, as a page then asks again for what it reads.
  */
 export function refusalFrom(error: unknown, details?: Readonly<Record<string, unknown>>): IpcRefusal {
-  const { code, message, i18n } = TaviError.from(error).toData();
+  const failure = TaviError.from(error);
+  const { code, message, i18n } = failure.toData();
+  const mutationOutcome = code === "BUDGET_EXCEEDED" ? failure.details?.["mutationOutcome"] : undefined;
+  const facts = mutationOutcome === undefined ? details : { ...details, mutationOutcome };
   return {
     ok: false,
-    error: { code, message, ...(details === undefined ? {} : { details }), ...(i18n === undefined ? {} : { i18n }) },
+    error: { code, message, ...(facts === undefined ? {} : { details: facts }), ...(i18n === undefined ? {} : { i18n }) },
   };
 }
 

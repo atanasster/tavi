@@ -354,6 +354,15 @@ async function applyOptions(
   return undefined;
 }
 
+/** Where an app's calls go. One of a server at an address of the person's own names none before it is typed. */
+function callsGo(t: ReturnType<typeof useT>, app: ConnectableApp): string {
+  const isolation = isolationWords(app);
+  if (app.egress.anyNetwork) return t("apps.connect.callsGo", { where: t("apps.connect.anyNetwork"), isolation });
+  if (app.egress.hosts.length > 0)
+    return t("apps.connect.callsGo", { where: t("apps.connect.toHosts", { hosts: app.egress.hosts.join(", ") }), isolation });
+  return app.source.isolation === "remote" ? t("apps.connect.callsGoYours") : t("apps.connect.callsStay", { isolation });
+}
+
 function WhatItCanDo({
   app,
   account,
@@ -406,14 +415,7 @@ function WhatItCanDo({
         </>
       )}
       <p className="muted">
-        {t(app.trust.confidentiality === "personal" ? "apps.connect.callsGoPersonal" : "apps.connect.callsGo", {
-          where: app.egress.anyNetwork
-            ? t("apps.connect.anyNetwork")
-            : app.egress.hosts.length === 0
-              ? t("apps.connect.nowhere")
-              : t("apps.connect.toHosts", { hosts: app.egress.hosts.join(", ") }),
-          isolation: isolationWords(app),
-        })}
+        {callsGo(t, app)} {t(app.trust.confidentiality === "personal" ? "apps.connect.returnsPersonal" : "apps.connect.returns")}
       </p>
       <fieldset className="apps-sharing">
         <legend>{t("apps.connect.whoseAccount")}</legend>

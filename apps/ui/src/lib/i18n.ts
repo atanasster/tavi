@@ -74,7 +74,11 @@ function publish(next: Locale): void {
     next,
     options,
   );
-  if (typeof document !== "undefined") document.documentElement.lang = next;
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = next;
+    // The mark on a field that must be filled is drawn by the stylesheet, which can only say a word it is given.
+    document.documentElement.style.setProperty("--word-required", JSON.stringify(translate("common.required")));
+  }
   for (const listener of listeners) listener();
 }
 

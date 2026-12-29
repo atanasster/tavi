@@ -12,7 +12,7 @@ import { KIND_LABELS, readOnly } from "./memory-model.js";
 import { recordKey, type Context, endDay, RecordMeta, RecordText } from "./MemoryRecord.js";
 import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /**
  * *Past*: ended facts, kept as history,
@@ -152,9 +152,9 @@ function PastRow({ item, context, onKept }: { readonly item: MemoryItem; readonl
             save();
           }}
         >
-          <Field id={`${ids}-until`} label={t("center.memoryPast.keepUntil")}>
+          <FieldParts id={`${ids}-until`} label={t("center.memoryPast.keepUntil")}>
             <input type="date" value={until} min={context.today} disabled={busy} onChange={(event) => setUntil(event.target.value)} />
-          </Field>
+          </FieldParts>
           <FormActions
             small
             saving={busy}

@@ -25,7 +25,7 @@ import {
   isSetupSection,
 } from "./tabs.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import {
   CHAT_PANEL_SNAP_COLLAPSE_WIDTH,
   DEFAULT_CHAT_PANEL_WIDTH,
@@ -419,7 +419,7 @@ function ChatTitle({
         void save(draft);
       }}
     >
-      <Field id={id} label={t("chatPanel.rename.field")} labelClassName="visually-hidden">
+      <FieldParts id={id} label={t("chatPanel.rename.field")} labelClassName="visually-hidden">
         <input
           ref={field}
           value={draft}
@@ -434,7 +434,7 @@ function ChatTitle({
             }
           }}
         />
-      </Field>
+      </FieldParts>
       {renamed ? (
         <Button variant="ghost" size="sm" disabled={saving} onClick={() => void save(null)}>
           {t("chatPanel.rename.generated")}

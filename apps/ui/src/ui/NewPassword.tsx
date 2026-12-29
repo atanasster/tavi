@@ -4,7 +4,7 @@ import { PASSWORD_MIN } from "@tavi/contracts";
 
 import { useT } from "../lib/i18n.js";
 import { Button } from "./Button.js";
-import { Field } from "./Field.js";
+import { FieldParts } from "./Field.js";
 
 /** From here a password is long enough that its length alone holds; Tavi refuses the ones everybody tries. */
 const LONG = 14;
@@ -31,7 +31,7 @@ export function NewPassword({
   const length = count < PASSWORD_MIN ? "short" : count < LONG ? "enough" : "long";
   return (
     <div className="new-password">
-      <Field
+      <FieldParts
         label={label}
         error={error}
         hint={
@@ -65,7 +65,7 @@ export function NewPassword({
             </Button>
           </span>
         )}
-      </Field>
+      </FieldParts>
     </div>
   );
 }

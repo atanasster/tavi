@@ -84,8 +84,30 @@
   margin: 0;
 }
 
-.form > label:not(:first-child) {
+.form > :is(label, .field-block):not(:first-child) {
   margin-top: var(--space-2);
+}
+
+/* A field on its own: label, control, hint and refusal under one another, and a step clear of the field before it
+   wherever the two stand. */
+.field-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.field-block > p {
+  margin: 0;
+}
+
+:not(.form) > .field-block + :is(.field-block, fieldset) {
+  margin-top: var(--space-3);
+}
+
+.field-hint {
+  font-size: var(--text-sm);
+  color: hsl(var(--muted-foreground));
 }
 
 /* A field's hint hangs under its own control, by the form's gap alone: with a paragraph's margins it sat as far from
@@ -96,7 +118,7 @@
 }
 
 /* A choice in a dialog is as wide as the fields it stands among, not a button in the middle of them. */
-.modal .form > .select-trigger {
+.modal :is(.form, .field-block) > .select-trigger {
   align-self: stretch;
 }
 

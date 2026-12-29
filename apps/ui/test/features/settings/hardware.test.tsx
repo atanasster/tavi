@@ -582,6 +582,18 @@ describe("Settings → Hardware", () => {
       ]);
     });
 
+    it("has each field in a block of its own, so that no two run together on a line", async () => {
+      const { section } = await measures();
+      const fields = [...section.querySelectorAll<HTMLLabelElement>("label[for]")];
+      expect(fields.length).toBeGreaterThan(2);
+      for (const label of fields) {
+        const block = label.closest(".field-block");
+        expect(block, label.textContent ?? "").not.toBeNull();
+        expect(block?.contains(document.getElementById(label.htmlFor))).toBe(true);
+        expect(block?.querySelectorAll("label[for]")).toHaveLength(1);
+      }
+    });
+
     it("is remembered, shown and called comfortable as somebody says, and what others have stays", async () => {
       const { section, asked, press, labelled } = await measures();
       await clickSettled(labelled("Temperature"));

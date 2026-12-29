@@ -18,7 +18,7 @@ import { translateCore, useT } from "../../lib/i18n.js";
 import { Failure, StatusNote } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /**
  * A memory card in the transcript:
@@ -174,13 +174,13 @@ export function MemoryCard({
                       });
                     }}
                   >
-                    <Field id={`${editId}-${item.number}`} label={t("chat.memoryCard.editName", { name })}>
+                    <FieldParts id={`${editId}-${item.number}`} label={t("chat.memoryCard.editName", { name })}>
                       <textarea
                         value={editing.text}
                         rows={3}
                         onChange={(event) => setEditing({ recordId: item.recordId, text: event.target.value })}
                       />
-                    </Field>
+                    </FieldParts>
                     <div className="memory-card-actions">
                       <Button size="sm" type="submit" disabled={disabled || editing.text.trim() === ""}>
                         {t("chat.memoryCard.saveKeep")}

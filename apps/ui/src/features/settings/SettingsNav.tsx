@@ -16,6 +16,7 @@ export function SettingsNav({
   view: named,
   ideas = false,
   accounts = false,
+  known = true,
   asking = 0,
   onView,
   onMemory,
@@ -26,6 +27,8 @@ export function SettingsNav({
   readonly ideas?: boolean;
   /** People sign in to this Tavi: what is one's own is listed apart from what is the household's. */
   readonly accounts?: boolean;
+  /** Whose page this is has been read: until then nothing is listed, rather than a member's views to an admin. */
+  readonly known?: boolean;
   /** How many devices ask to be added: Hardware wears a dot. */
   readonly asking?: number;
   readonly onView: (view: SettingsView) => void;
@@ -41,7 +44,7 @@ export function SettingsNav({
   const label = (value: SettingsView): string => SETTINGS_VIEWS.find((item) => item.value === value)?.label ?? value;
   return (
     <SidebarFrame panel="settings" className="center-nav settings-nav" onCollapse={onCollapse}>
-      {(accounts ? HOUSEHOLD_GROUPS : SETTINGS_GROUPS).map((group) => {
+      {(!known ? [] : accounts ? HOUSEHOLD_GROUPS : SETTINGS_GROUPS).map((group) => {
         const views = group.views.filter((value) => settingsViewFor(value, admin) === value && (ideas || value !== "ideas"));
         return views.length === 0 ? null : (
           <section key={group.label} className="settings-nav-group">

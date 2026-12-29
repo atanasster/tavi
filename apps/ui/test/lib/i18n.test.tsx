@@ -52,6 +52,8 @@ describe("the canvas's language", () => {
     expect(host.textContent).toBe("Език");
     expect(host.querySelector("p")?.lang).toBe("bg");
     expect(document.documentElement.lang).toBe("bg");
+    // The stylesheet draws this one, so it is handed the word.
+    expect(document.documentElement.style.getPropertyValue("--word-required")).toBe('"Задължително"');
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("bg");
     expect(storedLocale()).toBe("bg");
     await act(async () => setLocale("en"));

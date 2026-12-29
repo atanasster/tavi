@@ -25,7 +25,7 @@ import { MEMORY_LIMIT_FIELDS } from "./memory-model.js";
 import { MemoryProviderSettings } from "./MemoryProviderSettings.js";
 import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /** *Keep without asking*'s ticks, one per kind, in the order the Center lists them. */
 const KEEP_WITHOUT_ASKING: readonly {
@@ -271,7 +271,7 @@ export function MemorySettingsCard({
           </fieldset>
         </li>
         <li>
-          <Field
+          <FieldParts
             id={`${id}-sensitive-mode`}
             label={t("center.memorySettings.sensitive")}
             inline
@@ -297,12 +297,12 @@ export function MemorySettingsCard({
               <option value="skip">{t("center.memorySettings.sensitiveSkip")}</option>
               <option value="suggest">{t("center.memorySettings.sensitiveSuggest")}</option>
             </Select>
-          </Field>
+          </FieldParts>
         </li>
         {/* Memory search sits in view, not under More: Settings → Models and Welcome send people here for it (SER8 UI-25). */}
         <li className="memory-settings-search">
           <p>
-            <Field
+            <FieldParts
               id={`${id}-retrieval`}
               label={t("center.memorySettings.retrieval")}
               inline
@@ -324,7 +324,7 @@ export function MemorySettingsCard({
                 <option value="lexical">{t("center.memorySettings.lexical")}</option>
                 <option value="hybrid">{t("center.memorySettings.hybrid")}</option>
               </Select>
-            </Field>
+            </FieldParts>
           </p>
           {/* Whether meaning search has its vectors: the backfill runs in the background, and this says how far it got. */}
           {effective.retrieval === "hybrid" ? (
@@ -467,7 +467,7 @@ export function MemorySettingsCard({
             const bounds = MEMORY_LIMIT_BOUNDS[field.name];
             return (
               <p key={field.name}>
-                <Field
+                <FieldParts
                   id={`${id}-${field.name}`}
                   label={field.label}
                   inline
@@ -490,7 +490,7 @@ export function MemorySettingsCard({
                     disabled={busy}
                     onChange={(event) => setDrafts((held) => ({ ...held, [field.name]: event.target.value }))}
                   />
-                </Field>
+                </FieldParts>
               </p>
             );
           })}

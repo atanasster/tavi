@@ -6,7 +6,7 @@ import { useT } from "../../lib/i18n.js";
 import type { SettingsClient } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
 import { Command } from "../../ui/Command.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Icon, type IconName } from "../../ui/Icon.js";
 import { NewPassword } from "../../ui/NewPassword.js";
 import { Failure, Notice } from "../../ui/Parts.js";
@@ -244,7 +244,7 @@ function Account({
             submit();
           }}
         >
-          <Field
+          <FieldParts
             label={t("welcome.account.name")}
             hint={t("welcome.account.nameHint")}
             hintClassName="hint"
@@ -259,7 +259,7 @@ function Account({
               readOnly={working}
               onChange={(event) => setName(event.target.value)}
             />
-          </Field>
+          </FieldParts>
           <NewPassword
             label={t("signIn.password")}
             value={password}
@@ -268,7 +268,7 @@ function Account({
             readOnly={working}
             error={missing === "password" ? t("signIn.passwordMissing") : refused}
           />
-          <Field label={t("welcome.account.home")} hint={t("welcome.account.homeHint")} hintClassName="hint">
+          <FieldParts label={t("welcome.account.home")} hint={t("welcome.account.homeHint")} hintClassName="hint">
             <input
               name="home"
               value={home}
@@ -278,7 +278,7 @@ function Account({
               readOnly={working}
               onChange={(event) => setHome(event.target.value)}
             />
-          </Field>
+          </FieldParts>
         </form>
         <div className="welcome-account-notes">
           <h2>{t("welcome.account.can")}</h2>

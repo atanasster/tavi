@@ -78,6 +78,7 @@ const ROUTES = [
   "/settings/credentials",
   "/settings/messaging",
   "/settings/people",
+  "/settings/hardware",
   "/settings/plugins",
   "/settings/permissions",
   "/settings/ideas",

@@ -10,7 +10,7 @@ import { readOnly } from "./memory-model.js";
 import { type Context, untilLine, RecordMeta, RecordText, useReveal, RevealButton } from "./MemoryRecord.js";
 import { RowAction } from "../../ui/RowAction.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 type RowMode =
   | { readonly kind: "view" }
@@ -124,17 +124,17 @@ export function MemoryRow({
             saveCorrection();
           }}
         >
-          <Field id={`${ids}-title`} label={t("center.memoryRow.title")}>
+          <FieldParts id={`${ids}-title`} label={t("center.memoryRow.title")}>
             <input
               value={mode.title}
               maxLength={MAX_MEMORY_TITLE_CHARS}
               disabled={busy}
               onChange={(event) => setMode({ ...mode, title: event.target.value })}
             />
-          </Field>
-          <Field id={`${ids}-body`} label={mode.base.kind === "preference" ? t("center.memoryRow.value") : t("center.memoryRow.text")}>
+          </FieldParts>
+          <FieldParts id={`${ids}-body`} label={mode.base.kind === "preference" ? t("center.memoryRow.value") : t("center.memoryRow.text")}>
             <textarea rows={4} value={mode.body} disabled={busy} onChange={(event) => setMode({ ...mode, body: event.target.value })} />
-          </Field>
+          </FieldParts>
           <p className="memory-hint meta-sm">{t("center.memoryRow.historyHint")}</p>
           <FormActions
             small

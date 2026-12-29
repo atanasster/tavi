@@ -5,7 +5,7 @@ import { readSignInCode, type SignInClaimResult, type UiSignedInAnswer } from "@
 import { delay } from "../../lib/delay.js";
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Failure } from "../../ui/Parts.js";
 import { shownPairingCode } from "../../ui/QrCode.js";
 import type { Accounts } from "./accounts.js";
@@ -109,7 +109,7 @@ export function UseCode({
           void submit();
         }}
       >
-        <Field label={t("signIn.code.label")}>
+        <FieldParts label={t("signIn.code.label")}>
           <input
             ref={field}
             name="code"
@@ -121,7 +121,7 @@ export function UseCode({
             aria-invalid={failure === undefined ? undefined : true}
             onChange={(event) => setTyped(event.target.value.toUpperCase())}
           />
-        </Field>
+        </FieldParts>
         <label className="sign-in-keep">
           <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
           <span>{t("signIn.keep")}</span>

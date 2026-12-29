@@ -426,13 +426,7 @@ export function ManageConnectionModal({
           <FormActions
             saving={working}
             disabled={(newKey && !replace) || (settingsChanged && !timeoutValid) || (!rebindChanged && !settingsChanged)}
-            label={
-              newKey
-                ? t("settings.connection.saveKey")
-                : settingsChanged && !rebindChanged
-                  ? t("settings.connection.saveSettings")
-                  : t("settings.connection.saveReference")
-            }
+            label={t("settings.action.save")}
             cancelLabel={t("settings.action.close")}
             onCancel={onClose}
           />

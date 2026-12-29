@@ -146,6 +146,15 @@ describe("the settings views", () => {
     for (const absent of ["Credentials", "Our home"]) expect(shell).not.toContain(absent);
   });
 
+  it("lists nothing until it is known whose page it is, rather than a member's views to an admin", () => {
+    const nav = renderToStaticMarkup(
+      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
+        <SettingsNav view="access" onView={noop} accounts known={false} onMemory={noop} />
+      </WorkspaceProvider>,
+    );
+    expect(nav).not.toContain("center-nav-item");
+  });
+
   it("puts what is one's own apart from the household's, for an admin of a Tavi people sign in to", () => {
     const nav = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>

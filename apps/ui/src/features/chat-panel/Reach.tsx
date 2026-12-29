@@ -6,7 +6,7 @@ import { useLoaded } from "../../hooks/use-loaded.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import { ask, mapOutcome, type SettingsClient } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { LoadState, PageNote } from "../../ui/Parts.js";
 import { ChatPermits } from "../chat/ChatPermits.js";
 import type { ChatReach } from "../chat/shared-chat.js";
@@ -58,7 +58,7 @@ export function Reach({ client, taskId, reach }: { readonly client: SettingsClie
             if (fits) name(handle);
           }}
         >
-          <Field
+          <FieldParts
             label={t("chatPanel.reach.name")}
             hint={t("chatPanel.reach.nameHint")}
             error={bad ? t("chatPanel.reach.badName") : undefined}
@@ -75,7 +75,7 @@ export function Reach({ client, taskId, reach }: { readonly client: SettingsClie
                 setTyped(target.value.toLowerCase().replace(/[\s_]+/g, "-"));
               }}
             />
-          </Field>
+          </FieldParts>
           <p className="actions">
             <Button type="submit" size="sm" disabled={busy !== undefined || answer === undefined}>
               {t("chatPanel.reach.save")}

@@ -7,6 +7,8 @@
    depth is a tone, a hairline border or a shadow. The dark block restates only
    the colours and shadows; every other token holds in both themes. */
 :root {
+  /* The one word a stylesheet draws, beside a field that must be filled: src/lib/i18n.ts sets it in the page's language. */
+  --word-required: "Required";
   color-scheme: light dark;
   --background: 120 14% 96%;
   --foreground: 157 25% 10%;

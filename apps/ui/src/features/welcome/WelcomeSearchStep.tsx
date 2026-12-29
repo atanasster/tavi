@@ -7,7 +7,7 @@ import { addSearchProvider } from "./onboarding-api.js";
 import { type StepProps, Working } from "./WelcomeStepParts.js";
 import { Failure } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Select } from "../../ui/Select.js";
 import { SEARCH_KIND_LABELS, keyToStore, searchKindNeeds } from "../settings/search-api.js";
 import { WebSearchProviderFields } from "../settings/WebSearchProviderFields.js";
@@ -64,7 +64,7 @@ export function SearchStep(props: StepProps) {
   };
   return (
     <form className="welcome-search" onSubmit={(event) => void submit(event)}>
-      <Field label={t("welcome.search.provider")}>
+      <FieldParts label={t("welcome.search.provider")}>
         <Select
           value={kind}
           onChange={(event) => {
@@ -79,7 +79,7 @@ export function SearchStep(props: StepProps) {
             </option>
           ))}
         </Select>
-      </Field>
+      </FieldParts>
       {localOnly ? (
         <p className="settings-description">
           {t(searchKindNeeds(kind).baseUrl ? "welcome.search.whereSelfHosted" : "welcome.search.whereLocal", {

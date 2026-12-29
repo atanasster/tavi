@@ -1314,7 +1314,6 @@ export const settings = {
   "settings.connection.firstByteTimeout": "First-byte timeout (seconds)",
   "settings.connection.firstByteTimeoutLabel": "First-byte timeout in seconds",
   "settings.connection.firstByteTimeoutPlaceholder": "Default (60s cloud, 600s loopback)",
-  "settings.connection.saveSettings": "Save changes",
   "settings.connection.submit": "Connect and discover models",
   "settings.connection.managed":
     "Managed by plugin instance {instance}. Configure it in Plugins and store its keys in Credentials. Restart the owner after changes.",
@@ -1334,8 +1333,6 @@ export const settings = {
   "settings.connection.keep": "Keep it",
   "settings.connection.remove": "Remove connection",
   "settings.connection.removeOpen": "Remove this connection…",
-  "settings.connection.saveKey": "Save new key",
-  "settings.connection.saveReference": "Save credential name",
 
   "settings.editor.saved": "Saved. Changes apply from the next message in this workspace.",
   "settings.editor.cleared": "Cleared. From the next message, this workspace follows the shipped default again.",

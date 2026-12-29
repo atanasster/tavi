@@ -242,6 +242,19 @@
   justify-content: center;
 }
 @media (--phone) {
+  /* What is wrong with an app keeps the row's width; the button that fixes it goes under it. */
+  .apps-row {
+    flex-wrap: wrap;
+  }
+
+  .apps-row > .apps-row-info {
+    flex-basis: calc(100% - var(--space-12));
+  }
+
+  .apps-row > .actions {
+    margin-inline-start: auto;
+  }
+
   .apps-tool-targets {
     flex-wrap: wrap;
   }

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import type { ClientResponse } from "@tavi/client/browser";
 import { clip, errorMessage as messageOf, plural as counted } from "@tavi/contracts/util";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { manyPeople, personName, previewText } from "../../src/features/center/model.js";
 import { groupByDay, relativeDay, todayIn, durationText } from "../../src/lib/time.js";
 import { transitionSaid } from "../../src/features/center/reminder-model.js";
 import { readChunks } from "../../src/lib/chunks.js";
 import { firstLine, hostOf } from "../../src/lib/format.js";
-import { ask, attempt, read, withList, type SettingsClient } from "../../src/lib/ipc.js";
+import { ask, attempt, BUSY_RETRY_MS, loadPatiently, read, withList, type SettingsClient } from "../../src/lib/ipc.js";
 import { readStored, readStoredJson, removeStored, writeStored, writeStoredJson } from "../../src/lib/storage.js";
 import { loadTranscriptPage, readTaskRecord } from "../../src/features/chat/tasks-api.js";
 
@@ -127,6 +127,47 @@ describe("owner requests", () => {
     expect(await ask(throwing, "channels", {}, { unreachable: "The service could not be reached." })).toEqual({
       ok: false,
       message: "The service could not be reached.",
+    });
+  });
+
+  describe("to an owner with no room for them", () => {
+    afterEach(() => void vi.useRealTimers());
+    const full = (mutationOutcome: string): ClientResponse => ({
+      ok: false,
+      error: { code: "BUDGET_EXCEEDED", message: "Database request queue is full", details: { mutationOutcome } },
+    });
+    const me = (client: SettingsClient) => () => ask(client, "people", { action: "me" });
+
+    it("are asked once more where a view loads them", async () => {
+      vi.useFakeTimers();
+      const client = answering(() => (client.calls.length === 1 ? full("not-dispatched") : { ok: true, result: "read" }));
+      const answer = loadPatiently(me(client));
+      await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS);
+      expect(await answer).toEqual({ ok: true, value: "read" });
+      expect(client.calls).toHaveLength(2);
+    });
+
+    it("say so in plain words when there is still none", async () => {
+      vi.useFakeTimers();
+      const client = answering(() => full("not-dispatched"));
+      const answer = loadPatiently(me(client));
+      await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS);
+      expect(await answer).toEqual({ ok: false, message: "Tavi is busy. Try again in a moment.", code: "BUDGET_EXCEEDED" });
+      expect(client.calls).toHaveLength(2);
+    });
+
+    it("are not asked again for any other refusal", async () => {
+      for (const refusal of [full("unknown"), { ok: false as const, error: { code: "BUDGET_EXCEEDED", message: "Too many tabs" } }]) {
+        const client = answering(() => refusal);
+        expect(await loadPatiently(me(client))).toMatchObject({ ok: false, message: refusal.error?.message });
+        expect(client.calls).toHaveLength(1);
+      }
+    });
+
+    it("are never sent twice by themselves: a write may have been done in part", async () => {
+      const client = answering(() => full("not-dispatched"));
+      expect(await ask(client, "chat-context", { action: "set" })).toMatchObject({ ok: false, message: "Database request queue is full" });
+      expect(client.calls).toHaveLength(1);
     });
   });
 

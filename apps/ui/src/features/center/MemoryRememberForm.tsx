@@ -8,7 +8,7 @@ import { FormActions, FormFailure } from "../settings/FormParts.js";
 import { rememberMemory, type AgentSummary } from "./memory-api.js";
 import { KIND_LABELS, MEMORY_GROUPS } from "./memory-model.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /** Remember: exact content the reader writes, in the scope they pick. */
 export function RememberForm({
@@ -68,7 +68,7 @@ export function RememberForm({
     >
       <div className="memory-form-row">
         <span>
-          <Field id={`${ids}-kind`} label={t("center.remember.kind")}>
+          <FieldParts id={`${ids}-kind`} label={t("center.remember.kind")}>
             <Select value={kind} disabled={busy} onChange={(event) => setKind(event.target.value as MemoryKind)}>
               {MEMORY_GROUPS.map((group) => (
                 <option key={group.kind} value={group.kind}>
@@ -76,10 +76,10 @@ export function RememberForm({
                 </option>
               ))}
             </Select>
-          </Field>
+          </FieldParts>
         </span>
         <span>
-          <Field id={`${ids}-scope`} label={t("center.remember.where")}>
+          <FieldParts id={`${ids}-scope`} label={t("center.remember.where")}>
             <Select value={scope} disabled={busy} onChange={(event) => setScope(event.target.value as MemoryScopeTarget)}>
               <option value="personal">{t("center.memoryModel.scope.personal")}</option>
               <option value="workspace">{t("center.memoryModel.scope.workspace")}</option>
@@ -89,7 +89,7 @@ export function RememberForm({
                 </option>
               ))}
             </Select>
-          </Field>
+          </FieldParts>
         </span>
       </div>
       <p className="memory-hint meta-sm">
@@ -100,16 +100,16 @@ export function RememberForm({
             : t("center.remember.hintAgent")}
       </p>
       {preference ? (
-        <Field id={`${ids}-key`} label={t("center.remember.key")}>
+        <FieldParts id={`${ids}-key`} label={t("center.remember.key")}>
           <input value={key} placeholder="reply.channel" disabled={busy} onChange={(event) => setKey(event.target.value)} />
-        </Field>
+        </FieldParts>
       ) : null}
-      <Field id={`${ids}-title`} label={t("center.remember.title")}>
+      <FieldParts id={`${ids}-title`} label={t("center.remember.title")}>
         <input value={title} maxLength={MAX_MEMORY_TITLE_CHARS} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
-      </Field>
-      <Field id={`${ids}-body`} label={preference ? t("center.remember.value") : t("center.remember.body")}>
+      </FieldParts>
+      <FieldParts id={`${ids}-body`} label={preference ? t("center.remember.value") : t("center.remember.body")}>
         <textarea rows={3} value={body} disabled={busy} onChange={(event) => setBody(event.target.value)} />
-      </Field>
+      </FieldParts>
       <label className="memory-check">
         <input type="checkbox" checked={sensitive} disabled={busy} onChange={(event) => setSensitive(event.target.checked)} />
         {t("center.remember.sensitive")}

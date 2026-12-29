@@ -34,6 +34,11 @@
   align-items: flex-start;
 }
 
+/* Beside the title's own line, however many lines the description under it takes. */
+.settings-head > :not(:first-child) {
+  align-self: flex-start;
+}
+
 /* A page's title (a drilled-in page's `.page-title` carries its status too). */
 .settings-head h1,
 .center-head h1,
@@ -47,13 +52,14 @@
 
 /* Prose keeps a readable measure however wide the page is: a paragraph straight under the page too,
    which `.settings > *` would otherwise give the page's whole width. */
-:where(.settings) p,
-.settings > p {
+:where(.settings) p:where(:not(.empty)),
+.settings > p:not(.empty) {
   max-width: var(--width-prose);
 }
 
-/* Narrower than the column, a paragraph under the page starts on the column's left edge, not in its middle. */
-.settings > p {
+/* Narrower than the column, a paragraph under the page starts on the column's left edge, not in its middle; the box of
+   a list with nothing in it is as wide as the list. */
+.settings > p:not(.empty) {
   margin-inline: max(0%, (100% - var(--width-page)) / 2) auto;
 }
 

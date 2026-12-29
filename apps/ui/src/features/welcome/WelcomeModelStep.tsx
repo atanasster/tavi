@@ -35,7 +35,7 @@ import { type StepProps, useFocusOnEnter, Working } from "./WelcomeStepParts.js"
 import { withCodeSpans, withParts } from "../../ui/with-parts.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Select } from "../../ui/Select.js";
 import { Command } from "../../ui/Command.js";
 
@@ -313,7 +313,7 @@ function KeyForm(
         <form onSubmit={submit}>
           {custom ? (
             <p>
-              <Field id={urlId} label={t("welcome.key.endpoint")}>
+              <FieldParts id={urlId} label={t("welcome.key.endpoint")}>
                 <input
                   type="url"
                   required
@@ -321,14 +321,14 @@ function KeyForm(
                   placeholder="https://example.com/v1"
                   onChange={(event) => setBaseUrl(event.target.value)}
                 />
-              </Field>
+              </FieldParts>
             </p>
           ) : null}
           {keyless ? (
             <p>{t("welcome.key.noKey")}</p>
           ) : (
             <p>
-              <Field
+              <FieldParts
                 id={keyId}
                 label={t("welcome.key.label", { provider: props.preset.name })}
                 hintAs="span"
@@ -350,7 +350,7 @@ function KeyForm(
                   maxLength={16_384}
                   onChange={(event) => setKey(event.target.value)}
                 />
-              </Field>
+              </FieldParts>
             </p>
           )}
           <div className="actions">
@@ -515,7 +515,7 @@ function RolePicker(
           typed (SER8 UI-4). */}
       {props.preset.localOnly ? <p>{t("welcome.key.localHeld", { seconds: String(STREAM_LOCAL_FIRST_BYTE_SECONDS) })}</p> : null}
       <p>
-        <Field id={mainId} label={t("welcome.roles.main")}>
+        <FieldParts id={mainId} label={t("welcome.roles.main")}>
           <Select value={main} onChange={(event) => setMain(event.target.value)}>
             {models.map((model) => (
               <option key={model} value={model}>
@@ -523,10 +523,10 @@ function RolePicker(
               </option>
             ))}
           </Select>
-        </Field>
+        </FieldParts>
       </p>
       <p>
-        <Field id={fastId} label={t("welcome.roles.fast")}>
+        <FieldParts id={fastId} label={t("welcome.roles.fast")}>
           <Select value={fast} onChange={(event) => setFast(event.target.value)}>
             <option value="">{t("welcome.roles.sameAsMain")}</option>
             {models.map((model) => (
@@ -535,7 +535,7 @@ function RolePicker(
               </option>
             ))}
           </Select>
-        </Field>
+        </FieldParts>
       </p>
       {embedding === undefined ? null : (
         <p>

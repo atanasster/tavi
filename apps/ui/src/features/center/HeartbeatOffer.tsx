@@ -7,7 +7,7 @@ import { dismissHeartbeatOffer, getHeartbeatOffer, heartbeatEstimate, startHeart
 import { Button } from "../../ui/Button.js";
 import { heartbeatInterval } from "./heartbeat-options.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /**
  * The heartbeat's first-run offer: one
@@ -62,9 +62,9 @@ export function HeartbeatOffer({ onDone }: { readonly onDone?: (() => void) | un
         })}
       </p>
       <p className="meta-sm">{t("center.heartbeatOffer.hint", { count: estimate.checks })}</p>
-      <Field id={`${ids}-watch`} label={t("center.heartbeatOffer.watch")}>
+      <FieldParts id={`${ids}-watch`} label={t("center.heartbeatOffer.watch")}>
         <textarea className="heartbeat-editor" rows={5} value={instructions} onChange={(event) => setInstructions(event.target.value)} />
-      </Field>
+      </FieldParts>
       <div className="heartbeat-actions cluster">
         <Button
           size="sm"

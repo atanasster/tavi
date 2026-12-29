@@ -6,7 +6,7 @@ import { useT } from "../../lib/i18n.js";
 import { Avatar } from "../../ui/Avatar.js";
 import { Button } from "../../ui/Button.js";
 import { Command } from "../../ui/Command.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Icon } from "../../ui/Icon.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { withParts } from "../../ui/with-parts.js";
@@ -142,7 +142,7 @@ export function SignIn({
         }}
       >
         {picked === undefined ? (
-          <Field label={t("signIn.name")}>
+          <FieldParts label={t("signIn.name")}>
             <input
               ref={nameField}
               name="username"
@@ -153,12 +153,12 @@ export function SignIn({
               spellCheck={false}
               onChange={(event) => setTyped(event.target.value)}
             />
-          </Field>
+          </FieldParts>
         ) : (
           // Not shown: a password manager saves and fills by the name beside the password.
           <KeptUsername name={picked} />
         )}
-        <Field label={picked === undefined ? t("signIn.password") : t("signIn.passwordOf", { name: picked })}>
+        <FieldParts label={picked === undefined ? t("signIn.password") : t("signIn.passwordOf", { name: picked })}>
           <input
             ref={passwordField}
             name="password"
@@ -168,7 +168,7 @@ export function SignIn({
             {...said("password", picked !== undefined)}
             onChange={(event) => setPassword(event.target.value)}
           />
-        </Field>
+        </FieldParts>
         <label className="sign-in-keep">
           <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
           <span>{t("signIn.keep")}</span>

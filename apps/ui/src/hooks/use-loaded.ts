@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DependencyList } from "react";
 
-import type { Outcome } from "../lib/ipc.js";
+import { loadPatiently, type Outcome } from "../lib/ipc.js";
 
 /**
  * A view's data, read from the owner on mount, again on `reload`, and again
  * whenever one of `deps` changes. A failed read keeps the last good `data`
  * beside its `error`, and an answer that arrives after the view is gone (or
- * after a newer read began) is dropped. `replace` puts a value the view
+ * after a newer read began) is dropped. `load` only reads: one the owner had no
+ * room for is asked again (`loadPatiently`). `replace` puts a value the view
  * already holds — a write's answer — in place of the last read.
  *
  * Off (`enabled: false`), nothing is read, and the data held stays; turned on
@@ -62,7 +63,7 @@ export function useLoaded<T>(
         }
         reading.current = true;
         setLoading(true);
-        void latest.current().then((outcome) => {
+        void loadPatiently(() => latest.current()).then((outcome) => {
           reading.current = false;
           if (!mounted.current) return;
           settle(outcome);
@@ -75,7 +76,7 @@ export function useLoaded<T>(
       return undefined;
     }
     setLoading(true);
-    void latest.current().then((outcome) => {
+    void loadPatiently(() => latest.current()).then((outcome) => {
       if (current) settle(outcome);
     });
     return () => {
@@ -123,7 +124,7 @@ export function useLazyLoad<T>(
     const current = ++generation.current;
     setLoading(true);
     setError(undefined);
-    void read().then((outcome) => {
+    void loadPatiently(read).then((outcome) => {
       if (!alive.current || current !== generation.current) return;
       setLoading(false);
       if (outcome.ok) setLoaded(outcome.value);

@@ -286,12 +286,14 @@ export const apps = {
   "apps.connect.willBeAble": "{app} will be able to:",
   "apps.connect.willBeAbleAuthor": "{app} will be able to, in its author's words:",
   /** `{isolation}` is one of `apps.isolation.*`. */
-  "apps.connect.callsGo":
-    "Calls go to {where} ({isolation}). What it returns is treated as untrusted content. Tavi asks before anything changes or is sent; you can tighten this later.",
-  "apps.connect.callsGoPersonal":
-    "Calls go to {where} ({isolation}). What it returns is treated as untrusted, personal data. Tavi asks before anything changes or is sent; you can tighten this later.",
+  "apps.connect.callsGo": "Calls go to {where} ({isolation}).",
+  "apps.connect.callsGoYours": "Calls go only to the address you give it.",
+  "apps.connect.callsStay": "Calls stay on this computer ({isolation}).",
+  "apps.connect.returns":
+    "What it returns is treated as untrusted content. Tavi asks before anything changes or is sent; you can tighten this later.",
+  "apps.connect.returnsPersonal":
+    "What it returns is treated as untrusted, personal data. Tavi asks before anything changes or is sent; you can tighten this later.",
   "apps.connect.anyNetwork": "any network",
-  "apps.connect.nowhere": "nowhere off this computer",
   /** The hosts an app's calls go to, joined with commas. */
   "apps.connect.toHosts": "{hosts}",
   "apps.connect.whoseAccount": "Is this your own account, or one your household or team shares?",

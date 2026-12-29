@@ -7,7 +7,7 @@ import type { Outcome } from "../../lib/ipc.js";
 import { localDay } from "../../lib/time.js";
 import { Avatar } from "../../ui/Avatar.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Icon } from "../../ui/Icon.js";
 import { NewPassword } from "../../ui/NewPassword.js";
 import { Failure } from "../../ui/Parts.js";
@@ -134,7 +134,7 @@ export function Join({
         }}
       >
         {invite ? (
-          <Field label={t("join.name")} error={missing === "name" ? t("signIn.nameMissing") : undefined}>
+          <FieldParts label={t("join.name")} error={missing === "name" ? t("signIn.nameMissing") : undefined}>
             <input
               ref={nameField}
               name="username"
@@ -144,7 +144,7 @@ export function Join({
               spellCheck={false}
               onChange={(event) => setName(event.target.value)}
             />
-          </Field>
+          </FieldParts>
         ) : (
           // Not shown: a password manager keeps the new password by the name beside it.
           <KeptUsername name={name} />

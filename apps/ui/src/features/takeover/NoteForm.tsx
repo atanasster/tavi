@@ -2,7 +2,7 @@ import { BROWSER_LIVE_NOTE_MAX } from "@tavi/contracts";
 import type { ReactNode } from "react";
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /** A short note to Tavi about the browser (why not, what went wrong), sent with `submit`; never a secret. */
 export function NoteForm({
@@ -35,9 +35,9 @@ export function NoteForm({
         onSubmit();
       }}
     >
-      <Field id={id} label={label}>
+      <FieldParts id={id} label={label}>
         <input maxLength={BROWSER_LIVE_NOTE_MAX} value={note} onChange={(event) => onNote(event.target.value)} autoFocus />
-      </Field>
+      </FieldParts>
       <small className="muted">{t("takeover.note.noSecrets")}</small>
       <Button type="submit" className={submitClassName}>
         {submit}

@@ -6,7 +6,7 @@ import { heartbeatHistory, setHeartbeatInstructions } from "./heartbeat-api.js";
 import { heartbeatSuggestions } from "./heartbeat-options.js";
 import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 import type { HeartbeatPage } from "./use-heartbeat-page.js";
 
@@ -152,14 +152,14 @@ export function HeartbeatWatch({
             });
           }}
         >
-          <Field id={`${ids}-text`} label={t("center.heartbeatWatch.instructions")} labelClassName="visually-hidden">
+          <FieldParts id={`${ids}-text`} label={t("center.heartbeatWatch.instructions")} labelClassName="visually-hidden">
             <textarea
               className="heartbeat-editor"
               rows={8}
               value={editing.text}
               onChange={(event) => setEditing({ ...editing, text: event.target.value })}
             />
-          </Field>
+          </FieldParts>
           <div className="heartbeat-actions cluster">
             <Button size="sm" type="submit">
               {t("center.heartbeatWatch.save")}

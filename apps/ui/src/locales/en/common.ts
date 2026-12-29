@@ -8,7 +8,10 @@ export const common = {
   "common.bytes.mib": "{size} MiB",
   /** An archived artifact's metadata in one line: "text/plain, 120 bytes, pending". */
   "common.artifact.meta": { one: "{contentType}, {size} bytes, {state}", other: "{contentType}, {size} bytes, {state}" },
+  /** Beside the label of a field that must be filled. */
+  "common.required": "Required",
   "common.ipc.refused": "{command} was refused",
+  "common.ipc.busy": "Tavi is busy. Try again in a moment.",
   "common.ipc.unreadable": "The owner's {command} answer could not be read. Restart the owner with this build.",
   "common.ipc.listUnreadable": "The owner's {what} could not be read. Restart `tavi serve` on this build, then retry.",
   "common.greeting.morning": "Good morning",

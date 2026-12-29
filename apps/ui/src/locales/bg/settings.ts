@@ -1333,7 +1333,6 @@ export const settings = {
   "settings.connection.firstByteTimeout": "Изчакване за първи отговор (секунди)",
   "settings.connection.firstByteTimeoutLabel": "Изчакване за първи отговор в секунди",
   "settings.connection.firstByteTimeoutPlaceholder": "По подразбиране (60 сек облак, 600 сек локално)",
-  "settings.connection.saveSettings": "Запази промените",
   "settings.connection.submit": "Свържи и открий моделите",
   "settings.connection.managed": `Управлява се от инстанцията на плъгин {instance}. Настрой я в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.plugins")}, а ключовете ѝ пази в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.credentials")}. След промени пусни отново сървъра на Tavi.`,
   "settings.connection.replaceKey": "Смени API ключа",
@@ -1351,8 +1350,6 @@ export const settings = {
   "settings.connection.keep": "Остави я",
   "settings.connection.remove": "Премахни връзката",
   "settings.connection.removeOpen": "Премахни тази връзка…",
-  "settings.connection.saveKey": "Запази новия ключ",
-  "settings.connection.saveReference": "Запази името на ключа",
 
   "settings.editor.saved": "Запазено. Промените важат от следващото съобщение в това работно пространство.",
   "settings.editor.cleared": "Изчистено. От следващото съобщение това работно пространство пак следва вградените инструкции.",

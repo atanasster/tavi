@@ -8,7 +8,7 @@ import { saveAbout } from "./onboarding-api.js";
 import { Notice, StatusNote } from "../../ui/Parts.js";
 import { type StepProps, Working } from "./WelcomeStepParts.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Select } from "../../ui/Select.js";
 import { timeZoneOptions } from "../settings/workspace-api.js";
 
@@ -108,14 +108,14 @@ export function AboutStep(props: StepProps) {
     <form className="welcome-about" onSubmit={(event) => void submit(event)}>
       {fields.includes("name") ? (
         <p>
-          <Field id={nameId} label={t("welcome.about.name")}>
+          <FieldParts id={nameId} label={t("welcome.about.name")}>
             <input value={name} maxLength={80} autoComplete="name" onChange={(event) => setName(event.target.value)} />
-          </Field>
+          </FieldParts>
         </p>
       ) : null}
       {fields.includes("timezone") ? (
         <p>
-          <Field id={zoneId} label={t("welcome.about.zone")}>
+          <FieldParts id={zoneId} label={t("welcome.about.zone")}>
             {/* A picker, as Settings' is, rather than a name to type exactly (SER8 UI-9). */}
             <Select
               value={zone}
@@ -130,12 +130,12 @@ export function AboutStep(props: StepProps) {
                 </option>
               ))}
             </Select>
-          </Field>
+          </FieldParts>
         </p>
       ) : null}
       {fields.includes("activeHours") && current.heartbeatHours !== undefined ? (
         <p>
-          <Field
+          <FieldParts
             id={hoursId}
             label={t("welcome.about.hours")}
             hintAs="span"
@@ -148,7 +148,7 @@ export function AboutStep(props: StepProps) {
               aria-invalid={hoursWrong ? true : undefined}
               onChange={(event) => setHours(event.target.value)}
             />
-          </Field>
+          </FieldParts>
         </p>
       ) : null}
       {current.memoryOn ? (

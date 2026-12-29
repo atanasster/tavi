@@ -43,7 +43,7 @@ import {
   type SkillDecision,
   type SkillEntry,
 } from "./skills-api.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
@@ -436,9 +436,9 @@ function SkillVersionViewer({
                 });
               }}
             >
-              <Field id={`${formId}-edit`} label={t("center.skills.editLabel")}>
+              <FieldParts id={`${formId}-edit`} label={t("center.skills.editLabel")}>
                 <textarea rows={16} value={editing} onChange={(event) => setEditing(event.target.value)} />
-              </Field>
+              </FieldParts>
               <div className="soul-skill-actions">
                 <Button type="submit" disabled={busy || editing.trim() === "" || editing === answer.text}>
                   {t("center.skills.saveVersion")}
@@ -469,14 +469,14 @@ function SkillVersionViewer({
                 });
               }}
             >
-              <Field id={`${formId}-feedback`} label={t("center.skills.feedbackLabel")}>
+              <FieldParts id={`${formId}-feedback`} label={t("center.skills.feedbackLabel")}>
                 <textarea
                   rows={4}
                   maxLength={SKILL_FEEDBACK_MAX_CHARS}
                   value={feedback}
                   onChange={(event) => setFeedback(event.target.value)}
                 />
-              </Field>
+              </FieldParts>
               <div className="soul-skill-actions">
                 <Button type="submit" disabled={busy || feedback.trim() === ""}>
                   {t("center.skills.sendFeedback")}

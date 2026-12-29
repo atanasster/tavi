@@ -32,6 +32,8 @@
     const style = getComputedStyle(element);
     return style.visibility !== "hidden" && style.display !== "none";
   };
+  /** The boxes an element is drawn in: one, or one for each line that an inline element is broken into. */
+  const boxesOf = (element) => [...element.getClientRects()];
   const ownText = (element) =>
     [...element.childNodes]
       .filter((node) => node.nodeType === Node.TEXT_NODE)
@@ -88,12 +90,18 @@
   for (const parent of document.body.querySelectorAll("*")) {
     const controls = [...parent.children].filter((child) => child.matches("button, a, .chip, .badge, label") && visible(child));
     for (let first = 0; first < controls.length; first += 1) {
-      const a = controls[first].getBoundingClientRect();
+      const a = boxesOf(controls[first]);
       for (let second = first + 1; second < controls.length; second += 1) {
-        const b = controls[second].getBoundingClientRect();
-        const crossX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-        const crossY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        if (crossX > 2 && crossY > 2) add("overlap", controls[first], `with ${selectorOf(controls[second])}`);
+        const b = boxesOf(controls[second]);
+        // Line by line: the one box around a link that wraps covers the words beside it on both of its lines.
+        const cross = a.some((one) =>
+          b.some(
+            (other) =>
+              Math.min(one.right, other.right) - Math.max(one.left, other.left) > 2 &&
+              Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 2,
+          ),
+        );
+        if (cross) add("overlap", controls[first], `with ${selectorOf(controls[second])}`);
       }
     }
   }

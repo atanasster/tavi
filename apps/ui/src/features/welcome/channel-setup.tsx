@@ -15,7 +15,7 @@ import { Notice, StatusNote, Failure } from "../../ui/Parts.js";
 import { ChannelNotRunning, notRunningChannel } from "../settings/ChannelNotRunning.js";
 import { PairingLinkBox, claimedSenderLabel, shownPairingCode } from "../../ui/QrCode.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
@@ -180,7 +180,7 @@ export function ChannelForm(props: {
       )}
       {fields.map((field, index) => (
         <p key={field.key}>
-          <Field id={`${fieldId}-${String(index)}`} label={field.label}>
+          <FieldParts id={`${fieldId}-${String(index)}`} label={field.label}>
             <input
               type="password"
               autoComplete="off"
@@ -188,7 +188,7 @@ export function ChannelForm(props: {
               value={values[field.key] ?? ""}
               onChange={(event) => setValues((before) => ({ ...before, [field.key]: event.target.value }))}
             />
-          </Field>
+          </FieldParts>
         </p>
       ))}
       <div className="actions">

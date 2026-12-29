@@ -58,7 +58,7 @@
 
 .settings-fields > label:has(> :is(input, select, textarea):required)::before,
 .settings-panel > label:has(> :is(input, select, textarea):required)::before {
-  content: "Required" / "";
+  content: var(--word-required) / "";
   position: absolute;
   top: 0;
   right: 0;

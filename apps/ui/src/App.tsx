@@ -572,6 +572,7 @@ export function App({
             settingsView={view}
             ideas={offersIdeas}
             accounts={account !== undefined}
+            known={known}
             asking={unitsAsking}
             onSettingsView={(next) =>
               navigate((current) => ({

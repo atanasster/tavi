@@ -26,7 +26,7 @@ import {
 import { Empty } from "../../ui/Empty.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { Button } from "../../ui/Button.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 
 /** The records a chat inherits: the first page of the workspace's approved memory. */
 interface Inherited {
@@ -415,14 +415,14 @@ function ChatNotes({
               });
             }}
           >
-            <Field id={id} label={t("chatPanel.memory.noteField")} labelClassName="visually-hidden">
+            <FieldParts id={id} label={t("chatPanel.memory.noteField")} labelClassName="visually-hidden">
               <input
                 className="field-sm"
                 value={note}
                 placeholder={t("chatPanel.memory.notePlaceholder")}
                 onChange={(event) => setNote(event.target.value)}
               />
-            </Field>
+            </FieldParts>
             <Button variant="ghost" size="sm" type="submit" disabled={busy || note.trim() === ""}>
               {t("chatPanel.memory.add")}
             </Button>

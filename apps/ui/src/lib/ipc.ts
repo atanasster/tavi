@@ -82,6 +82,25 @@ export async function attempt<T>(work: () => Promise<T>, failed: (message: strin
   }
 }
 
+/** How long after the owner had no room for a view's read it is asked once more. */
+export const BUSY_RETRY_MS = 500;
+
+/** The owner's store had no room for a request. Of a command that writes too, some may be done all the same. */
+const turnedAway = (outcome: Outcome<unknown>): boolean =>
+  !outcome.ok && outcome.code === "BUDGET_EXCEEDED" && outcome.details?.["mutationOutcome"] === "not-dispatched";
+
+/**
+ * What a view loads, asked for once more when the owner had no room for it, and said in plain words when there is
+ * still none. Only for what reads: a write is never sent twice.
+ */
+export async function loadPatiently<T>(load: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
+  let outcome = await load();
+  if (!turnedAway(outcome)) return outcome;
+  await new Promise((resolve) => setTimeout(resolve, BUSY_RETRY_MS));
+  outcome = await load();
+  return turnedAway(outcome) ? { ok: false, message: translateNow("common.ipc.busy"), code: "BUDGET_EXCEEDED" } : outcome;
+}
+
 /** What `read` needs of a schema: its safe parse. */
 export interface Readable<T> {
   safeParse(value: unknown): { readonly success: true; readonly data: T } | { readonly success: false };

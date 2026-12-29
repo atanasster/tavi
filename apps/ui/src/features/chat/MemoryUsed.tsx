@@ -20,7 +20,7 @@ import { ANNOUNCER_ID } from "../shell/a11y.js";
 import { Failure } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
-import { Field } from "../../ui/Field.js";
+import { FieldParts } from "../../ui/Field.js";
 import { Icon } from "../../ui/Icon.js";
 
 /** Where a record applies, in a few words. */
@@ -187,13 +187,13 @@ export function MemoryUsed({
               );
             }}
           >
-            <Field id={`${id}-${record.recordId}`} label={t("chat.memoryUsed.correctName", { name })}>
+            <FieldParts id={`${id}-${record.recordId}`} label={t("chat.memoryUsed.correctName", { name })}>
               <textarea
                 value={editing.text}
                 rows={3}
                 onChange={(event) => setEditing({ recordId: record.recordId, text: event.target.value })}
               />
-            </Field>
+            </FieldParts>
             <div className="memory-card-actions">
               <Button size="sm" type="submit" disabled={disabled || editing.text.trim() === ""}>
                 {t("chat.memoryUsed.save")}

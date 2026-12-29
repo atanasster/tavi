@@ -592,7 +592,7 @@ describe("the Models page", () => {
     );
     await click(byLabel("Manage Local"));
     await type(byLabel<HTMLInputElement>("New key for Local"), "replacement");
-    expect(byText("Save new key")?.disabled).toBe(true);
+    expect(byText("Save")?.disabled).toBe(true);
     await click(byText("Remove this connection…"));
     expect(fake.writes).toHaveLength(0);
     await click(byText("Remove connection"));
@@ -611,10 +611,10 @@ describe("the Models page", () => {
       .find((label) => label.textContent?.includes("Local only: chats on this server never go to a cloud model"))
       ?.querySelector("input");
     expect(box?.checked).toBe(true);
-    // Nothing changed: the save names what it would save, and is off.
-    expect(byText("Save credential name")?.disabled).toBe(true);
+    // Nothing changed: there is nothing to save yet.
+    expect(byText("Save")?.disabled).toBe(true);
     await click(box ?? null);
-    await click(byText("Save changes"));
+    await click(byText("Save"));
     expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "add", connectionId: "local", localOnly: false });
   });
 });
