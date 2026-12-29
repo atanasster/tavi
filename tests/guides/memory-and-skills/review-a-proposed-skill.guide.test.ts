@@ -75,7 +75,7 @@ walkGuide("memory-and-skills/review-a-proposed-skill", {
       await section.getByRole("heading", { name: "Waiting for review" }).waitFor();
       const viewer = await openVersion(page, proposal.skillId, proposal.version);
       await viewer.getByText(/^Proposed by the agent/).waitFor();
-      await viewer.locator("details.soul-skill-trace ol li").first().waitFor();
+      await viewer.locator("details.skill-trace ol li").first().waitFor();
       await page.setViewportSize({ width: 1280, height: 1400 });
       await viewer.evaluate((element) => element.scrollIntoView({ block: "center" }));
       await walk.shot(viewer);
@@ -84,9 +84,9 @@ walkGuide("memory-and-skills/review-a-proposed-skill", {
     "send-it-back-with-feedback": async (walk) => {
       const proposal = first as SkillRow;
       const page = await walk.page();
-      const viewer = page.locator(`section.soul-skill-viewer[aria-label="${proposal.skillId}@${proposal.version}"]`);
+      const viewer = page.locator(`section.skill-viewer[aria-label="${proposal.skillId}@${proposal.version}"]`);
       await viewer.getByRole("button", { name: "Regenerate with feedback" }).click();
-      const form = viewer.locator("form.soul-skill-feedback");
+      const form = viewer.locator("form.skill-feedback");
       await form.getByRole("textbox").fill("Also group the action items by owner.");
       await form.scrollIntoViewIfNeeded();
       await walk.shot(form);
@@ -108,14 +108,14 @@ walkGuide("memory-and-skills/review-a-proposed-skill", {
       const { page } = await skillsSection(walk.open);
       const viewer = await openVersion(page, proposal.skillId, proposal.version);
       await viewer.getByRole("button", { name: "Edit", exact: true }).click();
-      const box = viewer.locator("form.soul-skill-edit textarea");
+      const box = viewer.locator("form.skill-edit textarea");
       const text = await box.inputValue();
       await box.fill(`${text.trimEnd()}\n\nLeave out a line marked DONE: it is no longer an action item.\n`);
       await viewer.getByRole("button", { name: "Save as a new version" }).click();
       await expect.poll(() => proposals(walk, chat).some((row) => row.version.startsWith("edited-")), { timeout: 15_000 }).toBe(true);
       edited = proposals(walk, chat).find((row) => row.version.startsWith("edited-"));
       await reviewed(walk.taviJson, proposal.skillId, proposal.version, "rejected");
-      const after = page.locator(`section.soul-skill-viewer[aria-label="${edited?.skillId}@${edited?.version}"]`);
+      const after = page.locator(`section.skill-viewer[aria-label="${edited?.skillId}@${edited?.version}"]`);
       await after.locator(".diff-added").first().waitFor();
       await page.setViewportSize({ width: 1280, height: 1400 });
       await after.evaluate((element) => element.scrollIntoView({ block: "center" }));
@@ -130,7 +130,7 @@ walkGuide("memory-and-skills/review-a-proposed-skill", {
     "approve-it-then-activate-it": async (walk) => {
       const version = edited as SkillRow;
       const page = await walk.page();
-      const viewer = page.locator(`section.soul-skill-viewer[aria-label="${version.skillId}@${version.version}"]`);
+      const viewer = page.locator(`section.skill-viewer[aria-label="${version.skillId}@${version.version}"]`);
       await approveAndActivate(walk, viewer, version.skillId, version.version, true);
       // The first proposal still waits: rejected from its own review.
       const proposal = first as SkillRow;

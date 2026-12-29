@@ -305,7 +305,7 @@ export function App({
   const offersChatContext = features.includes(CHAT_CONTEXT_FEATURE);
   // In a chat somebody else shared they are theirs alone, as its name is.
   const chatEditable = offersChatContext && ownChat;
-  /** Whether the owner offers the `skills` command: Soul & memory then lists the workspace's skills. */
+  /** Whether the owner offers the `skills` command: Memory & skills then lists the workspace's skills. */
   const offersSkills = features.includes("skills");
   /** What changes when a turn of the open chat ends or the workspace's memory changes: the open panel's tabs read again then. */
   const chatLive = current === undefined || route !== "chat" || !panel.open ? "" : `${turnVersion(current)}|${feed.revisions.memory ?? 0}`;

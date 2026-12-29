@@ -41,7 +41,7 @@ export const nav = {
   "nav.center.approvals": "Approvals",
   "nav.center.schedule": "Schedule",
   "nav.center.heartbeat": "Heartbeat",
-  "nav.center.identity": "Soul & memory",
+  "nav.center.identity": "Memory & skills",
   "nav.center.browser": "Browser",
   "nav.center.waitingOnYou": "Waiting on you",
   "nav.center.servers": "Servers",

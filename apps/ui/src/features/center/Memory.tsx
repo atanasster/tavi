@@ -7,27 +7,28 @@ import {
   MEMORY_IPC_LIST_MAX,
   MEMORY_PARTIAL_MATCHES,
   memoryRecordIsPast,
+  effectiveMemorySettings,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 
 import { useT } from "../../lib/i18n.js";
 import { useSearchQuery } from "../../hooks/page.js";
+import { useLoaded } from "../../hooks/use-loaded.js";
 import { mergeBy, useOlderPage } from "../../lib/paging.js";
 import { Empty } from "../../ui/Empty.js";
 import { Icon } from "../../ui/Icon.js";
 import { LoadMore, Pending, SearchField, StatusNote } from "../../ui/Parts.js";
 import { LoadError } from "../settings/FormParts.js";
-import { listMemory, MEMORY_PAGE_SIZE, memoryUsage, type AgentSummary } from "./memory-api.js";
+import { listMemory, loadMemorySettings, MEMORY_PAGE_SIZE, memoryUsage, type AgentSummary } from "./memory-api.js";
 import { groupByKind, otherPeopleLine, otherProposalsLine, refreshRecords, usageLine, type ListedRecords } from "./memory-model.js";
 import { PastMemory } from "./MemoryPast.js";
 import { proposalsHeadline, Proposal, MemoryBulkDecide } from "./MemoryProposals.js";
 import { recordKey, type Context } from "./MemoryRecord.js";
 import { RememberForm } from "./MemoryRememberForm.js";
 import { MemoryRow } from "./MemoryRow.js";
-import { MemoryModeReader, MemorySettingsCard, type MemoryMode } from "./MemorySettingsCard.js";
 import { TidyUpSuggestions } from "./MemoryTidyUp.js";
 import { Button } from "../../ui/Button.js";
-import { useAdmin, useWorkspace } from "../shell/Workspace.js";
+import { useWorkspace } from "../shell/Workspace.js";
 
 /**
  * The Memory pane: what the agent proposes
@@ -52,6 +53,13 @@ interface Proposals extends ListedRecords {
   readonly otherProposals: MemoryListAnswer["otherProposals"];
 }
 
+/** The memory settings as they are, once read: Settings → Memory is where an admin changes them. */
+function useMemoryMode() {
+  const { client, workspaceId } = useWorkspace();
+  const { data } = useLoaded(() => loadMemorySettings(client, workspaceId), [client, workspaceId]);
+  return data === undefined ? undefined : (data.effective.memory ?? effectiveMemorySettings(data.settings.memory));
+}
+
 export function MemoryPane({
   agents,
   people,
@@ -61,11 +69,8 @@ export function MemoryPane({
   proposalCount,
   focusProposals,
   onProposalsFocused,
-  onModels,
 }: {
   readonly agents: readonly AgentSummary[];
-  /** Settings → Models, where the capture model (the `extraction` role) is chosen; absent, its link is followed as an address. */
-  readonly onModels?: (() => void) | undefined;
   /** How many proposals wait in all, from the feed's summary: "showing 50 of 120". */
   readonly proposalCount?: number | undefined;
   /** People's names by principal id, from the feed's summary. */
@@ -219,20 +224,19 @@ export function MemoryPane({
   const proposalTotal =
     proposals !== undefined && proposalCount !== undefined && proposalCount >= proposals.length ? proposalCount : undefined;
   const loaded = listed !== undefined && proposals !== undefined;
-  /** Whether memory is on and proposes, as the settings card read it: the empty text says what will happen. */
-  const [mode, setMode] = useState<MemoryMode>();
-  const admin = useAdmin();
+  /** Whether memory is on and proposes: the empty text says what will happen. */
+  const mode = useMemoryMode();
   const nothing = loaded && records.length === 0 && (proposals?.length ?? 0) === 0 && query === "";
 
   return (
-    <section className="soul-pane card-flat" aria-labelledby="memory-title">
-      <header className="soul-pane-head">
-        <span className="soul-glyph soul-glyph-memory" aria-hidden="true">
-          <Icon name="center-soul" size="sm" />
+    <section className="memory-pane card-flat" aria-labelledby="memory-title">
+      <header className="memory-pane-head">
+        <span className="memory-glyph" aria-hidden="true">
+          <Icon name="center-memory" size="sm" />
         </span>
         <div>
           <h2 id="memory-title">{t("center.memory.title")}</h2>
-          <p className="soul-pane-sub meta-sm soul-figure">{usage === undefined ? " " : usageLine(usage)}</p>
+          <p className="memory-pane-sub meta-sm memory-figure">{usage === undefined ? " " : usageLine(usage)}</p>
         </div>
         {/* Opens only: a half-filled form is closed by its own Cancel, never by a second press here. */}
         <Button size="sm" aria-expanded={remembering} aria-controls={rememberId} onClick={() => setRemembering(true)}>
@@ -240,8 +244,6 @@ export function MemoryPane({
           {t("center.memory.remember")}
         </Button>
       </header>
-
-      {admin ? <MemorySettingsCard onModels={onModels} onMode={setMode} /> : <MemoryModeReader onMode={setMode} />}
 
       {remembering ? (
         <RememberForm
@@ -326,7 +328,7 @@ export function MemoryPane({
         <section key={group.kind} className="memory-group" aria-labelledby={`memory-group-${group.kind}`}>
           <h3 className="eyebrow" id={`memory-group-${group.kind}`}>
             <span>{group.label}</span>
-            <span className="soul-figure">{group.records.length}</span>
+            <span className="memory-figure">{group.records.length}</span>
           </h3>
           <ul className="list-reset">
             {group.records.map((item) => (

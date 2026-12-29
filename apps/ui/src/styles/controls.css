@@ -651,6 +651,12 @@ summary.disclosure {
   color: hsl(var(--foreground));
 }
 
+@media (hover: none) and (pointer: coarse) {
+  .tabs-underline [role="tab"] {
+    min-height: var(--size-touch);
+  }
+}
+
 /* A card, as ai-finance draws one: hairline, card surface, the faintest
    shadow. A flat card (.card-flat) is the same surface with a softer
    hairline and no shadow. */
@@ -748,7 +754,7 @@ summary.disclosure {
 .center-from,
 .picker-filters,
 .center-row-meta,
-.soul-preview-for,
+.instructions-agent,
 .reminder-deliver label,
 .need-undo,
 .need-footer,
@@ -757,8 +763,8 @@ summary.disclosure {
 .apps-filters,
 .apps-tool-choice,
 .pairing-command,
-.soul-skill-viewer > header,
-.soul-skill-actions {
+.skill-viewer > header,
+.skill-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

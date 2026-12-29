@@ -551,8 +551,8 @@ offered where the owner offers Schedule.
 **Details**. One section is open at a time; choosing another's heading opens it
 and folds the one that was open, and choosing the open one's heading folds it.
 Setup opens on **Instructions**, unless a link named another section: a link to
-"this chat's memory", such as a chat's notes in the Command Center's Soul &
-memory, opens it on **Memory**.
+"this chat's memory", such as a chat's notes in the Command Center's Memory &
+skills, opens it on **Memory**.
 
 Setup's **Memory** section starts with the chat's memory switch, a button that
 says **Memory on** or **Memory off**: off, nothing is recalled into the chat
@@ -585,7 +585,7 @@ which carries them. Below, the section shows the prompt the chat's next turn get
 (the workspace's base as it is now, then its instructions) with about how many
 tokens of the context budget it takes before memory and skills (warned when
 close to it or over, when calls are refused), and sends you to Settings →
-Instructions or Soul & memory for the inherited layers. A chat's instructions
+Instructions for the inherited layers. A chat's instructions
 apply wherever the owner runs it: the web canvas, the terminal, Telegram or
 email alike. `tavi tasks instructions <task-id> [show|history|set
 "<text>"|reset]` reads and saves the same instructions from a terminal.
@@ -1057,8 +1057,8 @@ count, and a screen reader hears it too, along with each reminder as it fires
 ![The Command Center's Schedule: reminders and a schedule in the order they run, with the rail of what is waiting and coming up](assets/screens/center-schedule.png)
 
 **Center** is offered when the owner supports it. The chats column becomes its
-section nav: **Activity**, **Approvals**, **Schedule**, **Heartbeat**, **Soul &
-memory** and **Browser**, each with a live count. A section appears only when
+section nav: **Activity**, **Approvals**, **Schedule**, **Heartbeat**, **Memory &
+skills** and **Browser**, each with a live count. A section appears only when
 the owner offers what it reads, and the address of one it does not offer opens
 Activity.
 
@@ -1443,36 +1443,22 @@ when, with **Load more** for older ones. Both lists refresh as decisions arrive
 from anywhere. Calls a rule allowed without asking are not listed; they are in
 the task's transcript.
 
-### Soul & memory
+### Memory & skills
 
-![Soul & memory: the system prompt's parts on the left, memory settings and records on the right](assets/screens/center-memory.png)
+![Memory & skills: what Tavi remembers with its count, proposals and records, and the skills below](assets/screens/center-memory.png)
 
-Soul & memory shows who the agent is told to be and what it knows about you, in
-two panes side by side (stacked on a narrower window), and below them **Chat
-notes**: every chat's notes in one list, each under its chat's name, which opens
-that chat with its panel on Memory.
-
-**Soul** lists the layers a new task's instructions are built from, in the order
-the model receives them, each with its length: the shipped default (struck
-through when your prompt replaces it), your prompt, an agent's persona, and the runtime facts and memory context, which are written per response (open
-**Sample facts** to see an example). **Layers for** shows them for a plain task
-(**None (plain tasks)**, the default) or for one agent. Below it, **Your
-prompt** is the same editor as Settings → Instructions (Save checks the
-revision you started from; if someone saved meanwhile your draft is kept, with
-**Reload saved** and **Copy draft**; **Use shipped default** stages a reset),
-**Persona** picks an agent and edits its persona the same way (for an agent a
-routine runs, it says the routine keeps its own pinned instructions), and
-**Shipped default** shows the built-in prompt read-only. Changes apply from the
-next message.
+Memory & skills shows what the agent knows about you and the skills it follows,
+and between them **Chat notes**: every chat's notes in one list, each under its
+chat's name, which opens that chat with its panel on Memory. How memory works is
+set in Settings → **Memory** (**Memory settings** goes there), and who the agent
+is told to be in Settings → **Instructions**.
 
 **Memory** shows your records and the space they use against your quota, then
-its settings (on or paused, learning from chats, kinds kept without asking,
-sensitive topics, search quality, digest, tidy-up suggestions, limits and the
-memory provider), then what the agent proposes to remember (**Keep** or
-**Discard** each, **Keep all** / **Discard all**), then your memory grouped into
-Facts, Preferences, Lessons and Summaries, with **Past**, search, **Reveal**,
-**Correct**, **Forget** and **Remember**. Other people's memory is never listed,
-only counted per person. Every control is described in [MEMORY.md](MEMORY.md).
+what the agent proposes to remember (**Keep** or **Discard** each, **Keep all** /
+**Discard all**), then your memory grouped into Facts, Preferences, Lessons and
+Summaries, with **Past**, search, **Reveal**, **Correct**, **Forget** and
+**Remember**. Other people's memory is never listed, only counted per person.
+Every control is described in [MEMORY.md](MEMORY.md).
 
 **Skills** (when the owner offers them) lists what waits for review first, then
 every skill with its versions, use count and last use. A version opens its text,
@@ -1544,7 +1530,10 @@ other page opens Account, and a search finds nothing of the others. The pages:
   ([LANGUAGES.md](LANGUAGES.md)), and the time zone the agent states the local
   time in, whose first entry is the zone of Tavi's own computer.
 - **Memory**: whether Tavi remembers and learns from chats, and the way to what
-  it remembers, in Center → Soul & memory ([MEMORY.md](MEMORY.md)).
+  it remembers, in Center → Memory & skills. For whoever may change the
+  workspace's settings, also what is kept without asking, how memories are
+  found, the digest and tidy-ups, the limits, and who keeps them
+  ([MEMORY.md](MEMORY.md#b3-the-memory-settings-section)).
 - **People**: [who signs in](#people), what everyone starts with (the language
   and time zone of whoever chose none), and **People on channels**. Where nobody
   signs in, the page is the people on channels.
@@ -1586,10 +1575,20 @@ other page opens Account, and a search finds nothing of the others. The pages:
   credential `rhumb`), after which the owner checks daily which models in use
   retire, are redirected or change price; with one stored, **Check now** runs
   `tavi models sync` and says what it found.
-- **Instructions**: the built-in base prompt, or a workspace's own, with the
-  shipped text shown and an override saved as a revision.
+- **Instructions**: who the agent is told to be. **What you write** has three
+  tabs: **Your prompt** (the base prompt of every chat, saved as a revision; if
+  someone saved meanwhile your draft is kept, with **Reload saved** and **Copy
+  draft**, and **Restore default** stages a reset), **Persona** (picks an agent
+  and edits its persona the same way; for an agent a routine runs, it says the
+  routine keeps its own pinned instructions, with the way to it) and **Shipped
+  default**, read-only. **What a chat starts with** lists the layers in the order
+  the model receives them, each with its length: the shipped default (struck
+  through when your prompt replaces it), your prompt, an agent's persona, and the
+  runtime facts and memory context, which are written per response (open **Sample
+  facts** to see an example). **Layers for** shows them for a plain task or for
+  one agent. Changes apply from the next message.
 
-  ![Settings → Instructions: the built-in default in an editor with its character count, Save, Discard and Write a custom prompt, and the shipped default folded below](assets/screens/settings-system-prompt.png)
+  ![Settings → Instructions: Your prompt with the shipped default in use, Persona and Shipped default beside it, and under them the layers a chat starts with](assets/screens/settings-system-prompt.png)
 
 - **Abilities**: what Tavi can do besides talking. **Task summaries** (the switch
   that turns generated task titles and summaries off, and the model that writes
@@ -1729,7 +1728,7 @@ the main column until the chat or page is ready:
 | `/tasks/<taskId>` | The chat, reading that session |
 | `/tasks/<taskId>/<tab>` | The same, with the chat panel open on `activity`, `files` or `setup`. An address from before still opens: `schedule` opens Activity, and `memory`, `instructions` and `details` open Setup with that section open; the address bar is corrected to `activity` or `setup` |
 | `/tasks/<taskId>/plugin:<plugin-id>/<contribution-id>` | The same, on a plugin's tab |
-| `/center`, `/center/<section>` | The Command Center at `activity` (the default), `approvals`, `schedule`, `heartbeat`, `identity` (Soul & memory) or `browser` |
+| `/center`, `/center/<section>` | The Command Center at `activity` (the default), `approvals`, `schedule`, `heartbeat`, `identity` (Memory & skills) or `browser` |
 | `/center/schedule/routines/<routineId>` | A routine's page; `/runs/<runId>` beneath it is one of its runs |
 | `/center/schedule/reminders/<reminderId>` | A reminder's page |
 | `/center/schedule/schedules/<scheduleId>` | A plain schedule's page |
@@ -1825,7 +1824,7 @@ focus and selected states 3:1 in both themes, checked from the tokens by
 
 The layout has five breakpoints, named once in `apps/ui/src/styles/breakpoints.css`
 as `@custom-media` and read by every stylesheet as `@media (--phone)`: `--phone`
-(up to 720px), `--wide` (from 960px: Soul & memory's two panes, Welcome's step
+(up to 720px), `--wide` (from 960px: Welcome's step
 rail), `--overlay` (721–1279px: the chat panel over the transcript),
 `--undocked` (below 1280px: the Command Center's rail under its section) and
 `--short` (up to 500px tall, a phone on its side: the transcript keeps the

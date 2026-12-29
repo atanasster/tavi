@@ -187,7 +187,7 @@ What you can do in the web canvas:
 - **Chat (`Home` and side chats)**: Read streaming replies, review syntax-highlighted unified file diffs before `fs.write` or `fs.edit` touches disk, and approve or deny tool calls inline.
 - **Right-hand Chat Panel**: Inspect live tool **Activity**, conversation **Schedule** items, **Memory** items cited in the turn, **Instructions**, and **Details**.
 - **Live Browser & Takeover**: Watch Tavi's Chromium tab in real time, and click **Take over** when a login, MFA challenge, CAPTCHA, or final checkout/application review needs your own hands.
-- **Command Center**: Review global **Activity**, **Schedule** (routines, cron jobs, reminders), **Heartbeat**, pending **Approvals**, **Soul & memory**, and **Browser** sessions.
+- **Command Center**: Review global **Activity**, **Schedule** (routines, cron jobs, reminders), **Heartbeat**, pending **Approvals**, **Memory & skills**, and **Browser** sessions.
 - **Ideas Tab**: Browse personalized workflow suggestions backed by your enabled capabilities (`Try it`, `Pin`, `Make it recurring…`, `Remind me…`).
 - **Settings**: an overview and a search over **Account**, **Memory**, **People**, **Home devices**, **Access**, **Models**, **Instructions**, **Abilities** (web search, web browser, Ideas), **Apps** (with channels, including Telegram one-time pairing codes and QR codes), **Permissions**, and **Advanced** (plugins, stored keys).
 
@@ -419,7 +419,7 @@ Each walkthrough below shows how to run a real workflow across Tavi's surfaces, 
   - `/why` — shows the exact memory items, skills, and provenance that shaped the last reply.
   - `/forget <query>` — removes matching memories and cascades deletion to any Ideas that cited them.
 - **How governance works**:
-  - Model-proposed memories never become active silently when a turn is tainted; they enter a pending **review queue** (`tavi memory review` or **Command Center → Soul & memory**).
+  - Model-proposed memories never become active silently when a turn is tainted; they enter a pending **review queue** (`tavi memory review` or **Command Center → Memory & skills**).
   - Skills (`SKILL.md`) are versioned, scanned for prompt injection, and rolled out with bounded evaluation so a faulty skill revision can be rolled back automatically.
 - **Deep-dive guides**: [MEMORY.md](MEMORY.md), [SKILLS.md](SKILLS.md).
 

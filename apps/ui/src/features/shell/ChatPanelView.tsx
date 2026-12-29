@@ -321,7 +321,6 @@ export function ChatPanelView({
                         draft={draftInstructions}
                         onDraft={setDraftInstructions}
                         onSettings={admin ? () => navigate((now) => ({ ...now, ...settingsPage("instructions") })) : undefined}
-                        onSoul={sections.includes("identity") ? () => openSection("identity") : undefined}
                         onOpenTask={(taskId) => void follow(taskId)}
                         onSaved={chatChanged}
                         version={chatLive}

@@ -41,7 +41,7 @@ walkGuide("memory-and-skills/import-agent-skills", {
     "approve-it-then-activate-it": async (walk) => {
       const page = await walk.page();
       // Another author's archive: Approve asks once, as the CLI asks for --yes.
-      await approveAndActivate(walk, page.locator(`section.soul-skill-viewer[aria-label="${SKILL}@${VERSION}"]`), SKILL, VERSION, true);
+      await approveAndActivate(walk, page.locator(`section.skill-viewer[aria-label="${SKILL}@${VERSION}"]`), SKILL, VERSION, true);
       await page.setViewportSize({ width: 1280, height: 800 });
     },
     "ask-for-the-job-it-does": async (walk) => {

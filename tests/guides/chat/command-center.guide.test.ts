@@ -81,9 +81,9 @@ walkGuide("chat/command-center", {
       await page.getByText("What should I keep an eye on?").waitFor();
       await walk.shot();
     },
-    "read-tavi-s-soul-and-memory": async (walk) => {
+    "read-what-tavi-remembers": async (walk) => {
       const page = await walk.page();
-      await section(page, "Soul & memory", "identity");
+      await section(page, "Memory & skills", "identity");
       await page.getByText("I am vegetarian and allergic to peanuts.").waitFor();
       await walk.shot();
     },

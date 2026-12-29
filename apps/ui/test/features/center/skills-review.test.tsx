@@ -10,7 +10,7 @@ import { button, clickSettled as click, mountSettled as mount } from "../../supp
 import { InWorkspace } from "../../support/workspace.js";
 
 /**
- * Soul & memory → Skills, reviewing an agent's proposal: the tool trace of
+ * Memory & skills → Skills, reviewing an agent's proposal: the tool trace of
  * the task it came from, what its turn read that Tavi does not trust, Edit
  * (a new proposed version following it) and Regenerate-with-feedback (the
  * feedback sent to its chat as the person's message), and a chat card's
@@ -117,8 +117,8 @@ describe("reviewing an agent's skill proposal", () => {
       </InWorkspace>,
     );
     await openProposal(page);
-    expect(page.querySelector(".soul-skill-body")?.textContent).toContain("1. Gather.");
-    expect(page.querySelector(".soul-skill-viewer")?.textContent).toContain("An admin of this Tavi decides whether to use it.");
+    expect(page.querySelector(".skill-body")?.textContent).toContain("1. Gather.");
+    expect(page.querySelector(".skill-viewer")?.textContent).toContain("An admin of this Tavi decides whether to use it.");
     for (const label of ["Approve", "Reject", "Edit"]) expect(button(page, label), label).toBeUndefined();
     expect(asked.map(({ payload }) => payload["action"])).not.toContain("trace");
   });
@@ -131,9 +131,9 @@ describe("reviewing an agent's skill proposal", () => {
       </InWorkspace>,
     );
     await openProposal(page);
-    const calls = [...page.querySelectorAll(".soul-skill-trace-calls li")].map((item) => item.textContent);
+    const calls = [...page.querySelectorAll(".skill-trace-calls li")].map((item) => item.textContent);
     expect(calls).toEqual(['web_fetch {"url":"https://example.com/report"}', 'sandbox.run {"command":"wc -l"} — failed']);
-    expect(page.querySelector(".soul-skill-trace summary")?.textContent).toBe("What the task did (5 tool calls)");
+    expect(page.querySelector(".skill-trace summary")?.textContent).toBe("What the task did (5 tool calls)");
     expect(page.textContent).toContain("… and 3 more");
   });
 
@@ -179,7 +179,7 @@ describe("reviewing an agent's skill proposal", () => {
     );
     await openProposal(page);
     await click(button(page, "Edit"));
-    const box = page.querySelector(".soul-skill-edit textarea");
+    const box = page.querySelector(".skill-edit textarea");
     expect((box as HTMLTextAreaElement).value).toBe("1. Gather.\n2. Check.");
     // Unchanged, there is nothing to save.
     expect(button(page, "Save as a new version")?.disabled).toBe(true);
@@ -192,8 +192,8 @@ describe("reviewing an agent's skill proposal", () => {
       version: "proposed-20261027120000",
       body: "1. Gather.\n2. Check the totals twice.",
     });
-    expect(page.querySelector(".soul-skill-viewer h3")?.textContent).toBe("weekly-report@edited-20261027130000");
-    expect(page.querySelector(".soul-skill-viewer")?.textContent).toContain("Check the totals twice");
+    expect(page.querySelector(".skill-viewer h3")?.textContent).toBe("weekly-report@edited-20261027130000");
+    expect(page.querySelector(".skill-viewer")?.textContent).toContain("Check the totals twice");
   });
 
   it("sends feedback to the chat the proposal came from, as the person's message asking to propose again", async () => {
@@ -206,13 +206,13 @@ describe("reviewing an agent's skill proposal", () => {
     await openProposal(page);
     await click(button(page, "Regenerate with feedback"));
     expect(button(page, "Send feedback")?.disabled).toBe(true);
-    await type(page.querySelector(".soul-skill-feedback textarea"), "Use the finance sheet, not the email.");
+    await type(page.querySelector(".skill-feedback textarea"), "Use the finance sheet, not the email.");
     await click(button(page, "Send feedback"));
     const reply = asked.find((entry) => entry.command === "reply")?.payload;
     expect(reply).toMatchObject({ workspaceId: "default", taskId: "chat-1", clientMessageId: expect.stringMatching(/^skill-feedback-/) });
     expect(reply?.["text"]).toContain('propose the skill "Weekly report" (weekly-report) again with skills.propose');
     expect(reply?.["text"]).toContain("Use the finance sheet, not the email.");
-    expect(page.querySelector(".soul-skill-viewer [role=status]")?.textContent).toMatch(/^Sent to chat chat-1 as your message/);
+    expect(page.querySelector(".skill-viewer [role=status]")?.textContent).toMatch(/^Sent to chat chat-1 as your message/);
   });
 
   it("says each activation as a local time and what changed, not a raw UTC timestamp", async () => {
@@ -252,8 +252,8 @@ describe("reviewing an agent's skill proposal", () => {
       </InWorkspace>,
     );
     await openProposal(page);
-    expect(page.querySelector(".soul-skill-viewer .soul-skill-hash")?.textContent).toBe("a".repeat(64));
-    const panel = page.querySelector(".soul-skill-body");
+    expect(page.querySelector(".skill-viewer .skill-hash")?.textContent).toBe("a".repeat(64));
+    const panel = page.querySelector(".skill-body");
     expect(panel?.getAttribute("tabindex")).toBe("0");
     expect(panel?.getAttribute("role")).toBe("region");
     expect(panel?.getAttribute("aria-label")).toBe("SKILL.md text");
@@ -343,13 +343,13 @@ describe("reviewing an agent's skill proposal", () => {
         <SkillsPane revision={0} />
       </InWorkspace>,
     );
-    expect(page.querySelector(".soul-skill-viewer h3")?.textContent).toBe("weekly-report@proposed-20261027120000");
+    expect(page.querySelector(".skill-viewer h3")?.textContent).toBe("weekly-report@proposed-20261027120000");
     // Taken once: the page shown again opens nothing by itself.
     const again = await mount(
       <InWorkspace client={client}>
         <SkillsPane revision={0} />
       </InWorkspace>,
     );
-    expect(again.querySelector(".soul-skill-viewer")).toBeNull();
+    expect(again.querySelector(".skill-viewer")).toBeNull();
   });
 });

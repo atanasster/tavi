@@ -2,7 +2,7 @@
 
 Choose how much Tavi learns: turn memory off in one chat, stop Tavi suggesting things to remember, or pause memory everywhere for a while. Nothing you kept is deleted by any of these. About three minutes.
 
-> **Uses:** memory settings (Command Center → **Soul & memory**, `tavi memory config`) · `/memory` in a chat · the **Memory on** button in the chat panel's **Setup** tab
+> **Uses:** memory settings (Settings → **Memory**, `tavi memory config`) · `/memory` in a chat · the **Memory on** button in the chat panel's **Setup** tab
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. See what memory is doing
@@ -19,16 +19,16 @@ Choose **Show this chat's panel** (top right), then the **Setup** tab, and open 
 
 ## 3. Stop Tavi suggesting memories
 
-Open **Center → Soul & memory** and, under **Settings**, turn off **Learn from chats**. Tavi stops proposing things to remember in every chat, but still uses what you kept, and what you save yourself is still kept.
+Open **Settings → Memory** and, under **Remembering**, turn off **Learn from chats**. Tavi stops proposing things to remember in every chat, but still uses what you kept, and what you save yourself is still kept.
 
 <!-- cover -->
-![The Settings card in Soul & memory: Memory on, Learn from chats off with Off: only what you write yourself](../../assets/use-cases/memory-and-skills/pause-memory/03-stop-tavi-suggesting-memories.webp)
+![Settings, Memory: under Remembering, Use memory on and Learn from chats off: Tavi remembers only what you write down yourself](../../assets/use-cases/memory-and-skills/pause-memory/03-stop-tavi-suggesting-memories.webp)
 
 ## 4. Pause memory everywhere
 
-Turn off **Memory** at the top of the same card. While it's paused, no chat recalls or learns anything, and your kept memories wait unchanged. `/memory pause` in a chat does the same.
+Turn off **Use memory**, the row above it. While it's paused, no chat recalls or learns anything, and your kept memories wait unchanged. `/memory pause` in a chat does the same.
 
-![The Settings card with Memory off: Paused: nothing is recalled or captured; what is kept stays](../../assets/use-cases/memory-and-skills/pause-memory/04-pause-memory-everywhere.webp)
+![Settings, Memory, with Use memory off: paused, Tavi recalls and learns nothing in any chat, and what it has kept stays](../../assets/use-cases/memory-and-skills/pause-memory/04-pause-memory-everywhere.webp)
 
 ## 5. Turn it back on from the terminal
 

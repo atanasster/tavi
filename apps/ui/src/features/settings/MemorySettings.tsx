@@ -2,10 +2,10 @@ import { useT } from "../../lib/i18n.js";
 import { Notice, PageHead } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { LinkRow } from "../../ui/SettingRow.js";
-import { MemorySettingsCard } from "../center/MemorySettingsCard.js";
 import { AppLink } from "../shell/AppLink.js";
 import { centerPath } from "../shell/route.js";
 import { useAdmin } from "../shell/Workspace.js";
+import { MemoryRows } from "./MemoryRows.js";
 import type { OpenSettings } from "./SettingsLink.js";
 
 /** Settings → Memory: what Tavi may remember, and the way to what it does remember, in the Center. */
@@ -43,7 +43,7 @@ export function MemorySettings({
               )}
             />
           </SettingGroup>
-          {admin ? <MemorySettingsCard onModels={() => onOpen("models")} /> : null}
+          {admin ? <MemoryRows onOpen={onOpen} /> : null}
         </>
       )}
     </section>

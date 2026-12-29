@@ -33,10 +33,11 @@
 @import "./settings-layout.css";
 @import "./setting-rows.css";
 @import "./settings-list.css";
+@import "./instructions.css";
 @import "./models.css";
 @import "./section-cards.css";
 @import "./center.css";
-@import "./soul-memory.css";
+@import "./memory-skills.css";
 @import "./schedule.css";
 @import "./reminders.css";
 @import "./browser.css";

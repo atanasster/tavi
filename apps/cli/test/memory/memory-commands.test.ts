@@ -330,11 +330,11 @@ describe("the memory commands on all three surfaces", () => {
     const saved = await front("/remember I'm vegetarian", "no-chat-yet", "web");
     const [record] = (await ipc<{ records: readonly { recordId: string }[] }>({ action: "list", statuses: ["approved"] })).records;
     expect(saved).toBe(
-      `Saved (remember everywhere): I'm vegetarian. Undo it in Center → Soul & memory, or with /forget ${record?.recordId}.`,
+      `Saved (remember everywhere): I'm vegetarian. Undo it in Center → Memory & skills, or with /forget ${record?.recordId}.`,
     );
     const listed = await front("/forget vegetarian", "no-chat-yet", "web");
     expect(listed).toBe(
-      `1 match — nothing forgotten yet:\n- I'm vegetarian (${record?.recordId})\nForget one in Center → Soul & memory, or with /forget <id>.`,
+      `1 match — nothing forgotten yet:\n- I'm vegetarian (${record?.recordId})\nForget one in Center → Memory & skills, or with /forget <id>.`,
     );
   }, 60_000);
 

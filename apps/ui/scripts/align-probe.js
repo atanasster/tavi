@@ -35,7 +35,9 @@
     .map(({ label, control }) => {
       // A field drawn inside a box of its own (a password and its eye) is placed as that box.
       const box = control.closest(".password") ?? control;
-      return { label, says: label.getBoundingClientRect(), holds: box.getBoundingClientRect() };
+      // A row's name and its help are one block of words, which the control stands beside or under.
+      const words = label.closest(".setting-words") ?? label;
+      return { label, says: words.getBoundingClientRect(), holds: box.getBoundingClientRect() };
     });
   const sameLine = (a, b) => a.top < b.bottom - NEAR && b.top < a.bottom - NEAR;
   for (const { label, says, holds } of fields) {

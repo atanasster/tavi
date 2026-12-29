@@ -34,7 +34,7 @@ export const nav = {
   "nav.center.approvals": "Одобрения",
   "nav.center.schedule": "График",
   "nav.center.heartbeat": "Пулс",
-  "nav.center.identity": "Душа и памет",
+  "nav.center.identity": "Памет и умения",
   "nav.center.browser": "Браузър",
   "nav.center.waitingOnYou": "Чака теб",
   "nav.center.servers": "Сървъри",

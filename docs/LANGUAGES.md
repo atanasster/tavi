@@ -142,7 +142,7 @@ Telegram bot check's lines, Mailgun's default subject and a channel app's setup
 links.
 
 Words Tavi stores in English and wrote itself (Home's default title, the
-notes on Tavi's own permission rules, the Soul page's layer labels) are shown in
+notes on Tavi's own permission rules, the layer labels in Settings → Instructions) are shown in
 the workspace's language. Anything you renamed or wrote shows as written.
 
 Approval cards are written in their reader's language when the call is

@@ -2,7 +2,7 @@
 
 Tavi suggests what to remember; you decide. Keep, edit or discard each suggestion on its card in the chat, or later, all together, in the Command Center or the terminal. About five minutes.
 
-> **Uses:** memory proposals (`memory.propose`, the memory card) · Command Center → **Soul & memory** · `tavi memory review`
+> **Uses:** memory proposals (`memory.propose`, the memory card) · Command Center → **Memory & skills** · `tavi memory review`
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Tell Tavi a few things at once
@@ -32,7 +32,7 @@ You don't have to decide at once. Tell Tavi something more, for example `Also re
 
 ## 5. Review them in the Command Center
 
-Open **Center → Soul & memory**. Everything still waiting, from every chat, is listed under the Memory settings with its kind and when it expires. Choose **Keep** or **Discard** on each; **Keep all** and **Discard all** below the list decide the lot.
+Open **Center → Memory & skills**. Everything still waiting, from every chat, is listed at the top of **Memory** with its kind and when it expires. Choose **Keep** or **Discard** on each; **Keep all** and **Discard all** below the list decide the lot.
 
 ![The Memory pane's waiting suggestions: two facts, each with when it expires, and Keep and Discard](../../assets/use-cases/memory-and-skills/review-memories/05-review-them-in-the-command-center.webp)
 

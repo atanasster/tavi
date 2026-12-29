@@ -31,7 +31,6 @@ export function Instructions({
   draft,
   onDraft,
   onSettings,
-  onSoul,
   onOpenTask,
   onSaved,
   version = "",
@@ -44,7 +43,6 @@ export function Instructions({
   readonly onDraft?: ((text: string) => void) | undefined;
   /** Settings → Instructions; absent for a person who may not open it. */
   readonly onSettings?: (() => void) | undefined;
-  readonly onSoul?: (() => void) | undefined;
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
   /** Told after a save the owner acknowledged, so what shows the chat's instructions elsewhere reads them again. */
   readonly onSaved?: (() => void) | undefined;
@@ -78,11 +76,6 @@ export function Instructions({
         {onSettings === undefined ? null : (
           <Button variant="ghost" size="sm" onClick={onSettings}>
             {t("chatPanel.instructions.settingsLink")}
-          </Button>
-        )}
-        {onSoul === undefined ? null : (
-          <Button variant="ghost" size="sm" onClick={onSoul}>
-            {t("chatPanel.instructions.soulLink")}
           </Button>
         )}
       </p>
@@ -354,7 +347,7 @@ function Inherited({
         <Pending error={error} />
       ) : (
         <>
-          <ol className="soul-layers list-reset" aria-label={t("chatPanel.instructions.layers")}>
+          <ol className="prompt-layers list-reset" aria-label={t("chatPanel.instructions.layers")}>
             {data.layers.map((layer, index) => (
               <LayerRow key={`${layer.kind}:${layer.source ?? ""}:${index}`} layer={layer} />
             ))}

@@ -71,7 +71,7 @@ export function PastMemory({
     <section className="memory-group memory-past" aria-labelledby={`${id}-past`}>
       <h3 className="eyebrow" id={`${id}-past`}>
         <span>{t("center.memoryPast.title")}</span>
-        <span className="soul-figure">{past.nextCursor === undefined ? past.records.length : `${past.records.length}+`}</span>
+        <span className="memory-figure">{past.nextCursor === undefined ? past.records.length : `${past.records.length}+`}</span>
       </h3>
       <ul className="list-reset">
         {past.records.map((item) => (

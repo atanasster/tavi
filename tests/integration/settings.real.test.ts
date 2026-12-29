@@ -41,6 +41,7 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
   { at: "", open: async (page) => await page.locator('input[type="search"]').first().fill("telegram") },
   { at: "account" },
   { at: "account", open: async (page) => await page.locator('[aria-haspopup="dialog"]').first().click() },
+  { at: "memory" },
   { at: "permissions" },
   { at: "people" },
   { at: "people/channels" },

@@ -90,6 +90,16 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   "ideas/list": { ideas: [], mutedCategories: [], excludedBasis: [], provider: "tavi.ideasagent", providers: [] },
   "ideas/settings": { settings: IDEA_DEFAULT_SETTINGS },
   "ideas/brief": { text: "" },
+  "memory/provider": {
+    workspaceId: "default",
+    revision: 1,
+    selected: "tavi.memoryprovider",
+    serving: "tavi.memoryprovider",
+    egress: { records: false, conversation: false, includePersonal: false },
+    personalDisclosure: "",
+    providers: [{ id: "tavi.memoryprovider", kind: "builtin", index: "host", capabilities: [], receives: [] }],
+    pendingRemovals: 0,
+  },
   "permissions/rules": { rules: [] },
   "permissions/grants": { grants: [] },
 };

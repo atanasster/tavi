@@ -2,7 +2,7 @@
 
 Write down how you want a job done, once, as a skill: Tavi reads it whenever the job comes up, in every chat. About five minutes.
 
-> **Uses:** skills (`tavi skills import ./release-notes`, **Center → Soul & memory → Skills**) · loading a skill in a chat (`skills.read`)
+> **Uses:** skills (`tavi skills import ./release-notes`, **Center → Memory & skills → Skills**) · loading a skill in a chat (`skills.read`)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Write a SKILL.md and import it
@@ -31,7 +31,7 @@ metadata:
 
 ## 2. Read it before you approve it
 
-Open **Center → Soul & memory** and scroll to **Skills**. Under **Waiting for review**, choose **release-notes · release-notes@1.0.0**: the text Tavi will read, its hash and where it came from, with **Approve** and **Reject**.
+Open **Center → Memory & skills** and scroll to **Skills**. Under **Waiting for review**, choose **release-notes · release-notes@1.0.0**: the text Tavi will read, its hash and where it came from, with **Approve** and **Reject**.
 
 <!-- cover -->
 ![release-notes@1.0.0 opened under Skills: proposed, its sha256 and from my own notes, the Approve and Reject buttons, and the SKILL.md text](../../assets/use-cases/memory-and-skills/install-a-skill/02-read-it-before-you-approve-it.webp)
@@ -71,5 +71,5 @@ A skill is text Tavi reads, never a program it runs, and it grants nothing: ever
 
 - [Import an Agent Skills package](import-agent-skills.md)
 - [Roll out a new skill version safely](roll-out-a-skill-version.md)
-- [Give Tavi a name and a voice (Soul, base instructions)](soul-and-identity.md)
-- Reference: [SKILLS.md](../../SKILLS.md), [CLI.md](../../CLI.md#tavi-skills), [WEB-UI.md](../../WEB-UI.md#soul--memory)
+- [Give Tavi a name and a voice (base instructions)](soul-and-identity.md)
+- Reference: [SKILLS.md](../../SKILLS.md), [CLI.md](../../CLI.md#tavi-skills), [WEB-UI.md](../../WEB-UI.md#memory--skills)

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { decideSkill, foreignProvenance, lineDiff, skillEntries } from "../../../src/features/center/skills-api.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 
-/** Settings → Soul & memory's Skills panel: what it lists, how it diffs, and what it sends. */
+/** Center → Memory & skills' Skills panel: what it lists, how it diffs, and what it sends. */
 
 const version = (skillId: string, number: string, importedAt: string, overrides: Partial<SkillVersion> = {}): SkillVersion => ({
   skillId,

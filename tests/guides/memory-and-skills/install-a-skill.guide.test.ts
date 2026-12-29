@@ -34,7 +34,7 @@ walkGuide("memory-and-skills/install-a-skill", {
     },
     "approve-it-then-activate-it": async (walk) => {
       const page = await walk.page();
-      await approveAndActivate(walk, page.locator(`section.soul-skill-viewer[aria-label="${SKILL}@${VERSION}"]`), SKILL, VERSION);
+      await approveAndActivate(walk, page.locator(`section.skill-viewer[aria-label="${SKILL}@${VERSION}"]`), SKILL, VERSION);
     },
     "ask-for-the-job-it-does": async (walk) => {
       const page = await walk.open("/");

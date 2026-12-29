@@ -36,6 +36,11 @@ change behaviour or stored data.
   **Instructions**, **Connected apps** is **Apps**, and **Credentials** is **Stored keys**. Old addresses still open the
   right page ([WEB-UI.md](docs/WEB-UI.md#settings)).
 - A language or a time zone is saved as you pick it, and says so on its row.
+- Settings → **Memory** has every setting of memory, each saved as you change it: what is learned and kept without asking, how
+  memories are found, the digest, the limits and who keeps them. They were in the Command Center
+  ([MEMORY.md](docs/MEMORY.md#b3-the-memory-settings-section)).
+- Settings → **Instructions** has the personas and the layers a chat starts with beside your prompt. The Command Center's **Soul &
+  memory** is now **Memory & skills**: what Tavi remembers, the chats' notes and its skills.
 
 ### Fixed
 

@@ -16,7 +16,7 @@ const SECTION_ICONS: Readonly<Record<CenterSection, IconName>> = {
   approvals: "center-approvals",
   schedule: "center-schedule",
   heartbeat: "center-heartbeat",
-  identity: "center-soul",
+  identity: "center-memory",
   browser: "center-browser",
 };
 

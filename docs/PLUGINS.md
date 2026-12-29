@@ -1012,8 +1012,8 @@ even if it catches the error. Throw `context.MemoryProviderError("transport" |
 plugin runs; it joins the owner's provider registry under the plugin's id when
 it starts and leaves it when it stops.
 
-A workspace selects it with `tavi memory set-provider <id> --yes` (or the
-Center's *Soul & memory → Settings → More → Provider*); one that stops running
+A workspace selects it with `tavi memory set-provider <id> --yes` (or under
+*Who keeps it* in Settings → Memory); one that stops running
 falls back to the built-in, said once in the owner's log, on doctor's
 `memory.provider` line and in the Center. It receives only what `receives`
 lists and the workspace switches on, each after a disclosure:

@@ -48,30 +48,67 @@ export interface HeldSettings {
   readonly replace: (answer: WorkspaceSettingsAnswer) => void;
 }
 
+/** Changes the settings that it is given, against their revision, and answers with them as they are then. */
+export type WriteSettings = (current: WorkspaceSettingsAnswer) => Promise<Outcome<WorkspaceSettingsAnswer>>;
+
+/** Changes something kept beside the settings, against their revision, which it moves; it answers with something else than them. */
+export type ChangeBeside = <T>(change: (revision: number) => Promise<Outcome<T>>) => Promise<Outcome<T>>;
+
 /**
- * Saves one setting of the workspace, by its key: `undefined` clears it, back to its default. A change right after
- * another goes out before the page is drawn again, so the revision is the one that the last save answered. Refused,
- * another change may have come first, so all of it is read again.
+ * Changes the workspace's settings, one change after another: each goes out against what the last one left, which the
+ * page may not have drawn yet. Refused, another change may have come first, so all of it is read again. After a change
+ * `beside` them they are read again too, before the next one goes.
  */
-export function useSaveSetting({
-  answer,
-  reload,
-  replace,
-}: HeldSettings): (key: string, value: string | undefined) => Promise<Outcome<WorkspaceSettingsAnswer>> {
+export function useWriteSettings({ answer, reload, replace }: HeldSettings): {
+  readonly write: (write: WriteSettings) => Promise<Outcome<WorkspaceSettingsAnswer>>;
+  readonly beside: ChangeBeside;
+} {
   const { client, workspaceId } = useWorkspace();
-  const revision = useRef(answer.revision);
-  revision.current = answer.revision;
-  return async (key, value) => {
-    const saved = await ask<WorkspaceSettingsAnswer>(client, "workspace-settings", {
-      ...(value === undefined ? { action: "unset" } : { action: "set", value }),
-      workspaceId,
-      key,
-      expectedRevision: revision.current,
-    });
-    if (saved.ok) {
-      revision.current = saved.value.revision;
-      replace(saved.value);
-    } else reload();
-    return saved;
+  const latest = useRef(answer);
+  latest.current = answer;
+  const last = useRef<Promise<unknown>>(Promise.resolve());
+  const hold = (now: WorkspaceSettingsAnswer): void => {
+    latest.current = now;
+    replace(now);
   };
+  return {
+    write: (write) => {
+      const written = last.current.then(async () => {
+        const saved = await write(latest.current);
+        if (saved.ok) hold(saved.value);
+        else if (saved.code !== "APPROVAL_REQUIRED") reload();
+        return saved;
+      });
+      last.current = written.catch(() => undefined);
+      return written;
+    },
+    beside: (change) => {
+      const changed = last.current.then(() => change(latest.current.revision));
+      // Only the next change waits for the settings to be read, not whoever made this one.
+      last.current = changed
+        .then(async (saved) => {
+          if (!saved.ok && saved.code === "APPROVAL_REQUIRED") return;
+          const now = await workspaceSettingsActions.load(client, workspaceId);
+          if (now.ok) hold(now.value);
+          else reload();
+        })
+        .catch(() => undefined);
+      return changed;
+    },
+  };
+}
+
+/** Saves one setting of the workspace, by its key: `undefined` clears it, back to its default. */
+export function useSaveSetting(held: HeldSettings): (key: string, value: string | undefined) => Promise<Outcome<WorkspaceSettingsAnswer>> {
+  const { client, workspaceId } = useWorkspace();
+  const { write } = useWriteSettings(held);
+  return (key, value) =>
+    write((current) =>
+      ask<WorkspaceSettingsAnswer>(client, "workspace-settings", {
+        ...(value === undefined ? { action: "unset" } : { action: "set", value }),
+        workspaceId,
+        key,
+        expectedRevision: current.revision,
+      }),
+    );
 }

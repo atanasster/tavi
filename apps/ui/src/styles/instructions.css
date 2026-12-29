@@ -1,0 +1,132 @@
+/* Settings → Instructions: the texts written there, then the layers that a chat is sent (the chat panel lists them too). */
+.instructions-tabs {
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+/* The tabs' own line parts them from the panel: a row's line above it would double it. */
+.setting-rows > .instructions-panel {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 0;
+}
+
+.instructions-panel > p,
+.instructions-form p {
+  margin: 0;
+}
+
+.instructions-form,
+.instructions-form form {
+  display: grid;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.instructions-form textarea,
+.instructions-form select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.instructions-form textarea {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--leading-relaxed);
+}
+
+.instructions-form p,
+.editor-count {
+  font-size: var(--text-sm);
+}
+
+.prompt-layer-len,
+.editor-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.instructions-form .failure:empty {
+  display: none;
+}
+
+/* Opened, a layer's text runs its full length: the page scrolls it, not a box of its own inside the page. */
+.prompt-layer-detail pre,
+.prompt-layer-detail p,
+.instructions-shipped {
+  margin: var(--space-1-5) 0 0;
+  font-size: var(--text-sm);
+}
+
+.prompt-layers-status {
+  margin: var(--space-3) var(--space-4);
+}
+
+.instructions-agent {
+  padding: var(--space-2-5) var(--space-4);
+}
+
+.prompt-layers {
+  display: grid;
+  padding: var(--space-2) var(--space-4);
+}
+
+.prompt-layer {
+  display: grid;
+  grid-template-columns: var(--icon-size) minmax(0, 1fr) auto;
+  gap: var(--space-2-5);
+  align-items: start;
+  padding: var(--space-2) 0;
+  font-size: var(--text-base);
+}
+
+.prompt-layer-bullet {
+  justify-self: center;
+  width: var(--icon-size-2xs);
+  height: var(--icon-size-2xs);
+  margin-top: var(--space-1);
+  border: var(--border-width-mid) solid hsl(var(--primary));
+  border-radius: var(--radius-2xs);
+  background: hsl(var(--primary));
+}
+
+.prompt-layer.off {
+  color: hsl(var(--muted-foreground));
+}
+
+.prompt-layer.off .prompt-layer-bullet {
+  border-color: hsl(var(--border));
+  background: none;
+}
+
+.prompt-layer.off .prompt-layer-label {
+  text-decoration: line-through;
+  text-decoration-color: hsl(var(--muted-foreground) / var(--alpha-strong));
+}
+
+.prompt-layer-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.prompt-layer-name small {
+  display: block;
+  font-size: var(--text-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.prompt-layer-len {
+  white-space: nowrap;
+}
+
+.prompt-layer-detail summary {
+  font-size: var(--text-sm);
+  cursor: pointer;
+  color: hsl(var(--primary));
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .prompt-layer-detail summary {
+    min-height: var(--size-touch);
+  }
+}

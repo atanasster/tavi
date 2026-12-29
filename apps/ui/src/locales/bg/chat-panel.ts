@@ -103,7 +103,7 @@ export const chatPanel = {
     other: "{count} предложения чакат преглед в командния център.",
   },
   "chatPanel.memory.reviewProposals": { one: "Прегледай {count} предложение", other: "Прегледай {count} предложения" },
-  "chatPanel.memory.soul": "Душа и памет",
+  "chatPanel.memory.center": "Памет и умения",
   "chatPanel.memory.agentNotes": "Тази задача на помощник чете бележките на чата, за който работи. Виждаш ги тук.",
   "chatPanel.memory.historyLabel": "историята на чата",
   "chatPanel.memory.history": "История",
@@ -148,8 +148,7 @@ export const chatPanel = {
   "chatPanel.memory.nothingRecalled": "Още нищо не е припомнено.",
   "chatPanel.memory.usedWhen": "използвано {when}",
 
-  "chatPanel.instructions.settingsLink": `Основни инструкции: ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.instructions")} →`,
-  "chatPanel.instructions.soulLink": `Характери: ${navPathIn(CORE_CANVAS_BG, "nav.route.center", "nav.center.identity")} →`,
+  "chatPanel.instructions.settingsLink": `Инструкции и характери: ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.instructions")} →`,
   "chatPanel.instructions.placeholder": "Как да работи този чат: тон, език, върху какво да се съсредоточи…",
   "chatPanel.instructions.label": "инструкциите на чата",
   "chatPanel.instructions.heading": "Инструкции на чата",

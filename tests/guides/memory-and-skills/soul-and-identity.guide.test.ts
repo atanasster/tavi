@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import type { Locator } from "../../../scripts/docs/browser.mjs";
+import type { Locator, Page } from "../../../scripts/docs/browser.mjs";
 import { spanning } from "../support/automation.js";
 import { dismissChecklist, homeId, lastAnswer, openSetup, send } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
@@ -16,6 +16,9 @@ interface Shown {
 /** The workspace's own prompt, or undefined while the shipped default is in use (`tavi system-prompt show`). */
 const custom = (walk: { taviJson<T>(...args: string[]): T }) => walk.taviJson<Shown>("system-prompt", "show").custom?.text;
 
+/** The layers a chat starts with, in the model's order. */
+const layersOf = (page: Page) => page.getByRole("list", { name: "Prompt layers" });
+
 /** Scrolls `target` to the middle of the window, clear of the canvas's top bar. */
 const centre = (target: Locator) => target.evaluate((element) => element.scrollIntoView({ block: "center" }));
 
@@ -23,22 +26,20 @@ walkGuide("memory-and-skills/soul-and-identity", {
   configured: true,
   model: true,
   steps: {
-    "open-soul": async (walk) => {
-      const page = await walk.open("/center/identity");
-      // Soul is taller than the window: a taller one shows it whole, for this step and the next two.
+    "open-the-instructions": async (walk) => {
+      const page = await walk.open("/settings/instructions");
+      // The page is taller than the window: a taller one shows it whole, for this step and the next two.
       await page.setViewportSize({ width: 1280, height: 1400 });
-      const soul = page.getByRole("region", { name: "Soul", exact: true });
-      await soul.getByRole("list", { name: "Prompt layers" }).getByText("Shipped default").first().waitFor();
-      await soul.getByText("Shipped default in use").waitFor();
+      await layersOf(page).getByText("Shipped default").first().waitFor();
+      await page.getByText("Shipped default in use").waitFor();
       expect(custom(walk)).toBeUndefined();
-      await centre(soul);
-      await walk.shot(soul);
+      await walk.shot();
     },
     "write-your-own-prompt": async (walk) => {
       const page = await walk.page();
-      const soul = page.getByRole("region", { name: "Soul", exact: true });
-      await soul.getByRole("button", { name: "Write a custom prompt" }).click();
-      const editor = soul.getByRole("textbox", { name: "System prompt" });
+      const writing = page.getByRole("region", { name: "What you write", exact: true });
+      await writing.getByRole("button", { name: "Write a custom prompt" }).click();
+      const editor = writing.getByRole("textbox", { name: "Instructions" });
       const shipped = await editor.inputValue();
       expect(shipped).toMatch(/^You are Tavi, a local-first assistant\./);
       await editor.fill(`${shipped.replace(/^You are Tavi, a local-first assistant\./, NAME_LINE).trimEnd()}\n\n${VOICE_LINE}\n`);
@@ -46,15 +47,15 @@ walkGuide("memory-and-skills/soul-and-identity", {
       await editor.evaluate((element) => {
         element.scrollTop = 0;
       });
-      await centre(soul.locator(".soul-editor"));
-      await walk.shot(soul.locator(".soul-editor"));
-      await soul.getByRole("button", { name: "Save", exact: true }).click();
+      await centre(writing);
+      await walk.shot(writing);
+      await writing.getByRole("button", { name: "Save", exact: true }).click();
       await expect.poll(() => custom(walk), { timeout: 15_000 }).toContain(VOICE_LINE);
     },
     "check-the-layers": async (walk) => {
       const page = await walk.page();
-      const layers = page.getByRole("region", { name: "Soul", exact: true }).getByRole("list", { name: "Prompt layers" });
-      await layers.locator("li.soul-layer.off").first().waitFor();
+      const layers = layersOf(page);
+      await layers.locator("li.prompt-layer.off").first().waitFor();
       await centre(layers);
       await walk.shot(layers);
       await page.setViewportSize({ width: 1280, height: 800 });

@@ -18,6 +18,7 @@ import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
 import { Hardware } from "./Hardware.js";
 import { SoloAccount } from "./HomeDefaults.js";
+import { InstructionsSettings } from "./InstructionsSettings.js";
 import { MemorySettings } from "./MemorySettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
 import { MyAccount } from "./MyAccount.js";
@@ -27,7 +28,6 @@ import { PluginsSettings } from "./PluginsSettings.js";
 import type { OpenSettings } from "./SettingsLink.js";
 import type { SettingsWaiting } from "./SettingsList.js";
 import { SettingsOverview } from "./SettingsOverview.js";
-import { SystemPromptSettings } from "./SystemPromptSettings.js";
 import { usePointedSetting } from "./use-pointed-setting.js";
 import { WebSearchSettings } from "./WebSearchSettings.js";
 
@@ -42,6 +42,7 @@ export function Settings({
   onOpen = () => undefined,
   onOpenTask,
   onMemory = () => undefined,
+  onOpenRoutine,
   onModelsChanged,
   onReset,
   onRunSetup,
@@ -72,6 +73,8 @@ export function Settings({
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
   /** Opens what Tavi remembers, in the Center. */
   readonly onMemory?: () => void;
+  /** Opens a routine's page in Schedule. */
+  readonly onOpenRoutine?: (routineId: string) => void;
   /**
    * Leaving Models may have moved the workspace's default, which the footer
    * strip names: it is re-read rather than left to disagree with this view
@@ -166,7 +169,7 @@ export function Settings({
       case "instructions":
         // Keyed by workspace: the editor's draft belongs to one workspace's prompt,
         // and a switch must remount rather than carry it across.
-        return <SystemPromptSettings key={workspaceId} />;
+        return <InstructionsSettings key={workspaceId} onOpenRoutine={onOpenRoutine} />;
       case "abilities":
         return sub === "web-search" ? (
           <WebSearchSettings />

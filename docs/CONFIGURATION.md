@@ -401,7 +401,7 @@ MiB, the whole clip is asked for, and a person is in the chat. See
 ## System prompt
 
 The base instructions every chat runs under, from its next message. Settings →
-System prompt edits them in the canvas; the CLI does the same over the owner.
+Instructions edits them in the canvas; the CLI does the same over the owner.
 The shipped default (`tavi-default-5`) treats search results as leads: for
 exact current figures (prices, schedules, availability) the model opens a site
 that has them, with the browser when it is offered, or says the figures are

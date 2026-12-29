@@ -23,7 +23,7 @@ const CATEGORY_ICONS: Readonly<Record<IdeaCategory, IconName>> = {
   people: "users",
 };
 
-/** Where a source leads: a chat opens it, a memory record opens Soul & memory; the brief and a general idea lead nowhere. */
+/** Where a source leads: a chat opens it, a memory record opens Memory & skills; the brief and a general idea lead nowhere. */
 export interface IdeaLinks {
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
   readonly onOpenMemory?: (() => void) | undefined;

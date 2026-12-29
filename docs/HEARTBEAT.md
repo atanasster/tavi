@@ -182,7 +182,7 @@ A message sent to an email channel goes out from your own address. If a channel 
 **Writing good instructions.**
 - Write one concern per line, phrased as what would make it worth telling you: "Tell me if a payment fails", not "Check Stripe".
 - Say what counts as urgent: "…urgent if it's over €500".
-- Put preferences that apply everywhere into memory (Soul & memory), not into the instructions. "I'm travelling until Friday" is a good example: the heartbeat reads memory every time.
+- Put preferences that apply everywhere into memory (Center → Memory & skills), not into the instructions. "I'm travelling until Friday" is a good example: the heartbeat reads memory every time.
 - Empty instructions are fine. The heartbeat then reacts only to signals and never takes a deep look.
 - To watch a page, write `watch:` and its https address, then what matters: `watch: https://example.com/pricing — tell me if the Pro price changes`. Saving a line that watches a new site also allows the heartbeat to read that site (it can't ask you while it runs on its own); the approval card for a chat change lists it as "Sites it may read". It reads the page at most once an hour and tells you only when what the page says changes and your line says it matters. A site you take out of *Sites it may read* is never read again, even if a line still names it. It watches at most 20 pages; `#section` at the end of an address is ignored, since it is the same page.
 

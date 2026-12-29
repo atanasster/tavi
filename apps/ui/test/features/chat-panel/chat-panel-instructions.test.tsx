@@ -105,19 +105,17 @@ describe("the chat panel's Instructions tab, read-only", () => {
       },
     };
     const onSettings = vi.fn();
-    const onSoul = vi.fn();
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <Instructions editable={false} onSettings={onSettings} onSoul={onSoul} />
+        <Instructions editable={false} onSettings={onSettings} />
       </InWorkspace>,
     );
     expect(sent).toEqual([["system-prompt", { action: "preview", workspaceId: "default" }]]);
     expect(page.textContent).toContain("a new chat is given now");
-    expect([...page.querySelectorAll(".soul-layer-label")].map((node) => node.textContent)).toEqual(["Base prompt", "Runtime facts"]);
-    const [settings, soul] = [...page.querySelectorAll("p > button")] as HTMLButtonElement[];
-    await act(async () => settings?.click());
-    await act(async () => soul?.click());
+    expect([...page.querySelectorAll(".prompt-layer-label")].map((node) => node.textContent)).toEqual(["Base prompt", "Runtime facts"]);
+    const links = [...page.querySelectorAll<HTMLButtonElement>("p > button")];
+    expect(links.map((link) => link.textContent)).toEqual(["Instructions and personas in Settings →"]);
+    await act(async () => links[0]?.click());
     expect(onSettings).toHaveBeenCalledOnce();
-    expect(onSoul).toHaveBeenCalledOnce();
   });
 });

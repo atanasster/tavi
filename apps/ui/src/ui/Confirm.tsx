@@ -4,12 +4,13 @@ import { useT } from "../lib/i18n.js";
 import { Modal } from "./Modal.js";
 import { Button } from "./Button.js";
 
-/** Ask before an action that cannot be undone, saying what it breaks. */
+/** Ask before an action, saying what it does: one that cannot be undone, or (`grave` false) one that sends something out. */
 export function Confirm({
   title,
   message,
   action,
   working: workingLabel,
+  grave = true,
   onConfirm,
   onClose,
   children,
@@ -21,6 +22,8 @@ export function Confirm({
   readonly action: string;
   /** What the action's button says while it is on its way, for one that may take a moment. */
   readonly working?: string;
+  /** It destroys something: its button says so. */
+  readonly grave?: boolean;
   /** False keeps the dialog open: it was refused, and what is under the message says why. */
   readonly onConfirm: () => Promise<boolean | void>;
   readonly onClose: () => void;
@@ -37,7 +40,7 @@ export function Confirm({
           {t("ui.confirm.cancel")}
         </Button>
         <Button
-          variant="destructive"
+          variant={grave ? "destructive" : "primary"}
           disabled={working}
           onClick={() => {
             setWorking(true);

@@ -21,9 +21,8 @@ import { useLoaded } from "../../hooks/use-loaded.js";
 import { Button } from "../../ui/Button.js";
 
 /**
- * The workspace system prompt editor's state and its form, shared by Settings →
- * System prompt and the Command Center's Soul pane, so the two cannot differ in how a draft, a conflict or an unknown
- * outcome is handled.
+ * The workspace system prompt editor's state and its form, in Settings →
+ * Instructions: how a draft, a conflict or an unknown outcome is handled.
  *
  * Two states are tracked separately and deliberately:
  *
@@ -275,29 +274,16 @@ export function ConflictNotice({
  * Discard, the staged default, and the conflict, refusal and unknown-outcome
  * notices. The caller renders the heading and the loading and error states.
  */
-export function SystemPromptEditor({
-  editor,
-  id = "system-prompt",
-  rows = 14,
-  defaultLabel,
-  className,
-}: {
-  readonly editor: SystemPromptEditorState;
-  /** The prefix of the form's element ids, unique on the page. */
-  readonly id?: string;
-  readonly rows?: number;
-  /** What the button staging the shipped default says. */
-  readonly defaultLabel?: string;
-  readonly className?: string;
-}) {
+export function SystemPromptEditor({ editor }: { readonly editor: SystemPromptEditorState }) {
   const t = useT();
   const { saved, draft, dirty, saving, conflict, refusal, unknownOutcome, note } = editor;
   if (saved === undefined || draft === undefined) return null;
-  const restore = defaultLabel ?? t("settings.editor.restore");
+  const id = "system-prompt";
+  const restore = t("settings.editor.restore");
   const problem = systemPromptProblem(draft.mode, draft.text);
   const canSave = dirty && problem === undefined && !saving && conflict === undefined;
   return (
-    <div className={className}>
+    <div className="instructions-form">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -310,7 +296,7 @@ export function SystemPromptEditor({
           className="prompt-text"
           aria-label={t("settings.systemPrompt.title")}
           aria-describedby={`${id}-count ${id}-problem`}
-          rows={rows}
+          rows={12}
           // The bound is in string code units, matching the owner's schema and
           // the DOM's own `maxLength` accounting.
           maxLength={SETTINGS_BOUNDS.systemPrompt}

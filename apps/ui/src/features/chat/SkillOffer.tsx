@@ -19,7 +19,7 @@ import type { CanvasRun } from "./store/types.js";
 /**
  * The end-of-turn card for a skill the agent offered on its own
  * (`skills.propose` with `requested: false`): "Save how I did this as a
- * skill?", with *Review* (the proposal, opened in Soul & memory → Skills),
+ * skill?", with *Review* (the proposal, opened in Memory & skills → Skills),
  * *Not now* (it keeps waiting there; this browser folds the card) and
  * *Don't suggest this* (rejected, which keeps its topic from being offered
  * again for 30 days). A chat has at most one such offer, so the card is found
@@ -96,7 +96,7 @@ export function SkillOfferCard({
   /** The workspace's skills revision: read again when it moves. */
   readonly revision?: number;
   readonly connected?: boolean;
-  /** Open Soul & memory, where the proposal opens; absent where the Center has no such page. */
+  /** Open Memory & skills, where the proposal opens; absent where the Center has no such page. */
   readonly onReview?: (() => void) | undefined;
 }) {
   const t = useT();

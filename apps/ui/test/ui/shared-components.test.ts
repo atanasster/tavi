@@ -109,7 +109,7 @@ const RULES: readonly Rule[] = [
         reason: "The label sits inside the section's h4 heading, beside the revision, not above a bare control.",
       },
       {
-        paths: ["features/settings/SystemPromptEditor.tsx", "features/center/Soul.tsx"],
+        paths: ["features/settings/SystemPromptEditor.tsx", "features/settings/PersonaEditor.tsx"],
         reason: "The textarea's count and problem lines sit in the editor's own layout, which Field's hint and error would replace.",
       },
       {

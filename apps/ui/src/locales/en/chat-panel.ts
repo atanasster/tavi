@@ -97,7 +97,7 @@ export const chatPanel = {
     other: "{count} proposals wait for review in the Command Center.",
   },
   "chatPanel.memory.reviewProposals": { one: "Review {count} proposal", other: "Review {count} proposals" },
-  "chatPanel.memory.soul": "Soul & memory",
+  "chatPanel.memory.center": "Memory & skills",
   "chatPanel.memory.agentNotes": "This agent's task reads the notes of the chat it works for, shown here.",
   "chatPanel.memory.historyLabel": "this chat's history",
   "chatPanel.memory.history": "History",
@@ -142,8 +142,7 @@ export const chatPanel = {
   "chatPanel.memory.nothingRecalled": "Nothing recalled yet.",
   "chatPanel.memory.usedWhen": "used {when}",
 
-  "chatPanel.instructions.settingsLink": "Edit base instructions in Settings →",
-  "chatPanel.instructions.soulLink": "Personas in Soul & memory →",
+  "chatPanel.instructions.settingsLink": "Instructions and personas in Settings →",
   "chatPanel.instructions.placeholder": "How this chat should work: tone, language, what to focus on…",
   "chatPanel.instructions.label": "this chat's instructions",
   "chatPanel.instructions.heading": "This chat's instructions",

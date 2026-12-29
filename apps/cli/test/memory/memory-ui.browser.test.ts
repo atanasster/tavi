@@ -251,18 +251,17 @@ describe("memory through the canvas", () => {
     }
   }, 60_000);
 
-  it("U5: Facts ticked under Keep without asking in Settings: the next fact proposal arrives Saved with Undo, and its review names the settings revision", async (ctx) => {
+  it("U5: Facts turned on under Keep without asking in Settings: the next fact proposal arrives Saved with Undo, and its review names the settings revision", async (ctx) => {
     if (skip !== undefined) return ctx.skip();
     const before = await the().handle.runtime.store.asPort().repositories.workspaceSettings.get("default");
-    const center = await canvasAt("/center/identity");
+    const center = await canvasAt("/settings/memory");
     try {
-      const keep = center.getByRole("group", { name: "Keep without asking" });
+      const keep = center.getByRole("region", { name: "Keep without asking" });
       await keep.waitFor({ timeout: 20_000 });
-      const facts = keep.getByRole("checkbox", { name: "Facts" });
+      const facts = keep.getByRole("switch", { name: "Facts" });
       expect(await facts.isChecked()).toBe(false);
-      // Ticked once the owner saved it: the box follows the settings it reads back.
       await facts.click();
-      await keep.getByText("You'll still see each one, with Undo").waitFor({ timeout: 20_000 });
+      await keep.getByText("Saved", { exact: true }).waitFor({ timeout: 20_000 });
     } finally {
       await center.close();
     }
