@@ -56,6 +56,8 @@ Open **Settings → Hardware**. Each device is there by its name, and **Manage**
 
 A device that measures has more there: the room it is in, how often it measures, which of its readings are remembered and for how long, and which of your screens show them, always or only when somebody asks. Does a better thermometer show something else? Type what that one shows, and Tavi says by how much the device will be corrected from then on. To ask one device about another, "show me the balcony sensor", let it read that one under who may use it. For its page to open as well, give the sensor a room and turn that screen on for it.
 
+A device that watches a door, a leak, smoke or carbon monoxide, or whether somebody is in, has those under **What it watches**: give each a room, and a door or an alarm a name such as "Under the sink". Ask "Is there a leak?" from then on. A sensor that is not heard is never called dry or closed, and taking a device out while its alarm sounds asks you once more. This is no certified alarm: for smoke and carbon monoxide, also have a detector that sounds by itself ([Connect your home's sensors](connect-your-homes-sensors.md)).
+
 A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → General → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
 
 <!-- cover -->
