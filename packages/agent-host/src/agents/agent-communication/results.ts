@@ -1,4 +1,5 @@
 import {
+  isHousehold,
   mayTakeTurn,
   MAX_AGENT_ENVELOPE_INLINE_BYTES,
   wireEnvelope,
@@ -251,9 +252,11 @@ export async function takeUpMail(ctx: AgentCommunicationContext, taskId: string)
   // Only mail not yet read is owed a turn: a turn that ran since took it.
   const [mail] = await options.mailbox.listPending(taskId, 1);
   if (mail === undefined) return false;
-  // Whoever set the worker to work takes the turn that reads it, while they are in the chat: what it does next is theirs to decide.
-  const starter =
-    hold.wokenBy !== undefined && mayTakeTurn(task, hold.wokenBy)
+  // Whoever set the worker to work takes the turn that reads it, while they are in the chat: what it does next is theirs to
+  // decide. The household's chat reads as the household, whoever at home was let write there: nobody acts as themself in it.
+  const starter = isHousehold(task.principalId)
+    ? undefined
+    : hold.wokenBy !== undefined && mayTakeTurn(task, hold.wokenBy)
       ? hold.wokenBy
       : (await options.tasks.get(mail.senderTaskId))?.principalId;
   // One who is not there any more is woken for nothing: the chat's next turn reads it.

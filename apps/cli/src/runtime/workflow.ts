@@ -59,7 +59,7 @@ import { alwaysIsOperate } from "../features/device/call-tool.js";
 import { alwaysIsConfigure } from "../features/device/set-tool.js";
 import { workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { workspaceZoneOf } from "../features/memory/owner.js";
-import { turnDeviceOf } from "../features/device/declared.js";
+import { heldDeviceOf } from "../features/device/declared.js";
 import type { AskingContext } from "./asking.js";
 
 /** Stage 2's trigger for a local model whose window the catalog does not know: many run with a few thousand tokens. */
@@ -396,7 +396,7 @@ export function composeWorkflow(composed: AskingContext) {
           return definedOnly({ language: language ?? undefined, voiceCore: voiceCore ?? undefined });
         },
         // What a named device is, as a person approved it: its own chat's base, how long it answers and what it is told of it.
-        turnDevice: async (deviceId) => await turnDeviceOf(devices, deviceId),
+        turnDevice: async (deviceId, principalId) => await heldDeviceOf(devices, deviceId, principalId),
         // `voice.moodTag`: a spoken turn's reply begins with a mood tag, which the device's speech takes off.
         moodTag: async (workspaceId) => moodTagOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.parallelReads`, read only for a step with independent reads to run together.

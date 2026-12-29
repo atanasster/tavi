@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceButton, type DeviceManifestState } from "./device-ipc.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { IdSchema } from "./ids.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
 import { DeviceShowsSchema } from "./home-sensors.js";
@@ -112,6 +113,11 @@ export const DeviceRecordSchema = z.strictObject({
   shows: DeviceShowsSchema,
   /** What it shows of them for five minutes once somebody asks it for that, and not otherwise. No kind is in both. */
   showsAsked: DeviceShowsSchema,
+  /**
+   * Whose it is, as a person said: the household's (`HOUSEHOLD_PRINCIPAL_ID`) or one person's; null while nobody said.
+   * Whom it answers as follows from this and from who has an account (`holderOfDevice`).
+   */
+  belongsTo: IdSchema.nullable(),
   addedAt: z.string(),
   parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
   /** Of its boards, and of itself when it brings its own sidecar. */
@@ -122,7 +128,10 @@ export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 
 /** What a person changes of a device. */
 export type DeviceChange = Partial<
-  Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore" | "shows" | "showsAsked">
+  Pick<
+    DeviceRecord,
+    "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore" | "shows" | "showsAsked" | "belongsTo"
+  >
 >;
 
 /** A board let in, and what it proves itself with from now on: the token is the board's alone, and its digest is kept. */

@@ -61,8 +61,8 @@ async function tools(on: Set<string>, options: { readonly personal?: boolean; re
   });
   await handle.refresh();
   const context = { workspaceId: "default", principalId: "operator", runId: "task-1", caller: "test" };
-  const call = async (id: string, input: unknown) =>
-    await registry.get(id)?.handler({ input, context, signal: new AbortController().signal });
+  const call = async (id: string, input: unknown, principalId = context.principalId) =>
+    await registry.get(id)?.handler({ input, context: { ...context, principalId }, signal: new AbortController().signal });
   const assess = (id: string, input: unknown): CallAssessment => {
     const assessor = registry.get(id)?.assess;
     if (assessor === undefined) throw new Error(`no assessment for ${id}`);
@@ -73,7 +73,7 @@ async function tools(on: Set<string>, options: { readonly personal?: boolean; re
 
 const offeredIds = async (
   registry: ToolRegistry,
-  context: { readonly operator?: boolean; readonly memoryReach?: "chat-only" } = { operator: true },
+  context: { readonly operator?: boolean; readonly principalId?: string; readonly memoryReach?: "chat-only" } = { operator: true },
 ) => (await registry.listOffered({ workspaceId: "default", ...context })).map((tool) => tool.id).filter((id) => id.startsWith("gmail."));
 
 describe("the calendar opt-in", () => {
@@ -83,6 +83,24 @@ describe("the calendar opt-in", () => {
     expect(await offeredIds(registry)).toEqual(CALENDAR_TOOLS.map((tool) => `gmail.gmail_1.${tool.name}`).sort());
     expect(await offeredIds(registry, { operator: false })).toEqual([]);
     expect(await offeredIds(registry, { operator: true, memoryReach: "chat-only" })).toEqual([]);
+  });
+
+  it("lets a device that is everybody's read one that everyone at home shares, and no more", async () => {
+    const household = { principalId: "household", operator: false };
+    const reads = CALENDAR_TOOLS.filter(({ effect }) => effect === "read-only")
+      .map(({ name }) => `gmail.gmail_1.${name}`)
+      .sort();
+    const shared = await tools(new Set(["gmail-1"]), { personal: false });
+    expect(await offeredIds(shared.registry, household)).toEqual(reads);
+    // A shared chat is chat-only for everybody in it; what everyone shares is not kept from it.
+    expect(await offeredIds(shared.registry, { ...household, memoryReach: "chat-only" })).toEqual(reads);
+    expect(await shared.call("gmail.gmail_1.list_events", range, "household")).toMatchObject({ account: "me@gmail.com" });
+    await expect(
+      shared.call("gmail.gmail_1.delete_event", { calendarId: "primary", eventId: EVENT.id }, "household"),
+    ).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+    const personal = await tools(new Set(["gmail-1"]));
+    expect(await offeredIds(personal.registry, household)).toEqual([]);
+    await expect(personal.call("gmail.gmail_1.list_events", range, "household")).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
   });
 
   it("withdraws an account's tools when its calendar goes off", async () => {

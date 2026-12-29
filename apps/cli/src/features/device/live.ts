@@ -43,8 +43,8 @@ export interface LiveNumbersDependencies {
   readonly prices: PriceReader;
   readonly now: () => string;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
-  /** Whether the person still acts in the workspace: nothing is read for one who does not. */
-  readonly ownerAllowed: (workspaceId: string, principalId: string) => boolean;
+  /** Whether the device shows what is that person's: nothing is read for one who acts there no more, or whom it does not answer as now. */
+  readonly ownerAllowed: (workspaceId: string, principalId: string, deviceId: string) => boolean;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
   /** Reads what is in view, for this and for whatever else of a device shows a price. */
   readonly reads: Reads;
@@ -57,6 +57,8 @@ export interface LiveNumbers {
   follow(context: InvocationContext, priced: Priced): Promise<{ readonly until: string; readonly instead?: string }>;
   /** Takes one off that device's screen, or all of them: how many went. */
   stop(context: InvocationContext, symbol?: string): Promise<number>;
+  /** The device answers as somebody else from now on: what it showed goes at once. */
+  heldAnew(deviceId: string): void;
   /** The device was taken out, or another added under its id: what it showed is nobody's. */
   forget(deviceId: string): void;
 }
@@ -89,17 +91,19 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
     };
   };
 
-  /** What it shows now, and until when the first of that is over; nothing of one who no longer acts there. */
+  /** What it shows now, and until when the first of that is over; nothing of one who no longer acts there, or has it no more. */
   const followedOn = (deviceId: string, workspaceId: string): Kept["followed"] => {
     const theirs = keptOn(deviceId);
-    if (theirs?.workspaceId !== workspaceId || !deps.ownerAllowed(workspaceId, theirs.principalId)) return [];
+    if (theirs?.workspaceId !== workspaceId || !deps.ownerAllowed(workspaceId, theirs.principalId, deviceId)) return [];
     return theirs.followed.filter((one) => Date.parse(one.until) > nowMs());
   };
 
   const deviceOf = async (context: InvocationContext): Promise<string> => {
     const chat = await deps.tasks.get(context.chatTaskId ?? context.runId);
     const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
-    if (deviceId === undefined) throw new TaviError("INVALID_INPUT", "only a device's own chat has a screen to keep a price on");
+    // Nor has a chat that it spoke in for somebody it answers no more.
+    if (deviceId === undefined || !deps.ownerAllowed(context.workspaceId, context.principalId, deviceId))
+      throw new TaviError("INVALID_INPUT", "only a device's own chat has a screen to keep a price on");
     return deviceId;
   };
   /** The time left of today where the person is. */
@@ -155,7 +159,7 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
       const lasts = Math.max(LEAST_MS, await restOfDay(context.workspaceId, new Date(now)));
       const until = new Date(now + lasts).toISOString();
       const before = keptOn(deviceId);
-      const others = (before?.workspaceId === context.workspaceId ? before.followed : []).filter(
+      const others = (isTheirs(before, context) ? before.followed : []).filter(
         (one) => one.symbol !== priced.symbol && Date.parse(one.until) > now,
       );
       const gone = others.length === DEVICE_LIVE_MAX ? others.shift() : undefined;
@@ -169,12 +173,16 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
     async stop(context, symbol) {
       const deviceId = await deviceOf(context);
       const before = keptOn(deviceId);
-      if (before === undefined || before.workspaceId !== context.workspaceId) return 0;
+      if (!isTheirs(before, context)) return 0;
       const followed = symbol === undefined ? [] : before.followed.filter((one) => one.symbol !== symbol);
       keep(deviceId, { ...before, followed });
       watching.get(deviceId)?.changed();
       return before.followed.length - followed.length;
     },
+    heldAnew: (deviceId) => watching.get(deviceId)?.changed(),
     forget,
   };
 }
+
+const isTheirs = (kept: Kept | undefined, { workspaceId, principalId }: InvocationContext): kept is Kept =>
+  kept?.workspaceId === workspaceId && kept.principalId === principalId;

@@ -2,6 +2,7 @@ import { TASK_NEEDS_CTE } from "./task-needs.js";
 import { z } from "zod";
 import {
   EVERYONE_AT_HOME,
+  HOUSEHOLD_PRINCIPAL_ID,
   PLUMBING_ORIGINS_SQL,
   TOPIC_CONVERSATION_SEPARATOR,
   REMINDER_TASK_KEY_ISO_LENGTH,
@@ -115,9 +116,10 @@ const CHANNEL_KIND_SQL = (t: string) => `CASE
  *
  * With `reader`, only what that person reaches: their own chats, the ones they
  * were added to, and the workers of either. A row's needs are then the ones
- * `reader` is to answer, and `waitsFor` names somebody else it waits for.
+ * `reader` is to answer, and `waitsFor` names somebody else it waits for. An
+ * admin reads and answers in the `household`'s chats as in their own.
  */
-export function queryTaskList(db: Database, input: TaskListFilters, reader?: string): TaskListResult {
+export function queryTaskList(db: Database, input: TaskListFilters, reader?: string, household = false): TaskListResult {
   const filters = TaskListFiltersSchema.parse(input);
   const needs = filters.needs ?? [];
   const inbox = needs.length > 0;
@@ -152,7 +154,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       ...narrowed,
       ...kinds,
       ...chosen,
-      ...(reader === undefined ? [] : [{ reader }]),
+      ...(reader === undefined ? [] : [household ? { reader, household } : { reader }]),
     ]),
   );
   const params: (string | number)[] = [];
@@ -176,10 +178,8 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
   if (filters.principalId !== undefined) add("principal_id = ?", filters.principalId);
   if (reader !== undefined)
     add(
-      `(principal_id = ? OR root_task_id IN (SELECT own.task_id FROM tavi_tasks own WHERE own.principal_id = ?)
+      `(principal_id IN (SELECT id FROM reader) OR root_task_id IN (SELECT own.task_id FROM tavi_tasks own WHERE own.principal_id IN (SELECT id FROM reader))
         OR COALESCE(root_task_id, task_id) IN (SELECT m.task_id FROM tavi_chat_members m WHERE m.principal_id IN (?, '${EVERYONE_AT_HOME}')))`,
-      reader,
-      reader,
       reader,
     );
   if (filters.channelKinds?.length) add(`channel_kind IN (${filters.channelKinds.map(() => "?").join(",")})`, ...filters.channelKinds);
@@ -224,7 +224,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     }
   }
   const rows = db
-    .prepare(`WITH RECURSIVE ${TASK_NEEDS_CTE}, reader(id) AS (SELECT ?),
+    .prepare(`WITH RECURSIVE ${TASK_NEEDS_CTE}, reader(id) AS (SELECT ? UNION ALL SELECT '${HOUSEHOLD_PRINCIPAL_ID}' WHERE ?),
   needs_here AS MATERIALIZED (SELECT n.* FROM needs n JOIN reader r ON r.id IS NULL OR n.person = r.id),
   facts AS (
     SELECT t.task_id, t.workspace_id, t.principal_id, t.origin, t.origin_schedule_id, t.operation_key, t.created_at, t.updated_at, t.final_text, t.tool_count,
@@ -243,7 +243,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='connect') AS connect_need,
       (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=0) AS own_needs,
       (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=1) AS descendant_needs,
-      (SELECT n.person FROM needs n JOIN reader r ON n.person <> r.id WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id ORDER BY n.via_child, n.person LIMIT 1) AS waits_for,
+      (SELECT n.person FROM needs n WHERE n.person NOT IN (SELECT id FROM reader) AND n.task_id=t.task_id AND n.workspace_id=t.workspace_id ORDER BY n.via_child, n.person LIMIT 1) AS waits_for,
       ${CHANNEL_KIND_SQL("t")} AS channel_kind,
       -- A Home never ends: between turns it is idle, never completed or failed.
       CASE WHEN t.chat_kind = 'home' AND t.status IN ('completed', 'failed', 'stopped') THEN 'idle'
@@ -275,7 +275,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       AND c.revision=(SELECT max(c2.revision) FROM tavi_chat_instructions c2 WHERE c2.task_id=page.task_id)) AS chat_instructions,
     (SELECT json_group_array(m.principal_id) FROM (SELECT principal_id FROM tavi_chat_members WHERE task_id=COALESCE(page.root_task_id, page.task_id) ORDER BY added_at, rowid) m) AS members
   FROM page ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC`)
-    .all(reader ?? null, ...params, limit + 1) as {
+    .all(reader ?? null, reader !== undefined && household ? 1 : 0, ...params, limit + 1) as {
     routine_name: string | null;
     connection_id: string | null;
     provider_id: string | null;

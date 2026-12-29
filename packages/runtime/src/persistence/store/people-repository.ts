@@ -1,5 +1,6 @@
 import {
   InviteSchema,
+  isHousehold,
   PersonNameSchema,
   personNameKey,
   PersonSchema,
@@ -140,6 +141,7 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
 
   add(person: PersonRef & { readonly name: string; readonly role: PersonRole; readonly state: PersonState; readonly now: string }): Person {
     const name = PersonNameSchema.parse(person.name);
+    if (isHousehold(person.principalId)) throw new TaviError("INVALID_INPUT", `the id ${person.principalId} is everybody's at home`);
     if (this.get(person.workspaceId, person.principalId) !== undefined)
       throw new TaviError("CONFLICT", `${person.principalId} is already a person of workspace ${person.workspaceId}`);
     this.#write(name, () =>

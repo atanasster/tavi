@@ -22,6 +22,7 @@ const record = (id: string): DeviceRecord => ({
   area: null,
   about: null,
   approves: false,
+  belongsTo: null,
   language: null,
   voice: null,
   voiceCore: null,

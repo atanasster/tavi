@@ -1,4 +1,5 @@
 import {
+  isHousehold,
   TaviError,
   type ApprovalDisplay,
   type CalendarEvent,
@@ -29,7 +30,8 @@ import { mailboxToolPrefix } from "./mailbox-catalog.js";
  * people invited, and its approval card says whether it will. Deleting asks every time, once only.
  *
  * A calendar is its operator's: offered to them alone, and a Personal one not in a chat whose memory is the
- * chat's only — as a mailbox is.
+ * chat's only — as a mailbox is. One shared with everyone at home is read, and only read, by a device that is
+ * everybody's: "what is on today" is asked of the kitchen, and nobody is known there who could change it.
  */
 
 export interface CalendarToolsOptions {
@@ -217,14 +219,15 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
   /** The account as it stands now, if this person may use its calendar here; asked live, so a stale registration offers nothing. */
   const live = async (
     connectionId: string,
-    workspaceId: string,
-    operator: boolean,
-    memoryReach: ToolOfferContext["memoryReach"],
+    { workspaceId, principalId, memoryReach, operator }: Pick<ToolOfferContext, "workspaceId" | "principalId" | "memoryReach" | "operator">,
+    does: "read" | "write",
   ): Promise<MessagingConnectionRecord | undefined> => {
-    if (!operator || !(await options.calendarOn()).has(connectionId)) return undefined;
+    const household = isHousehold(principalId) && does === "read";
+    if (!household && !(operator ?? (principalId !== undefined && options.operatorOf(workspaceId) === principalId))) return undefined;
+    if (!(await options.calendarOn()).has(connectionId)) return undefined;
     const record = (await options.connections()).find((candidate) => candidate.connectionId === connectionId);
     if (record === undefined || record.workspaceId !== workspaceId || !record.enabled || record.deletedAt !== undefined) return undefined;
-    if (memoryReach === "chat-only" && (await options.personal(connectionId))) return undefined;
+    if ((household || memoryReach === "chat-only") && (await options.personal(connectionId))) return undefined;
     return record;
   };
   const lapsed = signInLapse(
@@ -264,20 +267,18 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
   const toolsOf = (connectionId: string, identity: string): ToolRegistration[] => {
     const base = mailboxToolPrefix(providerId, connectionId).slice(0, -1);
     const prefix = `[${label} calendar (${identity})]`;
-    const offered = async (context: ToolOfferContext): Promise<boolean> =>
-      (await live(connectionId, context.workspaceId, context.operator === true, context.memoryReach)) !== undefined;
-    const account = async (context: InvocationContext): Promise<MessagingConnectionRecord> => {
-      const record = await live(
-        connectionId,
-        context.workspaceId,
-        options.operatorOf(context.workspaceId) === context.principalId,
-        context.memoryReach,
-      );
+    const offeredTo =
+      (does: "read" | "write") =>
+      async (context: ToolOfferContext): Promise<boolean> =>
+        (await live(connectionId, context, does)) !== undefined;
+    const account = async (context: InvocationContext, does: "read" | "write"): Promise<MessagingConnectionRecord> => {
+      const record = await live(connectionId, context, does);
       if (record === undefined) throw new TaviError("NOT_AUTHORIZED", `${identity} does not let the agent use its calendar here`);
       return record;
     };
-    const read = { effect: "read-only" as const, sink: "none" as const, requiredPermissions: ["tools.invoke" as const] };
-    const write = { effect: "external" as const, sink: "message" as const, requiredPermissions: ["tools.invoke" as const] };
+    const permitted = { requiredPermissions: ["tools.invoke" as const] };
+    const read = { effect: "read-only" as const, sink: "none" as const, ...permitted, offered: offeredTo("read") };
+    const write = { effect: "external" as const, sink: "message" as const, ...permitted, offered: offeredTo("write") };
     const notifyOf = (notify: boolean): CalendarNotify => (notify ? "all" : "none");
     const card = (title: string, detail: string): ApprovalDisplay => ({ title: title.slice(0, CARD.title), detail });
     return [
@@ -288,9 +289,8 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...read,
         inputSchema: z.strictObject({}),
         ...calendarLabels,
-        offered,
         handler: async ({ context, signal, executionPolicy, ask }) => {
-          const record = await account(context);
+          const record = await account(context, "read");
           return { account: record.accountIdentity, calendars: await calendarOf(record, executionPolicy, ask).listCalendars(signal) };
         },
       },
@@ -301,10 +301,9 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...read,
         inputSchema: ListSchema,
         ...calendarLabels,
-        offered,
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = ListSchema.parse(input);
-          const record = await account(context);
+          const record = await account(context, "read");
           const events = await calendarOf(record, executionPolicy, ask).listEvents(
             parsed.calendarId,
             { timeMin: parsed.timeMin, timeMax: parsed.timeMax },
@@ -322,10 +321,9 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...read,
         inputSchema: SearchSchema,
         ...calendarLabels,
-        offered,
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = SearchSchema.parse(input);
-          const record = await account(context);
+          const record = await account(context, "read");
           const events = await calendarOf(record, executionPolicy, ask).listEvents(
             parsed.calendarId,
             { timeMin: parsed.timeMin, timeMax: parsed.timeMax },
@@ -343,10 +341,9 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...read,
         inputSchema: GetSchema,
         ...calendarLabels,
-        offered,
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = GetSchema.parse(input);
-          const record = await account(context);
+          const record = await account(context, "read");
           const event = await calendarOf(record, executionPolicy, ask).getEvent(parsed.calendarId, parsed.eventId, signal);
           saw(connectionId, [event]);
           return { account: record.accountIdentity, event };
@@ -359,10 +356,9 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...read,
         inputSchema: FreeBusySchema,
         ...calendarLabels,
-        offered,
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = FreeBusySchema.parse(input);
-          const record = await account(context);
+          const record = await account(context, "read");
           const busy = await calendarOf(record, executionPolicy, ask).freeBusy(
             [...new Set(parsed.calendarIds)],
             { timeMin: parsed.timeMin, timeMax: parsed.timeMax },
@@ -378,7 +374,6 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...write,
         inputSchema: CreateSchema,
         ...calendarLabels,
-        offered,
         assess: (input, context): CallAssessment => {
           const t = cardWords(context);
           const parsed = CreateSchema.safeParse(input);
@@ -405,7 +400,7 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = CreateSchema.parse(input);
           checkWhen(parsed.start, parsed.end);
-          const record = await account(context);
+          const record = await account(context, "write");
           const event = await calendarOf(record, executionPolicy, ask).createEvent(
             parsed.calendarId,
             inputOf(parsed),
@@ -422,7 +417,6 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...write,
         inputSchema: UpdateSchema,
         ...calendarLabels,
-        offered,
         assess: (input, context): CallAssessment => {
           const t = cardWords(context);
           const parsed = UpdateSchema.safeParse(input);
@@ -450,7 +444,7 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = UpdateSchema.parse(input);
           checkWhen(parsed.start, parsed.end);
-          const record = await account(context);
+          const record = await account(context, "write");
           const event = await calendarOf(record, executionPolicy, ask).updateEvent(
             parsed.calendarId,
             parsed.eventId,
@@ -468,7 +462,6 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...write,
         inputSchema: RespondSchema,
         ...calendarLabels,
-        offered,
         assess: (input, context): CallAssessment => {
           const t = cardWords(context);
           const parsed = RespondSchema.safeParse(input);
@@ -490,7 +483,7 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         },
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = RespondSchema.parse(input);
-          const record = await account(context);
+          const record = await account(context, "write");
           const event = await calendarOf(record, executionPolicy, ask).respond(parsed.calendarId, parsed.eventId, parsed.response, signal);
           return { account: record.accountIdentity, event };
         },
@@ -502,7 +495,6 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         ...write,
         inputSchema: DeleteSchema,
         ...calendarLabels,
-        offered,
         assess: (input, context): CallAssessment => {
           const t = cardWords(context);
           const parsed = DeleteSchema.safeParse(input);
@@ -522,7 +514,7 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
         },
         handler: async ({ input, context, signal, executionPolicy, ask }) => {
           const parsed = DeleteSchema.parse(input);
-          const record = await account(context);
+          const record = await account(context, "write");
           await calendarOf(record, executionPolicy, ask).deleteEvent(parsed.calendarId, parsed.eventId, notifyOf(parsed.notify), signal);
           return { account: record.accountIdentity, deleted: { calendarId: parsed.calendarId, eventId: parsed.eventId } };
         },

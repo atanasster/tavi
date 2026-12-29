@@ -60,6 +60,7 @@ export const device = (id: string, name: string, over: Partial<ServedDeviceInfo>
   area: null,
   about: null,
   approves: false,
+  belongsTo: null,
   language: null,
   voice: null,
   voiceCore: null,

@@ -50,8 +50,11 @@ export interface DeviceNoticesDependencies {
   /** The language the device speaks by itself. */
   readonly localeOf: (workspaceId: string, deviceId: string) => Promise<Locale>;
   readonly now: () => string;
-  /** Whether the person still acts in the workspace: one who does not has nothing said for them. */
-  readonly ownerAllowed: (workspaceId: string, principalId: string) => boolean;
+  /**
+   * Whether the device says what is that person's: not of one who acts there no more, nor of one whom it does not answer
+   * as now. Their app has the reminder all the same.
+   */
+  readonly ownerAllowed: (workspaceId: string, principalId: string, deviceId: string) => boolean;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
 }
 
@@ -136,7 +139,7 @@ export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNoti
     const fires = await reminders.fires({ workspaceId, unseen: true, limit: WAITING_MAX });
     // Oldest first, as they would have been said.
     for (const { workspaceId: _workspace, principalId, text: _text, ...fire } of [...fires].reverse()) {
-      if (Date.parse(fire.fireAt) < since || !deps.ownerAllowed(workspaceId, principalId)) continue;
+      if (Date.parse(fire.fireAt) < since || !deps.ownerAllowed(workspaceId, principalId, deviceId)) continue;
       const reminder = await reminders.get(fire.reminderId);
       if (reminder !== undefined && (await deviceOf(reminder)) === deviceId) await send(deviceId, reminder, fire);
     }
@@ -157,11 +160,13 @@ export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNoti
     async remind({ reminder, fire }) {
       const deviceId = await deviceOf(reminder);
       if (deviceId === undefined || watching.get(deviceId)?.workspaceId !== reminder.workspaceId) return;
+      if (!deps.ownerAllowed(reminder.workspaceId, reminder.principalId, deviceId)) return;
       await send(deviceId, reminder, fire);
     },
     async answer(deviceId, workspaceId, noticeId, answer) {
       const found = await reminders.fireByToken(noticeId);
       if (found === undefined || found.reminder.workspaceId !== workspaceId || (await deviceOf(found.reminder)) !== deviceId) return false;
+      if (!deps.ownerAllowed(workspaceId, found.reminder.principalId, deviceId)) return false;
       noteSaid(deviceId, noticeId);
       if (answer === "said") return true;
       const fire = { reminderId: found.reminder.reminderId, fireAt: found.fire.fireAt, now: deps.now() };

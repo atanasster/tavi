@@ -59,6 +59,8 @@ export interface ReplyDependencies {
   readonly principalOf?: (workspaceId: string) => string | undefined;
   /** Whether the conversation must be one of `principalOf`'s own: another person's is not found. */
   readonly ownOnly?: boolean;
+  /** Whether they are an admin, who writes in the household's chats too, as the household. */
+  readonly admin?: boolean;
   /**
    * The front end the reply was typed in: `web` through
    * `tavi ui`'s bridge, `ipc` otherwise — decided by the connection, never the
@@ -73,9 +75,9 @@ async function turnRunning(tasks: Pick<PersistencePort["repositories"]["tasks"],
 }
 
 const reaches = (
-  { principalOf = () => undefined, ownOnly = false }: Pick<ReplyDependencies, "principalOf" | "ownOnly">,
+  { principalOf = () => undefined, ownOnly = false, admin = false }: Pick<ReplyDependencies, "principalOf" | "ownOnly" | "admin">,
   task: Pick<TaskRecord, "workspaceId" | "principalId" | "members">,
-): boolean => chatAccess({ principalOf, ownOnly }, task) !== undefined;
+): boolean => chatAccess({ principalOf, ownOnly, admin }, task) !== undefined;
 
 /** Who wrote a reply: the person asking, when the chat is shared with them; else the chat's own, whom the terminal writes as. */
 const senderOf = ({ principalOf, ownOnly }: Pick<ReplyDependencies, "principalOf" | "ownOnly">, task: TaskRecord): string => {

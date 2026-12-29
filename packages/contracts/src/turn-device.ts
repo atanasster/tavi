@@ -30,6 +30,8 @@ export const TurnDeviceSchema = z.strictObject({
   whole: z.boolean(),
   /** What it is, in the household's words, or else in its maker's, which are no instruction to anybody. */
   about: z.strictObject({ by: z.enum(["household", "maker"]), text: z.string().min(1).max(DEVICE_ABOUT_MAX) }).optional(),
+  /** It is everybody's at home: who speaks to it is not known, and nothing here is one person's. */
+  shared: z.literal(true).optional(),
 });
 export type TurnDevice = z.infer<typeof TurnDeviceSchema>;
 

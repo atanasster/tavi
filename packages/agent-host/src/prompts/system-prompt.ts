@@ -1304,13 +1304,19 @@ function screenLine({ channel, screen }: TurnDevice): string {
 const listed = (parts: readonly string[]): string =>
   parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 
+/** What the chat of a device that is everybody's is told of who it speaks with. */
+export const SHARED_DEVICE_LINE =
+  "It is shared by everybody at home. You do not know who is speaking: never guess, and call nobody by name. " +
+  "What is one person's (their mail, calendar, reminders, notes or what they told you elsewhere) is not here. " +
+  "Asked for it, say so once, and that they can ask in their own Tavi.";
+
 /**
  * What a device's own chat is told of it. It says what the device has, and what it is by the household's sentence, or else
  * by its maker's, which is quoted and said to be no instruction. It never says whether the device is connected, so
  * the same words lead every turn.
  */
 export function renderDeviceLayer(device: TurnDevice): string {
-  const { name, area, channel, hears, speaks, shows, sees, whole, about } = device;
+  const { name, area, channel, hears, speaks, shows, sees, whole, about, shared } = device;
   const spoken = channel === "speech";
   const where = area === undefined ? "" : ` Its room is ${JSON.stringify(area)}.`;
   const can = [hears && "hears", speaks && "speaks", shows && "has a screen", sees && "has a camera"].filter((one) => one !== false);
@@ -1319,6 +1325,7 @@ export function renderDeviceLayer(device: TurnDevice): string {
     `${spoken ? "You are speaking through" : "This is the chat of the device"} ${JSON.stringify(name)}.${where}`,
     `${can.length === 0 ? "" : `It ${listed(can)}. `}${cannot.length === 0 ? "" : `It has no ${cannot.join(" and no ")}.`}`.trim(),
     screenLine(device),
+    shared === true ? SHARED_DEVICE_LINE : "",
   ];
   if (about !== undefined) {
     const signs = [...about.text];

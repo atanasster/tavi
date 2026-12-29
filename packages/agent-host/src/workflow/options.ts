@@ -425,9 +425,10 @@ export interface WorkflowAdapterOptions {
   readonly deviceSpeech?: (deviceId: string) => DeviceSpeech | undefined;
   /**
    * What device `deviceId` is, as a person approved it: read once at each admission to its own chat. Absent, or
-   * undefined: nobody has said, and its chat is read aloud with nothing said of it.
+   * undefined: nobody has said, and its chat is read aloud with nothing said of it. `principalId` takes the turn: the
+   * household's is told that the device is everybody's.
    */
-  readonly turnDevice?: (deviceId: string) => Promise<TurnDevice | undefined>;
+  readonly turnDevice?: (deviceId: string, principalId: string) => Promise<TurnDevice | undefined>;
   /** `voice.moodTag`: a spoken turn's runtime facts ask its reply to begin with a mood tag. Absent: off. */
   readonly moodTag?: (workspaceId: string) => Promise<boolean>;
   /**

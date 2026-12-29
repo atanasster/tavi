@@ -5,6 +5,7 @@ import type { DeviceCalls } from "../features/device/calls.js";
 import type { DeviceCards } from "../features/device/cards.js";
 import type { DeviceCatalogs } from "../features/device/catalogs.js";
 import type { DeviceNotices } from "../features/device/notices.js";
+import type { DeviceHolders } from "../features/device/holder.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
 import type { ReadChain } from "@tavi/contracts";
 import type { DeviceChats, ReachedChat } from "../features/chats/reach.js";
@@ -750,6 +751,8 @@ export interface TaviRuntime {
   readonly deviceCatalogs: DeviceCatalogs;
   /** The devices served by name, as they are now. */
   readonly devices: DeviceRegistry;
+  /** Whom each of them answers as. */
+  readonly holders: DeviceHolders;
   /** The person's other chats that the chat of `taskId` can write to in the turn it takes now. */
   readonly writableChats: (taskId: string) => Promise<readonly ReachedChat[]>;
   /** Leaves in a chat what a device's own chat was set to tell it, with no turn of that one. */

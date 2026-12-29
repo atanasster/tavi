@@ -103,6 +103,8 @@ export interface DeviceRegistry {
     shows: { readonly always?: readonly HomeShow[] | undefined; readonly asked?: readonly HomeShow[] | undefined },
   ) => Promise<DeviceRecord>;
   readonly setApprovals: (id: string, on: boolean) => Promise<DeviceRecord>;
+  /** Notes whose it is; null for nobody's in particular. Whether it may be given now is `giveDevice`'s to say. */
+  readonly belongs: (id: string, to: string | null) => Promise<DeviceRecord>;
   /** Takes it out, and forgets which chat was its own: the chat stays, and a device added under the same id later begins another. */
   readonly remove: (id: string) => Promise<DeviceRecord>;
   /**
@@ -430,6 +432,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       ),
     show: async (id, shows) => await change(id, (device) => shownOf(device, shows)),
     setApprovals: async (id, on) => await change(id, () => ({ approves: on })),
+    belongs: async (id, to) => await change(id, () => ({ belongsTo: to })),
     remove: async (id) =>
       await alone(async () => {
         existing(id);

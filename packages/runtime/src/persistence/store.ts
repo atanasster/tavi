@@ -567,9 +567,9 @@ export class SqliteStore {
     return queryArtifacts(this.handle, filters, principalId);
   }
 
-  /** With `reader`, only that person's chats and the ones they were added to. */
-  listTaskSessions(filters: TaskListFilters, reader?: string): TaskListResult {
-    return queryTaskList(this.handle, filters, reader);
+  /** With `reader`, only that person's chats and the ones they were added to; with `household`, everybody's at home too. */
+  listTaskSessions(filters: TaskListFilters, reader?: string, household?: boolean): TaskListResult {
+    return queryTaskList(this.handle, filters, reader, household);
   }
 
   /** A task's follow-up prompts (`tasks prompts`); undefined when it is not found in the workspace named. */
