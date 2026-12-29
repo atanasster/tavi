@@ -51,9 +51,14 @@ export function connectionProblem(form: ConnectionForm): string | undefined {
 function modelRequest<T>(client: SettingsClient, payload: ModelsPayload): Promise<Outcome<T>> {
   return ask<T>(client, "models", { ...payload }, { refused: translateNow("settings.setup.refused") });
 }
-export async function modelWrite(client: SettingsClient, payload: ModelsPayload): Promise<Outcome<string | undefined>> {
+/** One change to the models; `done` is what it says once made, where "Saved." says too little. */
+export async function modelWrite(
+  client: SettingsClient,
+  payload: ModelsPayload,
+  done = translateNow("settings.setup.saved"),
+): Promise<Outcome<string | undefined>> {
   const result = await modelRequest<unknown>(client, payload);
-  return mapOutcome(result, (value) => restartNote(value, "models") ?? translateNow("settings.setup.saved"));
+  return mapOutcome(result, (value) => restartNote(value, "models") ?? done);
 }
 /** Credential first. A new connection never overwrites another connection or stored key. */
 export async function addModelConnection(client: SettingsClient, form: ConnectionForm): Promise<Outcome<string | undefined>> {
@@ -118,12 +123,11 @@ export async function rebindModel(
     : result;
 }
 
-/** Updates a connection's first-byte timeout (blank resets to the default) and whether it is local-only. */
+/** Saves a connection as `connection` says, with this first-byte timeout (blank resets to the default). */
 export async function updateFirstByteTimeout(
   client: SettingsClient,
   connection: ConnectionSummary,
   raw: string,
-  localOnly: boolean = connection.localOnly,
 ): Promise<Outcome<string | undefined>> {
   const parsed = parseFirstByteTimeout(raw);
   if (!parsed.ok) return { ok: false, message: translateNow("settings.setup.badFirstByteTimeout") };
@@ -132,7 +136,7 @@ export async function updateFirstByteTimeout(
     connectionId: connection.connectionId,
     label: connection.label,
     baseUrl: connection.baseUrl,
-    localOnly,
+    localOnly: connection.localOnly,
     credentialRef: connection.credentialRef,
     streamFirstByteSeconds: parsed.value ?? "default",
   });

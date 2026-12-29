@@ -11,7 +11,7 @@ import { clickSettled as click, mount, unmountAll } from "../../support/dom.js";
 beforeEach(() => void freshAnnouncer());
 
 /**
- * Native video and the video analysers on the Models page:
+ * The video analysers on the Models page, and native video on each provider's:
  * a per-model switch on every connection
  * that can take video, turned on only after its disclosure; a probe for a
  * model not known to read video; a video badge in the picker; and what
@@ -20,15 +20,18 @@ beforeEach(() => void freshAnnouncer());
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The model browser mounted, reading from `client`. */
-async function browse(client: SettingsClient): Promise<void> {
+/** The Models page, or `providerId`'s own, reading from `client`. */
+async function browse(client: SettingsClient, providerId?: string): Promise<void> {
   await mount(
     <InWorkspace client={client} workspaceId="default">
-      <ModelBrowser />
+      <ModelBrowser providerId={providerId} />
     </InWorkspace>,
   );
 }
 const byLabel = (label: string): HTMLElement | null => document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+/** The switch that sends whole videos to a model, in its row. */
+const sends = (model: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[role="switch"][aria-label="Send whole videos to ${model}"]`);
 const byText = (text: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll("button")].find((candidate) => candidate.textContent === text);
 
@@ -157,12 +160,13 @@ function owner(connections: ConnectionSummary[], video: Record<string, unknown> 
 describe("native video per model", () => {
   it("turns video on for a model on an OpenRouter and a vLLM connection only after its disclosure, and off again", async () => {
     const fake = owner([openrouter, vllm]);
-    await browse(fake.client);
-    for (const [model, label] of [
-      ["google/gemini-2.5-flash", "OpenRouter"],
-      ["qwen-vl", "vLLM"],
+    for (const [model, label, id] of [
+      ["google/gemini-2.5-flash", "OpenRouter", "openrouter"],
+      ["qwen-vl", "vLLM", "vllm"],
     ] as const) {
-      const toggle = byLabel(`Send whole videos to ${model}`);
+      unmountAll();
+      await browse(fake.client, id);
+      const toggle = sends(model);
       expect(toggle?.getAttribute("aria-checked")).toBe("false");
       await click(toggle);
       // Nothing is on yet: the disclosure is shown and asked about first.
@@ -172,32 +176,32 @@ describe("native video per model", () => {
       await click(byText("Turn on"));
       expect(fake.writes.at(-1)).toMatchObject({ action: "video", videoEnable: model, disclosureConfirmed: true });
       expect(document.querySelector(".modal")).toBeNull();
-      expect(byLabel(`Send whole videos to ${model}`)?.getAttribute("aria-checked")).toBe("true");
+      expect(sends(model)?.getAttribute("aria-checked")).toBe("true");
     }
     expect(announced()).toContain("qwen-vl is sent whole videos.");
-    await click(byLabel("Send whole videos to qwen-vl"));
+    await click(sends("qwen-vl"));
     expect(fake.writes.at(-1)).toMatchObject({ action: "video", connectionId: "vllm", videoDisable: "qwen-vl" });
-    expect(byLabel("Send whole videos to qwen-vl")?.getAttribute("aria-checked")).toBe("false");
+    expect(sends("qwen-vl")?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("cancelling the disclosure turns nothing on", async () => {
     const fake = owner([openrouter]);
-    await browse(fake.client);
-    await click(byLabel("Send whole videos to google/gemini-2.5-flash"));
+    await browse(fake.client, "openrouter");
+    await click(sends("google/gemini-2.5-flash"));
     await click(byText("Cancel"));
     expect(fake.writes.filter((write) => write["disclosureConfirmed"] === true)).toEqual([]);
-    expect(byLabel("Send whole videos to google/gemini-2.5-flash")?.getAttribute("aria-checked")).toBe("false");
+    expect(sends("google/gemini-2.5-flash")?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("probes a model not known to read video, and shows no switch on an endpoint that takes none", async () => {
     const fake = owner([vllm, openai]);
-    await browse(fake.client);
-    expect(byLabel("Send whole videos to llama")).toBeNull();
+    await browse(fake.client, "vllm");
+    expect(sends("llama")).toBeNull();
     await click(byLabel("Test whether llama watches video"));
     expect(fake.writes.at(-1)).toMatchObject({ action: "probe", probe: "video", connectionId: "vllm", model: "llama" });
     expect(announced()).toContain("llama read the test clip");
     // Passed and recorded: its switch is there now.
-    expect(byLabel("Send whole videos to llama")?.getAttribute("aria-checked")).toBe("false");
+    expect(sends("llama")?.getAttribute("aria-checked")).toBe("false");
     // A probe that did not pass says the owner's reason, not that the model misread it.
     await click(byLabel("Test whether dud watches video"));
     // A refusal is the page's alert, said at once, not a polite note.
@@ -205,8 +209,10 @@ describe("native video per model", () => {
       "dud did not pass the video test: it gave no answer within 60 s",
     );
     // OpenAI's preset takes no video: frames only, so no switch is offered.
-    expect(byLabel("Send whole videos to gpt-x")).toBeNull();
-    expect([...document.querySelectorAll(".video-models")]).toHaveLength(1);
+    unmountAll();
+    await browse(fake.client, "openai");
+    expect(document.querySelector("h1")?.textContent).toBe("OpenAI");
+    expect(document.body.textContent).not.toContain("Native video");
   });
 
   it("says a refusal other than the disclosure as it is, hides a provider-managed connection, and keeps a gone model's switch", async () => {
@@ -218,27 +224,30 @@ describe("native video per model", () => {
       providerBinding: { instanceId: "acme.models", workspaceId: "default", principalId: "operator", bindingHash: "h" },
     };
     const fake = owner([{ ...openrouter, videoModels: ["retired/model"] }, plugin]);
-    await browse(fake.client);
-    expect(byLabel("Send whole videos to vision")).toBeNull();
+    await browse(fake.client, "plugin");
+    expect(document.querySelector("h1")?.textContent).toBe("Plugin");
+    expect(sends("vision")).toBeNull();
+    unmountAll();
+    await browse(fake.client, "openrouter");
     // On, and no longer in the catalog: still listed, so it can be turned off.
-    expect(document.querySelector(".video-models summary")?.textContent).toBe("Native video · on for 1");
-    await click(byLabel("Send whole videos to retired/model"));
+    expect(document.querySelector(".setting-fold summary h2")?.textContent).toBe("Native video · on for 1");
+    await click(sends("retired/model"));
     expect(fake.writes.at(-1)).toMatchObject({ action: "video", videoDisable: "retired/model" });
     // Any other refusal is said as it is, with no dialog, and nothing turns on.
     unmountAll();
-    await browse(owner([{ ...openrouter, connectionId: "refusing", label: "Refusing" }]).client);
-    await click(byLabel("Send whole videos to google/gemini-2.5-flash"));
+    await browse(owner([{ ...openrouter, connectionId: "refusing", label: "Refusing" }]).client, "refusing");
+    await click(sends("google/gemini-2.5-flash"));
     expect(document.querySelector(".modal")).toBeNull();
-    // A refusal is the page's alert, said at once, not a polite note.
-    expect(document.querySelector('.page-note[role="alert"]')?.textContent).toBe(
+    // Said on the row at once, not a polite note.
+    expect(document.querySelector('.setting-error[role="alert"]')?.textContent).toBe(
       "Connection refusing has native video on for 32 models, the most",
     );
-    expect(byLabel("Send whole videos to google/gemini-2.5-flash")?.getAttribute("aria-checked")).toBe("false");
+    expect(sends("google/gemini-2.5-flash")?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("badges a model that reads video in the picker", async () => {
     await browse(owner([openrouter, vllm]).client);
-    await click(byLabel("Set the model for main"));
+    await click(byLabel("Change: Model for main"));
     const rows = [...document.querySelectorAll(".picker-row")];
     const badges = (model: string): string[] =>
       [...(rows.find((row) => row.textContent?.includes(model))?.querySelectorAll(".badge") ?? [])].map((badge) => badge.textContent ?? "");
@@ -249,17 +258,25 @@ describe("native video per model", () => {
 });
 
 describe("the video analysers' status", () => {
+  const analysers = (): Element | undefined =>
+    [...document.querySelectorAll(".setting-group")].find((group) => group.querySelector("h2")?.textContent === "Video analysers");
+
   it("lists each capability's chain from doctor when asked", async () => {
     await browse(owner([openrouter]).client);
-    const card = document.querySelector('[aria-labelledby="video-analysers-title"]');
+    const card = analysers();
     expect(card?.textContent).toContain("Check which can run here.");
     await click(byText("Check"));
     expect(card?.textContent).toContain("FFmpeg: 9.0.2 · runs: srt");
     expect(card?.textContent).toContain("rtmpose (builtin): not-installed, its add-on is not installed");
     expect(card?.textContent).toContain("mcp.vision/analyze (mcp, remote): ready");
-    expect(card?.querySelector("dl")?.textContent).toContain("none");
+    expect(card?.textContent).toContain("none");
     expect(card?.textContent).toContain("each video is read in its own srt sandbox");
-    expect([...(card?.querySelectorAll("dt") ?? [])].map((term) => term.textContent)).toEqual(["Pose", "Transcription", "On-screen text"]);
+    expect([...(card?.querySelectorAll(".setting-name") ?? [])].map((name) => name.textContent)).toEqual([
+      "What can run here",
+      "Pose",
+      "Transcription",
+      "On-screen text",
+    ]);
   });
 
   it("says when FFmpeg is missing, analyzers.json is not used, the tools are off, or the sandbox does not work", async () => {
@@ -275,7 +292,7 @@ describe("the video analysers' status", () => {
       }).client,
     );
     await click(byText("Check"));
-    const card = document.querySelector('[aria-labelledby="video-analysers-title"]');
+    const card = analysers();
     expect(card?.textContent).toContain("FFmpeg: not installed (brew install ffmpeg)");
     expect(card?.textContent).toContain("analyzers.json is not used: analyzers.json: ocr.0: invalid");
     expect(card?.textContent).toContain("The video tools are off");

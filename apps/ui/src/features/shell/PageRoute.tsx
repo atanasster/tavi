@@ -259,13 +259,14 @@ export function PageRoute({
           onOpenRoutine={openRoutine}
           onAccountChanged={onAccountChanged}
           pluginRevision={feed.revisions.plugin ?? 0}
-          apps={{ appId: page.appId, connect: page.appConnect, query: page.appsQuery }}
+          apps={{ appId: page.appId, connect: page.appConnect, rooms: page.appRooms, query: page.appsQuery }}
           onApps={(where) =>
             navigate((current) => ({
               ...current,
               ...settingsPage("apps"),
               appId: where.appId,
               appConnect: where.connect,
+              appRooms: where.rooms,
             }))
           }
           onOpenTask={(taskId) => void follow(taskId)}

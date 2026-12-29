@@ -9,9 +9,11 @@ import { translateNow, useT } from "../../lib/i18n.js";
 import { mapOutcome } from "../../lib/ipc.js";
 import type { UiKey } from "../../locales/en.js";
 import { Confirm } from "../../ui/Confirm.js";
+import { Details } from "../../ui/Details.js";
 import { LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow, ValueRow } from "../../ui/SettingRow.js";
+import { SwitchField } from "../../ui/SwitchField.js";
 import { load, request } from "../settings/channels-api.js";
 import { CommandDetails } from "../settings/CommandDetails.js";
 import { McpLogsModal, McpReviewModal } from "../settings/McpServers.js";
@@ -103,6 +105,7 @@ export function AppDetail({
   connecting,
   review,
   onConnect,
+  onRooms,
   onOpenTask,
   onOpen,
   onOpenApp,
@@ -114,6 +117,8 @@ export function AppDetail({
   /** A plugin whose review opens on arrival (an old Center link's `?review=`). */
   readonly review?: string | undefined;
   readonly onConnect: (connect: { readonly accountId?: string; readonly addAccount?: boolean } | undefined) => void;
+  /** Opens the page of its channel's rooms. */
+  readonly onRooms: () => void;
   /** Opens a chat in place; absent, its link loads the page. */
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
   readonly onOpen: OpenSettings;
@@ -154,7 +159,7 @@ export function AppDetail({
           t(on ? "apps.detail.turnedOn" : "apps.detail.turnedOff", { app: connection.label }),
         );
       return app.source.kind === "mcp"
-        ? mcpActions.setEnabled(client, accountId, on, workspaceId)
+        ? mcpActions.setEnabled(client, { id: accountId, name: app.name }, on, workspaceId)
         : pluginActions.setEnabled(client, { id: accountId, name: app.name }, on);
     });
   const test = (app: ConnectableApp, accountId: string, who: string): void =>
@@ -277,6 +282,7 @@ export function AppDetail({
                   onSettings={
                     app.settings.length === 0 || isChannel || account.readOnly ? undefined : () => setOpen({ kind: "settings", accountId })
                   }
+                  onRooms={onRooms}
                   onDialog={(dialog) => setOpen({ kind: "channel", accountId, dialog })}
                   onOpen={onOpen}
                   reload={reload}
@@ -414,11 +420,13 @@ export function AppDetail({
 /** An account's rows, and its channel's after them. */
 function Account({
   channel,
+  onRooms,
   onDialog,
   onOpen,
   ...account
 }: Omit<Parameters<typeof AccountRows>[0], "said" | "onRemove"> & {
   readonly channel: ChannelAccountView | undefined;
+  readonly onRooms: () => void;
   readonly onDialog: (dialog: ChannelDialog) => void;
   readonly onOpen: OpenSettings;
 }) {
@@ -426,7 +434,9 @@ function Account({
   return (
     <>
       <AccountRows {...account} said={said} onRemove={channel === undefined ? undefined : () => onDialog("remove")} />
-      {channel === undefined ? null : <ChannelRows view={channel} busy={account.busy} onDialog={onDialog} onOpen={onOpen} />}
+      {channel === undefined ? null : (
+        <ChannelRows view={channel} appId={account.app.appId} busy={account.busy} onRooms={onRooms} onDialog={onDialog} onOpen={onOpen} />
+      )}
     </>
   );
 }
@@ -472,6 +482,12 @@ function Ways({
   );
 }
 
+/** What one of an app's plugins is called: by the account that it serves, or as the app is. */
+function pluginNamed(app: ConnectableApp, pluginId: string): string {
+  const account = app.accounts.find(({ accountId }) => accountId === pluginId);
+  return app.accounts.length < 2 || account === undefined ? app.name : (account.identity ?? account.label);
+}
+
 function Advanced({
   app,
   busy,
@@ -510,14 +526,24 @@ function Advanced({
               ? [t("apps.detail.sourceUnreviewed")]
               : []),
         ].join(" ")}
-        {...(source.pluginIds.length === 0 ? {} : { value: <code>{source.pluginIds.join(", ")}</code> })}
+        details={
+          source.pluginIds.length === 0 ? undefined : (
+            <Details of={t("apps.detail.source")}>
+              <p>
+                <code>{source.pluginIds.join(", ")}</code>
+              </p>
+            </Details>
+          )
+        }
       />
       {source.kind !== "mcp"
         ? null
         : source.pluginIds.map((pluginId) => (
             <ActionRow
               key={pluginId}
-              label={source.pluginIds.length > 1 ? t("apps.detail.toolsOf", { plugin: pluginId }) : t("apps.detail.itsTools")}
+              label={
+                source.pluginIds.length > 1 ? t("apps.detail.toolsOf", { plugin: pluginNamed(app, pluginId) }) : t("apps.detail.itsTools")
+              }
               help={t("apps.detail.itsToolsHelp")}
               busy={busy}
               deeds={[
@@ -587,6 +613,7 @@ function Dialogs({
       return (
         <McpReviewModal
           pluginId={open.pluginId}
+          name={pluginNamed(app, open.pluginId)}
           onClose={onClose}
           onDone={() => {
             onClose();
@@ -595,7 +622,7 @@ function Dialogs({
         />
       );
     case "logs":
-      return <McpLogsModal pluginId={open.pluginId} onClose={onClose} />;
+      return <McpLogsModal pluginId={open.pluginId} name={pluginNamed(app, open.pluginId)} onClose={onClose} />;
     case "settings":
       return account === undefined ? null : (
         <SettingsDialog
@@ -649,7 +676,11 @@ function Dialogs({
           action={t("apps.lend.action")}
           grave={false}
           onClose={onClose}
-          onConfirm={() => run(`people:${account.accountId}`, () => mcpActions.people(client, account.accountId, true, workspaceId))}
+          onConfirm={() =>
+            run(`people:${account.accountId}`, () =>
+              mcpActions.people(client, { id: account.accountId, name: app.name }, true, workspaceId),
+            )
+          }
         />
       );
     case "remove":
@@ -702,12 +733,7 @@ function Disconnect({
         })
       }
     >
-      {secondary ? (
-        <label className="apps-remove-too">
-          <input type="checkbox" checked={removeToo} onChange={(event) => setRemoveToo(event.target.checked)} />{" "}
-          {t("apps.disconnect.removeToo")}
-        </label>
-      ) : null}
+      {secondary ? <SwitchField label={t("apps.disconnect.removeToo")} on={removeToo} onToggle={() => setRemoveToo(!removeToo)} /> : null}
     </Confirm>
   );
 }

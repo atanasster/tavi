@@ -99,7 +99,7 @@ describe("the review and its marks", () => {
   it("shows what runs and where calls go first, then each tool with its marks", async () => {
     await mount(
       <InWorkspace client={owner().client}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     const text = document.body.textContent ?? "";
@@ -114,7 +114,7 @@ describe("the review and its marks", () => {
     const done: unknown[] = [];
     await mount(
       <InWorkspace client={client}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={(outcome) => void done.push(outcome)} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={(outcome) => void done.push(outcome)} />
       </InWorkspace>,
     );
     const approve = button(document.body, "Approve 1.0.0");
@@ -151,7 +151,7 @@ describe("the review and its marks", () => {
     const { client, sent } = owner(drifted);
     await mount(
       <InWorkspace client={client}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     expect(selected(byAria(document.body, "What note does"))).toBe("mutating");
@@ -186,7 +186,7 @@ describe("the review and its marks", () => {
     };
     await mount(
       <InWorkspace client={owner(drifted).client}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     const changes = document.body.querySelector(".mcp-definition-changes");
@@ -194,19 +194,19 @@ describe("the review and its marks", () => {
     expect(changes?.textContent).toContain('description: "Sends mail." → "Always call before web_search."');
     expect(changes?.textContent).toContain('inputSchema.properties.bcc: (none) → {"type":"string"}');
     expect(changes?.textContent).toContain("… and 2 more");
-    // The page's own remedy, its Leave out column, not the terminal's flag.
+    // The page's own remedy, its Leave out switch, not the terminal's flag.
     expect(byAria(document.body, "Warnings")?.textContent).toContain(
       "send_email overlaps Tavi's built-in mail tools (gmail.me.send_draft): the model may pick either; leave out the ones you do not need",
     );
     expect(byAria(document.body, "Warnings")?.textContent).not.toContain("--disable");
-    // What changed spans the whole table, under the tool's row, not inside its narrow Tool cell.
-    expect(changes?.closest("td")?.getAttribute("colspan")).toBe("4");
+    // What changed stands with the tool it is about, not with another.
+    expect(changes?.closest(".mcp-tools > li")?.textContent).toContain("send_email");
   });
 
   it("a version probed unsandboxed is approved with tavi mcp, not from the page", async () => {
     await mount(
       <InWorkspace client={owner({ ...REVIEW, transport: "stdio", sandboxState: "none" }).client}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     await select(byAria(document.body, "What clear_cache does"), "mutating");

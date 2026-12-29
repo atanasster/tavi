@@ -128,9 +128,9 @@ alone: start another chat to share.
 
 | | |
 | :--- | :--- |
-| Somebody forgot their password | An admin: **Settings → People → Manage → Send a password reset link** |
+| Somebody forgot their password | An admin: **Settings → People**, their page, **Send a reset link…** |
 | You are the main admin and forgot yours | On Tavi's computer: `tavi people password <name>` |
-| A phone is lost | **Settings → Account** on another device, or an admin under **People → Manage**: sign it out |
+| A phone is lost | **Settings → Account** on another device, or an admin on their page under **People**: sign it out |
 | An address does not open | `tavi hub status` says which addresses answer, and whether `tavi ui` runs. The phone must be on the same network, not a guest one |
-| Somebody moves out | **People → Manage → Remove**. They are signed out at once; what is theirs is erased after 30 days, and `tavi people export` makes a copy for them before ([PRIVACY.md](PRIVACY.md#somebody-who-leaves-the-household)) |
+| Somebody moves out | **People**, their page, **Remove…**. They are signed out at once; what is theirs is erased after 30 days, and `tavi people export` makes a copy for them before ([PRIVACY.md](PRIVACY.md#somebody-who-leaves-the-household)) |
 | You want it as it was | `tavi hub off`: every address closes and everyone is signed out. Accounts and chats stay for when it is on again. Until then the others' schedules and check-ins do not run, and a one-time schedule that falls due is skipped. If you used Tailscale, turn it on again afterwards |

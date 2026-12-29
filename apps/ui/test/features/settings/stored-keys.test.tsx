@@ -76,13 +76,16 @@ describe("Stored keys", () => {
     expect(pageOf(view).dialog().textContent).toContain("Tavi could not say what that is.");
   });
 
-  it("tells apart two keys of one thing: by which each is, and two accounts of one app by their references", async () => {
+  it("tells apart two keys of one thing: by which each is, and two accounts of one app by whose they are", async () => {
     const telegram = [{ by: "app", name: "Telegram", health: "ready" }] as const;
+    const mail = (account: string) => [{ by: "app", name: "Mail", account, health: "ready" }] as const;
     const pdf = `pdf.${"a".repeat(64)}`;
     const uses: CredentialUses = {
       ...{
         "channels.one.token": telegram,
         "channels.two.token": telegram,
+        "channels.home.token": mail("me@example.com"),
+        "channels.work.token": mail("work@example.com"),
         "search.brave": [{ by: "search", name: "brave", search: "brave" }],
       },
       [pdf]: [{ by: "pdf" }],
@@ -90,6 +93,8 @@ describe("Stored keys", () => {
     const view = await keysPage(owner({ credentials: Object.keys(uses), uses }).client);
     expect(rowNames(groupOf(view, "Keys"))).toEqual([
       "Brave Search",
+      "Mail: me@example.com",
+      "Mail: work@example.com",
       "PDF password",
       "Telegram: channels.one.token",
       "Telegram: channels.two.token",

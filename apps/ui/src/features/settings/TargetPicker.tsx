@@ -45,6 +45,7 @@ export function TargetPicker({
   initialConnection = "",
   allowFallbacks,
   purpose = "chat",
+  none,
   onTest,
   onSave,
   onClose,
@@ -59,6 +60,8 @@ export function TargetPicker({
   readonly allowFallbacks: boolean;
   /** Chat models for the default and a chat role, embedding models for the embedding role, models that read images for the vision role. */
   readonly purpose?: ModelPurpose;
+  /** The first choice: no model of its own, and what choosing that does. Absent where one has to be picked. */
+  readonly none?: { readonly label: string; readonly onChoose: () => Promise<Outcome<string | undefined>> } | undefined;
   readonly onTest: (target: TargetRef) => Promise<Outcome<string | undefined>>;
   readonly onSave: (primary: TargetRef, fallback: readonly TargetRef[]) => Promise<Outcome<string | undefined>>;
   readonly onClose: () => void;
@@ -69,6 +72,7 @@ export function TargetPicker({
   const [connectionId, setConnectionId] = useState(initialConnection);
   const [toolsOnly, setToolsOnly] = useState(false);
   const [primary, setPrimary] = useState<TargetRef | undefined>(initial.primary);
+  const [noModel, setNoModel] = useState(none !== undefined && initial.primary === undefined);
   const [fallback, setFallback] = useState<readonly TargetRef[]>(initial.fallback);
   const [working, setWorking] = useState<"save" | "test" | undefined>();
   const [result, setResult] = useState<{ readonly ok: boolean; readonly message: string } | undefined>();
@@ -78,10 +82,19 @@ export function TargetPicker({
   // What the search narrows: the models this picker lists before a word is typed, not every discovered one (SER8 RT-UI-3).
   const searchable = browse(data.models, { search: "", connectionId, state: "", toolsOnly, purpose }, "state").length;
   const shown = matching.slice(0, SHOWN);
+  // A search is for a model: what is there before a word is typed is not among what it finds.
+  const offersNone = none !== undefined && deferredSearch.trim() === "" && connectionId === "";
   const choose = (model: BrowsedModel): void => {
     const target = refOf(model);
     setPrimary(target);
+    setNoModel(false);
     setFallback((chain) => chain.filter((entry) => !sameTarget(entry, target)));
+    setResult(undefined);
+  };
+  const chooseNone = (): void => {
+    setPrimary(undefined);
+    setNoModel(true);
+    setFallback([]);
     setResult(undefined);
   };
   const addFallback = (model: BrowsedModel): void => setFallback((chain) => [...chain, refOf(model)]);
@@ -103,9 +116,16 @@ export function TargetPicker({
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (primary === undefined || working !== undefined) return;
+    if (working !== undefined || (primary === undefined && !noModel)) return;
+    if (primary === undefined && initial.primary === undefined) {
+      // It had none, and has none.
+      onClose();
+      return;
+    }
+    const saving = primary === undefined ? none?.onChoose() : onSave(primary, allowFallbacks ? fallback : []);
+    if (saving === undefined) return;
     setWorking("save");
-    void onSave(primary, allowFallbacks ? fallback : []).then((outcome) => {
+    void saving.then((outcome) => {
       setWorking(undefined);
       if (outcome.ok) onClose();
       else setResult({ ok: false, message: outcome.message });
@@ -119,13 +139,15 @@ export function TargetPicker({
         <section className="picker-chain" aria-label={t("settings.picker.chosen")}>
           <div className="picker-slot">
             <span className="picker-slot-label">{t("settings.picker.primary")}</span>
-            {primary === undefined ? (
+            {noModel ? (
+              <span>{none?.label}</span>
+            ) : primary === undefined ? (
               <span className="muted">{t("settings.picker.pickBelow")}</span>
             ) : (
               <TargetName target={primary} data={data} />
             )}
           </div>
-          {allowFallbacks ? (
+          {allowFallbacks && !noModel ? (
             <div className="picker-slot">
               <span className="picker-slot-label">{t("settings.picker.fallbacks")}</span>
               {fallback.length === 0 ? (
@@ -196,24 +218,25 @@ export function TargetPicker({
           ) : null}
         </div>
 
-        {matching.length === 0 ? (
-          <Empty>
-            {loading
-              ? t("settings.picker.loading")
-              : data.models.length === 0
-                ? t("settings.picker.noneDiscovered")
-                : t("settings.picker.noMatch")}
-          </Empty>
-        ) : (
-          // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the list is the radio group; each row in it is a radio
-          <ul className="picker-list list-reset" id={listId} role="radiogroup" aria-label={t("settings.picker.models")}>
+        {matching.length > 0 || offersNone ? (
+          <div className="picker-list" id={listId} role="radiogroup" aria-label={t("settings.picker.models")}>
+            {offersNone ? (
+              <div className={`picker-row${noModel ? " picker-row-chosen" : ""}`}>
+                <label className="picker-choice">
+                  <input type="radio" name={listId} checked={noModel} onChange={chooseNone} />
+                  <span className="picker-model">
+                    <span className="picker-model-name truncate">{none?.label}</span>
+                  </span>
+                </label>
+              </div>
+            ) : null}
             {shown.map((model) => {
               const target = refOf(model);
               const isPrimary = sameTarget(target, primary);
               const inChain = fallback.some((entry) => sameTarget(entry, target));
               const name = model.displayName ?? model.modelId;
               return (
-                <li
+                <div
                   key={keyOf(target)}
                   className={`picker-row${isPrimary ? " picker-row-chosen" : ""}${model.state === "unavailable" ? " picker-row-unavailable" : ""}`}
                 >
@@ -240,17 +263,26 @@ export function TargetPicker({
                       variant="ghost"
                       size="sm"
                       aria-label={t("settings.picker.addFallbackLabel", { name })}
-                      disabled={isPrimary || inChain || fallback.length >= MAX_FALLBACKS}
+                      disabled={noModel || isPrimary || inChain || fallback.length >= MAX_FALLBACKS}
                       onClick={() => addFallback(model)}
                     >
                       {inChain ? t("settings.picker.fallback") : t("settings.picker.addFallback")}
                     </Button>
                   ) : null}
-                </li>
+                </div>
               );
             })}
-          </ul>
-        )}
+          </div>
+        ) : null}
+        {matching.length === 0 ? (
+          <Empty>
+            {loading
+              ? t("settings.picker.loading")
+              : data.models.length === 0
+                ? t("settings.picker.noneDiscovered")
+                : t("settings.picker.noMatch")}
+          </Empty>
+        ) : null}
         {matching.length > SHOWN ? (
           <p className="muted picker-more">{t("settings.picker.more", { shown: String(SHOWN), total: String(matching.length) })}</p>
         ) : null}
@@ -262,7 +294,7 @@ export function TargetPicker({
 
         <FormActions
           saving={working === "save"}
-          disabled={primary === undefined || working !== undefined}
+          disabled={(primary === undefined && !noModel) || working !== undefined}
           cancelDisabled={working === "save"}
           label={t("settings.action.save")}
           onCancel={onClose}

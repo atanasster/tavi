@@ -57,7 +57,7 @@ describe("an MCP review's warnings", () => {
     await setLocale("bg");
     await mount(
       <InWorkspace client={client}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     expect(warningsOf("Предупреждения")).toEqual([
@@ -69,7 +69,7 @@ describe("an MCP review's warnings", () => {
   it("says them in English as the owner wrote them", async () => {
     await mount(
       <InWorkspace client={client}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     expect(warningsOf("Warnings")).toEqual([`${OVERLAP}; leave out the ones you do not need`, SHADOWING]);
@@ -115,7 +115,7 @@ describe("an MCP review's effect and floor pickers", () => {
     await setLocale("bg");
     await mount(
       <InWorkspace client={toolClient}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     expect(await optionsOf("Какво прави search")).toEqual(["само чете", "променя неща (предложено)", "стига до други"]);
@@ -125,7 +125,7 @@ describe("an MCP review's effect and floor pickers", () => {
   it("name them in plain English too", async () => {
     await mount(
       <InWorkspace client={toolClient}>
-        <McpReviewModal pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
+        <McpReviewModal name="Notes" pluginId="mcp.docs" onClose={() => undefined} onDone={() => undefined} />
       </InWorkspace>,
     );
     expect(await optionsOf("What search does")).toEqual(["only reads", "changes things (suggested)", "reaches others"]);

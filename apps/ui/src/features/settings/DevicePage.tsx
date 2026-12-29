@@ -2,6 +2,7 @@ import type {
   HardwareManifestReview,
   HardwarePayload,
   HardwarePermitted,
+  HardwareRules,
   HardwareChange,
   HardwareShown,
   ServedDeviceInfo,
@@ -119,6 +120,8 @@ function Main(props: Props) {
   const inHome = useDeviceHome(id, saidKey(device));
   const settings = useDeviceSettings(id);
   const watched = useDeviceWatches(id);
+  const { client } = useWorkspace();
+  const rules = useLoaded(() => ask<HardwareRules>(client, "hardware", { action: "rules", id }), [id]).data?.rules.length;
   const change = changes(props);
   const waiting = shown.data?.reviews.filter(({ state }) => state !== "approved") ?? [];
   const screen = screenOf(inHome.home, id);
@@ -144,7 +147,7 @@ function Main(props: Props) {
         reload={() => {
           for (const one of [shown, inHome, settings, watched]) one.reload();
         }}
-        loading={false}
+        loading={shown.loading && shown.data === undefined}
       />
       {waiting.map((review) => (
         <ApproveReview
@@ -193,7 +196,12 @@ function Main(props: Props) {
           {...link("who")}
           {...(others === undefined ? {} : { value: users === "" ? t("settings.hardware.peopleNone") : users })}
         />
-        <SettingsLink {...link("rules")} />
+        <SettingsLink
+          {...link("rules")}
+          {...(rules === undefined
+            ? {}
+            : { value: rules === 0 ? t("settings.hardware.rulesNone") : t("settings.hardware.rulesCount", { count: rules }) })}
+        />
         {(settings.data?.settings.length ?? 0) === 0 ? null : <SettingsLink {...link("settings")} />}
         <SettingsLink {...link("about")} />
       </SettingGroup>
@@ -237,11 +245,11 @@ function ScreenPart({ device: { id } }: Pick<Props, "device">) {
 
 function VoicePart(props: Omit<Props, "part">) {
   const { device } = props;
-  const { data, error, reload } = useShown(device);
+  const { data, error, loading, reload } = useShown(device);
   const change = changes(props);
   return (
     <>
-      <LoadState error={error} reload={reload} loading={false} />
+      <LoadState error={error} reload={reload} loading={loading && data === undefined} />
       <DeviceVoice
         device={device}
         voices={data?.voices}
@@ -276,7 +284,7 @@ function WhoPart(props: Omit<Props, "part">) {
 
 function AboutPart(props: Omit<Props, "part">) {
   const { device, busy, nameOf, deeds, say } = props;
-  const { data, error, reload } = useShown(device);
+  const { data, error, loading, reload } = useShown(device);
   const inHome = useDeviceHome(device.id, saidKey(device));
   const change = changes(props);
   return (
@@ -287,7 +295,7 @@ function AboutPart(props: Omit<Props, "part">) {
           reload();
           inHome.reload();
         }}
-        loading={false}
+        loading={loading && data === undefined}
       />
       <DeviceAbout
         device={device}

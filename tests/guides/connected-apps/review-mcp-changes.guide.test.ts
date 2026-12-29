@@ -40,7 +40,7 @@ walkGuide("connected-apps/review-mcp-changes", {
       const page = await walk.page();
       await page.locator("aside.center-rail").getByText("Review notes' tools").click();
       const dialog = page.getByRole("dialog");
-      await dialog.locator("table.mcp-tools").waitFor();
+      await dialog.locator(".mcp-tools").waitFor();
       const row = dialog.locator("tr", { hasText: "mcp.notes.read_note" });
       await expect(row.getByText("Changed since you approved it", { exact: true }).isVisible()).resolves.toBe(true);
       // What changed, field by field, folded in the full-width row under the tool until opened.
@@ -58,7 +58,7 @@ walkGuide("connected-apps/review-mcp-changes", {
       const warnings = page.getByRole("dialog").getByRole("note", { name: "Warnings" });
       await warnings.scrollIntoViewIfNeeded();
       expect(notesReview(walk).warnings?.length).toBe(2);
-      // The page's own remedy (its Leave out column), not the terminal's flag.
+      // The page's own remedy (its Leave out switch), not the terminal's flag.
       await expect(warnings.textContent()).resolves.toContain("leave out the ones you do not need");
       await expect(warnings.textContent()).resolves.not.toContain("--disable");
       await walk.shot(warnings);
@@ -73,8 +73,8 @@ walkGuide("connected-apps/review-mcp-changes", {
       for (const tool of ["read_note", "fetch_page"]) await dialog.getByRole("switch", { name: `Leave out ${tool}` }).click();
       const approve = dialog.getByRole("button", { name: "Approve 1.0.0" });
       await expect(approve.isEnabled()).resolves.toBe(true);
-      const table = dialog.locator("table.mcp-tools");
-      await table.scrollIntoViewIfNeeded();
+      const tools = dialog.locator(".mcp-tools");
+      await tools.scrollIntoViewIfNeeded();
       await walk.shot(dialog.locator(".mcp-review"));
       await approve.click();
       await expect

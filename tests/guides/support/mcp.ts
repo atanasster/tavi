@@ -61,6 +61,6 @@ export async function notesApp(walk: { open(route: string): Promise<Page> }): Pr
 export async function openNotesReview(page: Page): Promise<Locator> {
   await pressRow(page, "Its tools", "Review tools…");
   const dialog = page.getByRole("dialog");
-  await dialog.locator("table.mcp-tools").waitFor();
+  await dialog.locator(".mcp-tools").waitFor();
   return dialog;
 }

@@ -8,7 +8,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { close, offeredWords, open, pick, selected } from "../../pick.js";
 import { calendarReach } from "../../support/apps.js";
 import { clickSettled, fill as fillIn, mountSettled as mountView, settle, unmountAll } from "../../support/dom.js";
-import { choose, rowIn, rowNames } from "../../support/setting-rows.js";
+import { choose, groupOf, rowIn, rowNames } from "../../support/setting-rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -121,7 +121,11 @@ interface Refusal {
 }
 
 /** The page of `channel`, whose connections `answers` lists; every channel request but its reads is kept. */
-async function mount(answers: Answers = {}, channel: { readonly providerId: string; readonly label: string } = pager) {
+async function mount(
+  answers: Answers = {},
+  channel: { readonly providerId: string; readonly label: string } = pager,
+  where: { readonly rooms?: boolean } = {},
+) {
   const writes: Record<string, unknown>[] = [];
   const all: Answers = {
     catalog: { channels: [pager, letters] },
@@ -162,7 +166,7 @@ async function mount(answers: Answers = {}, channel: { readonly providerId: stri
   host = await mountView(
     <InWorkspace client={client} workspaceId="default">
       <ConnectedApps
-        where={{ appId: channel.providerId }}
+        where={{ appId: channel.providerId, ...where }}
         onWhere={(where) => opened.push(JSON.stringify(where))}
         onOpen={(view, sub) => opened.push([view, sub].filter((part) => part !== undefined).join("/"))}
       />
@@ -476,7 +480,46 @@ it("asks before a sign-out, naming the app that keeps the sign-in, and says so o
   expect(host.textContent).toContain("Google Calendar keeps its sign-in.");
 });
 
-it("shows a group channel's rooms and grants: turns a room's context on, saves a contact's grant and revokes one", async () => {
+/** A room of the group channel, as the operator listed it. */
+const room = (conversationId: string, label: string, over: Record<string, unknown> = {}) => ({
+  connectionId: "huddle-1",
+  conversationId,
+  workspaceId: "default",
+  label,
+  trigger: ["mention"],
+  members: "bound",
+  context: "off",
+  introState: "sent",
+  createdAt: "2026-10-18T09:00:00.000Z",
+  updatedAt: "2026-10-18T09:00:00.000Z",
+  ...over,
+});
+const inHuddle = { workspaceId: "default", connectionId: "huddle-1" };
+const bob = { ...ana, connectionId: "huddle-1", externalSenderId: "u-bob", principalId: "bob", displayName: "Bob" };
+/** The page of the channel's rooms. */
+const mountRooms = (answers: Answers) => mount({ ...HUDDLE, ...answers }, grouped, { rooms: true });
+const NO_ROOMS = { rooms: [], candidates: [], waiting: [], drops: {} };
+
+it("opens the rooms of a group channel as a page of their own, which leads back to the app", async () => {
+  await mount({ ...HUDDLE }, grouped);
+  const link = rowIn(host, "Rooms");
+  expect((link.closest("a") ?? link.querySelector("a"))?.getAttribute("href")).toBe("/settings/apps/huddle/rooms");
+  await clickSettled(link.closest("a") ?? link.querySelector("a"));
+  expect(opened).toEqual([JSON.stringify({ appId: "huddle", rooms: true })]);
+  unmountAll();
+  await mountRooms({ rooms: NO_ROOMS, grants: { grants: [] } });
+  expect(host.querySelector("h1")?.textContent).toBe("Rooms");
+  expect(rowNames(host)).toEqual(["No rooms yet", "Add a room", "Nothing differs", "Add an exception"]);
+  // Nowhere to make an exception for yet.
+  expect(rowIn(host, "Add an exception").querySelector("button")?.disabled).toBe(true);
+  await clickSettled(host.querySelector(".back-link"));
+  expect(opened).toEqual([JSON.stringify({ appId: "huddle" })]);
+  unmountAll();
+  await mount({}, letters, { rooms: true });
+  expect(host.textContent).toContain("This channel has no rooms.");
+});
+
+it("turns a room's reading along on, and takes back what differs there, by the names a person knows", async () => {
   const grant = {
     grantId: "grant-1",
     workspaceId: "default",
@@ -489,84 +532,97 @@ it("shows a group channel's rooms and grants: turns a room's context on, saves a
     createdAt: "2026-10-18T09:00:00.000Z",
     inForce: true,
   };
-  const answers: Answers = {
-    ...HUDDLE,
-    rooms: {
-      rooms: [
+  const writes = await mountRooms({
+    people: { people: [bob], household: [] },
+    rooms: { ...NO_ROOMS, rooms: [room("room-7", "Game night")] },
+    grants: {
+      grants: [
+        grant,
+        { ...grant, grantId: "grant-2", scopeKind: "contact", scopeId: "u-bob", toolId: "fs.write", mode: "allow" },
         {
-          connectionId: "huddle-1",
-          conversationId: "room-7",
-          workspaceId: "default",
-          label: "Game night",
-          trigger: ["mention"],
-          members: "bound",
-          context: "off",
-          introState: "sent",
-          createdAt: "2026-10-18T09:00:00.000Z",
-          updatedAt: "2026-10-18T09:00:00.000Z",
+          ...grant,
+          grantId: "grant-3",
+          scopeKind: "contact",
+          scopeId: "u-gone",
+          toolId: "x.y",
+          inForce: false,
+          revokedAt: grant.createdAt,
         },
       ],
-      candidates: [],
-      waiting: [],
-      drops: {},
     },
-    grants: { grants: [grant] },
-  };
-  const writes = await mount(answers, grouped);
-  await openRow("Rooms");
-  expect(host.textContent).toContain("Game night");
-  expect(host.textContent).toContain("reads only the message that addresses Tavi");
-  expect(host.textContent).toContain("Deny web_search");
-  await click("Read recent messages in Game night");
-  expect(writes.find((write) => write["action"] === "rooms" && write["op"] === "set")).toEqual({
-    action: "rooms",
-    workspaceId: "default",
-    connectionId: "huddle-1",
-    op: "set",
-    conversationId: "room-7",
-    context: "recent",
   });
-  await fill("The person's or room's ID", "u-bob");
-  await fill("Tool", "fs.write");
+  expect(rowIn(host, "Game night").textContent).toContain("reads only the message that addresses Tavi");
+  await click("Read along in Game night");
+  expect(writes).toContainEqual({ action: "rooms", ...inHuddle, op: "set", conversationId: "room-7", context: "recent" });
+  const [denied, allowed, gone] = rowNames(groupOf(host, "What Tavi may do there"));
+  expect(rowIn(host, denied!).textContent).toContain("In Game night");
+  expect(rowIn(host, denied!).textContent).toContain("Never");
+  expect(rowIn(host, allowed!).textContent).toContain("In the one-to-one chat with Bob");
+  expect(rowIn(host, allowed!).textContent).toContain("Allowed, after it asks");
+  // Neither the id of a tool nor of a person stands outside Details.
+  expect([denied, allowed]).not.toContain("web_search");
+  expect(rowIn(host, gone!).textContent).toContain("Taken back");
+  expect(rowIn(host, gone!).textContent).toContain("somebody you no longer allow");
+  await click(`Take back: ${denied!}`);
+  expect(writes).toContainEqual({ action: "grants", ...inHuddle, op: "revoke", grantId: "grant-1" });
+  expect(host.textContent).toContain("Taken back, from the chat's next turn.");
+});
+
+it("makes an exception for a room or a person, picked by name: a room is only ever refused something", async () => {
+  const writes = await mountRooms({
+    people: { people: [bob, ana], household: [] },
+    rooms: { ...NO_ROOMS, rooms: [room("room-7", "Game night")] },
+    grants: { grants: [] },
+  });
+  await click("Add… Add an exception");
+  await open(field("Where"));
+  // Whoever may write on another connection is not offered here.
+  expect(offeredWords()).toEqual(["Choose a room or a person…", "The room Game night", "One-to-one with Bob"]);
+  await close();
+  await pick(field("Where"), "room:room-7");
+  expect(field("Permission")).toBeNull();
+  await pick(field("Where"), "contact:u-bob");
+  expect(selected(field("Permission"))).toBe("deny");
+  await pick(field("Permission"), "allow");
+  await open(field("What it is about"));
+  // Only what chats are held back from can be allowed.
+  expect(offeredWords()).toHaveLength(1 + 5);
+  await close();
+  await pick(field("What it is about"), "fs.write");
   await submit(host.querySelector("dialog form")!);
-  expect(writes.find((write) => write["action"] === "grants" && write["op"] === "add")).toEqual({
+  expect(writes).toContainEqual({
     action: "grants",
-    workspaceId: "default",
-    connectionId: "huddle-1",
+    ...inHuddle,
     op: "add",
     scopeKind: "contact",
     scopeId: "u-bob",
     toolId: "fs.write",
+    mode: "allow",
+  });
+  expect(host.querySelector("dialog")).toBeNull();
+  await click("Add… Add an exception");
+  await pick(field("Where"), "room:room-7");
+  await fillIn(
+    [...host.querySelectorAll("dialog label")].find((label) => label.textContent?.startsWith("Tool"))?.querySelector("input") ??
+      [...host.querySelectorAll<HTMLInputElement>("dialog input")].at(-1),
+    "calendar.create",
+  );
+  await submit(host.querySelector("dialog form")!);
+  expect(writes).toContainEqual({
+    action: "grants",
+    ...inHuddle,
+    op: "add",
+    scopeKind: "room",
+    scopeId: "room-7",
+    toolId: "calendar.create",
     mode: "deny",
   });
-  await click("Revoke grant-1");
-  expect(writes.find((write) => write["action"] === "grants" && write["op"] === "revoke")).toEqual({
-    action: "grants",
-    workspaceId: "default",
-    connectionId: "huddle-1",
-    op: "revoke",
-    grantId: "grant-1",
-  });
-  expect(host.textContent).toContain("Revoked, from the chat's next turn.");
 });
 
 it("lists a group channel's rooms with their trigger and health, adds one from the platform's list or those waiting, and removes one", async () => {
-  const room = (conversationId: string, label: string, trigger: readonly string[], introState = "sent") => ({
-    connectionId: "huddle-1",
-    conversationId,
-    workspaceId: "default",
-    label,
-    trigger,
-    members: "bound",
-    context: "off",
-    introState,
-    createdAt: "2026-10-18T09:00:00.000Z",
-    updatedAt: "2026-10-18T09:00:00.000Z",
-  });
-  const answers: Answers = {
-    ...HUDDLE,
+  const writes = await mountRooms({
     rooms: {
-      rooms: [room("room-7", "Game night", ["mention", "reply"]), room("room-8", "Old room", ["mention"], "pending")],
+      rooms: [room("room-7", "Game night", { trigger: ["mention", "reply"] }), room("room-8", "Old room", { introState: "pending" })],
       candidates: [
         { id: "room-7", name: "game-night" },
         { id: "room-9", name: "carpool", place: "School" },
@@ -576,59 +632,76 @@ it("lists a group channel's rooms with their trigger and health, adds one from t
       details: { "room-7": "the bot lacks a permission it needs in this room" },
     },
     grants: { grants: [] },
-  };
-  const writes = await mount(answers, grouped);
-  await openRow("Rooms");
-  expect(host.textContent).toContain("answers when they mention me or reply to one of my messages");
-  expect(host.textContent).toContain("answers when they mention me");
-  expect(host.textContent).toContain("Its last message was refused: the bot lacks a permission it needs in this room");
-  expect(host.textContent).toContain("Not taken in since Tavi started: 3 not-addressed, 1 bot.");
-  expect(host.textContent).toContain(
+  });
+  expect(rowIn(host, "Game night").textContent).toContain("Answers when they mention me or reply to one of my messages");
+  expect(rowIn(host, "Game night").textContent).toContain("Its last message was refused: the bot lacks a permission it needs in this room");
+  expect(rowIn(host, "Old room").textContent).toContain(
     "Its introduction was not sent: Tavi tries again the next time the room is listed with the connection open.",
   );
+  expect(rowIn(host, "Messages left out").textContent).toContain("4");
+  await openRow("Add a room");
+  await open(field("Room"));
   // The picker offers only the platform's rooms not listed yet.
-  // jsdom has no layout: the open list scrolls its choice into view through a stand-in.
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: () => undefined });
-  try {
-    await act(async () => field("Room to add").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
-    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options.map((option) => option.textContent)).toEqual(["Choose a room…", "carpool (School)"]);
-    const carpool = options[1]!;
-    await act(async () => {
-      carpool.focus();
-      carpool.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
-  } finally {
-    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-  }
-  await submit(field("Room to add").closest("form")!);
-  expect(writes).toContainEqual({ action: "rooms", workspaceId: "default", connectionId: "huddle-1", op: "add", conversationId: "room-9" });
+  expect(offeredWords()).toEqual(["Choose a room…", "carpool (School)"]);
+  await close();
+  await pick(field("Room"), "room-9");
+  // It is called as the platform calls it, and never by its id.
+  await submit(host.querySelector("dialog form")!);
+  expect(writes).toContainEqual({ action: "rooms", ...inHuddle, op: "add", conversationId: "room-9", label: "carpool" });
   await click("Add lobby as a room");
-  expect(writes).toContainEqual({
+  expect(field("Room")).toBeNull();
+  const name = host.querySelector<HTMLInputElement>("dialog input");
+  expect(name?.value).toBe("lobby");
+  await fillIn(name!, "");
+  await submit(host.querySelector("dialog form")!);
+  expect(writes.some((write) => write["conversationId"] === "room-10")).toBe(false);
+  await fillIn(name!, "The lobby");
+  await submit(host.querySelector("dialog form")!);
+  expect(writes).toContainEqual({ action: "rooms", ...inHuddle, op: "add", conversationId: "room-10", label: "The lobby" });
+  await choose(host, "lobby", "Leave lobby");
+  expect(writes).toContainEqual({ action: "rooms", ...inHuddle, op: "leave", conversationId: "room-10" });
+  await choose(host, "Old room", "Remove room Old room");
+  expect(writes).toContainEqual({ action: "rooms", ...inHuddle, op: "remove", conversationId: "room-8" });
+});
+
+it("says that the rooms or the people could not be read, and nothing false of them", async () => {
+  const busy = { refusal: { code: "UNAVAILABLE", message: "the store is busy" } };
+  const never = { grantId: "g1", scopeKind: "room", scopeId: "room-7", toolId: "reminders.create", mode: "deny", inForce: true };
+  await mountRooms({ rooms: busy, grants: { grants: [never] } });
+  expect(host.textContent).toContain("the store is busy");
+  expect(host.textContent).not.toContain("Loading…");
+  expect(host.textContent).not.toContain("a room no longer listed");
+  await mountRooms({
+    people: busy,
+    rooms: { ...NO_ROOMS, rooms: [room("room-7", "Game night")] },
+    grants: { grants: [{ ...never, scopeKind: "contact", scopeId: "42" }] },
+  });
+  expect(host.textContent).toContain("somebody whose name could not be read");
+  expect(host.textContent).not.toContain("somebody you no longer allow");
+});
+
+it("adds a room by its id where the platform lists none, and keeps the dialog open on what was refused", async () => {
+  let refuse = false;
+  const writes = await mountRooms({
+    rooms: () => (refuse ? { refusal: { code: "X", message: "no such room" } } : NO_ROOMS),
+    grants: { grants: [] },
+  });
+  await openRow("Add a room");
+  refuse = true;
+  const [id, name] = [...host.querySelectorAll<HTMLInputElement>("dialog input")];
+  await fillIn(id, "room-9");
+  await fillIn(name, "Carpool");
+  await submit(host.querySelector("dialog form")!);
+  expect(host.querySelector("dialog")?.textContent).toContain("no such room");
+  refuse = false;
+  await submit(host.querySelector("dialog form")!);
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(writes.filter((write) => write["op"] === "add").at(-1)).toEqual({
     action: "rooms",
-    workspaceId: "default",
-    connectionId: "huddle-1",
+    ...inHuddle,
     op: "add",
-    conversationId: "room-10",
-  });
-  await click("Leave lobby");
-  expect(writes).toContainEqual({
-    action: "rooms",
-    workspaceId: "default",
-    connectionId: "huddle-1",
-    op: "leave",
-    conversationId: "room-10",
-  });
-  await click("Remove room Old room");
-  expect(writes).toContainEqual({
-    action: "rooms",
-    workspaceId: "default",
-    connectionId: "huddle-1",
-    op: "remove",
-    conversationId: "room-8",
+    conversationId: "room-9",
+    label: "Carpool",
   });
 });
 

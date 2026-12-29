@@ -38,6 +38,8 @@ const control = (view: HTMLElement, label: string) => {
   return id === null || id === undefined ? null : view.ownerDocument.getElementById(id);
 };
 
+const switched = (view: HTMLElement, label: string) => view.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`);
+
 async function change(element: HTMLInputElement, value: string): Promise<void> {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   await act(async () => {
@@ -67,14 +69,14 @@ describe("an app's settings", () => {
     expect(view.textContent).toContain("Where to forecast");
     expect(control(view, "Endpoint")?.getAttribute("type")).toBe("url");
     expect(control(view, "Days")?.getAttribute("placeholder")).toBe("Default: 3");
-    expect((control(view, "Metric") as HTMLInputElement).checked).toBe(true);
+    expect(switched(view, "Metric")?.getAttribute("aria-checked")).toBe("true");
     await open(control(view, "Mode"));
     expect(offeredWords()).toEqual(["Choose…", "Poll", "Push"]);
     await close();
     expect(control(view, "API key")?.getAttribute("placeholder")).toBe("Kept under Stored keys; leave empty to keep it");
     expect(view.textContent).toContain("A list: set it in Settings → Advanced → Plugins.");
     expect(view.querySelector("details summary")?.textContent).toBe("More settings");
-    expect(view.querySelector("details")?.contains(control(view, "Debug"))).toBe(true);
+    expect(view.querySelector("details")?.contains(switched(view, "Debug"))).toBe(true);
   });
 
   it("saves only what was changed, each as its type", async () => {
@@ -84,7 +86,7 @@ describe("an app's settings", () => {
     expect(save.disabled).toBe(true);
     await change(control(view, "City") as HTMLInputElement, "Sofia");
     await pick(control(view, "Mode"), "push");
-    await act(async () => (control(view, "Metric") as HTMLInputElement).click());
+    await act(async () => switched(view, "Metric")?.click());
     await act(async () => save.click());
     expect(saved).toEqual([{ city: "Sofia", mode: "push", metric: false }]);
   });

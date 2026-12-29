@@ -130,7 +130,7 @@ export function PersonPage({
         })}
         {lives && signIns.length === 0 ? <ValueRow label={t("settings.household.noDevice")} /> : null}
         {channels.data === undefined ? (
-          <LoadState error={channels.error} reload={channels.reload} loading={false} />
+          <LoadState error={channels.error} reload={channels.reload} loading={channels.loading} />
         ) : (
           <>
             <ChannelSenders data={channels.data} senders={senders} by="channel" busy={busy} run={run} />

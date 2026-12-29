@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useAction, useFormSubmit } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { useT } from "../../lib/i18n.js";
-import { mapOutcome } from "../../lib/ipc.js";
+import { mapOutcome, type Outcome } from "../../lib/ipc.js";
 import { Modal } from "../../ui/Modal.js";
 import { ActionRow } from "../../ui/SettingRow.js";
 import { useWorkspace } from "../shell/Workspace.js";
@@ -84,12 +84,18 @@ export function KeyRow({
 /** Asks for one key's value and stores it: what is there is replaced, and never shown. */
 export function KeyDialog({
   label,
+  about,
   reference,
+  store,
   onClose,
   onStored,
 }: {
   readonly label: string;
+  /** What to know before it is replaced. */
+  readonly about?: string | undefined;
   readonly reference: string;
+  /** How it is stored, where that takes more than keeping it under `reference`. */
+  readonly store?: (key: string) => Promise<Outcome<unknown>>;
   readonly onClose: () => void;
   readonly onStored: () => void;
 }) {
@@ -99,7 +105,7 @@ export function KeyDialog({
   const { saving, failure, submit } = useFormSubmit(
     key.trim() !== "",
     async () => {
-      const stored = await credentialActions.set(client, { reference, value: key });
+      const stored = await (store === undefined ? credentialActions.set(client, { reference, value: key }) : store(key));
       if (!stored.ok) return stored.message;
       onStored();
       return undefined;
@@ -116,6 +122,7 @@ export function KeyDialog({
           submit();
         }}
       >
+        {about === undefined ? null : <p>{about}</p>}
         <KeyField label={label} id={`${reference}-key`} value={key} onChange={setKey} />
         <FormFailure message={failure} />
         <FormActions

@@ -52,6 +52,7 @@ function owner(
       {
         id: "acme.memory",
         kind: "plugin",
+        name: "Acme memory",
         index: "own",
         capabilities: ["recall"],
         receives: ["records", "conversation"],

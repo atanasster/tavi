@@ -1557,7 +1557,8 @@ to it.
 
 **Search settings** finds a page or a setting by its name, its help or another
 word for it ("api key" finds Stored keys, "bot" finds Find an app), in the page's
-language, and opens the page with the setting marked.
+language, and opens the page with the setting marked. It finds your connected apps, home devices and people by
+their names too, and opens the page of each.
 
 A member's list has Account, Memory and Permissions only: the address of any
 other page opens Account, and a search finds nothing of the others. The pages:
@@ -1578,28 +1579,15 @@ other page opens Account, and a search finds nothing of the others. The pages:
   with (the language and time zone of whoever chose none).
 - **Home devices**, the small devices around the home ([below People](#access)), and **[Access](#access)**.
 - **Models**: its jobs first (`tavi models` calls them roles), the default and each job, saying whether
-  it has its own model, uses the default, or is not set. **Set** opens one
+  it has its own model, uses the default, or is not set. **Change…** opens one
   searchable picker for the primary model and up to three ordered fallbacks,
-  with a test before saving; **Use default** returns a job to the default
-  (Embedding, which never uses the default, has **Clear** instead, which unbinds
-  it: memory search then matches words only). A chat job's picker leaves
+  with a test before saving. Its first choice, **Use the default**, returns a job
+  to the default (Embedding, which never uses the default, has **No model**
+  instead: memory search then matches words only). A chat job's picker leaves
   embedding models out; Embedding's lists only them and offers no fallbacks,
-  and Vision names the model that describes pictures for a chat whose model
-  reads none;
   since vectors from two models cannot be compared, and its **Test** sends one
-  embedding rather than a chat. Below, the
-  connections, each with its model count, **Rediscover**, and **Manage**
-  (replace its key, rebind its credential, change how long to wait for an answer to begin,
-  turn **Local only** on or off as `tavi models add --local-only` does, remove
-  it). Each connection has
-  **Native video**, except a provider-managed one or an endpoint that takes no
-  video: a switch for each model that reads video, which sends it whole clips
-  in an attended chat instead of frames once you confirm what leaves the
-  machine, and **Test** for any other model.
-  **Video analysers** checks FFmpeg and which pose, transcription and
-  on-screen-text analysers can run here ([VIDEO.md](VIDEO.md)). **Add
-  connection** picks a provider, takes its key, discovers its models and, when
-  there is no default yet, asks for one. Above the jobs, a banner
+  embedding rather than a chat; Vision names the model that describes pictures
+  for a chat whose model reads none. Above the jobs, a banner
   names the models the default and the jobs (fallbacks too) use that the
   last lifecycle sync says are retired, redirected or retiring within 30 days,
   each with what may replace it: the provider's choice, then Rhumb's pick per
@@ -1609,11 +1597,23 @@ other page opens Account, and a search finds nothing of the others. The pages:
   **Replace** in that dialog, as `tavi models replace` does (chats that ran
   on a local connection are left where they are when the new model is
   remote, and listed with that reason); a place that
-  failed or could not be read is said as a failure. Each connection's line counts its models that are. **Model retirements** (shown unless every connection is local, which Rhumb does not cover)
+  failed or could not be read is said as a failure. Below the jobs, a row for each
+  connection counts its models, and those of them that retire. **Add
+  connection** picks a provider, takes its key, discovers its models and, when
+  there is no default yet, asks for one. **Video analysers** checks FFmpeg and which pose, transcription and
+  on-screen-text analysers can run here ([VIDEO.md](VIDEO.md)). **Model retirements** (shown unless every connection is local, which Rhumb does not cover)
   stores a free [Rhumb](https://rhumbdata.com/sign-up) key (as the
   credential `rhumb`), after which the owner checks daily which models in use
   retire, are redirected or change price; with one stored, **Check now** runs
   `tavi models sync` and says what it found.
+
+  A connection's row opens **its page**: how many models it has, with **Rediscover**;
+  its address; its key (**Replace…**, or another stored key from the row's menu);
+  **Local only**, as `tavi models add --local-only` sets it; how long to wait for an
+  answer to begin; and **Remove connection**. **Native video**, on a connection whose endpoint
+  takes video, has a switch for each model that reads it, which sends it whole clips
+  in an attended chat instead of frames once you confirm what leaves the
+  machine, and **Test** for any other model. A connection that a plugin manages is only shown.
 - **Instructions**: who the agent is told to be. **What you write** has three
   tabs: **Your prompt** (the base prompt of every chat, saved as a revision; if
   someone saved meanwhile your draft is kept, with **Reload saved** and **Copy
@@ -1762,8 +1762,11 @@ the main column until the chat or page is ready:
 | `/ideas` | The Ideas tab |
 | `/welcome`, `/welcome/<stepId>` | Setup's Welcome, at that step (`?all=1` walks every step) |
 | `/settings` | Settings' overview; an unknown page of Settings opens it too |
-| `/settings/<page>[/<part>]` | A page of Settings (`account`, `memory`, `people`, `hardware`, `access`, `models`, `instructions`, `abilities`, `apps`, `permissions`, `advanced`) and a page under it (`abilities/web-search`, `abilities/browser`, `abilities/ideas`, `apps/discover`, `apps/incoming`, `advanced/plugins`, `advanced/keys`). The addresses from before (`general`, `system-prompt`, `search`, `credentials`, `messaging`, `plugins`, `ideas`, `household`, `devices`, `apps/channels`, `people/channels`) open the page that has their content now, and the address bar is corrected |
+| `/settings/<page>[/<part>]` | A page of Settings (`account`, `memory`, `people`, `hardware`, `access`, `models`, `instructions`, `abilities`, `apps`, `permissions`, `advanced`) and a page under it (`abilities/web-search`, `abilities/browser`, `abilities/flights`, `abilities/prices`, `abilities/video`, `abilities/ideas`, `apps/discover`, `apps/incoming`, `advanced/plugins`, `advanced/keys`). The addresses from before (`general`, `system-prompt`, `search`, `credentials`, `messaging`, `plugins`, `ideas`, `household`, `devices`, `apps/channels`, `people/channels`) open the page that has their content now, and the address bar is corrected |
 | `/settings/apps/<app>[/connect]` | A connected app's page, and its connect sheet |
+| `/settings/apps/<app>/rooms` | The rooms of a channel, and what Tavi may do there |
+| `/settings/models/<connection>` | A model connection's page |
+| `/settings/hardware/<device>[/<part>]` | A home device's page, and one under it: `screen`, `voice`, `who`, `rules`, `settings` or `about` |
 | `/settings/people/<id>` | A person's page |
 
 `/routines`, `/routines/<routineId>[/runs/<runId>]` and `/settings/schedules`

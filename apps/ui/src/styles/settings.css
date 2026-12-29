@@ -70,8 +70,7 @@
 
 /* A section's lone text button (Forget all recipes, Delete…): its words on the
    column's edge with the paragraph above it, its padding outside it. */
-.settings > .actions > :is(.ghost, .button-danger-ghost):only-child,
-.danger-zone-actions > .button-danger-ghost:only-child {
+.settings > .actions > :is(.ghost, .button-danger-ghost):only-child {
   margin-inline-start: calc(-1 * var(--space-3));
 }
 
@@ -112,11 +111,8 @@
 }
 
 /* A row's text stacked tight: its name and badges, then its detail lines
-   (a plugin, a role, a connection, a routine's item). */
+   (a plugin, a routine's item). */
 .plugin-info,
-.role-label,
-.role-target,
-.connection-info,
 .item-main {
   display: flex;
   flex-direction: column;

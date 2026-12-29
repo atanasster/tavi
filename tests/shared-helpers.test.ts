@@ -379,7 +379,6 @@ const RULES: readonly Rule[] = [
           "apps/ui/test/features/chat/store/store.test.ts",
           "apps/ui/test/features/routines/routines-dom.test.tsx",
           "apps/ui/test/features/routines/routines-page.test.tsx",
-          "apps/ui/test/features/apps/channel-app.test.tsx",
           "apps/ui/test/features/settings/mcp-settings-dom.test.tsx",
           "apps/ui/test/features/takeover/takeover.test.tsx",
           "apps/ui/test/hooks/modal-focus.test.tsx",

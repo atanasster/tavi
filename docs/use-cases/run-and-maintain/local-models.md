@@ -34,7 +34,7 @@ Run `tavi models set-default --connection local --model qwen3-8b`. From the next
 
 ## 4. Check that every role stays local
 
-Open **Settings → Models**. Every job (a role, in the terminal) should say **Uses default** or name a local model. One still bound to a cloud model sends its own work there (a heartbeat check on `fast`, say), so press **Use default** on it, or bind it to a local model. **Embedding** stays **Not set** unless you bind a local embedding model.
+Open **Settings → Models**. Every job (a role, in the terminal) should say **Uses default** or name a local model. One still bound to a cloud model sends its own work there (a heartbeat check on `fast`, say), so press **Change…** on it and choose **Use the default**, or a local model. **Embedding** stays **Not set** unless you bind a local embedding model.
 
 <!-- cover -->
 ![Settings, Models: the Default on qwen3-8b from the local connection, Main, Extraction, Compaction and Fast using it, and Embedding not set](../../assets/use-cases/run-and-maintain/local-models/04-check-that-every-role-stays-local.webp)

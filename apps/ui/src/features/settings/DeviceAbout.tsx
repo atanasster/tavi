@@ -1,5 +1,6 @@
 import { DEVICE_ABOUT_MAX, type HardwareHome, type HardwareManifestReview, type ServedDeviceInfo } from "@tavi/contracts";
 
+import { CommandDetails } from "./CommandDetails.js";
 import { useSetting } from "../../hooks/use-setting.js";
 import { useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
@@ -119,7 +120,7 @@ export function DeviceAbout({
 
 /** One board: since when it is there, where it is plugged in, and another in its place. */
 function BoardRow({
-  device: { reports },
+  device: { id, reports },
   part,
   busy,
   onLetIn,
@@ -162,6 +163,13 @@ function BoardRow({
                 onPress: () => onLetIn(board),
               },
             ]
+      }
+      details={
+        report?.names === undefined ? undefined : (
+          <CommandDetails of={board} command={`tavi device describe ${id} ${board} <file>`}>
+            {t("settings.hardware.describeOnComputer")}
+          </CommandDetails>
+        )
       }
       more={[{ label: t("settings.hardware.forgetLabel", { board }), danger: true, onSelect: () => onTakeOut(part) }]}
     />

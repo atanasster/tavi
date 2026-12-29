@@ -141,6 +141,12 @@ async function household(
 }
 
 describe("Settings → People", () => {
+  it("says on which channel somebody writes who does not sign in", async () => {
+    const leo = { person: person("p-leo", "Leo", { state: "no-sign-in" }), signIns: [] };
+    const { view } = await household({ people: [MAYA, leo] }, { writers: [{ ...SENDER, principalId: "p-leo" }] });
+    expect(rowIn(view, "Leo").querySelector(".setting-value")?.textContent).toBe("Chat");
+  });
+
   it("lists who signs in, who is invited and who only writes on a channel, each with a page", async () => {
     const leo = { person: person("p-leo", "Leo", { state: "no-sign-in" }), signIns: [] };
     const nana = { person: person("p-nana", "Nana", { state: "no-sign-in" }), signIns: [] };

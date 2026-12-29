@@ -115,6 +115,20 @@ describe("Settings' overview", () => {
     ]);
   });
 
+  it("says who writes to it where nobody signs in", async () => {
+    const people = [
+      { connectionId: "c1", externalSenderId: "1", principalId: "operator" },
+      { connectionId: "c1", externalSenderId: "2", principalId: "leo", displayName: "Leo" },
+      { connectionId: "c2", externalSenderId: "3", principalId: "leo", displayName: "Leo" },
+    ];
+    const others = await overview({ accounts: false, answers: { ...ANSWERS, "channels/people": { people, me: "operator" } } });
+    const line = (rows: string[]) => rows.find((row) => row.startsWith("People"));
+    expect(line(others.rows(others.page))).toContain("You and Leo");
+    unmountAll();
+    const alone = await overview({ accounts: false, answers: { ...ANSWERS, "channels/people": { people: [], me: "operator" } } });
+    expect(line(alone.rows(alone.page))).toContain("You");
+  });
+
   it("leaves out what could not be read, and shows what it had when it opens again", async () => {
     const { page, rows, draw } = await overview({ answers: { "apps/list": ANSWERS["apps/list"] } });
     expect(rows(page).some((row) => row.includes("1 connected"))).toBe(true);

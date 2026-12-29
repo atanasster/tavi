@@ -1,8 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
-import { TOOL_PROFILES, type ToolProfile } from "@tavi/contracts";
-import { MESSAGING_PROFILE_TOOLS } from "../features/channels/profile.js";
+import { MESSAGING_PROFILE_TOOLS, TOOL_PROFILES, type ToolProfile } from "@tavi/contracts";
 import { OLLAMA_KEEP_ALIVE_PATTERN } from "@tavi/agent-host/models";
 import {
   parseByteSize,

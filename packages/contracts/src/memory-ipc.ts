@@ -659,6 +659,8 @@ export type MemoryWhyAnswer = z.infer<typeof MemoryWhyAnswerSchema>;
 export const MemoryProviderInfoSchema = z.strictObject({
   id: z.string().min(1).max(128),
   kind: z.enum(["builtin", "plugin"]),
+  /** What its plugin is called; absent for the built-in, which each page names in its own words. */
+  name: z.string().min(1).max(256).optional(),
   index: z.enum(["own", "host"]),
   capabilities: z.array(z.enum(MEMORY_PROVIDER_CAPABILITIES)).max(MEMORY_PROVIDER_CAPABILITIES.length),
   receives: z.array(z.enum(MEMORY_PROVIDER_RECEIVES)).max(MEMORY_PROVIDER_RECEIVES.length),

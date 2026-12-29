@@ -11,14 +11,15 @@ import { Confirm } from "../../ui/Confirm.js";
 import { Empty } from "../../ui/Empty.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure } from "../../ui/Parts.js";
-import { ActionRow } from "../../ui/SettingRow.js";
+import { ActionRow, LinkRow } from "../../ui/SettingRow.js";
 import { withParts } from "../../ui/with-parts.js";
 import { ConnectionForm } from "../settings/ChannelConnectionForm.js";
-import { RoomsAndGrants } from "../settings/ChannelRooms.js";
 import { TestSend } from "../settings/ChannelTestSend.js";
 import { request, type Loaded } from "../settings/channels-api.js";
 import { CommandDetails } from "../settings/CommandDetails.js";
 import { SettingsLink, type OpenSettings } from "../settings/SettingsLink.js";
+import { AppLink } from "../shell/AppLink.js";
+import { appsPath } from "../shell/route.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { andList } from "./model.js";
 
@@ -43,16 +44,20 @@ export function channelAccountOf(data: Loaded | undefined, accountId: string): C
 }
 
 /** What of a connection is open over its app's page. */
-export type ChannelDialog = "settings" | "rooms" | "test" | "remove";
+export type ChannelDialog = "settings" | "test" | "remove";
 
 export function ChannelRows({
   view: { connection, descriptor, data },
+  appId,
   busy,
+  onRooms,
   onDialog,
   onOpen,
 }: {
   readonly view: ChannelAccountView;
+  readonly appId: string;
   readonly busy: boolean;
+  readonly onRooms: () => void;
   readonly onDialog: (dialog: ChannelDialog) => void;
   readonly onOpen: OpenSettings;
 }) {
@@ -71,11 +76,14 @@ export function ChannelRows({
         />
       ) : null}
       {descriptor?.groups === undefined ? null : (
-        <ActionRow
+        <LinkRow
           label={t("apps.channel.rooms")}
           help={t("apps.channel.roomsHelp")}
-          busy={busy}
-          deeds={[{ label: t("apps.channel.roomsOpen"), asks: true, onPress: () => onDialog("rooms") }]}
+          link={(className, children) => (
+            <AppLink className={className} href={appsPath({ appId, rooms: true })} onFollow={onRooms}>
+              {children}
+            </AppLink>
+          )}
         />
       )}
       {descriptor?.ingress === undefined || descriptor.ingress.length === 0 ? null : (
@@ -190,8 +198,6 @@ export function ChannelDialogs({
           onSaved={onSaved}
         />
       );
-    case "rooms":
-      return <RoomsAndGrants connection={connection} onClose={onClose} />;
     case "test":
       return <TestSend connection={connection} descriptor={descriptor} onClose={onClose} />;
     case "remove":

@@ -62,7 +62,7 @@ describe("a Connected app's repair in Bulgarian", () => {
       "2 от инструментите му са нови или променени и няма да се ползват, докато не ги прегледаш.",
     );
     const one = mcpAccountRepair("Notes", "needs-review", facts({ waitingTools: 1 }));
-    expect(one?.detail).toBe("1 of its tools are new or changed and won't be used until you review them.");
+    expect(one?.detail).toBe("1 of its tools is new or changed and won't be used until you review it.");
     expect(renderTextRef(one?.detailRef ?? { key: "" }, bg)).toBe(
       "1 от инструментите му е нов или променен и няма да се ползва, докато не го прегледаш.",
     );

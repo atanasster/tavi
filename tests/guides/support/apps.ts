@@ -217,7 +217,7 @@ export async function googleAccountSignedIn(
 export async function reviewFromSheet(page: Page): Promise<Locator> {
   await dialogOf(page).getByRole("button", { name: "Review its tools" }).click();
   const dialog = dialogOf(page);
-  await dialog.locator("table.mcp-tools").or(dialog.getByText("Not probed yet")).first().waitFor({ timeout: 60_000 });
+  await dialog.locator(".mcp-tools").or(dialog.getByText("Not probed yet")).first().waitFor({ timeout: 60_000 });
   if (await dialog.getByText("Not probed yet").isVisible())
     throw new Error("the review after the sign-in lists no tools yet: the guide must say to choose Test first");
   return dialog;

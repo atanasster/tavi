@@ -10,6 +10,7 @@
 //   person's own content: titles, prompts, file names, marked
 //   `data-may-truncate`);
 // - `wrapped`: a button, chip or tab on two lines where its design is one;
+// - `broken`: a select's words cut inside a word, so its column is too narrow for even one;
 // - `overlap`: two sibling controls whose boxes cross;
 // - `sideways`: the whole page scrolls sideways.
 //
@@ -58,7 +59,10 @@
     if (!hasWords) continue;
     const style = getComputedStyle(element);
     const wide = element.scrollWidth > element.clientWidth + 1;
-    const tall = element.scrollHeight > element.clientHeight + 1;
+    // A control drawn smaller than a thumb reaches past itself with an empty box: that one is meant to be taller.
+    const reach = getComputedStyle(element, "::after");
+    const reaches = reach.position === "absolute" && reach.content === '""';
+    const tall = !reaches && element.scrollHeight > element.clientHeight + 1;
     const clamped = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "" && style.webkitLineClamp !== undefined;
     const ellipsis = style.textOverflow === "ellipsis";
     if ((ellipsis && wide) || (clamped && tall)) {
@@ -85,6 +89,20 @@
       if (/\p{L}{2}/u.test(node.textContent ?? "")) lines = Math.max(lines, linesOf(node));
     }
     if (lines > 1) add("wrapped", control, `${lines} lines`);
+  }
+
+  for (const select of document.body.querySelectorAll(".select-trigger")) {
+    if (!visible(select)) continue;
+    const walker = document.createTreeWalker(select, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      for (const word of (node.textContent ?? "").matchAll(/\p{L}{2,}/gu)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size;
+        if (lines > 1) add("broken", select, `"${word[0]}" on ${lines} lines`);
+      }
+    }
   }
 
   for (const parent of document.body.querySelectorAll("*")) {

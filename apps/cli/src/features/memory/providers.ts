@@ -74,6 +74,8 @@ export const MemoryProvidersService = createServiceToken<MemoryProviderRegistry>
 export interface InstalledMemoryProvider {
   readonly id: string;
   readonly kind: "builtin" | "plugin";
+  /** What its plugin's manifest calls it. */
+  readonly name?: string;
   readonly provider: MemoryProvider;
   readonly declaration: PluginMemoryDeclaration;
 }

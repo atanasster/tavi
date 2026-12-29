@@ -2,7 +2,7 @@
 
 Keep fewer full model requests, delete finished delivery records and old chat folders now rather than waiting for Tavi's own sweep, and, when you want a clean slate, reset everything. About five minutes.
 
-> **Uses:** workspace settings (`tavi config set models.keptRequests <number>`) · the retention sweep (`tavi prune`) · chats' folders (`tavi tasks folders prune`) · starting over (`tavi reset --yes`, or **Settings → Advanced → Reset instance**)
+> **Uses:** workspace settings (`tavi config set models.keptRequests <number>`) · the retention sweep (`tavi prune`) · chats' folders (`tavi tasks folders prune`) · starting over (`tavi reset --yes`, or **Settings → Advanced → Delete everything**)
 > **Before you start:** Tavi set up and running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · before step 5, a backup ([Back up, export and restore your data](back-up-and-restore.md))
 
 ## 1. Keep fewer model requests

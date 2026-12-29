@@ -20,6 +20,12 @@ export type GrantMode = (typeof GRANT_MODES)[number];
 /** The tools no room may ever be granted: what runs code or writes files. */
 export const NEVER_IN_A_ROOM: readonly string[] = ["sandbox.run", "fs.write", "fs.edit"];
 
+/**
+ * The tools the messaging profile holds back from a task a chat started, each of which
+ * `serve --messaging-allow-tool`, or a contact's `allow`, can let through: nothing else is held back.
+ */
+export const MESSAGING_PROFILE_TOOLS: readonly string[] = ["sandbox.run", "fs.write", "fs.edit", "http.request", "plugins.validate"];
+
 export const MessagingGrantRecordSchema = z.strictObject({
   grantId: z.string().min(1).max(64),
   workspaceId: z.string().min(1).max(128),

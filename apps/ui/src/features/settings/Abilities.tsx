@@ -67,6 +67,7 @@ export function Abilities({ ideas, onOpen }: { /** The owner offers Ideas. */ re
             to={["abilities", "browser"]}
             label={t("settings.webBrowser.title")}
             help={t("settings.abilities.browser")}
+            value={section === undefined ? undefined : onOff(true)}
             onOpen={onOpen}
           />
         )}

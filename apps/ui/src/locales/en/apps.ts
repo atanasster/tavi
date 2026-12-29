@@ -185,6 +185,7 @@ export const apps = {
   "apps.account.usedByPeopleOnly": "Not in your own chats yet; used by people you allowed.",
   "apps.account.usedIn": "Used in your chats in {workspaces}.",
   "apps.account.usedInAndByPeople": "Used in your chats in {workspaces}, and by people you allowed.",
+  "apps.account.usedByPeopleToo": "People you allowed use it too.",
   // ChannelSheet
   "apps.channel.notInstalled": "{channel} is no longer installed.",
   "apps.channel.add": "Add {channel}",
@@ -194,7 +195,6 @@ export const apps = {
   "apps.channel.people": { one: "{count} person", other: "{count} people" },
   "apps.channel.rooms": "Rooms",
   "apps.channel.roomsHelp": "The groups Tavi is in, whether it reads along there, and who may write",
-  "apps.channel.roomsOpen": "Open…",
   "apps.channel.incomingHelp": "This channel sends its messages to it.",
   "apps.channel.settings": "Name, account and keys",
   "apps.channel.settingsHelp": "What this channel is set up with",

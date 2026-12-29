@@ -43,7 +43,7 @@ walkGuide("connected-apps/add-an-mcp-server", {
       const page = await walk.page();
       await page.getByRole("button", { name: /^Turn on: / }).click();
       const section = settingGroup(page, "What it reads");
-      await page.getByText("Used in your chats in default.").waitFor();
+      await section.waitFor();
       expect(walk.tavi("config", "get", "mcp.servers")).toContain("mcp.notes");
       await section.scrollIntoViewIfNeeded();
       await walk.shot(section);

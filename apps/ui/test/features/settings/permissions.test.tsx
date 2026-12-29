@@ -184,7 +184,7 @@ describe("what is always allowed", () => {
     });
     const helpIn = (group: string) => helpOf(rowIn(groupOf(view, group), "Send a message to somebody else"));
     expect(helpIn(ALWAYS)).toMatch(/^Only calls like the one approved · since/u);
-    expect(helpIn(HELD)).toBe("Only some calls");
+    expect(helpIn(HELD)).toBe("Only some calls · Loosened only on Tavi's computer.");
   });
 
   it("offers nothing on one allowed as Tavi was started, saying where it is changed", async () => {
@@ -300,11 +300,16 @@ describe("what a page may not loosen", () => {
     expect(rowNames(group)).toEqual(["Run programs in its folders", "Use the web browser", "A rule of your own"]);
     expect(group.querySelector("button")).toBeNull();
     const denied = rowIn(group, "Run programs in its folders");
-    expect([valueOf(denied), helpOf(denied)]).toEqual(["Never", "Only tasks started in a terminal or on the web"]);
+    expect([valueOf(denied), helpOf(denied)]).toEqual([
+      "Never",
+      "Only tasks started in a terminal or on the web · Loosened only on Tavi's computer.",
+    ]);
     expect(denied.querySelector("details")?.textContent).toContain("tavi permissions rm d1");
-    expect(denied.querySelector("details")?.textContent).toContain("Loosened only on Tavi's computer.");
     const asked = rowIn(group, "Use the web browser");
-    expect([valueOf(asked), helpOf(asked)]).toEqual(["Always asks", "Only tasks started on the web · before every step"]);
+    expect([valueOf(asked), helpOf(asked)]).toEqual([
+      "Always asks",
+      "Only tasks started on the web · before every step · Loosened only on Tavi's computer.",
+    ]);
     expect(valueOf(rowIn(group, "A rule of your own"))).toBe("Changed on Tavi's computer");
   });
 
@@ -397,6 +402,6 @@ describe("in Bulgarian", () => {
     expect(allowed.querySelector("details")?.textContent).toContain("Напомнянията не искат одобрение");
     expect(view.textContent).not.toContain("Reminders need no approval");
     const denied = rowIn(view, "Да пускам програми в папките си");
-    expect([valueOf(denied), helpOf(denied)]).toEqual(["Никога", "my own words"]);
+    expect([valueOf(denied), helpOf(denied)]).toEqual(["Никога", "my own words · Разхлабва се само на компютъра на Tavi."]);
   });
 });

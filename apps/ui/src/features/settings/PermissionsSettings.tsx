@@ -354,9 +354,16 @@ function HeldRow(of: RuleProps) {
   return (
     <ValueRow
       {...words}
+      help={
+        <>
+          {words.help}
+          {words.help === undefined ? null : " · "}
+          {t("settings.permissions.loosenOnComputer")}
+        </>
+      }
       details={
         <CommandDetails of={label} command={`tavi permissions rm ${rule.ruleId}`}>
-          <Pattern rule={rule} /> · {t("settings.permissions.loosenOnComputer")}
+          <Pattern rule={rule} />
         </CommandDetails>
       }
     />
@@ -499,13 +506,12 @@ function HiddenOrders(held: HeldSettings) {
   const setting = useSetting<string>(stored, (mode) => save("securityTaint", mode));
   const { taintPolicy } = held.answer;
   const label = t("settings.permissions.orders");
-  const words = { label, help: t("settings.permissions.ordersHelp") };
+  const words = { label, help: `${t("settings.permissions.ordersHelp")} ${t("settings.permissions.loosenOnComputer")}` };
   const details = (
     <CommandDetails of={label} command="tavi permissions taint observe">
-      {t("settings.permissions.ordersMore")}
-      {taintPolicy === undefined ? null : (
-        <> {withParts(t("settings.permissions.taintPolicy"), { flag: <code>serve --taint-policy {taintPolicy}</code> })}</>
-      )}
+      {taintPolicy === undefined
+        ? null
+        : withParts(t("settings.permissions.taintPolicy"), { flag: <code>serve --taint-policy {taintPolicy}</code> })}
     </CommandDetails>
   );
   const stricter = TAINT_MODES.filter((mode) => TAINT_RANK[mode] >= TAINT_RANK[stored]);

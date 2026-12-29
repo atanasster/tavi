@@ -103,6 +103,7 @@ function Row({
 
 /** Something that is on or off. */
 export function SwitchRow({
+  name,
   setting,
   disabled = false,
   state,
@@ -111,6 +112,8 @@ export function SwitchRow({
   ...words
 }: Words &
   Marked & {
+    /** What its switch does, where the row's own words are only what it is about. */
+    readonly name?: string;
     readonly setting: Setting<boolean>;
     readonly disabled?: boolean;
     /** What else there is to know of how it is now, before its switch. */
@@ -126,7 +129,7 @@ export function SwitchRow({
           {state === undefined ? null : <span className="setting-value">{state}</span>}
           <Switch
             on={setting.value}
-            label={words.label}
+            label={name ?? words.label}
             describedBy={ids.described}
             disabled={disabled}
             onToggle={() => setting.set(!setting.value)}

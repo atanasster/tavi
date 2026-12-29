@@ -2,6 +2,7 @@ import { UNIT_SHOWN, type AskingUnit } from "@tavi/contracts";
 
 import { useT } from "../../lib/i18n.js";
 import { when } from "../../lib/time.js";
+import { Details } from "../../ui/Details.js";
 import { RowAction } from "../../ui/RowAction.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { titleOf, unitFacts } from "./units.js";
@@ -39,13 +40,16 @@ export function AskingUnits({
                 {[
                   t("settings.hardware.asks.itsWord"),
                   ...(says.device.maker === undefined ? [] : [says.device.maker]),
-                  named.unit,
-                  at,
                   ...unitFacts(t, says),
                   ...(sameAs.length === 0 ? [] : [t("settings.hardware.find.same", { names: sameAs.map(nameOf).join(", ") })]),
                   t("settings.hardware.asks.since", { when: when(since, timeZone) }),
                 ].join(" · ")}
               </span>
+              <Details of={title}>
+                <p>
+                  <code>{named.unit}</code> <code>{at}</code>
+                </p>
+              </Details>
             </span>
             <span className="actions">
               <RowAction
@@ -56,12 +60,7 @@ export function AskingUnits({
               >
                 {t("settings.hardware.asks.add")}
               </RowAction>
-              <RowAction
-                tone="danger"
-                aria-label={t("settings.hardware.asks.notMineLabel", named)}
-                disabled={busy}
-                onClick={() => onNotMine(unit)}
-              >
+              <RowAction aria-label={t("settings.hardware.asks.notMineLabel", named)} disabled={busy} onClick={() => onNotMine(unit)}>
                 {t("settings.hardware.asks.notMine")}
               </RowAction>
             </span>

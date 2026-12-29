@@ -227,5 +227,5 @@ async function fixAppInPlace(client: SettingsClient, workspaceId: string, item: 
   if (accountId === undefined) return { ok: false, message: translateNow("center.page.openAppToFix") };
   return item.kind === "retry"
     ? appActions.test(client, workspaceId, item.appId, accountId)
-    : mcpActions.setEnabled(client, accountId, true, workspaceId);
+    : mcpActions.setEnabled(client, { id: accountId, name: item.appName }, true, workspaceId);
 }

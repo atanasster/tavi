@@ -91,7 +91,16 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
     at: "models",
     open: async (page) =>
       await page
-        .getByRole("button", { name: /^(Manage|Управлявай) /u })
+        .getByRole("button", { name: /^(Change|Промени)/u })
+        .first()
+        .click(),
+  },
+  { at: "models/openrouter" },
+  {
+    at: "models/openrouter",
+    open: async (page) =>
+      await page
+        .getByRole("button", { name: /^(Add key|Добави ключ)/u })
         .first()
         .click(),
   },
@@ -113,6 +122,18 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
   { at: "apps/incoming" },
   { at: "apps/telegram" },
   { at: "apps/telegram", open: unfold },
+  { at: "apps/telegram/rooms" },
+  { at: "apps/telegram/rooms", open: unfold },
+  { at: "apps/telegram/rooms", open: async (page) => await page.locator('.settings [aria-haspopup="dialog"]').last().click() },
+  { at: "apps/mcp.notes" },
+  { at: "apps/mcp.notes", open: unfold },
+  {
+    at: "apps/mcp.notes",
+    open: async (page) => {
+      await page.locator('.setting-row [aria-haspopup="dialog"]').first().click();
+      await page.locator("dialog .mcp-tools").waitFor();
+    },
+  },
   { at: "hardware" },
   { at: "hardware", open: async (page) => await page.locator('.setting-row [aria-haspopup="dialog"]').first().click() },
   { at: "hardware/kitchen" },
@@ -123,6 +144,9 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
     open: async (page: Page) => await page.locator('.setting-row [aria-haspopup="dialog"]').last().click(),
   })),
 ];
+
+/** What a member's Settings has. */
+const MEMBERS: typeof SCREENS = [{ at: "account" }, { at: "memory" }, { at: "permissions" }, { at: "permissions", open: unfold }];
 
 interface Walk {
   readonly locale: keyof typeof WALKS;
@@ -152,10 +176,13 @@ async function byKeyboard(page: Page): Promise<string[]> {
       );
       return { dialog: dialog !== null, inside: root.contains(document.activeElement), waiting: waiting.map(name) };
     })()`)) as { dialog: boolean; inside: boolean; waiting: string[] };
-  const { dialog, inside, waiting } = await state();
+  const { dialog, inside } = await state();
+  // Rows may still come while it tabs, so the stops are counted again at each press.
+  const stops = async (): Promise<number> =>
+    (await state()).waiting.length + ((await page.evaluate("document.querySelectorAll('[data-reached]').length")) as number);
   if (dialog && !inside) wrong.push("the dialog opened without the focus in it");
   if (!dialog) await page.evaluate("document.activeElement?.blur()");
-  for (let press = 0; press <= waiting.length + 5; press += 1) {
+  for (let press = 0; press <= (await stops()) + 5; press += 1) {
     const at = (await page.evaluate(`(() => {
       const one = document.activeElement;
       if (one === null || one === document.body) return null;
@@ -231,6 +258,7 @@ describe.skipIf(!existsSync(cli))("Settings, in a home", () => {
     // Each walk through a link of its own: a link signs in one tab.
     const { context, page, link } = await (home as Home).openUi(browser as Browser, size, 1, touch);
     page.setDefaultTimeout(10_000);
+    page.setDefaultNavigationTimeout(30_000);
     const { origin } = new URL(link);
     const wrong: string[] = [];
     for (const [index, { at, open }] of SCREENS.entries()) {
@@ -262,6 +290,40 @@ describe.skipIf(!existsSync(cli))("Settings, in a home", () => {
       [...(await Promise.all(names.map(async (name) => (await page.evaluate(probe(name))) as Finding[]))).flat()]
         .filter(({ kind, selector }) => !(kind === "wrapped" && selector.includes("select-trigger")))
         .map(({ kind, text, selector, detail }) => `${kind} "${text}" ${selector} (${detail})`);
+
+  /** Maya's own Settings, in a browser where she joined by her link: what she is shown is read as everybody's is. */
+  it("is a member's to read and use as well, with nothing of the rest", { timeout: 180_000 }, async () => {
+    mkdirSync(PICTURES, { recursive: true });
+    const { context: first, link } = await (home as Home).openUi(browser as Browser, PHONE, 1, true);
+    await first.close();
+    const { origin } = new URL(link);
+    const context = await (browser as Browser).newContext({ viewport: PHONE, hasTouch: true, isMobile: true, locale: "en-GB" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(`${origin}/${(home as Home).invite}`);
+    await page.locator('input[name="new-password"]').fill("a-password-for-this-walk");
+    await page.keyboard.press("Enter");
+    await page.locator("textarea").first().waitFor();
+    const wrong: string[] = [];
+    for (const [index, { at, open }] of MEMBERS.entries()) {
+      await page.goto(`${origin}/settings/${at}`);
+      await quiet(page);
+      await page.locator("section.settings h1").first().waitFor();
+      await open?.(page);
+      const found = [...(await probed("overflow", "align", "words", "touch")(page)), ...(await axe(page))];
+      const commands = (await page.evaluate(
+        "/\\btavi [a-z]+ [a-z-]+/.exec(document.querySelector('.settings').textContent)?.[0] ?? null",
+      )) as string | null;
+      if (commands !== null) found.push(`a member is shown "${commands}"`);
+      await page.screenshot({ path: join(PICTURES, `member-${String(index)}-${at}.png`), fullPage: true });
+      wrong.push(...found.map((one) => `member ${at}: ${one}`));
+    }
+    // The household's pages are not a member's: their own opens in place of one.
+    await page.goto(`${origin}/settings/people`);
+    await page.locator("section.settings h1", { hasText: "Account" }).waitFor();
+    await context.close();
+    expect(wrong).toEqual([]);
+  });
 
   it("gives a thumb room on each control of a row, and of a dialog", { timeout: 180_000 }, async () => {
     mkdirSync(PICTURES, { recursive: true });

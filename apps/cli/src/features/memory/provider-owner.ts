@@ -79,6 +79,7 @@ function info(installed: InstalledMemoryProvider, t: CoreT): MemoryProviderInfo 
   return {
     id: installed.id,
     kind: installed.kind,
+    ...(installed.name === undefined ? {} : { name: installed.name }),
     index: installed.declaration.index,
     capabilities: [...installed.declaration.capabilities],
     receives: [...installed.declaration.receives],

@@ -44,6 +44,7 @@ import {
   type PersistencePort,
   isLocalConnectionId,
   RESERVED_CHANNEL_CONNECTION_IDS,
+  MESSAGING_PROFILE_TOOLS,
 } from "@tavi/contracts";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -66,7 +67,6 @@ import {
   signsInAtProvider,
 } from "./catalog.js";
 import { accountSetup } from "../apps/sources/channel.js";
-import { MESSAGING_PROFILE_TOOLS } from "./profile.js";
 import { channelRooms, type ChannelRoomsDependencies } from "./rooms.js";
 import { channelWords, type WorkspaceLocaleOf } from "./channel-words.js";
 import { cancelPurgesFor, purgePreview, rememberAccounts, rememberedAccount, schedulePurge } from "./purge.js";
