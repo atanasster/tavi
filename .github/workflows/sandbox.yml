@@ -173,12 +173,13 @@ jobs:
           additional-packages: bubblewrap socat ripgrep python3 git curl xz-utils ca-certificates
       - name: An ordinary user, as a person runs Tavi
         shell: wsl-bash {0}
-        run: useradd --create-home --shell /bin/bash tavi
+        # Not named tavi: a test looks for the user's name in what is said on the network, where Tavi's own is.
+        run: useradd --create-home --shell /bin/bash resident
       - name: Run later steps as that user
         uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
         with:
           distribution: Ubuntu-24.04
-          wsl-shell-user: tavi
+          wsl-shell-user: resident
           # The default, said: without it the shell there already is kept, and stays root's.
           wsl-shell-command: bash --noprofile --norc -euo pipefail
       # The checkout is cloned onto the Linux filesystem: a data directory or node_modules on /mnt (9p) is
@@ -188,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           # Root passes over the modes that the tests rely on.
-          [ "$(id -un)" = tavi ] || { echo "runs as $(id -un), not as tavi" >&2; exit 1; }
+          [ "$(id -un)" = resident ] || { echo "runs as $(id -un), not as resident" >&2; exit 1; }
           arch="$(uname -m)"; case "$arch" in x86_64) node=x64 ;; aarch64) node=arm64 ;; esac
           cd /tmp
           curl -fsSLO "https://nodejs.org/dist/v24.15.0/node-v24.15.0-linux-$node.tar.xz"
@@ -213,8 +214,8 @@ jobs:
       - name: The system libraries Chromium needs
         shell: wsl-bash -u root {0}
         run: |
-          export PATH="/home/tavi/node/bin:$PATH" DEBIAN_FRONTEND=noninteractive
-          cd /home/tavi/tavi/packages/builtin/browser
+          export PATH="/home/resident/node/bin:$PATH" DEBIAN_FRONTEND=noninteractive
+          cd /home/resident/tavi/packages/builtin/browser
           node_modules/.bin/playwright install-deps chromium
       - name: Unit tests
         shell: wsl-bash {0}
