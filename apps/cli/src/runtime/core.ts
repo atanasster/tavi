@@ -1,4 +1,4 @@
-import { readWebProviderConfiguration } from "../features/search/provider-config.js";
+import { webProviderChoices } from "../features/search/provider-config.js";
 import {
   resolveFetchBinding,
   devAuditId,
@@ -28,11 +28,11 @@ const CHANNEL_COMMAND_NAMES: readonly string[] = ["new", "reset", "start"];
 export function composeCore(composed: CompositionBase) {
   const { late, options, ownershipSessionId, store } = composed;
   const clock = createClock(() => OWNER_TIME.now());
-  const webProviders = readWebProviderConfiguration(options.dataDirectory);
-  for (const workspaceId of Object.keys(webProviders.workspaces))
+  const webProviders = webProviderChoices(options.dataDirectory);
+  for (const workspaceId of webProviders.workspaces())
     if (!options.workspaces.some((workspace) => workspace.workspaceId === workspaceId))
       throw new TaviError("NOT_CONFIGURED", `Web provider selection names unknown workspace ${workspaceId}`);
-  const fetchSelection = (context: InvocationContext) => webProviders.workspaces[context.workspaceId]?.fetch;
+  const fetchSelection = (context: InvocationContext) => webProviders.fetch(context.workspaceId);
   const fetchGeneration = async (context: InvocationContext) => {
     const execution = late.fetchExecution;
     if (execution === undefined) throw new TaviError("UNAVAILABLE", "Fetch execution boundary is unavailable");

@@ -495,7 +495,7 @@ describe("web_search", () => {
     );
     await expect(invoke(registry, { query: "q" })).rejects.toMatchObject({
       code: "NOT_CONFIGURED",
-      message: expect.stringContaining("web-providers.json"),
+      message: expect.stringContaining("Settings → Abilities → Web search"),
     });
     expect(first.seen).toEqual([]);
   });

@@ -167,8 +167,8 @@ export function searchCredentialRefProblem(kind: WebSearchKind, credentialRef: s
 
 /**
  * Durable storage for configured search providers. One
- * enabled provider is used automatically; several need a selection or fallback
- * chain in web-providers.json.
+ * enabled provider is used automatically; several need the order saved in
+ * web-providers.json (`tavi search order`).
  */
 interface SearchProviderRepositoryPortDefinition {
   /** Refuses a duplicate id (`CONFLICT`) and an invalid config (`INVALID_INPUT`) before writing. */
@@ -182,12 +182,14 @@ interface SearchProviderRepositoryPortDefinition {
 
 export type SearchProviderRepositoryPort = AsyncRepository<SearchProviderRepositoryPortDefinition>;
 
+/** The most providers one search asks, one after another. */
+export const PROVIDER_CHAIN_MAX = 4;
 /** A host-authored chain: every entry is separately reserved under one deadline. */
 export const ProviderSelectionSchema = z.strictObject({
   providers: z
     .array(z.string().min(1).max(256))
     .min(1)
-    .max(4)
+    .max(PROVIDER_CHAIN_MAX)
     .refine((ids) => new Set(ids).size === ids.length, "duplicate provider selection"),
   timeoutMs: z.number().int().min(1).max(30_000).default(10_000),
 });

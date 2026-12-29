@@ -157,6 +157,15 @@
   cursor: pointer;
 }
 
+.setting-details p {
+  margin: 0 0 var(--space-1);
+}
+
+/* Something to choose before the rest of the page does anything: it stands over the groups. */
+.setting-asks {
+  margin-block-end: var(--space-7);
+}
+
 /* A row that opens a page: all of it is the link. */
 .setting-link {
   color: inherit;
@@ -170,6 +179,16 @@
 .setting-link > .icon {
   color: hsl(var(--muted-foreground));
   transform: rotate(-90deg);
+}
+
+/* A long text is under the words, as wide as they are. */
+.setting-row:has(> .setting-long) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.setting-long {
+  max-width: none;
 }
 
 /* On a phone what does not fit beside the words goes under them, as wide as they are; a switch and a small button stay. */

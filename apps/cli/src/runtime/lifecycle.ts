@@ -166,6 +166,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     wakeRoutines,
     workflow,
     memberProfileFor,
+    webProviders,
   } = composed;
   // Reconcile before admissions open: a checkpoint the application never observed
   // is recorded now, and a receipt with no checkpoint behind it is reported
@@ -480,6 +481,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     modelCredential: modelSecret,
     builtinEnabled: (pluginId) => !disabledBuiltins.has(pluginId),
     externalSearchIds: (workspaceId) => externalInstances.ids("search", workspaceId),
+    webProviders,
     scheduleDependencies,
     scheduleFireInFlight,
     fireScheduleManually,

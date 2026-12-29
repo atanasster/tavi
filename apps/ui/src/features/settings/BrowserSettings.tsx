@@ -1,25 +1,52 @@
-import { useEffect, useId, useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS, parseNoThumbnailHosts } from "@tavi/contracts";
+
+import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import { useSetting } from "../../hooks/use-setting.js";
 import { translateNow, useT } from "../../lib/i18n.js";
-import { Confirm } from "../../ui/Confirm.js";
-import { browserRecipes, clearBrowserProfile, proposeSiteNote } from "../center/browser-api.js";
-import { LoadError } from "./FormParts.js";
-import type { SettingActionProps, SettingSectionProps } from "./types.js";
-import { workspaceSettingsActions } from "./workspace-api.js";
-import { Failure, Notice } from "../../ui/Parts.js";
-import { Button } from "../../ui/Button.js";
-import { Details } from "../../ui/Details.js";
-import { SettingGroup } from "../../ui/SettingGroup.js";
-import { ActionRow } from "../../ui/SettingRow.js";
-import { useAdmin, useWorkspace } from "../shell/Workspace.js";
-import { Command } from "../../ui/Command.js";
+import { mapOutcome } from "../../lib/ipc.js";
 import { shortDay } from "../../lib/time.js";
+import { Command } from "../../ui/Command.js";
+import { Confirm } from "../../ui/Confirm.js";
+import { Details } from "../../ui/Details.js";
+import { LoadError, PageHead, PageNote } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow, TextRow } from "../../ui/SettingRow.js";
 import { withParts } from "../../ui/with-parts.js";
+import { browserRecipes, clearBrowserProfile, proposeSiteNote } from "../center/browser-api.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
+import { CommandDetails } from "./CommandDetails.js";
+import type { SettingActionProps } from "./types.js";
+import { useSaveSetting, useWorkspaceSettings, type HeldSettings } from "./use-workspace-settings.js";
 
 /** The list as the field shows it: comma-separated, `none` for an empty one. */
 const hostsText = (hosts: readonly string[]): string => (hosts.length === 0 ? "none" : hosts.join(", "));
+
+/** Settings → Abilities → Web browser: which pages leave no picture, what the browser keeps, and how it does what it did before. */
+export function WebBrowserSettings({ household }: { /** Each clears their own browser under Account. */ readonly household: boolean }) {
+  const t = useT();
+  const { section, state, off, reload, replace } = useWorkspaceSettings();
+  return (
+    <section className="settings settings-column">
+      <PageHead className="settings-head" title={t("settings.webBrowser.title")} description={t("settings.webBrowser.description")} />
+      {state}
+      {section === undefined ? null : off("tavi.browser") ? (
+        <p>{t("settings.abilities.pluginOff")}</p>
+      ) : (
+        <>
+          {section.answer.effective.browserNoThumbnailHosts === undefined ? null : (
+            <PagePictures answer={section.answer} reload={reload} replace={replace} />
+          )}
+          {household ? null : <BrowserProfile busy={section.busy} run={section.run} />}
+          <SiteRecipes />
+        </>
+      )}
+    </section>
+  );
+}
+
 /**
  * The reader's browser profile: the cookies, consent choices and sign-ins the
  * agent's browser keeps between their sessions, cleared here after a
@@ -44,13 +71,7 @@ export function BrowserProfile({ busy, run }: SettingActionProps) {
             onPress: () => setConfirming(true),
           },
         ]}
-        details={
-          admin ? (
-            <Details of={t("settings.browser.profile.title")}>
-              {withParts(t("settings.browser.profile.command"), { command: <Command>tavi browser clear-profile</Command> })}
-            </Details>
-          ) : undefined
-        }
+        details={admin ? <CommandDetails of={t("settings.browser.profile.title")} command="tavi browser clear-profile" /> : undefined}
       />
       {confirming ? (
         <Confirm
@@ -77,12 +98,7 @@ export function BrowserProfile({ busy, run }: SettingActionProps) {
     </SettingGroup>
   );
 }
-/**
- * The site recipes: the steps that last led
- * to results on each site, which the agent is shown the next time it gets
- * there; each can be forgotten, or saved as a site note of the operator's own
- * (off until it is turned on in a terminal).
- */
+
 /** A recipe step in words, as the agent is shown it: what was done, to which control, with the site's own value. */
 function recipeStepText(step: {
   readonly kind: string;
@@ -96,174 +112,167 @@ function recipeStepText(step: {
       : `${step.role ?? translateNow("settings.browser.recipes.element")}${step.label === undefined ? "" : ` “${step.label}”`}`;
   return `${step.kind} ${target}${step.value === undefined ? "" : ` (${step.value})`}`;
 }
-export function SiteRecipes() {
+
+/** The note that a recipe was saved as. */
+interface SavedNote {
+  readonly id: string;
+  readonly file: string;
+}
+
+/**
+ * The site recipes: the steps that last led to results on each site, which the agent is shown the next time it gets
+ * there. Each can be forgotten, or saved as a site note of the operator's own, off until it is turned on in a terminal.
+ */
+function SiteRecipes() {
   const t = useT();
-  const { workspaceId } = useWorkspace();
-  const { client } = useWorkspace();
+  const { client, workspaceId } = useWorkspace();
   const { data, error, reload } = useLoaded(() => browserRecipes(client, workspaceId));
-  const [failure, setFailure] = useState<string>();
-  const [forgetting, setForgetting] = useState<string>();
-  const [saving, setSaving] = useState<string>();
-  /** The note a recipe was saved as, by host: shown off, with how to turn it on. */
-  const [saved, setSaved] = useState<Readonly<Record<string, { readonly id: string; readonly file: string }>>>({});
+  const { busy, note, tone, run } = useAction(reload);
+  const [forgettingAll, setForgettingAll] = useState(false);
+  /** By site. */
+  const [saved, setSaved] = useState<Readonly<Record<string, SavedNote>>>({});
   if (error !== undefined) return <LoadError error={error} reload={reload} />;
-  if (data === undefined || data.recipes.length === 0) return null;
-  const forget = (host: string | true): void => {
-    setForgetting(host === true ? "*" : host);
-    void browserRecipes(client, workspaceId, host).then((outcome) => {
-      setForgetting(undefined);
-      setFailure(outcome.ok ? undefined : outcome.message);
-      reload();
+  const said = <PageNote tone={tone} note={note} />;
+  if (data === undefined || data.recipes.length === 0) return said;
+  const forget = (host: string | true): Promise<void> =>
+    run(`forget:${host}`, async () =>
+      mapOutcome(await browserRecipes(client, workspaceId, host), () =>
+        host === true
+          ? translateNow("settings.browser.recipes.allForgotten")
+          : translateNow("settings.browser.recipes.forgotten", { host }),
+      ),
+    );
+  const save = (host: string): Promise<void> =>
+    run(
+      `save:${host}`,
+      async () => {
+        const outcome = await proposeSiteNote(client, workspaceId, host);
+        if (!outcome.ok) return outcome;
+        const { id, file } = outcome.value.proposed;
+        setSaved((before) => ({ ...before, [host]: { id, file } }));
+        return { ok: true, value: undefined };
+      },
+      { reload: false },
+    );
+  const savedWords = ({ id, file }: SavedNote): ReactNode =>
+    withParts(t("settings.browser.recipes.saved"), {
+      id: <strong>{id}</strong>,
+      off: <strong>{t("settings.browser.recipes.off")}</strong>,
+      file: <code>site-notes/{file}</code>,
+      command: <Command>{`tavi browser site-notes --on ${id}`}</Command>,
+      serve: <Command>tavi serve</Command>,
     });
-  };
-  const saveAsNote = (host: string): void => {
-    setSaving(host);
-    void proposeSiteNote(client, workspaceId, host).then((outcome) => {
-      setSaving(undefined);
-      setFailure(outcome.ok ? undefined : outcome.message);
-      if (outcome.ok) setSaved((before) => ({ ...before, [host]: { id: outcome.value.proposed.id, file: outcome.value.proposed.file } }));
-    });
-  };
-  const busy = forgetting !== undefined || saving !== undefined;
   return (
     <>
-      <h2>{t("settings.browser.recipes.title")}</h2>
-      <p>{withParts(t("settings.browser.recipes.body"), { command: <Command>tavi browser recipes</Command> })}</p>
-      <ul className="site-recipes">
-        {data.recipes.map((recipe) => (
-          <li key={recipe.host}>
-            <strong>{recipe.host}</strong>{" "}
-            <span className="muted">
-              {t("settings.browser.recipes.meta", {
-                steps: t("settings.browser.recipes.steps", { count: recipe.steps.length }),
-                uses: t("settings.browser.recipes.uses", { count: recipe.uses }),
-                day: shortDay(recipe.updatedAt.slice(0, 10)),
+      {said}
+      <SettingGroup title={t("settings.browser.recipes.title")} about={t("settings.browser.recipes.about")}>
+        {data.recipes.map(({ host, steps, uses, updatedAt }) => {
+          const kept = saved[host];
+          const action = busy === `save:${host}` ? t("ui.parts.saving") : t("settings.browser.recipes.save");
+          return (
+            <ActionRow
+              key={host}
+              label={host}
+              help={t("settings.browser.recipes.meta", {
+                steps: t("settings.browser.recipes.steps", { count: steps.length }),
+                uses: t("settings.browser.recipes.uses", { count: uses }),
+                day: shortDay(updatedAt.slice(0, 10)),
               })}
-            </span>{" "}
-            <Button
-              variant="ghost"
-              size="sm"
-              // The words it shows, then which site's: a name that holds its visible text (WCAG 2.5.3).
-              aria-label={t("settings.browser.recipes.saveLabel", {
-                action: saving === recipe.host ? t("ui.parts.saving") : t("settings.browser.recipes.save"),
-                host: recipe.host,
-              })}
-              disabled={busy || saved[recipe.host] !== undefined}
-              onClick={() => saveAsNote(recipe.host)}
-            >
-              {saving === recipe.host ? t("ui.parts.saving") : t("settings.browser.recipes.save")}
-            </Button>{" "}
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => forget(recipe.host)}>
-              {forgetting === recipe.host ? t("settings.browser.recipes.forgetting") : t("settings.browser.recipes.forget")}
-            </Button>
-            {saved[recipe.host] === undefined ? null : (
-              <Notice role="status">
-                {withParts(t("settings.browser.recipes.saved"), {
-                  id: <strong>{saved[recipe.host]?.id}</strong>,
-                  off: <strong>{t("settings.browser.recipes.off")}</strong>,
-                  file: <code>site-notes/{saved[recipe.host]?.file}</code>,
-                  command: <Command>{`tavi browser site-notes --on ${saved[recipe.host]?.id ?? ""}`}</Command>,
-                  serve: <Command>tavi serve</Command>,
-                })}
-              </Notice>
-            )}
-            <details>
-              <summary className="disclosure">{t("settings.browser.recipes.stepsTitle")}</summary>
-              <ol>
-                {recipe.steps.map((step, index) => (
-                  <li key={index}>{recipeStepText(step)}</li>
-                ))}
-              </ol>
-            </details>
-          </li>
-        ))}
-      </ul>
-      <div className="actions">
-        <Button variant="ghost" disabled={busy} onClick={() => forget(true)}>
-          {forgetting === "*" ? t("settings.browser.recipes.forgetting") : t("settings.browser.recipes.forgetAll")}
-        </Button>
-      </div>
-      {failure === undefined ? null : <Failure>{failure}</Failure>}
+              busy={busy !== undefined}
+              deeds={
+                kept === undefined
+                  ? [
+                      {
+                        label: action,
+                        // The words it shows, then which site's: a name that holds its visible text (WCAG 2.5.3).
+                        name: t("settings.browser.recipes.saveLabel", { action, host }),
+                        onPress: () => void save(host),
+                      },
+                    ]
+                  : []
+              }
+              more={[{ label: t("settings.browser.recipes.forget"), danger: true, onSelect: () => void forget(host) }]}
+              details={
+                <>
+                  <span role="status" className="setting-help">
+                    {kept === undefined ? null : savedWords(kept)}
+                  </span>
+                  <Details of={host}>
+                    <ol>
+                      {steps.map((step, index) => (
+                        <li key={index}>{recipeStepText(step)}</li>
+                      ))}
+                    </ol>
+                  </Details>
+                </>
+              }
+            />
+          );
+        })}
+        <ActionRow
+          label={t("settings.browser.recipes.forgetAll")}
+          help={t("settings.browser.recipes.forgetAllHint")}
+          busy={busy !== undefined}
+          deeds={[{ label: t("settings.browser.recipes.forgetAllDeed"), asks: true, onPress: () => setForgettingAll(true) }]}
+          details={<CommandDetails of={t("settings.browser.recipes.forgetAll")} command="tavi browser recipes --forget-all" />}
+        />
+      </SettingGroup>
+      {forgettingAll ? (
+        <Confirm
+          title={t("settings.browser.recipes.forgetAllTitle")}
+          message={t("settings.browser.recipes.forgetAllHint")}
+          action={t("settings.browser.recipes.forgetAllAction")}
+          onClose={() => setForgettingAll(false)}
+          onConfirm={() => forget(true)}
+        />
+      ) : null}
     </>
   );
 }
+
 /**
- * The hosts whose pages never get a browser thumbnail: a comma-separated
- * list (`*.example.com` for a domain and its subdomains), `none` to thumbnail
- * every host, or the shipped defaults again. A page with a password, payment
- * or one-time-code field gets none wherever it is.
+ * The sites whose pages never leave a picture, as a list to edit (`*.example.com` for a domain and its subdomains,
+ * `none` for no site) or the usual ones again. A page with a password, payment or one-time-code field leaves none
+ * wherever it is.
  */
-export function NoThumbnailHosts({
-  answer,
-  hosts,
-  busy,
-  run,
-}: SettingSectionProps & {
-  /** The list in effect. */
-  readonly hosts: readonly string[];
-}) {
+function PagePictures(held: HeldSettings) {
   const t = useT();
-  const { client, workspaceId } = useWorkspace();
-  const [draft, setDraft] = useState(() => hostsText(hosts));
-  const [problem, setProblem] = useState<string>();
-  const problemId = useId();
-  // Each answer shows what is in effect, so after a save the field is the owner's list.
-  const shown = hostsText(hosts);
-  useEffect(() => setDraft(shown), [shown]);
-  const custom = answer.settings.browserNoThumbnailHosts !== undefined;
+  const save = useSaveSetting(held);
+  const { effective, settings } = held.answer;
+  const hosts = useSetting(hostsText(effective.browserNoThumbnailHosts ?? []), async (typed) => {
+    const parsed = parseNoThumbnailHosts(typed);
+    return "invalid" in parsed
+      ? { ok: false, message: translateNow("settings.browser.thumbnails.invalid", { host: parsed.invalid }) }
+      : await save("browserNoThumbnailHosts", typed);
+  });
+  const { busy, note, tone, run } = useAction(() => undefined);
   return (
-    <>
-      <h2>{t("settings.browser.thumbnails.title")}</h2>
-      <p>
-        {withParts(t("settings.browser.thumbnails.body"), {
-          pattern: <code>*.example.com</code>,
-          command: <Command>tavi config set browser.noThumbnailHosts</Command>,
-        })}
-      </p>
-      <p className="muted">
-        {custom
-          ? t("settings.browser.thumbnails.yours")
-          : t("settings.browser.thumbnails.defaults", { hosts: hostsText(DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS) })}
-      </p>
-      <form
-        className="actions"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const parsed = parseNoThumbnailHosts(draft);
-          if ("invalid" in parsed) {
-            setProblem(t("settings.browser.thumbnails.invalid", { host: parsed.invalid }));
-            return;
-          }
-          setProblem(undefined);
-          void run("thumbnail-hosts", () => workspaceSettingsActions.setNoThumbnailHosts(client, workspaceId, draft, answer.revision));
-        }}
-      >
-        <input
-          className="thumbnail-hosts"
-          aria-label={t("settings.browser.thumbnails.label")}
-          aria-describedby={problem === undefined ? undefined : problemId}
-          value={draft}
-          disabled={busy !== undefined}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setProblem(undefined);
-          }}
+    <SettingGroup title={t("settings.browser.thumbnails.group")}>
+      <TextRow
+        label={t("settings.browser.thumbnails.title")}
+        help={t("settings.browser.thumbnails.body")}
+        setting={hosts}
+        long
+        details={
+          <CommandDetails of={t("settings.browser.thumbnails.title")} command="tavi config set browser.noThumbnailHosts">
+            {withParts(t("settings.browser.thumbnails.pattern"), { pattern: <code>*.example.com</code>, none: <code>none</code> })}
+          </CommandDetails>
+        }
+      />
+      {settings.browserNoThumbnailHosts === undefined ? null : (
+        <ActionRow
+          label={t("settings.browser.thumbnails.usual")}
+          help={hostsText(DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS)}
+          busy={busy !== undefined}
+          error={tone === "failure" ? note : undefined}
+          deeds={[
+            {
+              label: t("settings.browser.thumbnails.reset"),
+              onPress: () => void run("usual", async () => mapOutcome(await save("browserNoThumbnailHosts", undefined), () => undefined)),
+            },
+          ]}
         />
-        <Button variant="primary" type="submit" disabled={busy !== undefined || draft.trim() === "" || draft === shown}>
-          {busy === "thumbnail-hosts" ? t("ui.parts.saving") : t("settings.action.save")}
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={busy !== undefined || !custom}
-          onClick={() => {
-            setProblem(undefined);
-            void run("thumbnail-defaults", () => workspaceSettingsActions.resetNoThumbnailHosts(client, workspaceId, answer.revision));
-          }}
-        >
-          {t("settings.browser.thumbnails.reset")}
-        </Button>
-      </form>
-      {problem === undefined ? null : <Failure id={problemId}>{problem}</Failure>}
-    </>
+      )}
+    </SettingGroup>
   );
 }

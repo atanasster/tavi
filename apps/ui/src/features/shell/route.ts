@@ -92,6 +92,9 @@ export const SETTINGS_SUBS = {
   abilities: [
     saidCoreEntry("web-search", "nav.abilities.search"),
     saidCoreEntry("browser", "nav.abilities.browser"),
+    saidCoreEntry("flights", "nav.abilities.flights"),
+    saidCoreEntry("prices", "nav.abilities.prices"),
+    saidCoreEntry("video", "nav.abilities.video"),
     // Offered only by an owner that advertises `ideas`.
     saidCoreEntry("ideas", "nav.abilities.ideas"),
   ],

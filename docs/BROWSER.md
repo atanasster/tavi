@@ -715,7 +715,7 @@ about you.
   its fares include its own fee and often run well above the airline's, so
   every answer with its fares says so (`note`).
 - **Google Flights**, unless `travel.googleFlights` is off. With a SerpApi key
-  stored as the credential `serpapi` (Settings → Abilities → Flight search, or
+  stored as the credential `serpapi` (Settings → Abilities → Flights, or
   `tavi credentials set serpapi`), it asks Google Flights through SerpApi
   (`serpapi.com`, 250 free searches a month, one per flight search), round
   trips included: a round trip's fares are the whole trip's price for the
@@ -1082,7 +1082,7 @@ All take `--data-dir <path>`. Full options are in
 | `TAVI_BROWSER_HEADED=1` | Environment of `tavi serve` | A real, off-screen window instead of headless |
 | `TAVI_BROWSER_LINUX_CHROMIUM` | Environment of `tavi serve` | On Linux, `auto` (default): the full Chromium where it starts confined, else the headless shell; `headless-shell`: the shell only |
 | `--sandbox-tier unavailable` | `tavi serve` | Run the browser unconfined on Linux |
-| `travel.flightSearch`, `travel.googleFlights` | `tavi config set`, Settings → Abilities | Flight search tool, and its Google Flights links |
+| `travel.flightSearch`, `travel.googleFlights` | `tavi config set`, Settings → Abilities → Flights | Flight search tool, and its Google Flights links |
 | `extraction`, `fast`, `main` roles | `tavi models set-role`, Settings → Models | The models that read pages and act by sight |
 | `tavi.browserview` | `tavi plugins enable/disable` | The live view |
 

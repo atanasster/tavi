@@ -82,27 +82,34 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.video.analysers", words: "settings.find.video" },
   ]),
   ...on("abilities", undefined, [
-    { label: "settings.tools.summaries.title", words: "settings.find.summaries" },
-    { label: "settings.tools.skills.title", words: "settings.find.skills" },
-    { label: "settings.tools.tasksHome.title", words: "settings.find.tasks" },
-    { label: "settings.tools.flights.title", words: "settings.find.flights" },
-    { label: "settings.tools.prices.title", words: "settings.find.prices" },
-    { label: "settings.tools.video.title", words: "settings.find.video" },
-    { label: "settings.tools.weather.title", words: "settings.find.weather" },
+    { label: "settings.tools.summaries.title", help: "settings.tools.summaries.on", words: "settings.find.summaries" },
+    { label: "settings.tools.summaries.model", help: "settings.tools.summaries.modelHint", words: "settings.find.summaries" },
+    { label: "settings.tools.skills.title", help: "settings.tools.skills.on", words: "settings.find.skills" },
+    { label: "settings.tools.tasksHome.title", help: "settings.tools.tasksHome.help", words: "settings.find.tasks" },
   ]),
   ...on("abilities", "browser", [
     { label: "settings.browser.thumbnails.title", words: "settings.find.thumbnails" },
     { label: "settings.browser.profile.title", words: "settings.find.browserProfile", where: "solo" },
-    { label: "settings.browser.recipes.title", words: "settings.find.recipes" },
+  ]),
+  ...on("abilities", "flights", [
+    { label: "settings.tools.flights.kiwi", help: "settings.tools.flights.on" },
+    { label: "settings.tools.flights.google", help: "settings.tools.flights.googlePage" },
+    { label: "settings.tools.flights.key", help: "settings.tools.flights.noKey" },
+  ]),
+  ...on("abilities", "prices", [{ label: "settings.tools.prices.key", help: "settings.tools.prices.noKey" }]),
+  ...on("abilities", "video", [
+    { label: "settings.tools.video.check", help: "settings.tools.video.on" },
+    { label: "settings.tools.video.keep", help: "settings.tools.video.keepHint" },
   ]),
   ...on("abilities", "ideas", [
-    { label: "ideas.settings.switches" },
-    { label: "ideas.settings.sources" },
-    { label: "ideas.settings.brief", words: "settings.find.digest" },
-    { label: "ideas.settings.hidden" },
-    { label: "ideas.settings.muted" },
-    { label: "ideas.settings.excluded" },
-    { label: "ideas.settings.startOver" },
+    { label: "ideas.settings.enabled" },
+    { label: "ideas.settings.chips" },
+    { label: "ideas.settings.writtenBy" },
+    { label: "ideas.settings.digest", words: "settings.find.digest" },
+    { label: "ideas.settings.source.memory", help: "ideas.settings.source.memoryHint" },
+    { label: "ideas.settings.source.tasks", help: "ideas.settings.source.tasksHint" },
+    { label: "ideas.settings.source.brief", help: "ideas.settings.source.briefHint" },
+    { label: "ideas.settings.forget", help: "ideas.settings.forgetHint" },
   ]),
   ...on("permissions", undefined, [
     { label: "settings.permissions.untrusted", words: "settings.find.untrusted", admin: true },
@@ -113,7 +120,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   ...on("advanced", "plugins", [{ label: "settings.plugins.installed" }]),
   ...on("advanced", undefined, [
     { label: "settings.general.setup", help: "settings.general.setupHint", words: "settings.find.setup" },
-    { label: "settings.tools.deferral.title", words: "settings.find.deferral" },
+    { label: "settings.tools.deferral.title", help: "settings.tools.deferral.help", words: "settings.find.deferral" },
     { label: "settings.reset.title", words: "settings.find.reset" },
   ]),
 ];
@@ -135,6 +142,9 @@ const PAGES: Readonly<Record<Exclude<SettingsView, "overview">, { readonly help:
 const SUB_PAGES: Readonly<Record<string, UiKey>> = {
   "abilities/web-search": "settings.find.search",
   "abilities/browser": "settings.find.browser",
+  "abilities/flights": "settings.find.flights",
+  "abilities/prices": "settings.find.prices",
+  "abilities/video": "settings.find.video",
   "abilities/ideas": "settings.find.ideas",
   "advanced/plugins": "settings.find.plugins",
   "advanced/keys": "settings.find.keys",
@@ -172,6 +182,10 @@ const FOUND_MAX = 12;
 
 const plain = (text: string): string => text.toLocaleLowerCase();
 
+/** Whether it is called what was typed: all of it is in the name, begun at a word's start ("api key" is not SerpApi's). */
+const isCalled = (name: string, wanted: readonly string[]): boolean =>
+  ` ${name}`.includes(` ${wanted[0] ?? ""}`) && wanted.every((word) => name.includes(word));
+
 /**
  * The pages and settings that `typed` finds for `offer`, in the page's language: each of its words stands in
  * one's name, help or other names. Those found by their name come first.
@@ -188,7 +202,7 @@ export function findSettings(typed: string, offer: SettingsOffer): readonly Foun
     const name = plain(entry.label);
     const all = [name, ...others.flatMap((key) => (key === undefined ? [] : [plain(translateNow(key))]))].join(" ");
     if (!wanted.every((word) => all.includes(word))) return;
-    found.push({ entry, rank: wanted.every((word) => name.includes(word)) ? 0 : 1 });
+    found.push({ entry, rank: isCalled(name, wanted) ? 0 : 1 });
   };
   for (const view of views) {
     consider({ view, label: labelOf(view), where: [], row: false }, PAGES[view].help, PAGES[view].words);

@@ -226,7 +226,7 @@ export async function composeResearchTools(composed: HostsContext) {
       },
       {
         ...searchExecution,
-        selection: (context) => webProviders.workspaces[context.workspaceId]?.search,
+        selection: (context) => webProviders.search(context.workspaceId),
         // `web_fetch` is offered only with hosts to fetch (`--http-allow-host`): the description names it only then.
         fetchOffered: (options.httpAllowedHosts?.length ?? 0) > 0,
         // Registered after composition, the brief's tools with it: `news.search` is named only while it is there.

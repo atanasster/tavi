@@ -7,22 +7,10 @@ import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick, selected } from "../../pick.js";
 import { button, clickSettled, fill, settle } from "../../support/dom.js";
 import { AT, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
+import { choiceOf as combo, groupOf, rowIn } from "../../support/setting-rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const rowIn = (scope: ParentNode, name: string): HTMLElement => {
-  const row = [...scope.querySelectorAll<HTMLElement>(".setting-row")].find(
-    (one) => one.querySelector(".setting-name")?.firstChild?.textContent === name,
-  );
-  if (row === undefined) throw new Error(`no row is called ${name}`);
-  return row;
-};
-const combo = (scope: ParentNode, name: string) => rowIn(scope, name).querySelector('[role="combobox"]');
-const groupOf = (view: HTMLElement, title: string): HTMLElement => {
-  const group = [...view.querySelectorAll<HTMLElement>(".setting-group")].find((one) => one.querySelector("h2")?.textContent === title);
-  if (group === undefined) throw new Error(`no group is called ${title}`);
-  return group;
-};
 /** The ticks of one row of a table: what each is for, and how it is. */
 const ticks = (view: HTMLElement, table: string, who: string): readonly HTMLInputElement[] =>
   [...view.querySelectorAll<HTMLInputElement>(`table[aria-label="${table}"] input`)].filter(

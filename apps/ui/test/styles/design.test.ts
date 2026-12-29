@@ -43,7 +43,6 @@ describe("the canvas keeps ai-finance's design rules", () => {
       "ChannelConnectionForm",
       "ChannelPeople",
       "ConnectionSetup",
-      "GeneralToolSettings",
       "HardwareReview",
       "McpServers",
       "PluginModals",

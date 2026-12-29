@@ -10,6 +10,7 @@ import { IdeasSettings } from "../../../src/features/ideas/IdeasSettings.js";
 import { ideasLayout } from "../../../src/features/ideas/ideas-api.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { announced, freshAnnouncer } from "../../announced.js";
+import { groupOf, rowIn, rowNames, switchOf } from "../../support/setting-rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { flush, settledBy, unmountAll } from "../../support/dom.js";
 import { IDEA_AT, idea } from "../../support/rows.js";
@@ -384,28 +385,16 @@ describe("the Ideas tab", () => {
       </InWorkspace>,
     );
     expect(sent.find((payload) => payload["action"] === "list")).toMatchObject({ includeInactive: true });
-    const rows = [...page.querySelectorAll(".item-row")].map((row) => row.querySelector("span")?.textContent);
-    expect(rows).toEqual([
-      "I can help with travel.hotels (not now)",
-      "I can help with work.cv (not interested)",
-      "Shopping & style",
-      "Your brief",
-      "A chat (task-9)",
-      "Something you told me (mem-7)",
-      "A source (x-1)",
-    ]);
+    const group = (title: string) => rowNames(groupOf(page, title));
+    expect(group("Hidden ideas")).toEqual(["I can help with travel.hotels", "I can help with work.cv"]);
+    expect(rowIn(page, "I can help with travel.hotels").textContent).toContain("Not now");
+    expect(rowIn(page, "I can help with work.cv").textContent).toContain("Not interested");
+    expect(group("Muted sections")).toEqual(["Shopping & style"]);
+    expect(group("Sources not used")).toEqual(["Your brief", "A chat (task-9)", "Something you told me (mem-7)", "A source (x-1)"]);
     const button = (label: string) => page.querySelector(`button[aria-label="${label}"]`);
-    // A row's undo is drawn as every list row's ordinary action is: small words.
-    expect(button("Bring back I can help with travel.hotels")?.className).toBe("button-sm ghost");
-    // What a look reads is its own card, apart from the switches and when it looks.
-    const cards = [...page.querySelectorAll(".section-card")].map((card) => ({
-      title: card.querySelector("h2")?.textContent,
-      boxes: [...card.querySelectorAll('input[type="checkbox"]')].length,
-    }));
-    expect(cards.slice(0, 2)).toEqual([
-      { title: "Switches", boxes: 2 },
-      { title: "What Ideas may read", boxes: 3 },
-    ]);
+    // What a look reads is a group of its own, apart from whether it looks and when.
+    expect(group("Looking for ideas")).toEqual(["Look for ideas", "Suggest prompts in an empty chat", "Written by", "Weekly digest"]);
+    expect(group("What Ideas may read")).toEqual(["What you have told Tavi", "Your recent chats", "Your brief"]);
     // The brief's question is its label; how it is read is its hint.
     const brief = page.querySelector("textarea");
     expect(page.querySelector(`label[for="${brief?.id}"]`)?.textContent).toBe("What should Ideas favour or avoid?");
@@ -415,11 +404,9 @@ describe("the Ideas tab", () => {
     await click(button("Bring back I can help with travel.hotels"));
     await click(button("Unmute Shopping & style"));
     await click(button("Use A chat (task-9) again"));
-    const box = (text: string) =>
-      [...page.querySelectorAll("label")].find((label) => label.textContent?.includes(text))?.querySelector("input");
-    await click(box("Your brief"));
-    await click(box("Look for ideas"));
-    await click(box("Suggest prompts"));
+    await click(switchOf(groupOf(page, "What Ideas may read"), "Your brief"));
+    await click(switchOf(page, "Look for ideas"));
+    await click(switchOf(page, "Suggest prompts in an empty chat"));
     expect(
       sent
         .filter((payload) => !["list", "settings", "brief"].includes(String(payload["action"])))
@@ -439,7 +426,7 @@ describe("the Ideas tab", () => {
       { action: "set-settings", id: undefined, signal: undefined, category: undefined, basisRef: undefined, changes: { enabled: false } },
       { action: "set-settings", id: undefined, signal: undefined, category: undefined, basisRef: undefined, changes: { chips: false } },
     ]);
-    expect(page.textContent).toContain("Switch it with tavi ideas provider in a terminal.");
+    expect(rowIn(page, "Written by").querySelector("details")?.textContent).toContain("In a terminal: tavi ideas provider");
     const result = await axe.run(page, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
       rules: { "color-contrast": { enabled: false } },
@@ -481,17 +468,15 @@ describe("the Ideas tab", () => {
       brief?.dispatchEvent(new Event("input", { bubbles: true }));
     });
     // Another action reloads the page: what is being typed stays.
-    await click(
-      [...page.querySelectorAll("label")].find((label) => label.textContent?.includes("Suggest prompts"))?.querySelector("input"),
-    );
+    await click(switchOf(page, "Suggest prompts in an empty chat"));
     expect(page.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("Garden, not money");
     await click(save);
     expect(sent.find((payload) => payload["action"] === "set-brief")).toMatchObject({ text: "Garden, not money" });
-    await click([...page.querySelectorAll("button")].find((button) => button.textContent === "Forget what I hid"));
+    await click([...page.querySelectorAll("button")].find((button) => button.textContent === "Forget…"));
     expect(sent.some((payload) => payload["action"] === "reset")).toBe(false);
     await click([...document.querySelectorAll("dialog button")].find((button) => button.textContent === "Forget"));
     expect(sent.find((payload) => payload["action"] === "reset")).toMatchObject({ what: "ledger" });
-    await click([...page.querySelectorAll("button")].find((button) => button.textContent === "Unmute every section"));
+    await click([...page.querySelectorAll("button")].find((button) => button.textContent === "Unmute all…"));
     await click([...document.querySelectorAll("dialog button")].find((button) => button.textContent === "Unmute all"));
     expect(sent.filter((payload) => payload["action"] === "reset").map((payload) => payload["what"])).toEqual(["ledger", "categories"]);
   });
@@ -924,28 +909,32 @@ describe("the Ideas tab", () => {
         <IdeasSettings />
       </InWorkspace>,
     );
-    expect([...page.querySelectorAll(".item-row > span")].map((row) => row.textContent)).toEqual([
-      "Chat “Trip budget”",
-      "Something you told me (mem-7)",
+    expect(rowNames(groupOf(page, "Sources not used"))).toEqual(["Chat “Trip budget”", "Something you told me (mem-7)"]);
+    // Nothing is hidden or muted, so there is no group for either, and no section to unmute.
+    expect([...page.querySelectorAll(".setting-group > h2")].map((title) => title.textContent)).toEqual([
+      "Looking for ideas",
+      "What Ideas may read",
+      "Your brief",
+      "Sources not used",
+      "Start over",
     ]);
+    expect(rowNames(groupOf(page, "Start over"))).toEqual(["Forget what you hid"]);
     expect(page.textContent).toMatch(/Last looked (\w{3} \d+ \w{3} )?10:00: Outside the ideas hours\./u);
-    expect(page.querySelector(".ideas-digest")?.textContent).toBe(
-      "Weekly digest: on, to connection telegram-1 every Monday. Set it with tavi ideas digest in a terminal.",
-    );
+    const digest = (view: HTMLElement) => rowIn(view, "Weekly digest").querySelector(".setting-value")?.textContent;
+    expect(digest(page)).toBe("Every Monday, to telegram-1");
+    expect(rowIn(page, "Weekly digest").querySelector("details")?.textContent).toContain("In a terminal: tavi ideas digest");
     broken = true;
-    await click(
-      [...page.querySelectorAll("label")].find((label) => label.textContent?.includes("Suggest prompts"))?.querySelector("input"),
-    );
+    await click(switchOf(page, "Suggest prompts in an empty chat"));
     expect(page.querySelector(".failure")?.textContent).toContain("the owner stopped");
     // The page read before stays.
-    expect(page.querySelector(".ideas-digest")).not.toBeNull();
+    expect(digest(page)).toBe("Every Monday, to telegram-1");
     unmountAll();
     const off = await mount(
       <InWorkspace client={owner().client} workspaceId="default">
         <IdeasSettings />
       </InWorkspace>,
     );
-    expect(off.querySelector(".ideas-digest")?.textContent).toBe("Weekly digest: off. Set it with tavi ideas digest in a terminal.");
+    expect(digest(off)).toBe("Off");
   });
   it("starts no watch from a refresh that answers after the page went", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });

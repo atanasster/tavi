@@ -92,6 +92,9 @@ const model = (fields: Partial<BrowsedModel> & Pick<BrowsedModel, "modelId">): B
   ...fields,
 });
 
+const BRAVE = { providerId: "brave", kind: "brave" } as const;
+const HOME = { providerId: "home", kind: "searxng" } as const;
+
 describe("the model browser's data", () => {
   it("loads the connections, each catalog and the roles, and says why when the owner refuses", async () => {
     const { fake, sent } = client((_command, payload) => {
@@ -318,7 +321,12 @@ describe("the web search form", () => {
 
   it("stores a typed key under the provider's own reference, then adds the provider naming it", async () => {
     const { fake, sent } = client(owner({ added: { result: {}, restartRequired: true } }));
-    const saved = await saveWebSearchProvider(fake, { kind: "brave", providerId: "brave", baseUrl: "ignored", apiKey: "  bsk-123  " });
+    const saved = await saveWebSearchProvider(fake, "default", {
+      kind: "brave",
+      providerId: "brave",
+      baseUrl: "ignored",
+      apiKey: "  bsk-123  ",
+    });
     expect(saved).toMatchObject({ ok: true, value: expect.stringContaining("Restart") });
     const writes = sent.filter((request) => request.payload["action"] === "set" || request.payload["action"] === "add");
     expect(writes).toEqual([
@@ -329,8 +337,13 @@ describe("the web search form", () => {
     // Keyless: no credential read or written; SearXNG: its instance.
     const keyless = client(owner({ added: { result: {}, restartRequired: false } }));
     expect(
-      await saveWebSearchProvider(keyless.fake, { kind: "searxng", providerId: "home", baseUrl: " http://127.0.0.1:8888 ", apiKey: "" }),
-    ).toEqual({ ok: true, value: "home added." });
+      await saveWebSearchProvider(keyless.fake, "default", {
+        kind: "searxng",
+        providerId: "home",
+        baseUrl: " http://127.0.0.1:8888 ",
+        apiKey: "",
+      }),
+    ).toEqual({ ok: true, value: "SearXNG (home) added." });
     expect(keyless.sent.filter((request) => request.command !== "search" || request.payload["action"] !== "list")).toEqual([
       { command: "search", payload: { action: "add", providerId: "home", kind: "searxng", baseUrl: "http://127.0.0.1:8888" } },
     ]);
@@ -339,7 +352,12 @@ describe("the web search form", () => {
   it("never stores a key for a kind that takes none, whatever a hidden field still holds", async () => {
     const { fake, sent } = client(owner({ added: { result: {}, restartRequired: false } }));
     expect(keyToStore({ kind: "searxng", apiKey: "leftover" })).toBe("");
-    await saveWebSearchProvider(fake, { kind: "searxng", providerId: "home", baseUrl: "http://127.0.0.1:8888", apiKey: "leftover" });
+    await saveWebSearchProvider(fake, "default", {
+      kind: "searxng",
+      providerId: "home",
+      baseUrl: "http://127.0.0.1:8888",
+      apiKey: "leftover",
+    });
     expect(sent.map((request) => request.command)).toEqual(["search", "search"]);
     expect(sent.at(-1)?.payload).not.toHaveProperty("credentialRef");
   });
@@ -348,16 +366,16 @@ describe("the web search form", () => {
     // A provider of that name, readable or not — the page's own list may not have it.
     for (const listed of [{ providers: [{ providerId: "brave" }] }, { providers: [], unreadable: ["brave"] }]) {
       const { fake, sent } = client(owner({ providers: listed }));
-      expect(await saveWebSearchProvider(fake, { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toEqual({
+      expect(await saveWebSearchProvider(fake, "default", { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toEqual({
         ok: false,
-        message: "A search provider named brave exists: pick another name.",
+        message: "A search service named brave exists: pick another name.",
       });
       expect(sent.map((request) => request.payload["action"])).toEqual(["list"]);
     }
     // A stored credential of that reference, or a model connection naming it.
     for (const holder of [{ credentials: ["search.brave"] }, { connections: [{ credentialRef: "search.brave" }] }]) {
       const { fake, sent } = client(owner(holder));
-      expect(await saveWebSearchProvider(fake, { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toMatchObject({
+      expect(await saveWebSearchProvider(fake, "default", { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toMatchObject({
         ok: false,
         message: expect.stringContaining("search.brave is already in use"),
       });
@@ -367,17 +385,48 @@ describe("the web search form", () => {
 
   it("says which key it stored when the owner then refuses the provider (another writer won the name)", async () => {
     const { fake } = client(owner({ addRefused: "search provider brave already exists" }));
-    expect(await saveWebSearchProvider(fake, { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toEqual({
+    expect(await saveWebSearchProvider(fake, "default", { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toEqual({
       ok: false,
       message: "search provider brave already exists (the key was stored as search.brave; Stored keys deletes it)",
     });
     const refusedKey = client(owner({ setRefused: "credentials are not writable here" }));
-    expect(await saveWebSearchProvider(refusedKey.fake, { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" })).toEqual({
+    expect(
+      await saveWebSearchProvider(refusedKey.fake, "default", { kind: "brave", providerId: "brave", baseUrl: "", apiKey: "k" }),
+    ).toEqual({
       ok: false,
       message: "credentials are not writable here",
       code: "NOT_AUTHORIZED",
     });
     expect(refusedKey.sent.some((request) => request.payload["action"] === "add")).toBe(false);
+  });
+
+  it("has a second service asked after the only one, so that a search never waits for somebody to choose", async () => {
+    const values = { kind: "brave" as const, providerId: "brave", baseUrl: "", apiKey: "k" };
+    const listed = (order?: { asked: string[]; chosen: boolean }) =>
+      client(owner({ providers: { providers: [{ providerId: "tavily" }], ...(order === undefined ? {} : { order }) } }));
+    const ordered = (sent: readonly { payload: Record<string, unknown> }[]) =>
+      sent.filter(({ payload }) => payload["action"] === "order").map(({ payload }) => payload["providers"]);
+
+    const alone = listed({ asked: ["tavily"], chosen: false });
+    expect(await saveWebSearchProvider(alone.fake, "default", values)).toEqual({
+      ok: true,
+      value: "Brave Search added. It is asked last: move it up to ask it sooner.",
+    });
+    expect(ordered(alone.sent)).toEqual([["tavily", "brave"]]);
+    // Where an order was chosen, the owner puts it last itself.
+    const chosen = listed({ asked: ["tavily"], chosen: true });
+    expect(await saveWebSearchProvider(chosen.fake, "default", values)).toMatchObject({ value: expect.stringContaining("asked last") });
+    expect(ordered(chosen.sent)).toEqual([]);
+    // With none asked, whether it is the first of all or nobody chose, and with an older owner, nothing is said of a place.
+    for (const order of [{ asked: [], chosen: false }, undefined]) {
+      const none = listed(order);
+      expect(await saveWebSearchProvider(none.fake, "default", values)).toEqual({ ok: true, value: "Brave Search added." });
+      expect(ordered(none.sent)).toEqual([]);
+    }
+    // Turned on, it is the same.
+    const { fake, sent } = client(owner({}));
+    await searchActions.setEnabled(fake, "default", BRAVE, true, { asked: ["tavily"], chosen: false });
+    expect(ordered(sent)).toEqual([["tavily", "brave"]]);
   });
 
   it("sends each provider action, and words what it did", async () => {
@@ -387,12 +436,18 @@ describe("the web search form", () => {
           { ok: true, result: { sources: [{ url: "https://a.example" }, { url: "https://b.example" }], truncated: false } }
         : { ok: true, result: { result: {}, restartRequired: payload["action"] === "enable" } },
     );
-    expect(await searchActions.setEnabled(fake, "home", true)).toEqual({ ok: true, value: expect.stringContaining("Restart") });
-    expect(await searchActions.setEnabled(fake, "home", false)).toEqual({ ok: true, value: "home disabled." });
-    expect(await searchActions.test(fake, "home")).toEqual({ ok: true, value: "home answered with 2 results." });
-    expect(await searchActions.remove(fake, { providerId: "brave", credentialRef: "search.brave" })).toEqual({
+    expect(await searchActions.setEnabled(fake, "default", HOME, true, undefined)).toEqual({
       ok: true,
-      value: "brave removed. Its key search.brave stays stored; Stored keys deletes it.",
+      value: expect.stringContaining("Restart"),
+    });
+    expect(await searchActions.setEnabled(fake, "default", HOME, false, undefined)).toEqual({ ok: true, value: "SearXNG (home) is off." });
+    expect(await searchActions.test(fake, "home", "SearXNG (home)")).toEqual({
+      ok: true,
+      value: "SearXNG (home) answered with 2 results.",
+    });
+    expect(await searchActions.remove(fake, { ...BRAVE, credentialRef: "search.brave" })).toEqual({
+      ok: true,
+      value: "Brave Search removed. Its key search.brave stays stored; Stored keys deletes it.",
     });
     expect(sent.map((request) => request.payload)).toEqual([
       { action: "enable", providerId: "home" },
@@ -402,9 +457,9 @@ describe("the web search form", () => {
     ]);
     // A request that rejects, or a refusal with no words, is still an outcome.
     const broken: SettingsClient = { request: () => Promise.reject(new Error("the connection dropped")) };
-    expect(await searchActions.list(broken)).toEqual({ ok: false, message: "the connection dropped" });
+    expect(await searchActions.list(broken, "default")).toEqual({ ok: false, message: "the connection dropped" });
     const mute = client(() => ({ ok: false }));
-    expect(await searchActions.list(mute.fake)).toEqual({ ok: false, message: "search was refused" });
+    expect(await searchActions.list(mute.fake, "default")).toEqual({ ok: false, message: "search was refused" });
   });
 });
 

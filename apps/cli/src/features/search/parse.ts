@@ -1,4 +1,4 @@
-import { WEB_SEARCH_KINDS } from "@tavi/contracts";
+import { PROVIDER_CHAIN_MAX, WEB_SEARCH_KINDS } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags, removalAlias } from "../../cli/argv.js";
@@ -8,13 +8,14 @@ import type { ParsedCommand } from "../../cli/parse.js";
  * `tavi search`: the web search
  * providers available to `web_search`.
  */
-const SEARCH_ACTIONS = ["add", "list", "test", "remove", "enable", "disable"] as const;
+const SEARCH_ACTIONS = ["add", "list", "order", "test", "remove", "enable", "disable"] as const;
 type SearchAction = (typeof SEARCH_ACTIONS)[number];
 
 export const SEARCH_USAGE = `tavi search <action> [options]
 
-Configure providers for web_search. With several available, select a provider
-or explicit fallback chain in web-providers.json. web_search runs without
+Configure providers for web_search. With several enabled, say with order which
+are asked, and which first: the next is asked when one does not answer, and
+nothing is searched until you have. web_search runs without
 asking by the seeded allow rule seeded-web-search (tavi permissions rm
 seeded-web-search to be asked each time); a query that looks like a key or
 token asks first in any chat. An unattended schedule reaches it only with
@@ -25,7 +26,10 @@ these actions run there; otherwise on the data directory.
 
 Actions:
   add <id>                   Add a provider
-  list                       List configured providers in insertion order
+  list                       List configured providers in insertion order, and
+                             the order they are asked in
+  order [<id>...]            Ask these, the first first, and no other (at most
+                             4). With no id, say what the order is
   test <id>                  Run one search through a provider, and print what it answered
   remove <id>                Delete a provider (alias: rm, delete)
   enable|disable <id>        Let web_search ask it, or not
@@ -39,6 +43,8 @@ Options:
                              searxng only, which takes no key (enable json in
                              its search.formats)
   --query <text>             What test searches for (default: "tavi")
+  --reset                    (order) Forget the order you saved
+  --workspace <id>           (list, order) Whose order (default: default)
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -51,6 +57,10 @@ export interface SearchCommandOptions {
   readonly credentialRef?: string;
   readonly baseUrl?: string;
   readonly query?: string;
+  /** `order`: those asked, the first first; none to say what it is, unless `reset`. */
+  readonly providers?: readonly string[];
+  readonly reset?: boolean;
+  readonly workspaceId?: string;
   readonly format: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -68,7 +78,8 @@ export function parseSearch(argv: readonly string[]): ParsedCommand {
   const common = ["--data-dir", "--format"];
   const allowedFlags: Readonly<Record<SearchAction, readonly string[]>> = {
     add: ["--kind", "--credential", "--base-url", ...common],
-    list: common,
+    list: ["--workspace", ...common],
+    order: ["--workspace", ...common],
     test: ["--query", ...common],
     remove: common,
     enable: common,
@@ -77,18 +88,28 @@ export function parseSearch(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(rest, {
     usage: SEARCH_USAGE,
     valued: allowedFlags[resolvedAction],
+    switches: resolvedAction === "order" ? ["--reset"] : [],
     unknown: (name) => `search ${action} does not accept ${name}`,
   });
   if (args === "help") return { command: "help", usage: SEARCH_USAGE };
-  const { flags, positionals } = args;
-  if (positionals.length > (resolvedAction === "list" ? 0 : 1)) {
+  const { flags, switches, positionals } = args;
+  const isOrder = resolvedAction === "order";
+  const reset = switches.has("--reset");
+  if (isOrder && reset && positionals.length > 0)
+    throw new UsageError("search order takes provider ids or --reset, not both", SEARCH_USAGE);
+  if (isOrder && positionals.length > PROVIDER_CHAIN_MAX)
+    throw new UsageError(`search order takes at most ${String(PROVIDER_CHAIN_MAX)} provider ids`, SEARCH_USAGE);
+  if (isOrder && new Set(positionals).size !== positionals.length)
+    throw new UsageError("search order takes each provider id once", SEARCH_USAGE);
+  if (!isOrder && positionals.length > (resolvedAction === "list" ? 0 : 1)) {
     throw new UsageError(
       resolvedAction === "list" ? "search list takes no provider id" : `search ${action} takes at most one provider id`,
       SEARCH_USAGE,
     );
   }
-  const providerId = positionals[0];
-  if (resolvedAction !== "list" && providerId === undefined) throw new UsageError(`search ${action} needs a provider id`, SEARCH_USAGE);
+  const providerId = isOrder ? undefined : positionals[0];
+  if (resolvedAction !== "list" && !isOrder && providerId === undefined)
+    throw new UsageError(`search ${action} needs a provider id`, SEARCH_USAGE);
   if (resolvedAction === "add") {
     const given = flags.get("--kind");
     if (given === undefined) throw new UsageError("search add needs --kind", SEARCH_USAGE);
@@ -112,6 +133,9 @@ export function parseSearch(argv: readonly string[]): ParsedCommand {
         credentialRef,
         baseUrl,
         query,
+        providers: isOrder && positionals.length > 0 ? positionals : undefined,
+        reset: reset ? true : undefined,
+        workspaceId: flags.get("--workspace"),
       }),
       format,
       ...dataDirectoryFlag(flags),

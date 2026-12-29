@@ -2641,6 +2641,8 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
       confirmed ? replaceModel(runtime, from, to, workspaceId) : previewReplace(runtime, from, to, workspaceId),
     target,
     startupProviders: state.startupProviders,
+    webProviders: runtime.webProviders,
+    externalSearchIds: runtime.externalSearchIds,
     readSecret: runtime.readSecret,
     modelCredential: runtime.modelCredential,
     explicitSystemPrompt: runtime.systemPromptExplicit,

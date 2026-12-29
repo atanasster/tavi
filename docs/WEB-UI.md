@@ -1597,28 +1597,37 @@ other page opens Account, and a search finds nothing of the others. The pages:
 
   ![Settings → Instructions: Your prompt with the shipped default in use, Persona and Shipped default beside it, and under them the layers a chat starts with](assets/screens/settings-system-prompt.png)
 
-- **Abilities**: what Tavi can do besides talking. **Task summaries** (the switch
-  that turns generated task titles and summaries off, and the model that writes
-  them: by default the **Fast** role's model when one is bound, else the model the
-  task itself used, and never a remote model for a task that ran on a local one);
-  **Skill suggestions** (whether the agent may offer, unasked, to save a
-  procedure that worked as a skill for your review: `skills.suggestions`);
-  **Your to-do list** (Tavi's own list, or a task app connected as an MCP server
-  that this workspace allows and has enabled: `tasks.home`); **Flight search**;
-  **Share prices**; **Video** (**Let the agent read videos**, `video.enabled`, and
-  how many days videos from chats and uploads are kept; [VIDEO.md](VIDEO.md)). It
-  leads to three pages of its own:
-  - **Web search**: add, test, enable, disable and remove providers, each named
-    once by its kind (its own id beside it only when that differs).
-  - **Web browser**: **Browser thumbnails** (the hosts whose pages never get one,
-    comma-separated, `*.example.com` for a domain and its subdomains, `none` to
-    block no host by name, with **Reset to defaults**); **Browser profile**,
-    cleared here where nobody signs in and under Account otherwise; and the site
-    recipes, each with **Save as a site note** (a proposed note in the data
-    directory's `site-notes/`, shown off with the `tavi browser site-notes --on
-    <id>` that turns it on) and **Forget** (see [BROWSER.md](BROWSER.md)).
-  - **Ideas** (when the owner offers it): what Ideas hides, mutes and excludes,
-    and turning them off. See [IDEAS.md](IDEAS.md).
+- **Abilities**: what Tavi can do besides talking. Each row that leads to a page
+  says how it is now. On the page itself are **Titles and summaries** (whether a
+  finished task gets a title and a line about it) with **Who writes them** (by
+  default the **Fast** role's model when one is bound, else the model the task
+  itself used, and never a remote model for a task that ran on a local one);
+  **Skill suggestions** (whether Tavi may offer, unasked, to save how it did
+  something as a skill for your review: `skills.suggestions`); and **Your to-do
+  list** (Tavi's own list, or a task app connected as an MCP server that this
+  workspace allows and has enabled: `tasks.home`). The pages are:
+  - **Web search**: the services a search asks, in the order it asks them, with
+    **Move up**, **Test**, **Turn off** and **Remove…**; those that are on and not
+    asked; and those that are off. A second service added beside the only one is
+    asked last. Where several are on and nobody chose, Tavi searches with none, and
+    the page says so and takes the choice. A service's own name, its address and
+    the name of its key are behind **Details**. The order holds from the next
+    search on.
+  - **Web browser**: **Sites that leave no picture** (the hosts whose pages never
+    get a thumbnail, comma-separated, `*.example.com` for a domain and its
+    subdomains, `none` for no host), with the way back to the usual ones once you
+    changed it; **Browser profile**, cleared here where nobody signs in and under
+    Account otherwise; and the site recipes, each with **Save as a site note** (a
+    proposed note in the data directory's `site-notes/`, shown off with the `tavi
+    browser site-notes --on <id>` that turns it on), its steps behind **Details**,
+    and **Forget** in its menu (see [BROWSER.md](BROWSER.md)).
+  - **Flights**: whether Tavi searches for flights with Kiwi.com, whether it looks
+    at Google Flights too, and the SerpApi key that prices return trips there.
+  - **Share prices**: the Finnhub key they come from.
+  - **Video**: whether Tavi reads videos, and how many days those from chats and
+    uploads are kept ([VIDEO.md](VIDEO.md)).
+  - **Ideas** (when the owner offers it): whether Tavi looks for ideas, what they
+    may read, and all that you hid, to bring back. See [IDEAS.md](IDEAS.md).
 - **Apps**: the apps Tavi can use, their accounts, sites and tool decisions, with
   a **Discover** catalog (`/settings/apps`, `/settings/apps/discover`,
   `/settings/apps/<app>`), and the way to **Channels**. See [APPS.md](APPS.md)

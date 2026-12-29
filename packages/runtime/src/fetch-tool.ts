@@ -919,6 +919,7 @@ function fetchDispatcher(options: DispatchedFetchOptions, input: unknown) {
     parsed,
     dispatcher: providerDispatcher<WebFetchProvider>({
       execution,
+      choose: "under `fetch` in web-providers.json, then restart `tavi serve`",
       ...(options.selection === undefined ? {} : { selection: options.selection }),
       candidates: async (context) => {
         if (!execution.actsIn(context.workspaceId, context.principalId))

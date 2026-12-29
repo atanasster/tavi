@@ -29,7 +29,7 @@ basics for you ([ONBOARDING.md](ONBOARDING.md)).
 | Model connections, default model, roles | the database | `tavi models`, Settings → Models |
 | Base system prompt | the database, per workspace | `tavi system-prompt`, Settings → Instructions |
 | Workspace settings | the database, per workspace | `tavi config`, Settings |
-| Web search providers | the database; provider selection in `<data-dir>/web-providers.json` | `tavi search`, the **Web search** view |
+| Web search providers | the database; the order they are asked in `<data-dir>/web-providers.json` | `tavi search`, Settings → Abilities → **Web search** |
 | Use from other devices (the hub): on or off, its port and addresses, its Tailscale address, a reverse proxy in front of it (`hub.publicUrl`, `hub.trustedProxies`) | the database | `tavi hub`; see [CLI.md](CLI.md#tavi-hub) |
 | Video analysers | `<data-dir>/video/analyzers.json` (read when `serve` starts) | edit the file; see [VIDEO.md](VIDEO.md) |
 | What tools may reach | `tavi serve` flags | restart the owner with new flags |
@@ -612,10 +612,11 @@ tavi config unset activity.summaryModel                  # back to fast, else ea
 
 ## Web search
 
-![Settings → Abilities → Web search: the providers web_search asks](assets/screens/settings-search.png)
+![Settings → Abilities → Web search: the services a search asks, in their order](assets/screens/settings-search.png)
 
-`web_search` uses a single available provider automatically. With several,
-select a provider or fallback chain in `web-providers.json` (see
+`web_search` uses a single available provider automatically. With several, say
+which are asked, and in what order, in Settings → Abilities → Web search or with
+`tavi search order` (see
 [PLUGINS.md](PLUGINS.md#web-provider-selection-and-receipts)). It is a gated
 tool, and every workspace is seeded once with the `seeded-web-search` allow
 rule, so chats and schedules run it without a round (existing workspaces get

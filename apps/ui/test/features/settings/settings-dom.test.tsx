@@ -148,7 +148,7 @@ describe("WebSearchFormModal", () => {
     expect(byLabel(view, "Name").value).toBe("serper-2");
     await type(byLabel(view, "Name"), "serper");
     await click(button(view, "Save"));
-    expect(view.textContent).toContain("A provider of this name exists");
+    expect(view.textContent).toContain("A service of this name exists");
   });
 });
 

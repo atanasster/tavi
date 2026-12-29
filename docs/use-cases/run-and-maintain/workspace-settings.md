@@ -25,9 +25,9 @@ Run `tavi config set workspace.timezone Europe/Berlin`. The change reaches Tavi'
 
 ## 3. Change one on the canvas
 
-Open **Settings → Account**: the time zone you just set is beside **Timezone**. Then open **Settings → Abilities** and untick **Summarize finished tasks** under **Task summaries**: it's saved as you click, and finished chats keep the first line of their prompt as their title instead of a generated one.
+Open **Settings → Account**: the time zone you just set is beside **Timezone**. Then open **Settings → Abilities** and turn off **Titles and summaries**: it's saved as you click, and finished chats keep the first line of their prompt as their title instead of a generated one.
 
-![Settings → Abilities: Task summaries with Summarize finished tasks unticked](../../assets/use-cases/run-and-maintain/workspace-settings/03-change-one-on-the-canvas.webp)
+![Settings → Abilities: Titles and summaries turned off](../../assets/use-cases/run-and-maintain/workspace-settings/03-change-one-on-the-canvas.webp)
 
 ## 4. Mistype a value
 

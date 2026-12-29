@@ -10,11 +10,13 @@ import { IdeasSettings } from "../ideas/IdeasSettings.js";
 import type { AccountActions } from "../shell/account.js";
 import { SETTINGS_VIEWS, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
-import { Abilities, WebBrowserSettings } from "./Abilities.js";
+import { Abilities } from "./Abilities.js";
 import { Access } from "./Access.js";
 import { Advanced } from "./Advanced.js";
+import { WebBrowserSettings } from "./BrowserSettings.js";
 import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
+import { FlightsSettings } from "./FlightsSettings.js";
 import { Hardware } from "./Hardware.js";
 import { SoloAccount } from "./HomeDefaults.js";
 import { InstructionsSettings } from "./InstructionsSettings.js";
@@ -24,10 +26,12 @@ import { MyAccount } from "./MyAccount.js";
 import { People } from "./People.js";
 import { PermissionsSettings } from "./PermissionsSettings.js";
 import { PluginsSettings } from "./PluginsSettings.js";
+import { PricesSettings } from "./PricesSettings.js";
 import { SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import type { SettingsWaiting } from "./SettingsList.js";
 import { SettingsOverview } from "./SettingsOverview.js";
 import { usePointedSetting } from "./use-pointed-setting.js";
+import { VideoSettings } from "./VideoSettings.js";
 import { WebSearchSettings } from "./WebSearchSettings.js";
 
 /** The pages of Settings, under the one route they belong to; the list of them is in the left column (`SettingsNav`). */
@@ -171,9 +175,15 @@ export function Settings({
         return <InstructionsSettings key={workspaceId} onOpenRoutine={onOpenRoutine} />;
       case "abilities":
         return sub === "web-search" ? (
-          <WebSearchSettings />
+          <WebSearchSettings key={workspaceId} />
         ) : sub === "browser" ? (
           <WebBrowserSettings key={workspaceId} household={accounts} />
+        ) : sub === "flights" ? (
+          <FlightsSettings key={workspaceId} />
+        ) : sub === "prices" ? (
+          <PricesSettings />
+        ) : sub === "video" ? (
+          <VideoSettings key={workspaceId} />
         ) : sub === "ideas" ? (
           ideas ? (
             <IdeasSettings key={workspaceId} />

@@ -22,6 +22,10 @@ change behaviour or stored data.
   a name; it is shown and answered about, and its alarm is told as a home system's is. One that is not heard is never called
   closed or quiet. It is no certified alarm: for smoke and carbon monoxide, keep a detector that sounds by itself
   ([DEVICE.md](docs/DEVICE.md#doors-and-alarms-of-your-own-devices)).
+- The order in which web search services are asked is set in Settings → Abilities → **Web search**, or with `tavi search order`,
+  and holds from the next search on. It took editing `web-providers.json` by hand and a restart. A second service that you add
+  there beside the only one is asked last, so that search goes on; after `tavi search add` you say the order yourself
+  ([CLI.md](docs/CLI.md#tavi-search)).
 - What a device's screen shows of your home's sensors is set in Settings → **Home devices** and in the phone app too: each kind
   always, for five minutes once somebody asks, or never. Until now only `tavi device shows` could say all three
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
@@ -43,6 +47,9 @@ change behaviour or stored data.
   screen, its voice, who can use it, its rules, all its settings and what it is, each a page. Everything is saved as you change
   it. Which readings are remembered and what is comfortable are on the list's page, since they hold for the whole home
   ([WEB-UI.md](docs/WEB-UI.md#hardware)).
+- Settings → **Abilities** says how each ability is now, and flights, share prices, video, web search, the web browser and ideas
+  have a page each. Everything is saved as you change it; keys are typed in a dialog and shown as stored; commands stand behind
+  **Details** ([WEB-UI.md](docs/WEB-UI.md#settings)).
 - Settings → **Instructions** has the personas and the layers a chat starts with beside your prompt. The Command Center's **Soul &
   memory** is now **Memory & skills**: what Tavi remembers, the chats' notes and its skills.
 

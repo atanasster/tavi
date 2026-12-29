@@ -1,6 +1,5 @@
 import { expect } from "vitest";
 
-import { spanning } from "../support/automation.js";
 import { walkGuide } from "../support/walk.js";
 
 interface Settings {
@@ -31,15 +30,11 @@ walkGuide("run-and-maintain/workspace-settings", {
       const account = await walk.open("/settings/account");
       await account.getByRole("combobox", { name: "Timezone" }).filter({ hasText: "Europe/Berlin" }).waitFor();
       const page = await walk.open("/settings/abilities");
-      const summaries = page.getByRole("heading", { name: "Task summaries" });
-      const box = page.getByRole("checkbox", { name: "Summarize finished tasks" });
-      await box.click();
+      const summaries = page.getByRole("switch", { name: "Titles and summaries" });
+      await summaries.click();
       await expect.poll(() => settings(walk).effective.activitySummaries, { timeout: 15_000 }).toBe(false);
-      await expect.poll(() => box.isChecked(), { timeout: 15_000 }).toBe(false);
-      await summaries.scrollIntoViewIfNeeded();
-      const span = await spanning(page, summaries, page.getByText("Summarize finished tasks"));
-      await walk.shot(span.box);
-      await span.remove();
+      await expect.poll(() => summaries.getAttribute("aria-checked"), { timeout: 15_000 }).toBe("false");
+      await walk.shot(page.locator(".setting-rows", { has: summaries }));
     },
     "mistype-a-value": async (walk) => {
       const screen = await walk.terminal({

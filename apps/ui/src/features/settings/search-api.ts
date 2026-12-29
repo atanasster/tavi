@@ -1,7 +1,9 @@
 import {
+  PROVIDER_CHAIN_MAX,
   SECRET_KEY_REF_PATTERN,
   SEARCH_PROVIDER_ID_PATTERN,
   WEB_SEARCH_CAPABILITIES,
+  type SearchOrder,
   type SearchProviderConfig,
   type WebSearchKind,
   type WebSearchResult,
@@ -19,6 +21,16 @@ export const SEARCH_KIND_LABELS: Readonly<Record<WebSearchKind, string>> = {
   serper: "Serper",
   searxng: "SearXNG",
 };
+
+/** What a service is called: its kind's name, with its own id only where that says something more. */
+export function serviceName({ providerId, kind }: Pick<SearchProviderConfig, "providerId" | "kind">): string {
+  const label = SEARCH_KIND_LABELS[kind];
+  return [kind, label.toLowerCase()].includes(providerId.toLowerCase()) ? label : `${label} (${providerId})`;
+}
+
+export function serviceNames(providers: readonly SearchProviderConfig[]): ReadonlyMap<string, string> {
+  return new Map(providers.map((provider) => [provider.providerId, serviceName(provider)]));
+}
 
 export interface WebSearchFormValues {
   readonly kind: WebSearchKind;
@@ -72,10 +84,14 @@ export function searchKeyReference(providerId: string): string {
  * provider added naming it; a key the owner stored for a provider it then
  * refused (a race with another writer) is said, by name.
  */
-export async function saveWebSearchProvider(client: SettingsClient, values: WebSearchFormValues): Promise<Outcome<string | undefined>> {
+export async function saveWebSearchProvider(
+  client: SettingsClient,
+  workspaceId: string,
+  values: WebSearchFormValues,
+): Promise<Outcome<string | undefined>> {
   const key = keyToStore(values);
   const reference = searchKeyReference(values.providerId);
-  const providers = await searchActions.list(client);
+  const providers = await searchActions.list(client, workspaceId);
   if (!providers.ok) return providers;
   const taken = [...providers.value.providers.map((provider) => provider.providerId), ...(providers.value.unreadable ?? [])];
   if (taken.includes(values.providerId))
@@ -108,30 +124,69 @@ export async function saveWebSearchProvider(client: SettingsClient, values: WebS
   });
   if (!added.ok)
     return key === "" ? added : { ok: false, message: translateNow("settings.searchApi.notAdded", { message: added.message, reference }) };
-  return { ok: true, value: restartNote(added.value, "search") ?? translateNow("settings.searchApi.added", { id: values.providerId }) };
+  const joined = await askLast(client, workspaceId, providers.value.order, values.providerId);
+  if (!joined.ok) return joined;
+  const said = joined.value ? "settings.searchApi.addedLast" : "settings.searchApi.added";
+  return { ok: true, value: restartNote(added.value, "search") ?? translateNow(said, { name: serviceName(values) }) };
+}
+
+/**
+ * Has a service that was just added or turned on asked last, and says whether it is. The owner does so itself where an
+ * order is saved. With the only one that was on, it would search with neither until somebody chose: so their order is
+ * saved, the one that searched until now first.
+ */
+async function askLast(
+  client: SettingsClient,
+  workspaceId: string,
+  before: SearchOrder | undefined,
+  providerId: string,
+): Promise<Outcome<boolean>> {
+  if (before === undefined || before.asked.length === 0 || before.missing !== undefined) return { ok: true, value: false };
+  if (before.chosen) return { ok: true, value: before.asked.length < PROVIDER_CHAIN_MAX };
+  return mapOutcome(await searchActions.order(client, workspaceId, [...before.asked, providerId]), () => true);
+}
+
+/** What `search list` answers. */
+export interface SearchServices {
+  readonly providers: readonly SearchProviderConfig[];
+  /** Which of them a search asks; absent from an older owner. */
+  readonly order?: SearchOrder;
+  /** Those that a plugin brought, which it alone sets up. */
+  readonly fromPlugins?: readonly string[];
+  readonly truncated?: boolean;
+  readonly unreadable?: readonly string[];
 }
 
 export const searchActions = {
-  list: (client: SettingsClient) =>
-    ask<{ readonly providers: readonly SearchProviderConfig[]; readonly truncated?: boolean; readonly unreadable?: readonly string[] }>(
-      client,
-      "search",
-      {
-        action: "list",
-      },
-    ),
-  async setEnabled(client: SettingsClient, providerId: string, enabled: boolean): Promise<Outcome<string | undefined>> {
+  list: (client: SettingsClient, workspaceId: string) => ask<SearchServices>(client, "search", { action: "list", workspaceId }),
+  /** Saves which services a search asks, the first first. */
+  order: (client: SettingsClient, workspaceId: string, providers: readonly string[]) =>
+    ask<unknown>(client, "search", { action: "order", workspaceId, providers }),
+  /** Turns a service on, asked last beside those in `before`, or off. */
+  async setEnabled(
+    client: SettingsClient,
+    workspaceId: string,
+    provider: Pick<SearchProviderConfig, "providerId" | "kind">,
+    enabled: boolean,
+    before: SearchOrder | undefined,
+  ): Promise<Outcome<string | undefined>> {
+    const { providerId } = provider;
     const written = await ask<unknown>(client, "search", { action: enabled ? "enable" : "disable", providerId });
-    return mapOutcome(
-      written,
-      (value) =>
-        restartNote(value, "search") ??
-        translateNow(enabled ? "settings.searchApi.enabled" : "settings.searchApi.disabled", { id: providerId }),
-    );
+    if (!written.ok) return written;
+    if (enabled) {
+      const joined = await askLast(client, workspaceId, before, providerId);
+      if (!joined.ok) return joined;
+    }
+    return {
+      ok: true,
+      value:
+        restartNote(written.value, "search") ??
+        translateNow(enabled ? "settings.searchApi.enabled" : "settings.searchApi.disabled", { name: serviceName(provider) }),
+    };
   },
   async remove(
     client: SettingsClient,
-    provider: Pick<SearchProviderConfig, "providerId" | "credentialRef">,
+    provider: Pick<SearchProviderConfig, "providerId" | "kind" | "credentialRef">,
   ): Promise<Outcome<string | undefined>> {
     const removed = await ask<unknown>(client, "search", { action: "remove", providerId: provider.providerId });
     if (!removed.ok) return removed;
@@ -140,13 +195,13 @@ export const searchActions = {
       ok: true,
       value:
         provider.credentialRef === undefined
-          ? translateNow("settings.searchApi.removed", { id: provider.providerId })
-          : translateNow("settings.searchApi.removedKeyKept", { id: provider.providerId, reference: provider.credentialRef }),
+          ? translateNow("settings.searchApi.removed", { name: serviceName(provider) })
+          : translateNow("settings.searchApi.removedKeyKept", { name: serviceName(provider), reference: provider.credentialRef }),
     };
   },
-  async test(client: SettingsClient, providerId: string): Promise<Outcome<string | undefined>> {
+  async test(client: SettingsClient, providerId: string, name: string): Promise<Outcome<string | undefined>> {
     // The owner's search test answers what a search answers.
     const tested = await ask<WebSearchResult>(client, "search", { action: "test", providerId });
-    return mapOutcome(tested, (value) => translateNow("settings.searchApi.tested", { id: providerId, count: value.sources.length }));
+    return mapOutcome(tested, (value) => translateNow("settings.searchApi.tested", { name, count: value.sources.length }));
   },
 };

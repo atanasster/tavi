@@ -87,7 +87,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   },
   "models/show": { catalog: [] },
   "models/lifecycle": { checkedAt: null, warnings: [], unread: [] },
-  "browser/recipes": { recipes: [{ host: "example.com", steps: [], results: 1, uses: 1, updatedAt: "2026-03-01T08:00:00.000Z" }] },
+  "browser/recipes": { recipes: [] },
   "ideas/list": { ideas: [], mutedCategories: [], excludedBasis: [], provider: "tavi.ideasagent", providers: [] },
   "ideas/settings": { settings: IDEA_DEFAULT_SETTINGS },
   "ideas/brief": { text: "" },
@@ -172,6 +172,7 @@ describe("a search in Settings", () => {
     expect(first("api key")).toEqual(["advanced", "keys", "Stored keys"]);
     expect(first("telegram bot")).toEqual(["apps", "channels", "Channels"]);
     expect(first("system prompt")).toEqual(["instructions", undefined, "Instructions"]);
+    expect(first("flights")).toEqual(["abilities", "flights", "Flights"]);
     expect(first("time zone")?.[2]).toBe("Timezone");
     expect(first("humidity")).toEqual(["hardware", undefined, "Remember readings"]);
     expect(first("wipe")).toEqual(["advanced", undefined, "Reset instance"]);
@@ -193,9 +194,9 @@ describe("a search in Settings", () => {
   });
 
   it("opens the page on the setting, marked and with the keyboard on it", async () => {
-    const page = await show(ADMIN, "abilities", undefined, "Share prices");
+    const page = await show(ADMIN, "abilities", undefined, "Skill suggestions");
     const marked = page.querySelector(".setting-found");
-    expect(marked?.textContent).toContain("Share prices");
+    expect(marked?.textContent).toContain("Skill suggestions");
     expect(document.activeElement).toBe(marked);
   });
 });

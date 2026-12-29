@@ -31,6 +31,9 @@ export const nav = {
   // The pages under Abilities, Advanced, Apps and People.
   "nav.abilities.search": "Web search",
   "nav.abilities.browser": "Web browser",
+  "nav.abilities.flights": "Flights",
+  "nav.abilities.prices": "Share prices",
+  "nav.abilities.video": "Video",
   "nav.abilities.ideas": "Ideas",
   "nav.advanced.plugins": "Plugins",
   "nav.advanced.keys": "Stored keys",

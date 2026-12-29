@@ -122,6 +122,7 @@ import type { SandboxOwnerOptions } from "../features/sandbox/setup.js";
 import type { SandboxCredentialBinding } from "../features/sandbox/tools.js";
 import type { ChatGrants } from "../features/permissions/chat-grants.js";
 import type { VoiceSetup } from "../features/video/voice-setup.js";
+import type { WebProviderChoices } from "../features/search/provider-config.js";
 
 export interface RuntimeMemoryProfile {
   /** `--profile device` (or `TAVI_PROFILE=device`): the standalone small-device preset. */
@@ -779,6 +780,8 @@ export interface TaviRuntime {
   readonly builtinEnabled: (pluginId: string) => boolean;
   /** The ids of a workspace's active external search instances: setup's search step counts them as ready. */
   readonly externalSearchIds: (workspaceId: string) => readonly string[];
+  /** Which search and fetch providers each workspace asks (`tavi search order`). */
+  readonly webProviders: WebProviderChoices;
   /** What a request to a model sends: a ChatGPT sign-in's access token, renewed when due. Presence checks use `readSecret`. */
   readonly modelCredential: (credentialRef: string) => Promise<string | null>;
   /** The scheduler's dependencies, as the sweep fires on them; absent without a workflow. */

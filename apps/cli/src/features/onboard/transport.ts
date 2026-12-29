@@ -17,6 +17,7 @@ import { BUILTIN_ONBOARDING_PROVIDER_ID, OnboardingProviderRegistry } from "@tav
 import { ModelConfigService, type DatabaseClient } from "@tavi/runtime";
 
 import { credentialsCommand, modelsCommand, searchCommand, type ConfigDependencies } from "../../server/config-commands.js";
+import { webProviderChoices } from "../search/provider-config.js";
 import { memorySettingsReader, openMemoryService, workspaceSettingsCommand } from "../../server/workspace-settings-commands.js";
 import { heartbeatCommand } from "../heartbeat/owner.js";
 import { ideasCommand } from "../ideas/owner.js";
@@ -64,6 +65,8 @@ export function offlineTransport(
     modelConfig,
     repositories,
     dataDirectory: options.dataDirectory,
+    webProviders: webProviderChoices(options.dataDirectory),
+    externalSearchIds: () => [],
     videoStatus: async () => ({}),
     target: { source: "placeholder", connectionId: "default", model: "default", workspaceId: "default" },
     startupProviders: [],

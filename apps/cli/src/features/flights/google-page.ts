@@ -168,7 +168,7 @@ export function googlePageSource(options: { readonly fetch?: FetchLike } = {}): 
     url: PAGE_URL,
     cannot: (query) => (!IATA.test(query.from) || !IATA.test(query.to) ? "it takes airport codes (SOF), not place names" : undefined),
     oneWayOnly:
-      "Google's page lists one-way fares only, so its fares each way are in oneWayFares; with a SerpApi key (Settings → Abilities → Flight search), round trips are priced on Google Flights too",
+      "Google's page lists one-way fares only, so its fares each way are in oneWayFares; with a SerpApi key (Settings → Abilities → Flights), round trips are priced on Google Flights too",
     search: async (query, signal) => {
       const url = pageUrl(query);
       const response = await fetch(url, {

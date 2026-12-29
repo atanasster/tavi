@@ -52,7 +52,7 @@ client.
 | `credentials/` | The credential store, one 0600 file per reference. |
 | `credentials.key` | The at-rest encryption key, or a reference to it in the OS keychain: from the first open of a new data directory where the keychain keeps the key, else once `tavi credentials encrypt` has run. |
 | `provider-bindings.key` | The key that binds credential-backed providers to their approvals. |
-| `web-providers.json` | Web search provider selection. |
+| `web-providers.json` | Which web search and fetch providers are asked, in their order. |
 | `plugins/` | Installed and approved plugins, with each worker's home. |
 | `browser-profiles/` | The agent's browser profiles (cookies, sign-ins): in each workspace one for whoever set Tavi up, and a folder beside it with one for each other person. |
 | `ui/` | Each workspace's session pins, archive and seen marks, as the web UI's sessions panel shows them: the main admin's in a file per workspace, and those of everyone else with an account in a folder beside it, a file per person. |

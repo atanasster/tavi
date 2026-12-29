@@ -19,6 +19,8 @@ export function providerDispatcher<P>(options: {
   readonly execution: ProviderExecutionOptions;
   readonly candidates: (context: InvocationContext) => Promise<readonly ProviderCandidate<P>[]>;
   readonly selection?: (context: InvocationContext) => ProviderSelection | undefined;
+  /** Where somebody says which of several are asked, as the end of a sentence. */
+  readonly choose: string;
 }) {
   const resolve = async (context: InvocationContext) => {
     const candidates = await options.candidates(context);
@@ -27,7 +29,10 @@ export function providerDispatcher<P>(options: {
     const configured = options.selection?.(context);
     const selection = configured === undefined ? undefined : ProviderSelectionSchema.parse(configured);
     if (selection === undefined && candidates.length > 1)
-      throw new TaviError("NOT_CONFIGURED", "Select a provider or an explicit fallback chain in web-providers.json");
+      throw new TaviError(
+        "NOT_CONFIGURED",
+        `Several providers are available and none is chosen: choose which are asked, and in what order, ${options.choose}`,
+      );
     const ids = selection?.providers ?? candidates.map((candidate) => candidate.id);
     if (ids.length === 0) throw new TaviError("UNAVAILABLE", "No enabled provider is available");
     const chain = ids.map((id) => {

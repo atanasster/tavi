@@ -7,6 +7,7 @@ import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick } from "../../pick.js";
 import { button, clickSettled, fill, settle } from "../../support/dom.js";
 import { AT, device, DIGEST, ear, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
+import { groupOf, rowIn } from "../../support/setting-rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,16 +21,9 @@ const homeOf = (readings: readonly DeviceReading[], over: Partial<HardwareHome> 
   reads: true,
   ...over,
 });
-/** The rows of the page, by what each is called. */
-const rowOf = (view: HTMLElement, name: string, group?: string): HTMLElement => {
-  const groups = [...view.querySelectorAll<HTMLElement>(".setting-group")];
-  const within = group === undefined ? view : groups.find((one) => one.querySelector("h2")?.textContent === group);
-  const row = [...(within?.querySelectorAll<HTMLElement>(".setting-row") ?? [])].find(
-    (one) => one.querySelector(".setting-name")?.firstChild?.textContent === name,
-  );
-  if (row === undefined) throw new Error(`no row is called ${name}`);
-  return row;
-};
+/** The row of the page called `name`, of the group called `group` where it names one. */
+const rowOf = (view: HTMLElement, name: string, group?: string): HTMLElement =>
+  rowIn(group === undefined ? view : groupOf(view, group), name);
 const says = (view: HTMLElement, name: string, group?: string) =>
   [".setting-value", ".setting-help"].map((part) => rowOf(view, name, group).querySelector(part)?.textContent);
 const combo = (view: HTMLElement, name: string, group?: string) => rowOf(view, name, group).querySelector('[role="combobox"]');

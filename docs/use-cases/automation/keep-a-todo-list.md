@@ -31,7 +31,7 @@ Open **Center → Schedule** and scroll to **To-dos**: your open to-dos, by list
 
 If you already keep tasks in an app such as Todoist, connect it as an MCP server (`tavi mcp add todoist --preset todoist`, then sign in), and choose it under **Settings → Abilities → Your to-do list**. "Add to my list" then goes to your app, and Tavi's own list keeps only its own follow-ups. Nothing is synced between the two.
 
-![Settings, Abilities: Your to-do list, set to Tavi, with the note that a task app connected as an MCP server can take its place](../../assets/use-cases/automation/keep-a-todo-list/04-choose-where-your-to-dos-live.webp)
+![Settings, Abilities: Your to-do list, set to Tavi, with where "add to my list" goes under it](../../assets/use-cases/automation/keep-a-todo-list/04-choose-where-your-to-dos-live.webp)
 
 ## 5. Take your list with you
 

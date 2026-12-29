@@ -1502,9 +1502,14 @@ the common dispatcher admits only providers with supported observed transports.
 
 ### Web provider selection and receipts
 
-The owner reads `web-providers.json` from its data directory at startup. With
-one available search provider, selection is automatic. With several providers,
-name the selected provider or an ordered fallback chain explicitly:
+With one available search provider, selection is automatic. With several,
+nothing is searched until somebody says which are asked, and in what order:
+`tavi search order home acme.search.account`, or Settings → Abilities → Web
+search. Either is saved in `web-providers.json` in the data directory, and holds
+from the next search on. A provider added or enabled later is asked last, and
+one that is removed or disabled leaves the order; `tavi search order --reset`
+forgets it. The file also holds what neither sets, the fetch providers and the
+deadlines:
 
 ```json
 {
@@ -1523,8 +1528,9 @@ are `builtin:public-fetch` and configured external instance IDs. A chain has
 at most four distinct entries and one deadline of at most 30 seconds. Every
 fallback consumes its own reservation and retains its account binding. A missing
 selected provider fails closed. Cancellation, withdrawal and authorization
-failures stop the chain. Editing selection requires restarting the owner and
-reapproving any routine whose pinned search binding changed.
+failures stop the chain. The owner reads the file at startup, so an edit made
+by hand needs a restart. A routine whose pinned search binding changed must be
+approved again, however the selection changed.
 
 Interactive and routine web calls use the same dispatcher. Routine host policy,
 grants and fencing remain additional requirements. Fetch returns

@@ -111,17 +111,19 @@ export function ChoiceRow({
   setting,
   disabled = false,
   search,
+  details,
   children,
   ...words
 }: Words & {
   readonly setting: Setting<string>;
   readonly disabled?: boolean;
+  readonly details?: ReactNode;
   /** A long list, found by typing: what its search field says. */
   readonly search?: string;
   readonly children: ReactNode;
 }) {
   return (
-    <Row {...words} saved={setting.saved} error={setting.error}>
+    <Row {...words} saved={setting.saved} error={setting.error} details={details}>
       {(ids) => (
         <span className="setting-control">
           <Select
@@ -208,6 +210,8 @@ export function TextRow({
   inputMode,
   disabled = false,
   valid = (value) => value !== "",
+  long = false,
+  details,
   ...words
 }: Words & {
   readonly setting: Setting<string>;
@@ -219,6 +223,9 @@ export function TextRow({
   readonly disabled?: boolean;
   /** Whether it may be saved, of what was typed without the spaces around it. */
   readonly valid?: (value: string) => boolean;
+  /** A text too long for a field beside the words, such as a list: its field is under them, as wide as the row. */
+  readonly long?: boolean;
+  readonly details?: ReactNode;
 }) {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
@@ -237,10 +244,10 @@ export function TextRow({
     toField();
   };
   return (
-    <Row {...words} field saved={setting.saved && !changed} error={setting.error}>
+    <Row {...words} field saved={setting.saved && !changed} error={setting.error} details={details}>
       {(ids) => (
         <form
-          className="setting-control setting-text"
+          className={long ? "setting-control setting-text setting-long" : "setting-control setting-text"}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();

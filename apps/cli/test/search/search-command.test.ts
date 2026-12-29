@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { capture, temporaryDirectories } from "@tavi/test-support";
@@ -57,6 +57,28 @@ const searxng = async () =>
 const directory = (): string => directories.create();
 
 describe("tavi search", () => {
+  it("says that nothing is searched once a second is added, or the only one asked is off, and changes nothing beside a damaged order", async () => {
+    const data = directory();
+    const run = async (...args: string[]) => {
+      const captured = capture();
+      const code = await main(["search", ...args, "--data-dir", data], { io: captured.io });
+      return { code, out: captured.stdout(), err: captured.stderr() };
+    };
+    expect((await run("add", "free", "--kind", "tavily")).err).toBe("");
+    expect((await run("add", "home", "--kind", "searxng", "--base-url", "http://127.0.0.1:8888")).err).toContain("nothing is searched");
+    await run("order", "free");
+    await run("disable", "free");
+    expect((await run("order")).out).toContain("the order names free, turned off or gone");
+    expect((await run("list")).err).toContain("the order names free");
+    expect((await run("order", "home")).out).toBe("asked in this order: home\n");
+
+    writeFileSync(join(data, "web-providers.json"), "{");
+    const refused = await run("add", "third", "--kind", "tavily");
+    expect(refused).toMatchObject({ out: "", err: expect.stringContaining("not valid JSON") });
+    rmSync(join(data, "web-providers.json"));
+    expect((await run("list")).out).not.toContain("third");
+  });
+
   it("adds, lists, disables, enables and removes providers, refusing a configuration that cannot work", async () => {
     const data = directory();
     const run = async (...args: string[]) => {
@@ -72,6 +94,19 @@ describe("tavi search", () => {
     expect(listed.out).toBe(
       "free\ttavily\t(keyless)\tenabled\nhome\tsearxng\thttp://127.0.0.1:8888\tenabled\nbrave\tbrave\tcredential brave.apiKey\tenabled\n",
     );
+
+    expect(listed.err).toContain("nothing is searched");
+    // Which are asked, and which first.
+    expect((await run("order", "home", "free")).out).toBe("asked in this order: home, free\n");
+    expect((await run("order")).out).toBe("asked in this order: home, free\n");
+    expect((await run("list")).err).toBe("");
+    expect((await run("order", "home", "nobody")).code).toBe(EXIT.usage);
+    expect((await run("order", "home", "--workspace", "elsewhere")).err).toContain("elsewhere");
+    expect((await run("order", "home", "--reset")).code).toBe(EXIT.usage);
+    expect((await run("order", "a", "b", "c", "d", "e")).code).toBe(EXIT.usage);
+    expect(await run("order", "home", "home")).toMatchObject({ code: EXIT.usage, err: expect.stringContaining("each provider id once") });
+    expect((await run("order", "--reset", "--format", "json")).out).toContain('"asked": []');
+    await run("order", "home", "free");
 
     // Refused, saying why, with nothing written.
     const refusals = [
@@ -101,6 +136,7 @@ describe("tavi search", () => {
     expect((await run("disable", "home", "--format", "json")).out).toContain('"enabled": false');
     expect((await run("enable", "home")).out).toBe("home\tsearxng\thttp://127.0.0.1:8888\tenabled\n");
     expect((await run("remove", "free")).out).toBe("removed free\n");
+    expect((await run("order")).out).toBe("asked in this order: home\n");
     expect((await run("remove", "free")).code).toBe(EXIT.unavailable);
     expect((await run("test", "nobody")).code).toBe(EXIT.unavailable);
     expect(
