@@ -79,7 +79,11 @@ export const errors = {
   "error.chats.mayNotWrite":
     "Only your Home, or a chat you opened that is not private and that nobody else is in, can write to other chats",
   "error.chats.nobodyCalled": "No chat of yours is called {name}",
-  "error.chats.notTheDevices": "Only chats of the home's main admin and the devices write to each other, and only the main admin lets them",
+  "error.chats.anothersDevice": "{name} is somebody else's device: only their own chats write to it",
+  "error.chats.notYetYours": "You may not use {name} yet. Let yourself see it first, on its page in Settings",
+  "error.chats.notOfTheSame":
+    "{name} writes only to chats and devices of whoever it belongs to. A device everyone shares writes to no one's chats",
+  "error.rules.notYoursToTell": "Only the home's main admin has a device tell a chat or another device something",
   "error.chats.noChat": "{name} measures nothing and does nothing that it can be asked about, so it has no chat to write in",
   "error.task.notInWorkspace": "No task {taskId} in this workspace",
   "error.task.notInWorkspaceUnnamed": "No task (none named) in this workspace",

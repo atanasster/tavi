@@ -45,7 +45,7 @@ export const SPEAKER = {
 };
 export const deviceEnd = (id: string): ChatEnd => ({ kind: "device", id });
 
-/** A home with a kitchen speaker and one in the hall, whose chats pass on what they are told, and count beans once `until` lets them. */
+/** A home whose main admin has a kitchen speaker and one in the hall of their own, whose chats pass on what they are told, and count beans once `until` lets them. */
 export async function homeOfTwo(until?: Promise<void>) {
   const made = await homeWith(
     "kitchen",
@@ -53,6 +53,8 @@ export async function homeOfTwo(until?: Promise<void>) {
     SPEAKER,
     () => ({}),
     (requests) => passesOn(requests, { beans: until }),
+    undefined,
+    "operator",
   );
   await made.adds("hall", "Hall", SPEAKER);
   const { directory, repositories, runtime, requests } = made;

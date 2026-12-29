@@ -738,6 +738,13 @@ export const MESSAGING_HELD_TOOLS: readonly Pick<ToolRule, "toolPattern" | "argM
 
 /** What a member's chats are held back from: acting on Tavi's computer or a device beside it, and reading the home's devices. */
 export const MEMBER_HELD_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"] as const;
+/**
+ * Those of them that, in the own chat of a device served by name, reach only what an admin let that device: its camera,
+ * its screens, and the devices it has a permit for. There its permits decide, whoever's the device is.
+ */
+export const DEVICE_CHAT_TOOLS: readonly (typeof MEMBER_HELD_TOOLS)[number][] = ["camera.*", "display.*", "devices.*"];
+/** And of the home's sensors, what an admin has it show: for one that is everybody's, as no member's chat reads them. */
+export const SHARED_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = [...DEVICE_CHAT_TOOLS, "home.sensors"];
 
 /**
  * Shipped defaults. Every one of them can be overridden by an operator deny or

@@ -6,7 +6,7 @@ import { useT } from "../../lib/i18n.js";
 import { ask, mapOutcome } from "../../lib/ipc.js";
 import { LoadState, PageNote } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
-import { ChatPermits } from "../chat/ChatPermits.js";
+import { ChatPermits, reachableFrom } from "../chat/ChatPermits.js";
 import { useWorkspace } from "../shell/Workspace.js";
 
 /** Whom a device's own chat may write to. Nobody stands there to say yes: it reaches what is ticked here, and nothing else. */
@@ -18,11 +18,17 @@ export function DeviceChats({ device: { id, name } }: { readonly device: Pick<Se
     [id],
   );
   const { busy, note, tone, run } = useAction(() => undefined);
-  const alone = data !== undefined && data.chats.length === 0 && data.devices.every((one) => one.id === id);
-  // One that answers nobody, measures nothing and does nothing has no chat.
+  const reachable = data === undefined ? undefined : reachableFrom(data, { kind: "device", id });
+  const alone = reachable !== undefined && reachable.chats.length + reachable.devices.length === 0;
+  const isShared = data?.devices.find((one) => one.id === id)?.household === true;
+  const none = isShared ? "settings.hardware.chatsNoneShared" : "settings.hardware.chatsNone";
+  // One that answers nobody, measures nothing and does nothing has no chat; another person's is theirs alone to write to.
   if (data !== undefined && !data.devices.some((one) => one.id === id)) return null;
   return (
-    <SettingGroup title={t("settings.hardware.chats")} about={t(alone ? "settings.hardware.chatsNone" : "settings.hardware.chatsHint")}>
+    <SettingGroup
+      title={t("settings.hardware.chats")}
+      about={t(alone ? none : isShared ? "settings.hardware.chatsHintShared" : "settings.hardware.chatsHint")}
+    >
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>

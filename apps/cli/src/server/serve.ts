@@ -2230,6 +2230,7 @@ function rulesOf(runtime: TaviRuntime, state: DispatchState): DeviceRules {
     },
     workspaceId: () => DEFAULT_WORKSPACE_ID,
     mainPerson: main,
+    holderOf: (deviceId) => runtime.holders.of(deviceId),
     calls: {
       ...callsWithScreens(runtime),
       stop: (deviceId) => {
@@ -5867,7 +5868,15 @@ async function dispatchCommand(
       );
     },
     chats: async (value) => {
-      const answer = await chatsCommand({ viewer, repositories, now: () => runtime.clock.now() }, value);
+      const answer = await chatsCommand(
+        {
+          viewer,
+          repositories,
+          holderOf: ({ id }) => runtime.holders.of(id) ?? HOUSEHOLD_PRINCIPAL_ID,
+          now: () => runtime.clock.now(),
+        },
+        value,
+      );
       if (value.action === "permit") peersMayDiffer(runtime);
       return answer;
     },

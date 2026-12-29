@@ -110,6 +110,8 @@ export async function homeWith(
   modelFor: (requests: ModelRequest[], next: () => object) => ModelPort = announces,
   /** The controller that the owner itself holds the line to, in the home's directory. */
   motionController?: (directory: string) => string,
+  /** Whose the devices are. Absent, nobody said: with accounts on, the household's. */
+  whose?: string,
 ) {
   const directory = directories.create();
   const requests: ModelRequest[] = [];
@@ -118,6 +120,7 @@ export async function homeWith(
     prepare: async () =>
       await withDevices(directory, async (registry) => {
         await registry.add(id, name, "operator");
+        if (whose !== undefined) await registry.belongs(id, whose);
         await registry.describe(id, null, text);
         await registry.approve(id, null, sha256Hex(text));
       }),
@@ -160,6 +163,7 @@ export async function homeWith(
   const adds = async (id: string, name: string, manifest: object, board: string | null = null): Promise<void> => {
     const described = canonicalJson(manifest);
     await runtime.devices.add(id, name, "operator");
+    if (whose !== undefined) await runtime.devices.belongs(id, whose);
     if (board !== null) await runtime.devices.admit(id, board, sha256Hex(`${id}/${board}`));
     await runtime.devices.describe(id, board, described);
     await runtime.devices.approve(id, board, sha256Hex(described));

@@ -782,6 +782,9 @@ export const settings = {
   "settings.hardware.chatsHint":
     "Nobody stands beside it to say yes, so it writes only to what you tick here. What it says there counts as read from outside.",
   "settings.hardware.chatsNone": "There is no other device yet, and none of your chats has a short name.",
+  "settings.hardware.chatsHintShared":
+    "It is everyone's, so it writes to no one's own chats, only to the other shared devices you tick here. What it says there counts as read from outside.",
+  "settings.hardware.chatsNoneShared": "It is everyone's, so it writes to no one's own chats. There is no other shared device yet.",
   "settings.device.notRead":
     "Your home's sensors are not read here yet: add the home sensors under Plugins, and what is chosen here holds from then on.",
   "settings.device.room": "Room",

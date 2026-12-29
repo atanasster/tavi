@@ -151,13 +151,19 @@ export const ShownChatPermitSchema = z.strictObject({
 export type ShownChatPermit = Readonly<z.infer<typeof ShownChatPermitSchema>>;
 
 /** A device served by name, which has a chat of its own: it may write to others, and be written to. */
-export const ReachableDeviceSchema = z.strictObject({ id: NamedDeviceIdSchema, handle: DeviceHandleSchema, name: z.string() });
+export const ReachableDeviceSchema = z.strictObject({
+  id: NamedDeviceIdSchema,
+  handle: DeviceHandleSchema,
+  name: z.string(),
+  /** It is everybody's at home, not one person's: it writes only to others that are, and to no one's chats. */
+  household: z.literal(true).optional(),
+});
 export type ReachableDevice = Readonly<z.infer<typeof ReachableDeviceSchema>>;
 
 /** What every action of `chats` answers: who can be reached now, and what was let. */
 export const ChatsAnswerSchema = z.strictObject({
   chats: z.array(ReachableChatSchema),
-  /** Those of the home, for an admin, whose chats may use them. */
+  /** The household's and the reader's own, for an admin, whose chats may use them. */
   devices: z.array(ReachableDeviceSchema),
   permits: z.array(ShownChatPermitSchema),
 });

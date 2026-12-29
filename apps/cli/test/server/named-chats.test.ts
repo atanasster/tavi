@@ -212,7 +212,7 @@ describe("the chat of a device served by name", () => {
     expect(message?.chat?.wakes).toBeUndefined();
   });
 
-  it("is reached by the chats of the main admin alone, whose memory it answers with", async () => {
+  it("is reached by the chats of the one it belongs to alone, whose memory it answers with", async () => {
     const { runtime, repositories, asks } = await home();
     await withSam(repositories.people, "admin");
     await repositories.permits.set({ holder: { kind: "person", id: SAM }, device: "kitchen", can: ["see", "read"] }, runtime.clock.now());

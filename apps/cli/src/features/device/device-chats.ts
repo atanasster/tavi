@@ -108,8 +108,8 @@ export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
       // A chat that a device spoke in for somebody it answers no more is not written from as that device.
       if (itself !== undefined && deps.holderOf(itself) !== task.principalId) return [];
       const person = await repositories.people.get(task.workspaceId, task.principalId);
-      // Of the chats of people, the main admin's alone write to devices.
-      if (itself === undefined && (!reachesDevices(person) || person?.primary !== true)) return [];
+      // Of the chats of people, an admin's alone write to devices.
+      if (itself === undefined && !reachesDevices(person)) return [];
       const holder = { kind: "person", id: task.principalId } as const;
       // A device's own chat reaches those it was let write to, which its permits say; a person's, those they may use.
       const held = itself === undefined ? await repositories.permits.list(holder) : [];

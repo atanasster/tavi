@@ -3,6 +3,7 @@ import type { ChatsAnswer, ChatsPayload, TaskListRow } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { Reach } from "../../../src/features/chat-panel/Reach.js";
+import { reachableFrom } from "../../../src/features/chat/ChatPermits.js";
 import { chatReachOf } from "../../../src/features/chat/shared-chat.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { button, clickSettled, fill, mountSettled } from "../../support/dom.js";
@@ -99,6 +100,19 @@ describe("how a chat reaches the reader's others", () => {
     await clickSettled(box(page, "kitchen", "Tells it something"));
     expect(client.sent).toEqual([{ action: "permit", workspaceId: "default", from: "t1", to: "d-kitchen", can: ["send"] }]);
     expect(box(page, "kitchen", "Tells it something").checked).toBe(true);
+  });
+
+  it("offers a device that is everybody's others like it alone, and one person's what is theirs", () => {
+    const [kitchen, hall, bedside] = [
+      { id: "kitchen", handle: "kitchen", name: "Kitchen", household: true as const },
+      { id: "hall", handle: "hall", name: "Hall", household: true as const },
+      { id: "bedside", handle: "bedside", name: "Bedside" },
+    ];
+    const all = { chats: [HOME], devices: [kitchen, hall, bedside] };
+    const from = (id: string) => reachableFrom(all, { kind: "device", id });
+    expect(from("kitchen")).toEqual({ chats: [], devices: [hall] });
+    expect(from("bedside")).toEqual({ chats: [HOME], devices: [] });
+    expect(reachableFrom(all, { kind: "chat", id: HOME.taskId })).toEqual({ chats: [], devices: all.devices });
   });
 
   it("names no Home, and lets a chat others are in write to none", async () => {

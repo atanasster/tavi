@@ -440,7 +440,7 @@ export function composeWorkflow(composed: AskingContext) {
           rules: async (workspaceId, invocation) => [
             ...SHIPPED_TOOL_RULES,
             ...(await messagingProfileFor(invocation)),
-            ...(invocation === undefined ? [] : await memberProfileFor(workspaceId, invocation.principalId)),
+            ...(invocation === undefined ? [] : await memberProfileFor(workspaceId, invocation.principalId, invocation)),
             // The person's own rules hold in their chats alone; a call that is nobody's is held to everybody's.
             ...(await persistencePort.repositories.toolPolicy.listRules(workspaceId, invocation?.principalId)).filter(
               (rule) => invocation !== undefined || rule.principalId === undefined,

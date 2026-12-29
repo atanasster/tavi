@@ -1,7 +1,17 @@
 import { createSpokenReplies } from "../features/device/heard.js";
 import { createRunEventBus, createLiveHub } from "@tavi/runtime";
 import { readAgentTree } from "../features/agents/tree.js";
-import type { ToolRule, GrantScopeKind, MessagingGrantRecord, ChannelDescriptor, InvocationContext } from "@tavi/contracts";
+import {
+  DEVICE_CHAT_TOOLS,
+  deviceOfChat,
+  isHousehold,
+  SHARED_DEVICE_CHAT_TOOLS,
+  type ToolRule,
+  type GrantScopeKind,
+  type MessagingGrantRecord,
+  type ChannelDescriptor,
+  type InvocationContext,
+} from "@tavi/contracts";
 import { createAbortRegistry, createAdmissionTracker } from "../features/run/run-events.js";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
 import { createInFlightFires } from "@tavi/agent-host/schedule-scheduler";
@@ -14,8 +24,21 @@ import type { ResearchToolsContext } from "./research-tools.js";
 
 /** The run event bus and live hub, aborts and admissions, and the messaging tool profile. */
 export function composeRunEvents(composed: ResearchToolsContext) {
-  const { access, browser, clock, late, liveSource, logger, mayUseHost, messaging, options, ownerSession, persistencePort, sitePolicy } =
-    composed;
+  const {
+    access,
+    browser,
+    clock,
+    holders,
+    late,
+    liveSource,
+    logger,
+    mayUseHost,
+    messaging,
+    options,
+    ownerSession,
+    persistencePort,
+    sitePolicy,
+  } = composed;
 
   /**
    * The daemon's event fan-out.
@@ -110,9 +133,20 @@ export function composeRunEvents(composed: ResearchToolsContext) {
           delegated: true,
         });
   };
-  // The member profile: whose chat it is decides, whichever way the turn came in.
-  const memberProfileFor = async (workspaceId: string, principalId: string): Promise<readonly ToolRule[]> =>
-    (await mayUseHost(workspaceId, principalId)) ? [] : MEMBER_PROFILE_RULES;
+  // The member profile: whose chat it is decides, whichever way the turn came in; and in a device's own chat, or a worker
+  // of it, that device's permits do, of what they are asked of.
+  const memberProfileFor = async (
+    workspaceId: string,
+    principalId: string,
+    turn?: Pick<InvocationContext, "chatTaskId" | "runId">,
+  ): Promise<readonly ToolRule[]> => {
+    if (await mayUseHost(workspaceId, principalId)) return [];
+    const chat = turn === undefined ? undefined : await persistencePort.repositories.tasks.get(turn.chatTaskId ?? turn.runId);
+    const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
+    if (deviceId === undefined || holders.of(deviceId) !== principalId) return MEMBER_PROFILE_RULES;
+    const theirs: readonly string[] = isHousehold(principalId) ? SHARED_DEVICE_CHAT_TOOLS : DEVICE_CHAT_TOOLS;
+    return MEMBER_PROFILE_RULES.filter(({ toolPattern }) => !theirs.includes(toolPattern));
+  };
   return { abortRegistry, admissions, liveHub, memberProfileFor, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
 }
 

@@ -29,7 +29,7 @@ export interface ChatDevice {
 
 /** The devices served by name, for an owner that serves them. */
 export interface DeviceChats {
-  /** Those that `task` might write to: for a chat of the main admin's those they may use, for a device's own every other one. */
+  /** Those that `task` might write to: for an admin's chat the household's and their own that they may use, for a device's own every other one. */
   readonly reached: (task: TaskRecord) => Promise<readonly ChatDevice[]>;
   /** The chat a device speaks in, begun where it has none, and begun afresh where it was quiet for a while. */
   readonly open: (deviceId: string) => Promise<string>;

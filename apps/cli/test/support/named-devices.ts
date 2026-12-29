@@ -41,11 +41,13 @@ export async function addDevices(
   directory: string,
   devices: readonly (string | readonly [id: string, name: string])[],
   approving: readonly string[] = [],
+  /** Who lets them in, whose chats may read them from then on. */
+  by?: string,
 ): Promise<void> {
   await withDevices(directory, async (registry) => {
     for (const device of devices) {
       const [id, name] = typeof device === "string" ? [device] : device;
-      await registry.add(id, name);
+      await registry.add(id, name, by);
     }
     for (const id of approving) await registry.setApprovals(id, true);
   });

@@ -162,7 +162,7 @@ describe("a rule of a device", () => {
     const [chat] = await repositories.tasks.list(10);
     expect(chat).toMatchObject({ title: "Rover" });
     // What somebody asks there next is answered to them.
-    await asks("next", chat?.taskId, "how many beans?");
+    await asks("next", chat?.taskId, "how many beans?", chat?.principalId);
     expect(rover.said()).toHaveLength(1);
   });
 });

@@ -1,4 +1,5 @@
 import {
+  ATTENDED_TASK_POLICY,
   canonicalJson,
   HOUSEHOLD_PRINCIPAL_ID,
   type CenterSummaryAnswer,
@@ -13,6 +14,7 @@ import {
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { connectTo, SAM, withSam } from "../support/household.js";
@@ -205,6 +207,81 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
       now: now.toISOString(),
     });
     await waitFor(() => device.events.some((event) => event.kind === "device.notice" && event.text === "Take the bins out"));
+  });
+
+  it("is asked by any admin's chat that may, answers there and aloud, and by no member's", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { repositories, runtime, ask, say, told } = home;
+    await say("Hello there, how are things?");
+    const asks = async (principalId: string, key: string) => {
+      const admitted = await runtime.workflow?.admit({
+        context: { workspaceId: "default", principalId, runId: "pending-admission", caller: "test" },
+        operationKey: key,
+        kind: "start",
+        prompt: `Ask the kitchen (${key})`,
+        origin: "web",
+        executionPolicy: ATTENDED_TASK_POLICY,
+      });
+      const taskId = admitted?.taskId ?? "";
+      await waitFor(async () => (await repositories.tasks.get(taskId))?.status === "completed");
+      const tool = runtime.tools.get("chats.ask");
+      return async () => {
+        return await tool?.handler({
+          input: { to: DEVICE, question: "Is the oven on?" },
+          context: { workspaceId: "default", principalId, runId: taskId, caller: "test" },
+          signal: new AbortController().signal,
+          callId: `call-${key}`,
+          // As the ledger has it for a call that its person approved.
+          effectKey: `effect-${key}`,
+        });
+      };
+    };
+    const [anas, sams] = [await asks(ANA, "ana"), await asks(SAM, "sam")];
+    // She may use none of the home's devices before she is let.
+    await expect(anas()).rejects.toThrow("no chat");
+    const can = ["see", "read", "operate"] as const;
+    await ask("hardware", { action: "permit", id: DEVICE, who: "Ana", can });
+    expect(await anas()).toMatchObject({ from: DEVICE, answer: "Done." });
+    expect(told.at(-1)).toContain("shared by everybody at home");
+    // Kept since he was an admin, say: a member's chats reach none, whatever was given.
+    await repositories.permits.set({ holder: { kind: "person", id: SAM }, device: DEVICE, can: [...can] }, runtime.clock.now());
+    await expect(sams()).rejects.toThrow("no chat");
+    // Somebody's own is theirs alone, whatever others were let do with it before.
+    await runtime.devices.belongs(DEVICE, ADMIN);
+    await expect(anas()).rejects.toThrow("no chat");
+  });
+
+  it("goes by the device's own permits, and is as far from Tavi's computer as a member's chat", async () => {
+    const { letIn, runtime, say, told } = await homeOf();
+    await letIn();
+    const HELD = "are for its admins to use";
+    // Neither is here without a screen to act on, or sensors with names: the rule is asked before the tool is.
+    for (const id of ["desktop.act", "home.sensors"])
+      runtime.tools.register({
+        id,
+        sink: "none",
+        version: "1.0.0",
+        description: "A stand-in",
+        effect: "read-only",
+        requiredPermissions: ["tools.invoke"],
+        inputSchema: z.object({}),
+        handler: async () => ({ done: true }),
+      });
+    const refused = async (tool: string, words: string): Promise<boolean> => {
+      const before = told.length;
+      await say(words, [tool, {}]);
+      return told.slice(before).join("\n").includes(HELD);
+    };
+    const asked = async (whose: string) => [
+      await refused("devices.call", `Have ${whose} hall do it`),
+      await refused("home.sensors", `How warm is it, ${whose}?`),
+      await refused("desktop.act", `Open the mail for ${whose}`),
+    ];
+    expect(await asked("us")).toEqual([false, false, true]);
+    // A member's own device hears and moves itself, and tells nothing of the home.
+    await runtime.devices.belongs(DEVICE, SAM);
+    expect(await asked("me")).toEqual([false, true, true]);
   });
 
   it("is given to somebody by an admin, by name, and by no member", async () => {

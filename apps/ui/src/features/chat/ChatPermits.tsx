@@ -17,6 +17,19 @@ const WORDS = {
   wake: "chatPermits.wake",
   ask: "chatPermits.ask",
 } as const satisfies Record<ChatPermitName, string>;
+/** What `from` could write to: a person's chat to every other end, a device to what is of whoever it belongs to. */
+export function reachableFrom(
+  { chats, devices }: Pick<ChatsAnswer, "chats" | "devices">,
+  from: ChatEnd,
+): Pick<ChatsAnswer, "chats" | "devices"> {
+  if (from.kind === "chat") return { chats: chats.filter(({ taskId }) => taskId !== from.id), devices };
+  const isShared = devices.find(({ id }) => id === from.id)?.household;
+  return {
+    chats: isShared === true ? [] : chats,
+    devices: devices.filter(({ id, household }) => id !== from.id && household === isShared),
+  };
+}
+
 /** Whom `from`, a chat or a device, may write to without anybody being asked: each of the reader's other named chats and each device. */
 export function ChatPermits({
   label,
@@ -33,20 +46,21 @@ export function ChatPermits({
   readonly change: (payload: Extract<ChatsPayload, { readonly action: "permit" }>, done: () => string) => void;
 }) {
   const t = useT();
+  const { chats, devices } = reachableFrom(answer, from);
   const others = [
-    ...answer.chats.map(({ taskId, handle, title, of }) => ({
+    ...chats.map(({ taskId, handle, title, of }) => ({
       end: { kind: "chat", id: taskId } as const,
       handle,
       label: of === undefined ? handle : t("chatPermits.of", { name: handle, who: of }),
       more: handle === HOME_HANDLE ? undefined : title,
     })),
-    ...answer.devices.map(({ id, handle, name }) => ({
+    ...devices.map(({ id, handle, name }) => ({
       end: { kind: "device", id } as const,
       handle,
       label: t("chatPermits.device", { name: handle }),
       more: name.toLowerCase() === handle ? undefined : name,
     })),
-  ].filter(({ end }) => !sameChatEnd(end, from));
+  ];
   const canOf = (end: ChatEnd): readonly ChatPermitName[] =>
     answer.permits.find((one) => sameChatEnd(one.from, from) && sameChatEnd(one.to, end))?.can ?? [];
   const permit = (to: string, one: ChatPermitName, on: boolean): void => {
