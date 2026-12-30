@@ -3,7 +3,7 @@
 Find out what Tavi will do and say over the next days, in one list: every reminder, routine and schedule fire, in your time zone. About two minutes.
 
 > **Uses:** the agenda (`tavi schedules agenda`) · **Center → Schedule** in the web canvas · `/schedules` in the terminal chat
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a reminder or schedule or two ([Set a reminder](set-a-reminder.md), [Run a task every weekday morning](schedule-a-task.md))
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a reminder or schedule or two ([Set a reminder](set-a-reminder.md), [Run a task every weekday morning](schedule-a-task.md))
 
 ## 1. List the week in the terminal
 

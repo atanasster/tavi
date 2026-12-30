@@ -3,7 +3,7 @@
 Keep fewer full model requests, delete finished delivery records and old chat folders now rather than waiting for Tavi's own sweep, and, when you want a clean slate, reset everything. About five minutes.
 
 > **Uses:** workspace settings (`tavi config set models.keptRequests <number>`) · the retention sweep (`tavi prune`) · chats' folders (`tavi tasks folders prune`) · starting over (`tavi reset --yes`, or **Settings → Advanced → Delete everything**)
-> **Before you start:** Tavi set up and running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · before step 5, a backup ([Back up, export and restore your data](back-up-and-restore.md))
+> **Before you start:** Tavi set up and running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · before step 5, a backup ([Back up, export and restore your data](back-up-and-restore.md))
 
 ## 1. Keep fewer model requests
 
@@ -16,7 +16,7 @@ Each chat keeps the whole request of its newest 10 model calls, which helps when
 
 ## 2. See what a prune would delete
 
-`tavi serve` deletes finished delivery records older than 30 days every six hours by itself. To go further now, stop `tavi serve` (a prune needs the data directory to itself), then run `tavi prune --older-than 7 --dry-run`: it counts what would go and deletes nothing.
+Tavi deletes finished delivery records older than 30 days every six hours by itself. To go further now, run `tavi stop` (a prune needs the data directory to itself), then run `tavi prune --older-than 7 --dry-run`: it counts what would go and deletes nothing.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/free-up-space/02-see-what-a-prune-would-delete-dark.svg">
@@ -35,7 +35,7 @@ Run `tavi prune --older-than 7`. It deletes the messages already handled, sends 
 
 ## 4. Tidy the chats' folders
 
-Each chat has a working folder. With `tavi serve` still stopped, run `tavi tasks folders prune --dry-run` to see which runs' folders haven't been used for 30 days, then without `--dry-run` to move them to the trash, which is emptied after 7 days. It takes your Home's and side chats' folders only when you name one with `--chat <task-id>`; deleting a chat deletes its folder at once.
+Each chat has a working folder. With Tavi still stopped, run `tavi tasks folders prune --dry-run` to see which runs' folders haven't been used for 30 days, then without `--dry-run` to move them to the trash, which is emptied after 7 days. It takes your Home's and side chats' folders only when you name one with `--chat <task-id>`; deleting a chat deletes its folder at once.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/free-up-space/04-tidy-the-chats-folders-dark.svg">

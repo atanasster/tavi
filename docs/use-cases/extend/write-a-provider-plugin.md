@@ -3,7 +3,7 @@
 Swap one of Tavi's built-in providers for your own plugin: what writes your Ideas, what the heartbeat tells you, or what memory recalls. The walk-through replaces Ideas with a fixed list of your own; heartbeat and memory go the same way. About fifteen minutes.
 
 > **Uses:** provider plugins (`provides`) · Ideas (`tavi ideas provider`, the **Ideas** tab) · plugins (`tavi plugins install <folder>`, `tavi plugins approve <id> <version> --in-process`)
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a tool plugin written once ([Write your first tool plugin](write-a-tool-plugin.md))
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a tool plugin written once ([Write your first tool plugin](write-a-tool-plugin.md))
 
 ## 1. See which provider is in use
 

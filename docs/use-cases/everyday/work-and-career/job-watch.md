@@ -6,7 +6,7 @@ Tell Tavi the role, where you'd work and the least you'd take, and give it your 
 > **Asks first:** Job finder
 > **Runs:** Daily
 > **Idea card:** "Watch for matching jobs" (`work.job-watch`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the Jobs app built from the repository with `pnpm --filter @tavi/plugin-jobs build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Jobs](../../../JOBS.md#install)) · the heartbeat on, for the daily watch ([Tune the heartbeat](../../automation/heartbeat.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the Jobs app built from the repository with `pnpm --filter @tavi/plugin-jobs build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Jobs](../../../JOBS.md#install)) · the heartbeat on, for the daily watch ([Tune the heartbeat](../../automation/heartbeat.md))
 
 ## 1. Add the Jobs app
 

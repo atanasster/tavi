@@ -3,7 +3,7 @@
 Have Tavi do a piece of work on its own at set times, such as a short brief every weekday at 07:30, and post the result into Home. One cadence field covers every pattern: one or several times a day, every few hours, monthly, yearly or once, with an optional last day. About five minutes.
 
 > **Uses:** schedules (**New schedule** in **Center → Schedule**, `tavi schedules list` in the terminal) · your Home conversation
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Say what to do and when
 

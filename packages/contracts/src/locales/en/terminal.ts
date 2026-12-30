@@ -509,8 +509,7 @@ export const terminal = {
   "cli.door.off": "The door is off: no board or sensor reaches Tavi over the network.",
   "cli.door.closed": "{address} (not open now)",
   "cli.door.noAddress": "This computer is on no home network now. Its addresses open once it is on one.",
-  "cli.door.notServed": "Nothing listens there yet: run `tavi door serve`, or keep it running with `tavi service unit --door`.",
-  "cli.door.notRunning": "Nothing listens there yet: run `tavi serve` and `tavi door serve`, and leave them running.",
+  "cli.door.notServed": "Nothing listens there yet: run `tavi start`.",
   "cli.door.notOpened":
     "`tavi door serve` is running but could not open these: another program may be using port {port}, or the addresses are not this computer's. It says why in its terminal.",
   "cli.hub.asks": "Other devices sign in with your name and a password. Choose them now.",
@@ -523,10 +522,9 @@ export const terminal = {
   "cli.hub.on": "The hub is on: {name} signs in at",
   "cli.hub.closed": "{url} (not open now)",
   "cli.hub.noAddress": "This computer is on no home network now. Its addresses open once it is on one.",
-  "cli.hub.notServed": "Nothing answers there yet: run `tavi ui` and leave it running.",
+  "cli.hub.notServed": "Nothing answers there yet: run `tavi start`.",
   "cli.hub.notOpened":
     "`tavi ui` is running but could not open these addresses: another program may have port {port}, or this computer may not have them. The terminal it runs in says why.",
-  "cli.hub.notRunning": "Nothing answers there yet: run `tavi serve` and `tavi ui`, and leave them running.",
   "cli.hub.plainHttp":
     "The http addresses are not encrypted: anyone who can watch your network's traffic can read those pages. Use them only on a network you trust.",
   "cli.hub.tailscale":
@@ -554,7 +552,8 @@ export const terminal = {
   "cli.start.howToStop": "`tavi start` opens the page again; `tavi stop` stops Tavi.",
   "cli.start.howToKeep": "`tavi start --login` has it start whenever you log in; `tavi stop` stops it.",
   "cli.start.linger": "It stops when you log out. To keep it running then, and to start it with the computer: {command}",
-  "cli.start.byHand": "This computer has no service manager that Tavi can use. Run `tavi serve` in one terminal, and `tavi ui` in another.",
+  "cli.start.byHand":
+    "This computer has no service manager that Tavi can use. Run `tavi serve` in one terminal, `tavi ui` in another and, where home devices are on, `tavi door serve` in a third.",
   "cli.start.elsewhere": "This computer uses the Tavi on {target}. Start it there.",
   "cli.start.systemService":
     "An administrator set Tavi up on this computer as a system service ({path}), and it does not answer. Start it as they did.",

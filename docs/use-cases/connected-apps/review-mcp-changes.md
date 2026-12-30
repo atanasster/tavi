@@ -3,7 +3,7 @@
 When an MCP server you approved starts listing different tools, Tavi holds back what changed until you look. See what changed, field by field, weigh the warnings about tools that compete with Tavi's own, and approve again or leave the new parts out. About five minutes.
 
 > **Uses:** MCP servers (`tavi mcp review mcp.notes`, `tavi mcp approve mcp.notes 1.0.0`) · **Center → Waiting on you** · **Settings → Apps**
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · an MCP server approved and turned on ([Add any MCP server, sandboxed](add-an-mcp-server.md)): here, the notes server, after an update that changed one tool and added another
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · an MCP server approved and turned on ([Add any MCP server, sandboxed](add-an-mcp-server.md)): here, the notes server, after an update that changed one tool and added another
 
 ## 1. See what's waiting
 

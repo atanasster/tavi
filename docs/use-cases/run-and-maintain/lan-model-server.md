@@ -3,7 +3,7 @@
 Point Tavi on your laptop or low-power host at an OpenAI-compatible model server running on another machine on your LAN or Tailscale network (such as `llama-swap` or `llama-server` on a mini PC), with local embeddings and zero cloud egress. About five minutes.
 
 > **Uses:** **Settings → Models** · **Add a model connection** · workspace roles (`main`, `extraction`, `compaction`, `fast`, `embedding`) · **Home**
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · an OpenAI-compatible model server reachable on your LAN or tailnet (for example `http://ser8:9931/v1` running `llama-swap` with a tool-capable model such as `qwen4-35b`)
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · an OpenAI-compatible model server reachable on your LAN or tailnet (for example `http://ser8:9931/v1` running `llama-swap` with a tool-capable model such as `qwen4-35b`)
 
 ## 1. Open the Custom connection form
 

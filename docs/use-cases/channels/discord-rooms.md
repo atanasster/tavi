@@ -3,7 +3,7 @@
 Talk to Tavi in Discord, in a DM with a bot of your own and in the server channels you choose. Tavi answers only the people you allow, and only when someone addresses it. About fifteen minutes.
 
 > **Uses:** the Discord channel plugin (`discord.channel`, `tavi plugins show discord.channel`) · channels (`tavi channels add discord`, **Settings → Apps**) · rooms (`tavi channels rooms <connection>`) · **Settings → People**
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a clone of Tavi's repository with the plugin built (`pnpm --filter @tavi/plugin-discord build`) · a Discord account and a server where you may add bots, such as a test server of your own
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a clone of Tavi's repository with the plugin built (`pnpm --filter @tavi/plugin-discord build`) · a Discord account and a server where you may add bots, such as a test server of your own
 
 ## 1. Install the Discord plugin
 

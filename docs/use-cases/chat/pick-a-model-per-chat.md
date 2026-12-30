@@ -3,7 +3,7 @@
 Pick a different model for the chat you are in, from the canvas or the terminal, and see the next answer come from it. About three minutes.
 
 > **Uses:** the composer's model picker (`tavi ui`) · `/model` in the terminal chat (`tavi chat`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Start a chat
 

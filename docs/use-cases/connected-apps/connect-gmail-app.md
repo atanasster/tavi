@@ -3,7 +3,7 @@
 Turn Gmail on for your Google account, then let the agent search, read and draft in your mailbox, and send only the drafts you approve. About five minutes once Google is set up.
 
 > **Uses:** a Google account's mailbox (`gmail.<account>.search`, `.read`, `.draft` and `.send_draft`) · **Settings → Apps** · approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a Google account added and signed in ([Connect Google Calendar](connect-google-calendar.md), steps 1 to 5)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a Google account added and signed in ([Connect Google Calendar](connect-google-calendar.md), steps 1 to 5)
 
 ## 1. Let Tavi read your mailbox
 

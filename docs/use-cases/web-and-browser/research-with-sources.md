@@ -3,7 +3,7 @@
 Ask a question that needs the web and get an answer with the pages it came from: Tavi searches, reads what it needs, and lists its sources with their links so you can check them. About five minutes.
 
 > **Uses:** web search (`web_search`) · reading a page (`web_fetch`) · the agent's browser for other sites (`browser.create_session`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · web search set up ([Set up web search](set-up-web-search.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)); to let it read a site's pages without asking, start it with that site listed: `tavi serve --http-allow-host en.wikipedia.org`
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · web search set up ([Set up web search](set-up-web-search.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)); to let it read a site's pages without asking, start it with that site listed: `tavi serve --http-allow-host en.wikipedia.org`
 
 ## 1. Ask your question
 

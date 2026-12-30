@@ -3,7 +3,7 @@
 Tavi is one assistant with several ways in: the terminal chat, the web canvas, one-off commands for scripts, and your phone. They share the same Home conversation, memory and approvals, so you can start in one and carry on in another. This page shows each and says when to pick it. About five minutes.
 
 > **Uses:** the terminal chat (`tavi chat`) · the web canvas (`tavi ui`) · one-off tasks (`tavi run "<prompt>"`) · what is waiting on you (`tavi needs`)
-> **Before you start:** a model connected ([Connect your first model](first-model.md)) · Tavi running with `tavi serve` ([Keep Tavi running in the background](keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](keep-tavi-running.md))
 
 ## 1. Chat in the terminal
 
@@ -50,7 +50,7 @@ A task that wants to change something, such as writing a file, stops and asks fi
 
 ## What Tavi will and won't do
 
-Every surface asks before anything that changes something outside the chat, and an approval answered in one is answered everywhere. A one-off run asks as well, and exits `3` while it waits, unless you choose `--approval approve` or `--approval deny`. The canvas listens only on this computer (`127.0.0.1`), and your phone reaches Tavi only through a channel you paired yourself.
+Every surface asks before anything that changes something outside the chat, and an approval answered in one is answered everywhere. A one-off run asks as well, and exits `3` while it waits, unless you choose `--approval approve` or `--approval deny`. With **Just me**, the canvas listens only on this computer (`127.0.0.1`), and your phone reaches Tavi through a channel you paired yourself. With **My household**, phones and computers at home open it too, each person with a password ([Add a person to your Tavi](add-a-person.md)).
 
 ## Related
 

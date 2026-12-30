@@ -6,7 +6,7 @@ Name the people you don't want to lose touch with, and Tavi reminds you each wee
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** When you ask
 > **Idea card:** "Keep in touch" (`people.keep-in-touch`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · reminders need nothing else ([Set a reminder (once, on an event, or repeating)](../../automation/set-a-reminder.md)) · memory is on unless you paused it ([Teach Tavi a fact, and make it forget one](../../memory-and-skills/remember-and-forget.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · reminders need nothing else ([Set a reminder (once, on an event, or repeating)](../../automation/set-a-reminder.md)) · memory is on unless you paused it ([Teach Tavi a fact, and make it forget one](../../memory-and-skills/remember-and-forget.md))
 
 ## 1. Ask for it
 

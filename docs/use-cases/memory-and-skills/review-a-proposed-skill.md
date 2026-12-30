@@ -3,7 +3,7 @@
 When Tavi has done a job well, it can write down how, as a skill for next time. Nothing it proposes is used until you have read it: send it back with feedback, edit it yourself, then approve it. About ten minutes.
 
 > **Uses:** skill proposals (`skills.propose`) · **Center → Memory & skills → Skills** (`tavi skills show <skill-id> --body`, `tavi skills edit <skill-id> --version <v> --package <file>`, `tavi skills regenerate <skill-id> --version <v> --feedback <text>`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a folder Tavi may read ([Give Tavi a working folder](../files-and-code/attach-a-folder.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a folder Tavi may read ([Give Tavi a working folder](../files-and-code/attach-a-folder.md))
 
 ## 1. Ask Tavi to keep how it did a job
 

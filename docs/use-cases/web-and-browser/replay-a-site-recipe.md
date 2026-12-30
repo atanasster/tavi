@@ -3,7 +3,7 @@
 Mark a site's recipe to replay, and the next time a chat opens that site, Tavi runs the steps that worked before, before the model even sees the page. Each step is held to the same checks as a click the agent makes itself, and the replay stops at the first one that does not fit. About five minutes.
 
 > **Uses:** the agent's browser (`browser.create_session`, `browser.navigate`) · site recipes (`tavi browser recipes --replay <host>`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
 
 ## 1. Ask Tavi to find something on a site
 

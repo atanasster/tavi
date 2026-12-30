@@ -3,7 +3,7 @@
 Have Tavi remind you of something at a time: once, ahead of an appointment, or every day or weekday. Ask in a chat, type one command, or fill in a form. About five minutes.
 
 > **Uses:** reminders (`reminders.create` in a chat, `tavi reminders list` in the terminal) · **Center → Schedule** in the web canvas
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Ask for one in a chat
 

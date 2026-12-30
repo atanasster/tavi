@@ -3,7 +3,7 @@
 Point Tavi at a model running on your own computer, so your chats, their summaries and the notes they leave never go to a cloud provider. The example is llama.cpp's `llama-server`; Ollama and LM Studio work the same way. About ten minutes, once the model is downloaded.
 
 > **Uses:** model connections (`tavi models list`, `test`) · roles (`tavi models roles`, `set-default`) · **Settings → Models**
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a local model server with a model that can call tools, for example `llama-server -m qwen3-8b.gguf --alias qwen3-8b --port 8088 --jinja` (`--jinja` lets the model call tools)
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a local model server with a model that can call tools, for example `llama-server -m qwen3-8b.gguf --alias qwen3-8b --port 8088 --jinja` (`--jinja` lets the model call tools)
 
 > **The short way:** Welcome's model step does all of this for Ollama. **A model on this computer** picks one that fits and downloads it, and **A model on another computer at home** finds one ([Setting up Tavi](../../ONBOARDING.md#a-model-at-home)). The steps below are for a server you start yourself.
 

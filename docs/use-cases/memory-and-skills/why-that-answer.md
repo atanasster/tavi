@@ -3,7 +3,7 @@
 When an answer seems to know something about you, find out exactly which memories it was given, and fix or forget one on the spot. About three minutes.
 
 > **Uses:** memory recall · the **Used N memories** or **Looked through N memories** chip under an answer · `/why` in a chat · `tavi memory why <chat-id>`
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · something kept in memory ([Teach Tavi a fact, and make it forget one](remember-and-forget.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · something kept in memory ([Teach Tavi a fact, and make it forget one](remember-and-forget.md))
 
 ## 1. Ask something your memory covers
 

@@ -3,7 +3,7 @@
 Attach a spreadsheet, a document or an animated image to a message on the canvas, and ask Tavi about it. About three minutes.
 
 > **Uses:** the composer's attachments (`tavi ui`) · viewing an attached image (`artifacts.view_image`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Attach a file
 

@@ -6,7 +6,7 @@ Tavi looks for concerts near your city by the artists you follow, and a schedule
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** Weekly
 > **Idea card:** "Watch for concerts" (`people.tour-radar`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the schedule ([Run a task every weekday morning](../../automation/schedule-a-task.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the schedule ([Run a task every weekday morning](../../automation/schedule-a-task.md))
 
 ## 1. Ask for it
 

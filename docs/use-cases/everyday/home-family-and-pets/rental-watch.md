@@ -6,7 +6,7 @@ Tell Tavi the area, your budget and what you can't do without. It looks at what'
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** Daily
 > **Idea card:** "Watch rental listings" (`health-home.rental-watch`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the daily runs
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the daily runs
 
 ## 1. Ask for it
 

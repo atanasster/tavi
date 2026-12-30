@@ -3,7 +3,7 @@
 Run a schedule the moment a particular email arrives, such as an order confirmation from your shop, without opening Tavi. Only senders you list can start it, and the run may only read: an email can never make it change or send anything else. About ten minutes.
 
 > **Uses:** schedules (`tavi schedules email-trigger <schedule> on --connection <id> --from you@example.com`, **Email trigger** on a schedule's page) · the Gmail channel · your Home conversation
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Gmail connection reading its label ([Talk to Tavi by Gmail](../channels/email-gmail.md)); email through Mailgun works the same
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Gmail connection reading its label ([Talk to Tavi by Gmail](../channels/email-gmail.md)); email through Mailgun works the same
 
 ## 1. Make the schedule
 

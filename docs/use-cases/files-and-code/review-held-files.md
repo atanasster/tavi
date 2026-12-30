@@ -3,7 +3,7 @@
 When Tavi downloads a file with its browser, the file is kept but held back: nothing in the chat reads it until you look and keep it. Find what is waiting, keep or reject it, and pick the file up from the chat's folder. About five minutes.
 
 > **Uses:** held files (`tavi artifacts list`, `tavi artifacts approve <artifact-id>`, `tavi artifacts reject <artifact-id>`) · the browser (`browser.act` downloads) · the chat's review card on the canvas and in `tavi chat` · the chat panel's **Files** tab
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Ask for a download
 

@@ -3,7 +3,7 @@
 Give a named agent a piece of work to do in the background while you carry on, then watch it run and read its answer when it comes back to your chat. About five minutes.
 
 > **Uses:** agents (`tavi agents list`) · workers (`agents.spawn`) · the worker's card in the chat
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Define an agent
 

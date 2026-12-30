@@ -3,7 +3,7 @@
 Tavi suggests what to remember; you decide. Keep, edit or discard each suggestion on its card in the chat, or later, all together, in the Command Center or the terminal. About five minutes.
 
 > **Uses:** memory proposals (`memory.propose`, the memory card) · Command Center → **Memory & skills** · `tavi memory review`
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Tell Tavi a few things at once
 

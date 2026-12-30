@@ -21,7 +21,7 @@ change behaviour or stored data.
 - An owner serves up to 64 devices at once, where it was 16.
 - **A chat on a local model starts sooner and fits a 16K context.** `tools.profile` has a new default, `auto`: on a local model a
   chat lists about ten everyday tools, in fewer words, and finds the rest with `tools.search`, and so does a turn that a channel,
-  a schedule or an agent starts; on any other model it is as before. Its first request is about a tenth of what it was.
+  a schedule or an agent starts; on any other model it is as before. Its first request is about a seventh of what it was.
   `tavi config set tools.profile full` lists every tool again, and needs 64K. A workspace that set `tools.profile` keeps what it set.
 - **Setup in the browser asks three things**: who will use Tavi here, the model, and your first question, which it sends. The rest
   waits on Home's checklist, and `tavi onboard` still asks it all. Under the first answer, **Add a person** and **Add a device**
@@ -61,6 +61,8 @@ change behaviour or stored data.
   too once it is on. It works through the same launchd, systemd or Task Scheduler service as `tavi setup service`, and
   leaves one that you wrote or changed yourself as it is.
 - `tavi` alone says five things to begin with; the whole list is `tavi help`.
+- `tavi hub` and `tavi door` name `tavi start` where nothing answers yet: it runs the page and the door too. Two new guides:
+  [add a person](docs/use-cases/get-started/add-a-person.md) and [add a device](docs/use-cases/get-started/add-a-device.md).
 - `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
   PATH line. Your data stays unless you say `--delete-data`.
 - The installer has new terminals find `tavi`, after saying which file it adds the line to (`TAVI_NO_PATH=1` leaves `PATH` alone), and

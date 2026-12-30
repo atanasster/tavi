@@ -3,7 +3,7 @@
 Save a run's events to a file and play them back in the terminal chat, to see what a script's run did, or to share it with someone, without an owner or a model. About five minutes.
 
 > **Uses:** the event stream (`tavi run --format json <prompt>`) · following a run (`tavi run --attach <task-id>`) · replay in the terminal chat (`tavi chat --replay <file>`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the JSON stream met in [Use Tavi in a shell pipeline](json-pipelines.md)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the JSON stream met in [Use Tavi in a shell pipeline](json-pipelines.md)
 
 ## 1. Save a run to a file
 

@@ -99,7 +99,7 @@ describe("tavi door", () => {
     const on = await door(directory, "on", "--listen", "10.255.254.254");
     expect(on.code).toBe(EXIT.ok);
     expect(on.out).toContain("  10.255.254.254:9443\n");
-    expect(on.out).toContain("run `tavi serve` and `tavi door serve`");
+    expect(on.out).toContain("run `tavi start`");
     expect((await door(directory, "on", "--listen", "0.0.0.0")).code).not.toBe(EXIT.ok);
     expect(JSON.parse((await door(directory, "status", "--format", "json")).out)).toMatchObject({ on: true, listen: ["10.255.254.254"] });
     expect((await door(directory, "off")).out).toContain("The door is off");

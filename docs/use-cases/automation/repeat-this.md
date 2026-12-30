@@ -3,7 +3,7 @@
 When a question got the answer you wanted, have Tavi ask it again on its own every morning, with the same tools: **Repeat this…** fills in the schedule form from the chat. About five minutes.
 
 > **Uses:** **Repeat this…** on a message in the web canvas · schedules (`tavi schedules list`) · the read-only tools the chat used (here `todos.list`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a few to-dos ([Keep a to-do list](keep-a-todo-list.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a few to-dos ([Keep a to-do list](keep-a-todo-list.md))
 
 ## 1. Ask something that works
 

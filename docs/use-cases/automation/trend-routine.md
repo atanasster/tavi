@@ -3,7 +3,7 @@
 Name a topic and let Tavi follow how much it is talked about across free public sources (Hacker News, GDELT news, Bluesky, Mastodon, arXiv and others), then get a digest of it every morning. About ten minutes, then a minute a day to read the digest.
 
 > **Uses:** the Trends app (`trends.radar.watch`, `trends.radar.sweep`, `trends.radar.compare`) · a morning schedule · your Home conversation
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · the Trends plugin built from the repository with `pnpm --filter @tavi/plugin-trends build`
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · the Trends plugin built from the repository with `pnpm --filter @tavi/plugin-trends build`
 
 ## 1. Add the Trends app
 

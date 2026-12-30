@@ -3,7 +3,7 @@
 Keep a provider's key in Tavi's credential store, replace it when the provider issues a new one, and check that the store is encrypted, with its key in your OS keychain. The example is a made-up provider, Lumen AI. About five minutes.
 
 > **Uses:** the credential store (`tavi credentials list`, `key`, `encrypt`) · model connections (`tavi models test lumen`) · **Settings → Advanced → Stored keys**
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a key from your provider, saved in a file only you can read (`chmod 600`)
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a key from your provider, saved in a file only you can read (`chmod 600`)
 
 ## 1. Store the key
 

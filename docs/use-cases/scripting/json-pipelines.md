@@ -3,7 +3,7 @@
 Feed Tavi's answer to another command, read every step of a run as JSON lines, and make a script safe to retry. About five minutes.
 
 > **Uses:** one-shot runs (`tavi run <prompt>`) · the event stream (`--format json`) · retry keys (`--operation-key`) · `jq`, or any JSON tool
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a first run done ([Run a one-shot task from your shell](one-shot-task.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a first run done ([Run a one-shot task from your shell](one-shot-task.md))
 
 ## 1. Pipe the answer on
 

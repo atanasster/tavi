@@ -3,7 +3,7 @@
 Give Tavi the tools of any MCP server, a program on your computer or a service on the web: add it, read every tool it offers, approve it, and use it in a chat. A server on your computer runs in a sandbox of its own, with no network and none of your files. About ten minutes.
 
 > **Uses:** MCP servers (`tavi mcp show mcp.notes`, `tavi mcp logs mcp.notes`) · **Settings → Apps** · approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · an MCP server: here, a small notes server in a folder, `notes-server`, started with `node server.mjs`
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · an MCP server: here, a small notes server in a folder, `notes-server`, started with `node server.mjs`
 
 ## 1. Add the server
 

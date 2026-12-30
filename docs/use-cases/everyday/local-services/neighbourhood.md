@@ -6,7 +6,7 @@ Give Tavi a place. It reports what's nearby, how you'd get around, and what open
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** When you ask
 > **Idea card:** "Profile a neighbourhood" (`health-home.neighbourhood`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the Places app built from the repository with `pnpm --filter @tavi/plugin-places-open build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Places](../../../PLACES.md#install))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the Places app built from the repository with `pnpm --filter @tavi/plugin-places-open build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Places](../../../PLACES.md#install))
 
 ## 1. Add the Places app
 

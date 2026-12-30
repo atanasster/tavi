@@ -3,7 +3,7 @@
 See every rule that lets a tool run without asking you, take back what you allowed for a chat, and add a rule of your own. About five minutes.
 
 > **Uses:** permission rules (`tavi permissions list`, `add`, `rm`) · chat grants (`tavi permissions grants`, `revoke`) · the untrusted-content guard (`tavi permissions taint`) · **Settings → Permissions** in the canvas
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · approval cards met in [Approve, reject or always-allow a tool call](../chat/approve-tool-calls.md)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · approval cards met in [Approve, reject or always-allow a tool call](../chat/approve-tool-calls.md)
 
 ## 1. Open the rules
 

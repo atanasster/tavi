@@ -3,7 +3,7 @@
 Begin a chat that knows what it is for, so you don't explain yourself each time, then pin it, find it again and put it away when you are done. About five minutes.
 
 > **Uses:** chat purposes (**New → New chat with a purpose…**) · the chats list and the menu on each of its rows
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Say what the chat is for
 

@@ -3,7 +3,7 @@
 Hand Tavi a fillable PDF form and your notes, check every value it will write and where it found it, and get a filled copy, with the signature left for you. About five minutes.
 
 > **Uses:** the composer's attachments (`tavi ui`) · a form's fields (`pdf.fields`) · filling a form into a new copy (`pdf.fill`) · approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a fillable PDF form (one whose boxes you can type into in a PDF viewer)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a fillable PDF form (one whose boxes you can type into in a PDF viewer)
 
 ## 1. Attach the form and your notes
 

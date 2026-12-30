@@ -3,7 +3,7 @@
 When someone you haven't allowed yet writes to your bot, Tavi keeps the message and doesn't answer. Once you allow them, let that first message in so it gets its answer. About five minutes.
 
 > **Uses:** held messages (`tavi inbox list`, and its `replay`) · bindings (`tavi bindings list`) · channels (Telegram)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · your Telegram bot added ([Connect a Telegram bot](pair-telegram.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · your Telegram bot added ([Connect a Telegram bot](pair-telegram.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. See what was held
 

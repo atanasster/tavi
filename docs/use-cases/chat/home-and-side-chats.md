@@ -3,7 +3,7 @@
 Talk to Tavi in one continuous conversation, Home, and take a detour into a side chat when a question would clutter it. The side chat starts with what Home was about, and reports back when it is done. About five minutes.
 
 > **Uses:** Home · side chats (**New → Side chat of this one** in the canvas, `/side` and `/home` in `tavi chat`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Talk in Home
 

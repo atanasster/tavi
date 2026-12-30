@@ -3,7 +3,7 @@
 Ask Tavi one thing from your shell and get the answer back without opening a chat: a quick question, a job in a folder, an approval when it needs one. About five minutes.
 
 > **Uses:** one-shot runs (`tavi run <prompt>`) · a working folder (`--folder`) · approvals at the terminal (`[y/s/a/N]`) · the terminal chat (`tavi chat --attach <task-id>`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for steps 2 and 3, your projects folder named with `--fs-root` ([Give Tavi a working folder](../files-and-code/attach-a-folder.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for steps 2 and 3, your projects folder named with `--fs-root` ([Give Tavi a working folder](../files-and-code/attach-a-folder.md))
 
 ## 1. Ask one thing
 

@@ -3,7 +3,7 @@
 Let Tavi read your calendars and free time, and add or change events once you approve each one. You set up Google once, with a Desktop app client of your own that every Google account in Tavi then shares. About ten minutes the first time, most of it in the Google Cloud console.
 
 > **Uses:** a Google account (`gmail.<account>.list_events`, `.create_event`) · **Settings → Apps** · approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Google account
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Google account
 
 ## 1. Encrypt your credentials
 

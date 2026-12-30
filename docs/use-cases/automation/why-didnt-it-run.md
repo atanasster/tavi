@@ -3,7 +3,7 @@
 When a schedule goes quiet, its fire history says why: each time it was due, what happened, and the task of any run. Read it in the canvas, the terminal or by asking in a chat, fix the cause, and resume it. About five minutes.
 
 > **Uses:** schedules' fire history (**Fires** on a schedule's page, `tavi schedules show <name>`, the `schedules.history` tool) · **Center → Schedule**
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a schedule that has stopped telling you things ([Run a task every weekday morning](schedule-a-task.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a schedule that has stopped telling you things ([Run a task every weekday morning](schedule-a-task.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Find the failing schedule
 

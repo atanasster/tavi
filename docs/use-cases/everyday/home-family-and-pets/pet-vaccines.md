@@ -6,7 +6,7 @@ Give Tavi your vet's record and the kennel's rules. It tells you what's in date 
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** When you ask
 > **Idea card:** "Check pet vaccines" (`health-home.pet-vaccines`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi serve` so reminders fire ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the vet's record and the kennel's rules as PDFs ([Summarise a PDF and pull out tables](../../documents/read-a-pdf.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi start` so reminders fire ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the vet's record and the kennel's rules as PDFs ([Summarise a PDF and pull out tables](../../documents/read-a-pdf.md))
 
 ## 1. Attach the record and the rules
 

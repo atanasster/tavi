@@ -50,8 +50,8 @@ name, so nobody types an address there. Then you sign in as above.
 
 ## 3. Invite the others
 
-**Settings → People → Invite someone** asks for a name and a role, and shows a link
-and its QR code. It works once, for seven days. Whoever opens it chooses their own
+In **Settings → People**, **Invite…** beside **Someone who lives here** asks for a
+name and a role, and shows a link and its QR code. It works once, for seven days. Whoever opens it chooses their own
 password, which Tavi shows to nobody, and is in a Tavi of their own. Over the home
 network's plain HTTP that password can be read on the Wi-Fi: set up
 [an encrypted address](#4-an-encrypted-address-away-from-home-too) first if that
@@ -141,7 +141,7 @@ alone: start another chat to share.
 | Somebody forgot their password | An admin: **Settings → People**, their page, **Send a reset link…** |
 | You are the main admin and forgot yours | On Tavi's computer: `tavi people password <name>` |
 | A phone is lost | **Settings → Account** on another device, or an admin on their page under **People**: sign it out |
-| The phone app does not find your home | The phone must be on the same network, not a guest one, and `tavi ui` must run. Some routers keep what devices announce from each other: type the address on the home network that `tavi hub status` shows |
-| An address does not open | `tavi hub status` says which addresses answer, and whether `tavi ui` runs. The phone must be on the same network, not a guest one |
+| The phone app does not find your home | The phone must be on the same network, not a guest one, and Tavi must run (`tavi start`). Some routers keep what devices announce from each other: type the address on the home network that `tavi hub status` shows |
+| An address does not open | `tavi hub status` says which addresses answer. If none does, run `tavi start`. The phone must be on the same network, not a guest one |
 | Somebody moves out | **People**, their page, **Remove…**. They are signed out at once; what is theirs is erased after 30 days, and `tavi people export` makes a copy for them before ([PRIVACY.md](PRIVACY.md#somebody-who-leaves-the-household)) |
 | You want it as it was | `tavi hub off`: every address closes and everyone is signed out. Accounts and chats stay for when it is on again. Until then the others' schedules and check-ins do not run, and a one-time schedule that falls due is skipped. If you used Tailscale, turn it on again afterwards |

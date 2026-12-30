@@ -3,7 +3,7 @@
 Let a routing provider advise Tavi on which tools, memory, skills or model a chat needs, first in shadow, where its advice is only recorded, so you can measure it before it changes anything. The example is the built-in Jev provider, `tavi.router`, advising on tools. About ten minutes.
 
 > **Uses:** routing (`tavi router status`, `configure`, `set-mode`) · the credential store (`tavi credentials list`)
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a key for the routing provider, saved in a file only you can read (`chmod 600`)
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a key for the routing provider, saved in a file only you can read (`chmod 600`)
 
 ## 1. See where routing stands
 

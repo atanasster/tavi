@@ -3,7 +3,7 @@
 Make a watcher: a schedule that looks at a file, a web page or a feed every hour and runs its prompt only when something there is new. A look that finds nothing new calls no model, so watching costs nothing until there is something to read. About ten minutes.
 
 > **Uses:** watchers (`tavi schedules list`, **Only run when** and **Watch it** in the schedule form) · pre-checks · your Home conversation
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve`, started with `--fs-root` naming the folder that holds the file ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start`, started with `--fs-root` naming the folder that holds the file ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Watch a file
 

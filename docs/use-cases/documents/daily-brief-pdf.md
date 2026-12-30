@@ -3,7 +3,7 @@
 Register the projects you run — a website, an app, a shop — and have Tavi write a short PDF brief about them from their own numbers and the news. About ten minutes, plus setting up each source you want.
 
 > **Uses:** the project registry (`tavi projects list`) · the collectors (`collect.daily`) · writing the brief (`reports.generate`) · past briefs (`tavi reports list`) · approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for each source you want, its account and a read-only key: Google Analytics, Search Console and Cloud Billing through one Google service account, Stripe through a restricted key, news through feeds or a search key ([REPORTS.md](../../REPORTS.md#set-it-up))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for each source you want, its account and a read-only key: Google Analytics, Search Console and Cloud Billing through one Google service account, Stripe through a restricted key, news through feeds or a search key ([REPORTS.md](../../REPORTS.md#set-it-up))
 
 ## 1. Register your project
 

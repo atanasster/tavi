@@ -3,7 +3,7 @@
 Add a plugin's tools to Tavi: install its folder, read what it declares, approve it, and use it in a chat. The example is `acme-units`, a unit converter that ships with Tavi. About five minutes.
 
 > **Uses:** plugins (`tavi plugins show <id>`, **Settings → Advanced → Plugins**) · the plugin's own tool (`acme.units.convert`) · the web canvas and the terminal
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a copy of the Tavi repository, for its `examples/` folder
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a copy of the Tavi repository, for its `examples/` folder
 
 ## 1. Install the folder
 

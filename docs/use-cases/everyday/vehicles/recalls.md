@@ -6,7 +6,7 @@ Tavi looks for open safety recalls on your car, and a weekly routine keeps looki
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** Weekly
 > **Idea card:** "Watch car recalls" (`travel.recalls`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the routine ([Follow a topic with a research routine](../../automation/research-routine.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the routine ([Follow a topic with a research routine](../../automation/research-routine.md))
 
 ## 1. Ask for it
 

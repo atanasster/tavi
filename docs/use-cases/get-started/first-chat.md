@@ -3,7 +3,7 @@
 Talk to Tavi from your terminal: ask something, see the commands you can type, and pick up where you left off next time. About two minutes.
 
 > **Uses:** the terminal chat (`tavi chat`) · your Home conversation
-> **Before you start:** a model connected ([Connect your first model](first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](keep-tavi-running.md))
 
 ## 1. Open the chat
 

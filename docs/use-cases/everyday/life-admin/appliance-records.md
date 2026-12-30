@@ -6,7 +6,7 @@ Give Tavi a model number. It finds the manual on the web, notes the warranty, an
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** When you ask
 > **Idea card:** "Track appliance upkeep" (`health-home.appliance-records`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi serve` so reminders fire ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi start` so reminders fire ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md))
 
 ## 1. Ask for it
 

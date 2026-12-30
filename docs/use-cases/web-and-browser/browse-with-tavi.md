@@ -3,7 +3,7 @@
 Ask Tavi to look something up on a website and follow its browser live in the canvas: it asks before it opens each site, and a task that needs no sign-in runs in a signed-out browser that keeps nothing. About five minutes.
 
 > **Uses:** the agent's browser (`browser.create_session`, `browser.act`, `browser.read`) · the live browser view in the chat panel · approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · for a site on this computer or your own network, its address listed with `tavi serve --browser-allow-host 127.0.0.1:8080`
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · for a site on this computer or your own network, its address listed with `tavi serve --browser-allow-host 127.0.0.1:8080`
 
 ## 1. Ask Tavi to look something up on a site
 

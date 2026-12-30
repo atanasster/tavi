@@ -3,7 +3,7 @@
 Let a chat work in a project folder on your computer instead of its own, attach other folders read-only or read-write, and go back when you're done. About five minutes.
 
 > **Uses:** working folders (the owner's `--fs-root` folders, `/folder`, `tavi tasks folder <task-id>`, `tavi run --folder <folder> <prompt>`) · the chat panel's **Files** tab on the canvas · the file tools (`fs.list`, `fs.read`, `fs.write`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a folder of projects, such as `~/code`
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a folder of projects, such as `~/code`
 
 ## 1. Name the folders Tavi may use
 

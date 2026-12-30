@@ -6,7 +6,7 @@ Say what kind of provider you need, your plan and your ZIP code. Tavi lists near
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** When you ask
 > **Idea card:** "Find in-network care" (`health-home.in-network`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · the care app built from the repository with `pnpm --filter @tavi/plugin-places-care build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Places](../../../PLACES.md#placescare-health-providers))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · the care app built from the repository with `pnpm --filter @tavi/plugin-places-care build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Places](../../../PLACES.md#placescare-health-providers))
 
 ## 1. Add the care app
 

@@ -3,7 +3,7 @@
 A scanned letter is a picture of text: Tavi reads it on this computer with OCR, then answers about it like any other PDF. About three minutes.
 
 > **Uses:** the composer's attachments (`tavi ui`) · reading a PDF, with OCR for scanned pages (`pdf.read`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the OCR add-on, `@tavi/pdf-ocr`, where `tavi` is installed: `tavi doctor` shows `"ocr": "installed"` under `pdf`
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the OCR add-on, `@tavi/pdf-ocr`, where `tavi` is installed: `tavi doctor` shows `"ocr": "installed"` under `pdf`
 
 ## 1. Attach the scan
 

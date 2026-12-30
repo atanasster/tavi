@@ -3,7 +3,7 @@
 Have Tavi research a topic every morning and write you a report with its sources: a routine searches the web, keeps only claims it can quote from the pages it read, and skips stories it has already told you. About twenty minutes, most of it Tavi checking its models.
 
 > **Uses:** research routines (`news-v1`, **New routine** in **Center → Schedule**) · web search (`web_search`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · a web search provider in **Settings → Abilities → Web search** · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · a web search provider in **Settings → Abilities → Web search** · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Say what to follow
 

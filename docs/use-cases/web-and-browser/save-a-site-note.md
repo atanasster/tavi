@@ -3,7 +3,7 @@
 Turn the steps that worked on a site into a site note of your own: a short file that says how to use the site, which you can edit, and which the agent reads every time it reaches that site once you turn it on. About five minutes.
 
 > **Uses:** site recipes (Settings → Abilities → Web browser) · site notes (`tavi browser site-notes`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
 
 ## 1. Ask Tavi to find something on a site
 

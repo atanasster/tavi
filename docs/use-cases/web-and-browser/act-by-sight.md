@@ -3,7 +3,7 @@
 Some controls are only pictures: a seat plan, a map, a date picker drawn its own way. For those, Tavi can hand one step to a model that looks at the page and clicks, types and scrolls on it, one action at a time. Each time it is asked about first. About five minutes.
 
 > **Uses:** acting by sight (`browser.vision_act`) · the agent's browser (`browser.*`) · `browser.visionEngine`
-> **Before you start:** a model connected that reads images ([Connect your first model](../get-started/first-model.md)) · Tavi running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
+> **Before you start:** a model connected that reads images ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
 
 ## 1. Ask for something on a drawn control
 

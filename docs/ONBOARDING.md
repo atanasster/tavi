@@ -67,14 +67,14 @@ Every step but the model can be skipped. A skipped step stays on the checklist a
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screens/welcome-dark.png">
-  <img src="assets/screens/welcome.png" alt="Welcome, step 1 of 6: choose the model Tavi thinks with, with OpenRouter recommended">
+  <img src="assets/screens/welcome.png" alt="Welcome, step 1 of 2: choose the model Tavi thinks with, a model at home or a provider, with OpenRouter recommended">
 </picture>
 
-`tavi ui` opens **Welcome** (`/welcome`) on a first run, once a browser session, and only from the empty chat. An install that already had a model is never redirected. Welcome is a page of its own: no chat list, page tabs or model strip around it, just the steps in a rail (a row on a phone) beside a card for the one shown, with **Back**, **Skip** and **Continue** at its foot.
+`tavi start` and `tavi ui` open **Welcome** (`/welcome`) on a first run, once a browser session, and only from the empty chat. An install that already had a model is never redirected. Welcome is a page of its own: no chat list, page tabs or model strip around it, just the steps in a rail (a row on a phone) beside a card for the one shown, with **Back**, **Skip** and **Continue** at its foot.
 
 A first run asks three things: who will use Tavi here, the model, and your first question. Everything else is left for later on [Home's checklist](#the-checklist), and in a terminal `tavi onboard` still asks each in its place. Open one of those steps from the checklist and Welcome walks the rest too.
 
-The rail keeps a finished step, checked, and counts the steps it walks ("1 of 2 done", "Step 2 of 2"); you can go back to one, but Welcome opens on the first step still to do and moves on to the next one. An optional step offers **Skip** until its own action is done, and **Continue** only once it is. Before the steps, a first run asks who will use Tavi here, as [in the terminal](#who-will-use-tavi-here) (`/welcome/who`; **Who uses Tavi here** in the rail goes back to it). **My household** leads to **Create your account**: your name, a password, and what you call your home, which the sign-in page shows. It then shows the addresses to open on your other devices, by number and by name, with a QR code for a phone. Only a page opened from a `tavi ui` link asks this: a browser that signed in goes straight to the steps.
+The rail keeps a finished step, checked, and counts the steps it walks ("1 of 2 done", "Step 2 of 2"); you can go back to one, but Welcome opens on the first step still to do and moves on to the next one. An optional step offers **Skip** until its own action is done, and **Continue** only once it is. Before the steps, a first run asks who will use Tavi here, as [in the terminal](#who-will-use-tavi-here) (`/welcome/who`; **Who uses Tavi here** in the rail goes back to it). **My household** leads to **Create your account**: your name, a password, and what you call your home, which the sign-in page shows. It then shows the addresses to open on your other devices, by number and by name, with a QR code for a phone. Only a page opened from a link of `tavi start` or `tavi ui` asks this: a browser that signed in goes straight to the steps.
 
 Under the first answer, **Add a person** and **Add a device** stand side by side, and on Home's checklist too while setup is open. The first opens the invitation in **Settings → People**, or asks who will use Tavi here where nobody signs in yet; the second opens **Settings → Home devices** where a device is added.
 

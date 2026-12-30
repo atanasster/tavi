@@ -3,7 +3,7 @@
 Send Tavi a short clip of yourself doing squats and get your reps counted, your knee and hip angles measured at the bottom of each one, and what the setup puts in doubt. The movement is measured on this computer. About ten minutes, plus the model downloads.
 
 > **Uses:** the composer's attachments (`tavi ui`) · measuring a movement (`video.pose`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · FFmpeg (`brew install ffmpeg`)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · FFmpeg (`brew install ffmpeg`)
 
 ## 1. Set up the pose add-on
 

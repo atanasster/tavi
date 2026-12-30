@@ -3,7 +3,7 @@
 Decide what Tavi may do when it wants to change something: allow a call once, for the rest of the chat or always, or deny it with a reason the model reads. About five minutes.
 
 > **Uses:** approvals (the approval card, `tavi approvals list`) · permissions (`tavi permissions list`) · the web canvas and the terminal chat
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Ask for a change
 

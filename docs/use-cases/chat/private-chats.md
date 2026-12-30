@@ -3,7 +3,7 @@
 Ask something you don't want Tavi to learn from: a private chat has its memory off for good, is left out of past-chat search, and its saved turns are forgotten about a day after its last message. About three minutes.
 
 > **Uses:** private chats (**New → Private chat** in the canvas, `tavi chat --private`) · memory
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Start a private chat
 

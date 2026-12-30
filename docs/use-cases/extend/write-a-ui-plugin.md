@@ -3,7 +3,7 @@
 Put a view of your own in the canvas's chat panel: here, your own live view of the agent's browser, made from the smallest example that ships with Tavi. A plugin that only adds to the canvas runs no code in Tavi itself, and sees only what its manifest says it receives. About fifteen minutes.
 
 > **Uses:** plugins (`tavi plugins ui list`, **Settings → Advanced → Plugins**) · the canvas's live browser view (`browser.live`) · the agent's browser
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md)) · a copy of the Tavi repository, for its `examples/` folder
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md)) · a copy of the Tavi repository, for its `examples/` folder
 
 ## 1. Copy the example and install it
 

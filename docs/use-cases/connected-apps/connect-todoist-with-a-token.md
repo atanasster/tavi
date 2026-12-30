@@ -3,7 +3,7 @@
 Connect Todoist by pasting your own Todoist API token instead of signing in through the browser, make it Tavi's task home, and let Tavi add tasks there once you approve. About ten minutes.
 
 > **Uses:** Todoist (`mcp.todoist`: `add-tasks`, `find-tasks`) · **Settings → Apps** · the credential store (`tavi credentials list`) · the task home (`tasks.home`) · approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Todoist account, connected one way: with a token here, or by signing in ([Connect your own task app](connect-your-task-app.md)), not both
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Todoist account, connected one way: with a token here, or by signing in ([Connect your own task app](connect-your-task-app.md)), not both
 
 ## 1. Pick Todoist, with a token
 

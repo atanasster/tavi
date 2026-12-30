@@ -3,7 +3,7 @@
 When Tavi's browser finds results on a site, Tavi keeps the steps that got it there, a recipe, and reads them the next time it reaches that site. See those recipes, forget one that no longer fits, check which sites the browser opened, and clear the cookies and sign-ins it keeps. About five minutes.
 
 > **Uses:** the agent's browser (`browser.*`) · site recipes (`tavi browser recipes`) · browser history (`tavi browser history`) · the browser profile (`tavi browser clear-profile`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the browser installed ([Installing it](../../BROWSER.md#installing-it))
 
 ## 1. Ask Tavi to find something on a site
 

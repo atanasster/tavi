@@ -3,7 +3,7 @@
 Send Tavi a video and get what is said in it, with the times it is said: whisper.cpp listens on this computer, and only the words go to your model. About five minutes, plus the model download.
 
 > **Uses:** the composer's attachments (`tavi ui`) · transcribing a video's speech (`video.transcribe`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · FFmpeg (`brew install ffmpeg`)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · FFmpeg (`brew install ffmpeg`)
 
 ## 1. Set up transcription
 

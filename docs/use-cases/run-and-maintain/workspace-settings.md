@@ -3,7 +3,7 @@
 See every setting your workspace has, change one from the terminal or the web canvas, and put it back to its default. About three minutes.
 
 > **Uses:** workspace settings (`tavi config get`, `tavi config set workspace.timezone Europe/Berlin`, `tavi config unset workspace.timezone`) · **Settings** in the canvas
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for step 3, the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · for step 3, the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. See every setting
 

@@ -14,6 +14,6 @@
 <text x="20" y="203.0" xml:space="preserve"><tspan fill="#e6efea">○ Web search — Web search is not set up</tspan></text>
 <text x="20" y="222.0" xml:space="preserve"><tspan fill="#e6efea">  in tavi ui, or now with: tavi search add &lt;id&gt; --kind &lt;kind&gt;</tspan></text>
 <text x="20" y="241.0" xml:space="preserve"><tspan fill="#e6efea">○ Keep Tavi running — Channels and schedules stop when tavi serve stops</tspan></text>
-<text x="20" y="260.0" xml:space="preserve"><tspan fill="#e6efea">○ Try something — Try a first idea</tspan></text>
+<text x="20" y="260.0" xml:space="preserve"><tspan fill="#e6efea">○ Ask your first question — Any question will do</tspan></text>
 </g>
 </svg>

@@ -3,7 +3,7 @@
 Send Tavi a picture from the canvas and ask what is in it: a model that reads images looks at it and answers. About two minutes.
 
 > **Uses:** the composer's attachments (`tavi ui`) · looking at an attached image (`artifacts.view_image`)
-> **Before you start:** a model that reads images connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model that reads images connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Attach the picture
 

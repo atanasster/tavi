@@ -3728,7 +3728,7 @@ tavi door serve [--windowless]
 ```
 
 #### Actions
-- `on`: Turns the door on, and prints the addresses. Given again it keeps what was chosen before, and changes only what you name. A running `tavi door serve` opens them within a moment.
+- `on`: Turns the door on, and prints the addresses. Given again it keeps what was chosen before, and changes only what you name. A running `tavi door serve` opens them within a moment, and `tavi start` starts one where none runs.
 - `off`: Stops listening, and lets every board go. With no `tavi serve` running, a `tavi door serve` that is still up closes within a minute.
 - `status`: Whether the door is on, its addresses, and which of them answer now.
 - `name`: What a new device lists this Tavi as, when it looks for one near it: `Tavi` and four signs of its random id, until you choose. With a name it is that from now on, up to 32 bytes (a letter takes one in English and two in Bulgarian), and everybody on the network can read it. `--default` goes back to the first.

@@ -19,6 +19,7 @@
 }
 
 .onboarding-checklist > .actions,
+.onboarding-checklist > .actions + .heartbeat-actions,
 .heartbeat-offer > .heartbeat-actions {
   margin-top: var(--space-3);
 }

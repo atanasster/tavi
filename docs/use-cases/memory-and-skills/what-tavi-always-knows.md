@@ -3,7 +3,7 @@
 Most memories reach a chat when its words match them, or when you ask what Tavi knows. A few are given to every chat: your lessons (how you want help) and the core facts about you, such as where you live. Together they are your profile. Here's how to fill it and see what's in it. About five minutes.
 
 > **Uses:** memory (`memory.propose`, the memory card) · Command Center → **Memory & skills** → **Remember** · the profile every chat is given ("About the person")
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Tell Tavi where you live
 

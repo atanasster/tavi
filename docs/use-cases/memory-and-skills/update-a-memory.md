@@ -3,7 +3,7 @@
 When something about you changes, tell Tavi in a chat: its suggestion says which memory it updates, and you choose **Replace** or **Keep both**. You can also correct a memory in your own words, or have Tavi forget one when you ask. About five minutes.
 
 > **Uses:** memory proposals that update a kept one (`memory.propose`) · the memory card's **Replace** and **Keep both** · Command Center → **Memory & skills** → **Correct** · `memory.forget`
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · facts kept in memory ([Teach Tavi a fact, and make it forget one](remember-and-forget.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · facts kept in memory ([Teach Tavi a fact, and make it forget one](remember-and-forget.md))
 
 ## 1. Tell Tavi what changed
 

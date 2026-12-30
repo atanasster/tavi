@@ -7,13 +7,13 @@ Open Tavi in your browser, connect a model and ask your first question: about tw
 
 ## 1. Open the canvas
 
-`tavi start` opens it once Tavi is installed; with Tavi already running, `tavi ui` does. Your browser opens on **Welcome** the first time, which asks who will use Tavi here. **Just me** goes on to the model; **My household** first makes your account, so that others can have one too.
+`tavi start` opens it, the first time and whenever you want it again. If you run `tavi serve` yourself, `tavi ui` opens it too, and stays running in its terminal. Your browser opens on **Welcome** the first time, which asks who will use Tavi here. **Just me** goes on to the model; **My household** first makes your account, so that others can have one too.
 
 ![Welcome: who will use Tavi here, just me or my household, above Continue](../../assets/use-cases/get-started/web-canvas-tour/01-open-the-canvas.webp)
 
 ## 2. Connect a model
 
-Choose a provider. For **OpenRouter** (one key for many models), choose **Sign in with OpenRouter**, or **Paste a key instead**, paste your key and choose **Connect**. Tavi checks the connection with one short call before it moves on.
+Choose a provider. For **OpenRouter** (one key for many models), choose **Sign in with OpenRouter**, or **Paste a key instead**, paste your key and choose **Connect**. Tavi then proposes a main model and a fast one. Choose **Verify**: it checks each with one short request. When the main model is ready, choose **Continue**.
 
 ![OpenRouter chosen: Sign in with OpenRouter, or Paste a key instead](../../assets/use-cases/get-started/web-canvas-tour/02-connect-a-model.webp)
 
@@ -38,7 +38,7 @@ Choose **Use Tavi's list** to keep to-dos in Tavi, with nothing to set up, or **
 
 ## 6. Turn on web search
 
-Choose a **Search provider**. Tavily works without a key to start with; choose **Add and test**, and Tavi runs one search to check it. If Tavi does not start with your computer yet, Welcome then shows **Keep Tavi running** with the command to run in a terminal; choose **Skip** to go on, and see [Keep Tavi running in the background](keep-tavi-running.md).
+Choose a **Search provider**. Tavily works without a key to start with; choose **Add and test**, and Tavi runs one search to check it. If it answers `rate limited`, too many people share its free use just then. Tavily is added all the same, and searches once the limit has passed: go on with **Skip** (or **Continue**, if Welcome shows that), and test it later in **Settings → Abilities → Web search**. If you run Tavi in a terminal (`tavi serve`), Welcome then shows **Keep Tavi running** with the command to run in a terminal; choose **Skip** to go on, and see [Keep Tavi running in the background](keep-tavi-running.md).
 
 ![Web search: Tavily chosen as the search provider, above Add and test](../../assets/use-cases/get-started/web-canvas-tour/06-turn-on-web-search.webp)
 

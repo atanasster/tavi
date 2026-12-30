@@ -6,7 +6,7 @@ Tavi compares flights for your route and dates across carriers, and a daily sche
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** Daily
 > **Idea card:** "Watch flight prices" (`travel.fare-watch`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · flight search, on by default with no key to set up ([Compare flights](../../web-and-browser/search-flights.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the schedule ([Turn a chat that worked into a schedule](../../automation/repeat-this.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · flight search, on by default with no key to set up ([Compare flights](../../web-and-browser/search-flights.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), for the schedule ([Turn a chat that worked into a schedule](../../automation/repeat-this.md))
 
 ## 1. Ask for it
 

@@ -16,7 +16,7 @@ Give each place a device: `tavi device add kitchen --name "Kitchen"`, then `tavi
 
 ## 2. Let a board in
 
-Boards reach Tavi through a door that is shut until you open it: choose **Turn on home devices** in **Settings → Home devices**, and Tavi keeps it open. In a terminal that is `tavi door on`, with `tavi door serve` kept running (`tavi service unit --door` prints a service for it). For a board with a label, run `tavi device join`, or choose **Find a new board** in **Settings → Home devices**: it finds the board on your network, asks for the code on the label, and shows you what the board says it is before you make it a board of the kitchen (in the terminal, with `tavi device accept 0b0b0b0b --into kitchen`, with the id that `join` shows). For one that asks for six digits, run `tavi device pair kitchen` and give it the code, which lets in one board and is good for ten minutes. The desk's board comes in the same way.
+Boards reach Tavi through a door that is shut until you open it: choose **Turn on home devices** in **Settings → Home devices**, and Tavi keeps it open. In a terminal that is `tavi door on`, then `tavi start`, which keeps its program running. For a board with a label, run `tavi device join`, or choose **Find a new board** in **Settings → Home devices**: it finds the board on your network, asks for the code on the label, and shows you what the board says it is before you make it a board of the kitchen (in the terminal, with `tavi device accept 0b0b0b0b --into kitchen`, with the id that `join` shows). For one that asks for six digits, run `tavi device pair kitchen` and give it the code, which lets in one board and is good for ten minutes. The desk's board comes in the same way.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/02-let-a-board-in-dark.svg">
@@ -54,7 +54,7 @@ Some things should not wait for a model. `tavi device rule kitchen --when button
 
 ## 6. See them all in the web UI
 
-Open **Settings → Home devices**. Each device is there by its name, with what it last measured. Open it for its own page: its name, room and volume first, then its voice, who can use it, its rules, all its settings and what it is. Letting a board in, approving, permits, settings and rules are all done there too; only the door is turned on in the terminal.
+Open **Settings → Home devices**. Each device is there by its name, with what it last measured. Open it for its own page: its name, room and volume first, then its voice, who can use it, its rules, all its settings and what it is. Letting a board in, approving, permits, settings and rules are all done there too.
 
 A device that measures has the room it is in there, and among its settings how often it measures. Which readings are remembered, and for how long, is chosen once for the whole home, on the list's page. What a screen shows, always or only when somebody asks, is on the page of the device with the screen. Does a better thermometer show something else? Open **About this device** on its page, press **Correct…** beside the reading and type what that one shows, and Tavi says by how much the device will be corrected from then on. To ask one device about another, "show me the balcony sensor", let it read that one under **Who can use it**. For its page to open as well, give the sensor a room and turn that screen on for it.
 

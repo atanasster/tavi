@@ -6,7 +6,7 @@ Tell Tavi where and when you're going and which passport you hold. It looks up t
 > **Asks first:** Nothing — it only reads and suggests
 > **Runs:** When you ask
 > **Idea card:** "Check visa and packing" (`travel.visa-packing`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), so reminders fire ([Set a reminder (once, on an event, or repeating)](../../automation/set-a-reminder.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · web search set up ([Set up web search](../../web-and-browser/set-up-web-search.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)), so reminders fire ([Set a reminder (once, on an event, or repeating)](../../automation/set-a-reminder.md))
 
 ## 1. Ask for it
 

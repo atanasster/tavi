@@ -171,7 +171,7 @@ See [AUTOMATION.md](AUTOMATION.md) for scripting patterns and [CLI.md](CLI.md) f
 
 ### 4. `tavi ui` — The web canvas
 
-`tavi ui` opens Tavi's browser interface on loopback (`http://127.0.0.1:<port>`). It never binds to a public interface, and has no remote-access mode: a browser gets in through a one-time link (its token in the `#fragment`, good once for a minute), exchanged for a session cookie.
+`tavi ui` opens Tavi's browser interface on loopback (`http://127.0.0.1:<port>`). It starts open to this computer alone; `tavi hub on` opens it on your home network too, where each person signs in ([FAMILY-HUB.md](FAMILY-HUB.md)), and it never binds to an address the internet reaches. Here a browser gets in through a one-time link (its token in the `#fragment`, good once for a minute), exchanged for a session cookie.
 
 ```bash
 # Start the loopback web server and open it in your default browser

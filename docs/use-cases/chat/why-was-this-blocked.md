@@ -3,7 +3,7 @@
 Once a chat has read something from outside, such as a web page, a search result or an email, Tavi asks before that chat does anything lasting, even what it would otherwise do without asking. See why a call was held, what the chat read, and how to work without it. About five minutes.
 
 > **Uses:** the untrusted-content check (`security.taint`, `tavi permissions taint`) · web search (`web_search`) · reminders (`reminders.create`) · `/taint` and the canvas's taint chip
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · web search set up ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · web search set up ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Let a chat read the web
 

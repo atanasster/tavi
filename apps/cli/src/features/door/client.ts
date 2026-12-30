@@ -38,7 +38,7 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
       return reportRefusal(error, io, "setup speech", { usage: ["INVALID_INPUT"], unavailable: ["UNAVAILABLE", "NOT_AUTHORIZED"] });
     }
   }
-  const print = (result: unknown, t: CoreT, atOwner: boolean): number => {
+  const print = (result: unknown, t: CoreT): number => {
     if (action === "root") {
       const answer = result as DoorRoot;
       emit(io, options.format, answer, () => answer.root.trimEnd());
@@ -57,7 +57,7 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
       return EXIT.ok;
     }
     const status = result as DoorStatus;
-    emit(io, options.format, status, () => pageIn(t, statusText(status, t, atOwner), io.columns));
+    emit(io, options.format, status, () => pageIn(t, statusText(status, t), io.columns));
     return EXIT.ok;
   };
   const { listen, port, finish, force, name } = options;
@@ -73,7 +73,7 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
     label: `tavi door ${action}`,
     mutates: action !== "status" && action !== "root" && !(action === "name" && name === undefined),
     build: () => payload,
-    render: async (result, client) => print(result, await ownerWords(client), true),
+    render: async (result, client) => print(result, await ownerWords(client)),
     failed: (error) => reportCommandFailure(error, io, "door command failed"),
     offline: async (store) => {
       const door = await openDoor({
@@ -89,7 +89,7 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
       });
       try {
         const answer = await door.command(payload, { caller: hostCaller(false) });
-        return answer.ok ? print(answer.result, await storeWords(store), false) : refusalExit(io, answer.error);
+        return answer.ok ? print(answer.result, await storeWords(store)) : refusalExit(io, answer.error);
       } finally {
         door.close();
       }
@@ -114,14 +114,13 @@ function renewalText({ finished, trusting, missing, state }: DoorRenewal, t: Cor
   ].join("\n");
 }
 
-function statusText({ on, port, addresses, open, running }: DoorStatus, t: CoreT, atOwner: boolean): string {
+function statusText({ on, port, addresses, open, running }: DoorStatus, t: CoreT): string {
   if (!on) return t("cli.door.off");
   if (addresses.length === 0) return `${t("cli.door.on")}\n${t("cli.door.noAddress")}`;
   const lines = addresses.map((address) => {
     const place = hostAndPort(address, port);
     return `  ${open.length === 0 || open.includes(address) ? place : t("cli.door.closed", { address: place })}`;
   });
-  if (open.length === 0)
-    lines.push(running ? t("cli.door.notOpened", { port: String(port) }) : t(atOwner ? "cli.door.notServed" : "cli.door.notRunning"));
+  if (open.length === 0) lines.push(running ? t("cli.door.notOpened", { port: String(port) }) : t("cli.door.notServed"));
   return [t("cli.door.on"), ...lines].join("\n");
 }

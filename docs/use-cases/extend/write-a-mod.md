@@ -3,7 +3,7 @@
 Write a mod, a plugin that hooks into each turn, that makes Tavi ask before a shell command that deletes files, with a reason on the approval card. About fifteen minutes.
 
 > **Uses:** mods (a `tool.check` hook) · the shell (`sandbox.run`) · approvals · plugins (`tavi plugins show <id>`, **Settings → Advanced → Plugins**)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md))
 
 ## 1. Write the mod
 

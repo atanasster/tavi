@@ -3,7 +3,7 @@
 Have Tavi fetch your latest bills from a supplier's website: you sign in yourself, Tavi finds the bills, and each file waits for your approval before the chat may use it. The PDFs end up in the chat's own folder. About ten minutes.
 
 > **Uses:** the agent's browser (`browser.act` downloads, `browser.request_handoff`) · taking over in the canvas · held files you review (`tavi artifacts list`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open on this computer ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · your account on the portal
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open on this computer ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · your account on the portal
 
 ## 1. Ask for your bills
 

@@ -3,7 +3,7 @@
 Write down how you want a job done, once, as a skill: Tavi reads it whenever the job comes up, in every chat. About five minutes.
 
 > **Uses:** skills (`tavi skills import ./release-notes`, **Center → Memory & skills → Skills**) · loading a skill in a chat (`skills.read`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Write a SKILL.md and import it
 

@@ -3,7 +3,7 @@
 Only the model is required; everything else in setup can wait. The checklist shows what is still open, in the terminal and on **Home** in the web canvas, so you can finish a step whenever it suits you. About five minutes.
 
 > **Uses:** setup's checklist (`tavi onboard status`) · the **Setup checklist** on Home · Welcome (`tavi ui`) · `tavi onboard`
-> **Before you start:** a model connected ([Connect your first model](first-model.md)) · Tavi running with `tavi serve` ([Keep Tavi running in the background](keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](first-model.md)) · Tavi running ([Install Tavi with one command](install.md))
 
 ## 1. See what is left
 
@@ -11,15 +11,15 @@ Run `tavi onboard status`. Each step has a line: a tick for what is done, a circ
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left-dark.svg">
-  <img src="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left.svg" alt="tavi onboard status: Setup 1 of 8 done, Choose the model ticked and verified; About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Try something still open">
+  <img src="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left.svg" alt="tavi onboard status: Setup 1 of 8 done, Choose the model ticked and verified; About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Ask your first question still open">
 </picture>
 
 ## 2. Open the checklist on Home
 
-Run `tavi ui`. Above **Home** a **Setup checklist** card lists the open steps, one link each, with how many are done, **Continue setup** and **Dismiss**. While Tavi runs in a terminal rather than as a service, it also says that channels and schedules stop with `tavi serve`.
+Open Tavi's page with `tavi start`. Above **Home** a **Setup checklist** card lists the open steps, one link each, with how many are done, **Continue setup** and **Dismiss**. **Add a person** and **Add a device** are there too, for when somebody or something else at home joins ([Add a person to your Tavi](add-a-person.md)). While Tavi runs in a terminal rather than as a service, it also says that channels and schedules stop with `tavi serve`.
 
 <!-- cover -->
-![The Setup checklist card on Home: About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Try something, with Continue setup and Dismiss](../../assets/use-cases/get-started/setup-checklist/02-open-the-checklist-on-home.webp)
+![The Setup checklist card on Home: About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Ask your first question, with Add a person, Add a device, Continue setup and Dismiss](../../assets/use-cases/get-started/setup-checklist/02-open-the-checklist-on-home.webp)
 
 ## 3. Finish a step from the card
 

@@ -44,7 +44,7 @@ its memory back to the voice loop once you close the tab
 [FAMILY-HUB.md](FAMILY-HUB.md) sets all of this up, start to end.
 
 `tavi hub on` lets other people, and your own other devices, use this Tavi: it
-asks for your name and a password, and a running `tavi ui` then answers at this
+asks for your name and a password, and Tavi's page (`tavi start`, or a running `tavi ui`) then answers at this
 computer's addresses on the home network too, where each person signs in.
 `tavi hub off` closes them. [`tavi hub tailscale on`](CLI.md#tavi-hub) adds
 an HTTPS address for the devices in your tailnet, and a
@@ -225,7 +225,7 @@ for you come first.
 - The same page lists the serial ports of Tavi's own computer that nothing of yours is on,
   on macOS and Linux, for a board with no network of its own, such as an Arduino Uno.
   **See what it is** has Tavi listen there: that restarts many boards, so Tavi opens no port
-  before you say which. `tavi door serve` must run. Such a board is too small to send its
+  before you say which. The door's program must run: turn home devices on, or run `tavi door serve`. Such a board is too small to send its
   description: **Give its description** takes the file made with its sketch
   ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
 - **A device that asks to be added** is at the top of the page, and Settings has a dot for as

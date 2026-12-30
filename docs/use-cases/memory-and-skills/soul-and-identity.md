@@ -3,7 +3,7 @@
 Change the base instructions every chat runs under, so Tavi answers to a name you choose and writes the way you like, then give one chat a voice of its own. About five minutes.
 
 > **Uses:** the base system prompt (**Settings → Instructions**, `tavi system-prompt show`) · a chat's own purpose (the chat panel's **Setup** tab, under **Purpose**)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Open the instructions
 

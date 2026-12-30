@@ -3,7 +3,7 @@
 Talk to Tavi from a chat service it doesn't know yet: a plugin that takes the service's messages from a webhook and sends Tavi's replies to its API. The example is Parrot, a made-up team chat. About thirty minutes.
 
 > **Uses:** channel plugins (`tavi plugins list`) · channels (`tavi channels list`, **Settings → Apps**) · allowed people (**Settings → People**)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md)) · a chat service with an official API that posts each new message to a webhook and takes replies over HTTP
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md)) · a chat service with an official API that posts each new message to a webhook and takes replies over HTTP
 
 ## 1. Describe the channel
 

@@ -3,7 +3,7 @@
 Tell Tavi something about you once and every later chat can use it; forget it just as easily, and it's erased for good. About five minutes.
 
 > **Uses:** memory (`memory.propose`, the memory card) · `/remember` and `/forget` in a chat · Command Center → **Memory & skills**
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Ask Tavi to remember something
 

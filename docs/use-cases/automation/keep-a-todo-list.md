@@ -3,7 +3,7 @@
 Tell Tavi what you need to do, in a chat or from the terminal, tick things off in the Command Center, and take the list with you. About five minutes.
 
 > **Uses:** to-dos (`todos.add`, `todos.list`, `todos.complete`, `tavi todos list`) · **Center → Schedule** · **Settings → Abilities → Your to-do list**
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Ask Tavi to add to your list
 

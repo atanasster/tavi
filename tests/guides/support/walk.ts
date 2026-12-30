@@ -194,7 +194,9 @@ const QR_ENCODER = join(root, "apps/ui/node_modules/uqr/dist/index.mjs");
 /** Each pairing QR code holds the bot's address: it is drawn again from its link with the placeholders in. */
 async function redactQrCodes(page: Page, pairs: readonly (readonly [string, string])[]): Promise<void> {
   for (const box of await page.locator(".pairing-layout:has(svg.qr-code)").all()) {
-    const link = await box.locator(".pairing-links a").getAttribute("href");
+    // An invite writes its link out; the others give it to be pressed.
+    const written = box.locator("code.link-shown");
+    const link = (await written.count()) > 0 ? await written.textContent() : await box.locator(".pairing-links a").getAttribute("href");
     if (link === null) throw new Error("a pairing QR code with no link: it cannot be redacted");
     const { encode } = (await import(QR_ENCODER)) as {
       encode(value: string, options: object): { data: boolean[][]; size: number };

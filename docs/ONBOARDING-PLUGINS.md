@@ -52,7 +52,7 @@ const acmeOnboarding = {
       { id: "slack", kind: "channels", title: "Message Tavi from Slack", body: "Pair yourself in #tavi. Telegram is not used at ACME.", optional: true, featured: ["slack"] },
       { id: "about", kind: "about", title: "About you", body: "Your name and time zone.", optional: true, about: { fields: ["name", "timezone"] } },
       { id: "service", kind: "service", title: "Keep Tavi running", body: "Start it with your computer.", optional: true, surfaces: ["cli"] },
-      { id: "ideas", kind: "ideas", title: "Try something", body: "A few things Tavi can do for you now.", optional: true },
+      { id: "ideas", kind: "ideas", title: "Ask your first question", body: "Type your own, or start from one of these.", optional: true },
     ];
     return defineOnboardingFlow({
       abi: "tavi.onboarding/1",

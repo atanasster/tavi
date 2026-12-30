@@ -3,7 +3,7 @@
 Give a long chat a fresh start without losing it: its earlier turns are summarized for the model and archived, and the chat goes on from the summary. About three minutes.
 
 > **Uses:** fresh context in the chat panel's **Setup** tab, under **Memory** (`tavi ui`) · `/compact` in the terminal chat (`tavi chat`) · the chat's saved history (`tavi tasks history <task-id>`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Talk for a while
 

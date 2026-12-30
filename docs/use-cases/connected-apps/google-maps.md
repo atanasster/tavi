@@ -3,7 +3,7 @@
 Let Tavi ground answers about places, routes and weather in Google Maps, with your own Maps Platform key, each answer linking its Google Maps sources. About ten minutes.
 
 > **Uses:** Google Maps Grounding Lite (`mcp.gmaps`: `search_places`, `compute_routes`, `search_along_route`, `lookup_weather`) · **Settings → Apps** · the credential store (`tavi credentials list`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Google account, for Google's Maps Demo Key or a Maps Platform API key (the sheet links where to get each)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Google account, for Google's Maps Demo Key or a Maps Platform API key (the sheet links where to get each)
 
 ## 1. Pick Google Maps
 

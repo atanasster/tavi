@@ -3,7 +3,7 @@
 Email Tavi from anywhere and get its answer in the same thread, through your own Gmail account. It reads only the mail you label for it, never the rest of your inbox. About ten minutes once Gmail is signed in.
 
 > **Uses:** the Gmail channel (`tavi.gmail`, **Settings → Apps**) · **Settings → People**
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a Google account added and signed in with **Write to Tavi through it** ticked ([Connect Google Calendar](../connected-apps/connect-google-calendar.md), steps 1 to 5, leaving that box ticked)
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a Google account added and signed in with **Write to Tavi through it** ticked ([Connect Google Calendar](../connected-apps/connect-google-calendar.md), steps 1 to 5, leaving that box ticked)
 
 ## 1. Label the mail Tavi reads
 

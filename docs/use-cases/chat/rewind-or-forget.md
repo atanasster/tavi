@@ -3,7 +3,7 @@
 Take back a message and send it again differently, print a chat's saved history as Markdown, or erase what a chat saved. About five minutes.
 
 > **Uses:** **Rewind to here** on a message and **Forget history…** in the chat panel (`tavi ui`) · the chat's saved history (`tavi tasks history <task-id>`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Have a short conversation
 

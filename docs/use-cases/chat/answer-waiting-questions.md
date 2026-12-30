@@ -3,7 +3,7 @@
 See in one list every question Tavi asked you and every call waiting for your approval, across all your chats and schedules, and answer each from the terminal or the canvas. About five minutes.
 
 > **Uses:** questions (`operator.ask_user`) · approvals · `tavi needs` and `tavi answer <task-id> <answer>` · the Command Center's Approvals
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. List what is waiting
 

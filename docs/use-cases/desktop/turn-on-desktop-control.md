@@ -3,7 +3,7 @@
 Let Tavi see and type in an app you choose, such as a TextEdit document, each action after its own approval card. Experimental, macOS only, and off until you turn it on. About fifteen minutes.
 
 > **Uses:** desktop control (`tavi.desktop`: `desktop.observe`, `desktop.act`) · `desktop.grantedApps` · approvals · macOS Accessibility and Screen Recording
-> **Before you start:** a Mac with macOS 14 or newer and the Xcode Command Line Tools (`xcode-select --install`) · a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a new TextEdit document with nothing in it you mind losing
+> **Before you start:** a Mac with macOS 14 or newer and the Xcode Command Line Tools (`xcode-select --install`) · a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a new TextEdit document with nothing in it you mind losing
 
 ## 1. Turn on desktop control
 

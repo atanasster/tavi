@@ -6,7 +6,7 @@ Name a topic and Tavi counts how much it is talked about across free public sour
 > **Asks first:** Trends
 > **Runs:** Daily
 > **Idea card:** "Watch a topic's trend" (`work.trend-radar`)
-> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the Trends app built from the repository with `pnpm --filter @tavi/plugin-trends build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Trends](../../../TRENDS.md#install)) · the heartbeat on, for the alerts ([Tune the heartbeat](../../automation/heartbeat.md))
+> **Before you start:** a model connected ([Connect your first model](../../get-started/first-model.md)) · the canvas open ([Open the web canvas and walk through Welcome](../../get-started/web-canvas-tour.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../../get-started/keep-tavi-running.md)) · the Trends app built from the repository with `pnpm --filter @tavi/plugin-trends build` ([Install and enable a plugin](../../extend/install-a-plugin.md), [Trends](../../../TRENDS.md#install)) · the heartbeat on, for the alerts ([Tune the heartbeat](../../automation/heartbeat.md))
 
 ## 1. Add the Trends app
 

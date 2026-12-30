@@ -52,7 +52,7 @@ export function statusText(status: HubStatus, t: CoreT, { justTurned, atOwner }:
     t("cli.hub.on", { name: status.admin.name }),
     ...status.urls.map((url) => (status.open.includes(url) || status.open.length === 0 ? `  ${url}` : `  ${t("cli.hub.closed", { url })}`)),
   ];
-  if (status.open.length === 0) lines.push(atOwner ? unanswered(status, t) : t("cli.hub.notRunning"));
+  if (status.open.length === 0) lines.push(atOwner ? unanswered(status, t) : t("cli.hub.notServed"));
   if (status.tailscale !== undefined) lines.push(t("cli.hub.tailscale", { url: status.tailscale }));
   if (justTurned && status.urls.some((url) => url.startsWith("http://"))) lines.push(t("cli.hub.plainHttp"));
   return lines.join("\n");

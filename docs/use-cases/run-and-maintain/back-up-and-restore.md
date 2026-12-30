@@ -3,7 +3,7 @@
 Take a snapshot of everything Tavi keeps, export it as plain files any tool can read, and bring a snapshot back when something goes wrong. About five minutes.
 
 > **Uses:** snapshots (`tavi backup --out <folder>`) · a portable export (`tavi export --out <folder>`) · restoring (`tavi restore --from <folder>`)
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · some data worth keeping, such as a to-do ([Keep a to-do list, in Tavi or in your own task app](../automation/keep-a-todo-list.md))
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · some data worth keeping, such as a to-do ([Keep a to-do list, in Tavi or in your own task app](../automation/keep-a-todo-list.md))
 
 ## 1. Take a backup
 

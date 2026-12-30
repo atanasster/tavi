@@ -3,7 +3,7 @@
 Change course while Tavi is still working, without stopping it: send a correction into the turn that is running, or line up your next message to go as soon as it ends. About five minutes.
 
 > **Uses:** the terminal chat (`/steer`, queued messages) · the canvas's queue (**Send now**, **Cancel**) · web search (`web_search`), for a turn that takes a few steps
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · web search set up ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · web search set up ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Steer a running turn
 

@@ -3,7 +3,7 @@
 Connect a model provider, make one of its models the default, give the quicker background jobs a cheaper model, and pick a model for a single chat. The example is OpenRouter, with Gemini Flash for chats and Claude Haiku for the fast role. About five minutes.
 
 > **Uses:** model connections (`tavi models list`, `discover`, `test`) · roles (`tavi models roles`, `set-default`, `set-role`) · **Settings → Models** · the composer's model picker
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a key from the provider, saved in a file only you can read (`chmod 600`)
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a key from the provider, saved in a file only you can read (`chmod 600`)
 
 ## 1. Store the key
 

@@ -3,7 +3,7 @@
 Talk to Tavi from Telegram through a bot of your own: add the bot from a terminal, pair your account with a one-time code, and say hello. About five minutes.
 
 > **Uses:** channels (`tavi channels list`, **Settings → Apps**) · allowed people (**Settings → People**, `tavi channels people`) · pairing with a one-time code
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · Telegram on your phone or computer
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · Telegram on your phone or computer
 
 ## 1. Create a bot and add it
 

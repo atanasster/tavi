@@ -3,7 +3,7 @@
 Let Tavi check in on its own: tell it what to keep an eye on, the hours it may look and message you, and how it tells you. It stays quiet unless something needs you. About five minutes.
 
 > **Uses:** the heartbeat (**Center → Heartbeat**, `tavi heartbeat status`) · the `/heartbeat` command in a chat
-> **Before you start:** a model connected, with a *Fast* model for its checks ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected, with a *Fast* model for its checks ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Turn it on
 

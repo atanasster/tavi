@@ -55,14 +55,15 @@ walkGuide("get-started/web-canvas-tour", {
       expect(checklistState(walk.tavi, "ideas")).toBe("done");
     },
     "tell-tavi-about-you": async (walk) => {
-      const page = await walk.open("/");
+      const page = await walk.page();
+      await page.getByRole("navigation").getByRole("button", { name: /^Home/ }).first().click();
       await page
         .getByRole("region", { name: /^Setup checklist/ })
         .getByRole("button", { name: "About you", exact: true })
         .click();
       await page.waitForURL(/\/welcome\/about$/);
       await page.getByLabel("Your name").fill("Alex");
-      await expect(page.getByLabel("Your time zone").inputValue()).resolves.toBe("Europe/London");
+      await expect(page.getByLabel("Your time zone").textContent()).resolves.toContain("London");
       // Saving moves Welcome on to the next step: the picture shows the form as the reader fills it.
       await walk.shot();
       await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -87,10 +88,18 @@ walkGuide("get-started/web-canvas-tour", {
       await page.getByRole("option", { name: "Tavily", exact: true }).click();
       await walk.shot();
       await page.getByRole("button", { name: "Add and test", exact: true }).click();
+      const refused = page.getByText("rate limited");
+      await refused.or(page.getByText("Do this in a terminal:")).first().waitFor();
+      const isRefused = await refused.isVisible();
+      if (isRefused) {
+        walk.unwalked("Tavily's free use was spent just now: the step is skipped, as its text says it can be");
+        await page.getByRole("button", { name: "Skip", exact: true }).click();
+      }
       // The walk's owner runs in a terminal, not as a service: Welcome lists that step next, done in a terminal.
       await page.waitForURL(/\/welcome\/service$/, { timeout: 30_000 });
       await page.getByText("Do this in a terminal:").waitFor();
       await page.getByRole("button", { name: "Skip", exact: true }).click();
+      // Added before it is tested, so it is there where its free use was spent too.
       expect(walk.tavi("search", "list")).toMatch(/tavily/i);
     },
   },

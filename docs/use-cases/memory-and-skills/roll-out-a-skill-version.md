@@ -3,7 +3,7 @@
 Try a new version of a skill in one chat before every chat gets it, then open it to all, or roll back to the old one. About ten minutes.
 
 > **Uses:** skills (`tavi skills pin-rollout <skill-id> --task <task-id>`, `rollout-status`, `clear-rollout`, `activate`) · **Center → Memory & skills → Skills**
-> **Before you start:** Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a skill with a version active ([Add a skill from a SKILL.md folder](install-a-skill.md)) · a chat to try the new version in
+> **Before you start:** Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a skill with a version active ([Add a skill from a SKILL.md folder](install-a-skill.md)) · a chat to try the new version in
 
 ## 1. Import the new version
 

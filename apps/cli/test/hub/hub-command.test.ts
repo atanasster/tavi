@@ -91,7 +91,7 @@ describe("tavi hub", () => {
     expect(on.exit, on.err).toBe(0);
     expect(on.out).toContain("Ana signs in at");
     expect(on.out).toContain(`http://10.255.254.254:${String(DEFAULT_HUB_PORT)}\n`);
-    expect(on.out).toContain(where === "at a running owner" ? "run `tavi ui`" : "run `tavi serve` and `tavi ui`");
+    expect(on.out).toContain("Nothing answers there yet: run `tavi start`.");
     expect(on.out).toContain("The http addresses are not encrypted");
     expect(on.out).not.toContain(PASSWORD);
 

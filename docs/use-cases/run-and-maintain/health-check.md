@@ -3,7 +3,7 @@
 See at a glance whether Tavi is healthy, check its database in depth, stop a turn that runs too long, and free a task a crash left behind. About ten minutes.
 
 > **Uses:** health report (`tavi doctor`, `tavi doctor --deep`) · stopping work (`tavi abort <task-id>`, `tavi cancel <task-id> --reason <why>`) · crash recovery (`tavi recover <task-id> --generation 1 --reason <why>`) · the owner's log (`tavi logs`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Run the health check
 

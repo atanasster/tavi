@@ -3,7 +3,7 @@
 Set up something Tavi does on its own, on a cadence, by saying so in a chat, then move it, pause it or cancel it the same way. Each change shows you a card first. About five minutes.
 
 > **Uses:** schedules (`schedules.create`, `schedules.update`, `schedules.pause`, `schedules.cancel`) · approvals · `tavi schedules list`
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Ask for a schedule
 

@@ -37,7 +37,7 @@ walkGuide("get-started/setup-checklist", {
       await card(page).getByRole("button", { name: "About you", exact: true }).click();
       await page.waitForURL(/\/welcome\/about$/);
       await page.getByLabel("Your name").fill("Alex");
-      await expect(page.getByLabel("Your time zone").inputValue()).resolves.toBe("Europe/London");
+      await expect(page.getByLabel("Your time zone").textContent()).resolves.toContain("London");
       // Saving moves Welcome on: the picture shows the form as the reader fills it.
       await walk.shot();
       await page.getByRole("button", { name: "Save", exact: true }).click();

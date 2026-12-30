@@ -3,7 +3,7 @@
 Put a token ceiling on each run of a schedule, so one that goes wrong stops instead of spending on, and set a monthly budget for all your scheduled work, so you hear before it runs high. About five minutes.
 
 > **Uses:** schedules (**Token ceiling** in the schedule form, `tavi schedules update <name> --max-tokens 50000`) · the monthly budget (`tavi config set scheduled.monthlyTokenBudget 500000`) · **Center → Schedule**
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a schedule to cap ([Run a task every weekday morning](schedule-a-task.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a schedule to cap ([Run a task every weekday morning](schedule-a-task.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Set a token ceiling
 

@@ -3,7 +3,7 @@
 Let Tavi do the browsing and step in yourself for the parts that are yours: signing in, and placing an order. You type into the page in the canvas; Tavi waits, doesn't see what you type, and carries on once you hand the browser back. About ten minutes.
 
 > **Uses:** the agent's browser (`browser.request_handoff`) · taking over in the canvas (**Take control**, **Done — hand back**) · the live browser view
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open on this computer ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · an account on the site
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open on this computer ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · an account on the site
 
 ## 1. Ask for something behind a sign-in
 

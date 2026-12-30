@@ -55,7 +55,7 @@ const acmeOnboarding: OnboardingProvider = {
         optional: true,
         surfaces: ["cli"],
       },
-      { id: "ideas", kind: "ideas", title: "Try something", body: "A few things Tavi can do for you now.", optional: true },
+      { id: "ideas", kind: "ideas", title: "Ask your first question", body: "Type your own, or start from one of these.", optional: true },
     ] as const;
     return defineOnboardingFlow({
       abi: ONBOARDING_ABI,

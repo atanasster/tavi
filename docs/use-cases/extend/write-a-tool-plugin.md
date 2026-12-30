@@ -3,7 +3,7 @@
 Give Tavi a tool of your own: a folder with a manifest and a few lines of JavaScript, checked, tried live and then installed. The example splits a bill. About fifteen minutes.
 
 > **Uses:** plugins (`tavi serve --dev-plugin <folder>`, `tavi plugins validate <folder>`, `tavi plugins install <folder>`) · your plugin's tool (`acme.tip.split`) · the web canvas
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · Node.js, to run your code · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · Node.js, to run your code · a plugin installed once, to see how it goes ([Install and enable a plugin](install-a-plugin.md))
 
 ## 1. Describe the tool
 

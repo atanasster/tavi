@@ -3,7 +3,7 @@
 Give Tavi an email address of its own on your domain, such as `tavi@mail.example.com`, through your Mailgun account: email it from anywhere and it answers from that address. About twenty minutes, plus Mailgun's own domain setup.
 
 > **Uses:** the Mailgun email channel (`tavi.mailgun`, `tavi channels add mailgun`) · the webhook listener (`tavi channels ingress --port 48734`) · **Settings → People**
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Mailgun account with a sending domain it verified (a domain in Mailgun's EU region adds `--set region=eu` in step 1) · an https address that reaches this computer, such as a reverse proxy or a tunnel, for the mail coming in
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a Mailgun account with a sending domain it verified (a domain in Mailgun's EU region adds `--set region=eu` in step 1) · an https address that reaches this computer, such as a reverse proxy or a tunnel, for the mail coming in
 
 ## 1. Add the Mailgun connection
 

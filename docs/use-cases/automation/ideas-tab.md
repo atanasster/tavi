@@ -3,7 +3,7 @@
 See what Tavi offers to do for you, from what you told it and what it can do here, then keep one, have one run every day, or try one now. About five minutes.
 
 > **Uses:** the **Ideas** tab in the web canvas (`tavi ideas list`) · routines, for an idea that repeats
-> **Before you start:** a model connected, with a *Fast* model to word the ideas ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected, with a *Fast* model to word the ideas ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Open the Ideas tab
 

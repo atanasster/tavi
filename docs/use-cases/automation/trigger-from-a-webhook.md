@@ -3,7 +3,7 @@
 Let another program start a schedule the moment something happens, such as a shop sending a new order, by calling the schedule's own webhook with its secret. What the call carries reaches the run as data to read, never as instructions. About ten minutes.
 
 > **Uses:** schedules (`tavi schedules webhook <schedule> on`, **Webhook** on a schedule's page) · the webhook listener (`tavi channels ingress --port 48731`) · your Home conversation
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Make the schedule
 

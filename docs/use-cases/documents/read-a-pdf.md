@@ -3,7 +3,7 @@
 Attach a PDF in the canvas, get a short summary, lift a table out of it as a table, and ask about one clause. About three minutes.
 
 > **Uses:** the composer's attachments (`tavi ui`) · reading a PDF (`pdf.read`)
-> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi start` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Attach the PDF
 
