@@ -279,6 +279,7 @@ export function PageRoute({
           view={view}
           sub={page.settingsSub}
           find={page.settingsFind}
+          addDevice={page.addDevice}
           ruleId={ruleFocus}
           connected={connected}
           ideas={offersIdeas}

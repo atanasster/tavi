@@ -19,7 +19,7 @@ Tavi can only fill in what it knows. Save the details as a memory: `tavi memory 
 
 ## 2. Attach the form
 
-Choose **New chat** above the chats to open a chat of its own, attach the PDF with the paperclip, and send the prompt with the file's name in it: `Fill in this school form from what you know about my child, and mark anything you're missing: trip-permission.pdf` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own, attach the PDF with the paperclip, and send the prompt with the file's name in it: `Fill in this school form from what you know about my child, and mark anything you're missing: trip-permission.pdf` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with trip-permission.pdf attached and the prompt](../../../assets/use-cases/everyday/home-family-and-pets/school-forms/02-attach-the-form.webp)
 

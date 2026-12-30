@@ -7,7 +7,7 @@ Have Tavi clone a repository, read its history, commit a change and start a new 
 
 ## 1. Ask Tavi to clone a repository
 
-Start a new chat with **+** and ask, for example, `Clone the git repository at ~/code/recipes.git into a folder called recipes.` Tavi stops at **Needs your approval** with the exact `git clone` command it will run in the sandbox; choose **Allow once**.
+Start a new chat with **New → New chat** and ask, for example, `Clone the git repository at ~/code/recipes.git into a folder called recipes.` Tavi stops at **Needs your approval** with the exact `git clone` command it will run in the sandbox; choose **Allow once**.
 
 <!-- cover -->
 ![The approval card: Run git clone of recipes.git into recipes in the sandbox, sandbox.run, with Allow once, Allow for this chat, Always allow and Deny](../../assets/use-cases/files-and-code/clone-a-repo/01-ask-tavi-to-clone-a-repository.webp)

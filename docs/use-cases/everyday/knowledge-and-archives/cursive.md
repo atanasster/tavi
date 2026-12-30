@@ -10,7 +10,7 @@ Send Tavi a scan of a letter or record and it writes out what it can read, marki
 
 ## 1. Ask for it
 
-Scan or photograph the page straight on, in good light. The canvas takes a picture as a GIF, so save it as one first ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New chat** above the chats to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt: `Transcribe this handwritten document and mark any words you're unsure of: letter.gif` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Scan or photograph the page straight on, in good light. The canvas takes a picture as a GIF, so save it as one first ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New** above the chats, then **New chat**, to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt: `Transcribe this handwritten document and mark any words you're unsure of: letter.gif` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with letter.gif attached and the transcribe prompt typed in](../../../assets/use-cases/everyday/knowledge-and-archives/cursive/01-ask-for-it.webp)
 

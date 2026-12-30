@@ -10,7 +10,7 @@ Tavi plans a gradual changeover day by day, reminds you of each step, and keeps 
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your pet and both foods in it: `Plan a gradual switch of my dog from Hillside Puppy Kibble to Meadow Adult Kibble, with daily reminders and a symptom log.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your pet and both foods in it: `Plan a gradual switch of my dog from Hillside Puppy Kibble to Meadow Adult Kibble, with daily reminders and a symptom log.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with a dog and two made-up foods filled in](../../../assets/use-cases/everyday/home-family-and-pets/pet-diet/01-ask-for-it.webp)
 

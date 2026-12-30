@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { chats, composerHint, openSetup, send, showChats } from "../support/steps.js";
+import { beginChat, chats, composerHint, openSetup, send, showChats } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const MESSAGE = "I'm planning a surprise party for my friend Sam on 14 November. Suggest three themes, in one line.";
@@ -13,7 +13,7 @@ walkGuide("chat/private-chats", {
     "start-a-private-chat": async (walk) => {
       const page = await walk.open("/");
       await showChats(page);
-      await page.getByRole("button", { name: "New private chat" }).click();
+      await beginChat(page, "Private chat");
       await expect.poll(() => composerHint(page)).toBe("Start a private chat: memory off, forgotten a day after its last message…");
       await walk.shot();
     },

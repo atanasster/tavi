@@ -10,7 +10,7 @@ Tell Tavi how much you ride, and it works out when your chain, cassette and brak
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your distance in it: `Help me track wear on my bike: I ride about 80 km a week. Tell me when the chain, cassette and pads are due.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your distance in it: `Help me track wear on my bike: I ride about 80 km a week. Tell me when the chain, cassette and pads are due.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with 80 km a week filled in](../../../assets/use-cases/everyday/vehicles/bike-wear/01-ask-for-it.webp)
 

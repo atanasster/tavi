@@ -223,6 +223,11 @@ describe("Settings → Home devices", () => {
     expect(asked).toEqual([pair, { ...pair, sounding: true }]);
   });
 
+  it("opens at its form when a device is to be added", async () => {
+    const { dialog } = await hardware({ add: 1 });
+    expect(dialog().textContent).toContain("Add a device");
+  });
+
   it("offers no approval of what it cannot read, and names the devices that have the same", async () => {
     const { declares: _declares, ...unread } = pending;
     const one = await hardware({ at: "greenhouse", review: { ...unread, texts: [] } });

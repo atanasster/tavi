@@ -10,7 +10,7 @@ Give Tavi your vet's record and the kennel's rules. It tells you what's in date 
 
 ## 1. Attach the record and the rules
 
-Choose **New chat** above the chats to open a chat of its own, attach both PDFs with the paperclip, and send the prompt with their names in it: `Check my pet's vaccine record biscuit-vaccine-record.pdf against the boarding rules of Willow Farm Kennels in kennel-rules.pdf, and remind me before anything lapses.` Biscuit, his record and the kennels are all made up. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own, attach both PDFs with the paperclip, and send the prompt with their names in it: `Check my pet's vaccine record biscuit-vaccine-record.pdf against the boarding rules of Willow Farm Kennels in kennel-rules.pdf, and remind me before anything lapses.` Biscuit, his record and the kennels are all made up. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with both PDFs attached and the prompt](../../../assets/use-cases/everyday/home-family-and-pets/pet-vaccines/01-attach-the-record-and-the-rules.webp)
 

@@ -19,7 +19,7 @@ Run `tavi plugins install packages/external/places-open/dist-plugin`, then `tavi
 
 ## 2. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your day in it: `Plan a day in Porto around azulejo tiles and old bookshops, grouping nearby sights and places to eat that suit a vegetarian.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your day in it: `Plan a day in Porto around azulejo tiles and old bookshops, grouping nearby sights and places to eat that suit a vegetarian.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with Porto, tiles and bookshops, and a vegetarian filled in](../../../assets/use-cases/everyday/travel/itinerary/02-ask-for-it.webp)
 

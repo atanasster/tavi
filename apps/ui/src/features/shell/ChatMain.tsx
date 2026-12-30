@@ -16,6 +16,7 @@ import { ShareChat } from "../chat/ShareChat.js";
 import { PrivateChatMark } from "../chat/MemoryMode.js";
 import { MemoryUsed } from "../chat/MemoryUsed.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
+import type { NewChat } from "../chat/new-chat.js";
 import type { CanvasStore } from "../chat/store/types.js";
 import { TaintChip } from "../chat/TaintChip.js";
 import type { useChatModel } from "../chat/use-chat-model.js";
@@ -92,6 +93,7 @@ export function ChatMain({
   offersOnboarding,
   homeChat,
   toHome,
+  newChat,
   memoryRow,
   chatRow,
   rowDeeds,
@@ -121,6 +123,8 @@ export function ChatMain({
   readonly offersOnboarding: boolean;
   readonly homeChat: boolean;
   readonly toHome: boolean;
+  /** What a chat not started yet is given before its first message. */
+  readonly newChat: NewChat;
   /** The chat on screen as the chat list reads it, for a private chat's mark in the header. */
   readonly memoryRow: NonNullable<ReturnType<CanvasStore["getSnapshot"]>["directory"]>["rows"][number] | undefined;
   /** The chat on screen as the chat list reads it: whose it is, and who else is in it. */
@@ -291,6 +295,7 @@ export function ChatMain({
         }
         state={state}
         session={current}
+        newChat={newChat}
         acting={acting}
         onSubmit={send}
         onUpload={uploadAttachment}

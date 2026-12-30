@@ -166,7 +166,7 @@ export async function newChat(page: Page): Promise<void> {
     .first()
     .click({ timeout: 8_000 })
     .catch(() => undefined);
-  const button = page.getByRole("button", { name: /^New (side )?chat$/ }).first();
+  const button = page.getByRole("button", { name: "New", exact: true }).first();
   // The button can stay away from a page opened on a busy machine: a reload brings it.
   await button.waitFor({ timeout: 20_000 }).catch(async () => {
     await page.reload();
@@ -182,8 +182,9 @@ export async function newChat(page: Page): Promise<void> {
     )
       .replace(/\s+/g, " ")
       .slice(0, 600);
-    throw new Error(`no New chat button on ${page.url()}: ${shown}`, { cause: error });
+    throw new Error(`no New button on ${page.url()}: ${shown}`, { cause: error });
   });
+  await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
 }
 
 /** Sends `text` from the composer; returns how many answers the chat had before it, for `allowUntilAnswered`. */

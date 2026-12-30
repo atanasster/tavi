@@ -54,6 +54,10 @@ export const chat = {
   "chat.empty.home": "Попитай Tavi нещо — отива в „Начало“.",
   "chat.empty.private":
     "Поверителен чат: нищо от него не се запомня, не излиза при търсене в старите чатове и се забравя ден след последното съобщение.",
+  "chat.empty.purpose": "Попитай Tavi нещо, за да започнеш чата. Предназначението му тръгва с първото ти съобщение.",
+  "chat.newPurpose.title": "Нов чат с предназначение",
+  "chat.newPurpose.start": "Започни чата",
+  "chat.newPurpose.cancel": "Отказ",
   "chat.empty.new": "Попитай Tavi нещо, за да започнеш чат.",
   "chat.loadEarlier": "Покажи по-ранните ходове",
   "chat.suggestions": "Предложения",

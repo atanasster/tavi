@@ -42,6 +42,30 @@ const preview: SystemPromptPreview = {
   baseText: "Mine.",
 };
 
+describe("the purpose of a chat somebody else shared", () => {
+  it("is read, with whose it is to change, and nothing beneath it is asked for", async () => {
+    const asked: string[] = [];
+    const current = { taskId: "party", revision: 1, text: "Plan the party.", author: "person:Sam", recordedAt: "2026-09-20T10:00:00.000Z" };
+    const client: SettingsClient = {
+      request: async (command) => {
+        asked.push(command);
+        return command === "chat-context"
+          ? { ok: true, result: { taskId: "party", revision: 1, current } }
+          : { ok: false, error: { code: "NOT_AUTHORIZED", message: "not yours" } };
+      },
+    };
+    const page = await mount(
+      <InWorkspace client={client} workspaceId="default">
+        <Instructions session={{ taskId: "party" } as never} editable whose="Sam" />
+      </InWorkspace>,
+    );
+    expect(page.textContent).toContain("Plan the party.");
+    expect(page.textContent).toContain("Only Sam can change this.");
+    expect(page.querySelector("textarea")).toBeNull();
+    expect(asked).toEqual(["chat-context"]);
+  });
+});
+
 describe("the chat panel's Memory tab, read-only", () => {
   it("folds the workspace's memory away under its count, and says how many proposals wait", async () => {
     const client: SettingsClient = {

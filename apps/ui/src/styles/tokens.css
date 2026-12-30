@@ -348,6 +348,16 @@
   --code-number: 20 80% 34%;
   --code-comment: 152 7% 35%;
   --code-title: 205 78% 32%;
+  /* The colours a person can give a chat's icon: the picture in the ink, on a tint of it. The green is the primary. */
+  --chat-green: 163 55% 27%;
+  --chat-blue: 205 78% 32%;
+  --chat-violet: 265 45% 44%;
+  --chat-pink: 325 60% 38%;
+  --chat-red: 0 70% 42%;
+  --chat-orange: 20 85% 34%;
+  --chat-yellow: 45 90% 25%;
+  --chat-grey: 152 7% 35%;
+
   /* QR code: always dark modules on a white ground in both themes. */
   --qr-paper: 0 0% 100%;
   --qr-ink: 0 0% 0%;
@@ -387,6 +397,14 @@
     --border: 155 9% 46%;
     --input: 155 9% 46%;
     --ring: 158 56% 64%;
+    --chat-green: 158 56% 64%;
+    --chat-blue: 199 89% 68%;
+    --chat-violet: 262 75% 79%;
+    --chat-pink: 325 75% 76%;
+    --chat-red: 0 80% 74%;
+    --chat-orange: 24 90% 70%;
+    --chat-yellow: 50 85% 62%;
+    --chat-grey: 153 10% 70%;
     --code-keyword: 285 70% 76%;
     --code-string: 158 60% 66%;
     --code-number: 28 90% 70%;

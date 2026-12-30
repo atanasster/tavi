@@ -2986,7 +2986,7 @@
       "type": "table",
       "name": "tavi_tasks",
       "tbl_name": "tavi_tasks",
-      "sql": "CREATE TABLE \"tavi_tasks\" (\n  task_id        TEXT PRIMARY KEY,\n  workspace_id  TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  thread_id     TEXT NOT NULL,\n  status        TEXT NOT NULL,\n  final_text    TEXT,\n  operation_key TEXT,\n  created_at    TEXT NOT NULL,\n  updated_at    TEXT NOT NULL\n, checkpoint_namespace TEXT NOT NULL DEFAULT '', origin TEXT, origin_schedule_id TEXT, tool_count INTEGER, execution_policy_json TEXT, title TEXT, summary TEXT, summary_state TEXT CHECK (summary_state IN ('pending', 'done', 'failed', 'skipped')), summarized_at TEXT, title_override TEXT, chat_kind TEXT CHECK (chat_kind IN ('home', 'side', 'worker', 'run')), parent_chat_id TEXT, transcript_seq_floor INTEGER, rewind_admission_ids TEXT, memory_mode TEXT CHECK (memory_mode IN ('off', 'private')), memory_on_at TEXT, summary_input_hash TEXT)"
+      "sql": "CREATE TABLE \"tavi_tasks\" (\n  task_id        TEXT PRIMARY KEY,\n  workspace_id  TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  thread_id     TEXT NOT NULL,\n  status        TEXT NOT NULL,\n  final_text    TEXT,\n  operation_key TEXT,\n  created_at    TEXT NOT NULL,\n  updated_at    TEXT NOT NULL\n, checkpoint_namespace TEXT NOT NULL DEFAULT '', origin TEXT, origin_schedule_id TEXT, tool_count INTEGER, execution_policy_json TEXT, title TEXT, summary TEXT, summary_state TEXT CHECK (summary_state IN ('pending', 'done', 'failed', 'skipped')), summarized_at TEXT, title_override TEXT, chat_kind TEXT CHECK (chat_kind IN ('home', 'side', 'worker', 'run')), parent_chat_id TEXT, transcript_seq_floor INTEGER, rewind_admission_ids TEXT, memory_mode TEXT CHECK (memory_mode IN ('off', 'private')), memory_on_at TEXT, summary_input_hash TEXT, icon TEXT, icon_color TEXT)"
     },
     {
       "type": "table",
@@ -3745,6 +3745,10 @@
       },
       {
         "migration_id": "0062_sidebar_marks",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0063_chat_icon",
         "applied_at": "<timestamp>"
       }
     ]

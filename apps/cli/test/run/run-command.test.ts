@@ -424,6 +424,13 @@ describe("startRun", () => {
     expect(admitted[0]?.chatInstructions).toBeUndefined();
   });
 
+  it("hands a new chat's name and icon to its admission", async () => {
+    const { deps, admitted } = harness(() => ({ status: "completed", finalText: "ok" }));
+    const chatName = { title: "Lisbon", icon: { name: "travel", color: "blue" } } as const;
+    await startRun(deps, { ...request, chatName });
+    expect(admitted[0]?.chatName).toEqual(chatName);
+  });
+
   it("answers a failure before onAdmitted as the error, releasing its subscription", async () => {
     const { deps, released } = harness(() => waitingOn(1));
     const answer = await startRun(

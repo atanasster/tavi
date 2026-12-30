@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 
 import { guideCode, plugin, pluginFolder, ready, validate } from "../support/extend.js";
-import { askForApproval, dismissChecklist, restartOwner, turnEnded, useRealTmpdir } from "../support/steps.js";
+import { askForApproval, beginChat, dismissChecklist, restartOwner, turnEnded, useRealTmpdir } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 useRealTmpdir();
@@ -50,10 +50,7 @@ walkGuide("extend/write-a-mod", {
     "ask-for-a-destructive-command": async (walk) => {
       const page = await walk.open("/");
       await dismissChecklist(page);
-      await page
-        .getByRole("button", { name: /^New (side )?chat$/ })
-        .first()
-        .click();
+      await beginChat(page);
       await askForApproval(page, "Use the shell to run: rm -rf build");
       expect(walk.taviJson<Pending>("approvals", "list").rows.map((row) => row.record.toolId)).toEqual(["sandbox.run"]);
       const card = page.locator("section.round").last();

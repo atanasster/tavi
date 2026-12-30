@@ -69,10 +69,13 @@ const waits = ({ manifests }: ServedDeviceInfo): boolean => manifests.some(({ st
 /** Settings → Home devices: the home's own small devices, for an admin to let in, name, place, approve and take out, each on a page of its own. */
 export function Hardware({
   sub,
+  add,
   onOpen,
 }: {
   /** The device whose page is open, and which part of it (`deviceOfSub`); none, their list. */
   readonly sub?: string | undefined;
+  /** Opened to add a device, and which time that was asked for. */
+  readonly add?: number | undefined;
   readonly onOpen: OpenSettings;
 }) {
   const t = useT();
@@ -88,7 +91,7 @@ export function Hardware({
   }, LIVE_POLL_MS);
   const { busy, note, tone, run, say, clear } = useAction(reload);
   const { askProven, dialog } = useProven();
-  const [open, setOpen] = useState<Open>();
+  const [open, setOpen] = useState<Open | undefined>(add === undefined ? undefined : { what: "add" });
   /** The page that a deed opened, of a device that is new or the list without one: what came of the deed is said there. */
   const [led, setLed] = useState<{ readonly to: string | undefined /** The list has had it. */; readonly listed?: boolean }>();
   useResetOnChange([sub], () => {
@@ -96,6 +99,9 @@ export function Hardware({
     clear();
     setLed(undefined);
     setOpen(undefined);
+  });
+  useResetOnChange([add], () => {
+    if (add !== undefined) setOpen({ what: "add" });
   });
   const lead = (to: string | undefined): void => {
     setLed({ to });

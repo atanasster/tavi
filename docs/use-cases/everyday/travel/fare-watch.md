@@ -10,7 +10,7 @@ Tavi compares flights for your route and dates across carriers, and a daily sche
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your trip in it: `Find the cheapest flights from London to Lisbon around 12 to 19 January 2027, and compare carriers and fares.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your trip in it: `Find the cheapest flights from London to Lisbon around 12 to 19 January 2027, and compare carriers and fares.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with London to Lisbon and January dates filled in](../../../assets/use-cases/everyday/travel/fare-watch/01-ask-for-it.webp)
 

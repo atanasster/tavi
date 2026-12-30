@@ -10,7 +10,7 @@ Give Tavi a PDF of a chapter or article, and it writes flashcards on the key ide
 
 ## 1. Attach the chapter
 
-Choose **New chat** above the chats to open a chat of its own, attach the PDF with the paperclip, and send the prompt: `Turn this chapter into Anki flashcards covering its key ideas: water-cycle.pdf` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own, attach the PDF with the paperclip, and send the prompt: `Turn this chapter into Anki flashcards covering its key ideas: water-cycle.pdf` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with water-cycle.pdf attached and the flashcards prompt](../../../assets/use-cases/everyday/learning/flashcards/01-attach-the-chapter.webp)
 

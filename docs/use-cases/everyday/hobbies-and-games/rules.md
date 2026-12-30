@@ -10,7 +10,7 @@ Give Tavi the game and the dispute, with the rulebook as a PDF, and it quotes th
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own. Attach the rulebook with the paperclip, and send the prompt with the game and the dispute in it: `In Hedgerow Harvest, my friend says a Fox card can be played on the turn it was drawn, and I say it can't. What do the rules say? hedgerow-harvest-rules.pdf` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own. Attach the rulebook with the paperclip, and send the prompt with the game and the dispute in it: `In Hedgerow Harvest, my friend says a Fox card can be played on the turn it was drawn, and I say it can't. What do the rules say? hedgerow-harvest-rules.pdf` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with hedgerow-harvest-rules.pdf attached and the question typed in](../../../assets/use-cases/everyday/hobbies-and-games/rules/01-ask-for-it.webp)
 

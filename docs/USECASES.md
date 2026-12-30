@@ -227,7 +227,7 @@ Each walkthrough below shows how to run a real workflow across Tavi's surfaces, 
   # Delegate background work to a named specialist agent:
   "@researcher Compare three flight options and post a summary back here"
   ```
-- **How governance works**: `Home` automatically rolls over into a new **epoch** when context grows large, summarizing earlier turns and flushing durable facts into memory review. Private chats (`tavi chat --private` or **New private chat** beside the chat list's + in `tavi ui`) never write to memory and are excluded from Ideas and Heartbeat reads.
+- **How governance works**: `Home` automatically rolls over into a new **epoch** when context grows large, summarizing earlier turns and flushing durable facts into memory review. Private chats (`tavi chat --private` or **New → Private chat** above the chats in `tavi ui`) never write to memory and are excluded from Ideas and Heartbeat reads.
 - **Deep-dive guides**: [CONCEPTS.md](CONCEPTS.md), [TERMINAL-UI.md](TERMINAL-UI.md), [WEB-UI.md](WEB-UI.md), [PRIVACY.md](PRIVACY.md), [ASYNC-PERSISTENCE.md](ASYNC-PERSISTENCE.md), [AUTOMATION.md — Agents and workers](AUTOMATION.md#agents-and-workers).
 
 ---

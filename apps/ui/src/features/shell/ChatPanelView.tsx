@@ -1,16 +1,23 @@
-import { pluginUiUrl, type ArtifactListRow, type ChatMemoryMode } from "@tavi/contracts";
-import { Suspense, useState } from "react";
+import { pluginUiUrl, type ArtifactListRow, type ChatMemoryMode, type TaskListRow } from "@tavi/contracts";
+import { Suspense, useState, type ReactNode } from "react";
 
 import { Activity, revealTurn, revealWaiting, waitingOf } from "../chat-panel/Activity.js";
 import { filesBadge, filesWaiting, type useChatSummary } from "../chat-panel/badges.js";
 import { ChatPanel } from "../chat-panel/ChatPanel.js";
+import { ChatIcon, NewChatIcon } from "../chat-icon/ChatIcon.js";
+import { setChatIcon } from "../chat-panel/api.js";
+import { Naming, NewNaming, TheirNaming } from "../chat-panel/Naming.js";
+import { hasPeople, People } from "../chat-panel/People.js";
 import { Reach } from "../chat-panel/Reach.js";
 import { Setup } from "../chat-panel/Setup.js";
 import { isPluginPanelTab, pluginPanelTab, setupSectionOf } from "../chat-panel/tabs.js";
 import { MemoryModeToggle } from "../chat/MemoryMode.js";
 import { useT } from "../../lib/i18n.js";
 import type { CanvasStore } from "../chat/store/types.js";
-import { listedChat, type ChatReach } from "../chat/shared-chat.js";
+import { ModelPicker } from "../chat/ModelPicker.js";
+import type { NewChat } from "../chat/new-chat.js";
+import { reduceModelName } from "../../lib/model-name.js";
+import { isOwnChat, isShared, listedChat, type ChatReach } from "../chat/shared-chat.js";
 import type { useChatModel } from "../chat/use-chat-model.js";
 import { ChatPanelTop } from "../plugin-host/ChatPanelTop.js";
 import { PluginPanelTab } from "../plugin-host/PluginPanelTab.js";
@@ -77,6 +84,7 @@ export function ChatPanelView({
   setBrowserExpanded,
   chatSummary,
   chatEditable,
+  chatContext,
   reach,
   rename,
   instructionsChanged,
@@ -85,7 +93,7 @@ export function ChatPanelView({
   toTranscript,
   artifact,
   client,
-  shownModel,
+  model,
   folders,
   canBrowse,
   principal,
@@ -93,8 +101,10 @@ export function ChatPanelView({
   memoryProposals,
   chatLive,
   chatChanged,
-  draftInstructions,
-  setDraftInstructions,
+  newChat,
+  setNewChat,
+  chatRow,
+  onLeft,
   sections,
   offersReminders,
   navigate,
@@ -114,6 +124,8 @@ export function ChatPanelView({
   readonly setBrowserExpanded: (expanded: boolean) => void;
   readonly chatSummary: ReturnType<typeof useChatSummary>;
   readonly chatEditable: boolean;
+  /** Whether the owner keeps a chat's purpose, which one somebody else shared shows too. */
+  readonly chatContext: boolean;
   /** Asks whether to delete the open chat; absent for one that is not the reader's to delete. */
   readonly onDelete: (() => void) | undefined;
   /** How the chat reaches the reader's others; absent for one that does not, or an owner that knows nothing of it. */
@@ -126,7 +138,7 @@ export function ChatPanelView({
   readonly toTranscript: (then: () => void) => void;
   readonly artifact: ArtifactListRow | undefined;
   readonly client: SettingsClient;
-  readonly shownModel: ReturnType<typeof useChatModel>["shownModel"];
+  readonly model: ReturnType<typeof useChatModel>;
   /** Whether the owner offers chat folders, and whether the reader may attach one here. */
   readonly folders: boolean;
   readonly canBrowse: boolean;
@@ -138,8 +150,13 @@ export function ChatPanelView({
   /** What changes when a turn of the open chat ends or the workspace's memory changes. */
   readonly chatLive: string;
   readonly chatChanged: () => void;
-  readonly draftInstructions: string;
-  readonly setDraftInstructions: (draft: string) => void;
+  /** What a chat not started yet is given before its first message. */
+  readonly newChat: NewChat;
+  readonly setNewChat: (chat: NewChat) => void;
+  /** The chat on screen as the chat list reads it: whose it is, who is in it, and the icon it was given. */
+  readonly chatRow: TaskListRow | undefined;
+  /** The reader left the chat, which they can read no more. */
+  readonly onLeft: (taskId: string) => void;
   readonly sections: ReturnType<typeof useOwnerFeatures>["sections"];
   readonly offersReminders: boolean;
   readonly navigate: ReturnType<typeof usePageRoute>["navigate"];
@@ -167,17 +184,46 @@ export function ChatPanelView({
   const turnsWaiting = filesWaiting(current);
   /** The chat Setup's Other chats is about. */
   const reachTask = current?.taskId;
+  const { shownModel } = model;
+  const mine = isOwnChat(chatRow, principal);
+  // Home's own title as the shell says it, in the page's language; a rename as the reader wrote it.
+  const title =
+    current?.taskId !== undefined && current.taskId === state.home && !chatSummary.renamed
+      ? current.title
+      : (chatSummary.title ?? current?.title);
+  /** What the chat is called, above Setup's sections; nothing where the owner keeps none, or a device's name is its chat's. */
+  const naming = (): ReactNode => {
+    if (current?.taskId === undefined)
+      return chatEditable && state.next?.kind !== "home" ? <NewNaming chat={newChat} onChange={setNewChat} /> : null;
+    if (chatRow?.place?.kind === "device") return null;
+    const { taskId } = current;
+    const named = title ?? "";
+    const own = chatRow === undefined ? <NewChatIcon /> : <ChatIcon row={chatRow} title={named} chosen={false} />;
+    if (!mine) return <TheirNaming icon={chatRow?.icon} own={own} title={named} />;
+    return !chatEditable ? null : (
+      <Naming
+        key={taskId}
+        icon={chatRow?.icon}
+        own={own}
+        round={chatRow?.section === "shared" || chatRow?.section === "people"}
+        title={named}
+        renamed={chatSummary.renamed}
+        onRename={rename}
+        onIcon={async (icon) => {
+          const saved = await setChatIcon(client, workspaceId, taskId, icon);
+          if (!saved.ok) return saved.message;
+          chatChanged();
+          return undefined;
+        }}
+      />
+    );
+  };
   const waitingFiles = filesBadge(counted !== undefined && counted.key === current?.key ? counted : undefined, turnsWaiting);
   return (
     <ChatPanel
       open={panel.open}
       tab={panel.tab}
-      // Home's own title as the shell says it, in the page's language; a rename as the reader wrote it.
-      title={
-        current?.taskId !== undefined && current.taskId === state.home && !chatSummary.renamed
-          ? current.title
-          : (chatSummary.title ?? current?.title)
-      }
+      title={title ?? (newChat.title.trim() === "" ? undefined : newChat.title)}
       status={
         current === undefined
           ? undefined
@@ -306,6 +352,7 @@ export function ChatPanelView({
             ) : (
               <Setup
                 key={current?.key}
+                naming={naming()}
                 open={setupSectionOf(panel.section)}
                 onOpen={(section) => setPanel((now) => ({ ...now, section: section ?? null }))}
                 parts={[
@@ -317,15 +364,32 @@ export function ChatPanelView({
                       <Instructions
                         key={current?.key}
                         session={current}
-                        editable={chatEditable}
-                        draft={draftInstructions}
-                        onDraft={setDraftInstructions}
+                        editable={chatEditable || (chatContext && !mine)}
+                        whose={mine ? undefined : nameAtHome(home, chatRow?.principalId)}
+                        shared={isShared(chatRow)}
+                        draft={newChat.purpose}
+                        onDraft={(purpose) => setNewChat({ ...newChat, purpose })}
                         onSettings={admin ? () => navigate((now) => ({ ...now, ...settingsPage("instructions") })) : undefined}
                         onOpenTask={(taskId) => void follow(taskId)}
                         onSaved={chatChanged}
                         version={chatLive}
                       />
                     ),
+                  },
+                  {
+                    section: "model",
+                    label: t("chatPanel.setup.model"),
+                    render: () =>
+                      mine ? (
+                        <ModelPicker
+                          target={shownModel}
+                          chat={current?.key ?? state.next?.kind ?? "new"}
+                          onPick={model.pickModel}
+                          onManage={() => navigate((now) => ({ ...now, ...settingsPage("models") }))}
+                        />
+                      ) : (
+                        <p title={shownModel}>{shownModel === undefined ? "—" : reduceModelName(shownModel)}</p>
+                      ),
                   },
                   {
                     section: "memory",
@@ -356,6 +420,22 @@ export function ChatPanelView({
                       </>
                     ),
                   },
+                  ...(chatRow === undefined || !hasPeople(chatRow, home)
+                    ? []
+                    : [
+                        {
+                          section: "people" as const,
+                          label: t("chatPanel.setup.people"),
+                          render: () => (
+                            <People
+                              row={chatRow}
+                              onChanged={() => void store.loadSessions()}
+                              onLeft={() => onLeft(chatRow.taskId)}
+                              onApp={(appId) => navigate((now) => ({ ...now, ...settingsPage("apps", appId), appRooms: true }))}
+                            />
+                          ),
+                        },
+                      ]),
                   ...(reach === undefined || reachTask === undefined
                     ? []
                     : [

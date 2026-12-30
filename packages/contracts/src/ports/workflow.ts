@@ -1,3 +1,4 @@
+import type { ChatNaming } from "../chat-icon.js";
 import type { ContentLabel } from "../content-label.js";
 import { TaviError } from "../errors.js";
 import type { TaskExecutionPolicy } from "../execution-policy.js";
@@ -23,6 +24,8 @@ export interface AdmitInput {
   readonly explicitModelSelection?: boolean;
   /** A task-creating admission's chat instructions (`AdmitRequest.chatInstructions`); ignored on a follow-up. */
   readonly chatInstructions?: { readonly text: string; readonly author: string };
+  /** A task-creating admission's name and picture (`AdmitRequest.chatName`); ignored on a follow-up. */
+  readonly chatName?: ChatNaming;
   readonly context: InvocationContext;
   readonly operationKey: string;
   readonly kind: AdmissionKind;

@@ -10,7 +10,7 @@ Tell Tavi where you are and how big your beds are. It checks your hardiness zone
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your town and beds in it: `Plan my garden: I'm in Bristol, UK with two raised beds, each 2 m by 1 m. Check my hardiness zone, suggest companion plantings, and give me a sowing calendar. Give my zone as a USDA zone: RHS ratings are for plants, not places.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat, without that last sentence.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your town and beds in it: `Plan my garden: I'm in Bristol, UK with two raised beds, each 2 m by 1 m. Check my hardiness zone, suggest companion plantings, and give me a sowing calendar. Give my zone as a USDA zone: RHS ratings are for plants, not places.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat, without that last sentence.
 
 ![The new chat's box holding the garden prompt, with Bristol and two beds filled in](../../../assets/use-cases/everyday/hobbies-and-games/garden-plan/01-ask-for-it.webp)
 

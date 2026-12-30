@@ -10,7 +10,7 @@ Tell Tavi the journey and it compares a rental, with its surcharges, against the
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your journey in it, and add the distance if you know it, because sources disagree and a model may guess: `For a trip from Bristol to Edinburgh on 11 March 2027, compare renting a car (with all surcharges) against taking the train, door to door. The drive is about 370 miles: use that figure. For the train give the time, not the distance.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your journey in it, and add the distance if you know it, because sources disagree and a model may guess: `For a trip from Bristol to Edinburgh on 11 March 2027, compare renting a car (with all surcharges) against taking the train, door to door. The drive is about 370 miles: use that figure. For the train give the time, not the distance.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with Bristol to Edinburgh on 11 March filled in, and the line about distance](../../../assets/use-cases/everyday/travel/car-or-rail/01-ask-for-it.webp)
 

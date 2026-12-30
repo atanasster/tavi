@@ -6,6 +6,7 @@ import { DEFAULT_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_RE
 import { translateCore, useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core-canvas-en";
+import { NewMenu, type NewChats } from "./NewMenu.js";
 
 export const SIDEBAR_WIDTH_KEY = "tavi.sidebar.width";
 
@@ -70,10 +71,7 @@ export function saveSidebarWidth(width: number, storage?: Pick<Storage, "setItem
 export function SidebarFrame({
   panel = "chats",
   className,
-  onNew,
-  newLabel,
-  onNewOwn,
-  onNewPrivate,
+  begin,
   onCollapse,
   initialWidth,
   onWidthChange,
@@ -82,13 +80,8 @@ export function SidebarFrame({
   /** The panel held: its heading, its nav's name and what its collapse control says. */
   readonly panel?: SidebarPanel;
   readonly className?: string | undefined;
-  readonly onNew?: (() => void) | undefined;
-  /** What `onNew` starts: "New side chat" while Home is on, else "New chat". */
-  readonly newLabel?: string | undefined;
-  /** *New chat* while Home is on, beside + (*New side chat*): a chat of its own, with nothing of the chat on screen. */
-  readonly onNewOwn?: (() => void) | undefined;
-  /** *New private chat*, beside the new chat's +: a chat whose memory is off for good. */
-  readonly onNewPrivate?: (() => void) | undefined;
+  /** The ways to begin a new chat, which the chats' panel has. */
+  readonly begin?: NewChats | undefined;
   readonly onCollapse?: (() => void) | undefined;
   readonly initialWidth?: number | undefined;
   readonly onWidthChange?: ((width: number) => void) | undefined;
@@ -97,7 +90,6 @@ export function SidebarFrame({
   const t = useT();
   const words = PANEL_WORDS[panel];
   const { width, dragging, separator } = useResizablePanel(SIDEBAR_BOUNDS, { initialWidth, onWidthChange });
-  const newWords = newLabel ?? t("shell.sidebar.newChat");
   const Title = panel === "settings" ? "p" : "h2";
 
   return (
@@ -110,36 +102,7 @@ export function SidebarFrame({
         {/* No heading over Settings' pages: the first one read there is the page's own. */}
         <Title className="sidebar-title">{typeof words.title === "string" ? t(words.title) : translateCore(words.title.core)}</Title>
         <div className="sidebar-head-actions">
-          {onNewOwn === undefined ? null : (
-            <IconButton
-              icon="square-pen"
-              size="sm"
-              className="new-own-session button-sm button-xs"
-              label={t("shell.sidebar.newChat")}
-              tooltip={t("shell.sidebar.newChatTooltip")}
-              onClick={onNewOwn}
-            />
-          )}
-          {onNew === undefined ? null : (
-            <IconButton
-              icon="plus"
-              size="sm"
-              className="new-session button-sm button-xs"
-              label={newWords}
-              tooltip={newTooltip(t, newWords)}
-              onClick={onNew}
-            />
-          )}
-          {onNewPrivate === undefined ? null : (
-            <IconButton
-              icon="ghost"
-              size="sm"
-              className="new-private-session button-sm button-xs"
-              label={t("shell.sidebar.newPrivateChat")}
-              tooltip={t("shell.sidebar.newPrivateChatTooltip")}
-              onClick={onNewPrivate}
-            />
-          )}
+          {begin === undefined ? null : <NewMenu begin={begin} />}
           {onCollapse === undefined ? null : (
             <IconButton
               icon="panel-close"
@@ -169,29 +132,18 @@ export function SidebarFrame({
   );
 }
 
-/** The + control's tooltip: a side chat says it carries on from the chat on screen, its untrusted content included. */
-function newTooltip(t: ReturnType<typeof useT>, label: string): string {
-  return label === t("shell.sidebar.newSideChat") ? t("shell.sidebar.newSideChatTooltip") : label;
-}
-
 /** The panel, collapsed: a rail that keeps the way back one click away. */
 export function SidebarRail({
   panel = "chats",
   onExpand,
-  onNew,
-  newLabel,
-  onNewOwn,
+  begin,
 }: {
   readonly panel?: SidebarPanel;
   readonly onExpand: () => void;
-  readonly onNew?: (() => void) | undefined;
-  readonly newLabel?: string;
-  /** *New chat* while Home is on, beside + (*New side chat*), as in the open panel. */
-  readonly onNewOwn?: (() => void) | undefined;
+  readonly begin?: NewChats | undefined;
 }) {
   const t = useT();
   const words = PANEL_WORDS[panel];
-  const newWords = newLabel ?? t("shell.sidebar.newChat");
   return (
     <aside className="panel-rail sidebar-rail">
       <IconButton
@@ -202,18 +154,7 @@ export function SidebarRail({
         aria-expanded={false}
         onClick={onExpand}
       />
-      {onNewOwn === undefined ? null : (
-        <IconButton
-          icon="square-pen"
-          className="new-own-session button-sm"
-          label={t("shell.sidebar.newChat")}
-          tooltip={t("shell.sidebar.newChatTooltip")}
-          onClick={onNewOwn}
-        />
-      )}
-      {onNew === undefined ? null : (
-        <IconButton icon="plus" className="new-session button-sm" label={newWords} tooltip={newTooltip(t, newWords)} onClick={onNew} />
-      )}
+      {begin === undefined ? null : <NewMenu begin={begin} rail />}
     </aside>
   );
 }

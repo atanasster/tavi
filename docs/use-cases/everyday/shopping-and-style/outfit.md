@@ -16,7 +16,7 @@ In any chat, type `/remember` and the clothes you wear and where you live, such 
 
 ## 2. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt: `Suggest an outfit for today from my wardrobe, based on the weather and what's on my calendar.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt: `Suggest an outfit for today from my wardrobe, based on the weather and what's on my calendar.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the outfit prompt](../../../assets/use-cases/everyday/shopping-and-style/outfit/02-ask-for-it.webp)
 

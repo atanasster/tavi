@@ -107,11 +107,13 @@ async function ask(page, name, text, until) {
 /** In a new chat, sends a prompt and answers each approval it asks with Allow once, until the turn ends. */
 async function askAllowing(page, name, text) {
   await dismissChecklist(page, name);
-  // "New side chat" while Home is on, "New chat" otherwise.
-  const fresh = page.getByRole("button", { name: /^New (side )?chat$/ }).first();
+  const fresh = page.getByRole("button", { name: "New", exact: true }).first();
   await fresh.waitFor({ timeout: 5_000 }).then(
-    () => fresh.click(),
-    () => missed(`${name}: no New chat button`),
+    async () => {
+      await fresh.click();
+      await page.getByRole("menuitem", { name: "New chat", exact: true }).click();
+    },
+    () => missed(`${name}: no New button`),
   );
   const box = page.getByRole("textbox").last();
   await box.fill(text);

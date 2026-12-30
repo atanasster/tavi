@@ -29,6 +29,7 @@ export function useChatNavigation({
   setDraft,
   setPanel,
   setSeededIdea,
+  onBegin,
 }: {
   readonly store: CanvasStore;
   readonly runs: readonly CanvasRun[];
@@ -40,12 +41,19 @@ export function useChatNavigation({
   readonly setDraft: Dispatch<SetStateAction<ReadonlySet<string> | undefined>>;
   readonly setPanel: Dispatch<SetStateAction<PanelPlace>>;
   readonly setSeededIdea: Dispatch<SetStateAction<string | undefined>>;
+  /** A chat is begun: what was set up for one before it is not its. */
+  readonly onBegin: () => void;
 }) {
+  /** An empty canvas, until the first message's own entry appears. */
+  const begin = (): void => {
+    onBegin();
+    setDraft(new Set(runs.map((run) => run.id)));
+  };
   /** A new chat, of `parent` or of its own: it starts from no idea (*Try it* names its own after this). */
   const startChat = (parent: string | undefined, options?: { readonly private?: true; readonly own?: true }) => {
     setSeededIdea(undefined);
     store.newTask(parent, options);
-    setDraft(new Set(runs.map((run) => run.id)));
+    begin();
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   /**
@@ -67,13 +75,13 @@ export function useChatNavigation({
   const openHome = (): void => {
     setSeededIdea(undefined);
     store.openHome();
-    setDraft(new Set(runs.map((run) => run.id)));
+    begin();
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   /** Reply to a notice: a side chat of the chat it was posted into, seeded with its run's output. */
   const replyToNotice = (notice: ChatNotice): void => {
     store.replyToNotice(notice);
-    setDraft(new Set(runs.map((run) => run.id)));
+    begin();
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   const select = (taskId: string) => {
@@ -86,7 +94,7 @@ export function useChatNavigation({
    */
   const heartbeatTurn = (input: { readonly prompt: string; readonly itemId: string; readonly action: "do" | "chat" }): void => {
     store.heartbeatTurn({ ...input, toHome: homeChat });
-    setDraft(new Set(runs.map((run) => run.id)));
+    begin();
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   const doHeartbeatItem = (item: HeartbeatItemView): void =>
@@ -170,7 +178,7 @@ export function useChatNavigation({
   const tryIdeaPrompt = (prompt: string, ideaId: string | undefined): void => {
     // A chat of its own: not a side chat of a draft left open with +, nor a reply to a notice.
     store.newTask(undefined, { own: true });
-    setDraft(new Set(runs.map((run) => run.id)));
+    begin();
     // On a phone the panel is a sheet over the chat: it would hide the composer the prompt was put in.
     if (isPhone()) setPanel((now) => (now.open ? { ...now, open: false } : now));
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));

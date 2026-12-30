@@ -69,8 +69,8 @@ walkGuide("memory-and-skills/soul-and-identity", {
     },
     "give-one-chat-its-own-voice": async (walk) => {
       const page = await walk.page();
-      await openSetup(page, "Instructions");
-      const editor = page.getByRole("region", { name: "this chat's instructions" });
+      await openSetup(page, "Purpose");
+      const editor = page.getByRole("region", { name: "this chat's purpose" });
       await editor.getByRole("textbox").fill(TUTOR);
       await editor.getByRole("button", { name: "Save", exact: true }).click();
       await editor.getByText("revision 1").waitFor({ timeout: 15_000 });

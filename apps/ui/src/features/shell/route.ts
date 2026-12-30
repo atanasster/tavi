@@ -197,6 +197,8 @@ export interface PageRoute {
   readonly settingsSub?: string | undefined;
   /** The setting that a search found, by its words, for its page to point out: the page's alone, never in the address. */
   readonly settingsFind?: { readonly name: string } | undefined;
+  /** A device is to be added on Home devices, and which time that was asked for: the page's alone, never in the address. */
+  readonly addDevice?: number | undefined;
   /** The page of the chats list the URL names. */
   readonly chats?: ChatsView | undefined;
   /** The device the URL names, on a page of its own. */
@@ -276,6 +278,7 @@ export const settingsPage = (view: SettingsView, sub?: string, find?: string) =>
     view,
     settingsSub: appId === undefined ? sub : undefined,
     settingsFind: find === undefined ? undefined : { name: find },
+    addDevice: undefined,
     appId,
     appConnect: undefined,
     appRooms: undefined,

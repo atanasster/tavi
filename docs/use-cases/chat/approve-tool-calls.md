@@ -7,7 +7,7 @@ Decide what Tavi may do when it wants to change something: allow a call once, fo
 
 ## 1. Ask for a change
 
-Start a new chat with **+** above the chat list and ask for something that changes a file, such as `Write a file called notes.txt in this chat's folder containing the line: Buy milk.` Before the write, Tavi stops and shows **Needs your approval**: what the call does, its risk, and where its values came from.
+Start a new chat with **New → New chat** above the chats and ask for something that changes a file, such as `Write a file called notes.txt in this chat's folder containing the line: Buy milk.` Before the write, Tavi stops and shows **Needs your approval**: what the call does, its risk, and where its values came from.
 
 <!-- cover -->
 ![The approval card: Write notes.txt, fs.write, medium risk, notes.txt from your message, and the buttons Allow once, Allow for this chat, Always allow and Deny](../../assets/use-cases/chat/approve-tool-calls/01-ask-for-a-change.webp)

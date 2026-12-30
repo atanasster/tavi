@@ -10,7 +10,7 @@ Tavi looks for open safety recalls on your car, and a weekly routine keeps looki
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your car in it: `Check for open safety recalls on my Honda Civic 2018.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your car in it: `Check for open safety recalls on my Honda Civic 2018.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with a Honda Civic 2018 filled in](../../../assets/use-cases/everyday/vehicles/recalls/01-ask-for-it.webp)
 

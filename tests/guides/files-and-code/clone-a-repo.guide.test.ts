@@ -6,14 +6,15 @@ import { expect } from "vitest";
 
 import type { Page } from "../../../scripts/docs/browser.mjs";
 import {
+  beginChat,
   chats,
+  dismissChecklist,
   homeId,
   openChatFolder,
   projectsFolder,
   restartOwner,
   showChats,
   useRealTmpdir,
-  dismissChecklist,
 } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
@@ -94,8 +95,7 @@ walkGuide("files-and-code/clone-a-repo", {
       const page = await walk.open("/");
       await dismissChecklist(page);
       await showChats(page);
-      const fresh = page.getByRole("button", { name: /^New (side )?chat$/ }).first();
-      await fresh.click();
+      await beginChat(page);
       const composer = page.locator(".composer-box textarea");
       await composer.fill(`Clone the git repository at ${join(code, "recipes.git")} into a folder called recipes.`);
       await composer.press("Enter");

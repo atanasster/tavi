@@ -16,7 +16,7 @@ The prompt says "the stores I use" and "delivered to me", so tell Tavi those onc
 
 ## 2. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your product in it: `Compare the full landed cost (price, shipping, duties, fees) of a Harlow 1 litre steel flask across the stores I use, and tell me where it is cheapest delivered to me.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your product in it: `Compare the full landed cost (price, shipping, duties, fees) of a Harlow 1 litre steel flask across the stores I use, and tell me where it is cheapest delivered to me.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with a Harlow 1 litre steel flask filled in](../../../assets/use-cases/everyday/shopping-and-style/landed-cost/02-ask-for-it.webp)
 

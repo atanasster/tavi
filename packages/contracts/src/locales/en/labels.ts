@@ -27,7 +27,7 @@ export const labels = {
   "prompt.layer.persona": "Persona: {name}",
   "prompt.layer.device": "Device: {name}",
   "prompt.layer.household": "Everybody's at home",
-  "prompt.layer.chat": "This chat's instructions (revision {revision})",
+  "prompt.layer.chat": "This chat's purpose (revision {revision})",
   "prompt.layer.facts": "Runtime facts",
   "prompt.layer.context": "Memory and skills context",
   "prompt.layer.replacedWorkspace": "Replaced by the workspace prompt",

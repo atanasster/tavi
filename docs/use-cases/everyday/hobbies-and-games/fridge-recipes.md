@@ -10,7 +10,7 @@ Send Tavi a picture of your fridge or a list of what's in it, and it suggests re
 
 ## 1. Ask for it
 
-Open the fridge and take one picture, with anything near its date at the front. The canvas takes a picture as a GIF, so save it as one first ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New chat** above the chats to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt: `Here's what's in my fridge: this picture. Suggest recipes that use up what will spoil first.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Open the fridge and take one picture, with anything near its date at the front. The canvas takes a picture as a GIF, so save it as one first ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New** above the chats, then **New chat**, to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt: `Here's what's in my fridge: this picture. Suggest recipes that use up what will spoil first.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with fridge.gif attached and the fridge prompt typed in](../../../assets/use-cases/everyday/hobbies-and-games/fridge-recipes/01-ask-for-it.webp)
 

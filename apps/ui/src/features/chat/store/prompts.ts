@@ -33,6 +33,7 @@ export function installPrompts(ctx: StoreContext): void {
       approval: "client",
       ...to,
       ...(toHome || chatInstructions === undefined || chatInstructions.trim() === "" ? {} : { chatInstructions }),
+      ...(toHome || extra?.chatName === undefined ? {} : { chatName: extra.chatName }),
       // Home keeps its own model: only a new chat begins on the one picked for it.
       ...(toHome || extra?.model === undefined ? {} : { model: extra.model }),
       ...(extra?.attachments === undefined || extra.attachments.length === 0 ? {} : { attachments: [...extra.attachments] }),
@@ -46,6 +47,7 @@ export function installPrompts(ctx: StoreContext): void {
     // Not for a suggestion pressed (`asPrompt`): what a plugin suggests is a prompt, whatever its words.
     const command = extra?.asPrompt === true ? undefined : parsePluginCommandLine(prompt);
     if (command !== undefined && (ctx.state.pluginCommands ?? []).some((entry) => entry.name === command.name)) {
+      extra?.onNotBegun?.();
       // The chat in view, not the page's last entry: another chat's may be newer.
       const taskId = extra !== undefined && "viewing" in extra ? extra.viewing : ctx.onScreen();
       void client
@@ -153,7 +155,7 @@ export function installPrompts(ctx: StoreContext): void {
           ? undefined
           : { parentChatId, ...(fromNoticeId === undefined ? {} : { fromNoticeId }) },
     );
-    ctx.start(id, makePrivate && !toHome ? { ...payload, memory: "private" } : payload, false);
+    ctx.start(id, makePrivate && !toHome ? { ...payload, memory: "private" } : payload, false, extra?.onNotBegun);
   };
   const newTask: CanvasStore["newTask"] = (parentChatId, newOptions) => {
     ctx.homeDraft = false;

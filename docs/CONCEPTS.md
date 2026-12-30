@@ -41,7 +41,7 @@ The terms `tavi --help` and these docs use.
 | **chat** | What you talk to. A prompt starts one. |
 | **turn** | One prompt and its answer. |
 | **Home** | One persistent chat that goes on; `tavi chat` and the web canvas open on it when Home is on. |
-| **side chat** | A new chat started next to Home (`/side` in `tavi chat`, **New side chat** in the canvas). |
+| **side chat** | A new chat started next to Home (`/side` in `tavi chat`, **New → Side chat of this one** in the canvas). |
 | **epoch** | The span of a chat's history between two rollovers; older epochs are folded into a summary. |
 | **worker** | An agent a chat delegated to. Never a chat of its own: what it asks you is asked in the chat that delegated to it. |
 | **run** | One fire of a schedule, routine or reminder. |
@@ -151,9 +151,9 @@ a turn finishes **continues** the chat: a new turn of the same chat, whose
 model sees the earlier prompts and answers.
 
 **Home.** With Home on (the default; `tavi config set chat.home off` turns it
-off), both open on your **Home**, one chat that goes on, and a new chat is a
-**side chat** (`/side` in `tavi chat`, **New side chat** or **+** in the
-canvas). With Home off, `/new` (or **New chat** in the canvas) starts a new
+off), both open on your **Home**, one chat that goes on, and beside it you begin a
+**side chat** (`/side` in `tavi chat`, **New → Side chat of this one** in the
+canvas) or, in the canvas, a chat of its own (**New → New chat**). With Home off, `/new` (or **New chat** in the canvas) starts a new
 one.
 
 **Turn budget.** Each turn is bounded on its own: 24 model steps and 64 tool

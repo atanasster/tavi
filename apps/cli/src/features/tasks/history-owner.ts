@@ -97,6 +97,7 @@ async function stateOf(deps: ChatContextDependencies, taskId: string): Promise<C
     ...(delegatedFrom === undefined ? {} : { delegatedFrom }),
     ...(task?.title === null || task?.title === undefined ? {} : { title: clip(task.title, TASK_TITLE_MAX) }),
     ...(task?.titleRenamed === true ? { renamed: true } : {}),
+    ...(task?.icon === undefined ? {} : { icon: task.icon }),
     ...(memoryMode === undefined ? {} : { memoryMode }),
   });
 }
@@ -324,6 +325,9 @@ export async function chatContextCommand(
       }
       case "rename":
         await deps.repositories.taskSummaries.rename({ taskId: payload.taskId, title: payload.title });
+        return { ok: true, result: await stateOf(deps, payload.taskId) };
+      case "icon":
+        await deps.repositories.taskSummaries.setIcon({ taskId: payload.taskId, icon: payload.icon });
         return { ok: true, result: await stateOf(deps, payload.taskId) };
       case "export": {
         // Oldest turns first, a read of several at a time, until the page's Markdown is full: a page always fits an

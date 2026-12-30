@@ -25,15 +25,15 @@ export const CHATS_TITLES: Readonly<Record<ChatsView, UiKey>> = { ...SECTION_NAM
 export function Rows({
   items,
   frame,
-  label,
+  labelledBy,
 }: {
   readonly items: readonly Listed[];
   readonly frame: RowFrame;
   /** The id of what names the list. */
-  readonly label?: string | undefined;
+  readonly labelledBy?: string | undefined;
 }) {
   return (
-    <ul className="session-list" aria-labelledby={label}>
+    <ul className="session-list" aria-labelledby={labelledBy}>
       {items.map((item) => (
         <SidebarRow key={item.key} item={item} frame={frame} />
       ))}
@@ -50,7 +50,7 @@ export function Rooms({ items, frame }: { readonly items: readonly Listed[]; rea
       <h4 id={`${id}-${String(at)}`} className="group-room">
         {room ?? t("sessions.noRoom")}
       </h4>
-      <Rows items={inRoom} frame={frame} label={`${id}-${String(at)}`} />
+      <Rows items={inRoom} frame={frame} labelledBy={`${id}-${String(at)}`} />
     </div>
   ));
 }
@@ -90,7 +90,7 @@ export function SidebarSection({
           </Button>
         )}
       </h3>
-      {rooms ? <Rooms items={items} frame={frame} /> : items.length === 0 ? null : <Rows items={items} frame={frame} label={id} />}
+      {rooms ? <Rooms items={items} frame={frame} /> : items.length === 0 ? null : <Rows items={items} frame={frame} labelledBy={id} />}
       {!folded && total > shownCount(items) ? (
         <AppLink className="sessions-more" href={chatsPath(section)} onFollow={onAll}>
           {t("sessions.seeAll", { count: total })}

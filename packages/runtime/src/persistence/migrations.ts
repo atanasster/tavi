@@ -1261,6 +1261,14 @@ END`);
       );
     },
   },
+  {
+    // The picture a person gave a chat (`ChatIconSchema`).
+    id: "0063_chat_icon",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_tasks ADD COLUMN icon TEXT");
+      db.exec("ALTER TABLE tavi_tasks ADD COLUMN icon_color TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

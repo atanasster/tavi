@@ -891,6 +891,12 @@ describe("IPC run into Home", () => {
       "run-3",
     );
     expect(drafted.response.error?.code).toBe("INVALID_INPUT");
+    const named = await run(
+      client,
+      { prompt: "say done", operationKey: "home-op-y", target: "home", chatName: { title: "Lisbon" } },
+      "run-4",
+    );
+    expect(named.response.error?.code).toBe("INVALID_INPUT");
   });
 });
 

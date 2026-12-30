@@ -1,5 +1,6 @@
 import { ChannelProviderIdSchema } from "./channels.js";
 import { z } from "zod";
+import { ChatIconSchema } from "./chat-icon.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
 import { TASK_NEEDS } from "./need-kinds.js";
 import { CONVERSATION_HOME_KINDS } from "./messaging.js";
@@ -135,6 +136,8 @@ export const TaskListRowSchema = z
     title: z.string().max(120).optional(),
     /** Optional so an older owner's rows still parse; this owner sends it with every title. */
     titleSource: z.enum(["generated", "prompt", "reader", "home", "conversation"]).optional(),
+    /** The picture its person gave it; absent, it has the one of its kind. */
+    icon: ChatIconSchema.optional(),
     /** The generated one-line summary of what the task did, or null before one exists. */
     summary: z.string().max(TASK_SUMMARY_TEXT_MAX).nullable().optional(),
     /** Where the summary stands: null for a Home, or before the task's first admission. */

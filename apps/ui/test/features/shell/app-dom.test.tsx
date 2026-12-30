@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { chooseFrom, entryName, menuEntries, rowMenu } from "../../support/menu.js";
+import { chooseEntry, chooseFrom, entryName, menuEntries, newMenu, rowMenu } from "../../support/menu.js";
 import { initialRunState, type RunState } from "@tavi/client/browser";
 import { matchChoiceAnswer, type TaskListRow } from "@tavi/contracts";
 import axe from "axe-core";
@@ -17,9 +17,9 @@ import { ACCOUNT_RETRY_MS } from "../../../src/features/shell/account.js";
 import { takeoverReady } from "../../../src/features/takeover/TakeoverOverlay.js";
 import { Bar } from "../../../src/features/shell/Bar.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
+import type { CanvasRun, CanvasState, CanvasStore, SubmitExtra } from "../../../src/features/chat/store/types.js";
 import { InWorkspace } from "../../support/workspace.js";
-import { button, click, flush, mount, unmountAll } from "../../support/dom.js";
+import { button, click, fill, flush, mount, unmountAll } from "../../support/dom.js";
 import { listing, taskRow } from "../../support/rows.js";
 
 /**
@@ -182,10 +182,10 @@ describe("the shell", () => {
     expect(selected()).toBe("Setup");
     const section = (name: string) => [...page.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((one) => one.textContent === name);
     // Setup opens on its first section, and only the open one is drawn.
-    expect(section("Instructions")?.getAttribute("aria-expanded")).toBe("true");
+    expect(section("Purpose")?.getAttribute("aria-expanded")).toBe("true");
     expect(page.querySelectorAll(".chat-setup-body")).toHaveLength(1);
     await click(section("Details"));
-    expect(section("Instructions")?.getAttribute("aria-expanded")).toBe("false");
+    expect(section("Purpose")?.getAttribute("aria-expanded")).toBe("false");
     expect(page.querySelector(".chat-setup-body")?.textContent).toContain("task-1");
     // Pressed again, it folds, and none is open.
     await click(section("Details"));
@@ -505,8 +505,80 @@ describe("the shell", () => {
       box?.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await click(page.querySelector(".composer button[type=submit]"));
-    expect(sent).toEqual([["audit the site", { chatInstructions: "Answer in French." }]]);
+    expect(sent).toEqual([["audit the site", { chatInstructions: "Answer in French.", onNotBegun: expect.any(Function) }]]);
     expect((page.querySelector(".chat-panel-editor textarea") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("carries the name, icon and purpose given in New chat with a purpose, and gives a plain new chat none of them", async () => {
+    const { store } = fakeStore({ connection: "ready", runs: [] });
+    const sent: unknown[] = [];
+    let notBegun: (() => void) | undefined;
+    const spied = {
+      ...store,
+      submit: (prompt: string, { onNotBegun, ...extra }: SubmitExtra = {}) => {
+        notBegun = onNotBegun;
+        sent.push([prompt, extra]);
+      },
+    };
+    const client = { request: () => new Promise<never>(() => undefined), features: ["chat-context"] } as unknown as SettingsClient;
+    const page = await mount(<App store={spied} client={client} workspaceId="default" />);
+    const setUp = async (name: string) => {
+      await chooseFrom(newMenu(page), "New chat with a purpose…");
+      const dialog = page.querySelector("dialog");
+      await fill(dialog?.querySelector("input"), name);
+      await fill(dialog?.querySelector("textarea"), "Plan the trip.");
+      await click(dialog?.querySelector('[aria-label="Choose an icon"]'));
+      await click(dialog?.querySelector('[aria-label="Plane"]'));
+      await click(button(dialog!, "Start the chat"));
+      expect(page.querySelector("dialog")).toBeNull();
+    };
+    const say = async (text: string) => {
+      await fill(page.querySelector(".composer textarea"), text);
+      await click(page.querySelector(".composer button[type=submit]"));
+    };
+    await setUp("Lisbon");
+    // Its header says so before anything is said in it.
+    expect(page.querySelector(".task-header h1")?.textContent).toBe("Lisbon");
+    expect(page.querySelector(".task-header .chosen-icon-green")).not.toBeNull();
+    await say("Where to first?");
+    expect(sent).toEqual([
+      ["Where to first?", { chatInstructions: "Plan the trip.", chatName: { title: "Lisbon", icon: { name: "travel", color: "green" } } }],
+    ]);
+    // Refused, it is still to begin: the next message carries them again.
+    await act(async () => notBegun?.());
+    expect(page.querySelector(".task-header h1")?.textContent).toBe("Lisbon");
+    await say("Where to first, then?");
+    expect(sent.at(-1)).toMatchObject(["Where to first, then?", { chatInstructions: "Plan the trip.", chatName: { title: "Lisbon" } }]);
+    // Begun and left for a plain one: what was given to it goes with it.
+    await setUp("Porto");
+    await chooseFrom(newMenu(page), "New chat");
+    expect(page.querySelector(".task-header h1")?.textContent).not.toBe("Porto");
+    await say("Something else");
+    expect(sent.at(-1)).toEqual(["Something else", {}]);
+  });
+
+  it("opens Add a device from New, and not again on a later way into Settings", async () => {
+    const { store } = fakeStore({ connection: "ready", runs: [] });
+    const client: SettingsClient & { readonly features: readonly string[] } = {
+      features: ["hardware"],
+      request: async (command) =>
+        command === "hardware"
+          ? { ok: true, result: { devices: [], units: [], takers: { accountsOn: false, people: [] } } }
+          : await new Promise<never>(() => undefined),
+    };
+    const page = await mount(<App store={store} client={client} workspaceId="default" />);
+    await chooseFrom(newMenu(page), "Add a device…");
+    await flush();
+    expect(page.querySelector("dialog")).not.toBeNull();
+    await act(async () => void page.querySelector("dialog")?.dispatchEvent(new Event("cancel", { cancelable: true })));
+    expect(page.querySelector("dialog")).toBeNull();
+    const to = async (name: string) => await click(button(page.querySelector(".bar")!, name));
+    await to("Chat");
+    expect(page.querySelector(".composer")).not.toBeNull();
+    await to("Settings");
+    await flush();
+    expect(page.querySelector(".settings-nav")).not.toBeNull();
+    expect(page.querySelector("dialog")).toBeNull();
   });
 
   it("offers Chat files on an empty chat, and its first message carries the folders picked there, then clears them", async () => {
@@ -749,7 +821,7 @@ describe("the shell", () => {
     const page = await mount(<App store={store} client={client} workspaceId="default" />);
     await click(page.querySelector('.chat-panel [role="tab"][aria-label="Setup"]'));
     const section = (name: string) => [...page.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((one) => one.textContent === name);
-    expect(section("Instructions")?.getAttribute("aria-expanded")).toBe("true");
+    expect(section("Purpose")?.getAttribute("aria-expanded")).toBe("true");
     await click(section("Memory"));
     expect(section("Memory")?.getAttribute("aria-expanded")).toBe("true");
     // No switch for the chat's memory either: the owner has no `chat-context` to turn.
@@ -1246,7 +1318,7 @@ it("turns a chat's memory on or off in Setup's Memory, never in the header, and 
   expect(page.querySelector('.chat-setup-toggle[aria-expanded="true"]')?.textContent).toBe("Memory");
   expect(page.querySelector(".chat-setup-memory-mode button.memory-mode")?.textContent).toBe("Memory on");
   expect(page.querySelector(".task-header .memory-mode")).toBeNull();
-  expect(sections(page)).toEqual(["Instructions", "Memory", "Other chats", "Details"]);
+  expect(sections(page)).toEqual(["Purpose", "Model", "Memory", "Other chats", "Details"]);
   // Other chats, open: its name is the section's heading alone, not said a second time inside.
   await click([...page.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((toggle) => toggle.textContent === "Other chats"));
   expect(page.querySelector('[data-section="reach"] .chat-setup-body')).not.toBeNull();
@@ -1264,7 +1336,7 @@ it("turns a chat's memory on or off in Setup's Memory, never in the header, and 
   await click([...hidden.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((toggle) => toggle.textContent === "Memory"));
   expect(hidden.querySelector(".chat-setup-memory-mode button")).toBeNull();
   expect(hidden.querySelector(".chat-setup-memory-mode .memory-mode-private span:not(.visually-hidden)")?.textContent).toBe("Private chat");
-  expect(sections(hidden)).toEqual(["Instructions", "Memory", "Details"]);
+  expect(sections(hidden)).toEqual(["Purpose", "Model", "Memory", "Details"]);
 });
 
 it("opens history rows, and keeps an archived chat that needs you in the list", async () => {
@@ -1429,7 +1501,7 @@ it("starts a new chat from the panel: an empty canvas until the next prompt's en
   const page = await mount(<App store={fake.store} client={silent} workspaceId="default" />);
   expect(page.querySelector(".task-header h1")?.textContent).toContain("Earlier question");
   expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Continue this chat…");
-  await click(page.querySelector('[aria-label="New chat"]'));
+  await chooseFrom(newMenu(page), "New chat");
   expect(fake.acted).toEqual(["newTask"]);
   expect(page.querySelector(".task-header")).toBeNull();
   expect(page.textContent).toContain("Ask Tavi something to start a chat.");
@@ -1445,7 +1517,7 @@ it("starts a new chat from the panel: an empty canvas until the next prompt's en
   );
   expect(page.querySelector(".task-header h1")?.textContent).toContain("A new question");
   // Picking a chat ends a draft as well.
-  await click(page.querySelector('[aria-label="New chat"]'));
+  await chooseFrom(newMenu(page), "New chat");
   expect(page.querySelector(".task-header")).toBeNull();
   await click([...page.querySelectorAll(".sidebar .session")].find((button) => button.textContent?.includes("Earlier question")));
   expect(page.querySelector(".task-header h1")?.textContent).toContain("Earlier question");
@@ -1456,7 +1528,7 @@ it("starts a new chat after a failed one with Send, not the failure's Retry", as
   const fake = fakeStore({ connection: "ready", runs: earlier, directory: listed(earlier), next: { kind: "continue", taskId: "old" } });
   const page = await mount(<App store={fake.store} client={silent} workspaceId="default" />);
   expect(page.querySelector(".composer button[type=submit]")?.textContent).toBe("Retry");
-  await click(page.querySelector('[aria-label="New chat"]'));
+  await chooseFrom(newMenu(page), "New chat");
   expect(page.querySelector(".composer button[type=submit]")?.textContent).toBe("Send");
 });
 
@@ -1649,13 +1721,12 @@ describe("Home", () => {
     }
   });
 
-  it("offers a clean New chat beside New side chat on the folded sidebar too", async () => {
+  it("offers New on the folded sidebar too", async () => {
     const fake = fakeStore({ connection: "ready", runs: [], next: { kind: "home" } });
     const page = await mount(<App store={fake.store} client={owner(true, []).client} workspaceId="default" />);
     await settle();
     await click(page.querySelector(".sidebar .sidebar-toggle"));
-    expect(page.querySelector('.sidebar-rail [aria-label="New side chat"]')).not.toBeNull();
-    await click(page.querySelector('.sidebar-rail [aria-label="New chat"]'));
+    await chooseFrom(newMenu(page.querySelector(".sidebar-rail")!), "New chat");
     expect(fake.acted).toEqual(["newTask"]);
   });
 
@@ -1665,8 +1736,10 @@ describe("Home", () => {
     await settle();
     expect(fake.opened).toEqual([]);
     expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Message Home…");
-    // The sidebar's +, and the sheet's chord, say New side chat and do the same thing.
-    await click(page.querySelector('[aria-label="New side chat"]'));
+    // With no chat on screen there is none to be a side chat of.
+    await click(newMenu(page));
+    expect(menuEntries().map(entryName)).toEqual(["New chat", "Private chat"]);
+    await chooseEntry("New chat");
     expect(fake.acted).toEqual(["newTask"]);
     // No chat to be a side chat of: an ordinary one, as the empty canvas says.
     expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Start a new chat…");
@@ -1675,10 +1748,6 @@ describe("Home", () => {
       [...(page.querySelector(".sheet")?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "New side chat"),
     );
     expect(fake.acted).toEqual(["newTask", "newTask"]);
-    // The rail's + is the same path.
-    await click(page.querySelector('.sidebar-head [aria-label="Hide chats"]'));
-    await click(page.querySelector('.sidebar-rail [aria-label="New side chat"]'));
-    expect(fake.acted).toEqual(["newTask", "newTask", "newTask"]);
   });
 
   it("changes nothing while chat.home is off, or unreadable", async () => {
@@ -1689,7 +1758,7 @@ describe("Home", () => {
       expect(fake.opened).toEqual([]);
       expect(fake.homes.every((on) => !on)).toBe(true);
       expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Start a new chat…");
-      expect(page.querySelector('[aria-label="New chat"]')).not.toBeNull();
+      expect(newMenu(page)).not.toBeNull();
       unmountAll();
     }
   });

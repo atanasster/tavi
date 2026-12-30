@@ -10,7 +10,7 @@ Say where you are and where you want to get to, and Tavi lays out the steps betw
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your start and your goal in it: `Lay out a learning roadmap from knowing basic Python to building and publishing a small web app. Search the web for good free resources for each step, and link each one.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your start and your goal in it: `Lay out a learning roadmap from knowing basic Python to building and publishing a small web app. Search the web for good free resources for each step, and link each one.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the roadmap prompt](../../../assets/use-cases/everyday/learning/tech-roadmap/01-ask-for-it.webp)
 

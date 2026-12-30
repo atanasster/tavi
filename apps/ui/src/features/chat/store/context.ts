@@ -61,7 +61,8 @@ interface StoreOps {
   releaseHeld(id: string): void;
   /** Follow a run's stream; one that lost its place is resumed from the last event applied. */
   following(id: string, resumes?: number): RunOptions;
-  start(id: string, payload: RunPayload, rejoined: boolean): void;
+  /** `onNotBegun`: told when the run was refused. */
+  start(id: string, payload: RunPayload, rejoined: boolean, onNotBegun?: () => void): void;
   /** Every pending approval row the owner holds for a task. */
   pendingRows(taskId: string): Promise<ClientResponse>;
   /** A saved turn as a page entry. */

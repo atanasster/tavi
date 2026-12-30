@@ -270,7 +270,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "updateTodo",
     "removeTodo",
   ],
-  taskSummaries: ["pending", "record", "rename"],
+  taskSummaries: ["pending", "record", "rename", "setIcon"],
   chatInstructions: ["current", "get", "forAdmission", "history", "record"],
   taskFolders: ["get", "revision", "write", "markTainted", "taintedAt", "recordTaintedWrite", "taintedWriteOf", "taintedWritesUnder"],
   heartbeats: [

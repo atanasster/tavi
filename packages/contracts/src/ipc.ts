@@ -16,6 +16,7 @@ import { BrowserPayloadSchema } from "./browser-ipc.js";
 import { BrowserLiveMessageSchema, BrowserLivePayloadSchema } from "./browser-live.js";
 import { InspectPayloadSchema, IpcInspectSchema } from "./inspect.js";
 import { ChatContextPayloadSchema, ChatInstructionsTextSchema } from "./chat-instructions.js";
+import { ChatNamingSchema } from "./chat-icon.js";
 import { ChatsPayloadSchema } from "./chat-reach.js";
 import {
   BrowsePayloadSchema,
@@ -735,6 +736,8 @@ export const RunPayloadSchema = z
      * Blank is none.
      */
     chatInstructions: ChatInstructionsTextSchema.optional(),
+    /** What the new chat is called and the picture it has, chosen before its first message. Honoured as `chatInstructions` is. */
+    chatName: ChatNamingSchema.optional(),
     target: z.enum(RUN_TARGETS).optional(),
     /**
      * A side chat's parent: the run

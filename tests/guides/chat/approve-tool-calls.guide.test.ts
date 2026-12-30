@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect } from "vitest";
 
-import { askForApproval as ask, dismissChecklist, turnEnded as finished } from "../support/steps.js";
+import { askForApproval as ask, beginChat, dismissChecklist, turnEnded as finished } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 interface Pending {
@@ -28,10 +28,7 @@ walkGuide("chat/approve-tool-calls", {
     "ask-for-a-change": async (walk) => {
       const page = await walk.open("/");
       await dismissChecklist(page);
-      await page
-        .getByRole("button", { name: /^New (side )?chat$/ })
-        .first()
-        .click();
+      await beginChat(page);
       await ask(page, "Write a file called notes.txt in this chat's folder containing the line: Buy milk.");
       const pending = walk.taviJson<Pending>("approvals", "list").rows;
       expect(pending.map((row) => row.record.toolId)).toEqual(["fs.write"]);

@@ -2,7 +2,7 @@ import { expect } from "vitest";
 
 import { spanning } from "../support/automation.js";
 import { pressRow, settingGroup, settingRow } from "../support/settings.js";
-import { askForApproval, dismissChecklist, turnEnded } from "../support/steps.js";
+import { askForApproval, beginChat, dismissChecklist, turnEnded } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 interface Rules {
@@ -53,10 +53,7 @@ walkGuide("run-and-maintain/saved-permissions", {
       // A grant to show: a chat whose file write was allowed for the rest of it.
       const page = await walk.open("/");
       await dismissChecklist(page);
-      await page
-        .getByRole("button", { name: /^New (side )?chat$/ })
-        .first()
-        .click();
+      await beginChat(page);
       await askForApproval(page, "Write a file called notes.txt in this chat's folder containing the line: Buy milk.");
       await page.locator("section.round").last().getByRole("button", { name: "Allow for this chat" }).click();
       await turnEnded(page);

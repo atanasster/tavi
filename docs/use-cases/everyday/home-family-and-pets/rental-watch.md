@@ -10,7 +10,7 @@ Tell Tavi the area, your budget and what you can't do without. It looks at what'
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your search in it: `Watch rental listings in Leeds under £1,000 a month with two bedrooms and a garden, and tell me what matches.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your search in it: `Watch rental listings in Leeds under £1,000 a month with two bedrooms and a garden, and tell me what matches.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with Leeds, a budget and two must-haves filled in](../../../assets/use-cases/everyday/home-family-and-pets/rental-watch/01-ask-for-it.webp)
 

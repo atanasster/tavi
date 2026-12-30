@@ -11,6 +11,8 @@ import { Icon, type IconName } from "./Icon.js";
 /** One entry of a menu. */
 export interface MenuItem {
   readonly label: string;
+  /** What choosing it means, in a few words under it. */
+  readonly detail?: string;
   readonly onSelect: () => void;
   /** It deletes or archives: drawn in the danger colour. */
   readonly danger?: boolean;
@@ -194,11 +196,20 @@ function MenuList({
               role="menuitem"
               tabIndex={-1}
               className={item.danger === true ? "row-menu-item row-menu-danger" : "row-menu-item"}
+              aria-label={item.detail === undefined ? undefined : item.label}
+              aria-description={item.detail}
               aria-keyshortcuts={item.letter?.toUpperCase()}
               onClick={() => choose(item)}
             >
               {item.icon === undefined ? null : <Icon name={item.icon} size="sm" />}
-              {item.label}
+              {item.detail === undefined ? (
+                item.label
+              ) : (
+                <span className="row-menu-words">
+                  {item.label}
+                  <span className="meta-sm">{item.detail}</span>
+                </span>
+              )}
               {item.letter === undefined ? null : (
                 <span className="row-menu-letter" aria-hidden="true">
                   {item.letter.toUpperCase()}

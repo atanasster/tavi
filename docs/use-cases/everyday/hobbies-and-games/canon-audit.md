@@ -10,7 +10,7 @@ Give Tavi the folder your manuscript is in, and it reads every chapter and lists
 
 ## 1. Ask for it
 
-Keep the chapters as text files, Markdown or plain, in a folder of their own, and start Tavi with that folder by its full path: `tavi serve --fs-root /Users/you/writing/salt-lantern`. Each new chat then has it attached read-only, so Tavi can read it and can't change a word. Choose **New chat** above the chats to open a chat of its own and send the prompt: `Read the manuscript in my attached folder and list any continuity contradictions (names, dates, places, world rules), by chapter.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Keep the chapters as text files, Markdown or plain, in a folder of their own, and start Tavi with that folder by its full path: `tavi serve --fs-root /Users/you/writing/salt-lantern`. Each new chat then has it attached read-only, so Tavi can read it and can't change a word. Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt: `Read the manuscript in my attached folder and list any continuity contradictions (names, dates, places, world rules), by chapter.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the manuscript prompt](../../../assets/use-cases/everyday/hobbies-and-games/canon-audit/01-ask-for-it.webp)
 

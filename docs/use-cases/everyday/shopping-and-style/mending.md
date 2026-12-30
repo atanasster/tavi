@@ -10,7 +10,7 @@ Send Tavi a picture of something damaged or unworn, and it walks you through the
 
 ## 1. Ask for it
 
-Take a picture that shows the damage, and save it as a GIF, which is how the canvas takes a picture ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New chat** above the chats to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt with your garment in it: `Here's a picture of my jeans. How do I mend it, or what could I resell it for?` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Take a picture that shows the damage, and save it as a GIF, which is how the canvas takes a picture ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New** above the chats, then **New chat**, to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt with your garment in it: `Here's a picture of my jeans. How do I mend it, or what could I resell it for?` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with torn-jeans.gif attached and the prompt typed in](../../../assets/use-cases/everyday/shopping-and-style/mending/01-ask-for-it.webp)
 

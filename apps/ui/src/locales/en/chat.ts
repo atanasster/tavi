@@ -50,6 +50,10 @@ export const chat = {
   "chat.empty.home": "Ask Tavi something: it goes to your Home.",
   "chat.empty.private":
     "A private chat: nothing in it is remembered, it is left out of past-chat search, and it is forgotten a day after its last message.",
+  "chat.empty.purpose": "Ask Tavi something to start the chat. Its purpose goes with your first message.",
+  "chat.newPurpose.title": "New chat with a purpose",
+  "chat.newPurpose.start": "Start the chat",
+  "chat.newPurpose.cancel": "Cancel",
   "chat.empty.new": "Ask Tavi something to start a chat.",
   "chat.loadEarlier": "Load earlier turns",
   "chat.suggestions": "Suggested next",

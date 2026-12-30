@@ -10,7 +10,7 @@ Tell Tavi who's missing and where. It drafts a post for you to finish, looks thr
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your pet and the area in it: `My ginger cat, Marmalade, is missing near Headingley in Leeds. Draft a lost-pet post, and search public pages for nearby shelters' found-pet listings. Say only what you found, and that you can't see a shelter's own records.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your pet and the area in it: `My ginger cat, Marmalade, is missing near Headingley in Leeds. Draft a lost-pet post, and search public pages for nearby shelters' found-pet listings. Say only what you found, and that you can't see a shelter's own records.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with a ginger cat and an area filled in](../../../assets/use-cases/everyday/home-family-and-pets/lost-pet/01-ask-for-it.webp)
 

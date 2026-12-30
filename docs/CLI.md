@@ -1146,8 +1146,8 @@ Once that chat's turn has finished, the next prompt continues it as `tavi chat`'
 does: a new turn of the same chat, whose model sees the earlier
 turns. The prompt box says where the next message goes ("Message Home…",
 "Message ‹chat›…", "Start a new chat…" or, with `chat.home` on, "Start a side
-chat…"), and the sidebar's **+** — **New chat**, or **New side chat** with
-`chat.home` on — makes it start a chat of its own; opening a chat
+chat…"), and the sidebar's **New** makes it start a new chat,
+one of its own or a side chat of the one on screen; opening a chat
 from the sidebar makes it continue that one. A
 prompt sent while the chat's turn is still going — running, or waiting on an
 approval or a review — is queued on the page and sent as the chat's next turn
@@ -1367,7 +1367,7 @@ tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <
 - **Offline only.** It runs offline like `tavi prune`, taking the data directory's ownership, so a running owner refuses it with the ownership message (exit `5`), `--dry-run` included: stop the owner first.
 - Backups include `chats/` but leave `chats/.trash/`, and each folder's `.tmp/` and `.home/`, out. A link in a chat's folder is copied as a link, except on Windows, where it is left out (making one there needs Developer Mode, and a junction points into the live folder).
 
-`tavi tasks instructions <task-id> [show|history|set <text>|reset]` reads and saves one chat's own instructions (`chat-context` above): `show` (the default) prints the current revision and its text, `history` one line per revision, newest first (`<revision>\t<recordedAt>\t<author>\t<first line>`, `(cleared)` for a reset), `set` saves the quoted text and `reset` an empty revision, each against the revision it reads first, or the one `--revision <n>` names (a stale one exits `2`). `--workspace <id>` names the chat's workspace (default `default`). Through a running owner, or from the data directory when none runs.
+`tavi tasks instructions <task-id> [show|history|set <text>|reset]` reads and saves one chat's own instructions, its **Purpose** in the web app (`chat-context` above): `show` (the default) prints the current revision and its text, `history` one line per revision, newest first (`<revision>\t<recordedAt>\t<author>\t<first line>`, `(cleared)` for a reset), `set` saves the quoted text and `reset` an empty revision, each against the revision it reads first, or the one `--revision <n>` names (a stale one exits `2`). `--workspace <id>` names the chat's workspace (default `default`). Through a running owner, or from the data directory when none runs.
 
 `tavi tasks history <task-id> forget --before <time> | --epoch <n> [--with-memory]` erases the chat's saved history from before then (`chat-context` `forget` above) and prints what went: the saved turns (and checkpoints let go of), `Deleted N archives of its earlier turns.`, `Forgot N memory proposals it made that still waited.`, and with `--with-memory` `Forgot N memories it taught.` (when a memory provider could not take the removal now, `What it taught will be removed from <provider> when it next runs.`); without it, `N memories it taught stay; --with-memory forgets them too.` What its tools did stays listed, by tool and time, without the words they did it with, once the turn that did it has ended; those of an action nobody knows the outcome of stay for whoever looks into it. Memory is forgotten only on a running owner: offline the history and its archives are erased and the output says its memory proposals were not checked (run it again with `tavi serve` running), and `--with-memory` is refused with exit `2`.
 
@@ -2577,7 +2577,7 @@ Keys:
   persistent chat that `/` and a bare `tavi chat` open. Unset: on. `off`:
   every chat is an ordinary chat, with no Home. While it is on, the canvas (`/`) and a bare `tavi chat` open on the
   person's Home, a prompt with nothing else open goes to Home, a new
-  chat is a side chat (**New side chat**, `/side`), background work posts
+  chat can be a side chat (**New → Side chat of this one**, `/side`), background work posts
   notices into Home, and `tavi run --home` posts a turn into it.
   Turning it off later
   leaves Home an ordinary chat: the canvas's sidebar lists it pinned on top,

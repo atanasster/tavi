@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { chooseFrom, rowMenu } from "../../support/menu.js";
+import { chooseFrom, newMenu, rowMenu } from "../../support/menu.js";
 import { initialRunState, type RunState } from "@tavi/client/browser";
 import { act } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -995,7 +995,7 @@ describe("the chat panel in the address", () => {
     await click([...page.querySelectorAll(".idea-card button")].find((button) => button.textContent === "Try it"));
     await answerTries();
     expect(box()?.value).toBe(idea.prompt);
-    await click(page.querySelector(".new-private-session"));
+    await chooseFrom(newMenu(page), "Private chat");
     await type("A private question");
     await send();
     expect(extras.at(-1)).toEqual({ prompt: "A private question", fromIdeaId: undefined });

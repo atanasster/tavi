@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 
 import { guideCode, plugin, pluginFolder, ready, stopOwner, toolsCalled, validate } from "../support/extend.js";
-import { chats, dismissChecklist, restartOwner, send, useRealTmpdir } from "../support/steps.js";
+import { beginChat, chats, dismissChecklist, restartOwner, send, useRealTmpdir } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 useRealTmpdir();
@@ -40,10 +40,7 @@ walkGuide("extend/write-a-tool-plugin", {
     "ask-for-it-in-a-chat": async (walk) => {
       const page = await walk.open("/");
       await dismissChecklist(page);
-      await page
-        .getByRole("button", { name: /^New (side )?chat$/ })
-        .first()
-        .click();
+      await beginChat(page);
       await send(page, "Split a bill of 84.50 between 3 people with a 15% tip.");
       const taskId = chats(walk.tavi).find((chat) => chat.chatKind !== "home")?.taskId ?? "";
       expect(toolsCalled(walk, taskId)).toContain("acme.tip.split");

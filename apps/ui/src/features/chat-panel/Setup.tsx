@@ -15,17 +15,21 @@ export interface SetupPart {
 }
 
 /**
- * The chat panel's Setup tab: how the chat is set up, in sections that fold —
- * its instructions, its memory, the chats it can reach, and its details. One
+ * The chat panel's Setup tab: how the chat is set up — what it is called
+ * (`naming`), then in sections that fold its purpose, its model, its memory,
+ * who is in it, the chats it can reach, and its details. One
  * is open at a time, and only that one is drawn, so a folded section asks the
  * owner for nothing. Which is open is the panel's to say (`open`): a link to
  * "this chat's memory" opens Setup on Memory.
  */
 export function Setup({
+  naming,
   parts,
   open,
   onOpen,
 }: {
+  /** The chat's icon and name, above its sections. */
+  readonly naming?: ReactNode;
   readonly parts: readonly SetupPart[];
   /** The section open; none when the reader folded it. */
   readonly open: SetupSection | undefined;
@@ -36,6 +40,7 @@ export function Setup({
   const shown = open !== undefined && !parts.some((part) => part.section === open) ? parts[0]?.section : open;
   return (
     <div className="chat-setup">
+      {naming}
       {parts.map((part) => {
         const opened = shown === part.section;
         const badge = part.badge;

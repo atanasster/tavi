@@ -14,6 +14,7 @@ export * from "./findings.js";
 export * from "./site-recipes.js";
 export * from "./browser-ipc.js";
 export * from "./browser-live.js";
+export * from "./chat-icon.js";
 export * from "./chat-instructions.js";
 export * from "./chat-folders.js";
 export * from "./content-label.js";

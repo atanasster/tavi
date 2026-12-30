@@ -10,13 +10,13 @@ Tell Tavi what you're eating for and it plans your week's meals around what it k
 
 ## 1. Tell Tavi what you don't eat
 
-Tavi can only plan around what it knows. Choose **New chat** above the chats to open a chat of its own, send `Remember that I don't eat mushrooms.` and choose **Keep** on the card it proposes; later chats can use the fact ([Teach Tavi a fact, and make it forget one](../../memory-and-skills/remember-and-forget.md)).
+Tavi can only plan around what it knows. Choose **New** above the chats, then **New chat**, to open a chat of its own, send `Remember that I don't eat mushrooms.` and choose **Keep** on the card it proposes; later chats can use the fact ([Teach Tavi a fact, and make it forget one](../../memory-and-skills/remember-and-forget.md)).
 
 ![The memory card about mushrooms after Keep, with an Undo button](../../../assets/use-cases/everyday/health-and-fitness/meal-plan/01-tell-tavi-what-you-don-t-eat.webp)
 
 ## 2. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your goal in it: `Plan a week of meals for quick weeknight dinners that I'll enjoy, with one shopping list that wastes as little as possible.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your goal in it: `Plan a week of meals for quick weeknight dinners that I'll enjoy, with one shopping list that wastes as little as possible.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the meal-plan prompt](../../../assets/use-cases/everyday/health-and-fitness/meal-plan/02-ask-for-it.webp)
 

@@ -353,7 +353,7 @@ describe("shared chats in the sidebar", () => {
           onOpenDevice={noop}
           onChats={noop}
           deeds={rowDeeds()}
-          onNew={noop}
+          begin={{ own: noop, unremembered: noop }}
           onCollapse={noop}
         />,
       ),

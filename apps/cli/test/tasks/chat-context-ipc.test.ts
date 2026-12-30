@@ -140,6 +140,21 @@ describe("chat-context on a live owner", () => {
     });
   });
 
+  it("gives a chat a picture of its own, which its list shows, and takes it back", async () => {
+    const { handle, client } = await owner();
+    await chat(handle, "t1");
+    const icon = { name: "travel", color: "blue" };
+    const ask = async (value: unknown, id: string) =>
+      await client.request("chat-context", { action: "icon", taskId: "t1", icon: value } as never, id);
+    expect(result<ChatContextAnswer>(await ask(icon, "icon"))).toMatchObject({ taskId: "t1", icon });
+    const listed = result<{ rows: { taskId: string; icon?: unknown }[] }>(
+      await client.request("tasks", { action: "list", workspaceId: "default" }, "list"),
+    );
+    expect(listed.rows.find((row) => row.taskId === "t1")?.icon).toEqual(icon);
+    expect(result<ChatContextAnswer>(await ask(null, "none")).icon).toBeUndefined();
+    expect(await ask({ name: "rocket", color: "blue" }, "unknown")).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
+  });
+
   it("marks each listed chat with its notes, a chat of another workspace too", async () => {
     const { handle, client } = await owner();
     await chat(handle, "t1");

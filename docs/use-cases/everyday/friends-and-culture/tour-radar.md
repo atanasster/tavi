@@ -10,7 +10,7 @@ Tavi looks for concerts near your city by the artists you follow, and a schedule
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your city and artists in it: `Watch for tour dates near Manchester for Elbow and Arctic Monkeys, and remind me before tickets go on sale.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your city and artists in it: `Watch for tour dates near Manchester for Elbow and Arctic Monkeys, and remind me before tickets go on sale.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with Manchester and two bands filled in](../../../assets/use-cases/everyday/friends-and-culture/tour-radar/01-ask-for-it.webp)
 

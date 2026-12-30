@@ -10,7 +10,7 @@ Send Tavi a short clip of yourself exercising and it measures the movement on th
 
 ## 1. Ask for it
 
-Film yourself side-on at hip height, with your whole body in frame and nobody else in it. Choose **New chat** above the chats to open a chat of its own. Choose the paperclip, pick your clip, and send the prompt with your exercise in it: `Here's a video of my squats. Coach me on my technique and setup.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Film yourself side-on at hip height, with your whole body in frame and nobody else in it. Choose **New** above the chats, then **New chat**, to open a chat of its own. Choose the paperclip, pick your clip, and send the prompt with your exercise in it: `Here's a video of my squats. Coach me on my technique and setup.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with half-squats.mp4 attached and the coaching prompt typed in](../../../assets/use-cases/everyday/health-and-fitness/form-check/01-ask-for-it.webp)
 

@@ -7,7 +7,7 @@ When a question got the answer you wanted, have Tavi ask it again on its own eve
 
 ## 1. Ask something that works
 
-Start a new chat with **+** above the chat list and ask, for example, `What's on my to-do list? Answer in one short line.` Tavi reads your list with `todos.list` and answers. If the answer is what you'd want every morning, it's worth repeating.
+Start a new chat with **New → New chat** above the chats and ask, for example, `What's on my to-do list? Answer in one short line.` Tavi reads your list with `todos.list` and answers. If the answer is what you'd want every morning, it's worth repeating.
 
 ![A chat: What's on my to-do list?, the todos.list call, and Tavi's one-line answer naming the to-dos](../../assets/use-cases/automation/repeat-this/01-ask-something-that-works.webp)
 

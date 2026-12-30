@@ -900,7 +900,7 @@ describe("composeSystemPromptLayers", () => {
     expect(composed.text).toBe(`Base.\n\nYou are sdaddy.\n\n${CHAT_INSTRUCTIONS_HEADING}\nAnswer in French.`);
     expect(composed.chatText).toBe(`${CHAT_INSTRUCTIONS_HEADING}\nAnswer in French.`);
     expect(composed.layers.map((layer) => layer.kind)).toEqual(["base", "persona", "chat", "facts", "context"]);
-    expect(composed.layers[2]).toMatchObject({ label: "This chat's instructions (revision 4)", length: 17, active: true, revision: 4 });
+    expect(composed.layers[2]).toMatchObject({ label: "This chat's purpose (revision 4)", length: 17, active: true, revision: 4 });
     const cleared = composeSystemPromptLayers({ base, chat: { text: "  ", revision: 5 } });
     expect(cleared.text).toBe("Base.");
     expect(cleared.chatText).toBeUndefined();

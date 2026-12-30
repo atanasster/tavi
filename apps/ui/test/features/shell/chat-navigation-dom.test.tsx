@@ -15,6 +15,7 @@ async function navigation() {
   const store = {
     newTask: (parent?: string, options?: unknown) => started.push({ parent, options }),
   } as unknown as CanvasStore;
+  let begun = 0;
   let nav: ReturnType<typeof useChatNavigation> | undefined;
   const Probe = () => {
     nav = useChatNavigation({
@@ -28,22 +29,25 @@ async function navigation() {
       setDraft: () => undefined,
       setPanel: () => undefined,
       setSeededIdea: () => undefined,
+      onBegin: () => void (begun += 1),
     });
     return null;
   };
   await mount(<Probe />);
   if (nav === undefined) throw new Error("the hook did not run");
-  return { nav, started };
+  return { nav, started, begun: () => begun };
 }
 
 describe("useChatNavigation", () => {
   it("starts a side chat of the chat on screen, and a fresh chat from no parent at all", async () => {
-    const { nav, started } = await navigation();
+    const { nav, started, begun } = await navigation();
     await act(async () => nav.newSession());
     await act(async () => nav.newFreshSession());
     expect(started).toEqual([
       { parent: "chat-1", options: undefined },
       { parent: undefined, options: undefined },
     ]);
+    // What was set up for a chat before them is not theirs.
+    expect(begun()).toBe(2);
   });
 });

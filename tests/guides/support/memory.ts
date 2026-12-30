@@ -9,7 +9,7 @@ import { delay } from "@tavi/test-support";
 import { expect } from "vitest";
 
 import type { Locator, Page } from "../../../scripts/docs/browser.mjs";
-import { dismissChecklist, showChats } from "./steps.js";
+import { beginChat, dismissChecklist, showChats } from "./steps.js";
 
 /** A memory row as `tavi memory list --format json` prints it under the owner. */
 export interface MemoryRow {
@@ -43,14 +43,11 @@ export function rememberFact(title: string, body: string, topic?: string): reado
   return ["memory", "remember", "--kind", "fact", "--title", title, "--body", body, ...(topic === undefined ? [] : ["--topic", topic])];
 }
 
-/** Opens a new chat from Home, as a reader does with **+** above the chats list. */
+/** Opens a new chat from Home, as a reader does with **New** above the chats list. */
 export async function newChat(page: Page): Promise<void> {
   await dismissChecklist(page);
   await showChats(page);
-  await page
-    .getByRole("button", { name: /^New (side )?chat$/ })
-    .first()
-    .click();
+  await beginChat(page);
 }
 
 /**

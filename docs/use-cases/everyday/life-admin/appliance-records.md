@@ -10,7 +10,7 @@ Give Tavi a model number. It finds the manual on the web, notes the warranty, an
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your appliance in it: `Find the manual for my Bosch SMS4HVI33E dishwasher, note its warranty, and set reminders for its maintenance.` The model number is on the appliance's label, often inside the door. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your appliance in it: `Find the manual for my Bosch SMS4HVI33E dishwasher, note its warranty, and set reminders for its maintenance.` The model number is on the appliance's label, often inside the door. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with a Bosch dishwasher's model number filled in](../../../assets/use-cases/everyday/life-admin/appliance-records/01-ask-for-it.webp)
 

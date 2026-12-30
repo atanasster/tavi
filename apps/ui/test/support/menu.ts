@@ -6,8 +6,9 @@ import { clickSettled } from "./dom.js";
 /** The entries of the menu that is open, which is drawn at the page's end. */
 export const menuEntries = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 
-/** What an entry is called: without the letter that chooses it. */
+/** What an entry is called: without the letter that chooses it, and what is said under it. */
 export const entryName = (entry: Element): string =>
+  entry.getAttribute("aria-label") ??
   [...entry.childNodes]
     .filter((node) => node.nodeType === Node.TEXT_NODE)
     .map((node) => node.textContent)
@@ -22,6 +23,9 @@ export async function chooseFrom(button: Element | null | undefined, item: strin
   await clickSettled(button);
   await chooseEntry(item);
 }
+
+/** The button of the menu that begins a new chat, on the open sidebar or its rail. */
+export const newMenu = (scope: ParentNode): HTMLElement | null => scope.querySelector<HTMLElement>('.new-chats[aria-label="New"]');
 
 /** The button of the menu of the sidebar's row called `title`. */
 export const rowMenu = (scope: ParentNode, title: string): HTMLElement | null =>

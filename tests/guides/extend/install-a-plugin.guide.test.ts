@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 
 import { plugin, ready, toolsCalled } from "../support/extend.js";
-import { chats, dismissChecklist, restartOwner, send } from "../support/steps.js";
+import { beginChat, chats, dismissChecklist, restartOwner, send } from "../support/steps.js";
 import { pressRow } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
@@ -41,10 +41,7 @@ walkGuide("extend/install-a-plugin", {
     "use-it-in-a-chat": async (walk) => {
       const page = await walk.open("/");
       await dismissChecklist(page);
-      await page
-        .getByRole("button", { name: /^New (side )?chat$/ })
-        .first()
-        .click();
+      await beginChat(page);
       await send(page, "How many miles is 42 km? Use the unit converter.");
       const taskId = chats(walk.tavi).find((chat) => chat.chatKind !== "home")?.taskId ?? "";
       expect(toolsCalled(walk, taskId)).toContain("acme.units.convert");

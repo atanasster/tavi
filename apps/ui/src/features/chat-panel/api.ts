@@ -4,6 +4,7 @@ import {
   ChatContextAnswerSchema,
   ChatDeleteAnswerSchema,
   type ChatDeleteAnswer,
+  type ChatIcon,
   ChatContextCompactAnswerSchema,
   ChatContextForgetAnswerSchema,
   ChatContextHistoryAnswerSchema,
@@ -110,6 +111,16 @@ export function saveChatInstructions(
       : { action: "set", workspaceId, taskId, text, expectedRevision },
     ChatContextAnswerSchema,
   );
+}
+
+/** Give the chat a picture of its own, or with none the one of its kind again. */
+export function setChatIcon(
+  client: SettingsClient,
+  workspaceId: string,
+  taskId: string,
+  icon: ChatIcon | null,
+): Promise<Outcome<ChatContextAnswer>> {
+  return read(client, "chat-context", { action: "icon", workspaceId, taskId, icon }, ChatContextAnswerSchema);
 }
 
 /** Turn the chat's memory off or back on, from its next message; a private chat refuses `on`. */

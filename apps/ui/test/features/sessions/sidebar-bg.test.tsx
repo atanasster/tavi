@@ -40,7 +40,7 @@ describe("the sidebar in Bulgarian", () => {
           onOpenDevice={noop}
           onChats={noop}
           deeds={rowDeeds()}
-          onNew={noop}
+          begin={{ own: noop, unremembered: noop }}
         />
       </InWorkspace>,
     );

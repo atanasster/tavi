@@ -120,6 +120,7 @@ export async function hardware({
   watches = [],
   tools = [],
   at,
+  add,
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -160,6 +161,8 @@ export async function hardware({
   tools?: string[];
   /** The page that is open: a device's (`hall`), or a part of it (`hall/screen`); none, the list. */
   at?: string;
+  /** Opened to add a device. */
+  add?: number;
 } = {}) {
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
@@ -283,7 +286,7 @@ export async function hardware({
   const where: { now?: string | undefined } = {};
   const view = await mountSettled(
     <InWorkspace client={{ request } as unknown as SettingsClient} timeZone="UTC">
-      <Pages at={at} where={where} />
+      <Pages at={at} add={add} where={where} />
     </InWorkspace>,
   );
   return {
@@ -306,8 +309,16 @@ export async function hardware({
 }
 
 /** The pages as Settings holds them: each opened by its address. */
-function Pages({ at, where }: { readonly at: string | undefined; readonly where: { now?: string | undefined } }) {
+function Pages({
+  at,
+  add,
+  where,
+}: {
+  readonly at: string | undefined;
+  readonly add: number | undefined;
+  readonly where: { now?: string | undefined };
+}) {
   const [sub, setSub] = useState(at);
   where.now = sub;
-  return <Hardware sub={sub} onOpen={(_view, next) => setSub(next)} />;
+  return <Hardware sub={sub} add={add} onOpen={(_view, next) => setSub(next)} />;
 }

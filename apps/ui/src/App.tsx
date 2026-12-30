@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { TaviClient } from "@tavi/client/browser";
-import { CHAT_INSTRUCTIONS_MAX, isPlumbingOrigin, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
+import { isPlumbingOrigin, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
 
 import { useResetOnChange } from "./hooks/use-reset-on-change.js";
 import { readThumbnail } from "./features/center/browser-api.js";
@@ -16,6 +16,8 @@ import { turnVersion } from "./features/chat-panel/load.js";
 import { isChatPanelTab, setupSectionOf, type ChatPanelTab, type SetupSection } from "./features/chat-panel/tabs.js";
 import { useInstructionsChanged } from "./features/chat-panel/use-instructions-changed.js";
 import { uploadFile, type UploadAttachment } from "./features/chat/attachments.js";
+import { BLANK_CHAT, isSetUp, isTooLong, sentWith, type NewChat } from "./features/chat/new-chat.js";
+import { NewPurposeChat } from "./features/chat/NewPurposeChat.js";
 import type { CanvasStore } from "./features/chat/store/types.js";
 import { useChatModel } from "./features/chat/use-chat-model.js";
 import { useHomeChat, useOpenHome } from "./features/chat/use-home-chat.js";
@@ -38,6 +40,7 @@ import { chatReachOf, isDeletable, isOwnChat, listedChat, isShared } from "./fea
 import { nameAtHome, useAtHomeValue } from "./features/shell/AtHome.js";
 import { Bar } from "./features/shell/Bar.js";
 import { MAIN_ADMIN } from "./features/shell/Workspace.js";
+import type { NewChats } from "./features/shell/NewMenu.js";
 import {
   CENTER_SECTIONS,
   NO_SCHEDULE_PAGE,
@@ -159,8 +162,6 @@ export function App({
   // words ("Untitled chat", "Home") are said in the page's language, so a switch redraws it too.
   const shell = useMemo(() => shellState(state, selected, workspaceId, principal), [state, selected, workspaceId, principal, shown]);
   const homeChat = useHomeChat(client, workspaceId, store);
-  // The sidebar's own words, which it tells apart to explain a side chat in its tooltip.
-  const newLabel = t(homeChat ? "shell.sidebar.newSideChat" : "shell.sidebar.newChat");
   /**
    * A new chat, asked for and not yet started: the entries the page held
    * when the reader asked. The canvas shows nothing until the prompt that
@@ -175,6 +176,9 @@ export function App({
   const toHome = next.kind === "home";
   /** The idea whose *Try it* or chip filled the empty chat's box: its first message links the chat to it. */
   const [seededIdea, setSeededIdea] = useState<string>();
+  /** What a chat not started yet is given before its first message, in the panel or in *New chat with a purpose*. */
+  const [newChat, setNewChat] = useState<NewChat>(BLANK_CHAT);
+  const [askingPurpose, setAskingPurpose] = useState(false);
   const nav = useChatNavigation({
     store,
     runs: state.runs,
@@ -186,6 +190,7 @@ export function App({
     setDraft,
     setPanel,
     setSeededIdea,
+    onBegin: () => setNewChat(BLANK_CHAT),
   });
   const {
     newSession,
@@ -222,6 +227,11 @@ export function App({
     if (!homeChat) newOwnSession();
     else if (home === undefined) openHome();
     else select(home);
+  };
+  /** What the sidebar's New menu begins. On a phone the sidebar is over the chat: it is folded away. */
+  const beginning = (start: () => void) => (): void => {
+    start();
+    foldOnPhone();
   };
   const deletion = useChatDeletion(store, current?.taskId, leaveChat);
   const atHome = useAtHomeValue({
@@ -288,8 +298,10 @@ export function App({
   // The large browser view belongs to the tab it grew from: another chat, tab or page puts it back,
   // as the keyboard sheet does, which must not open under it.
   useResetOnChange([current?.key, panel.open, panel.tab, route, sheet], () => setBrowserExpanded(false));
-  // Another chat may reach no others: Setup would name a section it does not have, and show them all folded.
-  useResetOnChange([current?.key], () => setPanel((now) => (now.section === "reach" ? { ...now, section: undefined } : now)));
+  // Another chat may reach no others and have nobody else in it: Setup would name a section it does not have.
+  useResetOnChange([current?.key], () =>
+    setPanel((now) => (now.section === "reach" || now.section === "people" ? { ...now, section: undefined } : now)),
+  );
   /** Opens the panel on a tab; Setup keeps the section it had open unless one is named. */
   const openPanel = (tab: ChatPanelTab, section?: SetupSection): void =>
     setPanel((now) => ({ ...now, open: true, tab, ...(section === undefined ? {} : { section }) }));
@@ -309,6 +321,14 @@ export function App({
   const offersChatContext = features.includes(CHAT_CONTEXT_FEATURE);
   // In a chat somebody else shared they are theirs alone, as its name is.
   const chatEditable = offersChatContext && ownChat;
+  const toAddDevice = (): void => navigate((now) => ({ ...now, ...settingsPage("hardware"), addDevice: (now.addDevice ?? 0) + 1 }));
+  const begin: NewChats = {
+    own: beginning(newOwnSession),
+    withPurpose: offersChatContext ? () => setAskingPurpose(true) : undefined,
+    unremembered: beginning(newPrivateSession),
+    side: route === "chat" && current?.taskId !== undefined ? beginning(newSession) : undefined,
+    device: admin && features.includes("hardware") ? beginning(toAddDevice) : undefined,
+  };
   /** Whether the owner offers the `skills` command: Memory & skills then lists the workspace's skills. */
   const offersSkills = features.includes("skills");
   /** What changes when a turn of the open chat ends or the workspace's memory changes: the open panel's tabs read again then. */
@@ -393,38 +413,41 @@ export function App({
     onDevicePage: (id, part) => openSettings("hardware", part === undefined ? id : `${id}/${part}`),
     onOpened: foldOnPhone,
   });
-  /** A new chat's instructions, drafted in the panel before its first message carries them. */
-  const [draftInstructions, setDraftInstructions] = useState("");
   // The idea goes with its words, and they live in the chat's composer: leaving the chat drops the box, so the idea too.
   useResetOnChange([route], () => {
     if (route !== "chat") setSeededIdea(undefined);
   });
   const submit = (prompt: string, sent?: SentExtra): boolean => {
     // Only a new chat carries them: a prompt to a chat already open continues it, and Home keeps its own.
-    const newChat = current === undefined && !toHome;
-    const starting = newChat && draftInstructions.trim() !== "";
+    // One whose first message was refused is still to begin.
+    const starts = current?.taskId === undefined && !toHome;
+    const given = starts && offersChatContext;
     // Too long, the owner would refuse the whole run: say so where they are
     // written, and send nothing — the prompt stays in the box.
-    if (starting && draftInstructions.length > CHAT_INSTRUCTIONS_MAX) {
+    if (given && isTooLong(newChat)) {
       openPanel("setup", "instructions");
       return false;
     }
-    const model = newChat ? newChatModel : undefined;
+    const model = starts ? newChatModel : undefined;
     // The idea that filled the box goes with the message that starts its chat, and only that one.
-    const fromIdeaId = newChat ? seededIdea : undefined;
+    const fromIdeaId = starts ? seededIdea : undefined;
     setSeededIdea(undefined);
     // A plugin's slash command runs against the chat on screen.
     store.submit(prompt, {
-      ...(starting ? { chatInstructions: draftInstructions } : {}),
+      ...(given ? sentWith(newChat) : {}),
       ...(model === undefined ? {} : { model }),
       ...(sent?.asPrompt === true ? { asPrompt: true } : {}),
       ...(sent?.attachments === undefined ? {} : { attachments: sent.attachments }),
       ...(sent?.attachmentNames === undefined ? {} : { attachmentNames: sent.attachmentNames }),
       ...(sent?.folderAttachments === undefined ? {} : { folderAttachments: sent.folderAttachments }),
       ...(fromIdeaId === undefined ? {} : { fromIdeaId }),
+      ...(!given || !isSetUp(newChat)
+        ? {}
+        : // Answered by a plugin or refused, it made no chat: the message that does has them.
+          { onNotBegun: () => setNewChat((now) => (isSetUp(now) ? now : newChat)) }),
       viewing: current?.taskId,
     });
-    if (starting) setDraftInstructions("");
+    if (given) setNewChat(BLANK_CHAT);
     if (model !== undefined) setNewChatModel(undefined);
     return true;
   };
@@ -440,7 +463,7 @@ export function App({
   }, [centered, scheduleOnly, route, page.section, section, navigate]);
   useScrollToBrowserTool(toolTarget, route === "chat" ? current : undefined, store, setToolTarget);
   const chatModel = useChatModel(client, workspaceId, current, toHome);
-  const { reloadTarget, shownModel, reloadChatModel, newChatModel, setNewChatModel } = chatModel;
+  const { reloadTarget, reloadChatModel, newChatModel, setNewChatModel } = chatModel;
   const shownView = settingsViewFor(view, admin);
   // With the Center offered, what waits is its count — every task's needs, memory proposals and fired reminders — not this page's sessions.
   const waiting = centered ? waitingCount(feed.summary) : shell.needs;
@@ -565,7 +588,7 @@ export function App({
               // Pressed again there, Settings is its first page: on a phone, the list of the others.
               ...(next === "settings" && current.route === "settings"
                 ? settingsPage("overview")
-                : { route: next, settingsFind: undefined }),
+                : { route: next, settingsFind: undefined, addDevice: undefined }),
               ...NO_SCHEDULE_PAGE,
             }))
           }
@@ -608,12 +631,9 @@ export function App({
             openDevice={nav.openDevice}
             select={select}
             foldOnPhone={foldOnPhone}
-            newSession={newSession}
-            newLabel={newLabel}
+            begin={begin}
             rowDeeds={rows.deeds}
-            newPrivateSession={newPrivateSession}
             openHome={openHome}
-            newOwnSession={newOwnSession}
             settingsView={view}
             ideas={offersIdeas}
             accounts={account !== undefined}
@@ -639,6 +659,7 @@ export function App({
                   offersOnboarding={offersOnboarding}
                   homeChat={homeChat}
                   toHome={toHome}
+                  newChat={newChat}
                   memoryRow={memoryRow}
                   chatRow={chatRow}
                   rowDeeds={rows.deeds}
@@ -730,6 +751,7 @@ export function App({
               setBrowserExpanded={setBrowserExpanded}
               chatSummary={chatSummary}
               chatEditable={chatEditable}
+              chatContext={offersChatContext}
               onDelete={chatRow !== undefined && isDeletable(chatRow, principal ?? MAIN_ADMIN) ? () => deletion.ask(chatRow) : undefined}
               reach={features.includes("chats") ? chatReachOf(chatRow, principal ?? MAIN_ADMIN) : undefined}
               rename={rename}
@@ -739,7 +761,7 @@ export function App({
               toTranscript={toTranscript}
               artifact={artifact}
               client={client}
-              shownModel={shownModel}
+              model={chatModel}
               folders={features.includes(FOLDER_FEATURE)}
               canBrowse={ownChat && features.includes(BROWSE_FEATURE)}
               principal={principal ?? MAIN_ADMIN}
@@ -747,8 +769,10 @@ export function App({
               memoryProposals={feed.summary?.counts.memoryProposals}
               chatLive={chatLive}
               chatChanged={chatChanged}
-              draftInstructions={draftInstructions}
-              setDraftInstructions={setDraftInstructions}
+              newChat={newChat}
+              setNewChat={setNewChat}
+              chatRow={chatRow}
+              onLeft={leaveChat}
               sections={sections}
               offersReminders={offersReminders}
               navigate={navigate}
@@ -768,8 +792,8 @@ export function App({
         <ShellOverlays
           sheet={sheet}
           setSheet={setSheet}
-          newLabel={newLabel}
-          newSession={newSession}
+          newLabel={t(homeChat ? "shell.new.sideLabel" : "shell.new.chat")}
+          newSession={homeChat ? newSession : newOwnSession}
           navigate={navigate}
           needsNotice={needsNotice}
           follow={follow}
@@ -784,6 +808,17 @@ export function App({
           store={store}
           rereadTimer={rereadTimer}
         />
+        {askingPurpose ? (
+          <NewPurposeChat
+            onStart={(chat) => {
+              setAskingPurpose(false);
+              newOwnSession();
+              setNewChat(chat);
+              foldOnPhone();
+            }}
+            onClose={() => setAskingPurpose(false)}
+          />
+        ) : null}
         {addingDevice && me !== undefined ? (
           <ViewBoundary resetKey="add-device" what="panel" onRetry={addDevice.retry}>
             <Suspense fallback={null}>

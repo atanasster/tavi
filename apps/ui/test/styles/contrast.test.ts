@@ -66,6 +66,10 @@ const PAIRS: readonly (readonly [string, string, number])[] = [
   ...["positive", "warning", "info"].map((fg) => [fg, "card", TEXT] as const),
   // A tone's text on its own tint (badges, notices).
   ...["destructive", "positive", "warning", "info", "primary"].map((tone) => [tone, `${tone}@10`, TEXT] as const),
+  // A chat's icon in the colour its person gave it, on its tint: read as text is, so a small picture stays clear.
+  ...["green", "blue", "violet", "pink", "red", "orange", "yellow", "grey"].map(
+    (colour) => [`chat-${colour}`, `chat-${colour}@14`, TEXT] as const,
+  ),
   // Code in an answer, on the code block's secondary.
   ...["keyword", "string", "number", "comment", "title"].map((token) => [`code-${token}`, "secondary", TEXT] as const),
   // Field and button edges, the focus ring, the select's ringed option, the off switch's track.

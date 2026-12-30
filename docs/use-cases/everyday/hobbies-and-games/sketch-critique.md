@@ -10,7 +10,7 @@ Send Tavi a picture of a drawing. It asks what you were going for, then gives yo
 
 ## 1. Ask for it
 
-Take a picture of the drawing in even light, straight on. The canvas takes a picture as a GIF, so save it as one first ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New chat** above the chats to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt: `Here is a photo of my drawing. Ask me what I was aiming for, then critique its anatomy, perspective and values honestly.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Take a picture of the drawing in even light, straight on. The canvas takes a picture as a GIF, so save it as one first ([Send a file or image with your message](../../chat/attach-files-to-chat.md)). Choose **New** above the chats, then **New chat**, to open a chat of its own. Choose the paperclip, pick the picture, and send the prompt: `Here is a photo of my drawing. Ask me what I was aiming for, then critique its anatomy, perspective and values honestly.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with figure-and-crate.gif attached and the critique prompt typed in](../../../assets/use-cases/everyday/hobbies-and-games/sketch-critique/01-ask-for-it.webp)
 

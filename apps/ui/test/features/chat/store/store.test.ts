@@ -520,6 +520,31 @@ describe("the canvas store", () => {
     store.dispose();
   });
 
+  it("starts the chat that was set up with the next message, when the first was refused or a plugin answered it", async () => {
+    let key = 0;
+    const own = { ...options, mintKey: () => `set-up-${(key += 1)}` };
+    const { client, fake } = fakeClient(() => ({ ok: true, result: { text: "ok" } }));
+    const store = createCanvasStore(client, own);
+    store.setHome(true);
+    store.newTask("chat-a");
+    fake.queueRun({ ok: false, error: { code: "INVALID_INPUT", message: "refused" } });
+    const onNotBegun = vi.fn();
+    const extra = { chatName: { title: "Lisbon" }, chatInstructions: "Plan the trip.", onNotBegun };
+    store.submit("where to?", extra);
+    expect(onNotBegun).not.toHaveBeenCalled();
+    await settle();
+    expect(onNotBegun).toHaveBeenCalledOnce();
+    // Still that side chat, and no message to Home.
+    expect(store.getSnapshot().next).toEqual({ kind: "new", side: true });
+    fake.queueRun({ ok: true, result: { taskId: "trip", subscriptionId: "sub-1" } });
+    store.submit("where to?", extra);
+    await settle();
+    expect(fake.runs.at(-1)?.payload).toMatchObject({ parentChatId: "chat-a", chatName: { title: "Lisbon" } });
+    expect(fake.runs.at(-1)?.payload).not.toHaveProperty("memory");
+    expect(onNotBegun).toHaveBeenCalledOnce();
+    store.dispose();
+  });
+
   it("opens a chat of its own for an idea's Try it, whatever side-chat draft or notice reply was left open", () => {
     let key = 0;
     const own = { ...options, mintKey: () => `own-${(key += 1)}` };

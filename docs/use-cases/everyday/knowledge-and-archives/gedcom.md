@@ -10,7 +10,7 @@ Export your tree as a GEDCOM file and Tavi checks it for dates and relationships
 
 ## 1. Ask for it
 
-Put the exported `.ged` file in a folder of its own, and start Tavi with that folder by its full path: `tavi serve --fs-root /Users/you/family`. Each new chat then has it attached read-only, so Tavi can read the file and can't change it. Choose **New chat** above the chats to open a chat of its own and send the prompt: `Check the GEDCOM file in my attached folder for impossible dates and relationships.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Put the exported `.ged` file in a folder of its own, and start Tavi with that folder by its full path: `tavi serve --fs-root /Users/you/family`. Each new chat then has it attached read-only, so Tavi can read the file and can't change it. Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt: `Check the GEDCOM file in my attached folder for impossible dates and relationships.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box with the family tree prompt typed in](../../../assets/use-cases/everyday/knowledge-and-archives/gedcom/01-ask-for-it.webp)
 

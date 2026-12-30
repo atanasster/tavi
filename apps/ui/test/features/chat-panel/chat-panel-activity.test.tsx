@@ -337,16 +337,16 @@ describe("the chat panel's Activity tab", () => {
       record,
       session([canvasRun("ui-1", "one"), canvasRun("ui-2", "two"), canvasRun("ui-3", "three"), canvasRun("ui-4", "four")]),
     );
-    expect(items.filter((item) => item.title.startsWith("Instructions changed")).map((item) => [item.title, item.turn])).toEqual([
-      ["Instructions changed (revision 2)", 4],
-      ["Instructions changed (revision 1)", 2],
+    expect(items.filter((item) => item.title.startsWith("Purpose changed")).map((item) => [item.title, item.turn])).toEqual([
+      ["Purpose changed (revision 2)", 4],
+      ["Purpose changed (revision 1)", 2],
     ]);
     // A refused first prompt ran under nothing: the first turn that runs changes nothing.
     const refusedFirst = activityOf(
       { admissions: [pinned("b1", "start", 1, "refused", 1, "refused"), pinned("b2", "reply", 2, "one", 1)] },
       session([canvasRun("ui-1", "one")]),
     );
-    expect(refusedFirst.some((item) => item.title.startsWith("Instructions changed"))).toBe(false);
+    expect(refusedFirst.some((item) => item.title.startsWith("Purpose changed"))).toBe(false);
   });
 
   it("leaves a prompt the page has not drawn without a turn, and matches the rest in order", () => {

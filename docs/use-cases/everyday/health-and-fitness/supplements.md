@@ -10,7 +10,7 @@ Give Tavi your supplements and when you take them. It sets a reminder for each, 
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your list in it, each with its time: `Set reminders for my supplements iron at 08:00, calcium at 08:00 and vitamin D at 19:00. Search the web for known timing clashes between them, and give your sources.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your list in it, each with its time: `Set reminders for my supplements iron at 08:00, calcium at 08:00 and vitamin D at 19:00. Search the web for known timing clashes between them, and give your sources.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the supplements prompt](../../../assets/use-cases/everyday/health-and-fitness/supplements/01-ask-for-it.webp)
 

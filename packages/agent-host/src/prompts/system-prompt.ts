@@ -1450,7 +1450,7 @@ export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput)
     const trimmed = chat.text.trim();
     layers.push({
       kind: "chat",
-      label: `This chat's instructions (revision ${chat.revision})`,
+      label: `This chat's purpose (revision ${chat.revision})`,
       length: trimmed.length,
       generated: false,
       active: trimmed !== "",

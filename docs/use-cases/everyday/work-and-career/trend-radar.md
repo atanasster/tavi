@@ -19,7 +19,7 @@ Run `tavi plugins install packages/external/trends/dist-plugin`, then `tavi plug
 
 ## 2. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your topic in it: `How fast is WebAssembly trending across sources right now? Compare this week with the past month.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your topic in it: `How fast is WebAssembly trending across sources right now? Compare this week with the past month.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with WebAssembly as the topic](../../../assets/use-cases/everyday/work-and-career/trend-radar/02-ask-for-it.webp)
 

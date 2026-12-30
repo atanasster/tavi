@@ -2,7 +2,7 @@
 
 Talk to Tavi in one continuous conversation, Home, and take a detour into a side chat when a question would clutter it. The side chat starts with what Home was about, and reports back when it is done. About five minutes.
 
-> **Uses:** Home · side chats (**New side chat** in the canvas, `/side` and `/home` in `tavi chat`)
+> **Uses:** Home · side chats (**New → Side chat of this one** in the canvas, `/side` and `/home` in `tavi chat`)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Talk in Home
@@ -13,7 +13,7 @@ Open the canvas with `tavi ui` and type in the box that says **Message Home…**
 
 ## 2. Start a side chat
 
-Choose **New side chat** (the **+** above the chats list). The canvas empties and the box says **Start a side chat…**; send your question. The side chat begins with background from Home, so you don't have to repeat yourself.
+Choose **New** above the chats, then **Side chat of this one**. The canvas empties and the box says **Start a side chat…**; send your question. The side chat begins with background from Home, so you don't have to repeat yourself.
 
 <!-- cover -->
 ![A side chat comparing two Lisbon neighbourhoods, listed under Home in the chats list](../../assets/use-cases/chat/home-and-side-chats/02-start-a-side-chat.webp)

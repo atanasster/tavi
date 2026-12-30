@@ -19,7 +19,7 @@ Run `tavi plugins install packages/external/places-care/dist-plugin`, then `tavi
 
 ## 2. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with the provider and your plan's name as printed on the card, and say where you are: `Find family doctors near me who are in network for my Humana Gold Plus plan, and tell me which ones accept new patients. My ZIP code is 78704.` Never give your member ID: Tavi doesn't need it, and refuses anything shaped like one. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with the provider and your plan's name as printed on the card, and say where you are: `Find family doctors near me who are in network for my Humana Gold Plus plan, and tell me which ones accept new patients. My ZIP code is 78704.` Never give your member ID: Tavi doesn't need it, and refuses anything shaped like one. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, for family doctors on a Humana Gold Plus plan near ZIP code 78704](../../../assets/use-cases/everyday/local-services/in-network/02-ask-for-it.webp)
 

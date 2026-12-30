@@ -15,6 +15,7 @@ import { isShared, othersIn } from "../chat/shared-chat.js";
 import { spoken } from "../chat/store/said.js";
 import type { CanvasState, CanvasStore } from "../chat/store/types.js";
 import { useAtHome, type AtHome } from "../shell/AtHome.js";
+import type { NewChats } from "../shell/NewMenu.js";
 import type { ChatsView } from "../shell/route.js";
 import { directoryRows } from "../shell/shell.js";
 import { SidebarFrame } from "../shell/SidebarFrame.js";
@@ -45,10 +46,7 @@ export function Sidebar({
   onOpenDevice,
   onChats,
   deeds,
-  onNew,
-  newLabel,
-  onNewOwn,
-  onNewPrivate,
+  begin,
   onHome,
   onCollapse,
 }: {
@@ -62,12 +60,7 @@ export function Sidebar({
   /** Opens a whole section, or the archive, on a page of its own. */
   readonly onChats: (view: ChatsView) => void;
   readonly deeds: RowDeeds;
-  readonly onNew?: (() => void) | undefined;
-  readonly newLabel?: string | undefined;
-  /** *New chat* of its own, beside *New side chat* while Home is on. */
-  readonly onNewOwn?: (() => void) | undefined;
-  /** *New private chat*. */
-  readonly onNewPrivate?: (() => void) | undefined;
+  readonly begin?: NewChats | undefined;
   /** Home before its first message, which has no chat to list yet. */
   readonly onHome?: (() => void) | undefined;
   readonly onCollapse?: (() => void) | undefined;
@@ -113,7 +106,7 @@ export function Sidebar({
   const stale = directory?.error !== undefined || state.connection !== "ready";
 
   return (
-    <SidebarFrame onNew={onNew} newLabel={newLabel} onNewOwn={onNewOwn} onNewPrivate={onNewPrivate} onCollapse={onCollapse}>
+    <SidebarFrame begin={begin} onCollapse={onCollapse}>
       <p className="scope meta-sm">{withParts(t("sessions.workspace"), { id: <code>{workspaceId}</code> })}</p>
       <div className="sidebar-tools">
         <label className="field">
@@ -185,7 +178,7 @@ export function Sidebar({
           {view.pinned.length === 0 ? null : (
             <section className="group">
               <h3 id="sidebar-pinned">{t("sessions.section.pinned")}</h3>
-              <Rows items={view.pinned} frame={frame} label="sidebar-pinned" />
+              <Rows items={view.pinned} frame={frame} labelledBy="sidebar-pinned" />
             </section>
           )}
           {view.sections.map((one) => (

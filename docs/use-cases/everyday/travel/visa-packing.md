@@ -10,7 +10,7 @@ Tell Tavi where and when you're going and which passport you hold. It looks up t
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your trip in it: `I'm travelling to Japan on 10 to 24 April 2027 with a British passport. Check the entry and visa rules, build a packing list, and set reminders for any deadlines.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your trip in it: `I'm travelling to Japan on 10 to 24 April 2027 with a British passport. Check the entry and visa rules, build a packing list, and set reminders for any deadlines.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with Japan, April dates and a British passport filled in](../../../assets/use-cases/everyday/travel/visa-packing/01-ask-for-it.webp)
 

@@ -5,8 +5,7 @@ import { loadPromptPreview } from "../center/memory-api.js";
 import { instantLabel, todayIn } from "../../lib/time.js";
 import { LayerRow } from "../center/LayerRow.js";
 import { copyDraft } from "../../lib/clipboard.js";
-import { formatCount } from "../../lib/format.js";
-import { useT } from "../../lib/i18n.js";
+import { translateNow, useT } from "../../lib/i18n.js";
 import { ConflictNotice } from "../settings/SystemPromptEditor.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { Failure, Pending, StatusNote } from "../../ui/Parts.js";
@@ -14,12 +13,14 @@ import type { Session } from "../shell/shell.js";
 import { loadChatContext, loadChatHistory, loadChatPreview, saveChatInstructions } from "./api.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { Button } from "../../ui/Button.js";
+import { PurposeCount, PurposeExamples, PurposeField } from "./Purpose.js";
 
 /**
- * Instructions, in the chat panel's Setup: the chat's own
+ * Purpose, in the chat panel's Setup: the chat's own
  * instructions, the top layer of its prompt, edited here; the layers it
  * inherits, edited where they live. On an owner without `chat-context` the
- * section is the read-only view of the inherited layers.
+ * section is the read-only view of the inherited layers, and in a chat
+ * somebody else shared (`whose`) the purpose is theirs to change.
  *
  * Before the chat's first message the instructions are a draft the page
  * holds and sends with that message; after, each save is a revision
@@ -28,6 +29,8 @@ import { Button } from "../../ui/Button.js";
 export function Instructions({
   session,
   editable,
+  whose,
+  shared = false,
   draft,
   onDraft,
   onSettings,
@@ -38,6 +41,10 @@ export function Instructions({
   readonly session?: Session | undefined;
   /** Whether the owner offers `chat-context`. */
   readonly editable: boolean;
+  /** Whose the chat is, by name, when it is somebody else's. */
+  readonly whose?: string | undefined;
+  /** Whether others are in the chat too. */
+  readonly shared?: boolean;
   /** A new chat's instructions, held by the page until its first message carries them. */
   readonly draft?: string | undefined;
   readonly onDraft?: ((text: string) => void) | undefined;
@@ -59,11 +66,14 @@ export function Instructions({
         onDraft === undefined ? null : (
           <DraftInstructions draft={draft ?? ""} onDraft={onDraft} />
         )
+      ) : whose !== undefined ? (
+        <TheirInstructions key={taskId} taskId={taskId} whose={whose} version={version} />
       ) : (
         <ChatInstructions
           key={taskId}
           version={version}
           taskId={taskId}
+          shared={shared}
           onOpenTask={onOpenTask}
           onSaved={() => {
             setSaved((value) => value + 1);
@@ -71,7 +81,8 @@ export function Instructions({
           }}
         />
       )}
-      <Inherited version={`${version}|${saved}`} taskId={editable ? taskId : undefined} />
+      {/* What stands beneath the purpose of somebody else's chat is their Tavi's to read. */}
+      {whose !== undefined ? null : <Inherited version={`${version}|${saved}`} taskId={editable ? taskId : undefined} />}
       <p className="chat-panel-links">
         {onSettings === undefined ? null : (
           <Button variant="ghost" size="sm" onClick={onSettings}>
@@ -83,35 +94,25 @@ export function Instructions({
   );
 }
 
-/** What the character count says, and whether the text is over the bound. */
-function Count({ text }: { readonly text: string }) {
-  const over = text.length > CHAT_INSTRUCTIONS_MAX;
-  return (
-    <span className={over ? "chat-panel-count-text over" : "chat-panel-count-text"}>
-      {formatCount(text.length)} / {formatCount(CHAT_INSTRUCTIONS_MAX)}
-    </span>
-  );
-}
+/** A new chat's purpose, held by the page until its first message carries it. */
+const DraftInstructions = ({ draft, onDraft }: { readonly draft: string; readonly onDraft: (text: string) => void }) => (
+  <section className="chat-panel-editor" aria-label={translateNow("chatPanel.instructions.label")}>
+    <PurposeField text={draft} onText={onDraft} />
+  </section>
+);
 
-function DraftInstructions({ draft, onDraft }: { readonly draft: string; readonly onDraft: (text: string) => void }) {
+/** The purpose of a chat somebody else shared: read here, and theirs alone to change. */
+function TheirInstructions({ taskId, whose, version }: { readonly taskId: string; readonly whose: string; readonly version: string }) {
   const t = useT();
-  const id = useId();
+  const { client, workspaceId } = useWorkspace();
+  const { data, error } = useLoaded(() => loadChatContext(client, workspaceId, taskId), [version]);
+  if (data === undefined) return <Pending error={error} />;
+  const text = data.current?.text ?? "";
   return (
     <section className="chat-panel-editor" aria-label={t("chatPanel.instructions.label")}>
-      <h5>
-        <label htmlFor={id}>{t("chatPanel.instructions.heading")}</label>
-      </h5>
-      <textarea
-        id={id}
-        rows={6}
-        value={draft}
-        aria-invalid={draft.length > CHAT_INSTRUCTIONS_MAX}
-        placeholder={t("chatPanel.instructions.placeholder")}
-        onChange={(event) => onDraft(event.target.value)}
-      />
-      <p className="chat-panel-note meta-sm">
-        {t("chatPanel.instructions.draftNote")} <Count text={draft} />
-      </p>
+      <h5>{t("chatPanel.instructions.heading")}</h5>
+      <p className={text === "" ? "muted" : "purpose-text"}>{text === "" ? t("chatPanel.instructions.noneYet") : text}</p>
+      <p className="chat-panel-note meta-sm">{t("chatPanel.instructions.notYours", { name: whose })}</p>
     </section>
   );
 }
@@ -119,11 +120,13 @@ function DraftInstructions({ draft, onDraft }: { readonly draft: string; readonl
 function ChatInstructions({
   version,
   taskId,
+  shared,
   onOpenTask,
   onSaved,
 }: {
   readonly version: string;
   readonly taskId: string;
+  readonly shared: boolean;
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
   readonly onSaved?: (() => void) | undefined;
 }) {
@@ -217,9 +220,21 @@ function ChatInstructions({
         }}
         aria-invalid={over}
       />
+      {text === "" ? (
+        <PurposeExamples
+          onUse={(example) => {
+            setDraft(example);
+            setSavedNote(false);
+          }}
+        />
+      ) : null}
+      <p className="chat-panel-note meta-sm">
+        {t("chatPanel.instructions.reads")}
+        {shared ? ` ${t("chatPanel.instructions.readsShared")}` : null}
+      </p>
       <p className="chat-panel-note meta-sm">
         {dirty || savedNote ? <span className="chat-panel-pill">{t("chatPanel.instructions.appliesNext")}</span> : null}{" "}
-        <Count text={text} />
+        <PurposeCount text={text} />
       </p>
       <StatusNote note={copied} className="" />
       {conflict === undefined ? null : (

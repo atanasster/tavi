@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 
 import { inDays, SEED_ZONE, spanning } from "../support/automation.js";
-import { chats, dismissChecklist, send } from "../support/steps.js";
+import { beginChat, chats, dismissChecklist, send } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 interface Schedule {
@@ -32,10 +32,7 @@ walkGuide("automation/repeat-this", {
     "ask-something-that-works": async (walk) => {
       const page = await walk.open("/");
       await dismissChecklist(page);
-      await page
-        .getByRole("button", { name: /^New (side )?chat$/ })
-        .first()
-        .click();
+      await beginChat(page);
       await dismissChecklist(page);
       await send(page, QUESTION);
       const chat = chats(walk.tavi).find((entry) => entry.chatKind !== "home");

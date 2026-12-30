@@ -25,7 +25,7 @@ What Tavi does for you, in a sentence or two.
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt, with your details in it. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt, with your details in it. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The prompt in the chat](../../../assets/use-cases/everyday/area/slug/01-ask-for-it.webp)
 

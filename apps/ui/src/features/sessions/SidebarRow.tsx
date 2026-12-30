@@ -1,17 +1,15 @@
 import { useRef, type ReactNode } from "react";
 
-import type { SidebarChange, SidebarPlace, TaskListRow } from "@tavi/contracts";
+import type { SidebarChange, SidebarPlace } from "@tavi/contracts";
 
 import { useT } from "../../lib/i18n.js";
-import { Avatar } from "../../ui/Avatar.js";
-import { Icon, type IconName } from "../../ui/Icon.js";
+import { Icon } from "../../ui/Icon.js";
 import { rowTitle } from "../center/model.js";
-import { othersIn, withEveryone } from "../chat/shared-chat.js";
+import { ChatIcon } from "../chat-icon/ChatIcon.js";
 import { AppLink } from "../shell/AppLink.js";
-import { namesOf, useAtHome, type AtHome } from "../shell/AtHome.js";
+import { useAtHome } from "../shell/AtHome.js";
 import { useChannelNames } from "../shell/ChannelNames.js";
 import { devicePath, taskPath } from "../shell/route.js";
-import { usePerson } from "../shell/Workspace.js";
 import { chatNote, deviceNote, type NoteContext, type RowNote } from "./row-note.js";
 import { RowMenu, rowKeyOf } from "./RowMenu.js";
 import { RowName } from "./RowName.js";
@@ -85,7 +83,6 @@ function ChatRow({
   readonly side: boolean;
 }) {
   const t = useT();
-  const me = usePerson();
   const home = useAtHome();
   const { row } = item;
   const title = rowTitle(row);
@@ -97,7 +94,7 @@ function ChatRow({
   return (
     <RowLine item={item} actions={actions} current={current} side={side}>
       <AppLink className="session" href={taskPath(row.taskId)} current={current} onFollow={() => actions.openChat(row.taskId)}>
-        <ChatIcon row={row} title={title} me={me} home={home} />
+        <ChatIcon row={row} title={title} />
         <span className={classes("session-title truncate", row.unread === true && "unread")} title={title}>
           {title}
         </span>
@@ -185,46 +182,5 @@ function RowLine({
     </li>
   );
 }
-
-/** What kind of chat a row is, as a picture: a square for a chat with Tavi, a circle for people. Its words are its title's. */
-function ChatIcon({
-  row,
-  title,
-  me,
-  home,
-}: {
-  readonly row: TaskListRow;
-  readonly title: string;
-  readonly me: string;
-  readonly home: AtHome | undefined;
-}) {
-  const t = useT();
-  if (row.section === "people")
-    return (
-      <span className="session-icon session-icon-people">
-        <Avatar name={title} />
-      </span>
-    );
-  if (row.section === "shared") {
-    const everyone = withEveryone(row);
-    const others = othersIn(row, me);
-    const said = everyone ? t("share.everyone") : home === undefined ? t("sessions.section.shared") : namesOf(others, home);
-    const first = others[0];
-    return (
-      <span className="session-icon session-icon-people" role="img" aria-label={said} title={said}>
-        {everyone || home === undefined || first === undefined ? <Icon name="users" size="sm" /> : <Avatar name={home.nameOf(first)} />}
-      </span>
-    );
-  }
-  return (
-    <span className={`session-icon session-icon-${row.section === "home" ? "home" : row.section === "automatic" ? "automatic" : "chat"}`}>
-      <Icon name={iconOf(row)} size="sm" />
-      {row.memoryMode === "private" ? <span className="visually-hidden">{t("sessions.private")}</span> : null}
-    </span>
-  );
-}
-
-const iconOf = (row: TaskListRow): IconName =>
-  row.section === "home" ? "house" : row.section === "automatic" ? "calendar" : row.memoryMode === "private" ? "ghost" : "message";
 
 const classes = (...names: readonly (string | false)[]): string => names.filter((name) => name !== false).join(" ");

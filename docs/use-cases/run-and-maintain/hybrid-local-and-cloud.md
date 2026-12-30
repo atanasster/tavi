@@ -26,7 +26,7 @@ Click **Chat model** above the message box to see every discovered model on your
 
 ## 4. Check the local-only boundary
 
-Choose **New chat** when you want a fresh conversation on a different model. A chat that already ran on a local model refuses to move to a cloud connection on its own — only starting a new chat on a cloud connection sends that chat to a remote provider.
+Choose **New**, then **New chat**, when you want a fresh conversation on a different model. A chat that already ran on a local model refuses to move to a cloud connection on its own — only starting a new chat on a cloud connection sends that chat to a remote provider.
 
 ![New chat ready in the canvas with the Chat model selector showing the local server model](../../assets/use-cases/run-and-maintain/hybrid-local-and-cloud/04-check-the-local-only-boundary.webp)
 

@@ -19,7 +19,7 @@ Run `tavi plugins install packages/external/places-open/dist-plugin`, then `tavi
 
 ## 2. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your trip in it: `Plan fuel or EV charging stops for a drive from Lyon to Bordeaux, with prices where available.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your trip in it: `Plan fuel or EV charging stops for a drive from Lyon to Bordeaux, with prices where available.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with a drive from Lyon to Bordeaux filled in](../../../assets/use-cases/everyday/travel/fuel-route/02-ask-for-it.webp)
 

@@ -10,7 +10,7 @@ Tell Tavi your instrument, your level and what you're aiming for, and it builds 
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your details in it: `Build me a weekly practice plan for piano at beginner level, aiming for playing a simple waltz with both hands.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your details in it: `Build me a weekly practice plan for piano at beginner level, aiming for playing a simple waltz with both hands.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the practice plan prompt](../../../assets/use-cases/everyday/learning/mix-practice/01-ask-for-it.webp)
 

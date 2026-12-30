@@ -448,6 +448,12 @@ input[type="radio"] {
   font-size: var(--text-xs);
 }
 
+/* An entry with a line under it that says what it means. */
+.row-menu-words {
+  display: grid;
+  min-width: 0;
+}
+
 /* On a phone: a sheet at the foot, each entry a finger's size, and nothing said of letters. */
 .row-menu-backdrop {
   position: fixed;

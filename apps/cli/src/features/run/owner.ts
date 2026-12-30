@@ -400,6 +400,9 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   if (toHome && request.chatInstructions !== undefined) {
     return refuse("INVALID_INPUT", "a message to Home cannot draft chat instructions; edit Home's instructions instead");
   }
+  if (toHome && request.chatName !== undefined) {
+    return refuse("INVALID_INPUT", "a message to Home cannot name it or give it an icon; do so in Home's own settings instead");
+  }
   // One message would change every later Home turn's model, its messaging turns included: Home's is picked on its own.
   if (toHome && request.model !== undefined) {
     return refuse(
@@ -787,6 +790,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
         ...(request.chatInstructions === undefined
           ? {}
           : { chatInstructions: { text: request.chatInstructions, author: deps.author ?? operatorActor(deps.origin === "web") } }),
+        ...(request.chatName === undefined ? {} : { chatName: request.chatName }),
         // Guarded throughout: `onAdmitted` runs inside the admission after the
         // task row is written, and a throw here would fail a run that has not
         // started for a reason that is only this handler's.

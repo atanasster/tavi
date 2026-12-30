@@ -1,6 +1,8 @@
 import { assertPositiveLimit } from "../values.js";
 import { z } from "zod";
 import {
+  ChatIconSchema,
+  type ChatIcon,
   TaskOriginSchema,
   TASK_SUMMARY_STATES,
   TASK_STATUSES,
@@ -42,11 +44,20 @@ export interface TaskRow {
   title: string | null;
   /** The reader's rename, shown before the generated title. */
   title_override: string | null;
+  /** The picture its person gave it, and its colour. */
+  icon: string | null;
+  icon_color: string | null;
   summary: string | null;
   summary_state: string | null;
 }
 
+/** A chat's picture as it is stored; none for a name or a colour that this build does not have. */
+export function chatIconOf(row: { readonly icon: string | null; readonly icon_color: string | null }): ChatIcon | undefined {
+  return ChatIconSchema.safeParse({ name: row.icon, color: row.icon_color }).data;
+}
+
 export function toTaskRecord(row: TaskRow): TaskRecord {
+  const icon = chatIconOf(row);
   return {
     taskId: row.task_id,
     workspaceId: row.workspace_id,
@@ -75,6 +86,7 @@ export function toTaskRecord(row: TaskRow): TaskRecord {
             ? row.title
             : null,
     ...(typeof row.title_override === "string" && row.title_override.trim() !== "" ? { titleRenamed: true } : {}),
+    ...(icon === undefined ? {} : { icon }),
     summary: typeof row.summary === "string" && row.summary.trim() !== "" ? row.summary : null,
     summaryState: parseOptionalEnum(z.enum(TASK_SUMMARY_STATES), row.summary_state, "task summary state"),
     // Validated on the way out, never cast: an unknown mode or a malformed

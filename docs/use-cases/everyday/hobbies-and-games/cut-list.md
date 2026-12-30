@@ -10,7 +10,7 @@ Give Tavi the parts you need and the boards you have. It works out which part to
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your parts and boards in it. Say how wide your saw cut is, or the sums won't allow for it: `Work out a cut list for these parts 2 sides at 900 mm, 4 shelves at 560 mm and 1 top at 600 mm from 2400 mm boards of the same width, allowing 3 mm for the saw after every part, wasting as little as possible.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your parts and boards in it. Say how wide your saw cut is, or the sums won't allow for it: `Work out a cut list for these parts 2 sides at 900 mm, 4 shelves at 560 mm and 1 top at 600 mm from 2400 mm boards of the same width, allowing 3 mm for the saw after every part, wasting as little as possible.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the cut list prompt, with the parts and boards filled in](../../../assets/use-cases/everyday/hobbies-and-games/cut-list/01-ask-for-it.webp)
 

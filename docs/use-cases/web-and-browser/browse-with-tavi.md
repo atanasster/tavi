@@ -7,7 +7,7 @@ Ask Tavi to look something up on a website and follow its browser live in the ca
 
 ## 1. Ask Tavi to look something up on a site
 
-Start a new chat with **+** and name the site, for example `Use the browser to open <the site's address> and tell me what's on at the library this week.` Before the browser opens anything, Tavi asks: **This chat wants to use the browser on** the site you named.
+Start a new chat with **New → New chat** and name the site, for example `Use the browser to open <the site's address> and tell me what's on at the library this week.` Before the browser opens anything, Tavi asks: **This chat wants to use the browser on** the site you named.
 
 ![The card: This chat wants to use the browser on the library's site, Use the browser to open it, medium risk, with Allow for this chat, Allow once, Always allow and Deny](../../assets/use-cases/web-and-browser/browse-with-tavi/01-ask-tavi-to-look-something-up-on-a-site.webp)
 

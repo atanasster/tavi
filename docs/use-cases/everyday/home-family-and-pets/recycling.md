@@ -10,7 +10,7 @@ Show Tavi an item and say where you live. It looks at the picture, checks your c
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own, attach the picture with the paperclip, and send the prompt with your city and the file's name in it: `Which bin does this go in where I live in Bristol? empty-jar.gif` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own, attach the picture with the paperclip, and send the prompt with your city and the file's name in it: `Which bin does this go in where I live in Bristol? empty-jar.gif` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 The canvas takes a photo as a PNG, JPEG or WebP, shrunk before it is uploaded; from a messaging channel, photos go as they are.
 

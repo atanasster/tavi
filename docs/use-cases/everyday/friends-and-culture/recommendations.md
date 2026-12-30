@@ -10,7 +10,7 @@ Name a few books, films or shows you loved, and Tavi suggests what to read or wa
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with what you loved in it: `Based on The Martian, Arrival and Station Eleven, recommend what to read or watch next and why.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with what you loved in it: `Based on The Martian, Arrival and Station Eleven, recommend what to read or watch next and why.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with three favourites filled in](../../../assets/use-cases/everyday/friends-and-culture/recommendations/01-ask-for-it.webp)
 

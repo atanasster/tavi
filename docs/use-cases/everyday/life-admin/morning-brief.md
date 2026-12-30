@@ -10,7 +10,7 @@ Ask Tavi for your day in one read: today's meetings from your calendar, the emai
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt: `Give me a brief of today: my meetings, emails that need a reply, and anything due.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt: `Give me a brief of today: my meetings, emails that need a reply, and anything due.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt for a brief of today](../../../assets/use-cases/everyday/life-admin/morning-brief/01-ask-for-it.webp)
 

@@ -12,7 +12,7 @@ Give Tavi a cluttered folder. It looks through the files, proposes a clear struc
 
 Try this on a copy first. The folder here, `practice-downloads`, holds a dozen made-up files. Your first `--fs-root` folder is attached read-only to each new chat, so Tavi can look but can't move anything yet.
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt: `Look through my attached folder, propose a clean folder structure, and wait for my OK before moving anything.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt: `Look through my attached folder, propose a clean folder structure, and wait for my OK before moving anything.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt to look through the attached folder](../../../assets/use-cases/everyday/life-admin/downloads-cleanup/01-ask-for-it.webp)
 

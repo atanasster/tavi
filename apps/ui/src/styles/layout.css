@@ -336,6 +336,12 @@ body.sidebar-resizing * {
   gap: var(--space-0-5);
 }
 
+.new-chats {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .sidebar-title {
   margin: 0;
   font-size: var(--text-base);
@@ -526,6 +532,44 @@ body.sidebar-resizing * {
 .session-icon-people .avatar {
   width: 100%;
   height: 100%;
+}
+
+/* The icon a person gave a chat: the picture in its colour, on a tint of it. */
+.chosen-icon-green {
+  --chosen: var(--chat-green);
+}
+
+.chosen-icon-blue {
+  --chosen: var(--chat-blue);
+}
+
+.chosen-icon-violet {
+  --chosen: var(--chat-violet);
+}
+
+.chosen-icon-pink {
+  --chosen: var(--chat-pink);
+}
+
+.chosen-icon-red {
+  --chosen: var(--chat-red);
+}
+
+.chosen-icon-orange {
+  --chosen: var(--chat-orange);
+}
+
+.chosen-icon-yellow {
+  --chosen: var(--chat-yellow);
+}
+
+.chosen-icon-grey {
+  --chosen: var(--chat-grey);
+}
+
+.chosen-icon {
+  background: hsl(var(--chosen) / var(--tint-strong));
+  color: hsl(var(--chosen));
 }
 
 /* Whether a device is there: filled when it is, a ring when it is not, so no colour has to say it. */

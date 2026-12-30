@@ -10,7 +10,7 @@ Tavi teaches the way a good tutor does: it asks you questions and guides you to 
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your topic in it: `Tutor me in how vaccines work Socratically: ask me questions and guide me rather than giving me the answers.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your topic in it: `Tutor me in how vaccines work Socratically: ask me questions and guide me rather than giving me the answers.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the tutoring prompt](../../../assets/use-cases/everyday/learning/tutor/01-ask-for-it.webp)
 

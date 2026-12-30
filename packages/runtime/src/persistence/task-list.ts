@@ -48,6 +48,7 @@ import {
   placeOf,
   UNREAD_SINCE_SQL,
 } from "./store/sidebar.js";
+import { chatIconOf } from "./store/tasks.js";
 import { MAIN_ADMIN } from "./migrations.js";
 
 // The order is in the scope hash too; carrying it names which column `at` is.
@@ -382,7 +383,7 @@ const listedCte = ({
   needs_here AS MATERIALIZED (SELECT n.* FROM needs n JOIN reader r ON r.id IS NULL OR n.person = r.id),
   facts AS ${whole ? "MATERIALIZED" : "NOT MATERIALIZED"} (
     SELECT t.task_id, t.workspace_id, t.principal_id, t.origin, t.origin_schedule_id, t.operation_key, t.created_at, t.updated_at, t.final_text, t.tool_count,
-      t.title, t.title_override, t.summary, t.summary_state, t.chat_kind, t.parent_chat_id, t.memory_mode,
+      t.title, t.title_override, t.icon, t.icon_color, t.summary, t.summary_state, t.chat_kind, t.parent_chat_id, t.memory_mode,
       ${IS_DELEGATION_WORKER} AS worker,
       (SELECT COALESCE(d.root_task_id, d.parent_task_id) FROM tavi_agent_delegation_admissions d WHERE d.worker_task_id=t.task_id) AS root_task_id,
       -- A worker with neither id is counted nowhere rather than guessed at.
@@ -440,6 +441,8 @@ interface ListedRow {
   prompt: string | null;
   title: string | null;
   title_override: string | null;
+  icon: string | null;
+  icon_color: string | null;
   summary: string | null;
   summary_state: string | null;
   chat_kind: string | null;
@@ -494,7 +497,7 @@ function readRows(
   return db
     .prepare(`${listedCte({ whole: onePerPlace })}, page AS (
     SELECT task_id, workspace_id, principal_id, origin, origin_schedule_id, operation_key, created_at, updated_at, substr(final_text,1,256) AS final_text,
-      tool_count, title, title_override, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, waits_for, session_status, root_task_id, delegated, place, device_id, section, conversation, pinned, archived, unread
+      tool_count, title, title_override, icon, icon_color, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, waits_for, session_status, root_task_id, delegated, place, device_id, section, conversation, pinned, archived, unread
       FROM ${source} ${whereOf(kept)} ORDER BY ${inOrder} LIMIT ?
   )
   -- Read for the page only: where each shown task came from, and its follow-ups.
@@ -532,6 +535,7 @@ function rowOf(row: ListedRow) {
     ...(row.root_task_id === null ? {} : { rootTaskId: row.root_task_id }),
     ...(typeof row.prompt === "string" ? { promptPreview: row.prompt.slice(0, 256) } : {}),
     ...listedTitleOf({ ...row, conversation: row.section === "people" ? row.conversation : null }),
+    ...optional("icon", chatIconOf(row)),
     summary: typeof row.summary === "string" && row.summary.length > 0 ? row.summary : null,
     summaryState: row.summary_state,
     ...(row.final_text === null ? {} : { lastText: clip(row.final_text, 256) }),

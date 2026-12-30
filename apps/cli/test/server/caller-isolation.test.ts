@@ -184,6 +184,7 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "chat-context reset": ({ approving }) => [{ taskId: approving, expectedRevision: 0 }],
   "chat-context history": ({ approving }) => [{ taskId: approving }],
   "chat-context rename": ({ approving }) => [{ taskId: approving, title: "Mine now" }],
+  "chat-context icon": ({ approving }) => [{ taskId: approving, icon: { name: "gift", color: "red" } }],
   "chat-context export": ({ approving }) => [{ taskId: approving }],
   "chat-context forget": ({ approving }) => [{ taskId: approving, epoch: 1 }],
   "chat-context compact": ({ approving }) => [{ taskId: approving }],

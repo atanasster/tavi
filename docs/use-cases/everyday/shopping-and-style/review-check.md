@@ -10,7 +10,7 @@ Send Tavi a product listing and it looks for the signs of fake reviews and knock
 
 ## 1. Ask for it
 
-Copy the listing's address. Choose **New chat** above the chats to open a chat of its own and send the prompt with the link in it: `Check this product listing for signs of fake reviews or a counterfeit, and tell me how far to trust it: <the link>`. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Copy the listing's address. Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with the link in it: `Check this product listing for signs of fake reviews or a counterfeit, and tell me how far to trust it: <the link>`. Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, with the listing's link at its end](../../../assets/use-cases/everyday/shopping-and-style/review-check/01-ask-for-it.webp)
 

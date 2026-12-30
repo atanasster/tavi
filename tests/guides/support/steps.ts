@@ -198,7 +198,7 @@ export async function sendAndApproveIfAsked(page: Page, text: string): Promise<v
 type ChatPanelTabName = "Activity" | "Files" | "Setup";
 
 /** Setup's sections, by their headings, and what each is in the page (`data-section`). */
-const SETUP_SECTIONS = { Instructions: "instructions", Memory: "memory", "Other chats": "reach", Details: "details" } as const;
+const SETUP_SECTIONS = { Purpose: "instructions", Memory: "memory", "Other chats": "reach", Details: "details" } as const;
 
 /**
  * The chat panel open on `tab`. Shut, the panel is one button ("Show this chat's panel", its name going on with what
@@ -212,7 +212,7 @@ async function openChatPanel(page: Page, tab: ChatPanelTabName): Promise<void> {
   await item.click();
 }
 
-/** The chat panel's **Setup** tab with `section` open (one is open at a time, Instructions to begin with): answers the section. */
+/** The chat panel's **Setup** tab with `section` open (one is open at a time, Purpose to begin with): answers the section. */
 export async function openSetup(page: Page, section: keyof typeof SETUP_SECTIONS): Promise<Locator> {
   await openChatPanel(page, "Setup");
   const part = page.locator(`section.chat-setup-section[data-section="${SETUP_SECTIONS[section]}"]`);
@@ -280,6 +280,12 @@ export async function scrollResultTo(result: Locator, text: string): Promise<voi
 export async function showChats(page: Page): Promise<void> {
   const show = page.getByRole("button", { name: "Show chats" });
   if (await show.isVisible()) await show.click();
+}
+
+/** What **New**, above the chats, begins. */
+export async function beginChat(page: Page, entry: "New chat" | "Side chat of this one" | "Private chat" = "New chat"): Promise<void> {
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
+  await page.getByRole("menuitem", { name: entry, exact: true }).click();
 }
 
 /** Sends `text` from the composer and waits for its answer to finish: a new answer, and nothing left queued. */

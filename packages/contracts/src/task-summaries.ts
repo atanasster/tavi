@@ -1,6 +1,7 @@
 import type { AsyncRepository } from "./persistence-types.js";
 import { z } from "zod";
 
+import type { ChatIcon } from "./chat-icon.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
 
 /**
@@ -94,6 +95,8 @@ interface TaskSummaryRepositoryPortDefinition {
    * An unknown task is `NOT_FOUND`.
    */
   rename(input: { readonly taskId: string; readonly title: string | null }): void;
+  /** The picture its person gives a chat, or null for the one of its kind. */
+  setIcon(input: { readonly taskId: string; readonly icon: ChatIcon | null }): void;
   /** Finished tasks waiting for a summary, least recently updated first, leaving out `exclude`. */
   pending(limit: number, exclude?: readonly string[]): readonly TaskSummaryWork[];
   /**

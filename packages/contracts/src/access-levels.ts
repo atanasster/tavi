@@ -71,6 +71,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     reset: "member",
     history: "member",
     rename: "member",
+    icon: "member",
     export: "member",
     forget: "member",
     compact: "member",

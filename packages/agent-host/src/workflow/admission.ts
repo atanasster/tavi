@@ -271,6 +271,7 @@ export function createAdmit(scope: AdmissionScope) {
       ...(input.taskId !== undefined || input.memoryMode === undefined ? {} : { memoryMode: input.memoryMode }),
       // A new chat's instructions, saved with its task; a follow-up's are the chat panel's to change.
       ...(input.taskId !== undefined || input.chatInstructions === undefined ? {} : { chatInstructions: input.chatInstructions }),
+      ...(input.taskId !== undefined || input.chatName === undefined ? {} : { chatName: input.chatName }),
       newTaskId: input.taskId === undefined && input.newTaskId !== undefined ? input.newTaskId : newId("task"),
       newThreadId: newId("thread"),
       newAdmissionId: newId("admission"),

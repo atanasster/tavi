@@ -246,8 +246,8 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
         `INSERT INTO tavi_tasks
              (task_id, workspace_id, principal_id, thread_id, checkpoint_namespace, status,
               final_text, operation_key, origin, origin_schedule_id, created_at, updated_at, tool_count,
-              execution_policy_json, chat_kind, parent_chat_id, memory_mode)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+              execution_policy_json, chat_kind, parent_chat_id, memory_mode, title_override, icon, icon_color)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         task.taskId,
         task.workspaceId,
@@ -265,6 +265,9 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
         task.chatKind ?? null,
         task.parentChatId ?? null,
         task.memoryMode ?? null,
+        request.chatName?.title ?? null,
+        request.chatName?.icon?.name ?? null,
+        request.chatName?.icon?.color ?? null,
       );
 
       // The initializer runs here and nowhere else: this is the branch that

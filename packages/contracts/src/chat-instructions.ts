@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ChatIconSchema } from "./chat-icon.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { CHAT_MEMORY_MODES } from "./ports/tasks.js";
@@ -78,6 +79,7 @@ export const CHAT_CONTEXT_ACTIONS = [
   "reset",
   "history",
   "rename",
+  "icon",
   "export",
   "forget",
   "compact",
@@ -103,6 +105,8 @@ export const ChatContextPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** Name the chat as the reader calls it; `null` goes back to the generated title. */
   z.strictObject({ action: z.literal("rename"), ...chatContextTarget, title: z.string().trim().min(1).max(TASK_TITLE_MAX).nullable() }),
+  /** Give the chat a picture of its own; `null` goes back to the one of its kind. */
+  z.strictObject({ action: z.literal("icon"), ...chatContextTarget, icon: ChatIconSchema.nullable() }),
   /**
    * The chat's saved history as Markdown, a page at a time, oldest page first,
    * so a reader can write each page as it comes; `after` is the
@@ -178,6 +182,8 @@ export const ChatContextAnswerSchema = z.strictObject({
   title: z.string().min(1).max(TASK_TITLE_MAX).optional(),
   /** The title is the reader's name, not the generated one. */
   renamed: z.literal(true).optional(),
+  /** The picture the reader gave it; absent while it has the one of its kind. */
+  icon: ChatIconSchema.optional(),
   /** The chat's memory mode: absent while memory is on; a worker's is its chat's. */
   memoryMode: z.enum(CHAT_MEMORY_MODES).optional(),
 });

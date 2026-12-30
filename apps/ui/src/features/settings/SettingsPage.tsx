@@ -38,6 +38,7 @@ export function Settings({
   view: named,
   sub: namedSub,
   find,
+  addDevice,
   ruleId,
   apps = {},
   onApps = () => undefined,
@@ -64,6 +65,8 @@ export function Settings({
   readonly sub?: string | undefined;
   /** The setting that a search found: its page points it out. */
   readonly find?: { readonly name: string } | undefined;
+  /** Home devices is opened to add one, and which time that was asked for. */
+  readonly addDevice?: number | undefined;
   /** A rule Permissions points out: the one an approval's "Always" row linked to. */
   readonly ruleId?: string | undefined;
   /** Where Apps is (an app, its connect sheet), and how to go elsewhere in it. */
@@ -156,7 +159,7 @@ export function Settings({
           <People key={sub ?? ""} account={account} personId={sub} onOpen={onOpen} />
         );
       case "hardware":
-        return <Hardware key={workspaceId} sub={sub} onOpen={onOpen} />;
+        return <Hardware key={workspaceId} sub={sub} add={addDevice} onOpen={onOpen} />;
       case "access":
         return accounts ? (
           <Access />

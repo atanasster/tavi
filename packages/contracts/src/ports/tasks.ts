@@ -1,3 +1,4 @@
+import type { ChatIcon, ChatNaming } from "../chat-icon.js";
 import type { ChatMember, ShareChatInput, ShareChatResult } from "../chat-members.js";
 import { z } from "zod";
 import type { PromptSelectionPolicy, SerializableAdmitRequest } from "../async-persistence.js";
@@ -112,6 +113,8 @@ export interface TaskRecord {
   readonly title?: string | null;
   /** The title is the reader's rename (`0080`), not the generated one. */
   readonly titleRenamed?: boolean;
+  /** The picture its person gave it; absent, it has the one of its kind. */
+  readonly icon?: ChatIcon;
   readonly summary?: string | null;
   readonly summaryState?: TaskSummaryState | null;
   /**
@@ -315,6 +318,8 @@ export interface AdmitRequest {
    * first revision with the task so its first turn runs under them. Ignored on a follow-up; blank is none.
    */
   readonly chatInstructions?: { readonly text: string; readonly author: string };
+  /** What its person called a new chat before its first message, and the picture they gave it. Ignored on a follow-up. */
+  readonly chatName?: ChatNaming;
 }
 
 export interface AdmitResult {

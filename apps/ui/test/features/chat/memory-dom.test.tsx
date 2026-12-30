@@ -18,7 +18,6 @@ import { HeartbeatItemCard } from "../../../src/features/center/HeartbeatItem.js
 import { MemoryCard } from "../../../src/features/chat/MemoryCard.js";
 import { MemoryUsed } from "../../../src/features/chat/MemoryUsed.js";
 import { MemoryModeToggle, memoryModeLabel } from "../../../src/features/chat/MemoryMode.js";
-import { SidebarFrame } from "../../../src/features/shell/SidebarFrame.js";
 import { NoticeCards } from "../../../src/features/chat/Notices.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { announced, freshAnnouncer } from "../../announced.js";
@@ -1245,26 +1244,6 @@ describe("a chat's memory control", () => {
     expect(page.querySelector("button")).toBeNull();
     expect(page.querySelector(".memory-mode-private")?.textContent).toContain(memoryModeLabel("private"));
     expect(page.querySelector(".memory-mode-private")?.getAttribute("title")).toMatch(/forgotten about a day after its last/);
-  });
-
-  it("offers New private chat beside the new chat's +, by its name", async () => {
-    let asked = 0;
-    const page = await mount(
-      <SidebarFrame
-        onNew={() => undefined}
-        onNewPrivate={() => {
-          asked += 1;
-        }}
-      >
-        <p>chats</p>
-      </SidebarFrame>,
-    );
-    const button = [...page.querySelectorAll("button")].find(
-      (candidate) => candidate.getAttribute("aria-label") === "New private chat" || candidate.textContent?.includes("New private chat"),
-    );
-    expect(button).toBeDefined();
-    await act(async () => button?.click());
-    expect(asked).toBe(1);
   });
 
   it("the header toggle and the private mark are named and have no WCAG 2.1 A/AA violations axe can find", async () => {

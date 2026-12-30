@@ -13,6 +13,9 @@ import { firstTurnOf } from "../chat-panel/turns.js";
 import { nameAtHome, namesOf, sharedLine, useAtHome } from "../shell/AtHome.js";
 import { askerOf, isShared, listedChat, othersIn, waitsForOther, withEveryone } from "./shared-chat.js";
 import { headerStatusLabel, retryPromptOf, TASK_STATUS_LABELS, type Session } from "../shell/shell.js";
+import { ChatIcon } from "../chat-icon/ChatIcon.js";
+import { ChosenIcon } from "../chat-icon/ChosenIcon.js";
+import { BLANK_CHAT, isSetUp, type NewChat } from "./new-chat.js";
 import { PrivateChatMark } from "./MemoryMode.js";
 import { usePerson, useTimeZone } from "../shell/Workspace.js";
 import { WorkerNeedCards, workersWait, type WorkerRoundDecide } from "../workers/WorkerNeeds.js";
@@ -42,6 +45,8 @@ export interface CanvasProps {
   readonly photoUnseen?: boolean;
   /** On a chat not started yet, the chip that picks the folders it starts with, in the header; a started chat's folder is in the panel's Files tab. */
   readonly folderChip?: ReactNode;
+  /** What a chat not started yet was given: its header says so before its first message. */
+  readonly newChat?: NewChat | undefined;
   /** A private chat's mark, in the chat's header; absent for any other chat, and on an owner without `chat-context`. */
   readonly memoryToggle?: ReactNode;
   /** *Share*, or who else is in the chat, at the header's far end. */
@@ -248,6 +253,7 @@ export function Canvas({
   photoLongEdge,
   photoUnseen = false,
   folderChip,
+  newChat = BLANK_CHAT,
   memoryToggle,
   shareChat,
   chatMenu,
@@ -462,6 +468,8 @@ export function Canvas({
                     : t("chat.composer.placeholder.new");
   /** A private chat not started yet: no session, and the next message begins one with memory off for good. */
   const privateNew = session === undefined && !toHome && state.privateDraft === true;
+  /** One given a name, an icon or a purpose before its first message. */
+  const setUp = session === undefined && !toHome && isSetUp(newChat);
   const pluginNotice = session?.runs.at(-1)?.run.pluginNotices.at(-1);
   const latest = session?.runs.at(-1);
   const suggestions = latest !== undefined && turnEnded(latest.run.status) && !closed ? latest.run.suggestions : [];
@@ -471,6 +479,7 @@ export function Canvas({
         // One line: the title, its status (a dot on a phone, the word kept for a screen reader), what plugins say,
         // then the chat's tools at the far end as icons — what it read that Tavi does not trust, its files, its memory.
         <header className="task-header">
+          {row?.icon === undefined ? null : <ChatIcon row={row} title={session.title} />}
           <h1 className={nameField === undefined ? "truncate" : "visually-hidden"}>{session.title}</h1>
           {nameField}
           <span className={`badge badge-plain task-status status-${session.status}`}>
@@ -526,12 +535,13 @@ export function Canvas({
             </span>
           )}
         </header>
-      ) : privateNew ? (
-        // A new private chat says so before its first message, as its header will after.
+      ) : privateNew || setUp ? (
+        // A new chat that is private, or has a name, says so before its first message, as its header will after.
         <header className="task-header">
-          <h1 className="truncate">{t("chat.header.newPrivate")}</h1>
+          {newChat.icon === undefined ? null : <ChosenIcon icon={newChat.icon} />}
+          <h1 className="truncate">{newChat.title.trim() || t(privateNew ? "chat.header.newPrivate" : "chat.header.new")}</h1>
           <span className="task-tools">
-            <PrivateChatMark worded />
+            {privateNew ? <PrivateChatMark worded /> : null}
             {folderChip}
           </span>
         </header>
@@ -549,7 +559,13 @@ export function Canvas({
         {session === undefined ? (
           <div className="chat-greeting">
             <p className="chat-greeting-title">{greeting(timeZone)}</p>
-            <Empty>{toHome ? t("chat.empty.home") : privateNew ? t("chat.empty.private") : t("chat.empty.new")}</Empty>
+            <Empty>
+              {toHome
+                ? t("chat.empty.home")
+                : privateNew
+                  ? t("chat.empty.private")
+                  : t(newChat.purpose.trim() === "" ? "chat.empty.new" : "chat.empty.purpose")}
+            </Empty>
           </div>
         ) : null}
         {session === undefined ? ideaChips?.(fillComposer, !composerEmpty) : null}

@@ -10,7 +10,7 @@ Give Tavi your sleep times for the last week and it spots the pattern and sugges
 
 ## 1. Ask for it
 
-Write down when you fell asleep and woke up each day. Choose **New chat** above the chats to open a chat of its own and send the prompt with your times in it: `Here are my sleep times for the last week: Mon 00:40-06:50, Tue 01:10-06:50, Wed 00:20-06:50, Thu 01:30-06:50, Fri 02:00-09:30, Sat 02:15-10:00, Sun 01:00-07:30. Suggest a routine to try.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Write down when you fell asleep and woke up each day. Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your times in it: `Here are my sleep times for the last week: Mon 00:40-06:50, Tue 01:10-06:50, Wed 00:20-06:50, Thu 01:30-06:50, Fri 02:00-09:30, Sat 02:15-10:00, Sun 01:00-07:30. Suggest a routine to try.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the sleep prompt and a week of times](../../../assets/use-cases/everyday/health-and-fitness/sleep/01-ask-for-it.webp)
 

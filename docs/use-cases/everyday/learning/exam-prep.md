@@ -10,7 +10,7 @@ Tavi quizzes you to find your weak areas, plans study sessions around them, and 
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your exam and its date in it: `Help me prepare for my driving theory test on the first Saturday of next month: quiz me to find my weak areas, then plan study sessions with reminders.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your exam and its date in it: `Help me prepare for my driving theory test on the first Saturday of next month: quiz me to find my weak areas, then plan study sessions with reminders.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the exam prompt](../../../assets/use-cases/everyday/learning/exam-prep/01-ask-for-it.webp)
 

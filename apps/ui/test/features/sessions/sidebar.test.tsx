@@ -7,7 +7,7 @@ import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/
 import { Sidebar } from "../../../src/features/sessions/Sidebar.js";
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
 import { button, clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
-import { chooseFrom, rowDeeds, rowMenu } from "../../support/menu.js";
+import { chooseFrom, newMenu, rowDeeds, rowMenu } from "../../support/menu.js";
 import { listing, taskRow as row } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -183,12 +183,13 @@ describe("the sidebar", () => {
 
   it("lists Home before its first message, and offers the chats that can be begun", async () => {
     const onHome = vi.fn();
-    const begin = { homeChat: true, onHome, onNew: vi.fn(), newLabel: "New side chat", onNewOwn: vi.fn() };
+    const own = vi.fn();
+    const begin = { homeChat: true, onHome, begin: { own, unremembered: vi.fn() } };
     const { page } = await listed([], {}, begin);
     expect(page.textContent).toContain("No messages yet");
     expect(page.textContent).not.toContain("No chats yet.");
-    expect(page.querySelector('[aria-label="New chat"]')).not.toBeNull();
-    expect(page.querySelector('[aria-label="New side chat"]')).not.toBeNull();
+    await chooseFrom(newMenu(page), "New chat");
+    expect(own).toHaveBeenCalled();
     await clickSettled(page.querySelector(".session"));
     expect(onHome).toHaveBeenCalled();
     unmountAll();

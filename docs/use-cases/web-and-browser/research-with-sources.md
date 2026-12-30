@@ -7,7 +7,7 @@ Ask a question that needs the web and get an answer with the pages it came from:
 
 ## 1. Ask your question
 
-Start a new chat with **+** and ask, saying you want sources: `When did the James Webb Space Telescope launch, and what is its main mirror made of? Search the web, and list your sources with their links.` Tavi searches without asking you first, then answers.
+Start a new chat with **New → New chat** and ask, saying you want sources: `When did the James Webb Space Telescope launch, and what is its main mirror made of? Search the web, and list your sources with their links.` Tavi searches without asking you first, then answers.
 
 ![A new chat: the question, a web_search call, and Tavi's answer](../../assets/use-cases/web-and-browser/research-with-sources/01-ask-your-question.webp)
 

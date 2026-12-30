@@ -1,5 +1,5 @@
 import { CLIENT_TIMEOUT, isEventOrderError, reduceRun, resumeFrom, roundCallIds, type RunOptions } from "@tavi/client/browser";
-import type { ApprovalsListResult, ClientEvent, RunPayload, RunResult } from "@tavi/contracts";
+import type { ApprovalsListResult, ClientEvent, RunResult } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
 import type { StoreContext } from "./context.js";
@@ -281,15 +281,19 @@ export function installStream(ctx: StoreContext): void {
     },
   });
 
-  const start = (id: string, payload: RunPayload, rejoined: boolean): void => {
+  const start: StoreContext["start"] = (id, payload, rejoined, onNotBegun) => {
     if (ctx.disposed) return;
-    // A refused or failed run made no chat: the next message starts the private one *New private chat* asked for.
+    // A refused or failed run made no chat: the next message starts the one that was asked for, private or set up before it.
     const refused = (error: Said): void => {
       ctx.failed(id, error);
-      if (payload.memory !== "private") return;
-      ctx.freshPrivate = true;
+      onNotBegun?.();
+      const isPrivate = payload.memory === "private";
+      const isSetUp = payload.chatName !== undefined || payload.chatInstructions !== undefined;
+      // One the reader has left for another chat is not come back to.
+      if (!isPrivate && (!isSetUp || ctx.state.runs.at(-1)?.id !== id)) return;
+      ctx.freshPrivate = isPrivate;
       ctx.fresh = true;
-      ctx.sideParent = undefined;
+      ctx.sideParent = payload.parentChatId;
       ctx.sideNotice = undefined;
       ctx.publish(ctx.state);
     };
@@ -328,7 +332,7 @@ export function installStream(ctx: StoreContext): void {
         }
         // A timed-out admission may have started: once, the same key rejoins it rather than starting another.
         if (opened.response.error?.code === CLIENT_TIMEOUT && !rejoined) {
-          start(id, payload, true);
+          start(id, payload, true, onNotBegun);
           return;
         }
         refused(refusedAs(opened.response, said("chat.store.runRefused")));

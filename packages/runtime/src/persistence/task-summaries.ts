@@ -7,6 +7,7 @@ import {
   TASK_SUMMARY_PROMPT_CLIP,
   TASK_TITLE_MAX,
   TaviError,
+  type ChatIcon,
   type RecordTaskSummaryInput,
   type TaskSummaryWork,
   parseOrThrow,
@@ -122,6 +123,13 @@ export class SqliteTaskSummaryRepository implements TaskSummaryRepositoryPort {
       throw new TaviError("INVALID_INPUT", `A chat's name is 1 to ${TASK_TITLE_MAX} characters; clear it to use the generated one`);
     }
     if (this.#db().prepare("UPDATE tavi_tasks SET title_override = ? WHERE task_id = ?").run(title, input.taskId).changes === 0) {
+      throw new TaviError("NOT_FOUND", `Task ${input.taskId} does not exist`);
+    }
+  }
+
+  setIcon(input: { readonly taskId: string; readonly icon: ChatIcon | null }): void {
+    const set = this.#db().prepare("UPDATE tavi_tasks SET icon = ?, icon_color = ? WHERE task_id = ?");
+    if (set.run(input.icon?.name ?? null, input.icon?.color ?? null, input.taskId).changes === 0) {
       throw new TaviError("NOT_FOUND", `Task ${input.taskId} does not exist`);
     }
   }

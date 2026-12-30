@@ -10,7 +10,7 @@ When something small keeps going round your head, Tavi takes you through a thoug
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your situation in it: `Walk me through a thought record about a tense work meeting I had yesterday.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your situation in it: `Walk me through a thought record about a tense work meeting I had yesterday.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the thought record prompt](../../../assets/use-cases/everyday/health-and-fitness/thought-record/01-ask-for-it.webp)
 

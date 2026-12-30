@@ -10,7 +10,7 @@ Name a company and what you'd like to talk to it about. Tavi searches the web fo
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with the company and your topic in it: `Research Shopify: what it does, how its teams are organised, and which public roles would be the right people to contact about accessibility testing for merchants' online stores. Use pages Shopify publishes itself, link them, and name no person.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with the company and your topic in it: `Research Shopify: what it does, how its teams are organised, and which public roles would be the right people to contact about accessibility testing for merchants' online stores. Use pages Shopify publishes itself, link them, and name no person.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt, for Shopify and accessibility testing for merchants' online stores](../../../assets/use-cases/everyday/work-and-career/prospects/01-ask-for-it.webp)
 

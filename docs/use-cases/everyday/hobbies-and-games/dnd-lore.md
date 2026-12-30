@@ -10,7 +10,7 @@ After each session, tell Tavi what happened. It brings the world's state up to d
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with your campaign and your notes in it: `Here's what happened in our last Ember Vale session: the party freed the miller Odo Brask from the goblins at Thorn Bridge, Odo gave them a silver key and would not say what it opens, the ranger Pell stayed behind to guard the bridge, and Lady Sefa's messenger reached them after they had crossed into her land, too late to stop them. Update the world state and list the open threads.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with your campaign and your notes in it: `Here's what happened in our last Ember Vale session: the party freed the miller Odo Brask from the goblins at Thorn Bridge, Odo gave them a silver key and would not say what it opens, the ranger Pell stayed behind to guard the bridge, and Lady Sefa's messenger reached them after they had crossed into her land, too late to stop them. Update the world state and list the open threads.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the session notes](../../../assets/use-cases/everyday/hobbies-and-games/dnd-lore/01-ask-for-it.webp)
 

@@ -23,7 +23,7 @@ const TAB_STOPS =
  * Without `anchor` it sits where it is in the page, placed by its own CSS —
  * moved sideways, when that runs it off the window, to keep inside it — and
  * takes an Escape pressed inside its parent (it and its toggle) only.
- * With `anchor` (its toggle) it is portaled to the page's end and placed
+ * With `anchor` (its toggle) it is portaled to the page's end (or its dialog's) and placed
  * beside it (`position: fixed`; `data-ready` once placed, so it is never
  * seen at 0,0), and so it hears Escape before the page does, closes on a
  * press outside it and its anchor and as the page moves under it, and Tab
@@ -139,7 +139,8 @@ export function Popover({
       {children}
     </Element>
   );
-  return anchored ? createPortal(popover, document.body) : popover;
+  // From a button in a modal, in that modal: what is outside it is drawn beneath it, and cannot be reached.
+  return anchored ? createPortal(popover, anchor.current?.closest("dialog, [aria-modal='true']") ?? document.body) : popover;
 }
 
 /**

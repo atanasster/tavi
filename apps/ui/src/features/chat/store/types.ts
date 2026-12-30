@@ -2,6 +2,7 @@ import type { ClientState, PendingRound, RecordedTask, RunState, TaviClient } fr
 import type {
   ApprovalScope,
   ArtifactListRow,
+  ChatNaming,
   ChatNotice,
   PendingApprovalRow,
   PendingHandoffRow,
@@ -235,6 +236,10 @@ export type ChatModelTarget = NonNullable<RunPayload["model"]>;
  */
 export interface SubmitExtra {
   readonly chatInstructions?: string;
+  /** What the new chat is called and the icon it has, chosen before its first message. */
+  readonly chatName?: ChatNaming;
+  /** Told when the message began no chat after all: a plugin's command answered it, or its run was refused. */
+  readonly onNotBegun?: () => void;
   readonly model?: ChatModelTarget;
   /**
    * The chat on screen, which a plugin's slash command runs against;

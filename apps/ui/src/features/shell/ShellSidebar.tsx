@@ -8,6 +8,7 @@ import type { SettingsWaiting } from "../settings/SettingsList.js";
 import type { OpenSettings } from "../settings/SettingsLink.js";
 import { SettingsNav } from "../settings/SettingsNav.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
+import type { NewChats } from "./NewMenu.js";
 import type { Route, SettingsView } from "./route.js";
 import type { shellState } from "./shell.js";
 import { SidebarRail } from "./SidebarFrame.js";
@@ -39,11 +40,8 @@ export function ShellSidebar({
   openDevice,
   select,
   foldOnPhone,
-  newSession,
-  newLabel,
+  begin,
   rowDeeds,
-  newPrivateSession,
-  newOwnSession,
   openHome,
   settingsView,
   ideas,
@@ -74,13 +72,10 @@ export function ShellSidebar({
   readonly select: ReturnType<typeof useChatNavigation>["select"];
   /** On a phone, picking a chat folds the sidebar again. */
   readonly foldOnPhone: () => void;
-  readonly newSession: ReturnType<typeof useChatNavigation>["newSession"];
-  readonly newLabel: string;
+  readonly begin: NewChats;
   /** What a row's menu does. */
   readonly rowDeeds: RowDeeds;
-  readonly newPrivateSession: ReturnType<typeof useChatNavigation>["newPrivateSession"];
   readonly openHome: ReturnType<typeof useChatNavigation>["openHome"];
-  readonly newOwnSession: ReturnType<typeof useChatNavigation>["newOwnSession"];
   /** The Settings view on screen, and the owner offers Ideas. */
   readonly settingsView: SettingsView;
   readonly ideas: boolean;
@@ -133,10 +128,7 @@ export function ShellSidebar({
             foldOnPhone();
           }}
           deeds={rowDeeds}
-          onNew={newSession}
-          newLabel={newLabel}
-          onNewPrivate={newPrivateSession}
-          onNewOwn={homeChat ? newOwnSession : undefined}
+          begin={begin}
           onHome={() => {
             openHome();
             foldOnPhone();
@@ -144,12 +136,7 @@ export function ShellSidebar({
           onCollapse={() => setSidebar(false)}
         />
       ) : (
-        <SidebarRail
-          onExpand={() => setSidebar(true)}
-          onNew={newSession}
-          newLabel={newLabel}
-          onNewOwn={homeChat ? newOwnSession : undefined}
-        />
+        <SidebarRail onExpand={() => setSidebar(true)} begin={begin} />
       )}
     </ViewBoundary>
   );

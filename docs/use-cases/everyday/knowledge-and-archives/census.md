@@ -10,7 +10,7 @@ Give Tavi a name, a rough year of birth and a place. It searches a census archiv
 
 ## 1. Ask for it
 
-Choose **New chat** above the chats to open a chat of its own and send the prompt with the person in it, and the archive to search, such as `Trace Agnes Murray, born around 1872 in Dundee, through the census records, with each record's link and how sure each match is. Use the archive at https://records.example.com/search; it needs a sign-in, so hand me the browser and I'll sign in myself.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
+Choose **New** above the chats, then **New chat**, to open a chat of its own and send the prompt with the person in it, and the archive to search, such as `Trace Agnes Murray, born around 1872 in Dundee, through the census records, with each record's link and how sure each match is. Use the archive at https://records.example.com/search; it needs a sign-in, so hand me the browser and I'll sign in myself.` Once Tavi knows this is something you do, **Ideas** may offer it as a card in its own words; **Try it** there starts the same chat.
 
 ![The new chat's box holding the prompt to trace Agnes Murray, born around 1872 in Dundee](../../../assets/use-cases/everyday/knowledge-and-archives/census/01-ask-for-it.webp)
 

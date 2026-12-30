@@ -2,7 +2,7 @@
 
 Change the base instructions every chat runs under, so Tavi answers to a name you choose and writes the way you like, then give one chat a voice of its own. About five minutes.
 
-> **Uses:** the base system prompt (**Settings → Instructions**, `tavi system-prompt show`) · a chat's own instructions (the chat panel's **Setup** tab, under **Instructions**)
+> **Uses:** the base system prompt (**Settings → Instructions**, `tavi system-prompt show`) · a chat's own purpose (the chat panel's **Setup** tab, under **Purpose**)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Open the instructions
@@ -32,9 +32,9 @@ In **Home**, ask `Who are you? Answer in one sentence.` Tavi answers under its n
 
 ## 5. Give one chat its own voice
 
-Open the chat panel's **Setup** tab, which opens on **Instructions**, write how this chat should work, such as `In this chat, answer like a patient tutor: short steps, and one question back at the end.`, and choose **Save**. These instructions are the top layer of this chat's prompt only, from its next message, and **History** keeps every save.
+Open the chat panel's **Setup** tab, which opens on **Purpose**, write what this chat is for and how Tavi should work in it, such as `In this chat, answer like a patient tutor: short steps, and one question back at the end.`, and choose **Save**. This is the top layer of this chat's prompt only, from its next message, and **History** keeps every save.
 
-![This chat's instructions, revision 1: the tutor instructions, Applies from your next message, 89 / 8,000 characters, Save and Clear, and the History fold](../../assets/use-cases/memory-and-skills/soul-and-identity/05-give-one-chat-its-own-voice.webp)
+![This chat's purpose, revision 1: the tutor text, Applies from your next message, 89 / 8,000 characters, Save and Clear, and the History fold](../../assets/use-cases/memory-and-skills/soul-and-identity/05-give-one-chat-its-own-voice.webp)
 
 ## 6. See it from a terminal
 
