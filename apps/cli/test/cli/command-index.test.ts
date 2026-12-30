@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { COMMAND_INDEX } from "../../src/cli/help.js";
+import { COMMAND_INDEX, FIRST_LINES } from "../../src/cli/help.js";
 import { parseArgs, type ParsedCommand } from "../../src/cli/parse.js";
 
 const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
@@ -81,18 +81,33 @@ const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
 /**
  * The commands with no `tavi <command>` line, each with the reason it has none.
  *
- * Exactly two, and both are the *same* invocation the index opens with: the bare
- * `tavi` (and `tavi help`) prints the whole manual rather than appearing as a row
+ * Exactly two: `tavi help` prints the whole manual rather than appearing as a row
  * in it, and `--version` is documented as a flag. A third entry here would mean a
  * real command had quietly gone undocumented.
  */
 const NOT_A_BARE_COMMAND_LINE: Readonly<Partial<Record<ParsedCommand["command"], string>>> = {
-  help: "the bare invocation prints the whole manual; there is no `tavi help` row",
+  help: "it prints the whole manual, this index first",
   version: "documented as the `tavi --version` flag",
 };
 
 describe("the command index", () => {
   it("has a `tavi <command>` line for every command the parser dispatches", () => {
+  it("is not what `tavi` alone prints: that is five lines, of commands that there are", () => {
+    expect(FIRST_LINES).toMatchInlineSnapshot(`
+      "Tavi, an assistant that runs on your own computer
+
+        tavi start    Start it in the background, and open its page
+        tavi chat     Chat with it here in the terminal
+        tavi doctor   Check what is set up and what works
+        tavi help     Every command
+        Docs          https://github.com/atanasster/tavi#readme
+      "
+    `);
+    expect(parseArgs([])).toEqual({ command: "help", usage: FIRST_LINES });
+    expect(parseArgs(["--help"])).toEqual({ command: "help" });
+    for (const [, command = ""] of FIRST_LINES.matchAll(/^ {2}tavi (\w+)/gmu)) expect(Object.keys(PARSED_COMMANDS)).toContain(command);
+  });
+
     const undocumented = Object.keys(PARSED_COMMANDS).filter(
       (command) => NOT_A_BARE_COMMAND_LINE[command as ParsedCommand["command"]] === undefined && !COMMAND_INDEX.includes(`tavi ${command}`),
     );

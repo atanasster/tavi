@@ -67,7 +67,7 @@ import { parseStart, parseStop, type StartCommandOptions, type StopCommandOption
 import { parseUi, type UiCommandParsed } from "../features/ui/parse.js";
 import { parseServe, type ServeCommandOptions } from "../server/parse.js";
 import { type ChatCommandOptions, parseChat } from "../tui/parse.js";
-import { formatCommandIndex } from "./help.js";
+import { FIRST_LINES, formatCommandIndex } from "./help.js";
 import { operationKeyFlag, requireBindingShape } from "./parse-flags.js";
 
 export { UsageError } from "./argv.js";
@@ -298,7 +298,8 @@ function withFormat(parsed: ParsedCommand, format: OutputFormat): ParsedCommand 
 }
 
 function parseCommand(command: string | undefined, rest: readonly string[]): ParsedCommand {
-  if (command === undefined || command === "-h" || command === "--help" || command === "help") {
+  if (command === undefined) return { command: "help", usage: FIRST_LINES };
+  if (command === "-h" || command === "--help" || command === "help") {
     return { command: "help" };
   }
   if (command === "--version" || command === "version") return { command: "version" };

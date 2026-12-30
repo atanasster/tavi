@@ -109,6 +109,16 @@ Usage:
 
 /** The index alone — what a failed invocation needs, not the whole manual. */
 export function formatCommandIndex(): string {
+/** What `tavi` alone says: where to begin, and where the rest is. */
+export const FIRST_LINES = `Tavi, an assistant that runs on your own computer
+
+  tavi start    Start it in the background, and open its page
+  tavi chat     Chat with it here in the terminal
+  tavi doctor   Check what is set up and what works
+  tavi help     Every command
+  Docs          https://github.com/atanasster/tavi#readme
+`;
+
   return COMMAND_INDEX;
 }
 
