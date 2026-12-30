@@ -120,6 +120,10 @@ export const welcome = {
   "welcome.home.offer":
     "{name} е подходящ за този компютър. Изтеглянето е около {size}, с лиценз {licence}, а Tavi му дава място за {context} токена.",
   "welcome.home.offerHere": "{name} е подходящ за този компютър и вече е тук. Tavi му дава място за {context} токена.",
+  "welcome.home.offerWait": {
+    one: "На компютър като този първият отговор отне около {count} секунда.",
+    other: "На компютър като този първият отговор отне около {count} секунди.",
+  },
   "welcome.home.installOffer":
     "Работи с Ollama, безплатна програма, която още я няма на този компютър. Tavi може да пусне инсталатора на Ollama от ollama.com, изтегляне от около {size}.",
   "welcome.home.installByHand":

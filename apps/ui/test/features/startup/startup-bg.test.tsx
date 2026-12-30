@@ -38,7 +38,7 @@ function host(overrides: Partial<PageHost> & { readonly hash?: string } = {}) {
 
 const ENGLISH = [
   "Connecting to the owner",
-  "Open this page from the link",
+  "it opens this page",
   "Could not reach the owner",
   "used or has expired",
   "cannot read",
@@ -54,10 +54,10 @@ describe("the page's start in Bulgarian", () => {
       await openSession(location("#t"), noHistory, () => Promise.reject(new TypeError("Failed to fetch"))),
     ].map((outcome) => (outcome.kind === "refused" ? outcome.message : outcome.kind));
     expect(refusals).toEqual([
-      "Този линк вече е използван или е изтекъл. За нова натисни Enter там, където работи `tavi ui`.",
-      "tavi ui отказа линка (403).",
-      "tavi ui отговори във вид, който тази страница не може да прочете. Отвори я отново от нов линк.",
-      "tavi ui не отговаря. Още ли работи?",
+      "Този линк вече е използван или е изтекъл. За нов пусни `tavi start` на моя компютър.",
+      "Отказах линка (403).",
+      "Отговорих във вид, който тази страница не може да прочете. За нов линк пусни `tavi start` на моя компютър.",
+      "Не отговарям. Пусни `tavi start` на моя компютър.",
     ]);
     for (const text of refusals) for (const word of ENGLISH) expect(text).not.toContain(word);
   });
@@ -69,7 +69,7 @@ describe("the page's start in Bulgarian", () => {
 
     const none = host({ hash: "" });
     await startPage(none.page);
-    expect(none.messages).toEqual(["Отвори тази страница от линка, който ти дава `tavi ui`. За нова натисни Enter там, където работи."]);
+    expect(none.messages).toEqual(["Пусни `tavi start` на моя компютър: така тази страница се отваря направо."]);
 
     const unreachable = host({ connect: () => Promise.reject(new Error("boom")) });
     await startPage(unreachable.page);

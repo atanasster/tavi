@@ -3,7 +3,7 @@
 Let Tavi read the Home Assistant sensors you choose, someone in the hall, the front door, a smoke alarm, the office temperature, so Home knows what is going on and the heartbeat can tell you a door has been open for a while. About ten minutes.
 
 > **Uses:** the credential store (`tavi credentials set homeassistant.token --file ha-token.txt`) · the home sensor sources (`tavi sensor source add home-assistant --url http://homeassistant.local:8123 --entity binary_sensor.front_door`) · the health check (`tavi doctor`) · the heartbeat ([HEARTBEAT.md](../../HEARTBEAT.md))
-> **Before you start:** Tavi running (`tavi serve`, [Install Tavi](../get-started/install.md)); Home Assistant on your network, and an account on it that may read the sensors you want
+> **Before you start:** Tavi running (`tavi start`, [Install Tavi](../get-started/install.md)); Home Assistant on your network, and an account on it that may read the sensors you want
 
 ## 1. Store Home Assistant's token
 

@@ -60,7 +60,7 @@ walkGuide("get-started/add-a-device", {
       const dialog = page.getByRole("dialog");
       const code = /\d{3}\s?\d{3}/;
       await dialog.getByText(code).first().waitFor();
-      const digits = code.exec(await dialog.innerText())?.[0].replace(/\s/g, "") ?? "";
+      const digits = code.exec((await dialog.getByText(code).first().textContent()) ?? "")?.[0].replace(/\s/g, "") ?? "";
       hidePersonal(`127.0.0.1:${String(PORT)}`, "192.168.1.20:9443");
       await walk.shot(dialog);
       board = await boardJoins(walk.tavi("door", "root"), digits);

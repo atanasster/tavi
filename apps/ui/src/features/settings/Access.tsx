@@ -77,7 +77,7 @@ export function Access({ origin = globalThis.location?.origin }: { /** The page'
       <section className="settings settings-column">
         <PageHead className="settings-head" title={t("settings.access.title")} />
         <Notice role="status">{t(closed === "tailscale" ? "settings.access.closedHere" : "settings.access.closedHome")}</Notice>
-        {closed === "tailscale" ? null : <CommandDetails of={t("settings.access.title")} command="tavi ui" />}
+        {closed === "tailscale" ? null : <CommandDetails of={t("settings.access.title")} command="tavi start" />}
       </section>
     );
   return (
@@ -123,7 +123,7 @@ export function Access({ origin = globalThis.location?.origin }: { /** The page'
           onConfirm={turnHomeOff}
         >
           <Details of={t("settings.access.home")}>
-            {withParts(t("settings.access.homeOffMore"), { ui: <Command>tavi ui</Command>, hub: <Command>tavi hub on</Command> })}
+            {withParts(t("settings.access.homeOffMore"), { ui: <Command>tavi start</Command>, hub: <Command>tavi hub on</Command> })}
           </Details>
         </Confirm>
       ) : null}
@@ -253,7 +253,7 @@ function Addresses({
       {first === undefined ? (
         <>
           <Notice>{t(followed ? "settings.access.notOpened" : "settings.access.notServed")}</Notice>
-          <CommandDetails of={urls[0] ?? t("settings.access.title")} command="tavi ui" />
+          {followed ? null : <CommandDetails of={urls[0] ?? t("settings.access.title")} command="tavi start" />}
         </>
       ) : (
         <div className="actions">

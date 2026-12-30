@@ -11,7 +11,7 @@ import { startOllamaStub, type OllamaStub } from "../support/ollama-stub.js";
 const MAC: Computer = { memoryGb: 16, freeDiskGb: 200, graphics: { kind: "shared", memoryGb: 16 } };
 const connection = { connectionId: "ollama", models: [] };
 /** The bundled list as if each row had been tried. */
-const TRIED = { ...LOCAL_MODEL_TABLE, models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: "2027-01-01" })) };
+const TRIED = { ...LOCAL_MODEL_TABLE, models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: "2027-01-01", firstSeconds: 25 })) };
 
 let stubs: OllamaStub[] = [];
 afterEach(async () => {
@@ -62,7 +62,11 @@ describe("a model on this computer", () => {
   it("is offered by what the computer is, and said to be here when Ollama has it", async () => {
     const { local } = await setup({ models: ["qwen3.5:9b"] });
     const status = LocalModelStatusSchema.parse(await local.status({ look: true }));
-    expect(status).toMatchObject({ computer: MAC, ollama: "running", offer: { model: "qwen3.5:9b", context: 32_768, here: true } });
+    expect(status).toMatchObject({
+      computer: MAC,
+      ollama: "running",
+      offer: { model: "qwen3.5:9b", context: 32_768, firstSeconds: 25, here: true },
+    });
     expect(status.job).toBeUndefined();
   });
 

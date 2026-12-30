@@ -75,8 +75,8 @@ describe("Settings → Access", () => {
   });
 
   it("says when no page answers, or there is no network to answer on", async () => {
-    expect((await access({ open: [], followed: false })).steps()[1]).toContain("start Tavi's pages on its computer");
-    expect((await access({ open: [] })).steps()[1]).toContain("says why");
+    expect((await access({ open: [], followed: false })).steps()[1]).toContain("start Tavi on its computer");
+    expect((await access({ open: [] })).steps()[1]).toContain("Another program may have the port");
     const none = (await access({ open: [], urls: [] })).steps()[1];
     expect(none).toContain("on no home network now");
     expect(none).not.toContain("not encrypted");

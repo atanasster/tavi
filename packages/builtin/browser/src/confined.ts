@@ -5,7 +5,7 @@ import { TaviError, refusedEarly, type ChromiumSandboxMode, type ConfinementPort
 import type { Browser, BrowserContext, BrowserContextOptions, BrowserType, LaunchOptions } from "playwright";
 
 import {
-  HEADLESS_SHELL_MISSING_MESSAGE,
+  headlessShellMissingMessage,
   browsersRoot,
   confinedLaunchError,
   headlessShellOf,
@@ -111,7 +111,7 @@ export function createConfinedChromium(options: BrowserConfinementOptions): Conf
     const browser = (await load()).executablePath();
     const shell = launchOptions.headless === false || !useShell ? undefined : headlessShellOf(browser);
     if (launchOptions.headless !== false && useShell && shell === undefined) {
-      throw refusedEarly("CAPABILITY_MISSING", HEADLESS_SHELL_MISSING_MESSAGE, { capability: "chromium-headless-shell" });
+      throw refusedEarly("CAPABILITY_MISSING", headlessShellMissingMessage(), { capability: "chromium-headless-shell" });
     }
     const executable = shell ?? browser;
     mkdirSync(options.scratchDirectory, { recursive: true, mode: 0o700 });

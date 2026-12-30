@@ -90,6 +90,57 @@ archive_target() {
   esac
 }
 
+# The command that adds what the sandbox of Tavi's commands lacks on this Linux, from its own packages; nothing where
+# it lacks nothing, and the packages' names alone where no package manager known here is found.
+sandbox_command() {
+  [ "$(uname -s)" = Linux ] || return 0
+  lacks=""
+  command -v bwrap >/dev/null 2>&1 || lacks="$lacks bubblewrap"
+  command -v socat >/dev/null 2>&1 || lacks="$lacks socat"
+  command -v rg >/dev/null 2>&1 || lacks="$lacks ripgrep"
+  [ -n "$lacks" ] || return 0
+  if [ "$(id -u)" = 0 ]; then as=""; elif command -v sudo >/dev/null 2>&1; then as="sudo "; else as="as root: "; fi
+  if command -v apt-get >/dev/null 2>&1; then
+    echo "${as}apt-get update && ${as#as root: }apt-get install -y$lacks"
+  elif command -v dnf >/dev/null 2>&1; then
+    echo "${as}dnf install -y$lacks"
+  elif command -v pacman >/dev/null 2>&1; then
+    echo "${as}pacman -S --needed --noconfirm$lacks"
+  elif command -v zypper >/dev/null 2>&1; then
+    echo "${as}zypper --non-interactive install$lacks"
+  elif command -v apk >/dev/null 2>&1; then
+    echo "${as}apk add$lacks"
+  else
+    echo "packages:$lacks"
+  fi
+}
+# Asks whether to run `$1`, the command above, and runs it after a yes. Without it Tavi starts all the same.
+add_sandbox() {
+  case "$1" in "as root: "* | "packages:"*)
+    say "Tavi's commands run in a sandbox, which needs more from this system ($1)"
+    return 0
+    ;;
+  esac
+  printf '%s' "Tavi's commands run in a sandbox, which needs a few of this system's own packages. Run this now?
+  $1
+[Y/n] " >/dev/tty
+  read -r answer </dev/tty || answer=n
+  case "$answer" in
+  "" | [yY]*)
+    if ! sh -c "$1" </dev/tty; then
+      say "that did not work; Tavi runs no commands until it does: $1"
+    elif [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+      # Ubuntu, from 24.04 on.
+      say "this system asks for one more step before Tavi runs commands: $tavi sandbox setup --apply"
+    fi
+    ;;
+  *) say "Tavi runs no commands until then: $1" ;;
+  esac
+}
+
+# A Raspberry Pi has no room for the browser unless its person says so.
+raspberry_pi() { grep -qi "raspberry pi" /proc/device-tree/model 2>/dev/null; }
+
 version="${TAVI_VERSION:-}"
 version="${version#v}"
 if [ -n "${TAVI_RELEASE_BASE:-}" ]; then
@@ -593,13 +644,20 @@ if grep -qx browser "$work/packs.txt"; then
     chromium_later="cd $home/app && $npx playwright install chromium"
     browser_later="cd $home/app && $npm install --ignore-scripts playwright@${wanted:-<version>} && $npx playwright install chromium"
   fi
+  if raspberry_pi; then
+    chromium_when="on a Raspberry Pi no chat downloads it"
+  else
+    chromium_when="the first chat that opens a page downloads it, unless TAVI_BROWSER_DOWNLOAD=0 is set for tavi serve"
+  fi
   case "${TAVI_SKIP_CHROMIUM:-}" in
   "" | 0 | false)
     if [ -d "$staging/node_modules/playwright" ] || { [ -n "$wanted" ] && npm_install "playwright@$wanted"; }; then
       if browser_now; then
         say "downloading Chromium for the browser tools"
         node "$staging/node_modules/playwright/cli.js" install chromium >"$work/chromium.log" 2>&1 ||
-          say "Chromium could not be downloaded now ($(grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*at ' "$work/chromium.log" | tail -n 1)); the first chat that opens a page tries again, or: $chromium_later"
+          say "Chromium could not be downloaded now ($(grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*at ' "$work/chromium.log" | tail -n 1)); $chromium_when; by hand: $chromium_later"
+      elif raspberry_pi; then
+        say "chats have no browser on a Raspberry Pi; to add it (about 300 MB): $chromium_later"
       else
         say "the browser (about 300 MB) is downloaded when a chat first opens a page"
       fi
@@ -609,7 +667,7 @@ if grep -qx browser "$work/packs.txt"; then
     ;;
   *)
     if [ -d "$staging/node_modules/playwright" ]; then
-      say "Chromium is not downloaded now (TAVI_SKIP_CHROMIUM); the first chat that opens a page does, unless TAVI_BROWSER_DOWNLOAD=0 is set for tavi serve; by hand: $chromium_later"
+      say "Chromium is not downloaded now (TAVI_SKIP_CHROMIUM); $chromium_when; by hand: $chromium_later"
     else
       say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browser_later"
     fi
@@ -707,11 +765,14 @@ case ":$PATH:" in *":$bin:"*) tavi=tavi ;; *) tavi="$bin/tavi" ;; esac
 next=start
 grep -qx web-ui "$work/packs.txt" || next=setup
 case "${TAVI_NO_START:-}" in "" | 0 | false) ;; *) upgrade=1 ;; esac
+sandbox="$(sandbox_command)"
 if [ -n "$upgrade" ] || [ "$next" != start ] || ! [ -t 1 ] || ! (: </dev/tty) 2>/dev/null; then
+  if [ -n "$sandbox" ]; then say "Tavi's commands run in a sandbox, which needs: $sandbox"; fi
   say "next: $tavi $next"
   exit 0
 fi
 # The install is done: its lock goes first, and what is asked is answered on the terminal, not from the pipe this came by.
 cleanup
 trap - EXIT HUP INT PIPE TERM
+if [ -n "$sandbox" ]; then add_sandbox "$sandbox"; fi
 "$bin/tavi" start </dev/tty || say "to start it: $tavi start"

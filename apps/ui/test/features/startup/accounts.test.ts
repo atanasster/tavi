@@ -39,7 +39,7 @@ describe("the page's sign-in requests", () => {
     const waiting = answering(429, { error: "wait", i18n: { key: "error.people.wait", params: { seconds: 8 } }, retryAfterMs: 8000 });
     expect(await waiting.accounts.signIn(given)).toEqual({ ok: false, message: expect.stringContaining("8") });
     expect(await answering(500, undefined).accounts.signIn(given)).toMatchObject({ ok: false });
-    expect(await nobodyAnswers.signIn(given)).toEqual({ ok: false, message: "tavi ui is not answering: is it still running?" });
+    expect(await nobodyAnswers.signIn(given)).toEqual({ ok: false, message: "Tavi is not answering. Run `tavi start` on its computer." });
   });
 
   it("ask what a link does, telling one that is over from one that could not be looked up", async () => {

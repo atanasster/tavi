@@ -32,6 +32,9 @@ change behaviour or stored data.
   and keeps its listener running, where that took `tavi door on` and `tavi door serve` in a terminal. An admin who signed in a while
   ago gives their password again; the addresses and the port stay a terminal's to choose. **Add a device** and **Find a new board** ask
   first where they are off.
+- **On Linux the installer offers to add what the commands' sandbox needs**, bubblewrap, socat and ripgrep, with your package manager.
+- **On a Raspberry Pi chats have no browser** until you [add one](docs/BROWSER.md): it is a download of about 300 MB.
+- A page whose link or sign-in has ended names `tavi start`, which opens it again, instead of a terminal that runs `tavi ui`.
 - **The README starts with the one command that installs Tavi.** Six lines say what happens next, and the list of all it does moved to [docs/FEATURES.md](docs/FEATURES.md). The install guide, the Bulgarian page, the Windows page and the upgrade guide describe the installer and `tavi start` in place of a build from source, and a test holds every page to the same command.
 
 ### Added

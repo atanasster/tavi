@@ -177,6 +177,7 @@ export function LocalModelPanel(
             licence: offer.licence,
             context: formatTokens(Math.round(offer.context / 1_024) * 1_000),
           })}
+          {offer.firstSeconds === undefined ? null : ` ${t("welcome.home.offerWait", { count: offer.firstSeconds })}`}
         </p>
         {missing && installer !== undefined ? (
           installer.automatic ? (

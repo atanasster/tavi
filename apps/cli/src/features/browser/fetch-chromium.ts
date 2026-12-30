@@ -23,6 +23,16 @@ const RETRY_MS = 10 * 60_000;
 /** How often a chat's line changes, at most. */
 const LINE_MS = 1_000;
 
+/**
+ * Whether a chat's first use of the browser may download it. Not on a small device, nor on a Raspberry Pi, which has
+ * little room for one, until its operator says so; and nowhere the operator said not to (`TAVI_BROWSER_DOWNLOAD`).
+ */
+export const mayDownloadChromium = (on: {
+  readonly device: boolean;
+  readonly raspberryPi: boolean;
+  readonly setting: string | undefined;
+}): boolean => !on.device && on.setting !== "0" && (!on.raspberryPi || on.setting === "1");
+
 /** Whose call waits. */
 interface ChromiumWaiter {
   readonly taskId: string;

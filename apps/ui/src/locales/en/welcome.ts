@@ -116,6 +116,10 @@ export const welcome = {
   "welcome.home.offer":
     "{name} fits this computer. It is a download of about {size}, under the {licence} licence, and Tavi gives it room for {context} tokens.",
   "welcome.home.offerHere": "{name} fits this computer, and it is here already. Tavi gives it room for {context} tokens.",
+  "welcome.home.offerWait": {
+    one: "On a computer like this one, the first answer took about {count} second.",
+    other: "On a computer like this one, the first answer took about {count} seconds.",
+  },
   "welcome.home.installOffer":
     "It runs on Ollama, a free program that is not on this computer yet. Tavi can run Ollama's own installer from ollama.com, a download of about {size}.",
   "welcome.home.installByHand":

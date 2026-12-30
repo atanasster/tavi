@@ -33,6 +33,11 @@ again after 10 minutes, and until then the tools are not offered. The installer
 downloads it at once where `TAVI_PACKS` names `browser`, or where an upgrade
 finds a Playwright Chromium already there. `TAVI_BROWSER_DOWNLOAD=0` for `tavi
 serve` turns the download off, and a device (`--profile device`) never does it.
+On a Raspberry Pi nothing is downloaded by itself either. To have the browser
+there, run `~/.tavi/node/bin/node ~/.tavi/app/node_modules/playwright/cli.js
+install chromium` once. `TAVI_BROWSER_DOWNLOAD=1` lets chats do it: for a Tavi
+that `tavi start` runs, put `Environment=TAVI_BROWSER_DOWNLOAD=1` under
+`[Service]` with `systemctl --user edit dev.tavi.serve`, then restart it.
 
 Without Playwright, or with the download off and no Chromium, Tavi runs as
 usual and does not offer the agent the browser's tools, so a chat goes to web
@@ -1094,7 +1099,7 @@ All take `--data-dir <path>`. Full options are in
 | `browser.visionEngine` | `tavi config set` | `generic` (default) or `native` (experimental): what drives acting by sight; a local connection always uses `generic` |
 | `tavi browser recipes --replay <host>` / `--stop-replay <host>` | CLI | Replay a site's recipe when `browser.create_session` or `browser.navigate` opens the site, in attended runs with nothing untrusted in the chat |
 | `TAVI_AGENT_SIGNATURE_KEY_ID`, `TAVI_AGENT_SIGNATURE_KEY_FILE` (or `TAVI_AGENT_SIGNATURE_PRIVATE_KEY`), `TAVI_AGENT_SIGNATURE_AGENT` | Environment of `tavi serve` | Sign the browser's page requests and `web_fetch` with an operator key |
-| `TAVI_BROWSER_DOWNLOAD=0` | Environment of `tavi serve` | Never downloads Chromium when a chat first opens a page |
+| `TAVI_BROWSER_DOWNLOAD=0` | Environment of `tavi serve` | Never downloads Chromium when a chat first opens a page; `1` lets a Raspberry Pi do it |
 | `TAVI_BROWSER_HEADED=1` | Environment of `tavi serve` | A real, off-screen window instead of headless |
 | `TAVI_BROWSER_LINUX_CHROMIUM` | Environment of `tavi serve` | On Linux, `auto` (default): the full Chromium where it starts confined, else the headless shell; `headless-shell`: the shell only |
 | `--sandbox-tier unavailable` | `tavi serve` | Run the browser unconfined on Linux |

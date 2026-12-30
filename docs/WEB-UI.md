@@ -21,7 +21,7 @@ hub's while that is on, unless `--port` names one) and bridges it to the running
 one). It opens a one-time link in your browser (`--print-url` prints it
 instead); press **Enter** where `tavi ui` runs for another link (a new tab needs
 its own, unless you are [signed in](#signing-in)), and Ctrl-C to stop it. The owner and its runs are untouched. A tab
-whose sign-in has ended (`tavi ui` restarted, or 12 hours passed) says so; open
+whose sign-in has ended (`tavi ui` restarted, or 12 hours passed) says so; run `tavi start`, or open
 a new link in that same tab and it loads again and signs in with it.
 
 The canvas is the `web-ui` pack: the package `@tavi/canvas`, its built page,

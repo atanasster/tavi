@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { isRefusedEarly } from "@tavi/contracts";
 import type { ChromiumProgress } from "@tavi/plugin-browser/chromium";
 
-import { createChromiumFetcher, type ChromiumFetcherOptions } from "../../src/features/browser/fetch-chromium.js";
+import { createChromiumFetcher, mayDownloadChromium, type ChromiumFetcherOptions } from "../../src/features/browser/fetch-chromium.js";
+import { isRaspberryPi } from "../../src/shared/raspberry-pi.js";
 
 const HOUR = 60 * 60_000;
 const waiter = { taskId: "task", workspaceId: "home" };
@@ -40,6 +41,25 @@ function setUp(overrides: Partial<ChromiumFetcherOptions> = {}) {
   };
   return { fetcher, state, begun };
 }
+
+describe("where the browser may be downloaded", () => {
+  const computer = { device: false, raspberryPi: false, setting: undefined };
+
+  it("is any computer, until its operator says not to; a Raspberry Pi once they say so; never a small device", () => {
+    expect(mayDownloadChromium(computer)).toBe(true);
+    expect(mayDownloadChromium({ ...computer, setting: "0" })).toBe(false);
+    expect(mayDownloadChromium({ ...computer, raspberryPi: true })).toBe(false);
+    expect(mayDownloadChromium({ ...computer, raspberryPi: true, setting: "1" })).toBe(true);
+    expect(mayDownloadChromium({ ...computer, device: true, setting: "1" })).toBe(false);
+  });
+
+  it("knows a Raspberry Pi by the name its firmware gives it", () => {
+    expect(isRaspberryPi("linux", () => "Raspberry Pi 5 Model B Rev 1.0\0")).toBe(true);
+    expect(isRaspberryPi("linux", () => "Some Other Board")).toBe(false);
+    expect(isRaspberryPi("linux", () => undefined)).toBe(false);
+    expect(isRaspberryPi("darwin", () => "Raspberry Pi 5")).toBe(false);
+  });
+});
 
 describe("the browser, downloaded when a chat first needs it", () => {
   it("is offered while it is missing, downloaded once for all who wait, and never again", async () => {

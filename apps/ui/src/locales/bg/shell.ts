@@ -23,7 +23,7 @@ export const shell = {
   "shell.bar.needsOnPage": { one: "{count}{more} чат те чака на тази страница", other: "{count}{more} чата те чакат на тази страница" },
   "shell.bar.keys": "Клавишни комбинации",
   "shell.bar.keysTitle": "Клавишни комбинации (Cmd+/)",
-  "shell.bar.newLink": "За нов линк натисни Enter там, където работи {command}.",
+  "shell.bar.newLink": "За нов линк пусни {command} на моя компютър.",
 
   "shell.route.settingsGroup.you": "Ти",
   "shell.route.settingsGroup.home": "У дома",

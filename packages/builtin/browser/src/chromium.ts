@@ -36,10 +36,11 @@ export const PLAYWRIGHT_MISSING_MESSAGE =
   `installed (\`npm install --ignore-scripts playwright@${PLAYWRIGHT_RANGE}\`, or with -g for a global tavi), then ` +
   "`npx playwright install chromium` there";
 
-export const CHROMIUM_MISSING_MESSAGE = "Playwright is installed but its Chromium is not: run `npx playwright install chromium`";
+export const chromiumMissingMessage = (command = playwrightCommand()): string =>
+  `Playwright is installed but its Chromium is not: run \`${command} install chromium\``;
 
-export const HEADLESS_SHELL_MISSING_MESSAGE =
-  "a confined browser without a nested sandbox runs Playwright's headless shell, which is not installed: run `npx playwright install chromium` (without --no-shell)";
+export const headlessShellMissingMessage = (command = playwrightCommand()): string =>
+  `a confined browser without a nested sandbox runs Playwright's headless shell, which is not installed: run \`${command} install chromium\` (without --no-shell)`;
 
 /**
  * Whether `error`, or an error it wraps, is Node's "not installed" for
@@ -127,7 +128,7 @@ export async function launchFailure(
 function missingBrowser(error: unknown): unknown {
   if (error instanceof Error && MISSING_BROWSER.test(error.message)) {
     // Tavi's own words, wrapping nothing: no browser started, so no page was read and the chat stays untainted.
-    return refusedEarly("CAPABILITY_MISSING", CHROMIUM_MISSING_MESSAGE, { capability: "chromium" });
+    return refusedEarly("CAPABILITY_MISSING", chromiumMissingMessage(), { capability: "chromium" });
   }
   return error;
 }
@@ -193,14 +194,17 @@ const shellWord = (path: string): string => (/^[\w@%+=:,./-]+$/u.test(path) ? pa
 const playwrightCli = (specifier = "playwright"): string => join(dirname(fileURLToPath(import.meta.resolve(specifier))), "cli.js");
 
 /**
- * What a person runs when Chromium's system libraries are missing: with the Node.js Tavi runs on, by its path, since an
- * installed Tavi brings its own and the computer may have no `npx`, or root may not find it.
+ * That command as a person runs it: with the Node.js Tavi runs on, by its path, since an installed Tavi brings its own
+ * and the computer may have no `npx`, or root may not find it.
  */
+const playwrightCommand = (node = process.execPath, cli = playwrightCli()): string => `${shellWord(node)} ${shellWord(cli)}`;
+
+/** What a person runs when Chromium's system libraries are missing. */
 export function missingLibrariesMessage(
   libraries: readonly string[],
   [node, cli]: readonly [string, string] = [process.execPath, playwrightCli()],
 ): string {
-  return `Chromium cannot start: this machine lacks the system libraries it needs (${libraries.join(", ")}). Install them as root: \`sudo ${shellWord(node)} ${shellWord(cli)} install-deps chromium\` (on Debian or Ubuntu it runs apt for you)`;
+  return `Chromium cannot start: this machine lacks the system libraries it needs (${libraries.join(", ")}). Install them as root: \`sudo ${playwrightCommand(node, cli)} install-deps chromium\` (on Debian or Ubuntu it runs apt for you)`;
 }
 
 /**

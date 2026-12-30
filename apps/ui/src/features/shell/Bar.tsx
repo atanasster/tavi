@@ -127,7 +127,7 @@ export function Bar({
         <Failure alert={false} className="bar-failure">
           {/* The owner's reason is a clause ("no tavi owner is serving: …"): a full stop ends it before the advice. */}
           {/[.!?]$/.test(state.failure) ? state.failure : `${state.failure}.`}{" "}
-          {withParts(t("shell.bar.newLink"), { command: <Command>tavi ui</Command> })}
+          {withParts(t("shell.bar.newLink"), { command: <Command>tavi start</Command> })}
         </Failure>
       ) : null}
     </>

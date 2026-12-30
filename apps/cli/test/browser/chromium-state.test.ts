@@ -16,7 +16,7 @@ const module = (overrides: Partial<BrowserChromium> = {}): BrowserChromium =>
     missingLibrariesMessage: (libraries: readonly string[]) => `lacks ${libraries.join(", ")}`,
     playwrightInstalled: () => true,
     playwrightRenderCapabilities: () => ({ available: true, provider: "playwright", detail: "" }),
-    CHROMIUM_MISSING_MESSAGE: "install its Chromium",
+    chromiumMissingMessage: () => "install its Chromium",
     PLAYWRIGHT_MISSING_MESSAGE: "install Playwright@range",
     ...overrides,
   }) as BrowserChromium;

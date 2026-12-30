@@ -40,13 +40,13 @@ describe("startPage", () => {
     expect(framed.steps).toEqual(["scrub", "exchange", "frame Connecting to the owner…", "connect s3cret", "render"]);
     const none = host({ hash: "", connecting: (text) => void none.steps.push(`frame ${text}`) });
     await startPage(none.page);
-    expect(none.steps).toEqual([expect.stringContaining("message Open this page from the link")]);
+    expect(none.steps).toEqual([expect.stringContaining("message Run `tavi start` on Tavi's computer")]);
   });
 
   it("stops with a message when there is no link, the link is refused, or the owner cannot be reached", async () => {
     const none = host({ hash: "" });
     await startPage(none.page);
-    expect(none.steps).toEqual([expect.stringContaining("message Open this page from the link")]);
+    expect(none.steps).toEqual([expect.stringContaining("message Run `tavi start` on Tavi's computer")]);
 
     const refused = host({ fetch: () => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) }) });
     await startPage(refused.page);
@@ -94,7 +94,7 @@ describe("startPage", () => {
     expect(linked.steps.at(-1)).toBe("render");
     const reloaded = host({ hash: "", storage: refusing });
     await startPage(reloaded.page);
-    expect(reloaded.steps).toEqual([expect.stringContaining("message Open this page from the link")]);
+    expect(reloaded.steps).toEqual([expect.stringContaining("message Run `tavi start` on Tavi's computer")]);
   });
 });
 
@@ -237,7 +237,7 @@ describe("startPage where people sign in", () => {
     for (const state of [{ mode: "solo" } as const, undefined]) {
       const { page, steps } = signingIn(state);
       await startPage(page);
-      expect(steps).toEqual([expect.stringContaining("message Open this page from the link")]);
+      expect(steps).toEqual([expect.stringContaining("message Run `tavi start` on Tavi's computer")]);
     }
   });
 

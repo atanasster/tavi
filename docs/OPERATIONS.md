@@ -616,7 +616,9 @@ system needs is in the [README](../README.md#requirements). Both installers chec
 `%LOCALAPPDATA%\Programs\tavi\app` on Windows), and put `tavi` on your `PATH`
 (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`). The
 browser for the browser tools (about 300 MB) is downloaded when a chat first
-opens a page. Releases are checked by HTTPS
+opens a page, except on a Raspberry Pi. On Linux a first install asks before it
+adds, with your package manager and `sudo`, what the sandbox needs there
+(bubblewrap, socat and ripgrep). Releases are checked by HTTPS
 plus the release's own `SHA256SUMS` and are not yet signed, so the check
 catches a damaged or mismatched download but not a release altered at its
 source. By default it installs every pack. On a small device,
@@ -665,11 +667,11 @@ the archive's own npm.
 
 ## Upgrading
 
-1. Stop `tavi serve`.
+1. `tavi stop`, or stop `tavi serve` where you run it yourself.
 2. `tavi backup --out <dir>`.
 3. Install the new build.
-4. Start `tavi serve`; it applies new migrations.
-5. Restart `tavi ui` and any other long-running client.
+4. `tavi start`, or `tavi serve`; Tavi applies new migrations.
+5. Restart any other long-running client, such as a `tavi ui` or `tavi chat` of your own.
 
 With the prebuilt installer (`install.sh` on macOS/Linux/WSL2, `install.ps1` on
 Windows 11; [README](../README.md#quick-install)),
@@ -689,7 +691,8 @@ marker that cannot be read stops the upgrade until you set one of the two:
 `TAVI_PACKS` then installs core and those packs, and either repairs the marker. An
 install stopped between its two renames, leaving no `app`, is finished or
 undone by the next run before it does anything else. On a device, `TAVI_HOME`
-and `TAVI_BIN_DIR` are all it needs, with the Node it runs on first on `PATH`.
+and `TAVI_BIN_DIR` are all it needs; an install made with npm also needs the
+Node it runs on first on `PATH`.
 The install it replaced is kept in `$TAVI_HOME/app.old`, one generation.
 Binaries npm brings for other operating systems are left out: on macOS and
 Linux the Windows sandbox engine's executables (`@microsoft/mxc-sdk`, about

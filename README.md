@@ -34,7 +34,8 @@ irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | ie
 ```
 
 1. It brings its own Node.js and keeps itself in one folder. On Linux, commands
-   also need bubblewrap, socat and ripgrep from your package manager. On
+   also need bubblewrap, socat and ripgrep: it asks before it adds them with
+   your package manager. On
    Windows it offers Microsoft's Visual C++ Redistributable where that is
    missing, which asks for an administrator.
 2. It starts Tavi and opens its page in your browser, already signed in.
@@ -189,7 +190,7 @@ is in [ARCHITECTURE](docs/ARCHITECTURE.md).
 | From source | pnpm `12.16.1` | building from a clone (`corepack enable`) |
 | Linux | bubblewrap, socat and ripgrep | the sandbox (macOS and Windows 11 have one built in); `tavi sandbox check` says what is missing |
 | Windows 11 | Visual C++ 2015–2022 Redistributable | native modules (`winget install Microsoft.VCRedist.2015+.x64` or `.arm64`); `install.ps1` and `tavi doctor` check for it |
-| Optional | Chromium | the browser tools and PDF reports; the first chat that opens a page downloads it, and so does `pnpm install` |
+| Optional | Chromium | the browser tools and PDF reports; the first chat that opens a page downloads it (not on a Raspberry Pi), and so does `pnpm install` |
 | Optional | FFmpeg, whisper.cpp | the video tools, and transcription of videos and voice messages (setup's Voice messages step installs both with Homebrew and downloads a speech model; or `brew install whisper-cpp ffmpeg` and a ggml model; on Linux the step prints the apt and whisper.cpp build commands; a recording in a chat's folder is transcribed by its path, in the workspace's language unless the chat names another; see [VIDEO](docs/VIDEO.md#voice-messages-and-other-audio)) |
 | Optional | uv | Python MCP servers |
 

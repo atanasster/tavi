@@ -209,7 +209,10 @@ describe("a confined launch", () => {
         modes: ["full", "none"],
         load: bare.load,
       }).launch({ headless: true }),
-    ).rejects.toMatchObject({ code: "CAPABILITY_MISSING", message: expect.stringContaining("npx playwright install chromium") });
+    ).rejects.toMatchObject({
+      code: "CAPABILITY_MISSING",
+      message: expect.stringContaining("cli.js install chromium` (without --no-shell)"),
+    });
   });
 
   it("tries a mode that timed out once more before a weaker one", async () => {

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { isRefusedEarly } from "@tavi/contracts";
 
 import {
-  CHROMIUM_MISSING_MESSAGE,
+  chromiumMissingMessage,
   PLAYWRIGHT_MISSING_MESSAGE,
   PLAYWRIGHT_RANGE,
   chromiumExecutablePath,
@@ -62,10 +62,13 @@ describe("loading Playwright on first use", () => {
   });
 
   it("names the one command left when Playwright is installed without its Chromium", async () => {
+    // By its own Node.js: an installed Tavi's computer may have no `npx`.
+    expect(chromiumMissingMessage()).toContain(`run \`${process.execPath}`);
+    expect(chromiumMissingMessage()).toMatch(/playwright.cli\.js install chromium`$/);
     const noBinary = new Error("browserType.launch: Executable doesn't exist at /root/.cache/ms-playwright/chromium-1234/chrome");
     await expect(launchChromium({ headless: true }, () => Promise.resolve(failingChromium(noBinary)))).rejects.toMatchObject({
       code: "CAPABILITY_MISSING",
-      message: CHROMIUM_MISSING_MESSAGE,
+      message: chromiumMissingMessage(),
       details: { capability: "chromium" },
     });
     // Tavi's own words, read from no page: a call it ends leaves the chat untainted.

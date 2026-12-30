@@ -45,6 +45,7 @@ const OFFER = {
   licence: "Apache-2.0",
   downloadBytes: 7_600_000_000,
   context: 32_768,
+  firstSeconds: 25,
   here: false,
 };
 const CONNECTION: OnboardingConnectAnswer = {
@@ -108,6 +109,7 @@ describe("a model on this computer", () => {
     await click(button(page, "A model on this computer"));
     expect(last("local-status")).toMatchObject({ look: true });
     expect(page.textContent).toContain("Qwen 3.5 9B fits this computer. It is a download of about 7.6 GB, under the Apache-2.0 licence");
+    expect(page.textContent).toContain("On a computer like this one, the first answer took about 25 seconds.");
     expect(page.textContent).toContain("ollama.com, a download of about 0.2 GB");
     // Nothing runs before the person says so.
     expect(last("local-install")).toBeUndefined();

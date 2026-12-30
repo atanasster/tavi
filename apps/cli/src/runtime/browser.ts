@@ -24,7 +24,8 @@ import {
   ownerBrowserInstalled,
   BROWSER_PACKAGE,
 } from "../features/browser/lazy.js";
-import { createChromiumFetcher } from "../features/browser/fetch-chromium.js";
+import { createChromiumFetcher, mayDownloadChromium } from "../features/browser/fetch-chromium.js";
+import { isRaspberryPi } from "../shared/raspberry-pi.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 import { optionalImport } from "../shared/optional-import.js";
@@ -67,9 +68,13 @@ export async function composeBrowser(composed: SandboxContext) {
   // inside srt on macOS, where its own sandbox is the boundary; a headed window on Linux runs as before.
   const confineBrowser = process.platform === "linux" && browserDisplay() === "headless" && options.sandboxPinnedOff !== true;
   let browserMode: ChromiumSandboxMode | undefined;
+  const raspberryPi = isRaspberryPi();
   const mayDownload = (): boolean =>
-    options.deviceProfile !== true && process.env["TAVI_BROWSER_DOWNLOAD"] !== "0" && chromium?.playwrightInstalled() === true;
-  // Downloaded when a chat first opens a page, unless this is a small device or the operator said not to.
+    mayDownloadChromium({
+      device: options.deviceProfile === true,
+      raspberryPi,
+      setting: process.env["TAVI_BROWSER_DOWNLOAD"],
+    }) && chromium?.playwrightInstalled() === true;
   const fetcher =
     overrides.browserOverride !== undefined || chromium === undefined
       ? undefined
@@ -399,7 +404,7 @@ export async function chromiumStateOf(
       chromium === undefined
         ? browserNotInstalled().message
         : chromium.playwrightInstalled()
-          ? chromium.CHROMIUM_MISSING_MESSAGE
+          ? chromium.chromiumMissingMessage()
           : chromium.PLAYWRIGHT_MISSING_MESSAGE,
   };
 }

@@ -121,6 +121,7 @@ export function createLocalModelSetup(options: LocalModelSetupOptions): LocalMod
               licence: choice.row.licence,
               downloadBytes: choice.row.downloadBytes,
               context: choice.row.context,
+              ...(choice.row.firstSeconds === undefined ? {} : { firstSeconds: choice.row.firstSeconds }),
               here: here.has(choice.row.model),
             },
           }

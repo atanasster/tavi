@@ -39,6 +39,8 @@ export const LocalModelRowSchema = z.strictObject({
   cardGb: z.number().positive().max(2_048),
   /** When it was tried on a computer of this size: nobody is offered one that was not. */
   tried: z.iso.date().nullable(),
+  /** How long a first question took there, the model's loading included; absent until it is tried. */
+  firstSeconds: z.number().int().positive().max(600).optional(),
 });
 export type LocalModelRow = z.infer<typeof LocalModelRowSchema>;
 

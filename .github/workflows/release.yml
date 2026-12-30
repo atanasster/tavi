@@ -1,7 +1,7 @@
 # A prebuilt Tavi for people who are not building it from source. A `v<version>` tag that matches
 # apps/cli's version packs every package a `tavi` install needs (scripts/pack-release.mjs, the set
-# the release gate installs), installs that release as the README says on a Linux, a macOS and two
-# Windows runners with no Node.js, then again with npm, and only then publishes it as a GitHub Release with an archive for each system
+# the release gate installs), installs that release as the README says on two Linux, a macOS and two
+# Windows runners with no Node.js, and in clean Debian and Ubuntu containers (scripts/install-trial.sh), then again with npm, and only then publishes it as a GitHub Release with an archive for each system
 # (scripts/pack-archives.mjs), packs.json, install.sh, tavi-lock.json, SHA256SUMS and tavi-schemas-<version>.tgz
 # (the JSON Schemas and vectors, for implementations in other languages) attached. Run by hand (workflow_dispatch) it packs and test-installs without publishing.
 name: release
@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest, windows-11-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -98,6 +98,16 @@ jobs:
           test -x "$HOME/.tavi/node/bin/node"
           # Its own npm changes the packs, with none on PATH.
           "$HOME/.local/bin/tavi" plugins remove telegram
+      # On clean systems with an init of their own: its questions, a restart, a stop, a start and an uninstall.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: runner.os == 'Linux'
+        with:
+          path: source
+          persist-credentials: false
+      - name: Install, start and stop it on a clean Debian and Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          for image in debian:12 ubuntu:24.04; do source/scripts/install-trial.sh "$image" release; done
       - name: Install again with npm, from a folder
         if: runner.os != 'Windows'
         env:

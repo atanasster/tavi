@@ -1742,6 +1742,26 @@ describe("the prebuilt installer", () => {
       }
     }, 120_000);
 
+    it("names what the commands' sandbox lacks on a Linux, in its own package manager's command", () => {
+      const functions = /^sandbox_command\(\) \{\n[\s\S]*?^\}\n/m.exec(readFileSync(installer, "utf8"))?.[0];
+      expect(functions, "the function").toBeDefined();
+      const on = (programs: readonly string[], { system = "Linux", user = "1000" } = {}) => {
+        const bin = temporaryDirectory("tavi-installer-sandbox-");
+        const stubs = { uname: `echo ${system}`, id: `echo ${user}`, ...Object.fromEntries(programs.map((name) => [name, ":"])) };
+        for (const [name, line] of Object.entries(stubs)) writeFileSync(join(bin, name), `#!/bin/sh\n${line}\n`, { mode: 0o755 });
+        return run("/bin/sh", ["-c", `${functions}sandbox_command`], { encoding: "utf8", env: { PATH: bin } }).trim();
+      };
+      const every = "bubblewrap socat ripgrep";
+      expect(on(["apt-get", "sudo"])).toBe(`sudo apt-get update && sudo apt-get install -y ${every}`);
+      expect(on(["apt-get"], { user: "0" })).toBe(`apt-get update && apt-get install -y ${every}`);
+      expect(on(["apt-get"])).toBe(`as root: apt-get update && apt-get install -y ${every}`);
+      expect(on(["dnf", "sudo", "bwrap", "rg"])).toBe("sudo dnf install -y socat");
+      expect(on(["pacman", "sudo", "bwrap", "socat"])).toBe("sudo pacman -S --needed --noconfirm ripgrep");
+      expect(on(["sudo"])).toBe(`packages: ${every}`);
+      expect(on(["apt-get", "sudo", "bwrap", "socat", "rg"])).toBe("");
+      expect(on(["sudo"], { system: "Darwin" })).toBe("");
+    });
+
     it("leaves out other operating systems' binaries: the Windows sandbox's executables, node-pty's foreign prebuilds", () => {
       // The installer's own lines, run on a tree laid out as npm leaves it.
       const script = readFileSync(installer, "utf8");

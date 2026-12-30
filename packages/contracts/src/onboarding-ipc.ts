@@ -195,6 +195,8 @@ export const LocalModelStatusSchema = z.object({
       licence: z.string().max(60),
       downloadBytes: z.number().int().positive(),
       context: z.number().int().positive(),
+      /** The wait for a first answer, as somebody measured it on a computer of this size. */
+      firstSeconds: z.number().int().positive().optional(),
       /** Ollama has it already. */
       here: z.boolean(),
     })

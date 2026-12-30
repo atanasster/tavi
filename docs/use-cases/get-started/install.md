@@ -42,7 +42,7 @@ The installer ends by starting Tavi. It asks whether Tavi is to start by itself 
 
 Run `tavi sandbox check`. Shell commands, local MCP servers and PDF processing run in a sandbox, and this checks it works on this computer. On macOS it is built in, and every check says **ok**.
 
-**On Linux** the sandbox needs bubblewrap, socat and ripgrep from your package manager. `tavi sandbox check` names what is missing, and `tavi sandbox setup` prints the one-time root step some distributions need.
+**On Linux** the sandbox needs bubblewrap, socat and ripgrep. The installer asks before it adds them with your package manager. `tavi sandbox check` names what is missing, and `tavi sandbox setup` prints the one-time root step some distributions need.
 
 **On Windows 11** (24H2 build 26100.9278+, 25H2 26200.9278+, or 26H2 26300.9550+), the sandbox uses Microsoft's MXC BaseContainer in your interactive desktop session. Run `tavi sandbox check` from a normal PowerShell or Command Prompt window (not an SSH session).
 

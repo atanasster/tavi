@@ -19,7 +19,7 @@ export const shell = {
   "shell.bar.needsOnPage": { one: "{count}{more} chat needs you on this page", other: "{count}{more} chats need you on this page" },
   "shell.bar.keys": "Keyboard shortcuts",
   "shell.bar.keysTitle": "Keyboard shortcuts (Cmd+/)",
-  "shell.bar.newLink": "Press Enter where {command} runs for a new link.",
+  "shell.bar.newLink": "Run {command} on Tavi's computer for a new link.",
 
   "shell.route.settingsGroup.you": "You",
   "shell.route.settingsGroup.home": "Home",

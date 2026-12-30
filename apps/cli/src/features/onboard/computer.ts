@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import type { Computer } from "@tavi/contracts";
+import { isRaspberryPi } from "../../shared/raspberry-pi.js";
 
 /**
  * What a local model is chosen by: this computer's memory, its graphics chip, and the room where Ollama keeps its
@@ -135,7 +136,7 @@ export const ollamaModelsFolder = (
 
 export async function readComputer(reader: ComputerReader = THIS_COMPUTER): Promise<Computer> {
   const memoryGb = reader.totalMemory() / GIB;
-  const raspberryPi = reader.platform === "linux" && /raspberry pi/iu.test(reader.read("/proc/device-tree/model") ?? "");
+  const raspberryPi = isRaspberryPi(reader.platform, reader.read);
   const [free, graphics] = await Promise.all([
     reader.free(ollamaModelsFolder(reader)),
     raspberryPi

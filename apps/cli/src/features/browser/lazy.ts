@@ -32,7 +32,7 @@ export type BrowserChromium = Pick<
   | "missingLibrariesMessage"
   | "playwrightInstalled"
   | "playwrightRenderCapabilities"
-  | "CHROMIUM_MISSING_MESSAGE"
+  | "chromiumMissingMessage"
   | "PLAYWRIGHT_MISSING_MESSAGE"
 >;
 
