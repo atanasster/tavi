@@ -53,8 +53,9 @@ change behaviour or stored data.
   is, with the ways to change them. Members of a household see that its shared devices are there, and not what is said to them.
 - **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
   Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
-  Models are offered once each has been tried on a computer of that size. *A model on another computer at home* finds an
-  Ollama, LM Studio or llama.cpp server on your network, or takes its address; `tavi onboard` has it too.
+  Models are offered once each has been tried on a computer of that size: the first is Qwen 3.5 9B, on a Mac with an Apple
+  chip and 16 GB or more. *A model on another computer at home* finds an Ollama, LM Studio or llama.cpp server on your
+  network, or takes its address; `tavi onboard` has it too.
 - A model on an Ollama that gives it too little context for a chat gets a copy with enough, made by setup. The copy takes no space,
   and your own model stays as it is.
 - The model check says how long a new chat's first answer takes to begin. Where it is quick enough, setup offers to list every

@@ -19,7 +19,8 @@
       "context": 32768,
       "sharedGb": 16,
       "cardGb": 8,
-      "tried": { "shared": null, "card": null }
+      "tried": { "shared": "2026-12-30", "card": null },
+      "firstSeconds": 28
     },
     {
       "model": "gemma4:26b",
