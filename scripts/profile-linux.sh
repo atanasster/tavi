@@ -72,7 +72,7 @@ DOCKERFILE
         exec 3>&1 1>&2
         mkdir -p ~/run/scripts ~/out && cd ~/run
         cp /scripts/profile-serve.mjs /scripts/serve-loads.mjs scripts/ && cp -R /scripts/profile scripts/profile
-        TAVI_HOME=\$PWD/home TAVI_BIN_DIR=\$PWD/bin TAVI_SKIP_CHROMIUM=1 TAVI_RELEASE_BASE=/release sh /release/install.sh
+        TAVI_HOME=\$PWD/home TAVI_BIN_DIR=\$PWD/bin TAVI_SKIP_CHROMIUM=1 TAVI_NO_PATH=1 TAVI_RELEASE_BASE=/release sh /release/install.sh
         APP=\$PWD/home/app/node_modules
         node scripts/profile-serve.mjs --machine $MACHINE --label $LABEL-$MACHINE --out-dir ~/out \
           --executable \$APP/@tavi/cli/dist/executable.mjs --client \$APP/@tavi/client/dist/node.mjs $quoted
@@ -120,7 +120,7 @@ MACHINE="$(printf '%s' "$MACHINE" | tr -cs 'A-Za-z0-9.' '-' | sed 's/-*$//' | tr
 # shellcheck disable=SC2029 # the remote command is built here on purpose
 ssh "$TAVI_BOARD_HOST" "set -eu
   cd ~/$REMOTE
-  TAVI_INSTALL_PROFILE='${TAVI_INSTALL_PROFILE:-}' TAVI_PACKS='${TAVI_PACKS:-}' TAVI_HOME=\$PWD/home TAVI_BIN_DIR=\$PWD/bin TAVI_SKIP_CHROMIUM=1 TAVI_RELEASE_BASE=\$PWD/release sh release/install.sh >/dev/null
+  TAVI_INSTALL_PROFILE='${TAVI_INSTALL_PROFILE:-}' TAVI_PACKS='${TAVI_PACKS:-}' TAVI_HOME=\$PWD/home TAVI_BIN_DIR=\$PWD/bin TAVI_SKIP_CHROMIUM=1 TAVI_NO_PATH=1 TAVI_RELEASE_BASE=\$PWD/release sh release/install.sh >/dev/null
   APP=\$PWD/home/app/node_modules
   node scripts/profile-serve.mjs --machine $MACHINE --label $LABEL-$MACHINE --out-dir out \
     --executable \$APP/@tavi/cli/dist/executable.mjs --client \$APP/@tavi/client/dist/node.mjs $quoted

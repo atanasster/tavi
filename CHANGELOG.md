@@ -18,6 +18,8 @@ change behaviour or stored data.
 - `tavi` alone says five things to begin with; the whole list is `tavi help`.
 - `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
   PATH line. Your data stays unless you say `--delete-data`.
+- The installer has new terminals find `tavi`, after saying which file it adds the line to (`TAVI_NO_PATH=1` leaves `PATH` alone), and
+  a first install on a terminal ends with Tavi running and its page open (`TAVI_NO_START=1` does not).
 - An install no longer downloads the browser (about 300 MB): the first chat that opens a page does, once, after its question says
   so, and shows how far it is. An upgrade that has one still renews it, and so does `TAVI_PACKS=browser`.
 - `install.ps1` says that Tavi is running and stops before it changes anything, where Windows could not replace it.

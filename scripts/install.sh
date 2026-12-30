@@ -27,6 +27,8 @@
 #   TAVI_VERSION          a release such as 0.1.0 (default: the latest)
 #   TAVI_HOME             where the app is kept (default: ~/.tavi)
 #   TAVI_BIN_DIR          where `tavi` is linked (default: ~/.local/bin)
+#   TAVI_NO_PATH          1 leaves PATH alone; else a line for $TAVI_BIN_DIR is added to your shell's file, where PATH lacks it
+#   TAVI_NO_START         1 does not start Tavi at the end of a first install; without a terminal it never is
 #   TAVI_USE_NODE         1 installs with npm on your own Node.js; 0 takes the archive, over an install made with npm too
 #   TAVI_SKIP_CHROMIUM    1 skips the browser tools' Chromium, and with npm Playwright too (implied when the browser pack is not installed)
 #   TAVI_RELEASE_BASE     a URL or local folder to install from instead of GitHub
@@ -179,8 +181,61 @@ LAUNCHER
   chmod 755 "$home/tavi.tmp"
   mv "$home/tavi.tmp" "$home/tavi"
   mkdir -p "$bin"
+  # A shell reads its file in any folder.
+  bin="$(CDPATH="" cd "$bin" && pwd)"
   # The same folder has it already, and a link there would be to itself.
   if [ "$(CDPATH="" cd "$bin" && pwd -P)" != "$(CDPATH="" cd "$home" && pwd -P)" ]; then ln -sf "$home/tavi" "$bin/tavi"; fi
+}
+
+# Has a new terminal find `tavi`: one line at the end of the file that this account's shell reads, unless PATH has $bin
+# already. It is said before it is done; `tavi uninstall` takes the line out again.
+add_path() {
+  case ":$PATH:" in *":$bin:"*) return 0 ;; esac
+  by_hand="add $bin to your PATH"
+  case "${TAVI_NO_PATH:-}" in
+  "" | 0 | false) ;;
+  *)
+    say "your PATH is left as it is (TAVI_NO_PATH); run $bin/tavi, or $by_hand"
+    return 0
+    ;;
+  esac
+  case "$bin" in
+  *[\"\$\`\\:]*)
+    say "$by_hand"
+    return 0
+    ;;
+  "$HOME"/*) shown="\$HOME/${bin#"$HOME"/}" ;;
+  *) shown="$bin" ;;
+  esac
+  mark="# added by Tavi's installer"
+  line="case \":\$PATH:\" in *\":$shown:\"*) ;; *) export PATH=\"$shown:\$PATH\" ;; esac $mark"
+  case "${SHELL:-}" in
+  */zsh) file="${ZDOTDIR:-$HOME}/.zshrc" ;;
+  */fish)
+    file="${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/tavi.fish"
+    line="contains \"$shown\" \$PATH; or set -gx PATH \"$shown\" \$PATH $mark"
+    ;;
+  */bash)
+    file="$HOME/.bashrc"
+    # Terminal opens login shells, which read the first of these that is there.
+    if [ "$(uname -s)" = Darwin ]; then
+      file="$HOME/.bash_profile"
+      for profile in .profile .bash_login .bash_profile; do
+        if [ -f "$HOME/$profile" ]; then file="$HOME/$profile"; fi
+      done
+    fi
+    ;;
+  *) file="$HOME/.profile" ;;
+  esac
+  if grep -qxF -- "$line" "$file" 2>/dev/null; then
+    say "\`tavi\` is on the PATH of a new terminal ($file)"
+    return 0
+  fi
+  say "adding $bin to your PATH in $file, for new terminals (TAVI_NO_PATH=1 leaves PATH alone)"
+  # After a last line that has no end of its own.
+  if ! { mkdir -p "$(dirname "$file")" && { [ -z "$(tail -c 1 "$file" 2>/dev/null)" ] || echo >>"$file"; } && printf '%s\n' "$line" >>"$file"; } 2>/dev/null; then
+    say "$file could not be written: $by_hand"
+  fi
 }
 
 # Back to the install before the last (TAVI_ROLLBACK=1): app.old and app trade places, so running it again goes
@@ -623,8 +678,12 @@ if [ -d "$staging/node" ]; then
   if [ -d "$home/node" ]; then mv "$home/node" "$home/node.old"; fi
   mv "$staging/node" "$home/node"
 elif [ -d "$home/node" ]; then moved=1; fi
+upgrade=""
 rm -rf "$home/app.old"
-if [ -d "$home/app" ]; then mv "$home/app" "$home/app.old"; fi
+if [ -d "$home/app" ]; then
+  upgrade=1
+  mv "$home/app" "$home/app.old"
+fi
 mv "$staging" "$home/app"
 rm -rf "$home/node.old"
 if [ -n "$moved" ]; then
@@ -640,8 +699,19 @@ done
 link_command
 
 say "installed $("$bin/tavi" --version 2>/dev/null || echo tavi) in $home/app"
-case ":$PATH:" in
-*":$bin:"*) ;;
-*) say "add $bin to your PATH, e.g. echo 'export PATH=\"$bin:\$PATH\"' >> ~/.profile" ;;
-esac
-say "next: tavi setup"
+add_path
+# This terminal keeps the PATH it was opened with.
+case ":$PATH:" in *":$bin:"*) tavi=tavi ;; *) tavi="$bin/tavi" ;; esac
+
+# A first install ends with Tavi running and its page open, where somebody is there to see it and the page came with it.
+next=start
+grep -qx web-ui "$work/packs.txt" || next=setup
+case "${TAVI_NO_START:-}" in "" | 0 | false) ;; *) upgrade=1 ;; esac
+if [ -n "$upgrade" ] || [ "$next" != start ] || ! [ -t 1 ] || ! (: </dev/tty) 2>/dev/null; then
+  say "next: $tavi $next"
+  exit 0
+fi
+# The install is done: its lock goes first, and what is asked is answered on the terminal, not from the pipe this came by.
+cleanup
+trap - EXIT HUP INT PIPE TERM
+"$bin/tavi" start </dev/tty || say "to start it: $tavi start"

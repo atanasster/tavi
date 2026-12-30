@@ -54,6 +54,7 @@ Environment variables mirror `install.sh`:
 | `TAVI_ROLLBACK` | `0` | `1` swaps back to `app.old`, downloading nothing |
 | `TAVI_NO_PROMPT` | `0` | `1` disables interactive `winget` prompts |
 | `TAVI_NO_PATH` | `0` | `1` leaves your user `PATH` unchanged |
+| `TAVI_NO_START` | `0` | `1` does not end a first install with `tavi start` |
 
 Then verify the sandbox and set up a model:
 

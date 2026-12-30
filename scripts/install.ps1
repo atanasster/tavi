@@ -23,6 +23,7 @@
 #   TAVI_RELEASE_BASE     a URL or local folder to install from instead of GitHub
 #   TAVI_ROLLBACK         1 goes back to the install before the last one ($TAVI_HOME\app.old), downloading nothing
 #   TAVI_NO_PROMPT        1 disables interactive prerequisite prompts
+#   TAVI_NO_START         1 does not start Tavi at the end of a first install; without a terminal, or with TAVI_NO_PROMPT, it never is
 #   TAVI_NO_PATH          1 leaves your user PATH as it is (by default $TAVI_BIN_DIR is added when no PATH has it)
 
 $scriptFile = $MyInvocation.MyCommand.Path
@@ -218,6 +219,7 @@ try {
       } elseif ($noPath -ne "" -and $noPath -ne "0" -and $noPath -ne "false") {
         Say "your user PATH is left as it is (TAVI_NO_PATH); run $(Join-Path $Dir 'tavi.cmd'), or add $Dir to your PATH"
       } else {
+        Say "adding $Dir to your user PATH ('tavi uninstall' takes it out again; TAVI_NO_PATH=1 leaves PATH alone)"
         $updated = (@($entries) + @($Dir)) -join ";"
         [Environment]::SetEnvironmentVariable("Path", $updated, "User")
         try {
@@ -234,7 +236,6 @@ public static extern System.IntPtr SendMessageTimeout(
         } catch {
           # Non-fatal if WM_SETTINGCHANGE cannot be broadcast (e.g. headless session)
         }
-        Say "added $Dir to your user PATH (open a new terminal if 'tavi' is not found immediately; to take it out, edit Path in your account's environment variables; TAVI_NO_PATH=1 leaves PATH alone)"
       }
       $procEntries = @(($env:PATH -split ";") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
       $inProc = @($procEntries | Where-Object { $_.TrimEnd("\").Equals($normalized, [System.StringComparison]::OrdinalIgnoreCase) })
@@ -279,6 +280,7 @@ public static extern System.IntPtr SendMessageTimeout(
     [System.IO.File]::WriteAllText((Join-Path $lockDir "pid"), "$PID`n", $utf8NoBom)
 
     $work = $null
+    $startShim = $null
     $ownPath = "$(Join-Path $taviHome 'app.new\node');"
     try {
       $appDir = Join-Path $taviHome "app"
@@ -804,7 +806,15 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       $verOut = Read-Program $shim @("--version")
       if ($verOut -eq "") { $verOut = "tavi" }
       Say "installed $verOut in $appDir"
-      Say "next: tavi setup"
+      # A first install ends with Tavi running and its page open, where somebody is there to see it and the page came with it.
+      $next = if ($packIds -contains "web-ui") { "tavi start" } else { "tavi setup" }
+      $here = (Is-Interactive) -and -not [Console]::IsOutputRedirected
+      $noStart = if ($null -ne $env:TAVI_NO_START) { $env:TAVI_NO_START.Trim() } else { "" }
+      if ($next -ne "tavi start" -or $hadBefore -or -not $here -or $noStart -notin @("", "0", "false")) {
+        Say "next: $next"
+      } else {
+        $startShim = $shim
+      }
     } finally {
       # What a stopped run leaves goes: app.new unless it is complete (its marker written, which the next run's
       # recovery then finishes), the download folder and the lock.
@@ -815,6 +825,12 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       if ($env:PATH.StartsWith($ownPath)) { $env:PATH = $env:PATH.Substring($ownPath.Length) } else { $env:PATH = $env:PATH.Replace(";$ownPath", ";") }
       if (Test-Path -LiteralPath $lockDir) { Remove-Item -LiteralPath $lockDir -Recurse -Force -ErrorAction SilentlyContinue }
       if ($null -ne $work -and (Test-Path -LiteralPath $work)) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    # The install is done and its lock is gone.
+    if ($null -ne $startShim) {
+      & $startShim start
+      if ($LASTEXITCODE -ne 0) { Say "to start it: tavi start" }
+      $global:LASTEXITCODE = 0
     }
   }
 } catch {

@@ -1182,6 +1182,9 @@ describe("the prebuilt installer", () => {
           TAVI_RELEASE_BASE: release,
           TAVI_HOME: join(home, "tavi"),
           TAVI_BIN_DIR: join(home, "bin"),
+          // This account's own shell files stay as they are, and nothing is started.
+          TAVI_NO_PATH: "1",
+          TAVI_NO_START: "1",
           npm_config_cache: join(home, ".npm-cache"),
           npm_config_update_notifier: "false",
           ...extra,
@@ -1282,7 +1285,10 @@ describe("the prebuilt installer", () => {
         const app = temporaryDirectory("tavi-archive-app-");
         const cli = join(app, "node_modules", "@tavi", "cli", "dist");
         for (const folder of [cli, join(app, "node", "bin")]) mkdirSync(folder, { recursive: true });
-        writeFileSync(join(cli, "executable.mjs"), 'console.log("tavi 0.0.1 on", process.env.TAVI_TEST_NODE ?? "yours");\n');
+        writeFileSync(
+          join(cli, "executable.mjs"),
+          'console.log("tavi 0.0.1 on", process.env.TAVI_TEST_NODE ?? "yours", ...process.argv.slice(2).filter((word) => word !== "--version"));\n',
+        );
         mkdirSync(join(app, "node_modules", "playwright"));
         writeFileSync(join(app, "package.json"), "{}");
         writeFileSync(join(app, "node", "bin", "node"), node, { mode: 0o755 });
@@ -1418,6 +1424,96 @@ describe("the prebuilt installer", () => {
         // Another program's, on a computer that had no Tavi.
         expect(install(release, asIs).output).toContain(later);
         expect(install(release, asIs, first.home).output).toContain(now);
+      });
+
+      describe("in the shell of whoever runs it", () => {
+        /** An install by an account whose home is `home`, with this shell; what its files say then. */
+        const by = (shell: string, home = temporaryDirectory("tavi-installer-home-"), extra: NodeJS.ProcessEnv = {}) => {
+          const release = withArchive(standInRelease(STAND_IN_PACKS));
+          const account = {
+            HOME: home,
+            ZDOTDIR: "",
+            XDG_CONFIG_HOME: "",
+            SHELL: shell,
+            TAVI_BIN_DIR: "",
+            TAVI_NO_PATH: "",
+            PATH: withoutNode(),
+          };
+          return install(release, { ...account, TAVI_SKIP_CHROMIUM: "1", ...extra }, home);
+        };
+        const MAC = process.platform === "darwin";
+
+        it.each([
+          ["/bin/zsh", ".zshrc"],
+          ["/bin/bash", MAC ? ".bash_profile" : ".bashrc"],
+          ["/bin/dash", ".profile"],
+          ["/usr/bin/fish", join(".config", "fish", "conf.d", "tavi.fish")],
+        ])("puts `tavi` on the PATH of a new terminal, once: %s", (shell, file) => {
+          const { status, output, home } = by(shell);
+          expect(status, output).toBe(0);
+          expect(output).toContain(`adding ${home}/.local/bin to your PATH in ${home}/${file}, for new terminals`);
+          const text = readFileSync(join(home, file), "utf8");
+          expect(text).toContain("$HOME/.local/bin");
+          expect(text.trimEnd().endsWith("# added by Tavi's installer")).toBe(true);
+          if (!shell.endsWith("fish")) {
+            // Read twice, as by a shell started from another, it is on PATH once.
+            const read = `. "$HOME/${file}"; . "$HOME/${file}"; echo "$PATH"; tavi`;
+            const terminal = spawnSync("sh", ["-c", read], { encoding: "utf8", env: { HOME: home, PATH: "/usr/bin:/bin" } });
+            expect(terminal.stdout).toBe(`${home}/.local/bin:/usr/bin:/bin\ntavi 0.0.1 on own\n`);
+          }
+          expect(by(shell, home).output).toContain("is on the PATH of a new terminal");
+          expect(readFileSync(join(home, file), "utf8")).toBe(text);
+        });
+
+        it("adds to a file that ends without a new line, and to the one a login shell reads", () => {
+          const home = temporaryDirectory("tavi-installer-home-");
+          writeFileSync(join(home, ".profile"), "export MINE=1");
+          expect(by(MAC ? "/bin/bash" : "/bin/sh", home).status).toBe(0);
+          expect(readFileSync(join(home, ".profile"), "utf8")).toMatch(/^export MINE=1\ncase .* # added by Tavi's installer\n$/u);
+          expect(existsSync(join(home, ".bash_profile"))).toBe(false);
+        });
+
+        it("changes nothing where PATH has it, or where told not to", () => {
+          const home = temporaryDirectory("tavi-installer-home-");
+          const path = `${withoutNode()}${delimiter}${join(home, ".local", "bin")}`;
+          expect(by("/bin/zsh", home, { PATH: path }).output).not.toContain("PATH");
+          expect(by("/bin/zsh", home, { TAVI_NO_PATH: "1" }).output).toContain("your PATH is left as it is (TAVI_NO_PATH)");
+          expect(existsSync(join(home, ".zshrc"))).toBe(false);
+        });
+      });
+
+      it("ends a first install on a terminal by starting Tavi, and an upgrade by saying how", (ctx) => {
+        if (!existsSync("/usr/bin/script")) return ctx.skip();
+        const release = withArchive(standInRelease([{ id: "core" }, { id: "web-ui", needs: ["core"] }]));
+        const home = temporaryDirectory("tavi-installer-home-");
+        // `curl … | sh`: its input is the script, its output a terminal's.
+        const piped = `cat '${installer}' | sh`;
+        const onTerminal = () =>
+          spawnSync(
+            "/usr/bin/script",
+            process.platform === "darwin" ? ["-q", "/dev/null", "sh", "-c", piped] : ["-qec", piped, "/dev/null"],
+            {
+              // macOS takes no socket for its input, which is what a pipe of Node's is.
+              stdio: ["ignore", "pipe", "pipe"],
+              encoding: "utf8",
+              env: {
+                PATH: withoutNode(),
+                HOME: home,
+                TAVI_RELEASE_BASE: release,
+                TAVI_HOME: join(home, "tavi"),
+                TAVI_BIN_DIR: join(home, "bin"),
+                TAVI_NO_PATH: "1",
+                TAVI_SKIP_CHROMIUM: "1",
+              },
+            },
+          ).stdout;
+        const first = onTerminal();
+        expect(first).toContain("tavi 0.0.1 on own start");
+        expect(first).not.toContain("next:");
+        expect(installed(home)).toEqual(["app", "cache", "node", "tavi"]);
+        const again = onTerminal();
+        expect(again).toContain(`next: ${join(home, "bin", "tavi")} start`);
+        expect(again).not.toContain("on own start");
       });
 
       it("clears what an install killed while it unpacked one left", () => {
@@ -1611,6 +1707,8 @@ describe("the prebuilt installer", () => {
             TAVI_RELEASE_BASE: release,
             TAVI_HOME: join(home, "tavi"),
             TAVI_BIN_DIR: join(home, "bin"),
+            TAVI_NO_PATH: "1",
+            TAVI_NO_START: "1",
             TMPDIR: temporary,
             npm_config_cache: join(home, ".npm-cache"),
             npm_config_registry: `http://127.0.0.1:${port}/`,
@@ -1894,7 +1992,7 @@ describe("the prebuilt installer", () => {
         () => {
           const { status, output, home } = fullInstall();
           expect(status, output).toBe(0);
-          expect(output).toContain("next: tavi setup");
+          expect(output).toContain("next: tavi start");
           const cliVersion = (JSON.parse(readFileSync(join(repositoryRoot, "apps", "cli", "package.json"), "utf8")) as { version: string })
             .version;
           const data = join(home, "data");

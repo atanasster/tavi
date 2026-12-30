@@ -635,9 +635,13 @@ Binaries npm brings for other operating systems are left out: on macOS and
 Linux the Windows sandbox engine's executables (`@microsoft/mxc-sdk`, about
 117 MB, used only on Windows) and node-pty's Windows prebuilds (about 58 MB);
 on Windows node-pty's macOS ones. `install.ps1` adds `$TAVI_BIN_DIR` to your
-user `PATH` only when no `PATH` has it yet, and says so when it does;
-`TAVI_NO_PATH=1` leaves `PATH` alone (for a test install, say). To take the
-entry out again, edit `Path` in your account's environment variables.
+user `PATH` only when no `PATH` has it yet, and `install.sh` adds one line to
+the file your shell reads (`~/.zshrc`; `~/.bashrc`, on a Mac the login shell's
+`~/.bash_profile` or the one you have; `~/.config/fish/conf.d/tavi.fish`; else
+`~/.profile`). Each says so first, and `TAVI_NO_PATH=1` leaves `PATH` alone (for
+a test install, say). `tavi uninstall` takes it out again. On a terminal, a first
+install ends with [`tavi start`](CLI.md#tavi-start-and-tavi-stop);
+`TAVI_NO_START=1` leaves that to you, and an upgrade says how to start it.
 A release that ships `tavi-lock.json` (checked against `SHA256SUMS` like
 every other file) is installed from it: the third-party packages are the
 versions resolved when the release was packed, not the newest ones on the day
@@ -653,10 +657,6 @@ migration fails leaves the database as it was. A copy that cannot be made (a
 full disk) stops the start and names the folder; nothing is migrated without
 one.
 
-### Going back to the release before
-
-A release whose migrations ran is refused by the one before it, so going back
-is the app and, when the newer release migrated the database, that copy:
 ### Removing Tavi
 
 `tavi uninstall` removes the program, its services, its command and its PATH
@@ -664,6 +664,10 @@ line, and keeps the data directory, where a later install finds everything
 again. `--delete-data` deletes that too
 ([CLI.md](CLI.md#tavi-uninstall)).
 
+### Going back to the release before
+
+A release whose migrations ran is refused by the one before it, so going back
+is the app and, when the newer release migrated the database, that copy:
 
 1. Stop `tavi serve` (`systemctl stop <unit>`, or `launchctl bootout`).
 2. Put the install before back: run the installer again with `TAVI_ROLLBACK=1`

@@ -91,7 +91,7 @@ On Windows 11 (PowerShell):
 irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
 ```
 
-It installs every pack into `~/.tavi/app` (`%LOCALAPPDATA%\Programs\tavi\app` on Windows) and puts `tavi` on your PATH (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`). On a small device, set `TAVI_INSTALL_PROFILE=device` for Tavi's core alone, and add the packs you need with `TAVI_PACKS`, such as `TAVI_PACKS=pdf,telegram`; each comes with the packs it needs. Running it again updates every pack it installed and keeps the same packs: `TAVI_PACKS` adds to them, and `TAVI_INSTALL_PROFILE` starts again from a profile. The [README](../../../README.md#quick-install) lists its other settings.
+It installs every pack into `~/.tavi/app` (`%LOCALAPPDATA%\Programs\tavi\app` on Windows) and puts `tavi` on your PATH (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`) in every new terminal. The first install then starts Tavi and opens its page. On a small device, set `TAVI_INSTALL_PROFILE=device` for Tavi's core alone, and add the packs you need with `TAVI_PACKS`, such as `TAVI_PACKS=pdf,telegram`; each comes with the packs it needs. Running it again updates every pack it installed and keeps the same packs: `TAVI_PACKS` adds to them, and `TAVI_INSTALL_PROFILE` starts again from a profile. The [README](../../../README.md#quick-install) lists its other settings.
 
 ## What Tavi will and won't do
 

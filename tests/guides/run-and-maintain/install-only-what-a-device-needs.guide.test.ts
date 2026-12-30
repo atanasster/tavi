@@ -51,6 +51,7 @@ walkGuide("run-and-maintain/install-only-what-a-device-needs", {
           TAVI_HOME: join(home, "tavi"),
           TAVI_BIN_DIR: join(home, "bin"),
           TAVI_SKIP_CHROMIUM: "1",
+          TAVI_NO_PATH: "1",
           npm_config_update_notifier: "false",
         },
         timeout: 900_000,

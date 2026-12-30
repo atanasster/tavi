@@ -222,8 +222,10 @@ nothing ([Going back](docs/OPERATIONS.md#going-back-to-the-release-before)).
 An install that is interrupted (Ctrl-C, a closed terminal or SSH session) cleans
 up after itself, and the next run takes over a lock an installer killed outright
 left behind; a marker that cannot be read is repaired by `TAVI_PACKS`. An install
-carries no other operating system's binaries, and on Windows `install.ps1` adds
-to your user `PATH` only when no `PATH` has `bin` yet (`TAVI_NO_PATH=1` leaves it alone).
+carries no other operating system's binaries, and the installer has new terminals
+find `tavi` where no `PATH` has it yet, after saying so (`TAVI_NO_PATH=1` leaves
+`PATH` alone). On a terminal a first install ends by starting Tavi
+(`TAVI_NO_START=1` does not).
 
 `TAVI_USE_NODE=1` installs with npm on your own Node.js `>= 24.15.0` instead,
 at the third-party versions the release's `tavi-lock.json` pins and without
