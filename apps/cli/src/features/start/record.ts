@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { sha256Hex } from "@tavi/node-kit";
+import { sha256Hex, writeFileAtomic } from "@tavi/node-kit";
 import { z } from "zod";
 
 import type { Part } from "./units.js";
@@ -34,31 +34,33 @@ export interface StartRecord {
 export function startRecord(dataDirectory: string): StartRecord {
   const directory = join(dataDirectory, "service");
   const path = join(directory, "start.json");
-  let kept: Kept = { parts: {} };
-  try {
-    kept = RecordSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-  } catch {
-    // None yet, or one that says nothing: every service that is there is then taken as somebody else's.
-  }
-  const save = (next: Kept): void => {
-    kept = next;
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    writeFileSync(path, `${JSON.stringify(kept)}\n`, { mode: 0o600 });
+  // Read each time: `tavi start` waits for a person in between, and a page that turns the door on writes here too.
+  const kept = (): Kept => {
+    try {
+      return RecordSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+    } catch {
+      // None yet, or one that says nothing: every service that is there is then taken as somebody else's.
+      return { parts: {} };
+    }
   };
-  const withPart = (part: Part, value: z.infer<typeof PartSchema>): void => save({ ...kept, parts: { ...kept.parts, [part]: value } });
+  const save = (what: Partial<Kept>): void => {
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    writeFileAtomic(path, `${JSON.stringify({ ...kept(), ...what })}\n`, { mode: 0o600 });
+  };
+  const withPart = (part: Part, value: z.infer<typeof PartSchema>): void => save({ parts: { ...kept().parts, [part]: value } });
   return {
-    atLogin: () => kept.atLogin,
-    port: () => kept.port,
-    wrote: (part, text) => kept.parts[part]?.text === sha256Hex(text),
+    atLogin: () => kept().atLogin,
+    port: () => kept().port,
+    wrote: (part, text) => kept().parts[part]?.text === sha256Hex(text),
     olderThan: (part, build) => {
-      const known = kept.parts[part];
+      const known = kept().parts[part];
       return known !== undefined && known.build !== build;
     },
     writing: (part, text) => withPart(part, { text: sha256Hex(text) }),
     started: (part, build) => {
-      const known = kept.parts[part];
+      const known = kept().parts[part];
       if (known !== undefined) withPart(part, { ...known, build });
     },
-    keep: (what) => save({ ...kept, ...what }),
+    keep: (what) => save(what),
   };
 }

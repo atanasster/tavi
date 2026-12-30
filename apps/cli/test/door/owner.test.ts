@@ -123,6 +123,16 @@ function watcher(told: { changed: number; heard?: boolean; leave?: () => void })
 const publicKey = household().publicKey.toString("base64");
 
 describe("the door's settings", () => {
+  it("is turned off and on by a page where a terminal set it to listen", async () => {
+    const { ask, door } = await owner();
+    await ask({ action: "on", listen: ["192.168.1.20"], port: 9555 });
+    await door.turn(false);
+    expect(await ask<DoorStatus>({ action: "status" })).toMatchObject({ on: false });
+    await door.turn(true);
+    expect(await ask<DoorStatus>({ action: "status" })).toMatchObject({ on: true, port: 9555, listen: ["192.168.1.20"] });
+    expect(door.listening()).toEqual({ open: [], port: 9555 });
+  });
+
   it("is off until it is turned on, and keeps where it is to listen", async () => {
     const { ask, open } = await owner();
     expect(await ask<DoorStatus>({ action: "status" })).toEqual({

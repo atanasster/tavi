@@ -6,6 +6,7 @@ import type {
   HardwareAsking,
   HardwarePairing,
   HardwareChange,
+  HardwareDoor,
   HardwareList,
   HardwarePayload,
   HardwareUnit,
@@ -26,6 +27,7 @@ import { Button } from "../../ui/Button.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow } from "../../ui/SettingRow.js";
 import { deviceOfSub } from "../shell/route.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { AddHardware } from "./AddHardware.js";
@@ -45,8 +47,14 @@ import { CommandDetails } from "./CommandDetails.js";
 
 /** What is open over the page. */
 type Open =
+  /** Whoever asked is setting up, and is led to what a device needs first, once the page knows what that is. */
+  | { readonly what: "led" }
   | { readonly what: "add" }
   | { readonly what: "find" }
+  /** Boards cannot join yet: whether they may, before what was asked for. */
+  | { readonly what: "door-on"; readonly next: "add" | "find" }
+  /** Whether no board is to reach this Tavi any more. */
+  | { readonly what: "door-off" }
   /** One unit, from its code until it is let in; `asked` when its person picked this Tavi on its screen. */
   | { readonly what: "bring"; readonly unit: NearbyUnit; readonly asked: boolean }
   /** A code for a board of `device`, as it was when the code was made. */
@@ -63,6 +71,9 @@ type Open =
       /** Which of its alarms sound, once that was the answer. */
       readonly sounding?: string;
     };
+
+/** The owner waits ten seconds for the door's program, after its service manager started it. */
+const DOOR_WAIT_MS = 40_000;
 
 const waits = ({ manifests }: ServedDeviceInfo): boolean => manifests.some(({ state }) => state !== "approved");
 
@@ -91,7 +102,7 @@ export function Hardware({
   }, LIVE_POLL_MS);
   const { busy, note, tone, run, say, clear } = useAction(reload);
   const { askProven, dialog } = useProven();
-  const [open, setOpen] = useState<Open | undefined>(add === undefined ? undefined : { what: "add" });
+  const [open, setOpen] = useState<Open | undefined>(add === undefined ? undefined : { what: "led" });
   /** The page that a deed opened, of a device that is new or the list without one: what came of the deed is said there. */
   const [led, setLed] = useState<{ readonly to: string | undefined /** The list has had it. */; readonly listed?: boolean }>();
   useResetOnChange([sub], () => {
@@ -101,7 +112,7 @@ export function Hardware({
     setOpen(undefined);
   });
   useResetOnChange([add], () => {
-    if (add !== undefined) setOpen({ what: "add" });
+    if (add !== undefined) setOpen({ what: "led" });
   });
   const lead = (to: string | undefined): void => {
     setLed({ to });
@@ -143,6 +154,32 @@ export function Hardware({
       lead(undefined);
     }
     return true;
+  };
+  /** Lets the home's boards reach this Tavi, or no more. True once they can join. */
+  const turnDoor = async (on: boolean): Promise<boolean> => {
+    let opened = false;
+    await run("door", async () =>
+      // It answers once the door's program listens, which takes a moment to start.
+      mapOutcome(await askHardware<HardwareDoor>({ action: "door", on }, { timeoutMs: DOOR_WAIT_MS }), ({ door, kept, unkept }) => {
+        opened = door === "on" && unkept === undefined;
+        if (door === "off") return translateNow("settings.hardware.doorIsOff");
+        switch (unkept?.why) {
+          case undefined:
+            return translateNow(kept === "login" ? "settings.hardware.doorIsOn" : "settings.hardware.doorIsOnNow");
+          case "by-hand":
+            return translateNow("settings.hardware.doorByHand", { command: unkept.command });
+          case "service":
+            return translateNow("settings.hardware.doorService", { path: unkept.path });
+          case "failed":
+            return translateNow("settings.hardware.doorFailed", { said: unkept.said });
+          case "closed":
+            return translateNow("settings.hardware.doorClosed", { port: String(unkept.port) });
+          case "starting":
+            return translateNow("settings.hardware.doorSoon");
+        }
+      }),
+    );
+    return opened;
   };
   /** Opens the window with a code, or the one that says which alarms of `replaces` sound. True where it did either. */
   const letIn = async (device: ServedDeviceInfo, replaces?: string, wasTold = false): Promise<boolean> => {
@@ -249,14 +286,49 @@ export function Hardware({
   /** It was let in just now, and is on the list once that is read again. */
   const isNew = shown !== undefined && led?.to === shown.id && led.listed !== true;
   if (isNew && device !== undefined) setLed({ ...led, listed: true });
+  const isDoorShut = data?.door === "off" || data?.door === "unheard";
+  if (open?.what === "led" && (data !== undefined || error !== undefined))
+    setOpen(isDoorShut ? { what: "door-on", next: "add" } : { what: "add" });
   const isDoorOpen = data?.door === "on" || data?.door === "unheard";
+  const doorRow = (
+    <ActionRow
+      label={t("settings.hardware.doorLabel")}
+      help={t(
+        data?.door === "off"
+          ? "settings.hardware.doorOff"
+          : data?.door === "unheard"
+            ? "settings.hardware.doorUnheard"
+            : "settings.hardware.doorHelp",
+      )}
+      busy={busy !== undefined}
+      deeds={
+        isDoorShut
+          ? [
+              {
+                label: t(busy === "door" ? "settings.hardware.doorOpening" : "settings.hardware.doorTurnOn"),
+                onPress: () => void turnDoor(true),
+              },
+            ]
+          : [{ label: t("settings.hardware.doorTurnOff"), asks: true, onPress: () => setOpen({ what: "door-off" }) }]
+      }
+      details={
+        <CommandDetails
+          of={t("settings.hardware.doorLabel")}
+          command={data?.door === "off" ? "tavi door on" : data?.door === "unheard" ? "tavi door serve" : "tavi door off"}
+        />
+      }
+    />
+  );
   return (
     <section className="settings settings-column">
       {shown === undefined ? (
         <>
           <PageHead className="settings-head" title={t("settings.hardware.title")} description={t("settings.hardware.description")}>
             <div className="actions">
-              <Button variant="primary" onClick={() => setOpen({ what: "find" })}>
+              <Button
+                variant={isDoorShut ? "default" : "primary"}
+                onClick={() => setOpen(isDoorShut ? { what: "door-on", next: "find" } : { what: "find" })}
+              >
                 {t("settings.hardware.find")}
               </Button>
               <Button onClick={() => setOpen({ what: "add" })}>{t("settings.hardware.add")}</Button>
@@ -265,12 +337,7 @@ export function Hardware({
           <LoadState error={error} reload={reload} loading={loading && data === undefined}>
             <PageNote tone={tone} note={note} />
           </LoadState>
-          {data?.door === "off" || data?.door === "unheard" ? (
-            <>
-              <Notice>{t(data.door === "off" ? "settings.hardware.doorOff" : "settings.hardware.doorUnheard")}</Notice>
-              <CommandDetails of={t("settings.hardware.add")} command={data.door === "off" ? "tavi door on" : "tavi door serve"} />
-            </>
-          ) : null}
+          {isDoorShut ? <SettingGroup title={t("settings.hardware.doorGroup")}>{doorRow}</SettingGroup> : null}
           <LoadState error={asking.error} reload={asking.reload} loading={false} />
           <AskingUnits
             units={unitsAsking}
@@ -303,6 +370,7 @@ export function Hardware({
             <SettingGroup title={t("settings.hardware.wholeHome")} about={t("settings.hardware.wholeHomeHint")}>
               {first === undefined ? null : <HomeReadings id={first.id} />}
               {isDoorOpen ? <ServerName door={data.door === "on" ? "on" : "unheard"} askHardware={askHardware} say={say} /> : null}
+              {isDoorShut ? null : doorRow}
             </SettingGroup>
           )}
         </>
@@ -328,6 +396,29 @@ export function Hardware({
           note={<PageNote tone={tone} note={note} />}
         />
       )}
+      {open?.what === "door-on" ? (
+        <Confirm
+          title={t("settings.hardware.doorOnTitle")}
+          message={t("settings.hardware.doorOnAbout")}
+          action={t("settings.hardware.doorTurnOn")}
+          working={t("settings.hardware.doorOpening")}
+          grave={false}
+          onClose={close}
+          onConfirm={async () => {
+            // Boards can join: what was asked for takes this window's place. Else the page says what is wrong.
+            const isOn = await turnDoor(true);
+            if (isOn) setOpen({ what: open.next });
+            return !isOn;
+          }}
+        >
+          {/* A board on a cable of Tavi's own computer needs no network: it is found with them off. */}
+          {open.next === "find" ? (
+            <Button variant="link" onClick={() => setOpen({ what: "find" })}>
+              {t("settings.hardware.doorCableOnly")}
+            </Button>
+          ) : null}
+        </Confirm>
+      ) : null}
       {open?.what === "add" ? (
         <AddHardware
           onClose={close}
@@ -388,6 +479,16 @@ export function Hardware({
           heard={data?.door === "on"}
           again={() => void letIn(open.device, open.replaces)}
           onClose={close}
+        />
+      ) : null}
+      {open?.what === "door-off" ? (
+        <Confirm
+          title={t("settings.hardware.doorOffTitle")}
+          message={t("settings.hardware.doorOffAbout")}
+          action={t("settings.hardware.doorTurnOff")}
+          onClose={close}
+          grave={false}
+          onConfirm={async () => void (await turnDoor(false))}
         />
       ) : null}
       {open?.what === "forget" ? (

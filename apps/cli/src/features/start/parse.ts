@@ -27,8 +27,8 @@ Start Tavi in the background, and open its web page signed in: on a new
 install, that is where it is set up. Run it again to open the page.
 
 It is this account's service manager (launchd, systemd --user, Task Scheduler)
-that runs it: the owner, its web page and, once \`tavi door on\` was said, the
-door for the home's boards. Nothing needs an administrator. Tavi asks once
+that runs it: the owner, its web page and, once home devices were turned on,
+the door for the home's boards. Nothing needs an administrator. Tavi asks once
 before it is started at every login.
 
 Options:

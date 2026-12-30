@@ -18,6 +18,7 @@ import {
   type BoardCable,
   type DeviceRecord,
   type DeviceTakers,
+  type HardwareDoor,
   type HardwareNumbers,
   type HardwarePayload,
   type HardwarePurpose,
@@ -86,6 +87,8 @@ export interface HardwareDependencies {
   readonly hasSidecar: (id: string) => boolean;
   /** What a new device finds this server by, which `name` changes; undefined as `pair` is. */
   readonly server: ((name?: string | null) => Promise<IpcAnswer<HardwareServer>>) | undefined;
+  /** Turns the door on, and has its program run, or turns it off; undefined as `pair` is. */
+  readonly turnDoor: ((on: boolean) => Promise<HardwareDoor>) | undefined;
   /** A code for a board of device `id`, or for one in the place of `replaces`; undefined with no owner, when nobody could take the board in. */
   readonly pair: ((id: string, replaces?: string) => Promise<ReturnType<Door["pair"]>>) | undefined;
   /** What one unit joins with; undefined as `pair` is. */
@@ -662,6 +665,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       }
       case "server":
         return deps.server === undefined ? refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner") : await deps.server(payload.name);
+      case "door": {
+        if (deps.turnDoor === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+        return (await deps.unproven(payload.password)) ?? { ok: true, result: await deps.turnDoor(payload.on) };
+      }
       case "asking":
       case "turn-away": {
         const { joiner } = deps;

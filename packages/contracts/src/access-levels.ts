@@ -448,6 +448,8 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     place: "admin",
     room: "admin",
     remember: "admin",
+    // Boards only: whoever signs in proves it is them, and which addresses it listens at stays the terminal's to say.
+    door: "admin",
     screen: "admin",
     comfortable: "admin",
     measure: "admin",

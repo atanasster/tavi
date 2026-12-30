@@ -310,8 +310,11 @@ out, what they asked and is not finished is stopped.
   admin approved marks it so (the review names each) and the device may approve: to a change of your own
   reminders or to-dos that a screen of the device is showing, and never to one that
   cannot be undone.
-- **Off by default**, and a process of its own (`tavi door serve`). `tavi door on`
-  is a terminal's: no page can turn it on, not even the main admin's.
+- **Off by default**, and a process of its own (`tavi door serve`). An admin turns it on
+  at a terminal (`tavi door on`) or in Settings → **Home devices**, where one who signed in
+  a while ago gives their password again. A page only says on or off: which addresses and
+  port it listens at is a terminal's to say. Turned on from a page it runs as this
+  account's own service, as `tavi start` would start it, or not at all.
 - **It listens on the home network only**: this computer's private and Tailscale
   addresses, or its own loopback. A public address is refused.
 - **Always TLS**, under a root made for this household alone. A board trusts that

@@ -145,11 +145,88 @@ describe("Settings → Home devices", () => {
     ]);
   });
 
-  it("says how to open the door while it is off", async () => {
-    const { view } = await hardware({ devices: [], door: "off" });
-    expect(view.textContent).toContain("Turn it on at Tavi's computer.");
+  it("turns home devices on from the page while they are off", async () => {
+    const { view, press, asked } = await hardware({ devices: [], door: "off" });
+    expect(view.textContent).toContain("Devices cannot reach this Tavi yet.");
     expect(view.querySelector("details")?.textContent).toContain("tavi door on");
     expect(view.textContent).toContain("No device yet");
+    await press("Turn on home devices");
+    expect(asked).toEqual([{ action: "door", on: true }]);
+    expect(view.textContent).toContain("Home devices are on, and stay on.");
+    expect(view.textContent).not.toContain("Devices cannot reach this Tavi yet.");
+  });
+
+  it("turns them on before it looks for a board, and goes on to look", async () => {
+    const { press, inDialog, view, asked } = await hardware({ devices: [], door: "off" });
+    await press("Find a new board");
+    expect(view.querySelector("dialog")?.textContent).toContain("Turn on home devices?");
+    expect(asked).toEqual([]);
+    await inDialog("Turn on home devices");
+    expect(asked[0]).toEqual({ action: "door", on: true });
+    expect(view.querySelector("dialog")?.textContent).not.toContain("Turn on home devices?");
+    expect(asked.some(({ action }) => action === "nearby")).toBe(true);
+  });
+
+  it("says what is left to do where Tavi cannot keep the listener running, or it did not start", async () => {
+    const byHand = await hardware({ devices: [], door: "off", unkept: { why: "by-hand", command: "tavi door serve" } });
+    await byHand.press("Turn on home devices");
+    expect(byHand.view.textContent).toContain("Run this in a terminal there, and leave it running: tavi door serve");
+    expect(byHand.view.querySelector("details")?.textContent).toContain("tavi door serve");
+    const failed = await hardware({ devices: [], door: "off", unkept: { why: "failed", said: "Unit is masked." } });
+    await failed.press("Turn on home devices");
+    expect(failed.view.textContent).toContain("the listener did not start: Unit is masked.");
+    const closed = await hardware({ devices: [], door: "off", unkept: { why: "closed", port: 9443 } });
+    await closed.press("Find a new board");
+    await closed.inDialog("Turn on home devices");
+    // No board could join: nothing is looked for, and the page says why.
+    expect(closed.view.querySelector("dialog")).toBeNull();
+    expect(closed.view.textContent).toContain("another program may use port 9443");
+  });
+
+  it("finds a board on a cable without turning them on", async () => {
+    const { press, inDialog, asked } = await hardware({ devices: [], door: "off" });
+    await press("Find a new board");
+    await inDialog("Only look at this computer's cables");
+    expect(asked.some(({ action }) => action === "nearby")).toBe(true);
+    expect(asked.some(({ action }) => action === "door")).toBe(false);
+  });
+
+  it("leads whoever sets up through turning them on to the new device's name, once", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    try {
+      const { dialog, inDialog, doorIs } = await hardware({ devices: [], add: 1, door: "off" });
+      expect(dialog().textContent).toContain("Turn on home devices?");
+      await inDialog("Turn on home devices");
+      const name = dialog().querySelector<HTMLInputElement>('input[name="name"]');
+      if (name === null) throw new Error("no name to give");
+      await fill(name, "Kitchen");
+      // The listener restarts: a form that is open stays, with what was typed.
+      doorIs("unheard");
+      await act(async () => await vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+      await settle();
+      expect(dialog().querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Kitchen");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("changes nothing when the password asked for is not given", async () => {
+    const refuse = { door: { code: "PASSWORD_NEEDED", message: "again" } };
+    const { press, dialog, view } = await hardware({ devices: [], door: "off", refuse });
+    await press("Turn on home devices");
+    await clickSettled(dialog().querySelector('[aria-label="Close dialog"]') as HTMLElement);
+    expect(view.textContent).toContain("Devices cannot reach this Tavi yet.");
+    expect(view.textContent).not.toContain("Home devices are on");
+  });
+
+  it("turns them off only once that was asked", async () => {
+    const { press, dialog, inDialog, asked, view } = await hardware();
+    await press("Turn off");
+    expect(dialog().textContent).toContain("Turn off home devices?");
+    expect(asked).toEqual([]);
+    await inDialog("Turn off");
+    expect(asked).toEqual([{ action: "door", on: false }]);
+    expect(view.textContent).toContain("Home devices are off.");
   });
 
   it("says that a board joined, and only one that came after the code was made", async () => {

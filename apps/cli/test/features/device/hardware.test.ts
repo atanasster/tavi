@@ -43,6 +43,7 @@ const HOUSE = {
   unproven: async () => undefined,
   door: async () => "on",
   doorRuns: async () => true,
+  turnDoor: undefined,
   tools: () => ["web_search", "chats.send", "Not one a chat can be held to"],
   ports: NO_PORTS,
   listening: undefined,
@@ -106,6 +107,33 @@ describe("the devices of a home, from a page", () => {
       expect(await ask({ action: "list" })).toMatchObject({ result: { door: "on", devices: [{ name: "Lamp", area: "Hall" }] } });
       expect(await ask({ action: "approvals", id: "hall-lamp", on: true })).toMatchObject(
         refusedWith("hardware.terminalOnly", "NOT_AUTHORIZED"),
+      );
+    });
+  });
+
+  it("turns the door on and off for whoever proved who they are, and only where an owner runs", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry, repositories) => {
+      const turned: boolean[] = [];
+      const deps: HardwareDependencies = {
+        ...HOUSE,
+        registry,
+        dataDirectory: directory,
+        repositories,
+        unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
+        turnDoor: async (on) => {
+          turned.push(on);
+          return { door: on ? "on" : "off" };
+        },
+      };
+      const ask = async (payload: HardwarePayload, from = deps) => await hardwareCommand(from, payload, hostCaller(true));
+      expect(await ask({ action: "door", on: true })).toMatchObject(refusedWith("people.passwordAgain", IPC_PASSWORD_NEEDED));
+      expect(turned).toEqual([]);
+      expect(await ask({ action: "door", on: true, password: "right" })).toEqual({ ok: true, result: { door: "on" } });
+      expect(await ask({ action: "door", on: false, password: "right" })).toEqual({ ok: true, result: { door: "off" } });
+      expect(turned).toEqual([true, false]);
+      expect(await ask({ action: "door", on: true, password: "right" }, { ...deps, turnDoor: undefined })).toMatchObject(
+        refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"),
       );
     });
   });
@@ -441,6 +469,7 @@ describe("the devices of a home, from a page", () => {
         states: undefined,
         reports: async () => [],
         doorRuns: async () => false,
+        turnDoor: undefined,
         tools: () => [],
         ports: NO_PORTS,
         listening: undefined,

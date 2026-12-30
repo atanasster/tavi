@@ -1008,8 +1008,8 @@ tavi stop [--no-login] [--data-dir <path>]
 ```
 
 This account's own service manager runs it (launchd, `systemctl --user`, or Task Scheduler), so nothing needs an
-administrator: the owner (`dev.tavi.serve`), the web UI (`dev.tavi.ui`) and, once `tavi door on` was said, the door
-(`dev.tavi.door`). These are the services that [`tavi service unit`](#tavi-service) renders.
+administrator: the owner (`dev.tavi.serve`), the web UI (`dev.tavi.ui`) and, once home devices were turned on (Settings →
+**Home devices**, or `tavi door on`), the door (`dev.tavi.door`). These are the services that [`tavi service unit`](#tavi-service) renders.
 
 #### Options of `tavi start`
 - `--login`: Start at every login too, without asking. Without either flag a terminal is asked once, and the answer is kept.
@@ -3764,7 +3764,8 @@ its mirrored network do not) units try the last address they knew. On macOS a do
 Terminal needs **Local Network** allowed in System Settings → Privacy & Security.
 
 A terminal turns the door on and off, on this computer or attached with
-`tavi remote connect`; a page in the web UI is refused `NOT_AUTHORIZED`. The
+`tavi remote connect`, and so does an admin in Settings → **Home devices**. Its addresses, its
+port and its certificate are a terminal's alone: a page is refused `NOT_AUTHORIZED`. The
 settings are kept in the database, so the door is on again after a restart.
 A firewall on this computer has to let the port in.
 

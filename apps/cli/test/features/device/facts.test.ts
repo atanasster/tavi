@@ -245,6 +245,7 @@ describe("who is told the facts of a device", () => {
             unproven: async () => undefined,
             door: async () => undefined,
             doorRuns: async () => false,
+            turnDoor: undefined,
             tools: () => [],
             ports: NO_PORTS,
             listening: undefined,

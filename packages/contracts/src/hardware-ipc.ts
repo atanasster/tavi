@@ -271,6 +271,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("nearby"), at: said.optional() }),
   /** What a new device finds this server by; with a name, an admin has it listed as that from now on, or with null as the one made of its id. The owner reads it, and says what is wrong with one. */
   z.strictObject({ action: z.literal("server"), name: z.string().max(256).nullable().optional() }),
+  /** Whether the home's boards may reach this Tavi: on, the door's program is run too, at every login where the rest of Tavi starts then. */
+  z.strictObject({ action: z.literal("door"), on: z.boolean(), password: AskedAgainSchema }),
   /** The units whose person picked this server on their own screen: they ask to be added, and show a code there, or a number. */
   z.strictObject({ action: z.literal("asking") }),
   /** Takes one of them off that list: it is told that it was turned away, and is not listed again for ten minutes. */
@@ -708,6 +710,28 @@ export const HardwareServerSchema = z.strictObject({
   hidden: z.enum(["wsl", "container"]).optional(),
 });
 export type HardwareServer = z.infer<typeof HardwareServerSchema>;
+/** How the door is once it was turned on or off. */
+export const HardwareDoorSchema = z.strictObject({
+  door: z.enum(["on", "off", "unheard"]),
+  /** While boards can join: whether its program comes back by itself after a restart (`login`), or runs until then (`now`). */
+  kept: z.enum(["login", "now"]).optional(),
+  /** Why no board can join yet, though it is on. */
+  unkept: z
+    .discriminatedUnion("why", [
+      /** Nothing here runs a program for this account: a person does, with this command. */
+      z.strictObject({ why: z.literal("by-hand"), command: z.string() }),
+      /** An administrator's service does, and is stopped. */
+      z.strictObject({ why: z.literal("service"), path: z.string() }),
+      /** The service manager was asked to, and said this. */
+      z.strictObject({ why: z.literal("failed"), said: z.string() }),
+      /** It runs, and could open no address: the port is taken, or this computer is on no home network. */
+      z.strictObject({ why: z.literal("closed"), port: HubPortSchema }),
+      /** It was started, and has not said that it listens. */
+      z.strictObject({ why: z.literal("starting") }),
+    ])
+    .optional(),
+});
+export type HardwareDoor = z.infer<typeof HardwareDoorSchema>;
 export const HardwareJoinSchema = z.discriminatedUnion("state", [
   /** It has its ticket, and comes to the door by itself. */
   z.strictObject({ state: z.literal("joined"), unit: UnitIdSchema }),

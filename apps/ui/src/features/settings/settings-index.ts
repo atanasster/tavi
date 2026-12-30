@@ -75,6 +75,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   ...on("hardware", undefined, [
     { label: "settings.device.remember", help: "settings.device.rememberHint", words: "settings.find.readings" },
     { label: "settings.device.comfortable", help: "settings.device.comfortableHint", words: "settings.find.comfort" },
+    { label: "settings.hardware.doorLabel", help: "settings.hardware.doorHelp", words: "settings.find.homeDevices" },
     { label: "settings.hardware.server.title", words: "settings.find.serverName" },
     { label: "settings.hardware.name", words: "settings.find.deviceName", each: true },
     { label: "settings.device.room", words: "settings.find.room", each: true },

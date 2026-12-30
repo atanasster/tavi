@@ -152,6 +152,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
         unproven: async () => undefined,
         door: async () => door.state(),
         doorRuns: async () => door.running(),
+        turnDoor: undefined,
         tools: () => [],
         ports: {
           free: async (taken) => [PORT].filter((port) => !taken.includes(port)),

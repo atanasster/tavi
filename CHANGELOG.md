@@ -26,16 +26,13 @@ change behaviour or stored data.
 - **Setup in the browser asks three things**: who will use Tavi here, the model, and your first question, which it sends. The rest
   waits on Home's checklist, and `tavi onboard` still asks it all. Under the first answer, **Add a person** and **Add a device**
   stand side by side.
+- **Home devices are turned on from the page.** Settings → **Home devices** → **Turn on home devices** opens the door for your boards
+  and keeps its listener running, where that took `tavi door on` and `tavi door serve` in a terminal. An admin who signed in a while
+  ago gives their password again; the addresses and the port stay a terminal's to choose. **Add a device** and **Find a new board** ask
+  first where they are off.
 - `tavi` alone says five things to begin with; the whole list is `tavi help`.
 - `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
   PATH line. Your data stays unless you say `--delete-data`.
-- The installer has new terminals find `tavi`, after saying which file it adds the line to (`TAVI_NO_PATH=1` leaves `PATH` alone), and
-  a first install on a terminal ends with Tavi running and its page open (`TAVI_NO_START=1` does not).
-- An install no longer downloads the browser (about 300 MB): the first chat that opens a page does, once, after its question says
-  so, and shows how far it is. An upgrade that has one still renews it, and so does `TAVI_PACKS=browser`.
-- `install.ps1` says that Tavi is running and stops before it changes anything, where Windows could not replace it.
-
-### Fixed
 - **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
   Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
   Models are offered once each has been tried on a computer of that size. *A model on another computer at home* finds an
@@ -44,6 +41,13 @@ change behaviour or stored data.
   and your own model stays as it is.
 - The model check says how long a new chat's first answer takes to begin. Where it is quick enough, setup offers to list every
   tool up front.
+- The installer has new terminals find `tavi`, after saying which file it adds the line to (`TAVI_NO_PATH=1` leaves `PATH` alone), and
+  a first install on a terminal ends with Tavi running and its page open (`TAVI_NO_START=1` does not).
+- An install no longer downloads the browser (about 300 MB): the first chat that opens a page does, once, after its question says
+  so, and shows how far it is. An upgrade that has one still renews it, and so does `TAVI_PACKS=browser`.
+- `install.ps1` says that Tavi is running and stops before it changes anything, where Windows could not replace it.
+
+### Fixed
 
 - The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.
 - Setup and `tavi models test` no longer call a model on this computer ready when its server gives it too little context for a chat:

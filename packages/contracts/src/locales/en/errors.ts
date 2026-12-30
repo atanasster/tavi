@@ -145,9 +145,10 @@ export const errors = {
   "error.join.noSession": "This unit offers no safe way to prove its code: update its firmware",
   "error.join.numberOver": "The number on that unit is not good any more: have it ask again, and pick the new one",
   "error.join.otherUnit": "Another unit answered than the one that was asked: begin again",
-  "error.door.terminalOnly": "The door for your home's boards is turned on and off at the computer Tavi runs on, with `tavi door`",
+  "error.door.terminalOnly":
+    "Where the door for your home's boards listens, and its certificate, are set at the computer Tavi runs on, with `tavi door`",
   "error.door.notPrivate": "{address} is not an address of a home network: Tavi does not listen for boards on the open internet",
-  "error.door.off": "The door is off: turn it on with `tavi door on`",
+  "error.door.off": "The door is off: turn on home devices in Settings → Home devices, or run `tavi door on`",
   "error.door.badName": "Give a name of one line and at most {bytes} bytes: a letter takes one byte in English and two in Bulgarian",
   "error.door.unheard": "Nothing listens at the door: run `tavi door serve` first",
   "error.door.renewNeedsOwner":

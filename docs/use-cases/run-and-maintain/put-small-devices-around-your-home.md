@@ -16,7 +16,7 @@ Give each place a device: `tavi device add kitchen --name "Kitchen"`, then `tavi
 
 ## 2. Let a board in
 
-Boards reach Tavi through a door that is shut until you open it: run `tavi door on`, then keep `tavi door serve` running (`tavi service unit --door` prints a service for it). For a board with a label, run `tavi device join`, or choose **Find a new board** in **Settings → Home devices**: it finds the board on your network, asks for the code on the label, and shows you what the board says it is before you make it a board of the kitchen (in the terminal, with `tavi device accept 0b0b0b0b --into kitchen`, with the id that `join` shows). For one that asks for six digits, run `tavi device pair kitchen` and give it the code, which lets in one board and is good for ten minutes. The desk's board comes in the same way.
+Boards reach Tavi through a door that is shut until you open it: choose **Turn on home devices** in **Settings → Home devices**, and Tavi keeps it open. In a terminal that is `tavi door on`, with `tavi door serve` kept running (`tavi service unit --door` prints a service for it). For a board with a label, run `tavi device join`, or choose **Find a new board** in **Settings → Home devices**: it finds the board on your network, asks for the code on the label, and shows you what the board says it is before you make it a board of the kitchen (in the terminal, with `tavi device accept 0b0b0b0b --into kitchen`, with the id that `join` shows). For one that asks for six digits, run `tavi device pair kitchen` and give it the code, which lets in one board and is good for ten minutes. The desk's board comes in the same way.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/02-let-a-board-in-dark.svg">
@@ -25,7 +25,7 @@ Boards reach Tavi through a door that is shut until you open it: run `tavi door 
 
 ## 3. Approve what it says it is
 
-A board says what it is and what it can do, in its maker's words, and none of it is used until you say so. You have already, if you let it in by its label. Else `tavi device show kitchen` prints it: here a speaker with a thermometer, a volume and a button called `stop`. Its last line is the command that approves exactly what you read, `tavi device approve kitchen --digest 75861d9883f1` (with the digest it shows you). Should new firmware say something else later, what you approved stays in force until you approve the new one.
+A board says what it is and what it can do, in its maker's words, and none of it is used until you say so. You have already, if you let it in by its label. Else `tavi device show kitchen` prints it: here a speaker with a thermometer, a volume and a button called `stop`. Its last line is the command that approves exactly what you read, `tavi device approve kitchen --digest 11979ed27f43` (with the digest it shows you). Should new firmware say something else later, what you approved stays in force until you approve the new one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/03-approve-what-it-says-it-is-dark.svg">

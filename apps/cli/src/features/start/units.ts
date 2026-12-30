@@ -125,7 +125,9 @@ export async function bringUp(
   // schtasks reads a task as UTF-16 with a byte order mark.
   if (manager.kind === "task") await system.writeText(path, `\ufeff${text}`, "utf16le");
   else await system.writeText(path, text);
-  const failed = await manager.start(label, wish.atLogin, there !== undefined);
+  let failed = await manager.start(label, wish.atLogin, there !== undefined);
+  // Another start at the same moment may have been first: then it runs from this file, and a second look finds that.
+  if (failed !== undefined && there === undefined && (await manager.start(label, wish.atLogin, false)) === undefined) failed = undefined;
   if (failed === undefined) record.started(part, build);
   // One that never ran is not left for a login to try.
   else if (there === undefined) await system.remove(path);

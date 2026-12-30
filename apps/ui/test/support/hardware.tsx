@@ -5,6 +5,7 @@ import type {
   ChatsPayload,
   DeviceFacts,
   DeviceWatch,
+  HardwareDoor,
   HardwareHome,
   HardwareJoin,
   HardwareList,
@@ -110,7 +111,8 @@ export interface HardwareState {
 export async function hardware({
   devices = [HALL, GREENHOUSE],
   review = pending,
-  door = "on",
+  door: doorNow = "on",
+  unkept,
   answered,
   refuse = {},
   waiting = [],
@@ -140,6 +142,8 @@ export async function hardware({
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
   door?: HardwareList["door"];
+  /** Why the door's program does not run once it is turned on. */
+  unkept?: HardwareDoor["unkept"];
   left?: HardwareState["left"];
   /** The device a code is answered with, when the page's list is older. */
   answered?: ServedDeviceInfo;
@@ -187,6 +191,7 @@ export async function hardware({
   const reaches: object[] = [];
   const asked: HardwarePayload[] = [];
   const state: HardwareState = shares ?? { devices, waiting, asking, numbers, server, reads: { rules: 0, settings: 0 }, left };
+  let door = doorNow;
   const answersAs = ({ belongsTo }: ServedDeviceInfo): string => belongsTo ?? (takers.accountsOn ? "household" : "operator");
   const request = async (command: string, given?: unknown) => {
     if (command === "chats") {
@@ -252,6 +257,11 @@ export async function hardware({
     if (payload.action === "numbers") await wait;
     const error = refuse[payload.action];
     if (error !== undefined && !("password" in payload) && !("sounding" in payload)) return { ok: false, error };
+    if (payload.action === "door") {
+      door = !payload.on ? "off" : unkept === undefined ? "on" : "unheard";
+      const kept = unkept === undefined ? { kept: "login" as const } : { unkept };
+      return { ok: true, result: { door, ...(payload.on ? kept : {}) } satisfies HardwareDoor };
+    }
     if (payload.action === "nearby") return { ok: true, result: { units: near } };
     if (payload.action === "server") {
       state.server = { ...state.server, given: payload.name !== null, name: payload.name ?? "Tavi 0123" };
@@ -320,6 +330,8 @@ export async function hardware({
   return {
     reaches,
     view,
+    /** The door is so from the next time the page reads it. */
+    doorIs: (now: NonNullable<HardwareList["door"]>) => void (door = now),
     asked,
     state,
     /** Which page is open now. */

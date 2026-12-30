@@ -294,8 +294,9 @@ you. The line opens the device's own page, which has an address of its own (`/se
   the same. What was remembered before is not changed, and **Back to uncorrected** takes the correction away
   ([DEVICE-MANIFEST.md](DEVICE-MANIFEST.md)).
   **Let a board in** gives a six-digit code for one board, says where the board connects and until when the code is
-  good, and tells you when the board has joined. The page says so when boards cannot join yet: the door is turned on
-  at Tavi's computer, with `tavi door on` and `tavi door serve` ([CLI.md](CLI.md#tavi-door)). **Replace** gives a new
+  good, and tells you when the board has joined. While boards cannot join yet the page says so, and **Turn on home
+  devices** opens [the door](CLI.md#tavi-door) and keeps it open, also after a restart where Tavi itself starts then;
+  **Turn off** in the same place closes it. Where Tavi cannot run it by itself, the page gives the command. **Replace** gives a new
   board the place of an old one, and taking a board out is behind **⋯**. A board on a cable says which port it is on.
   One that was reset says since when it is gone, and is offered its old place when it joins again. **Remove…** is last:
   its chat stays. While an alarm of the device sounds, the page names that sensor and asks once more before it takes
@@ -449,7 +450,8 @@ reads **Working…** as soon as it is sent.
   **Devices** page has the hidden ones, and your
   earlier chats with devices, those you removed or gave away too. A chat's unread dot clears once you have looked at
   it. These marks are kept by the owner, each person's their own, and stay on the
-  place: a pinned device or conversation stays pinned when a new chat begins there.
+  place: a pinned device or conversation stays pinned when a new chat begins there. The chat from before a `/new` leaves the
+  list, unless it still needs you or you mark it as unread: it is on its section's own page.
 - While Tavi cannot be reached, the list stays as it was, and says that it
   may be old.
 - **New**, above the list, begins something new (press the letter shown to choose

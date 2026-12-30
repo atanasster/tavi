@@ -124,6 +124,10 @@ export interface DoorAsker {
 
 export interface Door {
   readonly command: (payload: DoorPayload, from: DoorAsker) => Promise<IpcAnswer<unknown>>;
+  /** Turned on or off as it was last set up, for a page whose person was asked who they are. */
+  readonly turn: (on: boolean) => Promise<void>;
+  /** Where a `tavi door serve` listens for boards now, and the port that it is to listen on. */
+  readonly listening: () => { readonly open: readonly string[]; readonly port: number };
   /** Whether a `tavi door serve` is there, to listen or to read a port. */
   readonly running: () => boolean;
   /** Whether a board can dial in: `unheard` while no `tavi door serve` answers. */
@@ -637,6 +641,11 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
             return refusalFrom(error);
           }
       }
+    },
+    turn: async (on) => void (await alone(async () => (settings.on === on ? undefined : await save({ ...settings, on })))),
+    listening: () => {
+      const open = doors.open();
+      return { open: addresses.filter((address) => open.has(address)), port: settings.port };
     },
     running: () => doors.any(),
     heardSince: () => {
