@@ -89,6 +89,7 @@ export function createCanvasStore(client: CanvasClient, options: CanvasOptions):
 
   const api: CanvasStore = {
     loadSessions: ctx.loadSessions,
+    mark: ctx.mark,
     openTask: ctx.openTask,
     forget: ctx.forget,
     answerQuestion: ctx.answerQuestion,

@@ -4,7 +4,6 @@ import {
   EVERYONE_AT_HOME,
   HOUSEHOLD_PRINCIPAL_ID,
   PLUMBING_ORIGINS_SQL,
-  TOPIC_CONVERSATION_SEPARATOR,
   REMINDER_TASK_KEY_ISO_LENGTH,
   REMINDER_TASK_KEY_PREFIX,
   TASK_CHANNEL_LABEL_MAX,
@@ -30,6 +29,15 @@ import {
 import { clip } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import type { Database } from "./sqlite-loader.js";
+import {
+  DEVICE_OF_CHAT_SQL,
+  IS_ENDED_CONVERSATION_SQL,
+  IS_OPEN_CONVERSATION_SQL,
+  PLACE_SQL,
+  placeOf,
+  UNREAD_SINCE_SQL,
+} from "./store/sidebar.js";
+import { MAIN_ADMIN } from "./migrations.js";
 
 // The order is in the scope hash too; carrying it names which column `at` is.
 // `home`: the last row shown was a Home listed first; absent otherwise.
@@ -118,8 +126,16 @@ const CHANNEL_KIND_SQL = (t: string) => `CASE
  * were added to, and the workers of either. A row's needs are then the ones
  * `reader` is to answer, and `waitsFor` names somebody else it waits for. An
  * admin reads and answers in the `household`'s chats as in their own.
+ *
+ * Each row is marked as `marksOf` marked its place in the sidebar.
  */
-export function queryTaskList(db: Database, input: TaskListFilters, reader?: string, household = false): TaskListResult {
+export function queryTaskList(
+  db: Database,
+  input: TaskListFilters,
+  reader?: string,
+  household = false,
+  marksOf = reader ?? MAIN_ADMIN.principalId,
+): TaskListResult {
   const filters = TaskListFiltersSchema.parse(input);
   const needs = filters.needs ?? [];
   const inbox = needs.length > 0;
@@ -141,6 +157,10 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
   const kinds =
     filters.chatKinds === undefined && filters.parentChatId === undefined ? [] : [filters.chatKinds ?? null, filters.parentChatId ?? null];
   const chosen = filters.taskIds === undefined ? [] : [{ taskIds: filters.taskIds }];
+  const marked =
+    filters.archived === undefined && filters.unread === undefined && filters.pinned === undefined
+      ? []
+      : [{ marksOf, archived: filters.archived, unread: filters.unread, pinned: filters.pinned }];
   const scope = sha256Hex(
     JSON.stringify([
       filters.workspaceId,
@@ -154,6 +174,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       ...narrowed,
       ...kinds,
       ...chosen,
+      ...marked,
       ...(reader === undefined ? [] : [household ? { reader, household } : { reader }]),
     ]),
   );
@@ -194,6 +215,11 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
   }
   if (filters.taskIds !== undefined) add(`task_id IN (${filters.taskIds.map(() => "?").join(",")})`, ...filters.taskIds);
   if (filters.parentChatId !== undefined) add("parent_chat_id = ?", filters.parentChatId);
+  const waits = "(approval OR review OR question OR handoff OR connect_need)";
+  if (filters.archived === "no") where.push(`(archived = 0 OR ${waits})`);
+  if (filters.archived === "only") where.push("archived = 1");
+  if (filters.unread === true) where.push("unread = 1");
+  if (filters.pinned === true) where.push("pinned = 1");
   const query = filters.query;
   if (query) {
     const searched = ["prompt", "final_text", "title", "title_override", "summary"];
@@ -249,11 +275,18 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       CASE WHEN t.chat_kind = 'home' AND t.status IN ('completed', 'failed', 'stopped') THEN 'idle'
         ELSE CASE t.status WHEN 'admitted' THEN 'submitted' WHEN 'running' THEN 'working' WHEN 'waiting' THEN 'input-required'
         WHEN 'completed' THEN 'completed' WHEN 'cancelled' THEN 'canceled' WHEN 'failed' THEN 'failed' WHEN 'stopped' THEN 'stopped'
-        ELSE 'unknown' END END AS session_status
+        ELSE 'unknown' END END AS session_status,
+      ${PLACE_SQL("t")} AS place, ${DEVICE_OF_CHAT_SQL("t")} AS device_id, ${IS_ENDED_CONVERSATION_SQL("t")} AS ended
     FROM tavi_tasks t
+  ), listed AS (
+    SELECT facts.*, m.pinned_at IS NOT NULL AS pinned, m.archived_at IS NOT NULL AS archived,
+      device_id IS NULL AND session_status NOT IN ('submitted', 'working')
+        AND (m.unread_at IS NOT NULL OR ended = 0 AND facts.updated_at > COALESCE(m.seen_at, ${UNREAD_SINCE_SQL})) AS unread
+    FROM facts LEFT JOIN tavi_sidebar_marks m ON m.workspace_id = facts.workspace_id AND m.principal_id = ?
+      AND m.kind = substr(place, 1, instr(place, ':') - 1) AND m.subject_id = substr(place, instr(place, ':') + 1)
   ), page AS (
     SELECT task_id, workspace_id, principal_id, origin, origin_schedule_id, operation_key, created_at, updated_at, substr(final_text,1,256) AS final_text,
-      tool_count, title, title_override, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, waits_for, session_status, root_task_id, delegated FROM facts ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      tool_count, title, title_override, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, waits_for, session_status, root_task_id, delegated, place, pinned, archived, unread FROM listed ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC LIMIT ?
   )
   -- Read for the page only: where each shown task came from, and its follow-ups.
@@ -264,8 +297,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     CASE WHEN page.origin='messaging' THEN (SELECT c.provider_id FROM tavi_messaging_conversation_tasks c WHERE c.task_id=page.task_id ORDER BY c.created_at, c.connection_id LIMIT 1) END AS provider_id,
     -- A conversation's Home: the active epoch of a channel's DM or group, never the local connection's or a topic's.
     CASE WHEN page.origin='messaging' AND page.chat_kind IS NULL THEN (SELECT json_object('kind', c.conversation_kind, 'epoch', c.epoch)
-      FROM tavi_messaging_conversation_tasks c WHERE c.task_id=page.task_id AND c.active=1 AND substr(c.connection_id, 1, 6)<>'local-'
-        AND instr(c.external_conversation_id, '${TOPIC_CONVERSATION_SEPARATOR}')=0 ORDER BY c.created_at LIMIT 1) END AS conversation_home,
+      FROM tavi_messaging_conversation_tasks c WHERE c.task_id=page.task_id AND ${IS_OPEN_CONVERSATION_SQL("c")} ORDER BY c.created_at LIMIT 1) END AS conversation_home,
     CASE WHEN page.origin='reminder' THEN (SELECT m.text FROM tavi_reminders m WHERE m.workspace_id=page.workspace_id AND m.reminder_id=${REMINDER_ID_SQL("page.operation_key")}) END AS reminder_text,
     CASE WHEN page.origin='schedule' THEN (SELECT s.name FROM tavi_schedules s WHERE s.schedule_id=page.origin_schedule_id AND s.workspace_id=page.workspace_id) END AS schedule_name,
     (SELECT count(*) FROM tavi_admissions a WHERE a.task_id=page.task_id AND ${FOLLOW_UP_SQL("a")}) AS follow_ups,
@@ -275,7 +307,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       AND c.revision=(SELECT max(c2.revision) FROM tavi_chat_instructions c2 WHERE c2.task_id=page.task_id)) AS chat_instructions,
     (SELECT json_group_array(m.principal_id) FROM (SELECT principal_id FROM tavi_chat_members WHERE task_id=COALESCE(page.root_task_id, page.task_id) ORDER BY added_at, rowid) m) AS members
   FROM page ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC`)
-    .all(reader ?? null, reader !== undefined && household ? 1 : 0, ...params, limit + 1) as {
+    .all(reader ?? null, reader !== undefined && household ? 1 : 0, marksOf, ...params, limit + 1) as {
     routine_name: string | null;
     connection_id: string | null;
     provider_id: string | null;
@@ -315,6 +347,10 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     handoff: number;
     connect_need: number;
     session_status: string;
+    place: string;
+    pinned: number;
+    archived: number;
+    unread: number;
   }[];
   const truncated = rows.length > limit;
   const shown = rows.slice(0, limit);
@@ -370,6 +406,10 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       ...(row.parent_chat_id === null ? {} : { parentChatId: row.parent_chat_id }),
       ...(row.memory_mode === null ? {} : { memoryMode: row.memory_mode }),
       ...optional("conversationHome", conversationHomeOf(row.conversation_home)),
+      place: placeOf(row.place),
+      ...(row.pinned === 1 ? { pinned: true } : {}),
+      ...(row.archived === 1 ? { archived: true } : {}),
+      ...(row.unread === 1 ? { unread: true } : {}),
       ...(row.members === "[]" ? {} : { members: JSON.parse(row.members) as unknown }),
     })),
   });

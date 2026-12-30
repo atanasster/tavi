@@ -1,0 +1,298 @@
+import { EVERYONE_AT_HOME, HOUSEHOLD_PRINCIPAL_ID, type SidebarPlace, type TaskOrigin } from "@tavi/contracts";
+import Database from "better-sqlite3";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { MIGRATIONS, runMigrations, SIDEBAR_MARKS_MIGRATION } from "../src/persistence/migrations.js";
+import { SqliteStore } from "../src/persistence/store.js";
+
+/** What each person marked in the sidebar: kept on the place a chat is in, and read back with the list. */
+
+const stores: SqliteStore[] = [];
+afterEach(() => {
+  for (const store of stores.splice(0)) store.close();
+});
+
+const ADMIN = { workspaceId: "default", principalId: "operator" };
+const SAM = { workspaceId: "default", principalId: "p-sam" };
+/** After the marks came to the database, whenever this runs: what is said then is news. */
+const LATER = Date.now() + 60_000;
+const later = (seconds: number): string => new Date(LATER + seconds * 1000).toISOString();
+
+function opened() {
+  const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
+  stores.push(store);
+  const { repositories } = store.asPort();
+  const { tasks, sidebar } = repositories;
+  const add = (
+    id: string,
+    seconds: number,
+    { key = id, principalId = "operator", origin }: { key?: string; principalId?: string; origin?: TaskOrigin } = {},
+  ): void => {
+    const at = later(seconds);
+    tasks.admit({
+      ...ADMIN,
+      principalId,
+      operationKey: key,
+      kind: "start",
+      intent: { prompt: `Prompt ${id}` },
+      checkpointNamespace: "",
+      ...(origin === undefined ? {} : { origin }),
+      now: () => at,
+      newTaskId: () => id,
+      newThreadId: () => `thread-${id}`,
+      newAdmissionId: () => `admission-${id}`,
+    });
+    tasks.commitAdmission({
+      admissionId: `admission-${id}`,
+      taskId: id,
+      state: "committed",
+      result: { status: "completed", finalText: "" },
+    });
+    store.handle.prepare("UPDATE tavi_tasks SET status = 'completed', updated_at = ? WHERE task_id = ?").run(at, id);
+  };
+  const listed = (filters: object = {}, reader?: string, household = false) =>
+    store.listTaskSessions({ workspaceId: "default", ...filters }, reader, household).rows;
+  const row = (id: string, reader?: string) => listed({}, reader).find(({ taskId }) => taskId === id);
+  const serve = (id: string) => repositories.devices.add({ id, handle: id, name: id, area: null, about: null, approves: false }, later(0));
+  const converse = (taskId: string, conversation = "chat-1") =>
+    repositories.messagingConversations.record({
+      connectionId: "telegram-default",
+      externalConversationId: conversation,
+      taskId,
+      createdAt: later(0),
+      providerId: "telegram",
+    });
+  return { store, repositories, sidebar, add, listed, row, serve, converse };
+}
+
+const chat = (id: string): SidebarPlace => ({ kind: "chat", id });
+
+describe("a mark on a chat", () => {
+  it("is one person's: nobody else sees it, or changes it", () => {
+    const { sidebar, add, store, repositories } = opened();
+    add("trip", 1);
+    expect(repositories.tasks.share({ taskId: "trip", by: "operator", with: [EVERYONE_AT_HOME], now: later(1) })).toBe("shared");
+    sidebar.mark(ADMIN, [chat("trip")], { pinned: true, read: true }, later(2));
+    const of = (reader: string) => store.listTaskSessions({ workspaceId: "default" }, reader).rows[0];
+    expect(of("operator")).toMatchObject({ taskId: "trip", place: chat("trip"), pinned: true });
+    expect(of("operator")).not.toHaveProperty("unread");
+    expect(of("p-sam")).toMatchObject({ taskId: "trip", unread: true });
+    expect(of("p-sam")).not.toHaveProperty("pinned");
+    sidebar.mark(SAM, [chat("trip")], { archived: true }, later(3));
+    expect(of("operator")).toMatchObject({ pinned: true });
+    expect(of("operator")).not.toHaveProperty("archived");
+  });
+
+  it("puts away what is pinned and brings back what is archived, by the later word", () => {
+    const { sidebar, add, row } = opened();
+    add("trip", 1);
+    sidebar.mark(ADMIN, [chat("trip")], { pinned: true }, later(2));
+    sidebar.mark(ADMIN, [chat("trip")], { archived: true }, later(3));
+    expect(row("trip")).toMatchObject({ archived: true });
+    expect(row("trip")).not.toHaveProperty("pinned");
+    sidebar.mark(ADMIN, [chat("trip")], { pinned: true }, later(4));
+    expect(row("trip")).toMatchObject({ pinned: true });
+    expect(row("trip")).not.toHaveProperty("archived");
+  });
+
+  it("keeps what two pages change at once: each says only what it changed", () => {
+    const { sidebar, add, row } = opened();
+    add("a", 1);
+    add("b", 2);
+    sidebar.mark(ADMIN, [chat("a")], { pinned: true }, later(3));
+    sidebar.mark(ADMIN, [chat("b")], { archived: true }, later(3));
+    expect([row("a")?.pinned, row("b")?.archived]).toEqual([true, true]);
+  });
+
+  it("is read up to what the page had, and unread again when something is said or somebody asks", () => {
+    const { sidebar, add, row, store } = opened();
+    add("trip", 1);
+    expect(row("trip")?.unread).toBe(true);
+    sidebar.mark(ADMIN, [chat("trip")], { read: true, upTo: later(1) }, later(9));
+    expect(row("trip")).not.toHaveProperty("unread");
+    store.handle.prepare("UPDATE tavi_tasks SET updated_at = ? WHERE task_id = 'trip'").run(later(5));
+    expect(row("trip")?.unread).toBe(true);
+    sidebar.mark(ADMIN, [chat("trip")], { read: true, upTo: later(5) }, later(9));
+    // A page that was behind takes nothing back.
+    sidebar.mark(ADMIN, [chat("trip")], { read: true, upTo: later(1) }, later(9));
+    expect(row("trip")).not.toHaveProperty("unread");
+    sidebar.mark(ADMIN, [chat("trip")], { read: false }, later(10));
+    expect(row("trip")?.unread).toBe(true);
+    // One still being answered is not news yet.
+    store.handle.prepare("UPDATE tavi_tasks SET status = 'running' WHERE task_id = 'trip'").run();
+    expect(row("trip")).not.toHaveProperty("unread");
+  });
+
+  it("leaves what was there before there were marks as read", () => {
+    const { add, row, store } = opened();
+    add("trip", 1);
+    store.handle.prepare("UPDATE tavi_tasks SET updated_at = '2026-01-01T00:00:00.000Z'").run();
+    expect(row("trip")).not.toHaveProperty("unread");
+  });
+
+  it("goes with the chat, whoever's it is", () => {
+    const { sidebar, add, store } = opened();
+    add("trip", 1);
+    add("other", 2);
+    for (const whose of [ADMIN, SAM]) sidebar.mark(whose, [chat("trip"), chat("other")], { pinned: true }, later(3));
+    store.handle.prepare("DELETE FROM tavi_admissions WHERE task_id = 'trip'").run();
+    store.handle.prepare("DELETE FROM tavi_tasks WHERE task_id = 'trip'").run();
+    expect(store.handle.prepare("SELECT DISTINCT subject_id FROM tavi_sidebar_marks").pluck().all()).toEqual(["other"]);
+  });
+});
+
+describe("a mark on a place", () => {
+  it("is still on a device once it begins another chat, and the chat before it is one of its own", () => {
+    const { repositories, sidebar, add, row, serve } = opened();
+    serve("hall");
+    serve("hall-2");
+    add("first", 1, { key: "device:hall:1" });
+    // Another device whose id begins the same is another place.
+    add("other", 2, { key: "device:hall-2:1" });
+    expect(row("first")?.place).toEqual({ kind: "device", id: "hall" });
+    expect(row("other")?.place).toEqual({ kind: "device", id: "hall-2" });
+    sidebar.mark(ADMIN, [{ kind: "device", id: "hall" }], { pinned: true }, later(3));
+    add("second", 4, { key: "device:hall:2" });
+    expect(row("second")).toMatchObject({ pinned: true, place: { kind: "device", id: "hall" } });
+    expect(row("first")?.place).toEqual(chat("first"));
+    expect(row("first")).not.toHaveProperty("pinned");
+    expect(row("first")).not.toHaveProperty("unread");
+    expect(sidebar.chatIn("default", { kind: "device", id: "hall" })).toBe("second");
+    // What is said to a device was heard there.
+    expect(row("second")).not.toHaveProperty("unread");
+    // Once it is served no more, its last chat is one as any other, which can be marked by itself.
+    repositories.devices.remove("hall", later(5));
+    expect(row("second")).not.toHaveProperty("pinned");
+    expect(row("second")?.place).toEqual(chat("second"));
+  });
+
+  it("is still on a conversation after /new, and names no number of it", () => {
+    const { repositories, sidebar, add, row, converse } = opened();
+    add("before", 1, { origin: "messaging" });
+    converse("before", "+359888123456");
+    const place = row("before")?.place;
+    expect(place?.kind).toBe("conversation");
+    expect(place?.id).not.toContain("359888");
+    sidebar.mark(ADMIN, [place!], { pinned: true, read: true }, later(2));
+    repositories.messagingConversations.reset("telegram-default", "+359888123456", later(3));
+    add("after", 4, { origin: "messaging" });
+    converse("after", "+359888123456");
+    expect(row("after")).toMatchObject({ place, pinned: true });
+    expect(row("before")?.place).toEqual(chat("before"));
+    expect(row("before")).not.toHaveProperty("unread");
+    expect(row("after")?.unread).toBe(true);
+    sidebar.mark(ADMIN, [chat("before")], { read: false }, later(5));
+    expect(row("before")?.unread).toBe(true);
+    expect(sidebar.chatIn("default", place!)).toBe("after");
+    // Another workspace finds nothing there.
+    expect(sidebar.chatIn("other", place!)).toBeUndefined();
+    // Another conversation is another place.
+    add("somebody", 5, { origin: "messaging" });
+    converse("somebody", "+359888000000");
+    expect(row("somebody")?.place?.id).not.toBe(place?.id);
+  });
+
+  it("gives the conversations there were a place of their own as it is brought up to date", () => {
+    const db = new Database(":memory:");
+    try {
+      const at = MIGRATIONS.findIndex(({ id }) => id === SIDEBAR_MARKS_MIGRATION);
+      runMigrations(db, MIGRATIONS.slice(0, at));
+      db.pragma("foreign_keys = OFF");
+      const insert = db.prepare(
+        "INSERT INTO tavi_messaging_conversation_tasks (connection_id, external_conversation_id, epoch, active, task_id, created_at) VALUES ('tg', ?, ?, ?, ?, 'x')",
+      );
+      insert.run("one", 0, 0, "a");
+      insert.run("one", 1, 1, "b");
+      insert.run("two", 0, 1, "c");
+      runMigrations(db, MIGRATIONS);
+      const places = db.prepare("SELECT place_id FROM tavi_messaging_conversation_tasks ORDER BY task_id").pluck().all();
+      expect(places[0]).toMatch(/^[0-9a-f]{32}$/);
+      expect(places[0]).toBe(places[1]);
+      expect(places[2]).not.toBe(places[0]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("the list, by its marks", () => {
+  it("fills a page though five hundred are archived, and finds those apart", () => {
+    const { sidebar, add, store } = opened();
+    for (let n = 0; n < 60; n += 1) add(`kept-${n}`, n);
+    for (let n = 0; n < 500; n += 1) add(`gone-${n}`, 100 + n);
+    for (let from = 0; from < 500; from += 200)
+      sidebar.mark(
+        ADMIN,
+        Array.from({ length: Math.min(200, 500 - from) }, (_, n) => chat(`gone-${from + n}`)),
+        { archived: true },
+        later(900),
+      );
+    const page = store.listTaskSessions({ workspaceId: "default", archived: "no", limit: 50 });
+    expect(page.rows).toHaveLength(50);
+    expect(page.rows.every(({ taskId }) => taskId.startsWith("kept-"))).toBe(true);
+    const next = store.listTaskSessions({ workspaceId: "default", archived: "no", limit: 50, cursor: page.nextCursor! });
+    expect(next.rows).toHaveLength(10);
+    expect(store.listTaskSessions({ workspaceId: "default", archived: "only", limit: 100 }).rows).toHaveLength(100);
+    // A cursor is one list's, and one person's: another's marks make another list.
+    const other = { workspaceId: "default", limit: 50, cursor: page.nextCursor! } as const;
+    expect(() => store.listTaskSessions({ ...other, archived: "only" })).toThrow(/cursor/);
+    expect(() => store.listTaskSessions({ ...other, archived: "no" }, undefined, false, "p-sam")).toThrow(/cursor/);
+  });
+
+  it("keeps an archived chat that waits for the reader in sight", () => {
+    const { sidebar, add, listed, store } = opened();
+    add("asks", 1);
+    sidebar.mark(ADMIN, [chat("asks")], { archived: true }, later(2));
+    expect(listed({ archived: "no" })).toEqual([]);
+    store.handle
+      .prepare(
+        "INSERT INTO tavi_artifacts(artifact_id,workspace_id,run_id,relative_path,content_type,byte_size,sha256,created_at,review_state) VALUES('artifact','default','asks','a','text/plain',1,'hash',?,'pending')",
+      )
+      .run(later(3));
+    expect(listed({ archived: "no" })).toMatchObject([{ taskId: "asks", archived: true, needs: ["review"] }]);
+  });
+
+  it("lists only what is pinned, or what is not read", () => {
+    const { sidebar, add, listed } = opened();
+    for (const [n, id] of ["a", "b", "c"].entries()) add(id, n);
+    sidebar.mark(ADMIN, [chat("a")], { pinned: true, read: true }, later(9));
+    sidebar.mark(ADMIN, [chat("b")], { read: true }, later(9));
+    expect(listed({ pinned: true }).map(({ taskId }) => taskId)).toEqual(["a"]);
+    expect(listed({ unread: true }).map(({ taskId }) => taskId)).toEqual(["c"]);
+  });
+});
+
+describe("how the sidebar is laid out", () => {
+  it("is each person's own, and as it comes until they say", () => {
+    const { sidebar } = opened();
+    expect(sidebar.layout(ADMIN)).toEqual({});
+    sidebar.setLayout(ADMIN, { order: ["devices", "mine"], folded: ["people"] }, later(0));
+    sidebar.setLayout(ADMIN, { folded: ["shared"] }, later(1));
+    expect(sidebar.layout(ADMIN)).toEqual({ folded: ["shared"] });
+    expect(sidebar.layout(SAM)).toEqual({});
+  });
+});
+
+describe("the marks of an earlier release", () => {
+  it("go onto the places those chats are in, once, and leave out what is gone", () => {
+    const { store, sidebar, add, row, serve, converse } = opened();
+    serve("hall");
+    add("trip", 1);
+    add("mail", 2, { origin: "messaging" });
+    converse("mail");
+    add("hall", 3, { key: "device:hall:1", principalId: HOUSEHOLD_PRINCIPAL_ID });
+    const former = { pins: ["mail", "gone"], archived: ["trip", "hall"], seen: { trip: later(1), gone: later(1) } };
+    sidebar.takeOver(ADMIN, former, later(5));
+    expect(row("mail")).toMatchObject({ pinned: true, place: { kind: "conversation" } });
+    expect(row("trip")).toMatchObject({ archived: true });
+    expect(row("trip")).not.toHaveProperty("unread");
+    const marks = () => store.handle.prepare("SELECT * FROM tavi_sidebar_marks ORDER BY kind, subject_id").all();
+    const once = marks();
+    expect(once).toHaveLength(3);
+    // What was marked since holds.
+    sidebar.mark(ADMIN, [chat("trip")], { archived: false }, later(6));
+    sidebar.takeOver(ADMIN, former, later(7));
+    expect(marks()).toHaveLength(3);
+    expect(row("trip")).not.toHaveProperty("archived");
+  });
+});

@@ -36,7 +36,7 @@ import { commandsIn } from "../features/plugins/command-words.js";
 import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from "../features/plugins/localized.js";
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
-import { forgetSessionPreferences, uiPreferencesCommand } from "../features/ui/preferences.js";
+import { takeOverFormerMarks, uiPreferencesCommand } from "../features/ui/preferences.js";
 import type { Door } from "../features/door/owner.js";
 import { accountHolders, accountsAreOn } from "../features/hub/mode.js";
 import type { UnitJoiner } from "../features/join/owner.js";
@@ -717,6 +717,18 @@ export async function serve(
     return [];
   });
   await refreshAccountTools(runtime);
+
+  await takeOverFormerMarks({
+    dataDirectory: options.dataDirectory,
+    sidebar: runtime.store.asPort().repositories.sidebar,
+    people: async () => await everybodyHere(runtime),
+    now: () => runtime.clock.now(),
+    warn: (message, fields) => runtime.logger.warn(message, fields),
+  }).catch((error: unknown) => {
+    runtime.logger.warn("the pins and archive of an earlier release could not be taken over; the next start tries again", {
+      error: errorMessage(error),
+    });
+  });
 
   // A taint mode weaker than enforce is the operator's choice, said once at start (and by tavi doctor).
   const weakTaint = await weakTaintWorkspaces(runtime).catch((error: unknown) => {
@@ -2695,9 +2707,28 @@ function onboardingDependencies(
   });
 }
 
+/** Everybody in each workspace: whoever set Tavi up there, and the people of the home, those too who were taken out and are not erased yet. */
+async function everybodyHere(
+  runtime: TaviRuntime,
+): Promise<readonly { readonly workspaceId: string; readonly principalId: string; readonly primary: boolean }[]> {
+  const { people } = runtime.store.asPort().repositories;
+  const here = await Promise.all(
+    runtime.access.workspaceIds().map(async (workspaceId) => {
+      const main = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+      const others = (await people.list(workspaceId, { removed: true })).filter(
+        ({ principalId, primary }) => !primary && principalId !== main,
+      );
+      return [
+        ...(main === undefined ? [] : [{ workspaceId, principalId: main, primary: true }]),
+        ...others.map(({ principalId }) => ({ workspaceId, principalId, primary: false })),
+      ];
+    }),
+  );
+  return here.flat();
+}
+
 /** What the configuration commands need from the owner's runtime. */
 /** `target`: the live one (`ownerTarget`) for a command that reads it — `models`, `schedules` — else the startup one, unread. */
-
 function configDependencies(runtime: TaviRuntime, state: DispatchState, target: OwnerModelTarget, caller: Caller): ConfigDependencies {
   const repositories = runtime.store.asPort().repositories;
   const scheduling = runtime.scheduleDependencies;
@@ -4969,7 +5000,7 @@ async function dispatchCommand(
         // A list without a workspace spans every one: each workspace's rows are counted as its operator keeps them.
         // Asked for their own alone, as a page asks for their Home: the household's is no admin's own.
         const alsoHousehold = withHousehold(viewer) && !(reader !== undefined && asked.principalId === reader);
-        const page = await runtime.store.listTaskSessions(filters, reader, alsoHousehold);
+        const page = await runtime.store.listTaskSessions(filters, reader, alsoHousehold, principalOf(listedIn));
         const byWorkspace = new Map<string, string[]>();
         for (const row of page.rows) byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.taskId]);
         const counted = await Promise.all(
@@ -5070,8 +5101,6 @@ async function dispatchCommand(
                 deleteChatFolders(runtime.chatFolders, runtime.dataDirectory, workspaceId, taskIds);
               },
               onDeleted: async (taskIds) => {
-                // Last: a page that saves its marks from now on finds that the chat is no more.
-                await forgetSessionPreferences(runtime.dataDirectory, workspaceId, taskIds);
                 for (const taskId of taskIds) runtime.runEventBus.forget(taskId);
                 await state.followers.recheck();
               },
@@ -5424,14 +5453,8 @@ async function dispatchCommand(
         if (PEOPLE_ACTIONS.has(value.action)) await peopleReadAgain(runtime, "a change to Settings → People");
       }
     },
-    "ui-preferences": async (value) => {
-      const exists = async (taskId: string): Promise<boolean> =>
-        (await runtime.store.asPort().repositories.tasks.get(taskId)) !== undefined;
-      if (caller.primary) return await uiPreferencesCommand(runtime.dataDirectory, value, exists);
-      const principalId = principalOf(value.workspaceId);
-      if (principalId === undefined) return refuseKeyed("NOT_FOUND", "error.workspace.notConfigured", { workspaceId: value.workspaceId });
-      return await uiPreferencesCommand(runtime.dataDirectory, value, exists, principalId);
-    },
+    "ui-preferences": async (value) =>
+      await uiPreferencesCommand({ viewer, repositories, holderOf: (id) => runtime.holders.of(id), now: () => runtime.clock.now() }, value),
     credentials: async (input) => {
       const answer = await credentialsCommand(
         {

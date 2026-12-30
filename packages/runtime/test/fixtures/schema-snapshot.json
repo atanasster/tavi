@@ -1568,6 +1568,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_messaging_conversation_tasks_place_idx",
+      "tbl_name": "tavi_messaging_conversation_tasks",
+      "sql": "CREATE INDEX tavi_messaging_conversation_tasks_place_idx ON tavi_messaging_conversation_tasks (place_id, active)"
+    },
+    {
+      "type": "index",
       "name": "tavi_messaging_conversation_tasks_task_idx",
       "tbl_name": "tavi_messaging_conversation_tasks",
       "sql": "CREATE INDEX tavi_messaging_conversation_tasks_task_idx ON tavi_messaging_conversation_tasks (task_id)"
@@ -1898,6 +1904,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_sidebar_marks_subject_idx",
+      "tbl_name": "tavi_sidebar_marks",
+      "sql": "CREATE INDEX tavi_sidebar_marks_subject_idx ON tavi_sidebar_marks (kind, subject_id)"
+    },
+    {
+      "type": "index",
       "name": "tavi_sign_ins_person_idx",
       "tbl_name": "tavi_sign_ins",
       "sql": "CREATE INDEX tavi_sign_ins_person_idx ON tavi_sign_ins (workspace_id, principal_id) WHERE ended_at IS NULL"
@@ -1979,6 +1991,12 @@
       "name": "tavi_tasks_creation_key_idx",
       "tbl_name": "tavi_tasks",
       "sql": "CREATE UNIQUE INDEX tavi_tasks_creation_key_idx\n    ON tavi_tasks (workspace_id, principal_id, operation_key)\n    WHERE operation_key IS NOT NULL"
+    },
+    {
+      "type": "index",
+      "name": "tavi_tasks_device_chat_idx",
+      "tbl_name": "tavi_tasks",
+      "sql": "CREATE INDEX tavi_tasks_device_chat_idx ON tavi_tasks (workspace_id, operation_key) WHERE operation_key GLOB 'device:*'"
     },
     {
       "type": "index",
@@ -2470,7 +2488,7 @@
       "type": "table",
       "name": "tavi_messaging_conversation_tasks",
       "tbl_name": "tavi_messaging_conversation_tasks",
-      "sql": "CREATE TABLE \"tavi_messaging_conversation_tasks\" (\n  connection_id            TEXT NOT NULL,\n  external_conversation_id TEXT NOT NULL,\n  epoch                    INTEGER NOT NULL DEFAULT 0 CHECK (epoch >= 0),\n  active                   INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),\n  task_id                  TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  created_at               TEXT NOT NULL,\n  reply_to_json            TEXT,\n  reset_at                 TEXT, withdrawn_at TEXT, provider_id TEXT, conversation_kind TEXT CHECK (conversation_kind IS NULL OR conversation_kind IN ('direct', 'group', 'thread')),\n  PRIMARY KEY (connection_id, external_conversation_id, epoch)\n)"
+      "sql": "CREATE TABLE \"tavi_messaging_conversation_tasks\" (\n  connection_id            TEXT NOT NULL,\n  external_conversation_id TEXT NOT NULL,\n  epoch                    INTEGER NOT NULL DEFAULT 0 CHECK (epoch >= 0),\n  active                   INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),\n  task_id                  TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  created_at               TEXT NOT NULL,\n  reply_to_json            TEXT,\n  reset_at                 TEXT, withdrawn_at TEXT, provider_id TEXT, conversation_kind TEXT CHECK (conversation_kind IS NULL OR conversation_kind IN ('direct', 'group', 'thread')), place_id TEXT,\n  PRIMARY KEY (connection_id, external_conversation_id, epoch)\n)"
     },
     {
       "type": "table",
@@ -2846,6 +2864,18 @@
     },
     {
       "type": "table",
+      "name": "tavi_sidebar_layout",
+      "tbl_name": "tavi_sidebar_layout",
+      "sql": "CREATE TABLE tavi_sidebar_layout (\n  workspace_id  TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  layout_json   TEXT NOT NULL,\n  updated_at    TEXT NOT NULL,\n  PRIMARY KEY (workspace_id, principal_id)\n) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
+      "name": "tavi_sidebar_marks",
+      "tbl_name": "tavi_sidebar_marks",
+      "sql": "CREATE TABLE tavi_sidebar_marks (\n  workspace_id  TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  kind          TEXT NOT NULL,\n  subject_id    TEXT NOT NULL,\n  pinned_at     TEXT,\n  archived_at   TEXT,\n  seen_at       TEXT,\n  unread_at     TEXT,\n  PRIMARY KEY (workspace_id, principal_id, kind, subject_id)\n) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
       "name": "tavi_sign_ins",
       "tbl_name": "tavi_sign_ins",
       "sql": "CREATE TABLE tavi_sign_ins (\n  id            TEXT PRIMARY KEY,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  workspace_id  TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  label         TEXT NOT NULL,\n  via           TEXT NOT NULL CHECK (via IN ('loopback', 'lan', 'tailscale', 'public')),\n  keep          INTEGER NOT NULL CHECK (keep IN (0, 1)),\n  created_at    TEXT NOT NULL,\n  last_seen_at  TEXT NOT NULL,\n  expires_at    TEXT NOT NULL,\n  ended_at      TEXT,\n  FOREIGN KEY (workspace_id, principal_id) REFERENCES tavi_people (workspace_id, principal_id) ON DELETE CASCADE\n)"
@@ -3134,6 +3164,12 @@
     },
     {
       "type": "trigger",
+      "name": "tavi_conversation_place",
+      "tbl_name": "tavi_messaging_conversation_tasks",
+      "sql": "CREATE TRIGGER tavi_conversation_place AFTER INSERT ON tavi_messaging_conversation_tasks WHEN NEW.place_id IS NULL BEGIN\n  UPDATE tavi_messaging_conversation_tasks SET place_id = COALESCE(\n    (SELECT o.place_id FROM tavi_messaging_conversation_tasks o WHERE o.connection_id = NEW.connection_id\n      AND o.external_conversation_id = NEW.external_conversation_id AND o.place_id IS NOT NULL ORDER BY o.epoch DESC LIMIT 1),\n    lower(hex(randomblob(16))))\n  WHERE connection_id = NEW.connection_id AND external_conversation_id = NEW.external_conversation_id AND epoch = NEW.epoch;\nEND"
+    },
+    {
+      "type": "trigger",
       "name": "tavi_memory_records_center_delete",
       "tbl_name": "tavi_memory_records",
       "sql": "CREATE TRIGGER tavi_memory_records_center_delete AFTER DELETE ON tavi_memory_records BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT s, 'memory', 1 FROM (SELECT CASE WHEN OLD.scope_kind = 'run_local' THEN NULL WHEN OLD.scope_kind = 'shared_workspace' THEN OLD.workspace_id ELSE 'p:' || OLD.principal_id END AS s) WHERE s IS NOT NULL\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
@@ -3299,6 +3335,36 @@
       "name": "tavi_schedules_center_update",
       "tbl_name": "tavi_schedules",
       "sql": "CREATE TRIGGER tavi_schedules_center_update AFTER UPDATE ON tavi_schedules BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT s, 'schedule', 1 FROM (SELECT NEW.workspace_id AS s) WHERE s IS NOT NULL\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_sidebar_chat_gone",
+      "tbl_name": "tavi_tasks",
+      "sql": "CREATE TRIGGER tavi_sidebar_chat_gone AFTER DELETE ON tavi_tasks BEGIN\n  DELETE FROM tavi_sidebar_marks WHERE kind = 'chat' AND subject_id = OLD.task_id;\nEND"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_sidebar_conversation_gone",
+      "tbl_name": "tavi_messaging_conversation_tasks",
+      "sql": "CREATE TRIGGER tavi_sidebar_conversation_gone AFTER DELETE ON tavi_messaging_conversation_tasks WHEN NOT EXISTS (SELECT 1 FROM tavi_messaging_conversation_tasks WHERE place_id = OLD.place_id) BEGIN\n  DELETE FROM tavi_sidebar_marks WHERE kind = 'conversation' AND subject_id = OLD.place_id;\nEND"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_sidebar_device_gone",
+      "tbl_name": "tavi_devices",
+      "sql": "CREATE TRIGGER tavi_sidebar_device_gone AFTER DELETE ON tavi_devices BEGIN\n  DELETE FROM tavi_sidebar_marks WHERE kind = 'device' AND subject_id = OLD.id;\nEND"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_sidebar_routine_gone",
+      "tbl_name": "tavi_routines",
+      "sql": "CREATE TRIGGER tavi_sidebar_routine_gone AFTER DELETE ON tavi_routines BEGIN\n  DELETE FROM tavi_sidebar_marks WHERE kind = 'routine' AND subject_id = OLD.routine_id;\nEND"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_sidebar_schedule_gone",
+      "tbl_name": "tavi_schedules",
+      "sql": "CREATE TRIGGER tavi_sidebar_schedule_gone AFTER DELETE ON tavi_schedules BEGIN\n  DELETE FROM tavi_sidebar_marks WHERE kind = 'schedule' AND subject_id = OLD.schedule_id;\nEND"
     },
     {
       "type": "trigger",
@@ -3675,6 +3741,10 @@
       },
       {
         "migration_id": "0061_device_belongs_to",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0062_sidebar_marks",
         "applied_at": "<timestamp>"
       }
     ]

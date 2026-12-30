@@ -8,6 +8,7 @@ import type {
   PendingQuestionRow,
   PluginCommandView,
   RunPayload,
+  SidebarChange,
   TaskListFilters,
   TaskListRow,
   TranscriptMemoryUsed,
@@ -163,6 +164,8 @@ export interface CanvasState {
     /** The chats on the page that neither holds: past the list's end, or left out by a search. */
     readonly open?: readonly TaskListRow[];
     readonly nextCursor?: string;
+    /** There is nothing to list, and only because every chat is archived. */
+    readonly allArchived?: boolean;
     readonly needsTruncated: boolean;
     readonly loading: boolean;
     readonly error?: Said;
@@ -302,6 +305,8 @@ export interface TaskMemory {
 
 export interface CanvasStore {
   loadSessions(filters?: TaskListFilters, more?: boolean, refresh?: boolean): Promise<void>;
+  /** Pins, archives or marks the places of these rows as read. Answers whether the owner took it. */
+  mark(rows: readonly TaskListRow[], change: SidebarChange): Promise<boolean>;
   openTask(taskId: string): Promise<void>;
   answerQuestion(id: string, text: string): void;
   /** Read what root chat `rootTaskId`'s workers wait on the reader for. */

@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  directoryGroup,
-  groupHeading,
-  directoryLayout,
-  fetchSessionPreferences,
-  loadSessionPreferences,
-  saveSessionPreferences,
-  sessionFilters,
-  storeSessionPreferences,
-} from "../../../src/features/sessions/sessions.js";
+import { directoryGroup, groupHeading, directoryLayout, sessionFilters } from "../../../src/features/sessions/sessions.js";
 import type { TaskListRow } from "@tavi/contracts";
 
-describe("session search and tab preferences", () => {
+describe("session search and groups", () => {
   it("parses prefixes and keeps ordinary keywords", () => {
     expect(sessionFilters("origin:schedule broken report status:failed")).toEqual({
       origin: ["schedule"],
@@ -19,46 +10,6 @@ describe("session search and tab preferences", () => {
       query: "broken report",
     });
     expect(() => sessionFilters("status:bogus")).toThrow(/Unknown status/);
-  });
-  it("survives a reload in one storage instance without sharing another", () => {
-    const tab = new Map<string, string>();
-    const storage = { getItem: (key: string) => tab.get(key) ?? null, setItem: (key: string, value: string) => void tab.set(key, value) };
-    const preferences = { pins: ["a"], archived: ["b"], seen: { a: "now" } };
-    saveSessionPreferences(preferences, storage);
-    expect(loadSessionPreferences(storage)).toEqual(preferences);
-    expect(loadSessionPreferences()).toEqual({ pins: [], archived: [], seen: {} });
-    expect(loadSessionPreferences({ getItem: () => "broken" }).pins).toEqual([]);
-  });
-  it("asks the owner for the panel's preferences and treats a refusal as absence", async () => {
-    const asked: unknown[] = [];
-    const preferences = { pins: ["a"], archived: ["b"], seen: { a: "now" } };
-    const client = {
-      request: async (command: string, payload: unknown) => {
-        asked.push([command, payload]);
-        return { ok: true, result: { preferences } } as never;
-      },
-    };
-    expect(await fetchSessionPreferences(client, "default")).toEqual(preferences);
-    expect(await storeSessionPreferences(client, "default", preferences)).toBe(true);
-    expect(asked).toEqual([
-      ["ui-preferences", { action: "get", workspaceId: "default" }],
-      ["ui-preferences", { action: "set", workspaceId: "default", preferences }],
-    ]);
-    expect(await fetchSessionPreferences({ request: async () => ({ ok: false }) as never }, "default")).toBeUndefined();
-    expect(
-      await fetchSessionPreferences({ request: async () => ({ ok: true, result: { preferences: { pins: [1] } } }) as never }, "default"),
-    ).toBeUndefined();
-    expect(
-      await storeSessionPreferences(
-        {
-          request: async () => {
-            throw new Error("gone");
-          },
-        },
-        "default",
-        preferences,
-      ),
-    ).toBe(false);
   });
   it("prioritizes needs even on a finished task, then groups completion dates", () => {
     expect(directoryGroup({ status: "completed", needs: ["review"] } as TaskListRow, "UTC")).toBe("Needs you");

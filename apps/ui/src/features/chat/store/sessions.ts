@@ -6,6 +6,7 @@ import {
   isHousehold,
   TASK_LIST_DEFAULT_LIMIT,
   TASK_NEEDS,
+  type SidebarChange,
   type TaskListFilters,
   TaskListResultSchema,
   type TaskListRow,
@@ -21,12 +22,28 @@ import type { CanvasStore } from "./types.js";
 
 const taskKey = (row: TaskListRow): string => row.taskId;
 
+/** A row as it is once its place is marked. */
+function markedRow(row: TaskListRow, { pinned, archived, read }: SidebarChange): TaskListRow {
+  const flags = {
+    pinned: pinned ?? (archived === true ? false : row.pinned === true),
+    archived: archived ?? (pinned === true ? false : row.archived === true),
+    unread: read === undefined ? row.unread === true : !read,
+  };
+  const { pinned: _pinned, archived: _archived, unread: _unread, ...rest } = row;
+  return {
+    ...rest,
+    ...(flags.pinned ? { pinned: true as const } : {}),
+    ...(flags.archived ? { archived: true as const } : {}),
+    ...(flags.unread ? { unread: true as const } : {}),
+  };
+}
+
 /** The chat list, and opening a chat. */
 export function installSessions(ctx: StoreContext): void {
   const { client, options, conversations, workers, reopening } = ctx;
   let listGeneration = 0;
   let loadedPages = 1;
-  let activeSessionFilters: TaskListFilters = {};
+  let activeSessionFilters: TaskListFilters = { archived: "no" };
   let listedRows: readonly TaskListRow[] = [];
   /** The shown chat's listed `updatedAt` when the page first saw it settled: a later one is a turn the page missed. */
   const settledSince = new Map<string, string>();
@@ -62,6 +79,15 @@ export function installSessions(ctx: StoreContext): void {
         .filter((row) => !open.some((one) => one.taskId === row.taskId))
         .map((row) => ({ taskId: row.taskId, ...(isOwnChat(row, options.principal) ? { deleted: true as const } : {}) })),
     };
+  };
+  /** Whether the whole list, with nothing in it, leaves out chats that are archived. */
+  const hasArchived = async ({ archived, ...narrowed }: TaskListFilters): Promise<boolean> => {
+    if (archived !== "no" || Object.keys(narrowed).length > 0) return false;
+    const answer = await client
+      .request("tasks", { action: "list", workspaceId: options.workspaceId, archived: "only", limit: 1 })
+      .catch(() => undefined);
+    const read = answer?.ok === true ? TaskListResultSchema.safeParse(answer.result) : undefined;
+    return read?.success === true && read.data.rows.length > 0;
   };
   const loadSessions: CanvasStore["loadSessions"] = async (filters, more = false, refresh = false) => {
     if (filters !== undefined) activeSessionFilters = filters;
@@ -145,6 +171,7 @@ export function installSessions(ctx: StoreContext): void {
         ],
         taskKey,
       );
+      const allArchived = rows.length === 0 && (await hasArchived(query));
       const { open, gone } = await readOpen(rows);
       if (ctx.disposed || generation !== listGeneration) return;
       ctx.publish({
@@ -156,6 +183,7 @@ export function installSessions(ctx: StoreContext): void {
           open,
           needsTruncated: needs.data.truncated,
           loading: false,
+          ...(allArchived ? { allArchived } : {}),
           ...(nextCursor ? { nextCursor } : {}),
         },
       });
@@ -300,5 +328,21 @@ export function installSessions(ctx: StoreContext): void {
           }),
     });
   };
-  Object.assign(ctx, { loadSessions, openTask, forget } satisfies Partial<StoreContext>);
+  const mark: CanvasStore["mark"] = async (rows, change) => {
+    const places = rows.flatMap(({ place }) => (place === undefined ? [] : [place]));
+    if (places.length === 0) return true;
+    const isMarked = ({ place }: TaskListRow): boolean => places.some((one) => one.kind === place?.kind && one.id === place.id);
+    const shown = ctx.state.directory;
+    // Shown at once; the list read after it is what holds, whether it was let or not.
+    if (shown !== undefined) {
+      const markedIn = (list: readonly TaskListRow[]) => list.map((row) => (isMarked(row) ? markedRow(row, change) : row));
+      ctx.publish({ ...ctx.state, directory: { ...shown, rows: markedIn(shown.rows), needs: markedIn(shown.needs) } });
+    }
+    const answer = await client
+      .request("ui-preferences", { action: "mark", workspaceId: options.workspaceId, places, change })
+      .catch(() => undefined);
+    if (!ctx.disposed && (answer?.ok !== true || change.archived !== undefined)) await loadSessions(undefined, false, true);
+    return answer?.ok === true;
+  };
+  Object.assign(ctx, { mark, loadSessions, openTask, forget } satisfies Partial<StoreContext>);
 }

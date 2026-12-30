@@ -10,7 +10,6 @@ import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 import { forgetChatHistory, forgetMemoryTaught } from "../features/tasks/history-owner.js";
 import { browserProfileDirectory } from "../features/browser/profile.js";
 import type { PersonPurgeDependencies } from "../features/people/purge.js";
-import { removeSessionPreferences } from "../features/ui/preferences.js";
 import { cancelOpenedPurges, rememberAccounts, type ChannelPurgeDependencies } from "../features/channels/purge.js";
 import {
   BEGUN_AFRESH_MARK,
@@ -748,7 +747,6 @@ export function composeWorkflow(composed: AskingContext) {
       // A browser may still hold it open; one that is not here any more holds nothing.
       if (existsSync(profile)) await browser.clearProfile?.(workspaceId, { principalId }).catch(() => undefined);
       removeTreeSync(profile);
-      removeSessionPreferences(options.dataDirectory, workspaceId, principalId);
     },
     now: () => clock.now(),
     log: (level, message, fields) => logger[level](message, fields),

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -37,6 +38,9 @@ export interface MigrationResult {
   readonly applied: readonly string[];
   readonly alreadyApplied: readonly string[];
 }
+
+/** Its place in `tavi_schema_migrations` says since when what is new counts as unread. */
+export const SIDEBAR_MARKS_MIGRATION = "0062_sidebar_marks";
 
 export const MIGRATIONS: Migration[] = [
   {
@@ -1197,10 +1201,70 @@ BEGIN DELETE FROM tavi_chat_permits
       db.exec("ALTER TABLE tavi_devices ADD COLUMN belongs_to TEXT");
     },
   },
+  {
+    // What each person pinned, archived and read in the sidebar, by place (`SidebarPlaceSchema`), and how they have it
+    // laid out. A chat nobody marked counts as read up to when this was applied (`UNREAD_SINCE_SQL`).
+    id: SIDEBAR_MARKS_MIGRATION,
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_sidebar_marks (
+  workspace_id  TEXT NOT NULL,
+  principal_id  TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  subject_id    TEXT NOT NULL,
+  pinned_at     TEXT,
+  archived_at   TEXT,
+  seen_at       TEXT,
+  unread_at     TEXT,
+  PRIMARY KEY (workspace_id, principal_id, kind, subject_id)
+) WITHOUT ROWID`);
+      db.exec("CREATE INDEX tavi_sidebar_marks_subject_idx ON tavi_sidebar_marks (kind, subject_id)");
+      db.exec(`CREATE TABLE tavi_sidebar_layout (
+  workspace_id  TEXT NOT NULL,
+  principal_id  TEXT NOT NULL,
+  layout_json   TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, principal_id)
+) WITHOUT ROWID`);
+      // A conversation's own id, which its later chats have from the one before: a mark names no number or address.
+      db.exec("ALTER TABLE tavi_messaging_conversation_tasks ADD COLUMN place_id TEXT");
+      db.exec("CREATE INDEX tavi_messaging_conversation_tasks_place_idx ON tavi_messaging_conversation_tasks (place_id, active)");
+      db.exec(`CREATE TRIGGER tavi_conversation_place AFTER INSERT ON tavi_messaging_conversation_tasks WHEN NEW.place_id IS NULL BEGIN
+  UPDATE tavi_messaging_conversation_tasks SET place_id = COALESCE(
+    (SELECT o.place_id FROM tavi_messaging_conversation_tasks o WHERE o.connection_id = NEW.connection_id
+      AND o.external_conversation_id = NEW.external_conversation_id AND o.place_id IS NOT NULL ORDER BY o.epoch DESC LIMIT 1),
+    lower(hex(randomblob(16))))
+  WHERE connection_id = NEW.connection_id AND external_conversation_id = NEW.external_conversation_id AND epoch = NEW.epoch;
+END`);
+      const conversations = db
+        .prepare("SELECT DISTINCT connection_id, external_conversation_id FROM tavi_messaging_conversation_tasks")
+        .all() as { readonly connection_id: string; readonly external_conversation_id: string }[];
+      const placed = db.prepare(
+        "UPDATE tavi_messaging_conversation_tasks SET place_id = lower(hex(?)) WHERE connection_id = ? AND external_conversation_id = ?",
+      );
+      for (const one of conversations) placed.run(randomBytes(16), one.connection_id, one.external_conversation_id);
+      db.exec("CREATE INDEX tavi_tasks_device_chat_idx ON tavi_tasks (workspace_id, operation_key) WHERE operation_key GLOB 'device:*'");
+      // A place's marks go with it, whoever's they are.
+      const gone = (table: string, kind: string, id: string, unless = ""): void => {
+        db.exec(`CREATE TRIGGER tavi_sidebar_${kind}_gone AFTER DELETE ON ${table} ${unless}BEGIN
+  DELETE FROM tavi_sidebar_marks WHERE kind = '${kind}' AND subject_id = OLD.${id};
+END`);
+      };
+      gone("tavi_tasks", "chat", "task_id");
+      gone("tavi_devices", "device", "id");
+      gone("tavi_routines", "routine", "routine_id");
+      gone("tavi_schedules", "schedule", "schedule_id");
+      gone(
+        "tavi_messaging_conversation_tasks",
+        "conversation",
+        "place_id",
+        "WHEN NOT EXISTS (SELECT 1 FROM tavi_messaging_conversation_tasks WHERE place_id = OLD.place_id) ",
+      );
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
-const MAIN_ADMIN = { workspaceId: "default", principalId: "operator" } as const;
+export const MAIN_ADMIN = { workspaceId: "default", principalId: "operator" } as const;
 
 /** A row in `tavi_people` for everyone who acts here already, under the principal they act as (`0035_people`). */
 function seedPeople(db: Database): void {
@@ -1611,6 +1675,8 @@ export const APPLICATION_TABLES = [
   "tavi_onboarding_verifications",
   "tavi_onboarding_events",
   "tavi_center_versions",
+  "tavi_sidebar_marks",
+  "tavi_sidebar_layout",
 ] as const;
 
 /** The routine tables, which the routine release test checks a snapshot carries. */

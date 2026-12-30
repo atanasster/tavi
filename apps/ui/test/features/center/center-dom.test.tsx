@@ -129,6 +129,7 @@ function fakeStore(state: CanvasState): CanvasStore {
     replyToNotice: () => undefined,
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
+    mark: async () => true,
     forget: () => undefined,
     openTask: async () => undefined,
     getSnapshot: () => state,

@@ -100,6 +100,7 @@ interface StoreOps {
 type InstalledApi = Pick<
   CanvasStore,
   | "loadSessions"
+  | "mark"
   | "openTask"
   | "forget"
   | "answerQuestion"

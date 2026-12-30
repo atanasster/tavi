@@ -67,6 +67,7 @@ export type PeopleRepositoryPort = WorkerRepository<Public.PeopleRepositoryPort>
 export type DeviceRegistryPort = WorkerRepository<Public.DeviceRegistryPort>;
 export type PermitRepositoryPort = WorkerRepository<Public.PermitRepositoryPort>;
 export type ChatReachRepositoryPort = WorkerRepository<Public.ChatReachRepositoryPort>;
+export type SidebarRepositoryPort = WorkerRepository<Public.SidebarRepositoryPort>;
 export type DeviceRuleRepositoryPort = WorkerRepository<Public.DeviceRuleRepositoryPort>;
 export type HomeHistoryRepositoryPort = WorkerRepository<Public.HomeHistoryRepositoryPort>;
 export type DeviceSettingRepositoryPort = WorkerRepository<Public.DeviceSettingRepositoryPort>;

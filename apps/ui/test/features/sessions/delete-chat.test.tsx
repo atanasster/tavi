@@ -92,7 +92,6 @@ function Listed({
         selected={current}
         onSelect={() => undefined}
         onDelete={deletion.ask}
-        deleted={deletion.deleted}
       />
       {deletion.asked === undefined ? null : (
         <DeleteChat
@@ -136,13 +135,13 @@ describe("deleting a chat", () => {
       row("trip", "Trip"),
       row("mine", "Mine", { principalId: "operator", members: ["p-sam"] }),
       row("sams", "Sam's", { principalId: "p-sam", members: ["operator"] }),
+      row("old", "Old", { archived: true }),
     ]);
     expect(["Home", "Trip", "Mine", "Sam's"].map((title) => page.querySelector(label(title)) !== null)).toEqual([false, true, true, false]);
     // One that was archived is offered it as well.
-    await clickSettled(page.querySelector('[aria-label="Archive Trip"]'));
-    expect(page.querySelector(label("Trip"))).toBeNull();
+    expect(page.querySelector(label("Old"))).toBeNull();
     await clickSettled(button(page, "Archived") ?? page.querySelector('[aria-label="Archived chats"]'));
-    expect(page.querySelector(label("Trip"))).not.toBeNull();
+    expect(page.querySelector(label("Old"))).not.toBeNull();
   });
 
   it("says what goes and what stays, and forgets what the chat taught unless the box is cleared", async () => {
@@ -168,19 +167,15 @@ describe("deleting a chat", () => {
     expect(document.getElementById(ANNOUNCER_ID)?.textContent).toContain("Deleted Trip.");
   });
 
-  it("leaves the open chat, and drops the list's own marks of it", async () => {
+  it("leaves the open chat", async () => {
     const { client, deletes } = owner();
     const { page, leave } = await listed(client, [row("trip", "Trip", { principalId: "operator", members: ["p-sam"] })], "trip");
-    await clickSettled(page.querySelector('[aria-label="Pin Trip"]'));
-    const marks = () => Object.values({ ...localStorage }).join("");
-    expect(marks()).toContain("trip");
     await clickSettled(page.querySelector(label("Trip")));
     expect(dialog().textContent).toContain("Everyone it is shared with loses it too.");
     expect(box()).toBeNull();
     await clickSettled(button(dialog(), "Delete chat"));
     expect(deletes()[0]).toMatchObject({ keepMemory: false });
     expect(leave).toHaveBeenCalledWith("trip");
-    expect(marks()).not.toContain("trip");
     // The button that asked is gone with its row: the keyboard is not left nowhere.
     expect(document.activeElement?.id).toBe("main");
   });
@@ -226,37 +221,6 @@ describe("deleting a chat", () => {
     expect(dialog().textContent).toContain("mem0");
     await clickSettled(button(dialog(), "Close"));
     expect(dialog()).toBeNull();
-  });
-
-  it("leaves the owner's pins and archive as they are in a list drawn after a deletion", async () => {
-    const saved: unknown[] = [];
-    const marks = { pins: ["other"], archived: ["old"], seen: {} };
-    const client = {
-      request: async (command: string, payload: unknown) => {
-        if (command !== "ui-preferences") return { ok: false, error: { code: "INVALID_INPUT", message: "not in this test" } } as never;
-        const { action } = payload as { action: string };
-        if (action !== "get") saved.push(payload);
-        return { ok: true, result: { preferences: marks } } as never;
-      },
-    };
-    const store = { loadSessions: async () => undefined } as unknown as CanvasStore;
-    const directory = { rows: [row("other", "Other"), row("new", "New")], needs: [], needsTruncated: false, loading: false };
-    const page = await mountSettled(
-      <InWorkspace client={client} workspaceId="default" timeZone="UTC">
-        <SessionDirectory
-          state={{ connection: "ready", runs: [], directory }}
-          store={store}
-          homeChat
-          principal="operator"
-          selected={undefined}
-          onSelect={() => undefined}
-          deleted="trip"
-        />
-      </InWorkspace>,
-    );
-    await clickSettled(page.querySelector('[aria-label="Pin New"]'));
-    expect(JSON.stringify(saved.at(-1))).toContain('"archived":["old"]');
-    expect(JSON.stringify(saved.at(-1))).toContain('"other"');
   });
 
   it("stays open and says why when the owner refuses, and does nothing when it is cancelled", async () => {

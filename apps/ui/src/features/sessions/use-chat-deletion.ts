@@ -13,7 +13,7 @@ import type { CanvasStore } from "../chat/store/types.js";
  */
 export function useChatDeletion(store: CanvasStore, currentTaskId: string | undefined, leave: (taskId: string) => void) {
   const [asked, setAsked] = useState<TaskListRow>();
-  /** The last one deleted here: the list drops its own marks of it. */
+  /** The last one deleted here, said once its dialog has closed. */
   const [deleted, setDeleted] = useState<string>();
   /** The title of the one just deleted, until it is said: the next may be called the same. */
   const unsaid = useRef<string>(undefined);
@@ -28,7 +28,6 @@ export function useChatDeletion(store: CanvasStore, currentTaskId: string | unde
     asked,
     ask: setAsked,
     close: () => setAsked(undefined),
-    deleted,
     onDeleted: (taskId: string): void => {
       setDeleted(taskId);
       if (asked !== undefined) unsaid.current = rowTitle(asked);

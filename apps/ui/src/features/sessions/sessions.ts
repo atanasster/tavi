@@ -1,21 +1,10 @@
-import {
-  SessionPreferencesSchema,
-  TASK_ORIGINS,
-  TASK_SESSION_STATUSES,
-  type SessionPreferences,
-  type TaskListFilters,
-  type TaskListRow,
-  type UiPreferencesResult,
-} from "@tavi/contracts";
+import { TASK_ORIGINS, TASK_SESSION_STATUSES, type TaskListFilters, type TaskListRow } from "@tavi/contracts";
 
 import { isShared } from "../chat/shared-chat.js";
 import { localDate } from "../../lib/time.js";
 import { translateNow } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
-import type { SettingsClient } from "../../lib/ipc.js";
-import { readStoredJson, writeStoredJson } from "../../lib/storage.js";
 
-const SESSIONS_KEY = "tavi.sessions";
 /** Keyword search with explicit, validated status/origin prefixes. */
 export function sessionFilters(search: string): TaskListFilters {
   const words: string[] = [];
@@ -37,52 +26,6 @@ export function sessionFilters(search: string): TaskListFilters {
     ...(status.length ? { status: [...new Set(status)] } : {}),
     ...(origin.length ? { origin: [...new Set(origin)] } : {}),
   };
-}
-export type { SessionPreferences } from "@tavi/contracts";
-/**
- * The panel's pins, archive and seen marks live with the owner (`ui-preferences`):
- * `tavi ui` serves on a new port each start and a browser's storage is per
- * origin, port included, so a copy kept here only bridges the moment before
- * the owner answers — or a page whose owner cannot.
- */
-export function loadSessionPreferences(storage?: Pick<Storage, "getItem">): SessionPreferences {
-  // Kept entry by entry: one unreadable pin drops itself, not the reader's others.
-  const value = readStoredJson(SESSIONS_KEY, storage) as Partial<SessionPreferences> | null | undefined;
-  try {
-    return {
-      pins: (value?.pins ?? []).filter((id) => typeof id === "string"),
-      archived: (value?.archived ?? []).filter((id) => typeof id === "string"),
-      seen: Object.fromEntries(Object.entries(value?.seen ?? {}).filter(([, at]) => typeof at === "string")),
-    };
-  } catch {
-    return { pins: [], archived: [], seen: {} };
-  }
-}
-/** The session remains usable with storage disabled. */
-export function saveSessionPreferences(value: SessionPreferences, storage?: Pick<Storage, "setItem">): void {
-  writeStoredJson(SESSIONS_KEY, value, storage);
-}
-/** The owner's copy, or `undefined` when it cannot answer: the local copy stands in. */
-export async function fetchSessionPreferences(client: SettingsClient, workspaceId: string): Promise<SessionPreferences | undefined> {
-  try {
-    const answer = await client.request("ui-preferences", { action: "get", workspaceId });
-    if (!answer.ok) return undefined;
-    const value = (answer.result as UiPreferencesResult | undefined)?.preferences;
-    return value === undefined ? undefined : SessionPreferencesSchema.parse(value);
-  } catch {
-    return undefined;
-  }
-}
-export async function storeSessionPreferences(
-  client: SettingsClient,
-  workspaceId: string,
-  preferences: SessionPreferences,
-): Promise<boolean> {
-  try {
-    return (await client.request("ui-preferences", { action: "set", workspaceId, preferences })).ok;
-  } catch {
-    return false;
-  }
 }
 /**
  * The sidebar group a session falls in. A finished one is grouped by the day

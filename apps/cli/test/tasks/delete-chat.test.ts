@@ -51,32 +51,27 @@ async function household(fsRoots: readonly string[] = []) {
 const refusal = async (asked: ReturnType<Asker["ask"]>) => (await asked).error?.i18n?.key;
 
 describe("deleting a chat", () => {
-  it("erases it with its folder, its trash, its browser pages and everybody's marks, and nothing of another", async () => {
-    const { admin, sam, runtime, repositories, theirs, mine, folderOf, remove, there, directory } = await household();
+  it("erases it with its folder, its trash, its browser pages and its marks, and nothing of another", async () => {
+    const { admin, runtime, repositories, theirs, mine, folderOf, remove, there, directory } = await household();
     const { approving, reviewing, artifactId } = theirs;
     const trashed = join(directory, "chats", ".trash");
     for (const folder of [folderOf(approving), folderOf(reviewing), join(trashed, `${approving}-20260501T100000Z`)]) {
       mkdirSync(folder, { recursive: true });
       writeFileSync(join(folder, "notes.txt"), "quillfeather");
     }
-    const preferences = {
-      pins: [approving, reviewing],
-      archived: [approving],
-      seen: { [approving]: "2026-05-01T10:00:00.000Z", [reviewing]: "2026-05-01T10:00:00.000Z" },
-    };
-    for (const asker of [admin, sam]) expect(await asker.ask("ui-preferences", { action: "set", preferences })).toMatchObject({ ok: true });
+    const places = [approving, reviewing].map((id) => ({ kind: "chat", id }));
+    const pinBoth = async (asker: Asker) => await asker.ask("ui-preferences", { action: "mark", places, change: { pinned: true } });
+    expect((await pinBoth(admin)).result).toEqual({ marked: 2 });
 
     expect(await remove(admin, approving)).toEqual(expect.objectContaining({ ok: true, result: { taskId: approving, memories: 0 } }));
     expect(await there(approving)).toBe(false);
     expect(await repositories.browserHistory.sessions({ workspaceId: "default", taskIds: [approving], limit: 10 })).toEqual([]);
     expect(existsSync(folderOf(approving))).toBe(false);
     expect(readFileSync(join(folderOf(reviewing), "notes.txt"), "utf8")).toBe("quillfeather");
-    const left = { pins: [reviewing], archived: [], seen: { [reviewing]: "2026-05-01T10:00:00.000Z" } };
-    for (const asker of [admin, sam]) {
-      expect((await asker.ask("ui-preferences", { action: "get" })).result).toEqual({ preferences: left });
-      // Nor does a page that still has them put them back.
-      expect((await asker.ask("ui-preferences", { action: "set", preferences })).result).toEqual({ preferences: left });
-    }
+    // Nor does a page that still has it mark it again.
+    expect((await pinBoth(admin)).result).toEqual({ marked: 1 });
+    const { rows } = (await admin.ask("tasks", { action: "list", pinned: true })).result as { rows: { taskId: string }[] };
+    expect(rows.map(({ taskId }) => taskId)).toEqual([reviewing]);
     // The other chat, its files, and Sam's are as they were.
     expect(await runtime.store.getArtifact(artifactId)).toBeDefined();
     for (const taskId of [reviewing, mine.approving, mine.reviewing]) expect(await there(taskId)).toBe(true);

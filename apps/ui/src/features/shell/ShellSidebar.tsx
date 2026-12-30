@@ -41,7 +41,6 @@ export function ShellSidebar({
   newSession,
   newLabel,
   onDelete,
-  deleted,
   newPrivateSession,
   newOwnSession,
   openHome,
@@ -75,8 +74,6 @@ export function ShellSidebar({
   readonly newLabel: string;
   /** Asks whether to delete a chat for good. */
   readonly onDelete: (row: TaskListRow) => void;
-  /** The chat last deleted on this page. */
-  readonly deleted: string | undefined;
   readonly newPrivateSession: ReturnType<typeof useChatNavigation>["newPrivateSession"];
   readonly openHome: ReturnType<typeof useChatNavigation>["openHome"];
   readonly newOwnSession: ReturnType<typeof useChatNavigation>["newOwnSession"];
@@ -125,7 +122,6 @@ export function ShellSidebar({
             foldOnPhone();
           }}
           onDelete={onDelete}
-          deleted={deleted}
           onNew={newSession}
           newLabel={newLabel}
           onNewPrivate={newPrivateSession}

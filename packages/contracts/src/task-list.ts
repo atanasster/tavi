@@ -5,6 +5,7 @@ import { TASK_NEEDS } from "./need-kinds.js";
 import { CONVERSATION_HOME_KINDS } from "./messaging.js";
 import { CHAT_KINDS, CHAT_MEMORY_MODES, TASK_ORIGINS } from "./ports/tasks.js";
 import { TASK_SUMMARY_STATES, TASK_SUMMARY_TEXT_MAX } from "./task-summaries.js";
+import { SidebarPlaceSchema } from "./ui-preferences.js";
 
 /** Session list bounds also keep worst-case escaped Unicode within one IPC frame. */
 export const TASK_LIST_LIMIT = 100;
@@ -68,6 +69,12 @@ export const TaskListFiltersSchema = z
     chatKinds: z.array(z.enum(TASK_LIST_CHAT_KINDS)).min(1).max(TASK_LIST_CHAT_KINDS.length).optional(),
     /** Only these chats, whichever of them the reader reaches: one that is not listed is not there for them. */
     taskIds: z.array(IdSchema).min(1).max(TASK_LIST_DEFAULT_LIMIT).optional(),
+    /** By the archive marks of whoever asks: without them, only them, or both (`any`, when absent). What needs them is listed under `no` too. */
+    archived: z.enum(["no", "only", "any"]).optional(),
+    /** Only what whoever asks has not read. */
+    unread: z.literal(true).optional(),
+    /** Only what they pinned. */
+    pinned: z.literal(true).optional(),
     /** Only the side chats opened from this chat. */
     parentChatId: IdSchema.optional(),
     // SQLite stores UTC milliseconds; normalize accepted ISO precision to match.
@@ -170,6 +177,13 @@ export const TaskListRowSchema = z
       .object({ kind: z.enum(CONVERSATION_HOME_KINDS), epoch: z.number().int().nonnegative() })
       .strict()
       .optional(),
+    /** Where the marks below are kept: the device, conversation or routine the chat is part of now, else the chat itself. Absent from an older owner. */
+    place: SidebarPlaceSchema.optional(),
+    /** As whoever asks marked its place. */
+    pinned: z.literal(true).optional(),
+    archived: z.literal(true).optional(),
+    /** It said something since they last read it, and is done. A device's chat never is: what is said to it was heard there. */
+    unread: z.literal(true).optional(),
     /** Who else is in the chat, first added first (`TaskRecord.members`). Absent: nobody, or an older owner. */
     members: z.array(IdSchema).min(1).optional(),
   })

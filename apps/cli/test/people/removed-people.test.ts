@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { sha256Hex } from "@tavi/node-kit";
 import { exportPerson, exportTables } from "@tavi/runtime";
 import { temporaryDirectories } from "@tavi/test-support";
 import Database from "better-sqlite3";
@@ -8,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { browserProfileDirectory } from "../../src/features/browser/profile.js";
 import { purgeRemovedPeople } from "../../src/features/people/purge.js";
-import { SAM } from "../support/household.js";
+import { ownerOf, SAM, withSam } from "../support/household.js";
 import { twoPeople, WORDS } from "../support/two-people.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-removed-people-" });
@@ -150,5 +151,20 @@ describe("somebody taken out", () => {
         code: "INVALID_INPUT",
       });
     expect(readFileSync(join(mine, "chats", "letters.txt"), "utf8")).toBe("from before");
+  });
+
+  it("leaves no file of an earlier release's pins behind for somebody who was taken out before", async () => {
+    const directory = directories.create();
+    const hashed = (id: string): string => sha256Hex(id).slice(0, 32);
+    const files = join(directory, "ui", hashed("default"));
+    mkdirSync(files, { recursive: true });
+    writeFileSync(join(files, `${hashed(SAM)}.json`), JSON.stringify({ pins: ["task-1"], archived: [], seen: {} }));
+    await ownerOf(directory, running, {
+      prepare: async (people) => {
+        await withSam(people);
+        await people.update({ workspaceId: "default", principalId: SAM }, { state: "removed", removedAt: "2026-03-01T08:00:00.000Z" });
+      },
+    });
+    expect(readdirSync(files)).toEqual([]);
   });
 });

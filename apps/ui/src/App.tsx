@@ -585,7 +585,6 @@ export function App({
             newSession={newSession}
             newLabel={newLabel}
             onDelete={deletion.ask}
-            deleted={deletion.deleted}
             newPrivateSession={newPrivateSession}
             openHome={openHome}
             newOwnSession={newOwnSession}

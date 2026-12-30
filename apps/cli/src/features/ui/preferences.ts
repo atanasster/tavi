@@ -1,116 +1,100 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 import {
-  EMPTY_SESSION_PREFERENCES,
-  SessionPreferencesSchema,
-  TaviError,
-  type SessionPreferences,
+  FormerSidebarMarksSchema,
+  isHousehold,
+  type AsyncPersistenceRepositories,
+  type FormerSidebarMarks,
+  type SidebarLayoutAnswer,
+  type SidebarMarkAnswer,
+  type SidebarOwner,
+  type SidebarPlace,
   type UiPreferencesPayload,
-  type UiPreferencesResult,
 } from "@tavi/contracts";
-import { serialLock, sha256Hex, writeJsonAtomic } from "@tavi/node-kit";
+import { sha256Hex } from "@tavi/node-kit";
 
-/**
- * The sessions panel's pins, archive and seen marks, kept per workspace under
- * the data directory (`ui/<workspace hash>.json`) the way the messaging
- * settings are: written whole through a rename, so a crash mid-write leaves
- * the previous file rather than half of a new one. Everyone but the main
- * admin has a file of their own, `ui/<workspace hash>/<person hash>.json`.
- */
-const preferencesPath = (directory: string, workspaceId: string, principalId: string | undefined): string => {
-  const name = (id: string): string => sha256Hex(id).slice(0, 32);
-  const workspace = join(directory, "ui", name(workspaceId));
-  return principalId === undefined ? `${workspace}.json` : join(workspace, `${name(principalId)}.json`);
-};
+import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
+import { chatAccess, type ChatViewer } from "../tasks/access.js";
 
-/** The preferences of `principalId`; of the main admin, when it is left out. */
-export function readSessionPreferences(directory: string, workspaceId: string, principalId?: string): SessionPreferences {
-  try {
-    return SessionPreferencesSchema.parse(JSON.parse(readFileSync(preferencesPath(directory, workspaceId, principalId), "utf8")));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { ...EMPTY_SESSION_PREFERENCES };
-    throw new TaviError("INVALID_INPUT", "Saved session preferences could not be read.");
-  }
+/** What a person keeps of their sidebar: their marks on its rows, and how they have it laid out. */
+
+export interface UiPreferencesDependencies {
+  readonly viewer: ChatViewer;
+  readonly repositories: Pick<AsyncPersistenceRepositories, "sidebar" | "tasks">;
+  /** Whose a device is; undefined for one that is not here. */
+  readonly holderOf: (deviceId: string) => string | undefined;
+  readonly now: () => string;
 }
 
-/** Deletes the preferences of somebody other than the main admin. */
-export const removeSessionPreferences = (directory: string, workspaceId: string, principalId: string): void =>
-  rmSync(preferencesPath(directory, workspaceId, principalId), { force: true });
+export async function uiPreferencesCommand(
+  { viewer, repositories: { sidebar, tasks }, holderOf, now }: UiPreferencesDependencies,
+  input: UiPreferencesPayload,
+): Promise<{ ok: true; result: SidebarLayoutAnswer | SidebarMarkAnswer } | IpcRefusal> {
+  const { workspaceId } = input;
+  const principalId = viewer.principalOf(workspaceId);
+  if (principalId === undefined) return refuseKeyed("NOT_FOUND", "error.workspace.notConfigured", { workspaceId });
+  const whose: SidebarOwner = { workspaceId, principalId };
+  if (input.action === "get") return { ok: true, result: { layout: await sidebar.layout(whose) } };
+  if (input.action === "layout") {
+    await sidebar.setLayout(whose, input.layout, now());
+    return { ok: true, result: { layout: input.layout } };
+  }
+  /** Whether it has a row in this person's list: a household's device has one for everybody at home, its chat or not. */
+  const isListed = async (place: SidebarPlace): Promise<boolean> => {
+    if (place.kind === "device") {
+      const holder = holderOf(place.id);
+      if (holder !== undefined && (!viewer.ownOnly || holder === principalId || isHousehold(holder))) return true;
+    }
+    const taskId = await sidebar.chatIn(workspaceId, place);
+    return taskId !== undefined && chatAccess(viewer, await tasks.get(taskId)) !== undefined;
+  };
+  // A page that was open while a chat was deleted still names it: the others are marked all the same.
+  const there = await Promise.all(input.places.map(isListed));
+  const places = input.places.filter((_, index) => there[index]);
+  // One answer for what is not there and for what is somebody else's.
+  if (places.length === 0) return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.places[0]?.id ?? "" });
+  await sidebar.mark(whose, places, input.change, now());
+  return { ok: true, result: { marked: places.length } };
+}
 
-const without = ({ pins, archived, seen }: SessionPreferences, gone: ReadonlySet<string>): SessionPreferences => ({
-  pins: pins.filter((id) => !gone.has(id)),
-  archived: archived.filter((id) => !gone.has(id)),
-  seen: Object.fromEntries(Object.entries(seen).filter(([id]) => !gone.has(id))),
-});
+export interface FormerMarksDependencies {
+  readonly dataDirectory: string;
+  readonly sidebar: AsyncPersistenceRepositories["sidebar"];
+  /** Everybody whose file may be there, asked for only where there are any. */
+  readonly people: () => Promise<readonly (SidebarOwner & { readonly primary: boolean })[]>;
+  readonly now: () => string;
+  readonly warn: (message: string, fields: Readonly<Record<string, unknown>>) => void;
+}
 
-const chatsOf = ({ pins, archived, seen }: SessionPreferences): readonly string[] => [...pins, ...archived, ...Object.keys(seen)];
-
-/** Saves in the order they were asked for: one waits to learn which chats exist, and the next would overtake it. */
-const inOrder = serialLock();
-
-/** Takes chats that are gone out of everybody's pins, archive and seen marks, after the saves asked for before. */
-export const forgetSessionPreferences = async (directory: string, workspaceId: string, taskIds: readonly string[]): Promise<void> =>
-  await inOrder(async () => dropMarks(directory, workspaceId, taskIds));
-
-function dropMarks(directory: string, workspaceId: string, taskIds: readonly string[]): void {
-  const gone = new Set(taskIds);
-  const own = preferencesPath(directory, workspaceId, undefined);
-  const others = own.slice(0, -".json".length);
-  for (const path of [own, ...filesIn(others)]) {
-    let saved: SessionPreferences;
-    try {
-      saved = SessionPreferencesSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-    } catch {
-      // Nothing saved, or nothing that can be read: it names no chat to anybody.
+/**
+ * Takes over the marks that a release before this one kept under `ui/`: the main admin's in `<workspace hash>.json`,
+ * anybody else's in `<workspace hash>/<person hash>.json`. Each file goes once its marks are in the database; one that
+ * cannot be read is set aside, so it is tried once.
+ */
+export async function takeOverFormerMarks({ dataDirectory, sidebar, people, now, warn }: FormerMarksDependencies): Promise<void> {
+  const directory = join(dataDirectory, "ui");
+  const name = (id: string): string => sha256Hex(id).slice(0, 32);
+  if (!existsSync(directory)) return;
+  for (const { workspaceId, principalId, primary } of await people()) {
+    const workspace = join(directory, name(workspaceId));
+    const path = primary ? `${workspace}.json` : join(workspace, `${name(principalId)}.json`);
+    if (!existsSync(path)) continue;
+    const marks = readFormerMarks(path);
+    if (marks === undefined) {
+      warn("the pins and archive of an earlier release could not be read, and are not taken over", { path });
+      renameSync(path, `${path}.unreadable`);
       continue;
     }
-    const left = without(saved, gone);
-    if (JSON.stringify(left) !== JSON.stringify(saved)) writeJsonAtomic(path, left);
+    await sidebar.takeOver({ workspaceId, principalId }, marks, now());
+    rmSync(path);
   }
 }
 
-const filesIn = (directory: string): readonly string[] => {
+function readFormerMarks(path: string): FormerSidebarMarks | undefined {
   try {
-    return readdirSync(directory)
-      .filter((name) => name.endsWith(".json"))
-      .map((name) => join(directory, name));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-};
-
-/**
- * Reads or saves them. A page that was open while a chat was deleted still has its marks, and sends them: a chat that
- * was not saved before is only when it `exists`.
- */
-export async function uiPreferencesCommand(
-  directory: string,
-  input: UiPreferencesPayload,
-  exists: (taskId: string) => Promise<boolean>,
-  principalId?: string,
-): Promise<{ ok: true; result: UiPreferencesResult }> {
-  if (input.action === "get")
-    return { ok: true, result: { preferences: readSessionPreferences(directory, input.workspaceId, principalId) } };
-  const { preferences: asked } = input;
-  return await inOrder(async () => {
-    const known = new Set(savedChats(directory, input.workspaceId, principalId));
-    const added = [...new Set(chatsOf(asked))].filter((id) => !known.has(id));
-    const there = await Promise.all(added.map(exists));
-    const preferences = without(asked, new Set(added.filter((_, index) => there[index] !== true)));
-    const path = preferencesPath(directory, input.workspaceId, principalId);
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    writeJsonAtomic(path, preferences);
-    return { ok: true, result: { preferences } };
-  });
-}
-
-/** The chats saved now; none where what is saved cannot be read, which a save replaces. */
-function savedChats(directory: string, workspaceId: string, principalId: string | undefined): readonly string[] {
-  try {
-    return chatsOf(readSessionPreferences(directory, workspaceId, principalId));
+    return FormerSidebarMarksSchema.parse(JSON.parse(readFileSync(path, "utf8")));
   } catch {
-    return [];
+    return undefined;
   }
 }

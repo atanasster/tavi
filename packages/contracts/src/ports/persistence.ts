@@ -26,6 +26,7 @@ import type { DeviceRuleRepositoryPort } from "../device-rules.js";
 import type { DeviceSettingRepositoryPort } from "../device-settings.js";
 import type { HomeHistoryRepositoryPort } from "../home-history.js";
 import type { ChatReachRepositoryPort } from "../chat-reach.js";
+import type { SidebarRepositoryPort } from "../ui-preferences.js";
 import type { PermitRepositoryPort } from "../permits.js";
 import type { PeopleRepositoryPort } from "../people-store.js";
 import type { OnboardingRepositoryPort } from "../onboarding.js";
@@ -129,6 +130,7 @@ export type PersistenceRepositories = {
   /** What chats are called by each other, and which may write to which. */
   readonly chatReach: ChatReachRepositoryPort;
   readonly deviceRules: DeviceRuleRepositoryPort;
+  readonly sidebar: SidebarRepositoryPort;
   readonly deviceSettings: DeviceSettingRepositoryPort;
   /** What the home's readings were, of those a person had it remember. */
   readonly homeHistory: HomeHistoryRepositoryPort;

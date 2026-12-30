@@ -190,7 +190,8 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
   },
   "ui-preferences": {
     get: "member",
-    set: "member",
+    mark: "member",
+    layout: "member",
   },
   memory: {
     list: "member",

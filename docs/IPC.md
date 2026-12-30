@@ -105,6 +105,9 @@ Give `models test`, `models discover` and `schedules run` a request timeout of a
   | `redactToolResults` | whether tool output is masked (on unless set `false`) |
   | `memory` | the memory section with every default resolved |
 - **`reports`**: `list` with `workspaceId`, `limit` (at most 52) and an optional `from`/`to` period window: the report history and the rows that could not be read, as `tavi reports list` and `trends` read it offline. Read-only.
+- **`ui-preferences`**: one person's sidebar, a person's own whoever asks.
+  - `{ action: "mark", workspaceId, places, change }` marks up to 200 places at once and answers `{ marked }`, how many of them are there for whoever asks; `NOT_FOUND` when none is. A place is `{ kind, id }`, as each row of `tasks list` names its own in `place`: a `chat`, or the `device`, `conversation`, `routine` or `schedule` it is part of now. The mark stays there when another chat takes its place. `change` is any of `pinned`, `archived` and `read` (with `upTo`, the time up to which it was read): pinning brings back what was archived, and archiving unpins.
+  - `{ action: "get", workspaceId }` and `{ action: "layout", workspaceId, layout }` read and save how the sidebar is laid out, whole.
 - **`projects`**: `list` (at most 100, with `truncated`), `show`, `enable`, `disable` and `remove` by `projectId`, and `add` with `{ project }`, validated by the same schema the registry and the collectors use.
 - **`plugin-commands`**: `{ action: "list" }` answers `{ commands }`, each `{ name, pluginId, description }` as typed (`<plugin>:<name>` when a front end keeps the name or two plugins share it); `{ action: "run", name, args, workspaceId?, taskId? }` runs one as the workspace's operator and answers `{ text }`, masked — `NOT_FOUND` when no plugin adds it. The canvas may send both. Nothing reaches a model.
 - **`plugins`**: `list` and `show` answer `PluginView`s with each plugin's `phase` in this owner (`ready`, `failed` with its `error`, `not_composed`, `degraded` when its hooks are suspended, …), and for a plugin with hooks its `mods` (per version too): each hook's `event`, `match`, `onFailure`, the author's `disclosure` and Tavi's `reads` line.
@@ -266,13 +269,14 @@ How notices are posted and read:
 
 A **chat** is a root task as a person sees it. IPC commands and fields keep `task` (`tasks`, `taskId`), and `session` names only browser sessions; the scope value `session` of an approval is a chat grant.
 
-`tasks` with `action: "list"` (`{ workspaceId?, status?, origin?, principalId?, channelKinds?, chatKinds?, parentChatId?, taskIds?, since?, until?, query?, limit?, cursor?, order?, includeDelegated?, needs? }`) answers `{ action: "list", rows, nextCursor?, truncated }`, at most `limit` rows (default 50, at most 100) and a `nextCursor` for the next page.
+`tasks` with `action: "list"` (`{ workspaceId?, status?, origin?, principalId?, channelKinds?, chatKinds?, parentChatId?, taskIds?, since?, until?, query?, limit?, cursor?, order?, includeDelegated?, needs?, archived?, unread?, pinned? }`) answers `{ action: "list", rows, nextCursor?, truncated }`, at most `limit` rows (default 50, at most 100) and a `nextCursor` for the next page.
 
 The filters:
 
 | Filter | Meaning |
 | --- | --- |
 | `order` | `"updated"` (the default: last touched first, every Home it matches before the rest, paged in that order) or `"created"` (newest prompt first, for grouping by the day it was asked) |
+| `archived`, `unread`, `pinned` | by the marks of whoever asks: `archived` `"no"` (without them, except what needs the reader), `"only"` or `"any"` (the default); `unread: true` and `pinned: true` only those. Applied before the page is cut, so a page is full whatever is archived |
 | `since`/`until` | bound the same column the order reads |
 | `cursor` | valid only for the order and filters it came from — another one is `INVALID_INPUT`, so restart the list |
 | `includeDelegated` | `true` lists workers too, each with `rootTaskId`. Otherwise a delegation worker is not a row of its own: its root task's row counts it in `delegated` (the worker's parent, for a worker recorded without a root) |
@@ -288,6 +292,7 @@ What a row carries:
 - `chatKind` and `parentChatId` when it has them. A schedule's, reminder's or routine's fire is recorded `chatKind: "run"`, as `tavi run` is.
 - `status`: `submitted`, `working`, `input-required`, `completed`, `canceled`, `failed` or `unknown`. A Home is never `completed` or `failed` — its latest turn ended, it is `idle`. A status a client does not know reads as `unknown`; a canvas tab or `tavi chat` from before `idle` cannot read such a list, so reload or restart it after upgrading the owner.
 - `conversationHome: { kind: "direct" | "group", epoch }` on a messaging conversation's Home — the current epoch's task of a DM or group on a channel, never the owner's local connection's nor a forum topic's side chat. `kind` is read from the conversation's ids (a Telegram group's chat id is negative), `epoch` counts its `/new`s; an ended epoch's task has none.
+- `place` (`{ kind, id }`), where the marks of whoever asks are kept, and `pinned`, `archived` and `unread`, each `true` or absent. `unread`: it was last touched since they read it, or since Tavi began to keep that, and is not being answered. A device's chat never is, nor one that a channel's `/new` ended.
 - `needs`, which merges its own with its workers' (those are `descendantNeeds` as well); `ownNeeds` is the task's own alone, which is what an inbox shows on it, since a worker's question or review is its own row's.
 - `waitsFor`, in a chat several people share: somebody other than the reader whose turn is waiting. `needs` then holds only what the reader is to answer. A list read at the host's terminal has no reader, so it says every need and never `waitsFor`.
 - `principalId`, the person the task runs for.

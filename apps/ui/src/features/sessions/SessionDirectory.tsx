@@ -9,20 +9,11 @@ import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { directoryRows, TASK_STATUS_LABELS } from "../shell/shell.js";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAnnounce } from "../../hooks/use-announce.js";
-import type { TaskListFilters, TaskListRow } from "@tavi/contracts";
+import type { SidebarChange, TaskListFilters, TaskListRow } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { useT } from "../../lib/i18n.js";
 import { withParts } from "../../ui/with-parts.js";
-import {
-  directoryLayout,
-  fetchSessionPreferences,
-  groupHeading,
-  loadSessionPreferences,
-  saveSessionPreferences,
-  sessionFilters,
-  storeSessionPreferences,
-  type SessionPreferences,
-} from "./sessions.js";
+import { directoryLayout, groupHeading, sessionFilters } from "./sessions.js";
 import type { CanvasState, CanvasStore } from "../chat/store/types.js";
 import { Failure, Pending } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
@@ -38,7 +29,6 @@ export function SessionDirectory({
   selected,
   onSelect,
   onDelete,
-  deleted,
   onNew,
   newLabel,
   onNewOwn,
@@ -56,8 +46,6 @@ export function SessionDirectory({
   readonly onSelect: (id: string) => void;
   /** Asks whether to delete a chat for good. */
   readonly onDelete?: ((row: TaskListRow) => void) | undefined;
-  /** The chat last deleted on this page: its marks here go with it, as the owner's copy of them did. */
-  readonly deleted?: string | undefined;
   readonly onNew?: (() => void) | undefined;
   readonly newLabel?: string | undefined;
   /** *New chat* of its own, beside *New side chat* while Home is on. */
@@ -69,75 +57,42 @@ export function SessionDirectory({
   readonly onCollapse?: (() => void) | undefined;
 }) {
   const t = useT();
-  const { client, workspaceId } = useWorkspace();
+  const { workspaceId } = useWorkspace();
   const timeZone = useTimeZone();
   const home = useAtHome();
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string>();
   const [archived, setArchived] = useState(false);
-  const [preferences, setPreferences] = useState(() => loadSessionPreferences());
-  // The owner's copy is the one that outlives a restart. Until it answers, the
-  // reader works on the local copy; a change made meanwhile wins over the
-  // answer, and nothing is written back before the answer — or its failure —
-  // so an empty page never overwrites what the owner remembers.
-  const owner = useRef<"loading" | "ready" | "unreachable">("loading");
-  const touched = useRef(false);
   const filters = useRef<TaskListFilters>({});
   useEffect(() => {
-    let live = true;
-    owner.current = "loading";
-    touched.current = false;
-    void fetchSessionPreferences(client, workspaceId).then((value) => {
-      if (!live) return;
-      owner.current = value === undefined ? "unreachable" : "ready";
-      if (value !== undefined && !touched.current) setPreferences(value);
-    });
-    return () => {
-      live = false;
-    };
-  }, [client, workspaceId]);
-  useEffect(() => {
-    saveSessionPreferences(preferences);
-    if (touched.current && owner.current === "ready") void storeSessionPreferences(client, workspaceId, preferences);
-  }, [preferences, client, workspaceId]);
-  const change = (update: (value: SessionPreferences) => SessionPreferences) => {
-    touched.current = true;
-    setPreferences(update);
-  };
-  useEffect(() => {
-    if (deleted === undefined) return;
-    // The owner has dropped its own marks of it: this is no change of the reader's, which would win over the owner's copy.
-    setPreferences(({ pins, archived: away, seen }) => ({
-      pins: pins.filter((id) => id !== deleted),
-      archived: away.filter((id) => id !== deleted),
-      seen: Object.fromEntries(Object.entries(seen).filter(([id]) => id !== deleted)),
-    }));
-  }, [deleted]);
-  useEffect(() => {
     try {
-      filters.current = sessionFilters(search);
+      filters.current = { ...sessionFilters(search), archived: archived ? "only" : "no" };
       setError(undefined);
     } catch (failure) {
       setError(errorMessage(failure));
       return;
     }
     void store.loadSessions(filters.current);
-  }, [search, store]);
+  }, [search, archived, store]);
   const directory = state.directory;
   // Said once, before the directory first answers: an empty list's later refreshes (every few seconds) stay quiet.
   const answered = useRef(false);
   if (directory !== undefined && !directory.loading) answered.current = true;
   const rows = directoryRows(state, workspaceId, principal);
+  // What is said in the chat on screen is read as it comes; once each, so that it can be marked unread while it is open.
+  const read = useRef<string>(undefined);
   useEffect(() => {
     const row = rows.find((row) => row.taskId === selected);
-    if (row !== undefined && preferences.seen[row.taskId] !== row.updatedAt)
-      change((value) => ({ ...value, seen: { ...value.seen, [row.taskId]: row.updatedAt } }));
-  }, [rows, selected, preferences.seen]);
-  // Archiving wins over an open need: the Center's Needs queue still lists it.
+    if (row === undefined) return;
+    const said = `${row.taskId}|${row.updatedAt}`;
+    if (row.unread !== true || read.current === said) return;
+    read.current = said;
+    void store.mark([row], { read: true, upTo: row.updatedAt });
+  }, [rows, selected]);
+  // What needs the reader is listed though it is archived.
   const visible = rows
-    .filter((row) => preferences.archived.includes(row.taskId) === archived)
-    .slice()
-    .sort((a, b) => Number(preferences.pins.includes(b.taskId)) - Number(preferences.pins.includes(a.taskId)));
+    .filter((row) => (archived ? row.archived === true : row.archived !== true || row.needs.length > 0))
+    .sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
   const layout = directoryLayout(visible, homeChat, timeZone, principal);
   // Home has no task until its first message: listed anyway, so a reader who began with + can reach it.
   const homePlaceholder =
@@ -161,8 +116,8 @@ export function SessionDirectory({
     return () => clearTimeout(timer);
   }, [searching, count, search]);
   useAnnounce(found);
-  const toggle = (key: "pins" | "archived", id: string) =>
-    change((value) => ({ ...value, [key]: value[key].includes(id) ? value[key].filter((item) => item !== id) : [...value[key], id] }));
+  const save = async (row: TaskListRow, change: SidebarChange): Promise<void> =>
+    setError((await store.mark([row], change)) ? undefined : t("sessions.notSaved"));
   /** One chat's row, and the side chats opened from it beneath it. */
   const item = (row: TaskListRow, side = false): ReactNode => (
     <Fragment key={row.taskId}>
@@ -192,30 +147,28 @@ export function SessionDirectory({
             {home === undefined || !isShared(row) ? null : <PeopleInitials row={row} home={home} />}
             {row.chatKind === "home" && !isHousehold(row.principalId) ? <OnlyYou /> : null}
             <ChatMarks row={row} />
-            {preferences.seen[row.taskId] !== row.updatedAt ? (
-              <span className="unread-dot" role="img" aria-label={t("sessions.unread")} />
-            ) : null}
+            {row.unread === true ? <span className="unread-dot" role="img" aria-label={t("sessions.unread")} /> : null}
           </span>
         </Button>
         <div className="actions session-actions">
           <IconButton
-            icon={preferences.pins.includes(row.taskId) ? "unpin" : "pin"}
+            icon={row.pinned === true ? "unpin" : "pin"}
             size="sm"
             className="button-xs"
-            label={preferences.pins.includes(row.taskId) ? t("sessions.unpin") : t("sessions.pin")}
-            onClick={() => toggle("pins", row.taskId)}
-            aria-pressed={preferences.pins.includes(row.taskId)}
-            aria-label={t(preferences.pins.includes(row.taskId) ? "sessions.unpinLabel" : "sessions.pinLabel", { title: rowTitle(row) })}
+            label={row.pinned === true ? t("sessions.unpin") : t("sessions.pin")}
+            onClick={() => void save(row, { pinned: row.pinned !== true })}
+            aria-pressed={row.pinned === true}
+            aria-label={t(row.pinned === true ? "sessions.unpinLabel" : "sessions.pinLabel", { title: rowTitle(row) })}
           />
           <IconButton
-            icon={preferences.archived.includes(row.taskId) ? "unarchive" : "archive"}
+            icon={row.archived === true ? "unarchive" : "archive"}
             size="sm"
             className="button-xs"
-            label={preferences.archived.includes(row.taskId) ? t("sessions.unarchive") : t("sessions.archive")}
-            aria-label={t(preferences.archived.includes(row.taskId) ? "sessions.unarchiveLabel" : "sessions.archiveLabel", {
+            label={row.archived === true ? t("sessions.unarchive") : t("sessions.archive")}
+            aria-label={t(row.archived === true ? "sessions.unarchiveLabel" : "sessions.archiveLabel", {
               title: rowTitle(row),
             })}
-            onClick={() => toggle("archived", row.taskId)}
+            onClick={() => void save(row, { archived: row.archived !== true })}
           />
           {onDelete === undefined || !isDeletable(row, principal ?? MAIN_ADMIN) ? null : (
             <IconButton
@@ -273,10 +226,8 @@ export function SessionDirectory({
             ? t("sessions.noMatch")
             : archived
               ? t("sessions.noArchived")
-              : rows.length > 0
-                ? directory.nextCursor
-                  ? t("sessions.allLoadedArchived")
-                  : t("sessions.allArchived")
+              : directory.allArchived === true || rows.length > 0
+                ? t("sessions.allArchived")
                 : t("sessions.noChats")}
         </p>
       ) : null}

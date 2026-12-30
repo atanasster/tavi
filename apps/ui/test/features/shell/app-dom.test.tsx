@@ -74,6 +74,7 @@ function fakeStore(initial: CanvasState) {
     replyToNotice: () => undefined,
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
+    mark: async () => true,
     forget: () => undefined,
     openTask: async (taskId) => void opened.push(taskId),
     getSnapshot: () => state,
@@ -1256,7 +1257,7 @@ it("turns a chat's memory on or off in Setup's Memory, never in the header, and 
   expect(sections(hidden)).toEqual(["Instructions", "Memory", "Details"]);
 });
 
-it("opens history rows, clears unread on view, and archives a chat that needs you out of the list", async () => {
+it("opens history rows, and keeps an archived chat that needs you in the list", async () => {
   const row = {
     taskId: "old",
     workspaceId: "default",
@@ -1291,13 +1292,18 @@ it("opens history rows, clears unread on view, and archives a chat that needs yo
   expect(page.querySelector('[aria-label="unread"]')).toBeNull();
   await click(page.querySelector(".session"));
   expect(opened).toEqual(["old"]);
-  await click([...page.querySelectorAll(".sidebar button")].find((button) => button.getAttribute("aria-label") === "Archive Old question"));
-  expect(page.querySelector(".session")).toBeNull();
+  const archived = { ...row, archived: true as const, pinned: true as const };
+  await act(async () =>
+    fake.publish({
+      connection: "ready",
+      runs: [],
+      directory: { rows: [archived], needs: [archived], needsTruncated: false, loading: false },
+    }),
+  );
+  expect(page.querySelector(".session")?.textContent).toContain("Old question");
   await click([...page.querySelectorAll(".sidebar button")].find((button) => button.textContent === "Archived"));
   expect(page.querySelector(".session")?.textContent).toContain("Old question");
-  await click(page.querySelector('[aria-label="Pin Old question"]'));
   expect(page.querySelector('[aria-label="Unpin Old question"]')).not.toBeNull();
-  window.localStorage.removeItem("tavi.sessions");
 });
 
 it("marks a session that keeps its own instructions or notes", async () => {
@@ -1374,50 +1380,51 @@ it("marks a chat that came from a chat app with the app's name, and a conversati
   expect(mark("Reminder") ?? null).toBeNull();
 });
 
-it("takes the sessions panel's pins and archive from the owner, and writes changes back to it", async () => {
-  const row = {
-    taskId: "old",
+it("shows the pins and archive that come with the list, and marks a row in the store", async () => {
+  const listedRow = (taskId: string, title: string, marks: Partial<TaskListRow>): TaskListRow => ({
+    taskId,
     workspaceId: "default",
-    status: "completed" as const,
-    origin: "ipc" as const,
-    title: "Old task",
+    status: "completed",
+    origin: "ipc",
+    title,
     createdAt: "2025-01-01T00:00:00Z",
     updatedAt: "2026-09-20T00:00:00Z",
     needs: [],
     counts: { admissions: 1, tools: null },
-  };
-  const fake = fakeStore({ connection: "ready", runs: [], directory: { rows: [row], needs: [], needsTruncated: false, loading: false } });
-  const written: unknown[] = [];
-  const client: SettingsClient = {
-    request: async (command, payload) => {
-      if (command !== "ui-preferences") return new Promise<never>(() => undefined);
-      const input = payload as { action: string; preferences?: unknown };
-      if (input.action === "set") written.push(input.preferences);
-      return {
-        ok: true,
-        result: {
-          preferences: input.action === "set" ? input.preferences : { pins: [], archived: ["old"], seen: { old: "2026-09-20T00:00:00Z" } },
-        },
-      } as never;
+    place: { kind: "chat", id: taskId },
+    ...marks,
+  });
+  const rows = [
+    listedRow("old", "Old task", { archived: true }),
+    listedRow("asks", "Asks still", { archived: true, needs: ["question"] }),
+    listedRow("plain", "Plain", { unread: true }),
+    listedRow("first", "Kept on top", { pinned: true }),
+  ];
+  const fake = fakeStore({ connection: "ready", runs: [], directory: { rows, needs: [], needsTruncated: false, loading: false } });
+  const marked: unknown[] = [];
+  const store: CanvasStore = {
+    ...fake.store,
+    mark: async (chosen, change) => {
+      marked.push([chosen.map(({ taskId }) => taskId), change]);
+      return true;
     },
   };
-  const page = await mount(<App store={fake.store} client={client} workspaceId="default" />);
-  await act(async () => {
-    await Promise.resolve();
-  });
-  // Archived by the owner's record: not in the active list, and not unread.
-  expect(page.textContent).toContain("Every chat is archived.");
+  const page = await mount(<App store={store} client={silent} workspaceId="default" />);
+  const titles = () => [...page.querySelectorAll(".session")].map((node) => node.textContent ?? "");
+  // What waits for the reader is there though it is archived.
+  expect(titles().some((title) => title.includes("Asks still"))).toBe(true);
+  expect(titles().some((title) => title.includes("Old task"))).toBe(false);
+  expect(page.querySelectorAll('[aria-label="unread"]')).toHaveLength(1);
+  await click(page.querySelector('[aria-label="Pin Plain"]'));
+  await click(page.querySelector('[aria-label="Archive Plain"]'));
   await click([...page.querySelectorAll(".sidebar button")].find((button) => button.textContent === "Archived"));
-  expect(page.querySelector(".session")?.textContent).toContain("Old task");
-  expect(page.querySelector('[aria-label="unread"]')).toBeNull();
+  expect(titles().some((title) => title.includes("Old task"))).toBe(true);
   await click(page.querySelector('[aria-label="Unarchive Old task"]'));
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(written).toEqual([{ pins: [], archived: [], seen: { old: "2026-09-20T00:00:00Z" } }]);
-  // The archive view, emptied, says so in its own words.
-  expect(page.textContent).toContain("No archived chats.");
-  window.localStorage.removeItem("tavi.sessions");
+  expect(marked).toEqual([
+    [["plain"], { pinned: true }],
+    [["plain"], { archived: true }],
+    [["old"], { archived: false }],
+  ]);
 });
 
 it("says the chats list is empty only once the owner answered with nothing, never beside a refusal", async () => {

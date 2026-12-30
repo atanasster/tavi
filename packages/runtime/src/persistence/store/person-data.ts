@@ -101,6 +101,8 @@ export const PERSON_ROWS = {
   tavi_routine_triggers: ofRoutine,
   tavi_schedule_fires: `schedule_id IN ${SCHEDULES}`,
   tavi_session_grants: inChat,
+  tavi_sidebar_layout: OWN,
+  tavi_sidebar_marks: OWN,
   tavi_sign_ins: OWN,
   tavi_skill_rollout_allowlist: inChat,
   tavi_skill_uses: inChat,

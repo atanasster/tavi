@@ -52,6 +52,7 @@ import { SqliteNeedDeliveryRepository } from "./need-delivery-repository.js";
 import { SqliteDeviceRegistry } from "./store/device-registry.js";
 import { SqliteChatReachRepository } from "./store/chat-reach.js";
 import { SqliteDeviceRuleRepository } from "./store/device-rules.js";
+import { SqliteSidebarRepository } from "./store/sidebar.js";
 import { SqliteDeviceSettingRepository } from "./store/device-settings.js";
 import { SqliteHomeHistoryRepository } from "./store/home-history.js";
 import { SqlitePermitRepository } from "./store/permits.js";
@@ -567,9 +568,12 @@ export class SqliteStore {
     return queryArtifacts(this.handle, filters, principalId);
   }
 
-  /** With `reader`, only that person's chats and the ones they were added to; with `household`, everybody's at home too. */
-  listTaskSessions(filters: TaskListFilters, reader?: string, household?: boolean): TaskListResult {
-    return queryTaskList(this.handle, filters, reader, household);
+  /**
+   * With `reader`, only that person's chats and the ones they were added to; with `household`, everybody's at home too.
+   * Marked as `marksOf` marked them: `reader`, or else the main admin.
+   */
+  listTaskSessions(filters: TaskListFilters, reader?: string, household?: boolean, marksOf?: string): TaskListResult {
+    return queryTaskList(this.handle, filters, reader, household, marksOf);
   }
 
   /** A task's follow-up prompts (`tasks prompts`); undefined when it is not found in the workspace named. */
@@ -794,6 +798,10 @@ export class SqliteStore {
           (work) => this.transactionImmediate(work),
         ),
         deviceRules: new SqliteDeviceRuleRepository(
+          () => this.handle,
+          (work) => this.transactionImmediate(work),
+        ),
+        sidebar: new SqliteSidebarRepository(
           () => this.handle,
           (work) => this.transactionImmediate(work),
         ),

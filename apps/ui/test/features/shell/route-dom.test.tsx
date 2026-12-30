@@ -161,6 +161,7 @@ function fakeStore(initial: CanvasState, open?: (taskId: string) => Promise<void
     replyToNotice: () => undefined,
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
+    mark: async () => true,
     forget: () => undefined,
     openTask: async (taskId) => {
       opened.push(taskId);

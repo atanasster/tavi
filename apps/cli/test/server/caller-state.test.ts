@@ -153,14 +153,16 @@ describe("what the owner keeps for a page", () => {
     const { admin, sam, terminal, repositories } = await home();
     await chatOfSams(repositories);
     await chatOf(repositories, "operator", "admin");
-    const pinning = (pin: string) => ({
-      action: "set",
+    const pinning = (id: string) => ({
+      action: "mark",
       workspaceId: "default",
-      preferences: { pins: [pin], archived: [], seen: {} },
+      places: [{ kind: "chat", id }],
+      change: { pinned: true },
     });
     const pins = async (asker: Asking) =>
-      ((await asker("ui-preferences", { action: "get", workspaceId: "default" })).result as { preferences: { pins: string[] } }).preferences
-        .pins;
+      ((await asker("tasks", { action: "list", workspaceId: "default", pinned: true })).result as { rows: { taskId: string }[] }).rows.map(
+        ({ taskId }) => taskId,
+      );
     await terminal("ui-preferences", pinning("task-admin"));
     expect(await pins(sam)).toEqual([]);
     await sam("ui-preferences", pinning("task-sam"));

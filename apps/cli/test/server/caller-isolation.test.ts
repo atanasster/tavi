@@ -77,7 +77,8 @@ async function recordsOf(asker: Asking, { repositories }: Household, principalId
       },
     ],
   });
-  await ask("ui-preferences", { action: "set", preferences: { pins: [approving], archived: [], seen: {} } });
+  await ask("ui-preferences", { action: "mark", places: [{ kind: "chat", id: approving }], change: { pinned: true } });
+  await ask("ui-preferences", { action: "layout", layout: { folded: ["devices"] } });
   const { rows } = await ask<{ rows: { record: { approvalId: string } }[] }>("approvals", { action: "list", taskId: approving });
   const { attachment } = await ask<{ attachment: { artifactId: string } }>("artifacts", {
     action: "upload",
@@ -338,7 +339,8 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "center summary": HOUSEHOLD,
   "center watch": HOUSEHOLD,
   "ui-preferences get": HOUSEHOLD,
-  "ui-preferences set": () => [{ preferences: { pins: [], archived: [], seen: {} } }],
+  "ui-preferences mark": ({ approving }) => [{ places: [{ kind: "chat", id: approving }], change: { pinned: true } }],
+  "ui-preferences layout": () => [{ layout: {} }],
   "memory list": ({ approving, word }) => [
     {},
     { query: word },
