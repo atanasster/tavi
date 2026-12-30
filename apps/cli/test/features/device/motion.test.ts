@@ -893,8 +893,9 @@ describe("the motion link", () => {
     await first.close();
     await waitFor(() => motion.limits === undefined);
     const again = await controller({ version: 2, socketPath });
-    await waitFor(() => again.said.includes("the owner said hello"));
-    expect(motion.version).toBe(2);
+    // The controller has heard the hello before the owner has read its answer: the answer is what is waited for.
+    await waitFor(() => motion.version === 2);
+    expect(again.said).toContain("the owner said hello");
   });
 
   it("connects again to a controller that came back", async () => {

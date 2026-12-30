@@ -108,6 +108,15 @@ change behaviour or stored data.
 - A chat or run that failed is no longer sent to a model for a summary. After a first message that a local model had no room for,
   that summary kept the processor busy for minutes. A failed one's notice now says its code, and Activity no longer shows an
   earlier turn's summary under it.
+
+## 0.6.4 — 2026-12-30
+
+An app shared with everyone at home is used by everyone at home, as its page
+says. If the people you live with have accounts on your Tavi, look at who may
+use your MCP servers as you update.
+
+### Fixed
+
 - An app's account set to **Everyone at home** is now used by everyone with an account in your household, as its page says: mail,
   calendars and MCP servers. Only the main admin's chats could use one before, a shared device could read a calendar, and an MCP
   server needed **People on channels too**.

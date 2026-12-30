@@ -639,7 +639,7 @@ profile. (`TAVI_PROFILE`, the device preset `tavi serve` reads, does not
 choose packs.) An install from before packs is updated as a full one, every
 pack kept; to slim it, see [Upgrading to
 packs](#upgrading-to-packs-and-slimming-an-install). Your data directory is
-not touched. `TAVI_VERSION=0.6.3` picks a release, `TAVI_HOME` and
+not touched. `TAVI_VERSION=0.6.4` picks a release, `TAVI_HOME` and
 `TAVI_BIN_DIR` move the install (two installs side by side each need their
 own), and `TAVI_SKIP_CHROMIUM=1` never downloads Chromium with the install,
 and with npm leaves Playwright out too (as does an install without the
