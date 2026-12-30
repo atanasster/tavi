@@ -96,11 +96,12 @@ The page is rows, and a choice is saved as it is made. From the top:
     *More settings*.
 
   Mail and calendar accounts start Personal, every other account Shared.
-  A shared mail or calendar account is used by everyone with an account in your
-  household, as far as you opened it: whoever may read may also write drafts, and
-  add or change events. Each change or send asks the person whose chat it is, not
-  you. Somebody who only writes to Tavi on a channel has no account at home, and
-  gets neither.
+  A shared account is used by everyone with an account in your household, as far
+  as you opened it: whoever may read your mail may also write drafts, and add or
+  change events in a shared calendar. What asks before a change or a send asks the
+  person whose chat it is, not you. Somebody who only writes to Tavi on a channel
+  has no account at home: they get no mail and no calendar, and an MCP server only
+  with **People on channels too**.
   A device in a shared room, which answers as the household, uses the shared ones
   only: a calendar to read, and no mail, shared or not
   ([DEVICE.md](DEVICE.md#in-a-household)).

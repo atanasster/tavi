@@ -8,10 +8,13 @@ change behaviour or stored data.
 
 ### Fixed
 
-- A mail or calendar account set to **Everyone at home** is now used by everyone with an account in your household, as its page
-  says. Only the main admin's chats, and a shared device for the calendar, could use it before. If you set one to **Everyone at
-  home**, the others can read it from this version on, and change or send from it as far as you opened it, once they approve it
-  in their own chat. To keep it yours, set it to **Only you** ([APPS.md](docs/APPS.md#an-apps-page)).
+- An app's account set to **Everyone at home** is now used by everyone with an account in your household, as its page says: mail,
+  calendars and MCP servers. Only the main admin's chats could use one before, a shared device could read a calendar, and an MCP
+  server needed **People on channels too**.
+  **Look at who may use what as you update.** MCP servers start as **Everyone at home**, so with accounts for the people at home
+  the others can use yours from this version on, with your sign-in, and those that run outside a sandbox or move your home's
+  devices too. Mail and calendars start as **Only you**, and open only if you shared them. What asks before a change or a send
+  asks the person whose chat it is. To keep one yours, set it to **Only you** ([APPS.md](docs/APPS.md#an-apps-page)).
 
 ## 0.6.3 — 2026-12-29
 

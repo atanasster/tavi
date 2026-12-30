@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { videoMcpExchange, videoMcpServers } from "../features/video/probe.js";
 import { APPS_SHARING_SETTING, parseSharing, sharingOf } from "../features/apps/sharing.js";
 import { createLocalCredentialStore, serializeCredentialAction } from "../features/credentials/store.js";
+import { accountHolders } from "../features/hub/mode.js";
 import { createMcpHost } from "../features/mcp/host.js";
 import { mcpSearchLines } from "../features/mcp/bridge.js";
 import type { AccessContext } from "./access.js";
@@ -118,6 +119,9 @@ export async function composePlugins(composed: AccessContext) {
     allWorkspaceSettings: async () =>
       (await persistencePort.repositories.workspaceSettings.list()).map(({ workspaceId, settings }) => ({ workspaceId, settings })),
     operatorOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
+    // Everyone at home, whom a shared server is for: read at each offer and call, so an account taken away ends it.
+    hasAccount: async (workspaceId, principalId) =>
+      (await accountHolders(store, persistencePort.repositories.people, workspaceId)).includes(principalId),
     // OAuth grants in the credential store, one write at a time, as the channels' tokens are.
     grants: {
       read: (reference) => createLocalCredentialStore(options.dataDirectory).getSecret(reference),

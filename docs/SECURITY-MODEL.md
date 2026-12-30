@@ -237,10 +237,13 @@ rules that hold for everybody. A member can remove their own; one that holds for
 everybody is an admin's to remove. A terminal on Tavi's computer sees and
 removes them all.
 
-A mail or calendar account set to **Everyone at home** is used with its owner's
-sign-in in the chats of everyone with an account here: they read all it holds, and
-decide for themselves on each change or send from it. Set to **Only you**, as it
-starts, it is in no chat but its owner's own.
+An app's account set to **Everyone at home** is used with its owner's sign-in in
+the chats of everyone with an account here: they read all it holds, and decide for
+themselves on what it asks before changing or sending. Set to **Only you**, it is in
+no chat but its owner's own. Mail and calendars start so; every other account starts
+shared, an MCP server's included. An unsandboxed MCP server runs as you on Tavi's
+computer, and one for your home's devices moves them, whichever member's chat calls
+it: the limits below are on Tavi's own tools, not on such a server's.
 
 A member's agent has the tools an admin's has, except what reaches the computer
 Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,

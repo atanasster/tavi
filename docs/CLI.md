@@ -2824,8 +2824,9 @@ Keys:
 
 - `mcp.servers`: the MCP servers this workspace offers (`mcp.docs,mcp.home`,
   or `none`); `tavi plugins enable mcp.<name>` adds one. Unset: none.
-- `mcp.people`: the allowed MCP servers whose tools other people's chats in
-  this workspace are offered too (`tavi mcp people`). Unset: none.
+- `mcp.people`: the allowed MCP servers whose tools the chats of people without
+  an account at home are offered too in this workspace (`tavi mcp people`).
+  Unset: none.
 - `sandbox.domains`: the domains this workspace's `sandbox.run` may reach
   beside `serve --sandbox-domain`'s: a
   comma-separated list of `host` or `*.domain`, each with an optional `:port`
@@ -3123,7 +3124,7 @@ tavi mcp remove-all [--yes]
 - `line`: The server's line in `tools.search`'s description while its tools wait behind search: your text (one line, at most 300 characters), or with `--clear` Tavi's own — your name for the server, its approved tools' count and Tavi names, never the server's text. The line is shown only in workspaces whose `mcp.servers` allows the server, and in other people's chats only with `mcp people … on`; it applies on the next turn. `show` prints it with the schema tokens every approved tool would cost.
 - `login --public` comes back to the owner's https address instead of this computer; `--paste` prints the sign-in address and reads the address the browser lands on from stdin, the headless path with no tunnel (as `tavi apps connect`).
 - `logout`: Revokes the grant where the server offers revocation, and deletes it; works with no owner running.
-- `people`: Whether chats of other people bound on channels in the workspace (default `default`) are offered the server's tools (`mcp.people`); their calls then run with the operator's credentials for it. Off by default. Says so when the server is not yet in the workspace's `mcp.servers`.
+- `people`: Whether chats of people without an account at home, bound on channels in the workspace (default `default`), are offered the server's tools (`mcp.people`); their calls then run with the operator's credentials for it. Off by default. Says so when the server is not yet in the workspace's `mcp.servers`.
 - `verify`: Checks the installed files against what was approved: by the stored index (re-hashing only files whose size, mtime or inode changed), or every byte with `--full`, which also rewrites the index. After a restore every index is stale, so the next check re-hashes in full. Exit `1` when the files differ.
 
 #### Options

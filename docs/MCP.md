@@ -412,9 +412,14 @@ suffix, because another tool already had the id its name gives
 (`mcp.docs.search_1a2b3c`), says its server's name next:
 `[docs] [Original MCP tool: search] …`.
 
-- **Who.** Your own chats. Other people bound on a channel are offered none
-  until `tavi mcp people mcp.<name> on` (`mcp.people`); their calls run with
-  your credentials for that server.
+- **Who.** Your own chats and, with accounts for the people at home
+  ([FAMILY-HUB.md](FAMILY-HUB.md)), those of everyone who has one, unless its
+  account is set to **Only you** (`tavi apps sharing`). Other people bound on a
+  channel are offered none until `tavi mcp people mcp.<name> on`
+  (`mcp.people`). All their calls run with your credentials for that server,
+  and an unsandboxed one runs as you on Tavi's computer, whoever calls it: set
+  one that reaches your files or your home's devices to **Only you** if it is
+  not for everybody.
 - **Approvals.** A tool approved `mutating` or `external` asks; a bare approval
   is once, a session approval covers that one tool, `always` is never offered,
   and a `critical` floor asks every time. A read-only tool of a sandboxed server

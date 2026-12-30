@@ -115,9 +115,9 @@ Actions:
                                tools wait behind search: yours, or (--clear,
                                the default) Tavi's own count and tool names
   people <id> on|off [--workspace <w>]
-                               Whether other people's chats (bound from
-                               channels) are offered its tools; they run with
-                               your credentials. Default off
+                               Whether people without an account at home
+                               (bound from channels) are offered its tools;
+                               they run with your credentials. Default off
 
   The new version is proposed: nothing runs until it is probed, and nothing
   is offered until it is approved and enabled (\`tavi plugins enable\`, which

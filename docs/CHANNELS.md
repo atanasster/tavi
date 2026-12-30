@@ -475,6 +475,7 @@ Where the provider sends the browser back depends on the channel:
 **MCP servers on channels**
 
 - An MCP server's tools ([MCP.md](MCP.md)) are offered in the operator's own chats on a channel as in the app, in a workspace whose `mcp.servers` lists the server.
+- Somebody with an account at home is offered every server that is not set to **Only you**, in their chats on a channel as in the app.
 - A chat of anyone else bound on a channel is offered none until the operator runs `tavi mcp people mcp.<name> on`; their calls then run with the operator's credentials for that server.
 - Their approvals reach the chat the task came from like any other, with the server's name on the card: a bare `approve` or a button press is once, a session approval covers that one tool, and `always` is never offered.
 

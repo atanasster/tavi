@@ -117,10 +117,11 @@ alone: start another chat to share.
   a skill it learned in your chat, the admin who reviews it sees the skill and the
   start of each tool call it came from.
 - What your chat asks for waits for you, in your Command Center and notifications.
-- **A mailbox or a calendar is its owner's until they share it.** Set to
-  **Everyone at home** on its app's page, everyone with an account here can read it
-  in their own chats, and change or send from it once they approve it there
-  ([APPS.md](APPS.md#an-apps-page)).
+- **An app set to Everyone at home is used by everyone with an account here**, in
+  their own chats, with the sign-in of whoever connected it; what they change or
+  send from it, they approve there. Mail and calendars start as **Only you**.
+  Every other app starts shared, the MCP servers you add included: set one that is
+  not for everybody to **Only you** on its page ([APPS.md](APPS.md#an-apps-page)).
 - **Whoever runs Tavi's computer can read everything on it.** A terminal there,
   the data directory and its backups hold everyone's chats. Accounts keep people at
   home out of each other's way; they do not protect you from the person who has

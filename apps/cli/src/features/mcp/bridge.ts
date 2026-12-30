@@ -59,7 +59,8 @@ import { awaitConnect } from "../apps/connect-waits.js";
  * each approved tool of an enabled server, registered from its approved
  * snapshot through `registerExternalBatch` (no process is needed to offer
  * it), offered in a workspace whose `mcp.servers` lists the server, to its
- * operator, and to other people only when `mcp.people` lists it too. Its
+ * operator, to everyone with an account at home unless its account is
+ * Personal, and to other people only when `mcp.people` lists it too. Its
  * calls go to the supervisor; its results are untrusted, from `mcp`, said by
  * `tool:<name>`. Reconciled on every change to the server, without a restart.
  */
@@ -76,6 +77,8 @@ export interface McpBridgeOptions {
   readonly allWorkspaceSettings: () => Promise<readonly { readonly workspaceId: string; readonly settings: WorkspaceSettings }[]>;
   /** The workspace's operator, from its grant. */
   readonly operatorOf: (workspaceId: string) => string | undefined;
+  /** Whether somebody besides the operator has an account in the household (`accountHolders`); nobody does with the hub off. */
+  readonly hasAccount: (workspaceId: string, principalId: string) => Promise<boolean>;
   readonly now: () => string;
   readonly log?: (message: string, fields?: Readonly<Record<string, unknown>>) => void;
   /** A call the server refused for its credentials (HTTP 401 or 403). */
@@ -1172,7 +1175,8 @@ export class McpBridge {
 
   /**
    * Offered: allowed in the workspace, not failed, and to this person. A Personal account
-   * only to the operator, and never in a group chat's turn (`chat-only`).
+   * only to the operator, and never in a group chat's turn (`chat-only`); a shared one to
+   * everyone with an account at home too, and to anybody else once it is lent (`mcp.people`).
    */
   async #offered(pluginId: string, context: ToolOfferContext): Promise<boolean> {
     if (this.#options.supervisor.status(pluginId).state === "failed") return false;
@@ -1180,10 +1184,10 @@ export class McpBridge {
     if (!mcpServerAllowed(settings, pluginId)) return false;
     if (await this.#personal(pluginId)) return context.operator === true && context.memoryReach !== "chat-only";
     // Fails closed: a list assembled without knowing the person (outside a turn) offers the operator's tools to no one.
-    return context.operator === true || mcpServerForPeople(settings, pluginId);
+    if (context.operator === true || mcpServerForPeople(settings, pluginId)) return true;
+    return context.principalId !== undefined && (await this.#options.hasAccount(context.workspaceId, context.principalId));
   }
 
-  /** The same rule at call time, from the call's own context: a tool not offered here is refused if called. */
   /**
    * Whether a caller may use a server's tools here: the rule every MCP tool call meets, for the video host's analyser
    * calls too, which reach the supervisor without a registration.
@@ -1192,13 +1196,9 @@ export class McpBridge {
     return this.#mayUse(pluginId, caller);
   }
 
+  /** The same rule at call time, from the call's own context: a tool not offered here is refused if called. */
   async #mayUse(pluginId: string, context: Pick<InvocationContext, "workspaceId" | "principalId" | "memoryReach">): Promise<boolean> {
-    if (this.#options.supervisor.status(pluginId).state === "failed") return false;
-    const settings = await this.#options.workspaceSettings(context.workspaceId);
-    if (!mcpServerAllowed(settings, pluginId)) return false;
-    const operator = this.#options.operatorOf(context.workspaceId) === context.principalId;
-    if (await this.#personal(pluginId)) return operator && context.memoryReach !== "chat-only";
-    return operator || mcpServerForPeople(settings, pluginId);
+    return await this.#offered(pluginId, { ...context, operator: this.#options.operatorOf(context.workspaceId) === context.principalId });
   }
 
   /** From the data class its registration recorded: a server not registered here offers nothing anyway. */

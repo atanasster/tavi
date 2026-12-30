@@ -541,7 +541,7 @@ tavi config unset <key>         # back to the default
 | `security.taint` | `off`, `observe`, `enforce` | `enforce` | How the approval gate treats calls after untrusted content entered the chat. `observe` and `off` are opt-outs that `tavi serve` (at start) and `tavi doctor` warn about. `serve --taint-policy` overrides it. See [SECURITY-MODEL.md](SECURITY-MODEL.md). |
 | `security.injectionDetector` | `off`, `patterns`, `model` | `patterns` | The detector that flags calls made after a likely prompt injection. See [SECURITY-MODEL.md](SECURITY-MODEL.md). |
 | `mcp.servers` | comma-separated server ids | none | The MCP servers whose tools this workspace is offered. See [MCP.md](MCP.md). |
-| `mcp.people` | comma-separated server ids (each also in `mcp.servers`) | none | The MCP servers other people bound on a channel are offered (`tavi mcp people`). See [MCP.md](MCP.md). |
+| `mcp.people` | comma-separated server ids (each also in `mcp.servers`) | none | The MCP servers that people bound on a channel, without an account at home, are offered (`tavi mcp people`). See [MCP.md](MCP.md). |
 | `memory` | JSON | memory on, suggestions on | The whole memory section; `tavi memory config` changes one key at a time. See [MEMORY.md](MEMORY.md). |
 | `ui.roles` | JSON, e.g. `{"browser-view":"acme.browserview"}`; `"off"` per role | the built-in (`tavi.browserview`) | Which plugin fills each UI role. See [MODS.md](MODS.md). |
 | `ui.placements` | JSON per `<plugin-id>/<contribution-id>`: slots, or `"hidden"` | each manifest's own | Where plugin UI contributions are shown. See [MODS.md](MODS.md). |

@@ -61,7 +61,7 @@ A turn is offered the registry's tools less what does not apply to it:
   `--allow` list, a worker's `tools`), the messaging profile, the memory
   settings, and the permissions the caller lacks;
 - an MCP server's tools outside the workspace's `mcp.servers` (and, for
-  another person's chat, `mcp.people`).
+  a person without an account at home, `mcp.people`).
 
 A tool left out is also refused if called: the list and the dispatcher read
 the same checks.

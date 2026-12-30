@@ -3,6 +3,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  HOUSEHOLD_PRINCIPAL_ID,
+  HUB_MODE_KEY,
   UNATTENDED_TASK_POLICY,
   evaluateGate,
   provenanceChips,
@@ -17,6 +19,7 @@ import { temporaryDirectories } from "@tavi/test-support";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { APPS_SHARING_SETTING } from "../../src/features/apps/sharing.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 import { mcpCommand, pluginsCommand } from "../../src/server/config-commands.js";
@@ -26,6 +29,7 @@ import { loginRequired } from "../../src/features/mcp/oauth-provider.js";
 import { McpSupervisor } from "../../src/features/mcp/supervisor.js";
 import { taskContextLabel } from "../../src/features/tasks/history.js";
 import { capture } from "../support/attached-owner.js";
+import { SAM, withSam } from "../support/household.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
 /** MCP tools in Tavi's registry and at the gate. */
@@ -271,6 +275,7 @@ describe("the registry", () => {
       workspaceSettings: async () => ({}),
       allWorkspaceSettings: async () => [],
       operatorOf: () => "operator",
+      hasAccount: async () => false,
       now: () => "2026-10-14T00:00:00.000Z",
       enabled: async () => true,
     });
@@ -396,7 +401,7 @@ describe("a server's tools in the owner", () => {
       { modelOverride: createFixtureModel({ turns: [{ text: "done" }] }) },
     );
     runtimes.push(runtime);
-    const offered = async (context: { workspaceId: string; operator?: boolean }) =>
+    const offered = async (context: { workspaceId: string; principalId?: string; operator?: boolean }) =>
       (await runtime.tools.listOffered(context)).map((tool) => tool.id).filter((id) => id.startsWith("mcp."));
     expect(await offered({ workspaceId: "default", operator: true })).toEqual([
       "mcp.raw.connect",
@@ -427,6 +432,23 @@ describe("a server's tools in the owner", () => {
     expect(await offered({ workspaceId: "default" })).toEqual([]);
     const context = { workspaceId: "default", principalId: "operator", runId: "task-1", caller: "test" };
     expect(await echo?.handler({ input: { text: "hello" }, context, signal: new AbortController().signal })).toBe("hello");
+    // Somebody with an account at home: offered what everyone there shares, while the hub is on, and nothing Personal.
+    const sam = { workspaceId: "default", principalId: SAM, operator: false };
+    const samCalls = async () =>
+      await echo?.handler({ input: { text: "hi" }, context: { ...context, principalId: SAM }, signal: new AbortController().signal });
+    await withSam(runtime.store.asPort().repositories.people);
+    expect(await offered(sam)).toEqual([]);
+    await runtime.store.setMeta(HUB_MODE_KEY, "hub", new Date().toISOString());
+    expect(await offered(sam)).toContain("mcp.raw.echo");
+    expect(await samCalls()).toBe("hi");
+    expect(await offered({ ...sam, workspaceId: "other" })).toEqual([]);
+    // Nobody in particular, and somebody known from a channel alone, have no account at home.
+    for (const principalId of [HOUSEHOLD_PRINCIPAL_ID, "bob"]) expect(await offered({ ...sam, principalId })).toEqual([]);
+    await runtime.store.setMeta(APPS_SHARING_SETTING, JSON.stringify({ "mcp.raw": "personal" }), new Date().toISOString());
+    expect(await offered(sam)).toEqual([]);
+    await expect(samCalls()).rejects.toThrow(/not offered here/);
+    expect(await offered({ workspaceId: "default", operator: true })).toContain("mcp.raw.echo");
+    await runtime.store.setMeta(APPS_SHARING_SETTING, "{}", new Date().toISOString());
     // Another person, before and after `tavi mcp people … on`.
     await expect(
       echo?.handler({ input: { text: "x" }, context: { ...context, principalId: "bob" }, signal: new AbortController().signal }),

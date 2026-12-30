@@ -145,6 +145,8 @@ export interface McpHostOptions {
   readonly workspaceSettings: (workspaceId: string) => Promise<WorkspaceSettings>;
   readonly allWorkspaceSettings: () => Promise<readonly { readonly workspaceId: string; readonly settings: WorkspaceSettings }[]>;
   readonly operatorOf: (workspaceId: string) => string | undefined;
+  /** Whether somebody besides the operator has an account in the household: a shared server is theirs to use too. */
+  readonly hasAccount: (workspaceId: string, principalId: string) => Promise<boolean>;
   /** How a notice reaches the operator (Home, channels); absent, notices wait in Center only. */
   readonly delivery?: Omit<McpNoticeDeliveryDeps, "mcp" | "now" | "log" | "workspacesOf" | "operatorOf">;
   /** The owner's `mcp.enabled`, read whenever a server would start or register. */
@@ -467,6 +469,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
     workspaceSettings: options.workspaceSettings,
     allWorkspaceSettings: options.allWorkspaceSettings,
     operatorOf: options.operatorOf,
+    hasAccount: options.hasAccount,
     now: options.now,
     ...(options.log === undefined ? {} : { log: options.log }),
     enabled,

@@ -113,7 +113,7 @@ export async function mcpCommand(
     else if ("people" in answer)
       print(
         answer.people,
-        `${answer.people.pluginId}: other people's chats in ${answer.people.workspaceId} ${answer.people.on ? "are offered its tools, which run with your credentials" : "are not offered its tools"}${answer.people.allowed ? "" : ` (it is not in ${answer.people.workspaceId}'s mcp.servers yet)`}\n`,
+        `${answer.people.pluginId}: chats of people without an account at home in ${answer.people.workspaceId} ${answer.people.on ? "are offered its tools, which run with your credentials" : "are not offered its tools"}${answer.people.allowed ? "" : ` (it is not in ${answer.people.workspaceId}'s mcp.servers yet)`}\n`,
       );
     else if ("servers" in answer)
       print(answer.servers, serverListText(answer.servers, mcpInstalled() ? undefined : mcpNotInstalled().message));

@@ -125,7 +125,7 @@ export const MCP_SERVER_ID_PATTERN = /^mcp\.[a-z][a-z0-9]{0,18}$/;
 /** Servers one workspace may list. */
 export const MCP_WORKSPACE_SERVERS_MAX = 64;
 
-/** Whether a workspace allows `pluginId` (`mcp.servers`), and whether other people's chats may use it (`mcp.people`). */
+/** Whether a workspace allows `pluginId` (`mcp.servers`), and whether the chats of people without an account at home may use it too (`mcp.people`). */
 export function mcpServerAllowed(settings: WorkspaceSettings, pluginId: string): boolean {
   return settings.mcpServers?.includes(pluginId) === true;
 }
@@ -631,7 +631,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   /**
    * `mcp.people`: the allowed servers whose tools other people's
    * chats (bound from channels) are offered too, with the operator's
-   * credentials. Absent: the operator's own chats only.
+   * credentials. Absent: only the operator's own chats and, unless its
+   * account is Personal, those of everyone with an account at home.
    */
   mcpPeople: z.array(z.string().regex(MCP_SERVER_ID_PATTERN)).max(MCP_WORKSPACE_SERVERS_MAX).optional(),
   /**
