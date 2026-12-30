@@ -14,6 +14,7 @@ import {
   type OnboardingStatus,
 } from "@tavi/contracts";
 import { OnboardingProviderRegistry, hostFallbackFlow, type OnboardingLiveFacts } from "@tavi/agent-host/onboarding-host";
+import { wslVersion } from "@tavi/node-kit";
 import { temporaryDirectories, partialFake } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -344,10 +345,13 @@ describe("where the owner runs, for Keep Tavi running (SER8 UI-12)", () => {
     const env = { HOME: "/home/me", XDG_DATA_HOME: "/home/me/.data" };
     const bare = defaultDataDirectory(env);
     // `TAVI_DATA_DIR` is this process's: a terminal's `tavi setup service` does not have it.
-    expect(ownerServiceHost(bare, { ...env, TAVI_DATA_DIR: "/elsewhere" }, "linux", undefined)).toEqual({
+    // With no version given it asks this machine, which may be WSL itself.
+    const here = wslVersion("linux");
+    expect(ownerServiceHost(bare, { ...env, TAVI_DATA_DIR: "/elsewhere" }, "linux", undefined, () => false)).toEqual({
       dataDirectory: bare,
       defaultDataDirectory: true,
       platform: "linux",
+      ...(here === undefined ? {} : { wsl: here }),
     });
     expect(ownerServiceHost("/home/me/tavi-qa/data", env, "linux", 2, () => true)).toEqual({
       dataDirectory: "/home/me/tavi-qa/data",

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ConfinedLaunch, ConfinementPort, PluginManifest, PluginWorkerLaunch, PluginWorkerServices } from "@tavi/contracts";
+import { wslVersion } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
 
 import { libraryRoots } from "@tavi/plugin-video";
@@ -64,6 +65,7 @@ describe("the owner's read denies", () => {
         { dataDirectory: data, fsRoots: [`${fsRoot}/`, fsRoot], devPlugins: [devPlugin], sandboxRead: [sandboxRead] },
         homedir(),
         undefined,
+        () => [],
       ),
     ).toEqual([homedir(), data, fsRoot, devPlugin, sandboxRead]);
   });
@@ -72,7 +74,9 @@ describe("the owner's read denies", () => {
     const { data } = roots();
     const wslRoots = () => ["/mnt", "/run/WSL", "/c"];
     expect(ownerDenyRead({ dataDirectory: data }, homedir(), 2, wslRoots)).toEqual([homedir(), data, "/mnt", "/run/WSL", "/c"]);
-    expect(ownerDenyRead({ dataDirectory: data }, homedir(), undefined)).toEqual([homedir(), data]);
+    // With no version given it asks this machine, which may be WSL itself.
+    if (wslVersion() === undefined)
+      expect(ownerDenyRead({ dataDirectory: data }, homedir(), undefined, wslRoots)).toEqual([homedir(), data]);
   });
 
   it("name the credentials systemd hands a unit ($CREDENTIALS_DIRECTORY), which its own user could otherwise read", () => {

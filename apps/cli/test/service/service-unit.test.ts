@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { WSL_KEEP_RUNNING } from "@tavi/node-kit";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -419,7 +420,8 @@ describe("tavi service unit", () => {
       { io: done.io },
     );
     expect(code, done.stderr()).toBe(EXIT.ok);
-    expect(done.stderr()).not.toMatch(/warning:/);
+    // What it says on any WSL2 is not of the unit.
+    expect(done.stderr().replace(`warning: ${WSL_KEEP_RUNNING}`, "")).not.toMatch(/warning:/);
     const unit = readFileSync(join(directory, "unit.service"), "utf8");
     expect(unit).toContain("/etc/tavi/model.key");
     expect(unit).toContain("8346819670");
