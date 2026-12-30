@@ -3,10 +3,11 @@ import type { SidebarChange, SidebarDevice, SidebarPlace, TaskListRow } from "@t
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { focusRowMenu } from "../../../src/features/center/RecurringRow.js";
 import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { ChatsPage } from "../../../src/features/sessions/ChatsPage.js";
 import type { ChatsView } from "../../../src/features/shell/route.js";
+import { delay } from "../../../src/lib/delay.js";
+import { focusRowMenu } from "../../../src/lib/focus-row-menu.js";
 import { pick } from "../../pick.js";
 import { button, clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
 import { chooseFrom, entryName, menuEntries, rowDeeds, rowMenu } from "../../support/menu.js";
@@ -378,7 +379,7 @@ describe("a section on its own page", () => {
     expect(asked.at(-1)).toMatchObject({ section: "shared", archived: "only" });
     expect(host.textContent).toContain("No archived chats.");
     await fill(host.querySelector('input[type="search"]'), "trip");
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+    await act(async () => await delay(350));
     await settle();
     expect(asked.at(-1)).toMatchObject({ query: "trip" });
     expect(host.textContent).toContain("Nothing here matches.");

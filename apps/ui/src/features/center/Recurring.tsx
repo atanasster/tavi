@@ -14,7 +14,7 @@ import { CreateRoutine, EditRoutine, type RoutineDraft } from "../routines/Routi
 import { useWorkspace } from "../shell/Workspace.js";
 import { useSharedHeartbeat } from "./heartbeat-source.js";
 import { useScheduleActions } from "./PlainSchedules.js";
-import { focusRowMenu } from "./RecurringRow.js";
+import { focusRowMenu } from "../../lib/focus-row-menu.js";
 import { NewReminderForm } from "./Reminders.js";
 import { scheduledWorkLine } from "./schedule-model.js";
 import { UNDO_DELETE_RETURN_ID, type UndoDelete } from "./UndoDelete.js";

@@ -6,7 +6,7 @@ import { useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import { Icon, type IconName } from "../../ui/Icon.js";
 import { Menu, type MenuItem } from "../../ui/Menu.js";
-import { focusRowMenu } from "../center/RecurringRow.js";
+import { focusRowMenu } from "../../lib/focus-row-menu.js";
 import { rowTitle } from "../center/model.js";
 import { useAtHome } from "../shell/AtHome.js";
 import { useAdmin, usePerson } from "../shell/Workspace.js";

@@ -17,7 +17,6 @@ import { isChatPanelTab, type ChatPanelTab, type SetupSection } from "./features
 import { useInstructionsChanged } from "./features/chat-panel/use-instructions-changed.js";
 import { uploadFile, type UploadAttachment } from "./features/chat/attachments.js";
 import { BLANK_CHAT, isSetUp, isTooLong, sentWith, type NewChat } from "./features/chat/new-chat.js";
-import { NewPurposeChat } from "./features/chat/NewPurposeChat.js";
 import type { CanvasStore } from "./features/chat/store/types.js";
 import { useChatModel } from "./features/chat/use-chat-model.js";
 import { useHomeChat, useOpenHome } from "./features/chat/use-home-chat.js";
@@ -90,6 +89,8 @@ import { randomId } from "./lib/random-id.js";
 const NO_ROWS: readonly TaskListRow[] = [];
 /** Its own chunk: opened now and then, from the account menu. */
 const addDevice = lazyModule(() => import("./features/shell/AddDevice.js").then((module) => module.AddDevice));
+/** So is this one, opened from New. */
+const newPurposeChat = lazyModule(() => import("./features/chat/NewPurposeChat.js").then((module) => module.NewPurposeChat));
 
 /**
  * The shell's primary routes and the views inside Settings. The
@@ -844,14 +845,18 @@ export function App({
           rereadTimer={rereadTimer}
         />
         {askingPurpose ? (
-          <NewPurposeChat
-            onStart={(chat) => {
-              setAskingPurpose(false);
-              newOwnSession();
-              setNewChat(chat);
-            }}
-            onClose={() => setAskingPurpose(false)}
-          />
+          <ViewBoundary resetKey="new-purpose-chat" what="panel" onRetry={newPurposeChat.retry}>
+            <Suspense fallback={null}>
+              <newPurposeChat.Route
+                onStart={(chat) => {
+                  setAskingPurpose(false);
+                  newOwnSession();
+                  setNewChat(chat);
+                }}
+                onClose={() => setAskingPurpose(false)}
+              />
+            </Suspense>
+          </ViewBoundary>
         ) : null}
         {addingDevice && me !== undefined ? (
           <ViewBoundary resetKey="add-device" what="panel" onRetry={addDevice.retry}>

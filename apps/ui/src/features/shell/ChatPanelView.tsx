@@ -6,12 +6,11 @@ import { filesBadge, filesWaiting, type useChatSummary } from "../chat-panel/bad
 import { ChatPanel } from "../chat-panel/ChatPanel.js";
 import { ChatIcon, NewChatIcon } from "../chat-icon/ChatIcon.js";
 import { setChatIcon } from "../chat-panel/api.js";
-import { Naming, NewNaming, TheirNaming } from "../chat-panel/Naming.js";
 import { hasPeople, People } from "../chat-panel/People.js";
 import { Reach } from "../chat-panel/Reach.js";
 import { Setup, type SetupPart } from "../chat-panel/Setup.js";
 import { isPluginPanelTab, pluginPanelTab, setupSectionOf, type SetupSection } from "../chat-panel/tabs.js";
-import { DeviceViews, type DeviceViewed } from "../device/DeviceViews.js";
+import type { DeviceViewed } from "../device/DeviceViews.js";
 import { listedOf } from "../sessions/sidebar-layout.js";
 import type { OpenSettings } from "../settings/SettingsLink.js";
 import { MemoryModeToggle } from "../chat/MemoryMode.js";
@@ -51,6 +50,10 @@ const deviceTab = lazyModule(() => import("../device/DeviceSetup.js").then((modu
 const ownDeviceTab = lazyModule(() => import("../device/DeviceSetup.js").then((module) => module.OwnDeviceSetup));
 const inheritedPart = lazyModule(() => import("../chat-panel/Instructions.js").then((module) => module.Inherited));
 const earlierTab = lazyModule(() => import("../device/EarlierChats.js").then((module) => module.EarlierChats));
+const deviceViews = lazyModule(() => import("../device/DeviceViews.js").then((module) => module.DeviceViews));
+const ownNaming = lazyModule(() => import("../chat-panel/Naming.js").then((module) => module.Naming));
+const newNaming = lazyModule(() => import("../chat-panel/Naming.js").then((module) => module.NewNaming));
+const theirNaming = lazyModule(() => import("../chat-panel/Naming.js").then((module) => module.TheirNaming));
 const ChatSchedule = scheduleTab.Route;
 const Details = detailsTab.Route;
 const ChatMemory = memoryTab.Route;
@@ -60,7 +63,25 @@ const DeviceSetup = deviceTab.Route;
 const OwnDeviceSetup = ownDeviceTab.Route;
 const Inherited = inheritedPart.Route;
 const EarlierChats = earlierTab.Route;
-const tabs = [scheduleTab, detailsTab, memoryTab, instructionsTab, filesTab, deviceTab, ownDeviceTab, inheritedPart, earlierTab];
+const DeviceViews = deviceViews.Route;
+const Naming = ownNaming.Route;
+const NewNaming = newNaming.Route;
+const TheirNaming = theirNaming.Route;
+const tabs = [
+  scheduleTab,
+  detailsTab,
+  memoryTab,
+  instructionsTab,
+  filesTab,
+  deviceTab,
+  ownDeviceTab,
+  inheritedPart,
+  earlierTab,
+  deviceViews,
+  ownNaming,
+  newNaming,
+  theirNaming,
+];
 
 /**
  * Settles once every panel tab the chat fetches on first view is in, so a

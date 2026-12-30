@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { Sidebar } from "../../../src/features/sessions/Sidebar.js";
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
+import { delay } from "../../../src/lib/delay.js";
 import { button, clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
 import { chooseFrom, newMenu, rowDeeds, rowMenu } from "../../support/menu.js";
 import { listing, taskRow as row } from "../../support/rows.js";
@@ -83,7 +84,7 @@ async function listed(
   const titles = () => [...page.querySelectorAll(".session-title")].map((node) => node.textContent);
   const search = async (words: string) => {
     await fill(page.querySelector("#session-search"), words);
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+    await act(async () => await delay(350));
     await settle();
   };
   const answered = async (next: NonNullable<CanvasState["directory"]>) => {
@@ -170,6 +171,10 @@ describe("the sidebar", () => {
     await clickSettled(page.querySelector('[aria-label="What the list shows"]'));
     await clickSettled(menuItem("Arrange the list…"));
     const dialog = () => document.querySelector<HTMLElement>('[role="dialog"], dialog')!;
+    await vi.waitFor(async () => {
+      await settle();
+      expect(dialog()).not.toBeNull();
+    });
     const up = (name: string) => dialog().querySelector<HTMLButtonElement>(`[aria-label="Move ${name} up"]`)!;
     expect(up("My chats").getAttribute("aria-disabled")).toBe("true");
     await clickSettled(up("People"));
@@ -281,7 +286,7 @@ describe("a search in the sidebar", () => {
     await search("hall");
     expect(titles()).toEqual(["Lamp", "Hall paint"]);
     expect(asked.at(-1)).toMatchObject({ action: "list", query: "hall", archived: "any", onePerPlace: true, workspaceId: "default" });
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 550)));
+    await act(async () => await delay(550));
     expect(document.getElementById(ANNOUNCER_ID)?.textContent).toContain("2 found.");
     await search("");
     expect(titles()).toEqual(["Trip", "Lamp", "Kitchen speaker"]);

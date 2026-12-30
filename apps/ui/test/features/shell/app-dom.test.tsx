@@ -526,6 +526,10 @@ describe("the shell", () => {
     const page = await mount(<App store={spied} client={client} workspaceId="default" />);
     const setUp = async (name: string) => {
       await chooseFrom(newMenu(page), "New chat with a purpose…");
+      await vi.waitFor(async () => {
+        await flush();
+        expect(page.querySelector("dialog")).not.toBeNull();
+      });
       const dialog = page.querySelector("dialog");
       await fill(dialog?.querySelector("input"), name);
       await fill(dialog?.querySelector("textarea"), "Plan the trip.");

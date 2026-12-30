@@ -6,7 +6,7 @@ import { translateNow, useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
 import { ToastBody } from "../../ui/ToastBody.js";
-import { focusRowMenu } from "./RecurringRow.js";
+import { focusRowMenu } from "../../lib/focus-row-menu.js";
 
 /** How long a delete waits for its Undo before the owner is asked. */
 export const UNDO_DELETE_MS = 8_000;

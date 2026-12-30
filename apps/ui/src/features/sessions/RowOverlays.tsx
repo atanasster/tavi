@@ -7,7 +7,7 @@ import { Confirm } from "../../ui/Confirm.js";
 import { Failure } from "../../ui/Parts.js";
 import { ToastBody } from "../../ui/ToastBody.js";
 import { TOAST_MS, type useToast } from "../../hooks/use-toast.js";
-import { focusRowMenu } from "../center/RecurringRow.js";
+import { focusRowMenu } from "../../lib/focus-row-menu.js";
 import { rowTitle } from "../center/model.js";
 import { listedChat } from "../chat/shared-chat.js";
 import { ChatPeople } from "../chat/ShareChat.js";

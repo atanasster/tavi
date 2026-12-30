@@ -1,6 +1,6 @@
 import type { SidebarLayout, SidebarSection as Section, TaskListFilters, TaskListRow } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { usePhone, useSearchQuery } from "../../hooks/page.js";
 import { useAnnounce } from "../../hooks/use-announce.js";
@@ -8,8 +8,10 @@ import { MINUTE_TICK_MS, useNow } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
 import { Icon } from "../../ui/Icon.js";
+import { lazyModule } from "../../ui/lazy-module.js";
 import { Menu } from "../../ui/Menu.js";
 import { Failure, FilterChip, Pending } from "../../ui/Parts.js";
+import { ViewBoundary } from "../../ui/ViewBoundary.js";
 import { withParts } from "../../ui/with-parts.js";
 import { isShared, othersIn } from "../chat/shared-chat.js";
 import { spoken } from "../chat/store/said.js";
@@ -20,13 +22,15 @@ import type { ChatsView } from "../shell/route.js";
 import { directoryRows } from "../shell/shell.js";
 import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
-import { ArrangeList } from "./ArrangeList.js";
 import { sessionFilters } from "./sessions.js";
 import { deviceItems, devicesNamed, sidebarView, withFold, withRoomFold, type Listed } from "./sidebar-layout.js";
 import { RowWords, type OnScreen, type RowActions, type RowFrame } from "./SidebarRow.js";
 import { Rows, SECTION_NAMES, SidebarSection } from "./SidebarSection.js";
 import { useChatPages } from "./use-chat-pages.js";
 import type { RowDeeds } from "./use-row-deeds.js";
+
+/** Its own chunk: opened now and then. */
+const arrangeList = lazyModule(() => import("./ArrangeList.js").then((module) => module.ArrangeList));
 
 /** How long typing in the search rests before what it found is said. */
 const SEARCH_SAID_AFTER_MS = 500;
@@ -253,7 +257,11 @@ export function Sidebar({
         </>
       )}
       {arranging && sidebar !== undefined ? (
-        <ArrangeList layout={sidebar.layout} onChange={arrange} onClose={() => setArranging(false)} />
+        <ViewBoundary resetKey="arrange-list" what="panel" onRetry={arrangeList.retry}>
+          <Suspense fallback={null}>
+            <arrangeList.Route layout={sidebar.layout} onChange={arrange} onClose={() => setArranging(false)} />
+          </Suspense>
+        </ViewBoundary>
       ) : null}
     </SidebarFrame>
   );
