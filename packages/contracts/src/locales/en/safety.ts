@@ -233,6 +233,7 @@ export const safety = {
   "approval.card.caption": "Caption: {caption}",
   "approval.card.browser.use": "Use the browser",
   "approval.card.browser.open": "Use the browser to open {page}",
+  "approval.card.browser.download": "The first time, Tavi downloads its browser: about {megabytes} MB.",
   "approval.card.browser.screenshot": "Take a screenshot of the page",
   "approval.card.browser.close": "Close the browser",
   "approval.card.browser.upload": "Browser upload of {name} ({size} bytes) on {target}",

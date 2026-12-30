@@ -238,6 +238,7 @@ export const safety = {
   "approval.card.caption": "Надпис: {caption}",
   "approval.card.browser.use": "Използвай браузъра",
   "approval.card.browser.open": "Отвори {page} в браузъра",
+  "approval.card.browser.download": "Първия път Tavi изтегля своя браузър: около {megabytes} MB.",
   "approval.card.browser.screenshot": "Направи снимка на страницата",
   "approval.card.browser.close": "Затвори браузъра",
   "approval.card.browser.upload": "Качване на {name} ({size} байта) в браузъра върху {target}",

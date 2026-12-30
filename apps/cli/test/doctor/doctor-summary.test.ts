@@ -110,6 +110,7 @@ describe("doctor's text summary", () => {
     expect(browser({ chromium: "missing-libraries", install: "Chromium cannot start" })).toMatch(
       /^✗ Browser tools are offered but cannot start: Chromium cannot start$/m,
     );
+    expect(browser({ chromium: "at-first-use" })).toMatch(/^– Browser tools are ready: the browser \(about 300 MB\) is downloaded when/m);
     expect(browser({ chromium: "installed" })).not.toContain("Browser tools");
   });
 

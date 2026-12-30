@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import { refusedEarly, type RenderCapabilities } from "@tavi/contracts";
 import type { Browser, BrowserContext, BrowserContextOptions, BrowserType, LaunchOptions } from "playwright";
@@ -276,6 +277,65 @@ function executablePathOf(url: string): Promise<string> {
   });
 }
 
+/** How far a download of the browser is: of how many MB, as Playwright says it, a file at a time. */
+export interface ChromiumProgress {
+  readonly percent: number;
+  readonly megabytes: number;
+}
+
+/** One line of Playwright's own progress, `|■■■■    |  40% of 170.4 MiB`; undefined for any other. */
+export function chromiumProgressIn(line: string): ChromiumProgress | undefined {
+  const [, percent, size] = /(\d{1,3})% of ([\d.]+) MiB/u.exec(line) ?? [];
+  return percent === undefined || size === undefined
+    ? undefined
+    : { percent: Number(percent), megabytes: Math.round(Number(size) * 1.048_576) };
+}
+
+/**
+ * Why Playwright's installer failed, from what it printed: the error of the network or the disk rather than the one it
+ * ends with ("Download failure, code=1"), and never a frame of a stack.
+ */
+export function installFailure(output: string): string | undefined {
+  const lines = output.split("\n").map((line) => line.trim());
+  const errors = lines.filter((line) => /^(?:\w*Error|\w*error):/u.test(line)).map((line) => line.replace(/^\w+:\s*/u, ""));
+  const why = errors.findLast((line) => !/^(?:Download failure|Failed to download)/u.test(line)) ?? errors.at(-1);
+  return why ?? lines.findLast((line) => line !== "" && !/^(?:at\s|[|}{])/u.test(line));
+}
+
+/**
+ * Downloads the Chromium that the installed Playwright is built for, and the headless shell beside it, with Playwright's
+ * own installer in a child process. Rejects with the installer's last words. A download that a stop cut off is begun
+ * again by the next: Playwright marks a browser complete last.
+ */
+export async function installChromium(
+  onProgress: (progress: ChromiumProgress) => void = () => undefined,
+  cli: string = join(dirname(fileURLToPath(import.meta.resolve("playwright"))), "cli.js"),
+): Promise<void> {
+  await new Promise<void>((settle, reject) => {
+    const child = spawn(process.execPath, [cli, "install", "chromium"], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    let rest = "";
+    let output = "";
+    const read = (chunk: string): void => {
+      const lines = (rest + chunk).split(/[\r\n]+/u);
+      // A chunk may end inside a line.
+      rest = lines.pop() ?? "";
+      for (const line of lines) {
+        const progress = chromiumProgressIn(line);
+        if (progress === undefined) output = `${output}${line}\n`.slice(-20_000);
+        else onProgress(progress);
+      }
+    };
+    for (const stream of [child.stdout, child.stderr]) stream.setEncoding("utf8").on("data", read);
+    child.once("error", reject);
+    // A download still running never holds the owner open: a stop goes ahead.
+    child.unref();
+    for (const stream of [child.stdout, child.stderr]) (stream as { unref?: () => void }).unref?.();
+    child.once("close", (code) =>
+      code === 0 ? settle() : reject(new Error(installFailure(output + rest) ?? `it ended with ${String(code)}`)),
+    );
+  });
+}
+
 /** Playwright's folder of browsers, from one browser's executable (`…/ms-playwright/chromium-1243/…`). */
 export function browsersRoot(executable: string): string {
   for (let directory = dirname(executable); directory !== dirname(directory); directory = dirname(directory)) {
@@ -308,6 +368,26 @@ export async function chromiumInstalled(
     return false;
   }
   return exists(executable) || headlessShellOf(executable, ...(list === undefined ? [] : [list])) !== undefined;
+}
+
+/**
+ * Whether both browsers that `installChromium` downloads are here whole: Playwright unpacks one in place and marks its
+ * folder last, so the executable alone may be of a download that was cut off.
+ */
+export async function chromiumComplete(
+  executablePath: () => Promise<string> = chromiumExecutablePath,
+  exists: (path: string) => boolean = existsSync,
+): Promise<boolean> {
+  let executable: string;
+  try {
+    executable = await executablePath();
+  } catch {
+    return false;
+  }
+  const root = browsersRoot(executable);
+  const revision = /[\\/]chromium(?:_headless_shell)?-(\d+)[\\/]/u.exec(executable)?.[1];
+  if (revision === undefined) return exists(executable);
+  return ["chromium", "chromium_headless_shell"].every((name) => exists(join(root, `${name}-${revision}`, "INSTALLATION_COMPLETE")));
 }
 
 /**

@@ -213,8 +213,8 @@ kept; to slim it, see
 [Upgrading to packs](docs/OPERATIONS.md#upgrading-to-packs-and-slimming-an-install).
 Your data directory is not touched. `TAVI_VERSION=0.6.3` picks a
 release, `TAVI_HOME` and `TAVI_BIN_DIR` move the install (two installs side by
-side each need their own), and `TAVI_SKIP_CHROMIUM=1` leaves Chromium
-out, and with npm Playwright too (as does an install without the `browser` pack). On Linux, `tavi doctor` names
+side each need their own), and `TAVI_SKIP_CHROMIUM=1` never downloads
+Chromium with the install, and with npm leaves Playwright out too (as does an install without the `browser` pack). On Linux, `tavi doctor` names
 any system library Chromium lacks (a stock WSL Ubuntu has none of `libnss3`), with
 `sudo npx playwright install-deps chromium` ([BROWSER](docs/BROWSER.md)). The install
 before an upgrade is kept, and `TAVI_ROLLBACK=1` goes back to it, downloading
@@ -276,7 +276,7 @@ login, see [OPERATIONS](docs/OPERATIONS.md).
 | From source | pnpm `12.16.1` | building from a clone (`corepack enable`) |
 | Linux | bubblewrap, socat and ripgrep | the sandbox (macOS and Windows 11 have one built in); `tavi sandbox check` says what is missing |
 | Windows 11 | Visual C++ 2015–2022 Redistributable | native modules (`winget install Microsoft.VCRedist.2015+.x64` or `.arm64`); `install.ps1` and `tavi doctor` check for it |
-| Optional | Chromium | the browser tools and PDF reports; the installer and `pnpm install` install it |
+| Optional | Chromium | the browser tools and PDF reports; the first chat that opens a page downloads it, and so does `pnpm install` |
 | Optional | FFmpeg, whisper.cpp | the video tools, and transcription of videos and voice messages (setup's Voice messages step installs both with Homebrew and downloads a speech model; or `brew install whisper-cpp ffmpeg` and a ggml model; on Linux the step prints the apt and whisper.cpp build commands; a recording in a chat's folder is transcribed by its path, in the workspace's language unless the chat names another; see [VIDEO](docs/VIDEO.md#voice-messages-and-other-audio)) |
 | Optional | uv | Python MCP servers |
 

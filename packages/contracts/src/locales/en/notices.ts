@@ -4,6 +4,8 @@
  * name, a chat's title) and what a run said are only ever parameters.
  */
 export const notices = {
+  /** A chat's line while its call waits for the browser, one file of it at a time. */
+  "notice.browser.downloading": "Downloading the browser, only this once: {percent}% of {megabytes} MB",
   /** A notice's summary with the generated summary of the task it is about joined after it. */
   "notice.summary.joined": "{summary} — {detail}",
   /** A task's ending, as a notice's status line. */

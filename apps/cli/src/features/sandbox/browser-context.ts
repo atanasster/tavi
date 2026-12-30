@@ -30,6 +30,8 @@ export interface BrowserToolOptions {
   readonly allowedHosts?: readonly string[];
   /** Offer `browser.request_handoff`: the owner serves the live view, where a person can take the page over. */
   readonly handoff?: boolean;
+  /** Whether the next session opened downloads the browser first, which the question for it then says. */
+  readonly downloads?: () => boolean;
   /** Learns which steps led to results on a site, and shows them the next time. */
   readonly recipes?: RecipeRecorder;
   /** The site skills the running plugins registered, carried on a first observation of one of their sites. */

@@ -711,8 +711,16 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
         }
         $skipChromium = if ($null -ne $env:TAVI_SKIP_CHROMIUM) { $env:TAVI_SKIP_CHROMIUM.Trim() } else { "" }
         if ($skipChromium -eq "" -or $skipChromium -eq "0" -or $skipChromium -eq "false") {
-          Say "adding Playwright and Chromium for the browser tools"
-          if ($havePw -or (-not [string]::IsNullOrWhiteSpace($wantedPw) -and (Invoke-NpmInstall @($pwSpec)) -eq 0)) {
+          # Downloaded with the install where TAVI_PACKS asks for it, or an install before this one has one, whose newer
+          # Playwright wants a newer. Any other install leaves it to the first chat that opens a page.
+          $browsers = if ($env:PLAYWRIGHT_BROWSERS_PATH) { $env:PLAYWRIGHT_BROWSERS_PATH } else { Join-Path $env:LOCALAPPDATA "ms-playwright" }
+          $askedBrowser = ("$env:TAVI_PACKS" -split "," | ForEach-Object { $_.Trim() }) -contains "browser"
+          $hadBrowser = (Test-Path -LiteralPath $appDir) -and (Test-Path -Path (Join-Path $browsers "chromium-*") -ErrorAction SilentlyContinue)
+          $pwReady = $havePw -or (-not [string]::IsNullOrWhiteSpace($wantedPw) -and (Invoke-NpmInstall @($pwSpec)) -eq 0)
+          if ($pwReady -and -not ($askedBrowser -or $hadBrowser)) {
+            Say "the browser (about 300 MB) is downloaded when a chat first opens a page"
+          } elseif ($pwReady) {
+            Say "downloading Chromium for the browser tools"
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
@@ -723,15 +731,19 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
             }
             if ($pwExit -ne 0) {
               # Its last line says why, such as a PLAYWRIGHT_BROWSERS_PATH on a drive this session does not have.
-              $pwReason = @($pwOutput | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1)
+              $pwReason = @($pwOutput | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and $_ -notmatch "^\s*at " } | Select-Object -Last 1)
               $pwWhy = if ($pwReason.Count -gt 0) { " ($($pwReason[0].Trim()))" } else { "" }
-              Say "Chromium could not be downloaded now$pwWhy; later: $chromiumLater"
+              Say "Chromium could not be downloaded now$pwWhy; the first chat that opens a page tries again, or: $chromiumLater"
             }
           } else {
             Say "Playwright could not be installed now; the browser tools stay off until: $browserLater"
           }
         } else {
-          Say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browserLater"
+          if ($havePw) {
+            Say "Chromium is not downloaded now (TAVI_SKIP_CHROMIUM); the first chat that opens a page does, unless TAVI_BROWSER_DOWNLOAD=0 is set for tavi serve; by hand: $chromiumLater"
+          } else {
+            Say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browserLater"
+          }
         }
       }
 

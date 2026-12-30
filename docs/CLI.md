@@ -486,6 +486,7 @@ A **refused** admission (exit `4`, see [Exit Codes](#exit-codes)) ends the strea
 | `TAVI_DATA_DIR` | Base data directory path | your user data directory (see Resolution Order) |
 | `TAVI_PREVIEW_CHATGPT` | `1` offers Sign in with ChatGPT in setup (a preview) | unset: not offered |
 | `TAVI_SANDBOX` | `off` turns `sandbox.run` off (as `serve --sandbox-tier unavailable`) | on where the host supports it |
+| `TAVI_BROWSER_DOWNLOAD` | `0` never downloads the browser when a chat first opens a page ([BROWSER](BROWSER.md)) | on |
 | `TAVI_BROWSER_HEADED` | `1` opens the agent's browser in an off-screen window instead of headless; on Linux a headed browser runs outside the sandbox | headless |
 | `TAVI_BROWSER_LINUX_CHROMIUM` | `headless-shell` runs Playwright's headless shell only in a confined Linux launch; `auto` prefers the full Chromium | `auto` |
 | `TAVI_SCREEN_READER` | `1` asks setup's prompts as plain numbered lines, as `--plain` does | Ink prompts at a terminal |

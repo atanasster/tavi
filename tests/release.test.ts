@@ -1401,7 +1401,23 @@ describe("the prebuilt installer", () => {
           TAVI_SKIP_CHROMIUM: "1",
         });
         const at = join(home, "tavi");
-        expect(output).toContain(`later: ${at}/node/bin/node ${at}/app/node_modules/playwright/cli.js install chromium`);
+        expect(output).toContain(`by hand: ${at}/node/bin/node ${at}/app/node_modules/playwright/cli.js install chromium`);
+      });
+
+      it("downloads the browser with the install only where it is asked for, or where the install before has one", () => {
+        const release = withArchive(standInRelease([{ id: "core" }, { id: "browser", needs: ["core"] }]));
+        const later = "the browser (about 300 MB) is downloaded when a chat first opens a page";
+        const now = "downloading Chromium for the browser tools";
+        const browsers = temporaryDirectory("tavi-browsers-");
+        const asIs = { PATH: withoutNode(), PLAYWRIGHT_BROWSERS_PATH: browsers };
+        const first = install(release, asIs);
+        expect(first.output).toContain(later);
+        expect(first.output).not.toContain(now);
+        expect(install(release, { ...asIs, TAVI_PACKS: "browser" }).output).toContain(now);
+        mkdirSync(join(browsers, "chromium-1200"));
+        // Another program's, on a computer that had no Tavi.
+        expect(install(release, asIs).output).toContain(later);
+        expect(install(release, asIs, first.home).output).toContain(now);
       });
 
       it("clears what an install killed while it unpacked one left", () => {

@@ -4,6 +4,7 @@ import type { notices as en } from "../en/notices.js";
 
 /** The `core` words for notices posted to a chat or Home, and for a schedule's fire outcomes, in Bulgarian. */
 export const notices = {
+  "notice.browser.downloading": "Изтегляне на браузъра, само този път: {percent}% от {megabytes} MB",
   "notice.summary.joined": "{summary} — {detail}",
   "notice.status.completed": "Завършено",
   "notice.status.failed": "Неуспешно",

@@ -1,4 +1,11 @@
-import { TaviError, keyedError, type BrowserLiveSource, type BrowserPort, type RenderPort } from "@tavi/contracts";
+import {
+  TaviError,
+  keyedError,
+  type BrowserCreateSessionInput,
+  type BrowserLiveSource,
+  type BrowserPort,
+  type RenderPort,
+} from "@tavi/contracts";
 
 import { BROWSER_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
 import { optionalImport } from "../../shared/optional-import.js";
@@ -17,8 +24,10 @@ export const BROWSER_PACKAGE = "@tavi/plugin-browser";
 /** The browser's light module: whether Chromium is there to launch, and what the renderer over it can do. */
 export type BrowserChromium = Pick<
   typeof import("@tavi/plugin-browser/chromium"),
+  | "chromiumComplete"
   | "chromiumInstalled"
   | "chromiumExecutablePath"
+  | "installChromium"
   | "missingLibrariesOf"
   | "missingLibrariesMessage"
   | "playwrightInstalled"
@@ -67,9 +76,9 @@ function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
 
 /**
  * The renderer reports and routines print their pages with, over the browser's `chromium` module: what it can do is
- * answered without loading it, and Playwright's renderer loads at the first render.
+ * answered without loading it, and Playwright's renderer loads at the first render, once `ready` has a browser there.
  */
-export function createOwnerRenderer(chromium: BrowserChromium): RenderPort {
+export function createOwnerRenderer(chromium: BrowserChromium, ready: () => Promise<void> = async () => undefined): RenderPort {
   const renderer = loadOnce(async () => {
     const loaded = await optionalImport<typeof import("@tavi/plugin-browser/render")>(
       "@tavi/plugin-browser/render",
@@ -81,7 +90,10 @@ export function createOwnerRenderer(chromium: BrowserChromium): RenderPort {
   });
   return {
     capabilities: () => chromium.playwrightRenderCapabilities(),
-    renderPdf: async (input) => await (await renderer()).renderPdf(input),
+    renderPdf: async (input) => {
+      await ready();
+      return await (await renderer()).renderPdf(input);
+    },
   };
 }
 
@@ -101,6 +113,17 @@ export function browserMissingRenderer(): RenderPort {
 }
 
 const missing = (member: string): TaviError => new TaviError("UNAVAILABLE", `the browser engine has no ${member}`);
+
+/** `browser`, whose sessions open once `ready` has a browser for them. */
+export function browserOnceReady(browser: BrowserPort, ready: (input: BrowserCreateSessionInput) => Promise<void>): BrowserPort {
+  return {
+    ...browser,
+    createSession: async (input) => {
+      await ready(input);
+      return await browser.createSession(input);
+    },
+  };
+}
 
 /**
  * A `BrowserPort` that loads the engine `load` makes at the first call that needs it. Until then the engine has no

@@ -20,9 +20,13 @@ import {
   lazyLiveSource,
   loadBrowserChromium,
   type BrowserChromium,
+  browserOnceReady,
   ownerBrowserInstalled,
   BROWSER_PACKAGE,
 } from "../features/browser/lazy.js";
+import { createChromiumFetcher } from "../features/browser/fetch-chromium.js";
+import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
+import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 import { optionalImport } from "../shared/optional-import.js";
 import { folderFileReader, folderFileTaint } from "../features/folders/fs-tools.js";
 import { WORKLOAD_DEFAULTS, ownerDenyRead } from "../features/sandbox/host.js";
@@ -55,8 +59,6 @@ export async function composeBrowser(composed: SandboxContext) {
   // not composed (`browserMissing`): no `browser.*` tool, no browser worker, and reports and routines have no renderer.
   const chromium = await loadBrowserChromium();
   const browserMissing = overrides.browserOverride === undefined && chromium === undefined;
-  // What reports and routines print with: an embedder's, else Playwright's over the browser; none without the pack.
-  const ownerRenderer = overrides.renderOverride ?? (chromium === undefined ? undefined : createOwnerRenderer(chromium));
   // The live browser view: nothing
   // streams until someone watches, and nothing streamed is kept. Its producer loads with the engine, below.
   const lazyLive = lazyLiveSource();
@@ -65,16 +67,51 @@ export async function composeBrowser(composed: SandboxContext) {
   // inside srt on macOS, where its own sandbox is the boundary; a headed window on Linux runs as before.
   const confineBrowser = process.platform === "linux" && browserDisplay() === "headless" && options.sandboxPinnedOff !== true;
   let browserMode: ChromiumSandboxMode | undefined;
-  // The real browser's tools are offered only while its Chromium is installed; a browser handed in (tests) always is.
+  const mayDownload = (): boolean =>
+    options.deviceProfile !== true && process.env["TAVI_BROWSER_DOWNLOAD"] !== "0" && chromium?.playwrightInstalled() === true;
+  // Downloaded when a chat first opens a page, unless this is a small device or the operator said not to.
+  const fetcher =
+    overrides.browserOverride !== undefined || chromium === undefined
+      ? undefined
+      : createChromiumFetcher({
+          // Where it may not be downloaded, one of the two browsers will do, as somebody installed it.
+          installed: () => (mayDownload() ? chromium.chromiumComplete() : chromium.chromiumInstalled()),
+          possible: mayDownload,
+          install: (onProgress) => chromium.installChromium(onProgress),
+          lineOf: async ({ taskId, ...reader }) => {
+            const t = await channelWords(workspaceLocaleOf(persistencePort.repositories.workspaceSettings), reader);
+            return (progress) => {
+              const attemptId = late.runEventBus.lastAttempt(taskId);
+              if (attemptId === undefined) return;
+              const line =
+                progress === undefined
+                  ? undefined
+                  : t("notice.browser.downloading", { percent: String(progress.percent), megabytes: String(progress.megabytes) });
+              late.runEventBus.publish(taskId, {
+                kind: "plugin.status",
+                runId: taskId,
+                attemptId,
+                pluginId: BROWSER_ENGINE_PLUGIN_ID,
+                ...(line === undefined ? {} : { line }),
+              });
+            };
+          },
+          log: logger,
+        });
+  // What reports and routines print with: an embedder's, else Playwright's over the browser; none without the pack.
+  const ownerRenderer =
+    overrides.renderOverride ?? (chromium === undefined ? undefined : createOwnerRenderer(chromium, async () => await fetcher?.ensure()));
+  // The real browser's tools are offered while its Chromium is installed or can be downloaded; a browser handed in (tests) always is.
   const browserOffered =
     overrides.browserOverride !== undefined
       ? undefined
       : chromium === undefined
         ? async () => false
-        : ownerBrowserInstalled(30_000, () => chromium.chromiumInstalled());
+        : ownerBrowserInstalled(30_000, async () => (await fetcher?.offered()) === true);
   // Whether there is a Chromium to launch, and the command that installs one when there is not: without it the
   // plugin is ready but a chat is never offered the browser's tools (Mac mini tests, a Playwright update).
-  const chromiumState = async (): Promise<Pick<BrowserBoundary, "chromium" | "install">> => await chromiumStateOf(chromium, browserOffered);
+  const chromiumState = async (): Promise<Pick<BrowserBoundary, "chromium" | "install">> =>
+    await chromiumStateOf(chromium, browserOffered, fetcher?.downloads);
   const browserBoundary = async (): Promise<BrowserBoundary> => ({ ...boundaryOf(), ...(await chromiumState()) });
   const boundaryOf = (): BrowserBoundary => {
     const display = browserDisplay();
@@ -121,7 +158,7 @@ export async function composeBrowser(composed: SandboxContext) {
   // Which frames a session may read is the browser tools' decision, known once they are registered below; none until then.
   let frameHostAllowed: (frameOrigin: string, pageUrl: string, sessionId: string) => boolean = () => false;
   // The engine loads at its first use (`features/browser/lazy.ts`): an owner whose browser is off or unused never loads it.
-  const browser =
+  const ownBrowser =
     overrides.browserOverride ??
     lazyBrowser(async () => {
       // Without the pack, what reaches the engine (a profile cleared) is refused with how to install it.
@@ -208,6 +245,12 @@ export async function composeBrowser(composed: SandboxContext) {
             }),
       });
     });
+  const browser =
+    fetcher === undefined
+      ? ownBrowser
+      : browserOnceReady(ownBrowser, async ({ taskId, workspaceId, principalId }) =>
+          fetcher.ensure(taskId === undefined ? undefined : { taskId, workspaceId, principalId }),
+        );
   // What led to results on each site, learned and shown again.
   const recipes = createRecipeRecorder(
     persistencePort.repositories.siteRecipes,
@@ -306,6 +349,7 @@ export async function composeBrowser(composed: SandboxContext) {
     sites: sitePolicy,
     ...(options.browserAllowedHosts === undefined ? {} : { allowedHosts: options.browserAllowedHosts }),
     ...(overrides.liveViewServed === true ? { handoff: true } : {}),
+    ...(fetcher === undefined ? {} : { downloads: fetcher.downloads }),
   });
   frameHostAllowed = browserTools.frameHostAllowed;
   // Typed by its port, which a declaration can name: the repository's own interface is not exported.
@@ -339,9 +383,11 @@ export type BrowserContext = SandboxContext & Awaited<ReturnType<typeof composeB
 export async function chromiumStateOf(
   chromium: BrowserChromium | undefined,
   offered: (() => Promise<boolean>) | undefined,
+  downloads?: () => boolean,
 ): Promise<Pick<BrowserBoundary, "chromium" | "install">> {
   if (offered === undefined) return { chromium: "installed" };
   if (await offered()) {
+    if (downloads?.() === true) return { chromium: "at-first-use" };
     const libraries = chromium === undefined ? [] : await chromium.missingLibrariesOf(() => chromium.chromiumExecutablePath());
     return libraries.length === 0 || chromium === undefined
       ? { chromium: "installed" }

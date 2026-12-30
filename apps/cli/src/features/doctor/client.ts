@@ -483,6 +483,7 @@ function visionLine(vision: Record<string, unknown>, t: CoreT): string[] {
  */
 function browserLine(browser: Record<string, unknown>, t: CoreT): string[] {
   const install = typeof browser["install"] === "string" ? browser["install"] : "";
+  if (browser["chromium"] === "at-first-use") return [`– ${t("cli.doctor.browserAtFirstUse")}`];
   if (browser["chromium"] === "missing") return [`– ${t("cli.doctor.browserMissing", { install })}`];
   if (browser["chromium"] === "missing-libraries") return [`✗ ${t("cli.doctor.browserLibraries", { install })}`];
   return [];

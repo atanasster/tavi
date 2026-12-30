@@ -27,6 +27,16 @@ describe("the browser's Chromium as doctor says it", () => {
     expect(await chromiumStateOf(undefined, undefined)).toEqual({ chromium: "installed" });
   });
 
+  it("is downloaded at its first use where it is offered without one", async () => {
+    expect(
+      await chromiumStateOf(
+        module(),
+        async () => true,
+        () => true,
+      ),
+    ).toEqual({ chromium: "at-first-use" });
+  });
+
   it("names the libraries an installed Chromium lacks", async () => {
     const lacking = module({ missingLibrariesOf: async () => ["libnspr4.so", "libnss3.so"] });
     expect(await chromiumStateOf(lacking, async () => true)).toEqual({

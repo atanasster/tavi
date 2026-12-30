@@ -481,9 +481,9 @@ export interface BrowserBoundary {
   readonly memory?: { readonly capBytes: number; readonly aggregateBytes?: number; readonly fits?: boolean };
   /**
    * Whether Playwright's Chromium is there to launch: while it is missing, no chat is offered the browser's tools;
-   * `missing-libraries`, installed on a Linux machine that lacks the system libraries it needs.
+   * `at-first-use`, they are offered and the first call downloads it; `missing-libraries`, installed on a Linux machine that lacks the system libraries it needs.
    */
-  readonly chromium?: "installed" | "missing" | "missing-libraries";
+  readonly chromium?: "installed" | "at-first-use" | "missing" | "missing-libraries";
   /** Missing (or its libraries): the command that installs it. */
   readonly install?: string;
 }

@@ -1177,6 +1177,8 @@ export const terminal = {
   "cli.doctor.visionUnmeasured": "не е измерен (tavi models bench --vision)",
   "cli.doctor.visionHomeOwn": "(собственият модел на Home: сменя се с /model в Home; set-default не го променя)",
   "cli.doctor.transcription": "Преписване на реч (видео и гласови съобщения): {state}",
+  "cli.doctor.browserAtFirstUse":
+    "Инструментите на браузъра са готови: браузърът (около 300 MB) се изтегля, когато чат отвори страница за първи път",
   "cli.doctor.browserMissing": "Инструментите на браузъра не се предлагат: {install}",
   "cli.doctor.browserLibraries": "Инструментите на браузъра се предлагат, но не могат да тръгнат: {install}",
   "cli.doctor.taint": "Непроверено съдържание: {line}",

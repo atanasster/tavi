@@ -3,6 +3,7 @@ import type { ToolRegistry } from "@tavi/runtime";
 
 import { assessBrowserCreateSession } from "../approvals/call-assessors.js";
 import { cardWords } from "../approvals/card-words.js";
+import { CHROMIUM_MEGABYTES } from "../browser/fetch-chromium.js";
 import { chatOf } from "../browser/session-input.js";
 import { type BrowserToolContext, noteApprovedHost, withCancelOnAbort } from "./browser-context.js";
 import {
@@ -40,7 +41,11 @@ export function registerBrowserCreateSession(registry: ToolRegistry, ctx: Browse
       // Refused before anyone is asked: allowing it could not make it open.
       if (typeof url === "string" && !opensFromNothing(url))
         return { ...assessBrowserCreateSession(input, t), hardDeny: NEEDS_ABSOLUTE_URL };
-      return withDestination(ctx, assessBrowserCreateSession(input, t), input, t);
+      const assessment = withDestination(ctx, assessBrowserCreateSession(input, t), input, t);
+      if (ctx.options.downloads?.() !== true) return assessment;
+      const { detail, ...display } = assessment.display;
+      const download = t("approval.card.browser.download", { megabytes: String(CHROMIUM_MEGABYTES) });
+      return { ...assessment, display: { ...display, detail: detail === undefined ? download : `${detail}\n${download}` } };
     },
     // With a `url`, the page's text reaches the model.
     untrustedOutput: true,
@@ -72,6 +77,11 @@ export function registerBrowserCreateSession(registry: ToolRegistry, ctx: Browse
         ...(callId === undefined ? {} : { callId }),
         ...(parsed.data.profile === undefined ? {} : { profile: parsed.data.profile }),
       });
+      // It may have waited for the browser's download, and the turn has ended since: nothing else would close it.
+      if (signal.aborted) {
+        await ctx.browser.close(session.sessionId).catch(() => undefined);
+        throw new TaviError("CANCELLED", "browser.create_session was cancelled");
+      }
       ctx.sessionOpener.set(session.sessionId, {
         workspaceId: context.workspaceId,
         principalId: context.principalId,

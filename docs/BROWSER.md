@@ -23,7 +23,18 @@ npm install --ignore-scripts playwright@^1.65.1
 pnpm --filter @tavi/plugin-browser exec playwright install chromium
 ```
 
-Without Playwright, or with Playwright but without its Chromium, Tavi runs as
+An install by the installer has Playwright and leaves its Chromium (about 300 MB,
+the headless shell included) to the first chat that opens a page. The question
+that call asks says so, the chat's line says how far it is, and it is
+downloaded once for everybody. A call waits up to 100 seconds for it; a slower
+download goes on, and the call says to try again. A report printed as a PDF
+fetches it too. It needs 1.5 GB of free disk. A download that failed is tried
+again after 10 minutes, and until then the tools are not offered. The installer
+downloads it at once where `TAVI_PACKS` names `browser`, or where an upgrade
+finds a Playwright Chromium already there. `TAVI_BROWSER_DOWNLOAD=0` for `tavi
+serve` turns the download off, and a device (`--profile device`) never does it.
+
+Without Playwright, or with the download off and no Chromium, Tavi runs as
 usual and does not offer the agent the browser's tools, so a chat goes to web
 search and `web_fetch` instead of asking you to approve a browser that cannot
 open. Install Chromium while the owner runs and they are offered within half a
@@ -38,7 +49,7 @@ in CI and when `TAVI_SKIP_CHROMIUM=1` or `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`
 is set. `tavi doctor` says whether there is one (`browser.chromium`), and,
 when the browser's tools are not offered, why on a line of its own: no
 Playwright (with the version range to install, never whatever `npx` would
-fetch), or no Chromium.
+fetch), or no Chromium. `"at-first-use"` means that the first call downloads it.
 
 On Linux, Chromium also needs system libraries a minimal system lacks (a
 stock WSL Ubuntu has no `libnss3` or `libnspr4`). `tavi doctor` checks the
@@ -107,9 +118,10 @@ platform with your locale, language and timezone. It runs without the
 
 `tavi doctor` shows how the browser is bounded (`browser`) and counts open
 sessions (`browserSessions`). Its `browser.chromium` says whether Playwright's
-Chromium is there to launch: `missing` (with the command that installs it in
-`browser.install`) explains a chat that is never offered the browser's tools,
-as after a Playwright update that wants a newer Chromium than the one installed.
+Chromium is there to launch: `at-first-use` that the first chat to open a page
+downloads it, as after a Playwright update that wants a newer one; `missing`
+(with the command that installs it in `browser.install`) explains a chat that
+is never offered the browser's tools.
 
 ### The profile
 
@@ -1079,6 +1091,7 @@ All take `--data-dir <path>`. Full options are in
 | `browser.visionEngine` | `tavi config set` | `generic` (default) or `native` (experimental): what drives acting by sight; a local connection always uses `generic` |
 | `tavi browser recipes --replay <host>` / `--stop-replay <host>` | CLI | Replay a site's recipe when `browser.create_session` or `browser.navigate` opens the site, in attended runs with nothing untrusted in the chat |
 | `TAVI_AGENT_SIGNATURE_KEY_ID`, `TAVI_AGENT_SIGNATURE_KEY_FILE` (or `TAVI_AGENT_SIGNATURE_PRIVATE_KEY`), `TAVI_AGENT_SIGNATURE_AGENT` | Environment of `tavi serve` | Sign the browser's page requests and `web_fetch` with an operator key |
+| `TAVI_BROWSER_DOWNLOAD=0` | Environment of `tavi serve` | Never downloads Chromium when a chat first opens a page |
 | `TAVI_BROWSER_HEADED=1` | Environment of `tavi serve` | A real, off-screen window instead of headless |
 | `TAVI_BROWSER_LINUX_CHROMIUM` | Environment of `tavi serve` | On Linux, `auto` (default): the full Chromium where it starts confined, else the headless shell; `headless-shell`: the shell only |
 | `--sandbox-tier unavailable` | `tavi serve` | Run the browser unconfined on Linux |

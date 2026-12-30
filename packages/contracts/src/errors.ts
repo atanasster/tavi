@@ -189,6 +189,13 @@ export function refusedEarly(code: TaviErrorCode, message: string, details?: Rec
   return error;
 }
 
+/** `refusedEarly` with a message that its reader is told in their language, of a call that did nothing at all. */
+export function keyedRefusedEarly(code: TaviErrorCode, key: CanvasCoreKey, params?: TextRefParams): TaviError {
+  const error = keyedError(code, key, params, { details: { refused: true } });
+  OWN_WORDS.add(error);
+  return error;
+}
+
 /** Whether `refusedEarly` made this error. */
 export function isRefusedEarly(error: unknown): error is TaviError {
   return error instanceof TaviError && OWN_WORDS.has(error);

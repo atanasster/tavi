@@ -49,7 +49,7 @@ Environment variables mirror `install.sh`:
 | `TAVI_HOME` | `%LOCALAPPDATA%\Programs\tavi` | Install root (`app`, `app.old`, `node`, `cache`) |
 | `TAVI_BIN_DIR` | `$TAVI_HOME\bin` | Where `tavi.cmd` is written |
 | `TAVI_USE_NODE` | — | `1` installs with npm on your own Node.js; `0` takes the archive, over an install made with npm too |
-| `TAVI_SKIP_CHROMIUM` | `0` | `1` skips the browser tools' Chromium, and with npm Playwright too |
+| `TAVI_SKIP_CHROMIUM` | `0` | `1` never downloads the browser tools' Chromium with the install (by default only an upgrade that has one, or `TAVI_PACKS` naming `browser`, does), and with npm skips Playwright too; `TAVI_BROWSER_DOWNLOAD=0` for `tavi serve` keeps the first chat that opens a page from downloading it |
 | `TAVI_RELEASE_BASE` | GitHub Releases | Custom URL or local release folder |
 | `TAVI_ROLLBACK` | `0` | `1` swaps back to `app.old`, downloading nothing |
 | `TAVI_NO_PROMPT` | `0` | `1` disables interactive `winget` prompts |

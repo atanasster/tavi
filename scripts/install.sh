@@ -511,6 +511,15 @@ else
   fi
 fi
 
+# Whether the browser is downloaded with the install: where TAVI_PACKS asks for it, or an install before this one has
+# one, whose newer Playwright wants a newer. Any other install leaves it to the first chat that opens a page.
+browser_now() {
+  case ",${TAVI_PACKS:-}," in *[\ ,]browser[\ ,]*) return 0 ;; esac
+  [ -d "$home/app" ] || return 1
+  if [ "$(uname -s)" = Darwin ]; then browsers="$HOME/Library/Caches/ms-playwright"; else browsers="${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright"; fi
+  [ -n "$(find "${PLAYWRIGHT_BROWSERS_PATH:-$browsers}" -maxdepth 1 -name 'chromium-*' 2>/dev/null)" ]
+}
+
 # The browser tools: Playwright at the version the browser pack names, beside the CLI, and its Chromium. Neither is
 # ever a reason for the install to fail.
 if grep -qx browser "$work/packs.txt"; then
@@ -531,15 +540,25 @@ if grep -qx browser "$work/packs.txt"; then
   fi
   case "${TAVI_SKIP_CHROMIUM:-}" in
   "" | 0 | false)
-    say "adding Playwright and Chromium for the browser tools"
     if [ -d "$staging/node_modules/playwright" ] || { [ -n "$wanted" ] && npm_install "playwright@$wanted"; }; then
-      node "$staging/node_modules/playwright/cli.js" install chromium >"$work/chromium.log" 2>&1 ||
-        say "Chromium could not be downloaded now ($(grep -v '^[[:space:]]*$' "$work/chromium.log" | tail -n 1)); later: $chromium_later"
+      if browser_now; then
+        say "downloading Chromium for the browser tools"
+        node "$staging/node_modules/playwright/cli.js" install chromium >"$work/chromium.log" 2>&1 ||
+          say "Chromium could not be downloaded now ($(grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*at ' "$work/chromium.log" | tail -n 1)); the first chat that opens a page tries again, or: $chromium_later"
+      else
+        say "the browser (about 300 MB) is downloaded when a chat first opens a page"
+      fi
     else
       say "Playwright could not be installed now; the browser tools stay off until: $browser_later"
     fi
     ;;
-  *) say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browser_later" ;;
+  *)
+    if [ -d "$staging/node_modules/playwright" ]; then
+      say "Chromium is not downloaded now (TAVI_SKIP_CHROMIUM); the first chat that opens a page does, unless TAVI_BROWSER_DOWNLOAD=0 is set for tavi serve; by hand: $chromium_later"
+    else
+      say "browser tools skipped (TAVI_SKIP_CHROMIUM); later: $browser_later"
+    fi
+    ;;
   esac
 fi
 
