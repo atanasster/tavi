@@ -4,17 +4,22 @@
 #
 #   curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
 #
-# It needs Node.js 24.15.0 or later with npm, on macOS, Linux or WSL2. The
-# release's packs.json says what each capability pack is made of; the packs
-# chosen, with every pack they need, are installed and nothing else. Every
-# file is checked before anything is installed: packs.json against the
-# release's SHA256SUMS, each package against both. The packages go into one
-# private tree ($TAVI_HOME/app, never the global npm prefix), so no @tavi
-# package is ever looked up on the npm registry, no package's install script
-# runs, and `tavi` is linked into $TAVI_BIN_DIR. Running it again installs the
-# newer release in place, with the packs installed before; your data directory
-# is not touched. `tavi plugins install <pack>` and `tavi plugins remove <pack>`
-# change the packs of an install this made, by the same steps.
+# It takes the release's archive for this system (macOS and Linux with glibc, or
+# WSL2, on x64 and arm64): Tavi with the full profile and a Node.js of its own, so
+# nothing has to be there before. It is checked against the release's
+# SHA256SUMS and unpacked into one private tree ($TAVI_HOME/app, its Node.js in
+# $TAVI_HOME/node), and `tavi` is linked into $TAVI_BIN_DIR. Running it again installs the newer release in
+# place, with the packs installed before; your data directory is not touched.
+#
+# With npm instead, on your own Node.js 24.15.0 or later: when you ask for it
+# (TAVI_USE_NODE=1), where the release has no archive for the system, and over an
+# install made that way. The release's packs.json says what each capability pack
+# is made of; the packs chosen, with every pack they need, are installed and
+# nothing else, each package checked before it is, and none looked up on the npm
+# registry by a @tavi name. Packs chosen with the settings below are installed
+# the same way, with the archive's Node.js and npm. No package's install script
+# runs. `tavi plugins install <pack>` and `tavi plugins remove <pack>` change the
+# packs of an install this made, by the same steps.
 #
 # Settings, from the environment:
 #   TAVI_INSTALL_PROFILE  device (Tavi's core alone) or full (every pack; the default)
@@ -22,7 +27,8 @@
 #   TAVI_VERSION          a release such as 0.1.0 (default: the latest)
 #   TAVI_HOME             where the app is kept (default: ~/.tavi)
 #   TAVI_BIN_DIR          where `tavi` is linked (default: ~/.local/bin)
-#   TAVI_SKIP_CHROMIUM    1 skips Playwright and its Chromium (implied when the browser pack is not installed)
+#   TAVI_USE_NODE         1 installs with npm on your own Node.js; 0 takes the archive, over an install made with npm too
+#   TAVI_SKIP_CHROMIUM    1 skips the browser tools' Chromium, and with npm Playwright too (implied when the browser pack is not installed)
 #   TAVI_RELEASE_BASE     a URL or local folder to install from instead of GitHub
 #   TAVI_ROLLBACK         1 goes back to the install before the last one ($TAVI_HOME/app.old), downloading nothing
 #
@@ -50,17 +56,37 @@ MINGW* | MSYS* | CYGWIN*)
 *) fail "this installer runs on macOS, Linux or WSL2" ;;
 esac
 
-# Node and npm, at the version every package's engines field asks for.
-command -v node >/dev/null 2>&1 || fail "Node.js $NODE_FLOOR or later is needed: https://nodejs.org"
-command -v npm >/dev/null 2>&1 || fail "npm is needed (it comes with Node.js)"
-node_version="$(node -p 'process.versions.node')"
-if ! node -e '
-  const [a, b] = process.argv.slice(1).map((v) => v.split(".").map(Number));
-  const difference = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-  process.exit(difference >= 0 ? 0 : 1);
-' "$node_version" "$NODE_FLOOR"; then
-  fail "Node.js $node_version is too old: Tavi needs $NODE_FLOOR or later (https://nodejs.org)"
-fi
+# Why the Node.js here cannot run Tavi: nothing when it can, at the version every package's engines field asks for.
+node_wanting() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "Node.js $NODE_FLOOR or later is needed"
+  elif ! command -v npm >/dev/null 2>&1; then
+    echo "npm is needed (it comes with Node.js)"
+  else
+    node_version="$(node -p 'process.versions.node' 2>/dev/null)" || node_version="here"
+    node -e '
+      const [a, b] = process.argv.slice(1).map((v) => v.split(".").map(Number));
+      const difference = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+      process.exit(difference >= 0 ? 0 : 1);
+    ' "$node_version" "$NODE_FLOOR" 2>/dev/null || echo "Node.js $node_version is too old: Tavi needs $NODE_FLOOR or later"
+  fi
+}
+
+# The system an archive is for, as its file name says it; nothing where no archive runs: another processor, a Linux
+# without glibc (Alpine), and a 32-bit system on a 64-bit kernel (Raspberry Pi OS has one), whose uname says arm64.
+archive_target() {
+  case "$(uname -s) $(uname -m)" in
+  "Darwin arm64") echo darwin-arm64 ;;
+  "Darwin x86_64")
+    # A shell under Rosetta says x86_64 on Apple silicon.
+    if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then echo darwin-arm64; else echo darwin-x64; fi
+    ;;
+  "Linux x86_64" | "Linux aarch64")
+    [ "$(getconf LONG_BIT 2>/dev/null)" = 64 ] && getconf GNU_LIBC_VERSION >/dev/null 2>&1 || return 0
+    if [ "$(uname -m)" = x86_64 ]; then echo linux-x64; else echo linux-arm64; fi
+    ;;
+  esac
+}
 
 version="${TAVI_VERSION:-}"
 version="${version#v}"
@@ -118,6 +144,7 @@ trap 'exit 1' HUP INT PIPE TERM
 
 # An install stopped between its two renames (app → app.old, app.new → app) leaves no app. The new tree is complete
 # once its marker is written, the last thing an install does in it: then it is finished, else the one before is back.
+if [ ! -e "$home/node" ] && [ -d "$home/node.old" ]; then mv "$home/node.old" "$home/node"; fi
 if [ ! -e "$home/app" ]; then
   if [ -f "$home/app.new/$marker" ]; then
     say "finishing an install that stopped while swapping in the new one"
@@ -129,6 +156,32 @@ if [ ! -e "$home/app" ]; then
     rm -rf "$home/app.new"
   fi
 fi
+
+# `tavi` in $bin starts whichever app is in place, an archive's or one installed with npm, so neither going back nor a
+# change of packs has to link it again. An archive's Node.js is beside the app, not in it: a service's file names that
+# Node.js, and it is still there after either.
+link_command() {
+  cat >"$home/tavi.tmp" <<'LAUNCHER'
+#!/bin/sh
+# Starts the Tavi beside it: on the Node.js its archive came with, else on yours. Written by Tavi's install.sh.
+self="$0"
+while [ -h "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in
+  /*) self="$link" ;;
+  *) self="$(dirname "$self")/$link" ;;
+  esac
+done
+home="$(CDPATH="" cd "$(dirname "$self")" && pwd -P)"
+if [ -x "$home/node/bin/node" ]; then exec "$home/node/bin/node" "$home/app/node_modules/@tavi/cli/dist/executable.mjs" "$@"; fi
+exec "$home/app/node_modules/.bin/tavi" "$@"
+LAUNCHER
+  chmod 755 "$home/tavi.tmp"
+  mv "$home/tavi.tmp" "$home/tavi"
+  mkdir -p "$bin"
+  # The same folder has it already, and a link there would be to itself.
+  if [ "$(CDPATH="" cd "$bin" && pwd -P)" != "$(CDPATH="" cd "$home" && pwd -P)" ]; then ln -sf "$home/tavi" "$bin/tavi"; fi
+}
 
 # Back to the install before the last (TAVI_ROLLBACK=1): app.old and app trade places, so running it again goes
 # forward. The newer release's CLI is not needed, in case it is the one that does not start. A database it migrated
@@ -143,19 +196,21 @@ case "${TAVI_ROLLBACK:-}" in
   mv "$home/app" "$home/app.new"
   mv "$home/app.old" "$home/app"
   mv "$home/app.new" "$home/app.old"
-  mkdir -p "$bin"
-  ln -sf "$home/app/node_modules/.bin/tavi" "$bin/tavi"
+  link_command
   say "back to $("$bin/tavi" --version 2>/dev/null || echo "the install before") in $home/app; restart tavi serve"
   exit 0
   ;;
 esac
 
 # A URL is downloaded; anything else is a local folder (a release packed with scripts/pack-release.mjs).
+# With a third argument, on a terminal, how far a long download is.
 fetch() {
   case "$base" in
   http://* | https://*)
     if command -v curl >/dev/null 2>&1; then
-      curl -fsSL --retry 3 -o "$2" "$base/$1" || fail "could not download $base/$1"
+      quiet="-sS"
+      if [ -n "${3:-}" ] && [ -t 2 ]; then quiet="--progress-bar"; fi
+      curl -fL "$quiet" --retry 3 -o "$2" "$base/$1" || fail "could not download $base/$1"
     elif command -v wget >/dev/null 2>&1; then
       wget -q -O "$2" "$base/$1" || fail "could not download $base/$1"
     else
@@ -177,7 +232,10 @@ check_sums() {
   fi
 }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/tavi-install.XXXXXX")"
+# Beside the app: an archive is too large for a /tmp kept in memory. The lock makes it this run's alone.
+work="$home/.install.download"
+rm -rf "$work"
+mkdir "$work"
 
 say "downloading the release from $base"
 fetch SHA256SUMS "$work/SHA256SUMS"
@@ -191,6 +249,47 @@ grep '  packs\.json$' "$work/SHA256SUMS" >"$work/manifest.sha256" ||
   fail "the release at $base has no packs.json: it is older than pack selection, so install it with its own installer, $base/install.sh"
 fetch packs.json "$work/packs.json"
 check_sums manifest.sha256 || fail "the release's packs.json does not match SHA256SUMS; nothing was installed"
+
+# The archive for this system, unless the npm on the computer is to do it.
+target="$(archive_target)"
+archive=""
+if [ -n "$target" ]; then archive="$(printf '%s\n' "$listed" | grep -- "-$target\.tar\.gz$" || true)"; fi
+no_archive="this release has no archive for $(uname -s) on $(uname -m)"
+case "${TAVI_USE_NODE:-}" in
+"")
+  if [ -n "$archive" ] && [ -d "$home/app" ] && [ ! -d "$home/node" ] && [ -z "$(node_wanting)" ]; then
+    say "installing with npm on your Node.js, as before (TAVI_USE_NODE=0 changes to a Node.js of Tavi's own)"
+    archive=""
+  fi
+  ;;
+0 | false) [ -n "$archive" ] || fail "$no_archive" ;;
+*)
+  archive=""
+  no_archive=""
+  ;;
+esac
+
+# Built beside the current app, then swapped in: a failed install leaves the one before it working.
+staging="$home/app.new"
+rm -rf "$staging"
+if [ -n "$archive" ]; then
+  grep "  $archive\$" "$work/SHA256SUMS" >"$work/archive.sha256" || fail "the release's SHA256SUMS does not list $archive"
+  say "downloading $archive (Tavi with its own Node.js)"
+  fetch "$archive" "$work/$archive" progress
+  check_sums archive.sha256 || fail "$archive does not match SHA256SUMS; nothing was installed"
+  say "unpacking it"
+  mkdir -p "$staging"
+  tar -xzof "$work/$archive" -C "$staging" || fail "$archive could not be unpacked; the Tavi installed before, if any, is unchanged"
+  rm -f "$work/$archive"
+  # First on PATH from here on: this script's own Node.js, and npm's.
+  PATH="$staging/node/bin:$PATH"
+  export PATH
+  node --version >/dev/null 2>"$work/node.log" ||
+    fail "the Node.js in $archive does not run here ($(tail -n 1 "$work/node.log")); with Node.js $NODE_FLOOR or later installed, TAVI_USE_NODE=1 uses that one"
+else
+  wanting="$(node_wanting)"
+  [ -z "$wanting" ] || fail "$wanting (https://nodejs.org)${no_archive:+; $no_archive}"
+fi
 
 # Which packs: the profile and packs asked for, else the ones installed before, else the full profile; with every
 # pack they need, less those that do not run here. Writes packs.txt (their ids), packages.sha256 (their tarballs,
@@ -252,24 +351,28 @@ node -e '
   } else base = asked.length > 0 ? [] : manifest.profiles.full;
   const chosen = [...base, ...asked];
 
-  // Core and every pack a chosen one needs, then less the packs that do not run here and those needing one of them.
-  const wanted = new Set(["core", ...chosen]);
-  for (const id of wanted) for (const need of byId.get(id).needs ?? []) wanted.add(need);
+  // Core and every pack one of `ids` needs, then less the packs that do not run here and those needing one of them.
   const runsHere = (pack) => pack.platforms == null || pack.platforms.includes(process.platform);
-  const kept = new Set();
-  for (const pack of manifest.packs.filter((pack) => wanted.has(pack.id)))
-    if (runsHere(pack)) kept.add(pack.id);
-    else note(`${pack.id} runs only on ${pack.platforms.join(", ")}: left out`);
-  for (let dropped = true; dropped; ) {
-    dropped = false;
-    for (const id of kept) {
-      const missing = (byId.get(id).needs ?? []).filter((need) => !kept.has(need));
-      if (missing.length === 0) continue;
-      kept.delete(id);
-      dropped = true;
-      note(`${id} needs ${missing.join(", ")}, which does not run here: left out`);
+  const withNeeds = (ids, leftOut) => {
+    const wanted = new Set(["core", ...ids]);
+    for (const id of wanted) for (const need of byId.get(id).needs ?? []) wanted.add(need);
+    const kept = new Set();
+    for (const pack of manifest.packs.filter((pack) => wanted.has(pack.id)))
+      if (runsHere(pack)) kept.add(pack.id);
+      else leftOut(`${pack.id} runs only on ${pack.platforms.join(", ")}: left out`);
+    for (let dropped = true; dropped; ) {
+      dropped = false;
+      for (const id of kept) {
+        const missing = (byId.get(id).needs ?? []).filter((need) => !kept.has(need));
+        if (missing.length === 0) continue;
+        kept.delete(id);
+        dropped = true;
+        leftOut(`${id} needs ${missing.join(", ")}, which does not run here: left out`);
+      }
     }
-  }
+    return kept;
+  };
+  const kept = withNeeds(chosen, note);
   if (!kept.has("core")) stop(`Tavi'"'"'s core does not run on ${process.platform}`);
   const packs = manifest.packs.filter((pack) => kept.has(pack.id));
 
@@ -316,35 +419,16 @@ node -e '
   fs.writeFileSync(path.join(work, "dependencies.json"), JSON.stringify(dependencies));
   fs.writeFileSync(path.join(work, "playwright.txt"), playwright);
   const installed = { schema: 1, version: manifest.version, releaseBase, packs: packs.map((pack) => pack.id) };
+  // Whether these are the packs an archive has: the full profile'"'"'s.
+  const full = withNeeds(manifest.profiles.full, () => {});
+  if (full.size === kept.size && [...full].every((id) => kept.has(id))) fs.writeFileSync(path.join(work, "as-archived"), "");
   fs.writeFileSync(path.join(work, "marker.json"), `${JSON.stringify(installed, null, 2)}\n`);
   note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
 ' "$work" "$home/app/$marker" "$([ -d "$home/app" ] && echo 1 || echo 0)" "$base" || exit 1
 
-# Only the chosen packs' packages are downloaded, and each is checked before anything is installed.
-tarballs="$(awk '{ print $2 }' "$work/packages.sha256")"
-for name in $tarballs; do fetch "$name" "$work/$name"; done
-check_sums packages.sha256 || fail "a downloaded package does not match SHA256SUMS; nothing was installed"
-
-# The release's lockfile (scripts/pack-release.mjs): npm's resolution of every pack's third-party packages when the
-# release was made. Installed from, every install of this release gets those versions, whenever it runs; a release
-# packed without one is installed as before, at the newest versions packs.json's ranges take.
-lockfile=""
-if grep '  tavi-lock\.json$' "$work/SHA256SUMS" >"$work/lock.sha256"; then
-  fetch tavi-lock.json "$work/tavi-lock.json"
-  check_sums lock.sha256 || fail "the release's tavi-lock.json does not match SHA256SUMS; nothing was installed"
-  lockfile="$work/tavi-lock.json"
-fi
-
-# Kept in $home/cache by digest, where the app installs them from: its package.json names them there, so a later
-# `tavi plugins install` or `remove` (which npm-installs in a copy of the app) finds every one, and installs a pack
-# offline from the cache. The release's packs.json and SHA256SUMS go beside them for that.
+# The release's packs.json and SHA256SUMS are kept for a later `tavi plugins install`.
 cache="$home/cache"
 mkdir -p "$cache"
-# Always the file just verified: one already there may be partial or altered, and npm would install it unchecked.
-while read -r digest name; do
-  cp "$work/$name" "$cache/$digest.tgz.tmp"
-  mv "$cache/$digest.tgz.tmp" "$cache/$digest.tgz"
-done <"$work/packages.sha256"
 for name in SHA256SUMS packs.json; do
   cp "$work/$name" "$cache/$name.tmp"
   mv "$cache/$name.tmp" "$cache/$name"
@@ -360,58 +444,97 @@ npm_install() {
   return "$npm_status"
 }
 
-# Built beside the current app, then swapped in: a failed install leaves the one before it working.
-staging="$home/app.new"
-rm -rf "$staging"
-mkdir -p "$staging"
-say "installing (npm install; this takes a minute or two)"
-if [ -n "$lockfile" ]; then
-  # The chosen packs' packages and third-party packages named in package.json, the lockfile beside it: npm keeps the
-  # versions it names and leaves out what no chosen pack needs.
-  # shellcheck disable=SC2016 # JavaScript, not the shell's
-  node -e '
-    const fs = require("node:fs");
-    const [dependencies, out] = process.argv.slice(1);
-    const app = { name: "tavi-app", private: true, version: "0.0.0", dependencies: JSON.parse(fs.readFileSync(dependencies, "utf8")) };
-    fs.writeFileSync(out, `${JSON.stringify(app, null, 2)}\n`);
-  ' "$work/dependencies.json" "$staging/package.json" || fail "the app's package.json could not be written; nothing was installed"
-  cp "$lockfile" "$staging/package-lock.json"
-  if ! npm_install; then
-    rm -rf "$staging"
-    fail "npm install failed; the Tavi installed before, if any, is unchanged"
-  fi
+if [ -n "$archive" ] && [ -f "$work/as-archived" ]; then
+  say "every pack chosen is in the archive"
 else
-  printf '{ "name": "tavi-app", "private": true, "version": "0.0.0" }\n' >"$staging/package.json"
-  # Every package of the chosen packs is named, not just the CLI: a pack's first-party package (such as home sensors')
-  # is only a development dependency of the CLI, so npm would not pull it in. Then each pack's third-party packages
-  # (such as plugin authoring's bundler, an optional peer npm leaves out), at the range packs.json names; one per line,
-  # read into the arguments so a range with a space stays one word.
-  set --
-  while read -r digest _; do set -- "$@" "$cache/$digest.tgz"; done <"$work/packages.sha256"
-  while IFS= read -r package; do
-    [ -n "$package" ] && set -- "$@" "$package"
-  done <"$work/external.txt"
-  if ! npm_install "$@"; then
-    rm -rf "$staging"
-    fail "npm install failed; the Tavi installed before, if any, is unchanged"
+  # Only the chosen packs' packages are downloaded, and each is checked before anything is installed.
+  tarballs="$(awk '{ print $2 }' "$work/packages.sha256")"
+  for name in $tarballs; do fetch "$name" "$work/$name"; done
+  check_sums packages.sha256 || fail "a downloaded package does not match SHA256SUMS; nothing was installed"
+
+  # The release's lockfile (scripts/pack-release.mjs): npm's resolution of every pack's third-party packages when the
+  # release was made. Installed from, every install of this release gets those versions, whenever it runs; a release
+  # packed without one is installed as before, at the newest versions packs.json's ranges take.
+  lockfile=""
+  if grep '  tavi-lock\.json$' "$work/SHA256SUMS" >"$work/lock.sha256"; then
+    fetch tavi-lock.json "$work/tavi-lock.json"
+    check_sums lock.sha256 || fail "the release's tavi-lock.json does not match SHA256SUMS; nothing was installed"
+    lockfile="$work/tavi-lock.json"
   fi
-fi
-if [ ! -x "$staging/node_modules/.bin/tavi" ]; then
-  rm -rf "$staging"
-  fail "the installed packages have no tavi command; the Tavi installed before, if any, is unchanged"
+
+  # Kept in $home/cache by digest, where the app installs them from: its package.json names them there, so a later
+  # `tavi plugins install` or `remove` (which npm-installs in a copy of the app) finds every one, and installs a pack
+  # offline from the cache.
+  # Always the file just verified: one already there may be partial or altered, and npm would install it unchecked.
+  while read -r digest name; do
+    cp "$work/$name" "$cache/$digest.tgz.tmp"
+    mv "$cache/$digest.tgz.tmp" "$cache/$digest.tgz"
+  done <"$work/packages.sha256"
+  # An archive's Node.js stays; its packages make room for the packs chosen.
+  rm -rf "$staging/node_modules" "$staging/package.json" "$staging/package-lock.json"
+  mkdir -p "$staging"
+  say "installing (npm install; this takes a minute or two)"
+  if [ -n "$lockfile" ]; then
+    # The chosen packs' packages and third-party packages named in package.json, the lockfile beside it: npm keeps the
+    # versions it names and leaves out what no chosen pack needs.
+    # shellcheck disable=SC2016 # JavaScript, not the shell's
+    node -e '
+      const fs = require("node:fs");
+      const [dependencies, out] = process.argv.slice(1);
+      const app = { name: "tavi-app", private: true, version: "0.0.0", dependencies: JSON.parse(fs.readFileSync(dependencies, "utf8")) };
+      fs.writeFileSync(out, `${JSON.stringify(app, null, 2)}\n`);
+    ' "$work/dependencies.json" "$staging/package.json" || fail "the app's package.json could not be written; nothing was installed"
+    cp "$lockfile" "$staging/package-lock.json"
+    if ! npm_install; then
+      rm -rf "$staging"
+      fail "npm install failed; the Tavi installed before, if any, is unchanged"
+    fi
+  else
+    printf '{ "name": "tavi-app", "private": true, "version": "0.0.0" }\n' >"$staging/package.json"
+    # Every package of the chosen packs is named, not just the CLI: a pack's first-party package (such as home sensors')
+    # is only a development dependency of the CLI, so npm would not pull it in. Then each pack's third-party packages
+    # (such as plugin authoring's bundler, an optional peer npm leaves out), at the range packs.json names; one per line,
+    # read into the arguments so a range with a space stays one word.
+    set --
+    while read -r digest _; do set -- "$@" "$cache/$digest.tgz"; done <"$work/packages.sha256"
+    while IFS= read -r package; do
+      [ -n "$package" ] && set -- "$@" "$package"
+    done <"$work/external.txt"
+    if ! npm_install "$@"; then
+      rm -rf "$staging"
+      fail "npm install failed; the Tavi installed before, if any, is unchanged"
+    fi
+  fi
+  if [ ! -x "$staging/node_modules/.bin/tavi" ]; then
+    rm -rf "$staging"
+    fail "the installed packages have no tavi command; the Tavi installed before, if any, is unchanged"
+  fi
 fi
 
 # The browser tools: Playwright at the version the browser pack names, beside the CLI, and its Chromium. Neither is
 # ever a reason for the install to fail.
 if grep -qx browser "$work/packs.txt"; then
   wanted="$(cat "$work/playwright.txt")"
-  browser_later="cd $home/app && npm install --ignore-scripts playwright@${wanted:-<version>} && npx playwright install chromium"
+  # An archive has its Playwright already, and its Node.js is on no PATH.
+  if [ -n "$archive" ] && [ -d "$staging/node_modules/playwright" ]; then
+    chromium_later="$home/node/bin/node $home/app/node_modules/playwright/cli.js install chromium"
+    browser_later="$chromium_later"
+  else
+    npm="npm"
+    npx="npx"
+    if [ -n "$archive" ]; then
+      npm="PATH=$home/node/bin:\$PATH npm"
+      npx="PATH=$home/node/bin:\$PATH npx"
+    fi
+    chromium_later="cd $home/app && $npx playwright install chromium"
+    browser_later="cd $home/app && $npm install --ignore-scripts playwright@${wanted:-<version>} && $npx playwright install chromium"
+  fi
   case "${TAVI_SKIP_CHROMIUM:-}" in
   "" | 0 | false)
     say "adding Playwright and Chromium for the browser tools"
-    if [ -n "$wanted" ] && npm_install "playwright@$wanted"; then
+    if [ -d "$staging/node_modules/playwright" ] || { [ -n "$wanted" ] && npm_install "playwright@$wanted"; }; then
       node "$staging/node_modules/playwright/cli.js" install chromium >"$work/chromium.log" 2>&1 ||
-        say "Chromium could not be downloaded now ($(grep -v '^[[:space:]]*$' "$work/chromium.log" | tail -n 1)); later: cd $home/app && npx playwright install chromium"
+        say "Chromium could not be downloaded now ($(grep -v '^[[:space:]]*$' "$work/chromium.log" | tail -n 1)); later: $chromium_later"
     else
       say "Playwright could not be installed now; the browser tools stay off until: $browser_later"
     fi
@@ -474,17 +597,28 @@ elif ! wait "$flush_pid"; then
   say "the new install could not be flushed to disk ($(tail -n 1 "$work/flush.log")); going on"
 fi
 # The install before is kept as app.old, one generation, for `tavi plugins install --rollback` or TAVI_ROLLBACK=1.
+# Node.js first: an app runs on a newer one, and a run stopped here leaves both in place.
+moved=""
+if [ -d "$staging/node" ]; then
+  rm -rf "$home/node.old"
+  if [ -d "$home/node" ]; then mv "$home/node" "$home/node.old"; fi
+  mv "$staging/node" "$home/node"
+elif [ -d "$home/node" ]; then moved=1; fi
 rm -rf "$home/app.old"
 if [ -d "$home/app" ]; then mv "$home/app" "$home/app.old"; fi
 mv "$staging" "$home/app"
+rm -rf "$home/node.old"
+if [ -n "$moved" ]; then
+  rm -rf "$home/node"
+  say "Tavi's own Node.js is gone: if Tavi runs as a service, write its file again (tavi service unit), which names it"
+fi
 # The cached packages neither the app nor the one before it installs from (an earlier release's) go.
 find "$cache" -type f -name '*.tgz' | while IFS= read -r cached; do
   digest="$(basename "$cached" .tgz)"
   grep -q "$digest" "$home/app/package.json" "$home/app.old/package.json" 2>/dev/null || rm -f "$cached"
 done
 
-mkdir -p "$bin"
-ln -sf "$home/app/node_modules/.bin/tavi" "$bin/tavi"
+link_command
 
 say "installed $("$bin/tavi" --version 2>/dev/null || echo tavi) in $home/app"
 case ":$PATH:" in

@@ -12,8 +12,9 @@ injection.
 
 - **Windows 11** 24H2 (build `26100.9278`+), 25H2 (`26200.9278`+), or 26H2
   (`26300.9550`+), x64 or ARM64. Windows Server is not supported natively.
-- **Node.js `>= 24.15.0`** (with `npm`). If missing, `install.ps1` offers to
-  install it with `winget install OpenJS.NodeJS.24`.
+- **Node.js**: none. The release's archive brings its own. Only an install with
+  npm (`TAVI_USE_NODE=1`) needs Node.js `>= 24.15.0`, which `install.ps1` then
+  offers to install with `winget install OpenJS.NodeJS.24`.
 - **Microsoft Visual C++ 2015–2022 Redistributable** (`vcruntime140.dll`),
   needed by native addons (`winget install Microsoft.VCRedist.2015+.x64` or
   `.arm64`). `install.ps1` and `tavi doctor` check for it.
@@ -29,11 +30,14 @@ Open PowerShell and run:
 irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
 ```
 
-`install.ps1` verifies `packs.json`, `tavi-lock.json` and every tarball against
-`SHA256SUMS` using `Get-FileHash`, installs into `%LOCALAPPDATA%\Programs\tavi\app`
-with `--ignore-scripts`, writes `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`
+`install.ps1` verifies the release's archive for your processor against
+`SHA256SUMS` using `Get-FileHash`, unpacks it into `%LOCALAPPDATA%\Programs\tavi\app`
+(with npm, it verifies `packs.json`, `tavi-lock.json` and every tarball, and
+installs with `--ignore-scripts`), writes `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`
 (never a `.ps1` shim, so stock PowerShell execution policy does not block it),
 and adds `bin` to your user `PATH` when no `PATH` has it yet (`TAVI_NO_PATH=1` leaves it alone).
+To update, stop Tavi and run it again: Windows cannot replace a program that is
+running, so it stops with a message while Tavi runs.
 
 Environment variables mirror `install.sh`:
 
@@ -42,9 +46,10 @@ Environment variables mirror `install.sh`:
 | `TAVI_INSTALL_PROFILE` | `full` | `full` (all packs) or `device` (`core` only; on Windows `core` brings the MXC sandbox, `@tavi/sandbox-windows`, with it) |
 | `TAVI_PACKS` | — | Comma-separated packs to add (`pdf,telegram`) |
 | `TAVI_VERSION` | latest | Release version (e.g. `0.5.0`) |
-| `TAVI_HOME` | `%LOCALAPPDATA%\Programs\tavi` | Install root (`app`, `app.old`, `cache`) |
+| `TAVI_HOME` | `%LOCALAPPDATA%\Programs\tavi` | Install root (`app`, `app.old`, `node`, `cache`) |
 | `TAVI_BIN_DIR` | `$TAVI_HOME\bin` | Where `tavi.cmd` is written |
-| `TAVI_SKIP_CHROMIUM` | `0` | `1` skips Playwright and Chromium |
+| `TAVI_USE_NODE` | — | `1` installs with npm on your own Node.js; `0` takes the archive, over an install made with npm too |
+| `TAVI_SKIP_CHROMIUM` | `0` | `1` skips the browser tools' Chromium, and with npm Playwright too |
 | `TAVI_RELEASE_BASE` | GitHub Releases | Custom URL or local release folder |
 | `TAVI_ROLLBACK` | `0` | `1` swaps back to `app.old`, downloading nothing |
 | `TAVI_NO_PROMPT` | `0` | `1` disables interactive `winget` prompts |

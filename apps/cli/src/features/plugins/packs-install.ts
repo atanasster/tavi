@@ -854,7 +854,12 @@ async function installPack(
  * skipped with `TAVI_SKIP_CHROMIUM`.
  */
 async function addPlaywright(next: string, range: string, offline: boolean, deps: PackDeps): Promise<void> {
-  const later = `cd ${join(dirname(next), "app")} && npm install --ignore-scripts playwright@${range} && npx playwright install chromium`;
+  const app = join(dirname(next), "app");
+  // By this Node.js and its npm: an install with a Node.js of its own has neither on PATH.
+  const own = npmOf(process.execPath);
+  const npm = own === undefined ? "npm" : `"${process.execPath}" "${own}"`;
+  const chromiumLater = `"${process.execPath}" "${join(app, "node_modules", "playwright", "cli.js")}" install chromium`;
+  const later = `cd "${app}" && ${npm} install --ignore-scripts playwright@${range} && ${chromiumLater}`;
   if (deps.skipChromium) {
     deps.say(say("cli.packs.playwrightSkipped", { command: later }));
     return;
@@ -865,12 +870,11 @@ async function addPlaywright(next: string, range: string, offline: boolean, deps
     return;
   }
   if (offline) {
-    deps.say(say("cli.packs.chromiumLater", { command: `cd ${join(dirname(next), "app")} && npx playwright install chromium` }));
+    deps.say(say("cli.packs.chromiumLater", { command: chromiumLater }));
     return;
   }
   const chromium = await deps.node([join(next, "node_modules", "playwright", "cli.js"), "install", "chromium"], next);
-  if (chromium.code !== 0)
-    deps.say(say("cli.packs.chromiumLater", { command: `cd ${join(dirname(next), "app")} && npx playwright install chromium` }));
+  if (chromium.code !== 0) deps.say(say("cli.packs.chromiumLater", { command: chromiumLater }));
 }
 
 async function removePack(
@@ -938,6 +942,16 @@ async function pruneCache(home: string): Promise<void> {
   }
   for (const entry of entries.filter((name) => /^[0-9a-f]{64}\.tgz$/.test(name) && !used.has(name)))
     await rm(join(at.cache, entry), { force: true });
+}
+
+/**
+ * The npm that came with the Node.js at `node`: its script, run by that Node.js, so an install with a Node.js of its
+ * own needs none on `PATH`, and on Windows nothing in the arguments reaches `cmd.exe`. `undefined` when it has none.
+ */
+export function npmOf(node: string, platform: NodeJS.Platform = process.platform): string | undefined {
+  const folder = platform === "win32" ? dirname(node) : join(dirname(node), "..", "lib");
+  const script = join(folder, "node_modules", "npm", "bin", "npm-cli.js");
+  return existsSync(script) ? script : undefined;
 }
 
 /** Runs `command` and collects what it prints. */
@@ -1161,11 +1175,8 @@ export function defaultPackDeps(print: (line: string) => void): PackDeps {
         npm_config_update_notifier: "false",
         ...(offline ? { npm_config_offline: "true" } : {}),
       };
-      if (process.platform === "win32") {
-        // Invoke npm-cli.js directly via node.exe (shell: false) so paths with spaces and semver ranges never touch cmd.exe.
-        const npmCli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
-        if (existsSync(npmCli)) return collect(process.execPath, [npmCli, ...args], cwd, env);
-      }
+      const own = npmOf(process.execPath);
+      if (own !== undefined) return collect(process.execPath, [own, ...args], cwd, env);
       return collect("npm", args, cwd, env);
     },
     node: (args, cwd) => collect(process.execPath, args, cwd),

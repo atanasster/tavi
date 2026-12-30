@@ -1,9 +1,9 @@
 # A prebuilt Tavi for people who are not building it from source. A `v<version>` tag that matches
 # apps/cli's version packs every package a `tavi` install needs (scripts/pack-release.mjs, the set
-# the release gate installs), installs that release with scripts/install.sh on a fresh Linux and
-# macOS runner, and only then publishes it as a GitHub Release with packs.json, install.sh, tavi-lock.json,
-# SHA256SUMS and tavi-schemas-<version>.tgz (the JSON Schemas and vectors, for implementations in other languages)
-# attached. Run by hand (workflow_dispatch) it packs and test-installs without publishing.
+# the release gate installs), installs that release as the README says on a Linux, a macOS and two
+# Windows runners with no Node.js, then again with npm, and only then publishes it as a GitHub Release with an archive for each system
+# (scripts/pack-archives.mjs), packs.json, install.sh, tavi-lock.json, SHA256SUMS and tavi-schemas-<version>.tgz
+# (the JSON Schemas and vectors, for implementations in other languages) attached. Run by hand (workflow_dispatch) it packs and test-installs without publishing.
 name: release
 
 on:
@@ -52,6 +52,8 @@ jobs:
         run: pnpm run test:release
       - name: Pack the release
         run: node scripts/pack-release.mjs --no-build
+      - name: Add an archive for each system, with its own Node.js
+        run: node scripts/pack-archives.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release
@@ -75,17 +77,36 @@ jobs:
         with:
           name: release
           path: release
-      - name: Install with install.sh
+      # The README's command, from a server of its own, on a computer with no Node.js: neither node nor npm is on this PATH.
+      - name: Install with install.sh, as the README says
         if: runner.os != 'Windows'
         env:
           TAVI_SKIP_CHROMIUM: "1"
-        run: TAVI_RELEASE_BASE="$PWD/release" sh release/install.sh
-      - name: The installed tavi runs (POSIX)
-        if: runner.os != 'Windows'
-        env:
+          TAVI_RELEASE_BASE: http://127.0.0.1:8123
           VERSION: ${{ needs.pack.outputs.version }}
         run: |
+          python3 -m http.server 8123 --bind 127.0.0.1 --directory release >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null "$TAVI_RELEASE_BASE/SHA256SUMS"
           mkdir -m 700 "$RUNNER_TEMP/tavi-data"
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin TAVI_DATA_DIR="$RUNNER_TEMP/tavi-data"
+          if command -v node; then echo 'node is on PATH' >&2; exit 1; fi
+          curl -fsSL "$TAVI_RELEASE_BASE/install.sh" | sh
+          "$HOME/.local/bin/tavi" --version | grep -F "$VERSION"
+          "$HOME/.local/bin/tavi" doctor >/dev/null
+          test -x "$HOME/.tavi/node/bin/node"
+          # Its own npm changes the packs, with none on PATH.
+          "$HOME/.local/bin/tavi" plugins remove telegram
+      - name: Install again with npm, from a folder
+        if: runner.os != 'Windows'
+        env:
+          TAVI_SKIP_CHROMIUM: "1"
+          TAVI_USE_NODE: "1"
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          TAVI_RELEASE_BASE="$PWD/release" sh release/install.sh
+          test ! -e "$HOME/.tavi/node"
           TAVI_DATA_DIR="$RUNNER_TEMP/tavi-data" "$HOME/.local/bin/tavi" --version | grep -F "$VERSION"
       # As the README says it, `irm … | iex` in Windows PowerShell 5.1: run from a file, or by pwsh, a script can work
       # that shows a person an error first. This shell stops at the first error, so any fails the step.
@@ -102,18 +123,27 @@ jobs:
             for ($i = 0; $i -lt 40; $i++) {
               try { Invoke-WebRequest -UseBasicParsing "$env:TAVI_RELEASE_BASE/SHA256SUMS" | Out-Null; break } catch { Start-Sleep -Milliseconds 500 }
             }
+            # A computer with no Node.js.
+            $env:PATH = @($env:PATH -split ";" | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "node.exe")) }) -join ";"
+            if (Get-Command node -ErrorAction SilentlyContinue) { throw "node is still on PATH" }
             irm "$env:TAVI_RELEASE_BASE/install.ps1" | iex
           } finally {
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           }
-          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\tavi\bin\tavi.cmd")) { throw "install.ps1 installed nothing" }
-      # From a folder (docs/WINDOWS.md) and by PowerShell 7; it replaces the install before.
-      - name: Install again with install.ps1, by pwsh from a folder
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\tavi\node\node.exe")) { throw "install.ps1 did not install the archive" }
+          & "$env:LOCALAPPDATA\Programs\tavi\bin\tavi.cmd" --version
+          if ($LASTEXITCODE -ne 0) { throw "the installed tavi does not start without a Node.js on PATH" }
+          # Its own npm changes the packs, and Windows lets the app be swapped under it.
+          & "$env:LOCALAPPDATA\Programs\tavi\bin\tavi.cmd" plugins remove telegram
+          if ($LASTEXITCODE -ne 0) { throw "a pack could not be removed" }
+      # From a folder (docs/WINDOWS.md), by PowerShell 7 and with npm; it replaces the install before.
+      - name: Install again with install.ps1, with npm, by pwsh from a folder
         if: runner.os == 'Windows'
         shell: pwsh
         env:
           TAVI_SKIP_CHROMIUM: "1"
           TAVI_NO_PROMPT: "1"
+          TAVI_USE_NODE: "1"
         run: |
           $env:TAVI_RELEASE_BASE = Join-Path $PWD "release"
           & "$PWD\release\install.ps1"
@@ -159,4 +189,4 @@ jobs:
           VERSION: ${{ needs.pack.outputs.version }}
         run: |
           gh release create "$TAG" --verify-tag --title "Tavi $VERSION" --notes-file release/RELEASE_NOTES.md \
-            release/*.tgz release/packs.json release/install.sh release/install.ps1 release/tavi-lock.json release/SHA256SUMS
+            release/*.tgz release/*.tar.gz release/packs.json release/install.sh release/install.ps1 release/tavi-lock.json release/SHA256SUMS

@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { AddressInfo, Socket } from "node:net";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -27,7 +27,8 @@ import { importedBy } from "./support/imports.js";
 import { run } from "./support/process.js";
 import { directorySize, walk } from "./support/tree.js";
 import { underTerminal } from "./support/terminal.js";
-import { SCHEMA_FOLDERS, changelogSection, packRelease } from "../scripts/pack-release.mjs";
+import { ARCHIVE_TARGETS, nodeRuntime, signedChecksums } from "../scripts/pack-archives.mjs";
+import { SCHEMA_FOLDERS, changelogSection, packRelease, writeChecksums } from "../scripts/pack-release.mjs";
 import { stopOwner, waitForOwner } from "../scripts/profile-serve.mjs";
 
 /** Windows skips this file's POSIX cases (`POSIX_ONLY` says why). */
@@ -1093,6 +1094,45 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
   );
 });
 
+describe.skipIf(posixOnly)("a release's archives, built on macOS or Linux", () => {
+  describe("Node.js's signed checksums", () => {
+    /** nodejs.org's own signed list for 24.24.0. */
+    const SIGNED = readFileSync(join(repositoryRoot, "tests", "fixtures", "node-release", "SHASUMS256.txt.asc"), "utf8");
+
+    it("are read where one of its releasers signed them", () => {
+      const sums = signedChecksums(SIGNED, nodeRuntime());
+      for (const { platform, arch } of Object.values(ARCHIVE_TARGETS)) {
+        const file = platform === "win32" ? `node-v24.24.0-win-${arch}.zip` : `node-v24.24.0-${platform}-${arch}.tar.gz`;
+        expect(sums.get(file), file).toMatch(/^[0-9a-f]{64}$/);
+      }
+    });
+
+    it("are refused once a digest was changed, or where nobody we name signed them", () => {
+      const runtime = nodeRuntime();
+      const digest = /^[0-9a-f]{64}(?= {2}node-v24\.24\.0-linux-x64\.tar\.gz$)/m.exec(SIGNED)?.[0] ?? "";
+      expect(digest).not.toBe("");
+      expect(() => signedChecksums(SIGNED.replace(digest, "0".repeat(64)), runtime)).toThrow(/BAD signature/);
+      const others = runtime.signers.filter((each) => each !== "5BE8A3F6C8A5C01D106C0AD820B1A390B168D356");
+      expect(others).toHaveLength(runtime.signers.length - 1);
+      expect(() => signedChecksums(SIGNED, { ...runtime, signers: others })).toThrow(/not by one of its releasers/);
+    });
+
+    it("are refused with no signature, though gpg reads such a message; and nothing beside the signed part counts", () => {
+      const home = temporaryDirectory("tavi-gpg-");
+      const digest = "0".repeat(64);
+      const { stdout: unsigned } = spawnSync("gpg", ["--homedir", home, "--batch", "--quiet", "--no-autostart", "--armor", "--store"], {
+        input: `${digest}  node-v24.24.0-linux-x64.tar.gz\n`,
+        encoding: "utf8",
+      });
+      expect(unsigned).toContain("BEGIN PGP MESSAGE");
+      expect(() => signedChecksums(unsigned, nodeRuntime())).toThrow(/no good signature/);
+      const sums = signedChecksums(`${digest}  added.tar.gz\n${SIGNED}\n${digest}  added-after.tar.gz\n`, nodeRuntime());
+      expect(sums.size).toBeGreaterThan(5);
+      expect([...sums.keys()].filter((file) => file.startsWith("added"))).toEqual([]);
+    });
+  });
+});
+
 /**
  * The prebuilt installer (`scripts/install.sh`, attached to each GitHub
  * Release by `scripts/pack-release.mjs`): what it asks of the machine, what it
@@ -1124,7 +1164,16 @@ describe("the prebuilt installer", () => {
      */
     const install = (release: string, extra: NodeJS.ProcessEnv = {}, home = temporaryDirectory("tavi-installer-home-")) => {
       // The installer's settings come only from `extra`, never from the shell running the tests.
-      const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, TAVI_SKIP_CHROMIUM, TAVI_ROLLBACK, ...inherited } = process.env;
+      const {
+        TAVI_PROFILE,
+        TAVI_INSTALL_PROFILE,
+        TAVI_PACKS,
+        TAVI_VERSION,
+        TAVI_SKIP_CHROMIUM,
+        TAVI_ROLLBACK,
+        TAVI_USE_NODE,
+        ...inherited
+      } = process.env;
       const result = spawnSync("sh", [installer], {
         encoding: "utf8",
         env: {
@@ -1222,6 +1271,189 @@ describe("the prebuilt installer", () => {
         );
       return home;
     };
+
+    describe("a release's archive", () => {
+      const SYSTEM = `${process.platform}-${process.arch}`;
+      /**
+       * `release` with an archive for this system: a Node.js that is this one under a name of its own, an npm that
+       * notes what it was asked and installs a stand-in, and a CLI that says which Node.js runs it.
+       */
+      const withArchive = (release: string, node = `#!/bin/sh\nTAVI_TEST_NODE=own exec '${process.execPath}' "$@"\n`): string => {
+        const app = temporaryDirectory("tavi-archive-app-");
+        const cli = join(app, "node_modules", "@tavi", "cli", "dist");
+        for (const folder of [cli, join(app, "node", "bin")]) mkdirSync(folder, { recursive: true });
+        writeFileSync(join(cli, "executable.mjs"), 'console.log("tavi 0.0.1 on", process.env.TAVI_TEST_NODE ?? "yours");\n');
+        mkdirSync(join(app, "node_modules", "playwright"));
+        writeFileSync(join(app, "package.json"), "{}");
+        writeFileSync(join(app, "node", "bin", "node"), node, { mode: 0o755 });
+        const npm = `#!/bin/sh\necho "$PWD" "$@" >"$TAVI_HOME/npm-asked"\nmkdir -p node_modules/.bin\nprintf '#!/bin/sh\\necho by npm\\n' >node_modules/.bin/tavi\nchmod 755 node_modules/.bin/tavi\n`;
+        writeFileSync(join(app, "node", "bin", "npm"), npm, { mode: 0o755 });
+        run("tar", ["-czf", join(release, `tavi-0.0.1-${SYSTEM}.tar.gz`), "-C", app, "."], { encoding: "utf8" });
+        writeChecksums(release);
+        return release;
+      };
+      /** The commands an installer needs, and no `node` or `npm`: the shell's own folders may have them. */
+      const withoutNode = (): string => {
+        const bin = temporaryDirectory("tavi-no-node-");
+        const tools = [
+          "awk",
+          "cat",
+          "chmod",
+          "cp",
+          "dirname",
+          "basename",
+          "find",
+          "getconf",
+          "grep",
+          "gzip",
+          "ln",
+          "mkdir",
+          "mv",
+          "readlink",
+        ];
+        for (const tool of [...tools, "rm", "sh", "shasum", "sha256sum", "sleep", "sysctl", "tail", "tar", "uname"]) {
+          const found = (process.env["PATH"] ?? "")
+            .split(delimiter)
+            .concat("/usr/bin", "/bin", "/usr/sbin")
+            .map((folder) => join(folder, tool));
+          const real = found.find((path) => existsSync(path));
+          if (real !== undefined) symlinkSync(real, join(bin, tool));
+        }
+        return bin;
+      };
+      const said = (home: string, env: NodeJS.ProcessEnv = {}) =>
+        spawnSync(join(home, "bin", "tavi"), ["--version"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", ...env } }).stdout.trim();
+      const installed = (home: string) => readdirSync(join(home, "tavi")).sort();
+
+      it("installs every pack on a computer with no Node.js, and `tavi` runs on the archive's", () => {
+        const { status, output, home } = install(withArchive(standInRelease(STAND_IN_PACKS)), {
+          PATH: withoutNode(),
+          TAVI_SKIP_CHROMIUM: "1",
+        });
+        expect(status, output).toBe(0);
+        expect(output).toContain("every pack chosen is in the archive");
+        expect(output).toContain("installed tavi 0.0.1 on own");
+        expect(said(home)).toBe("tavi 0.0.1 on own");
+        expect(markerOf(home)).toMatchObject({ version: "0.0.1", packs: ["core", "pdf", "ocr"] });
+        // Neither the download nor a tree half made is left, and npm was not asked for anything.
+        expect(installed(home)).toEqual(["app", "cache", "node", "tavi"]);
+        expect(readdirSync(join(home, "tavi", "cache")).sort()).toEqual(["SHA256SUMS", "packs.json"]);
+      });
+
+      it("installs the packs chosen with the archive's own npm, keeping its Node.js", () => {
+        const { status, output, home } = install(withArchive(standInRelease(STAND_IN_PACKS)), { PATH: withoutNode(), TAVI_PACKS: "pdf" });
+        expect(status, output).toBe(0);
+        expect(readFileSync(join(home, "tavi", "npm-asked"), "utf8")).toMatch(/app\.new install .*\.tgz/);
+        expect(markerOf(home)["packs"]).toEqual(["core", "pdf"]);
+        expect(existsSync(join(home, "tavi", "node", "bin", "node"))).toBe(true);
+        expect(existsSync(join(home, "tavi", "app", "node_modules", "@tavi"))).toBe(false);
+      });
+
+      it("refuses one that does not match SHA256SUMS, or whose Node.js does not run here, leaving the install before", () => {
+        const altered = withArchive(standInRelease(STAND_IN_PACKS));
+        writeFileSync(join(altered, `tavi-0.0.1-${SYSTEM}.tar.gz`), "not the packed bytes");
+        const elsewhere = withArchive(standInRelease(STAND_IN_PACKS), "#!/bin/sh\necho 'GLIBC_2.28 not found' >&2\nexit 1\n");
+        for (const [release, reason] of [
+          [altered, "does not match SHA256SUMS; nothing was installed"],
+          [elsewhere, "does not run here (GLIBC_2.28 not found); with Node.js 24.15.0 or later installed, TAVI_USE_NODE=1"],
+        ] as const) {
+          const { status, output, home } = install(release, { PATH: withoutNode() }, homeWithApp(["core"]));
+          expect(status).toBe(1);
+          expect(output).toContain(reason);
+          expect(installed(home)).toEqual(["app"]);
+          expect(existsSync(join(home, "tavi", "app", "before"))).toBe(true);
+        }
+      });
+
+      it("keeps to npm over an install made with it, until told; and asks for a Node.js where npm is to do it", () => {
+        const release = withArchive(standInRelease(STAND_IN_PACKS));
+        const kept = install(release, {}, homeWithApp(["core", "pdf", "ocr"]));
+        expect(kept.output).toContain("installing with npm on your Node.js, as before (TAVI_USE_NODE=0");
+        expect(kept.output).not.toContain("every pack chosen is in the archive");
+        const moved = install(release, { TAVI_USE_NODE: "0", TAVI_SKIP_CHROMIUM: "1" }, homeWithApp(["core", "pdf", "ocr"]));
+        expect(moved.status, moved.output).toBe(0);
+        expect(said(moved.home)).toBe("tavi 0.0.1 on own");
+        // With its Node.js gone, that install takes the archive by itself.
+        const gone = install(release, { PATH: withoutNode(), TAVI_SKIP_CHROMIUM: "1" }, homeWithApp(["core", "pdf", "ocr"]));
+        expect(gone.status, gone.output).toBe(0);
+        const asked = install(release, { PATH: withoutNode(), TAVI_USE_NODE: "1" });
+        expect(asked.status).toBe(1);
+        expect(asked.output).toContain("Node.js 24.15.0 or later is needed (https://nodejs.org)");
+        const none = install(standInRelease(STAND_IN_PACKS), { PATH: withoutNode() });
+        expect(none.output).toContain("is needed (https://nodejs.org); this release has no archive for");
+      });
+
+      it("goes back to an install made with npm, and forward again, by the same `tavi`", () => {
+        const home = homeWithApp(["core", "pdf", "ocr"]);
+        const before = join(home, "tavi", "app", "node_modules", "@tavi", "cli", "dist");
+        mkdirSync(before, { recursive: true });
+        writeFileSync(join(before, "executable.mjs"), 'console.log("the one before");\n');
+        const none = { PATH: withoutNode(), TAVI_SKIP_CHROMIUM: "1" };
+        expect(install(withArchive(standInRelease(STAND_IN_PACKS)), none, home).status).toBe(0);
+        expect(install("", { ...none, TAVI_ROLLBACK: "1" }, home).output).toContain("back to the one before");
+        expect(said(home)).toBe("the one before");
+        expect(install("", { ...none, TAVI_ROLLBACK: "1" }, home).output).toContain("back to tavi 0.0.1 on own");
+      });
+
+      it("names its own Node.js, which is on no PATH, in what adds Chromium later", () => {
+        const { output, home } = install(withArchive(standInRelease([{ id: "core" }, { id: "browser", needs: ["core"] }])), {
+          PATH: withoutNode(),
+          TAVI_SKIP_CHROMIUM: "1",
+        });
+        const at = join(home, "tavi");
+        expect(output).toContain(`later: ${at}/node/bin/node ${at}/app/node_modules/playwright/cli.js install chromium`);
+      });
+
+      it("clears what an install killed while it unpacked one left", () => {
+        const home = homeWithApp(["core", "pdf", "ocr"]);
+        const at = join(home, "tavi");
+        for (const folder of [".install.lock", ".install.download", join("app.new", "node", "bin")])
+          mkdirSync(join(at, folder), { recursive: true });
+        writeFileSync(join(at, ".install.lock", "pid"), `${spawnSync(process.execPath, ["-e", ""]).pid}\n`);
+        writeFileSync(join(at, ".install.download", "part"), "half of it");
+        writeFileSync(join(at, "app.new", "node", "bin", "stale"), "");
+        // Stopped between the two moves of its Node.js.
+        mkdirSync(join(at, "node.old", "bin"), { recursive: true });
+        const { status, output } = install(
+          withArchive(standInRelease(STAND_IN_PACKS)),
+          { PATH: withoutNode(), TAVI_SKIP_CHROMIUM: "1" },
+          home,
+        );
+        expect(status, output).toBe(0);
+        expect(installed(home)).toEqual(["app", "app.old", "cache", "node", "tavi"]);
+        expect(existsSync(join(at, "node", "bin", "stale"))).toBe(false);
+        expect(said(home)).toBe("tavi 0.0.1 on own");
+      });
+
+      it("changes to your own Node.js when told, and says that a service's file names the one that is gone", () => {
+        const release = withArchive(standInRelease(STAND_IN_PACKS));
+        const { home } = install(release, { PATH: withoutNode(), TAVI_SKIP_CHROMIUM: "1" });
+        const npm = temporaryDirectory("tavi-npm-");
+        writeFileSync(
+          join(npm, "npm"),
+          "#!/bin/sh\nmkdir -p node_modules/.bin\nprintf '#!/bin/sh\\necho by npm\\n' >node_modules/.bin/tavi\nchmod 755 node_modules/.bin/tavi\n",
+          { mode: 0o755 },
+        );
+        const path = `${npm}${delimiter}${dirname(process.execPath)}${delimiter}${process.env["PATH"] ?? ""}`;
+        const { status, output } = install(release, { PATH: path, TAVI_USE_NODE: "1", TAVI_SKIP_CHROMIUM: "1" }, home);
+        expect(status, output).toBe(0);
+        expect(output).toContain("Tavi's own Node.js is gone: if Tavi runs as a service, write its file again");
+        expect(installed(home)).not.toContain("node");
+        expect(said(home)).toBe("by npm");
+      });
+
+      it("puts `tavi` in the install's own folder when told to, not a link to itself", () => {
+        const home = temporaryDirectory("tavi-installer-home-");
+        const release = withArchive(standInRelease(STAND_IN_PACKS));
+        const { status, output } = install(
+          release,
+          { PATH: withoutNode(), TAVI_SKIP_CHROMIUM: "1", TAVI_BIN_DIR: join(home, "tavi") },
+          home,
+        );
+        expect(status, output).toBe(0);
+        expect(spawnSync(join(home, "tavi", "tavi"), ["--version"], { encoding: "utf8" }).stdout.trim()).toBe("tavi 0.0.1 on own");
+      });
+    });
 
     it("refuses a package that does not match SHA256SUMS, installing nothing", () => {
       const release = standInRelease([{ id: "core" }]);

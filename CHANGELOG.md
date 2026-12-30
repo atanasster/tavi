@@ -6,6 +6,13 @@ change behaviour or stored data.
 
 ## Unreleased
 
+### Added
+
+- The install command needs nothing on the computer before it: a release has an archive for macOS, Linux and Windows, on x64
+  and arm64, with a Node.js of its own. An install made with npm keeps to npm; `TAVI_USE_NODE=0` moves it, and
+  `TAVI_USE_NODE=1` chooses npm on your own Node.js.
+- `install.ps1` says that Tavi is running and stops before it changes anything, where Windows could not replace it.
+
 ### Fixed
 
 - The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.

@@ -173,6 +173,7 @@ For a live check over many turns, `evals/memory/cache-gate.ts` reads `tavi docto
 | `memory-port-boundary.test.ts`, `memory-invariants.test.ts` | Every memory read and write goes through `MemoryServicePort`, and every numbered invariant in [MEMORY.md](MEMORY.md#invariants) maps to a test that runs and passes. |
 | `async-database-baseline.test.ts`, `async-checkpoint.test.ts`, `database-contention.test.ts`, `artifacts.test.ts` | The worker-thread SQLite baseline, the LangGraph checkpoint saver, concurrent reads and writes, and that the built entry points resolve from `dist` with migrations, the shared handle, WAL and an offline snapshot/restore ([ASYNC-PERSISTENCE.md](ASYNC-PERSISTENCE.md)). |
 | `confined-entries.test.ts` | The built entries that run confined (the plugin worker, the PDF and video children) import Node built-ins, their own chunks and their own package's dependencies, never a `@tavi/` package they could not read at load. |
+| `pack-archives.test.ts` | A release's archives carry a Node.js new enough, the packs that run on their system and no other system's prebuilt addons; the signature check and the launcher are in `release.test.ts` ([Releases](#releases)). |
 | `pack-manifest.test.ts` | The tar reader behind a release's `packs.json` sizes reads long names (ustar prefix, GNU and pax), empty files and block padding ([Releases](#releases)). |
 | `packs.test.ts` | The capability pack config (`scripts/packs.config.json`) agrees with the built-in catalog and the workspace ([Capability packs](#capability-packs)). |
 | `channel-names.test.ts` | Core never names a channel provider: outside the channel packages, a shrinking allowlist holds each file to the names it has today. |
@@ -994,6 +995,22 @@ whichever packs, gets the same third-party versions. A release without one is
 installed at the newest versions the ranges take. Packing it needs the
 registry; the release gate's install test (`TAVI_RELEASE_INSTALL=1`) packs
 one and checks each installed package against it.
+
+`node scripts/pack-archives.mjs` then adds an archive for each system,
+`tavi-<version>-<platform>-<arch>.tar.gz` (`darwin`, `linux` and `win32`, each
+`arm64` and `x64`), and lists them in `SHA256SUMS`. An archive is an installed
+app folder with the `full` profile's packs that run there and a Node.js of its own in `node/`
+(which the installer puts beside the app),
+so it runs on a computer with no Node.js: about 130 MB, 430 MB unpacked, with
+Playwright but not its Chromium. All six are made on one macOS or Linux
+machine: npm is told the system to install for, and no install script runs.
+`scripts/node-runtime/node-runtime.json` names the Node.js version and whose
+signature on it counts; the script checks nodejs.org's signed checksums with
+the keys beside it (`release-keys.asc`) and each file against them. To take a
+newer Node.js, change `version`. When its [README](https://github.com/nodejs/node#release-keys)
+lists another releaser, add their fingerprint and their key from
+`nodejs/release-keys`. It needs `gpg`, `tar` and `unzip`; `--target linux-x64`
+makes one alone.
 
 `tavi-schemas-<version>.tgz` is for an implementation in another language (a
 sidecar, a controller's firmware, a display) to check itself against Tavi's

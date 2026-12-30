@@ -142,6 +142,9 @@ function runNpm(cwd, args) {
   if (result.status !== 0) throw new Error(`npm ${args.join(" ")} failed:\n${result.stdout}${result.stderr}`);
 }
 
+/** What a release ships packed: its packages, and an archive for each system. */
+const TARBALL = /\.(?:tgz|tar\.gz)$/;
+
 /**
  * Packs the built workspace into `out`, in this order: every release package but the CLI; the CLI's own copy of the
  * pack manifest (`dist/packs.json`, no tarball names or digests), so it ships inside the CLI; the CLI; the release's
@@ -153,7 +156,7 @@ export async function packRelease(out, { lock = true } = {}) {
   mkdirSync(out, { recursive: true });
   // SHA256SUMS lists every tarball in `out`, so one this run did not pack would be listed and shipped while packs.json,
   // which install.sh installs from, leaves it out.
-  const stale = readdirSync(out).filter((name) => name.endsWith(".tgz"));
+  const stale = readdirSync(out).filter((name) => TARBALL.test(name));
   if (stale.length > 0) throw new Error(`${out} already holds tarballs (${stale.join(", ")}): pack a release into an empty folder`);
   const { EmbeddedPackManifestSchema, PackManifestSchema } = await import("@tavi/contracts");
   const packed = new Map();
@@ -210,17 +213,15 @@ export function packSchemas(out, version) {
 }
 
 /**
- * `SHA256SUMS` in `directory`: one line per tarball, the pack manifest, the
- * lockfile and the installer, as `sha256sum -c` and `shasum -a 256 -c` read
+ * `SHA256SUMS` in `directory`: one line per tarball and archive
+ * (`scripts/pack-archives.mjs`), the pack manifest, the lockfile and the
+ * installer, as `sha256sum -c` and `shasum -a 256 -c` read
  * them. install.sh checks packs.json and the lockfile against their lines, and
  * each tarball of the packs it installs against its line and packs.json's digest.
  */
 export function writeChecksums(directory) {
   const files = readdirSync(directory)
-    .filter(
-      (name) =>
-        name.endsWith(".tgz") || name === "packs.json" || name === RELEASE_LOCK_FILE || name === "install.sh" || name === "install.ps1",
-    )
+    .filter((name) => TARBALL.test(name) || ["packs.json", RELEASE_LOCK_FILE, "install.sh", "install.ps1"].includes(name))
     .sort();
   const sums = files.map(
     (name) =>
@@ -263,19 +264,19 @@ async function main() {
   const install = [
     "## Install",
     "",
-    "macOS, Linux or WSL2, with Node.js 24.15.0 or later:",
+    "macOS, Linux or WSL2:",
     "",
     "```bash",
     "curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh",
     "```",
     "",
-    "Windows 11 (x64 or ARM64), with Node.js 24.15.0 or later:",
+    "Windows 11 (x64 or ARM64):",
     "",
     "```powershell",
     "irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex",
     "```",
     "",
-    "Then `tavi setup`. Both installers verify every file against `SHA256SUMS`.",
+    "Then `tavi setup`. Nothing has to be there before: Tavi brings its own Node.js. Both installers verify every file against `SHA256SUMS`.",
   ].join("\n");
   writeFileSync(join(out, "RELEASE_NOTES.md"), `${install}\n\n${notes}\n`);
 

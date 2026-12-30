@@ -3,7 +3,7 @@
 Get Tavi from its repository, build it, and make `tavi` a command you can run from any folder. About ten minutes, most of it the build.
 
 > **Uses:** the prebuilt installer (`install.sh` / `install.ps1`) or repository build (`pnpm`) · the `tavi` command · the sandbox check (`tavi sandbox check`)
-> **Before you start:** macOS, Linux, Windows 11, or WSL2 (see [Tavi on Windows](../../WINDOWS.md)) · Node.js 24.15.0 or later ([nodejs.org](https://nodejs.org)) · Git and pnpm (`corepack enable`) if building from source
+> **Before you start:** macOS, Linux, Windows 11, or WSL2 (see [Tavi on Windows](../../WINDOWS.md)) · Node.js 24.15.0 or later ([nodejs.org](https://nodejs.org)), Git and pnpm (`corepack enable`) if building from source
 
 ## 1. Clone and build
 
@@ -77,7 +77,7 @@ Run `tavi serve` in one terminal and leave it running: it is the owner, the back
 
 ## A prebuilt release instead
 
-To skip the build, install a release with its installer (it needs Node.js and npm, not pnpm or Git):
+To skip the build, install a release with its installer. It needs no Node.js, pnpm or Git: the release brings its own Node.js.
 
 On macOS, Linux or WSL2:
 

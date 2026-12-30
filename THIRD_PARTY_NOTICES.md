@@ -38,6 +38,13 @@ holds every installed and bundled dependency to a permissive licence.
   `taviBundled` and everything they reach. The build writes each one's licence
   to `dist/THIRD-PARTY-NOTICES.txt`, which ships with the canvas.
 
+## Shipped beside it
+
+- **Node.js** — MIT, with the licences of what it includes (V8, OpenSSL, npm
+  and others). A release's archives (`scripts/pack-archives.mjs`) hold the
+  build nodejs.org publishes, less its headers, manuals, readme, changelog and
+  Corepack, none of it changed, with its licences in `node/LICENSE`.
+
 ## Fonts and data shipped as assets
 
 - **Noto Sans** — SIL Open Font License 1.1, used to fill PDF forms:

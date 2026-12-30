@@ -660,7 +660,10 @@ is the app and, when the newer release migrated the database, that copy:
    second run goes forward again; an install from before packs (0.5.0 and
    earlier, which kept no `.tavi-install.json`) is gone back to as well.
    `tavi plugins install --rollback` does the same while the newer `tavi`
-   still runs.
+   still runs. Tavi's own Node.js stays as it is, beside the app in
+   `$TAVI_HOME/node`, so a service's file still names one that is there; only
+   after a change to your own Node.js (`TAVI_USE_NODE=1`) does that file have to
+   be written again (`tavi service unit`).
 3. Start `tavi serve` (after `systemctl reset-failed <unit>` if systemd
    stopped restarting it). If it starts, you are done: leave `backups/` as it
    is. A copy there may be from an earlier upgrade, and restoring it would

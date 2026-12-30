@@ -172,7 +172,7 @@ is in [ARCHITECTURE](docs/ARCHITECTURE.md).
 
 ## Quick install
 
-On **macOS, Linux or WSL2** with Node.js `>= 24.15.0`, install the latest release:
+On **macOS, Linux or WSL2**, install the latest release:
 
 ```bash
 curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
@@ -184,11 +184,11 @@ On **Windows 11** (24H2 build 26100.9278+, 25H2 26200.9278+, or 26H2 26300.9550+
 irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
 ```
 
-Both installers check every package against the release's `packs.json` and
-`SHA256SUMS`, install them into one private tree (`~/.tavi/app` on macOS/Linux,
-`%LOCALAPPDATA%\Programs\tavi\app` on Windows) at the third-party versions the
-release's `tavi-lock.json` pins, without running any package's install script,
-and put `tavi` on your `PATH` (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`), with Playwright and
+Nothing has to be there before: the release's archive for your system (macOS,
+Linux with glibc, or Windows 11, each on x64 or ARM64; about 130 MB) brings a
+Node.js of its own. Both installers check it against the release's
+`SHA256SUMS`, unpack it into one private tree (`~/.tavi/app` on macOS/Linux,
+`%LOCALAPPDATA%\Programs\tavi\app` on Windows), and put `tavi` on your `PATH` (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`), with Playwright and
 Chromium for the browser tools. Releases are checked by HTTPS plus the
 release's own `SHA256SUMS` and are not yet signed, so the check catches a
 damaged or mismatched download but not a release altered at its source. By
@@ -211,8 +211,8 @@ kept; to slim it, see
 [Upgrading to packs](docs/OPERATIONS.md#upgrading-to-packs-and-slimming-an-install).
 Your data directory is not touched. `TAVI_VERSION=0.6.3` picks a
 release, `TAVI_HOME` and `TAVI_BIN_DIR` move the install (two installs side by
-side each need their own), and `TAVI_SKIP_CHROMIUM=1` leaves Playwright and
-Chromium out (as does an install without the `browser` pack). On Linux, `tavi doctor` names
+side each need their own), and `TAVI_SKIP_CHROMIUM=1` leaves Chromium
+out, and with npm Playwright too (as does an install without the `browser` pack). On Linux, `tavi doctor` names
 any system library Chromium lacks (a stock WSL Ubuntu has none of `libnss3`), with
 `sudo npx playwright install-deps chromium` ([BROWSER](docs/BROWSER.md)). The install
 before an upgrade is kept, and `TAVI_ROLLBACK=1` goes back to it, downloading
@@ -222,6 +222,13 @@ up after itself, and the next run takes over a lock an installer killed outright
 left behind; a marker that cannot be read is repaired by `TAVI_PACKS`. An install
 carries no other operating system's binaries, and on Windows `install.ps1` adds
 to your user `PATH` only when no `PATH` has `bin` yet (`TAVI_NO_PATH=1` leaves it alone).
+
+`TAVI_USE_NODE=1` installs with npm on your own Node.js `>= 24.15.0` instead,
+at the third-party versions the release's `tavi-lock.json` pins and without
+running any package's install script. So does an upgrade of an install made that
+way (`TAVI_USE_NODE=0` moves it to the archive), and a system with no archive,
+such as Alpine or a 32-bit one. Packs you choose are installed with the
+archive's own npm.
 
 To build from source instead:
 
@@ -263,8 +270,8 @@ login, see [OPERATIONS](docs/OPERATIONS.md).
 
 | Need | What | For |
 | --- | --- | --- |
-| Required | Node.js `>= 24.15.0` | everything |
-| From source | pnpm `12.16.1` | building from a clone (`corepack enable`); the installer needs only npm |
+| Required to build, or to install with npm | Node.js `>= 24.15.0` | everything; a release's archive brings its own |
+| From source | pnpm `12.16.1` | building from a clone (`corepack enable`) |
 | Linux | bubblewrap, socat and ripgrep | the sandbox (macOS and Windows 11 have one built in); `tavi sandbox check` says what is missing |
 | Windows 11 | Visual C++ 2015–2022 Redistributable | native modules (`winget install Microsoft.VCRedist.2015+.x64` or `.arm64`); `install.ps1` and `tavi doctor` check for it |
 | Optional | Chromium | the browser tools and PDF reports; the installer and `pnpm install` install it |

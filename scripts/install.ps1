@@ -3,10 +3,14 @@
 #
 #   irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
 #
-# Needs Node.js 24.15.0 or later with npm. Every file is checked against
-# SHA256SUMS before anything is installed. Packages go into one private tree
-# (%LOCALAPPDATA%\Programs\tavi\app, never the global npm prefix), no package's
-# install script runs, and `tavi.cmd` is written into $TAVI_BIN_DIR.
+# It takes the release's archive for this processor: Tavi with every pack and a
+# Node.js of its own, so nothing has to be there before. It is checked against
+# the release's SHA256SUMS and unpacked into one private tree
+# (%LOCALAPPDATA%\Programs\tavi\app, its Node.js in ...\tavi\node), and `tavi.cmd` is written into
+# $TAVI_BIN_DIR. With npm instead, on your own Node.js 24.15.0 or later: when you
+# ask for it (TAVI_USE_NODE=1), where the release has no archive, and over an
+# install made that way. Packs chosen with the settings below are installed with
+# the archive's Node.js and npm. No package's install script runs.
 #
 # Settings, from the environment:
 #   TAVI_INSTALL_PROFILE  device (Tavi's core alone) or full (every pack; the default)
@@ -14,7 +18,8 @@
 #   TAVI_VERSION          a release such as 0.1.0 (default: the latest)
 #   TAVI_HOME             where the app is kept (default: %LOCALAPPDATA%\Programs\tavi)
 #   TAVI_BIN_DIR          where `tavi.cmd` is written (default: $TAVI_HOME\bin)
-#   TAVI_SKIP_CHROMIUM    1 skips Playwright and its Chromium (implied when the browser pack is not installed)
+#   TAVI_USE_NODE         1 installs with npm on your own Node.js; 0 takes the archive, over an install made with npm too
+#   TAVI_SKIP_CHROMIUM    1 skips the browser tools' Chromium, and with npm Playwright too (implied when the browser pack is not installed)
 #   TAVI_RELEASE_BASE     a URL or local folder to install from instead of GitHub
 #   TAVI_ROLLBACK         1 goes back to the install before the last one ($TAVI_HOME\app.old), downloading nothing
 #   TAVI_NO_PROMPT        1 disables interactive prerequisite prompts
@@ -45,6 +50,35 @@ try {
 
     function Fail([string]$Message) {
       throw [System.InvalidOperationException]::new("tavi: $Message")
+    }
+
+    # What a program prints, or nothing when it fails or cannot start. In Windows PowerShell a line it writes to stderr
+    # is an error once that is redirected, which would stop this script.
+    function Read-Program([string]$Program, [string[]]$Arguments) {
+      $prevEap = $ErrorActionPreference
+      $ErrorActionPreference = "Continue"
+      try {
+        $said = @(& $Program @Arguments 2>$null)
+        if ($LASTEXITCODE -ne 0) { return "" }
+        return "$($said | Select-Object -Last 1)".Trim()
+      } catch {
+        return ""
+      } finally {
+        $ErrorActionPreference = $prevEap
+      }
+    }
+
+    # Moves a folder, trying for a while: a virus scanner may still hold a file that was just written.
+    function Move-Folder([string]$From, [string]$To) {
+      for ($attempt = 1; ; $attempt++) {
+        try {
+          Move-Item -LiteralPath $From -Destination $To
+          return
+        } catch {
+          if ($attempt -ge 10) { throw }
+          Start-Sleep -Milliseconds 500
+        }
+      }
     }
 
     function Is-Interactive {
@@ -79,9 +113,8 @@ try {
       $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
       $npmCli = Resolve-NpmCli
       if ($null -eq $nodeCmd -or ($null -eq $npmCmd -and $null -eq $npmCli)) { return $null }
-      $ver = (& node -p "process.versions.node" 2>$null)
-      if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($ver)) { return $null }
-      $ver = $ver.Trim()
+      $ver = Read-Program "node" @("-p", "process.versions.node")
+      if ($ver -eq "") { return $null }
       $a = @($ver.Split(".") | ForEach-Object { [int]$_ })
       $b = @($Floor.Split(".") | ForEach-Object { [int]$_ })
       $diff = ($a[0] - $b[0])
@@ -90,29 +123,32 @@ try {
       return @{ Version = $ver; Ok = ($diff -ge 0) }
     }
 
-    $nodeCheck = Test-NodeFloor $NODE_FLOOR
-    if ($null -eq $nodeCheck -or -not $nodeCheck.Ok) {
-      $reason = if ($null -eq $nodeCheck) {
-        "Node.js $NODE_FLOOR or later (with npm) is needed."
-      } else {
-        "Node.js $($nodeCheck.Version) is too old: Tavi needs $NODE_FLOOR or later."
-      }
-      $wingetCmd = Get-Command winget -ErrorAction SilentlyContinue
-      if ($null -ne $wingetCmd -and (Is-Interactive)) {
-        Say $reason
-        $reply = Read-Host "Install Node.js 24 now with winget? [Y/n]"
-        if ([string]::IsNullOrWhiteSpace($reply) -or $reply -match "^[Yy]") {
-          Say "installing Node.js 24 with winget"
-          & winget install --id OpenJS.NodeJS.24 --exact --accept-package-agreements --accept-source-agreements
-          if ($LASTEXITCODE -ne 0) {
-            Fail "winget install OpenJS.NodeJS.24 failed; install Node.js $NODE_FLOOR+ from https://nodejs.org and re-run"
-          }
-          Refresh-ProcessPath
-          $nodeCheck = Test-NodeFloor $NODE_FLOOR
-        }
-      }
+    # Asks for the Node.js that npm needs, with winget where a person can answer; stops without one.
+    function Confirm-Node([string]$Why) {
+      $nodeCheck = Test-NodeFloor $NODE_FLOOR
       if ($null -eq $nodeCheck -or -not $nodeCheck.Ok) {
-        Fail "$reason Install with: winget install OpenJS.NodeJS.24 (or from https://nodejs.org)"
+        $reason = if ($null -eq $nodeCheck) {
+          "Node.js $NODE_FLOOR or later (with npm) is needed."
+        } else {
+          "Node.js $($nodeCheck.Version) is too old: Tavi needs $NODE_FLOOR or later."
+        }
+        $wingetCmd = Get-Command winget -ErrorAction SilentlyContinue
+        if ($null -ne $wingetCmd -and (Is-Interactive)) {
+          Say $reason
+          $reply = Read-Host "Install Node.js 24 now with winget? [Y/n]"
+          if ([string]::IsNullOrWhiteSpace($reply) -or $reply -match "^[Yy]") {
+            Say "installing Node.js 24 with winget"
+            & winget install --id OpenJS.NodeJS.24 --exact --accept-package-agreements --accept-source-agreements
+            if ($LASTEXITCODE -ne 0) {
+              Fail "winget install OpenJS.NodeJS.24 failed; install Node.js $NODE_FLOOR+ from https://nodejs.org and re-run"
+            }
+            Refresh-ProcessPath
+            $nodeCheck = Test-NodeFloor $NODE_FLOOR
+          }
+        }
+        if ($null -eq $nodeCheck -or -not $nodeCheck.Ok) {
+          Fail "$reason$Why Install with: winget install OpenJS.NodeJS.24 (or from https://nodejs.org)"
+        }
       }
     }
 
@@ -151,7 +187,11 @@ try {
       $exePath = Join-Path $HomeDir "app\node_modules\@tavi\cli\dist\executable.mjs"
       $escapedExe = $exePath.Replace("%", "%%")
       $shimPath = Join-Path $BinDir "tavi.cmd"
-      $shimContent = "@echo off`r`nsetlocal`r`nchcp 65001 >nul 2>nul`r`nnode `"$escapedExe`" %*`r`n"
+      # On the Node.js an archive came with, else on yours: whichever app is in place. It is beside the app: Windows cannot move a folder a program in it runs from,
+      # and a change of packs moves the app.
+      # With goto, not a block: a ")" among the arguments would end one.
+      $ownNode = (Join-Path $HomeDir "node\node.exe").Replace("%", "%%")
+      $shimContent = "@echo off`r`nsetlocal`r`nchcp 65001 >nul 2>nul`r`nif exist `"$ownNode`" goto own`r`nnode `"$escapedExe`" %*`r`nexit /b`r`n:own`r`n`"$ownNode`" `"$escapedExe`" %*`r`n"
       [System.IO.File]::WriteAllText($shimPath, $shimContent, $utf8NoBom)
       return $shimPath
     }
@@ -239,12 +279,16 @@ public static extern System.IntPtr SendMessageTimeout(
     [System.IO.File]::WriteAllText((Join-Path $lockDir "pid"), "$PID`n", $utf8NoBom)
 
     $work = $null
+    $ownPath = "$(Join-Path $taviHome 'app.new\node');"
     try {
       $appDir = Join-Path $taviHome "app"
       $appNew = Join-Path $taviHome "app.new"
       $appOld = Join-Path $taviHome "app.old"
+      $nodeDir = Join-Path $taviHome "node"
+      $nodeOld = Join-Path $taviHome "node.old"
 
       # Crash recovery between renames
+      if (-not (Test-Path -LiteralPath $nodeDir) -and (Test-Path -LiteralPath $nodeOld)) { Move-Folder $nodeOld $nodeDir }
       if (-not (Test-Path -LiteralPath $appDir)) {
         if (Test-Path -LiteralPath (Join-Path $appNew $marker)) {
           Say "finishing an install that stopped while swapping in the new one"
@@ -257,6 +301,16 @@ public static extern System.IntPtr SendMessageTimeout(
         }
       }
 
+      # The programs running from the app: Windows cannot move a folder a program in it runs from.
+      $running = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+        Where-Object {
+          $line = "$($_.ExecutablePath) $($_.CommandLine)"
+          @("$appDir\", "$nodeDir\") | Where-Object { $line.IndexOf($_, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }
+        })
+      if ($running.Count -gt 0) {
+        Fail "Tavi is running from $appDir (process $(@($running | ForEach-Object { $_.ProcessId }) -join ', ')): stop it, then run this again; nothing was changed"
+      }
+
       # Rollback mode (TAVI_ROLLBACK=1)
       $rollback = if ($null -ne $env:TAVI_ROLLBACK) { $env:TAVI_ROLLBACK.Trim() } else { "" }
       if ($rollback -ne "" -and $rollback -ne "0" -and $rollback -ne "false") {
@@ -266,13 +320,13 @@ public static extern System.IntPtr SendMessageTimeout(
           Fail "there is no earlier install in $appOld to go back to"
         }
         if (Test-Path -LiteralPath $appNew) { Remove-Item -LiteralPath $appNew -Recurse -Force }
-        Move-Item -LiteralPath $appDir -Destination $appNew
-        Move-Item -LiteralPath $appOld -Destination $appDir
-        Move-Item -LiteralPath $appNew -Destination $appOld
+        Move-Folder $appDir $appNew
+        Move-Folder $appOld $appDir
+        Move-Folder $appNew $appOld
         $shim = Write-TaviShim $taviBin $taviHome
-        $verOut = (& $shim --version 2>$null)
-        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($verOut)) { $verOut = "the install before" }
-        Say "back to $($verOut.Trim()) in $appDir; restart tavi serve"
+        $verOut = Read-Program $shim @("--version")
+        if ($verOut -eq "") { $verOut = "the install before" }
+        Say "back to $verOut in $appDir; restart tavi serve"
         return
       }
 
@@ -313,6 +367,19 @@ public static extern System.IntPtr SendMessageTimeout(
         return $true
       }
 
+      # An archive with curl, which Windows has: Invoke-WebRequest takes minutes over one, and says nothing meanwhile.
+      function Fetch-Archive([string]$Name, [string]$Dest) {
+        $curl = Join-Path $env:SystemRoot "System32\curl.exe"
+        if ($releaseBase -notmatch "^https?://" -or -not (Test-Path -LiteralPath $curl)) {
+          $ProgressPreference = "SilentlyContinue"
+          Fetch-ReleaseFile $Name $Dest
+          return
+        }
+        $how = if (Is-Interactive) { "--progress-bar" } else { "-sS" }
+        & $curl -fL $how --retry 3 -o $Dest "$releaseBase/$Name"
+        if ($LASTEXITCODE -ne 0) { Fail "could not download $releaseBase/$Name (curl said $LASTEXITCODE)" }
+      }
+
       $work = Join-Path ([System.IO.Path]::GetTempPath()) ("tavi-install-" + [System.Guid]::NewGuid().ToString("N"))
       New-Item -ItemType Directory -Force -Path $work | Out-Null
 
@@ -323,6 +390,10 @@ public static extern System.IntPtr SendMessageTimeout(
       $sumLines = @(Get-Content -LiteralPath $sumsPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
       $manifestLine = $null
       $lockLine = $null
+      $archive = $null
+      $archiveLine = $null
+      # The processor's own, whichever this PowerShell was built for.
+      $target = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq "Arm64") { "win32-arm64" } else { "win32-x64" }
       foreach ($line in $sumLines) {
         if ($line -notmatch "^[0-9a-fA-F]{64}\s+\*?(.+)$") {
           Fail "the release's SHA256SUMS has an unexpected line: $line"
@@ -333,6 +404,10 @@ public static extern System.IntPtr SendMessageTimeout(
         }
         if ($name -eq "packs.json") { $manifestLine = $line }
         if ($name -eq "tavi-lock.json") { $lockLine = $line }
+        if ($name.EndsWith("-$target.tar.gz")) {
+          $archive = $name
+          $archiveLine = $line
+        }
       }
       if ($null -eq $manifestLine) {
         Fail "the release at $releaseBase has no packs.json: it is older than pack selection"
@@ -342,6 +417,48 @@ public static extern System.IntPtr SendMessageTimeout(
       Fetch-ReleaseFile "packs.json" (Join-Path $work "packs.json")
       if (-not (Verify-Checksums $manifestSha)) {
         Fail "the release's packs.json does not match SHA256SUMS; nothing was installed"
+      }
+
+      # The archive for this processor, unless the npm on the computer is to do it.
+      $useNode = if ($null -ne $env:TAVI_USE_NODE) { $env:TAVI_USE_NODE.Trim() } else { "" }
+      $noArchive = " This release has no archive for $target."
+      if ($useNode -eq "0" -or $useNode -eq "false") {
+        if ($null -eq $archive) { Fail $noArchive.Trim() }
+      } elseif ($useNode -ne "") {
+        $archive = $null
+        $noArchive = ""
+      } elseif ($null -ne $archive -and (Test-Path -LiteralPath $appDir) -and -not (Test-Path -LiteralPath $nodeDir)) {
+        $yours = Test-NodeFloor $NODE_FLOOR
+        if ($null -ne $yours -and $yours.Ok) {
+          Say "installing with npm on your Node.js, as before (TAVI_USE_NODE=0 changes to a Node.js of Tavi's own)"
+          $archive = $null
+        }
+      }
+
+      if (Test-Path -LiteralPath $appNew) { Remove-Item -LiteralPath $appNew -Recurse -Force }
+      New-Item -ItemType Directory -Force -Path $appNew | Out-Null
+      if ($null -ne $archive) {
+        Say "downloading $archive (Tavi with its own Node.js)"
+        $archivePath = Join-Path $work $archive
+        Fetch-Archive $archive $archivePath
+        $archiveSha = Join-Path $work "archive.sha256"
+        [System.IO.File]::WriteAllText($archiveSha, "$archiveLine`n", $utf8NoBom)
+        if (-not (Verify-Checksums $archiveSha)) {
+          Fail "$archive does not match SHA256SUMS; nothing was installed"
+        }
+        Say "unpacking it"
+        & (Join-Path $env:SystemRoot "System32\tar.exe") -xzf $archivePath -C $appNew
+        if ($LASTEXITCODE -ne 0) {
+          Fail "$archive could not be unpacked; the Tavi installed before, if any, is unchanged"
+        }
+        Remove-Item -LiteralPath $archivePath -Force
+        # First on PATH from here on: this script's own Node.js, and npm's.
+        $env:PATH = "$ownPath$env:PATH"
+        if ((Read-Program (Join-Path $appNew "node\node.exe") @("--version")) -eq "") {
+          Fail "the Node.js in $archive does not run here; with Node.js $NODE_FLOOR or later installed, TAVI_USE_NODE=1 uses that one"
+        }
+      } else {
+        Confirm-Node $noArchive
       }
 
       # Resolve packs, tarballs, external deps, and marker via Node (identical semantics to install.sh)
@@ -397,23 +514,28 @@ else if (fs.existsSync(previous)) {
   base = manifest.profiles.full;
 } else base = asked.length > 0 ? [] : manifest.profiles.full;
 const chosen = [...base, ...asked];
-const wanted = new Set(["core", ...chosen]);
-for (const id of wanted) for (const need of byId.get(id).needs ?? []) wanted.add(need);
+// Core and every pack one of `ids` needs, then less the packs that do not run here and those needing one of them.
 const runsHere = (pack) => pack.platforms == null || pack.platforms.includes(process.platform);
-const kept = new Set();
-for (const pack of manifest.packs.filter((pack) => wanted.has(pack.id)))
-  if (runsHere(pack)) kept.add(pack.id);
-  else note(`${pack.id} runs only on ${pack.platforms.join(", ")}: left out`);
-for (let dropped = true; dropped; ) {
-  dropped = false;
-  for (const id of kept) {
-    const missing = (byId.get(id).needs ?? []).filter((need) => !kept.has(need));
-    if (missing.length === 0) continue;
-    kept.delete(id);
-    dropped = true;
-    note(`${id} needs ${missing.join(", ")}, which does not run here: left out`);
+const withNeeds = (ids, leftOut) => {
+  const wanted = new Set(["core", ...ids]);
+  for (const id of wanted) for (const need of byId.get(id).needs ?? []) wanted.add(need);
+  const kept = new Set();
+  for (const pack of manifest.packs.filter((pack) => wanted.has(pack.id)))
+    if (runsHere(pack)) kept.add(pack.id);
+    else leftOut(`${pack.id} runs only on ${pack.platforms.join(", ")}: left out`);
+  for (let dropped = true; dropped; ) {
+    dropped = false;
+    for (const id of kept) {
+      const missing = (byId.get(id).needs ?? []).filter((need) => !kept.has(need));
+      if (missing.length === 0) continue;
+      kept.delete(id);
+      dropped = true;
+      leftOut(`${id} needs ${missing.join(", ")}, which does not run here: left out`);
+    }
   }
-}
+  return kept;
+};
+const kept = withNeeds(chosen, note);
 if (!kept.has("core")) stop(`Tavi's core does not run on ${process.platform}`);
 const packs = manifest.packs.filter((pack) => kept.has(pack.id));
 const sums = new Map(
@@ -457,6 +579,9 @@ const dependencies = Object.fromEntries(
 fs.writeFileSync(path.join(work, "dependencies.json"), JSON.stringify(dependencies));
 fs.writeFileSync(path.join(work, "playwright.txt"), playwright);
 const installed = { schema: 1, version: manifest.version, releaseBase, packs: packs.map((pack) => pack.id) };
+// Whether these are the packs an archive has: the full profile's.
+const full = withNeeds(manifest.profiles.full, () => {});
+if (full.size === kept.size && [...full].every((id) => kept.has(id))) fs.writeFileSync(path.join(work, "as-archived"), "");
 fs.writeFileSync(path.join(work, "marker.json"), `${JSON.stringify(installed, null, 2)}\n`);
 note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
 '@
@@ -467,48 +592,14 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       # The resolver has said why; nothing was installed.
       if ($LASTEXITCODE -ne 0) { Fail "nothing was installed" }
 
-      $packagesSha = Join-Path $work "packages.sha256"
-      $pkgLines = @(Get-Content -LiteralPath $packagesSha | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-      foreach ($line in $pkgLines) {
-        $parts = $line.Trim() -split "\s+"
-        $tarName = $parts[1]
-        Fetch-ReleaseFile $tarName (Join-Path $work $tarName)
-      }
-      if (-not (Verify-Checksums $packagesSha)) {
-        Fail "a downloaded package does not match SHA256SUMS; nothing was installed"
-      }
-
-      $lockfile = $null
-      if ($null -ne $lockLine) {
-        $lockSha = Join-Path $work "lock.sha256"
-        [System.IO.File]::WriteAllText($lockSha, "$lockLine`n", $utf8NoBom)
-        Fetch-ReleaseFile "tavi-lock.json" (Join-Path $work "tavi-lock.json")
-        if (-not (Verify-Checksums $lockSha)) {
-          Fail "the release's tavi-lock.json does not match SHA256SUMS; nothing was installed"
-        }
-        $lockfile = Join-Path $work "tavi-lock.json"
-      }
-
       $cacheDir = Join-Path $taviHome "cache"
       New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
-      foreach ($line in $pkgLines) {
-        $parts = $line.Trim() -split "\s+"
-        $digest = $parts[0]
-        $tarName = $parts[1]
-        $tmp = Join-Path $cacheDir "$digest.tgz.tmp"
-        $dest = Join-Path $cacheDir "$digest.tgz"
-        Copy-Item -LiteralPath (Join-Path $work $tarName) -Destination $tmp -Force
-        Move-Item -LiteralPath $tmp -Destination $dest -Force
-      }
       foreach ($meta in @("SHA256SUMS", "packs.json")) {
         $tmp = Join-Path $cacheDir "$meta.tmp"
         $dest = Join-Path $cacheDir $meta
         Copy-Item -LiteralPath (Join-Path $work $meta) -Destination $tmp -Force
         Move-Item -LiteralPath $tmp -Destination $dest -Force
       }
-
-      if (Test-Path -LiteralPath $appNew) { Remove-Item -LiteralPath $appNew -Recurse -Force }
-      New-Item -ItemType Directory -Force -Path $appNew | Out-Null
 
       function Invoke-NpmInstall([string[]]$ExtraArgs) {
         Push-Location $appNew
@@ -531,28 +622,68 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
         }
       }
 
-      Say "installing (npm install; this takes a minute or two)"
-      if ($null -ne $lockfile) {
-        $depsJson = Get-Content -LiteralPath (Join-Path $work "dependencies.json") -Raw
-        $pkgJson = "{`"name`":`"tavi-app`",`"private`":true,`"version`":`"0.0.0`",`"dependencies`":$depsJson}"
-        [System.IO.File]::WriteAllText((Join-Path $appNew "package.json"), $pkgJson, $utf8NoBom)
-        Copy-Item -LiteralPath $lockfile -Destination (Join-Path $appNew "package-lock.json") -Force
-        if ((Invoke-NpmInstall @()) -ne 0) {
-          Remove-Item -LiteralPath $appNew -Recurse -Force -ErrorAction SilentlyContinue
-          Fail "npm install failed; the Tavi installed before, if any, is unchanged"
-        }
+      if ($null -ne $archive -and (Test-Path -LiteralPath (Join-Path $work "as-archived"))) {
+        Say "every pack chosen is in the archive"
       } else {
-        [System.IO.File]::WriteAllText((Join-Path $appNew "package.json"), "{ `"name`": `"tavi-app`", `"private`": true, `"version`": `"0.0.0`" }`n", $utf8NoBom)
-        $specs = New-Object System.Collections.Generic.List[string]
+        $packagesSha = Join-Path $work "packages.sha256"
+        $pkgLines = @(Get-Content -LiteralPath $packagesSha | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         foreach ($line in $pkgLines) {
-          $digest = ($line.Trim() -split "\s+")[0]
-          $specs.Add((Join-Path $cacheDir "$digest.tgz"))
+          $parts = $line.Trim() -split "\s+"
+          $tarName = $parts[1]
+          Fetch-ReleaseFile $tarName (Join-Path $work $tarName)
         }
-        $extLines = @(Get-Content -LiteralPath (Join-Path $work "external.txt") -ErrorAction SilentlyContinue | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-        foreach ($ext in $extLines) { $specs.Add($ext.Trim()) }
-        if ((Invoke-NpmInstall $specs.ToArray()) -ne 0) {
-          Remove-Item -LiteralPath $appNew -Recurse -Force -ErrorAction SilentlyContinue
-          Fail "npm install failed; the Tavi installed before, if any, is unchanged"
+        if (-not (Verify-Checksums $packagesSha)) {
+          Fail "a downloaded package does not match SHA256SUMS; nothing was installed"
+        }
+
+        $lockfile = $null
+        if ($null -ne $lockLine) {
+          $lockSha = Join-Path $work "lock.sha256"
+          [System.IO.File]::WriteAllText($lockSha, "$lockLine`n", $utf8NoBom)
+          Fetch-ReleaseFile "tavi-lock.json" (Join-Path $work "tavi-lock.json")
+          if (-not (Verify-Checksums $lockSha)) {
+            Fail "the release's tavi-lock.json does not match SHA256SUMS; nothing was installed"
+          }
+          $lockfile = Join-Path $work "tavi-lock.json"
+        }
+
+        foreach ($line in $pkgLines) {
+          $parts = $line.Trim() -split "\s+"
+          $digest = $parts[0]
+          $tarName = $parts[1]
+          $tmp = Join-Path $cacheDir "$digest.tgz.tmp"
+          $dest = Join-Path $cacheDir "$digest.tgz"
+          Copy-Item -LiteralPath (Join-Path $work $tarName) -Destination $tmp -Force
+          Move-Item -LiteralPath $tmp -Destination $dest -Force
+        }
+        # An archive's Node.js stays; its packages make room for the packs chosen.
+        foreach ($name in @("node_modules", "package.json", "package-lock.json")) {
+          $there = Join-Path $appNew $name
+          if (Test-Path -LiteralPath $there) { Remove-Item -LiteralPath $there -Recurse -Force }
+        }
+        Say "installing (npm install; this takes a minute or two)"
+        if ($null -ne $lockfile) {
+          $depsJson = Get-Content -LiteralPath (Join-Path $work "dependencies.json") -Raw
+          $pkgJson = "{`"name`":`"tavi-app`",`"private`":true,`"version`":`"0.0.0`",`"dependencies`":$depsJson}"
+          [System.IO.File]::WriteAllText((Join-Path $appNew "package.json"), $pkgJson, $utf8NoBom)
+          Copy-Item -LiteralPath $lockfile -Destination (Join-Path $appNew "package-lock.json") -Force
+          if ((Invoke-NpmInstall @()) -ne 0) {
+            Remove-Item -LiteralPath $appNew -Recurse -Force -ErrorAction SilentlyContinue
+            Fail "npm install failed; the Tavi installed before, if any, is unchanged"
+          }
+        } else {
+          [System.IO.File]::WriteAllText((Join-Path $appNew "package.json"), "{ `"name`": `"tavi-app`", `"private`": true, `"version`": `"0.0.0`" }`n", $utf8NoBom)
+          $specs = New-Object System.Collections.Generic.List[string]
+          foreach ($line in $pkgLines) {
+            $digest = ($line.Trim() -split "\s+")[0]
+            $specs.Add((Join-Path $cacheDir "$digest.tgz"))
+          }
+          $extLines = @(Get-Content -LiteralPath (Join-Path $work "external.txt") -ErrorAction SilentlyContinue | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+          foreach ($ext in $extLines) { $specs.Add($ext.Trim()) }
+          if ((Invoke-NpmInstall $specs.ToArray()) -ne 0) {
+            Remove-Item -LiteralPath $appNew -Recurse -Force -ErrorAction SilentlyContinue
+            Fail "npm install failed; the Tavi installed before, if any, is unchanged"
+          }
         }
       }
 
@@ -568,11 +699,20 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
         $rawPw = Get-Content -LiteralPath (Join-Path $work "playwright.txt") -Raw
         $wantedPw = if ($null -ne $rawPw) { $rawPw.Trim() } else { "" }
         $pwSpec = if ([string]::IsNullOrWhiteSpace($wantedPw)) { "playwright" } else { "playwright@$wantedPw" }
-        $browserLater = "cd `"$appDir`" && npm install --ignore-scripts $pwSpec && npx playwright install chromium"
+        $havePw = Test-Path -LiteralPath (Join-Path $appNew "node_modules\playwright")
+        # An archive has its Playwright already, and its Node.js is on no PATH.
+        if ($null -ne $archive -and $havePw) {
+          $chromiumLater = "& `"$nodeDir\node.exe`" `"$appDir\node_modules\playwright\cli.js`" install chromium"
+          $browserLater = $chromiumLater
+        } else {
+          $first = if ($null -ne $archive) { "`$env:PATH = `"$nodeDir;`$env:PATH`"; " } else { "" }
+          $chromiumLater = "${first}cd `"$appDir`"; npx playwright install chromium"
+          $browserLater = "${first}cd `"$appDir`"; npm install --ignore-scripts $pwSpec; npx playwright install chromium"
+        }
         $skipChromium = if ($null -ne $env:TAVI_SKIP_CHROMIUM) { $env:TAVI_SKIP_CHROMIUM.Trim() } else { "" }
         if ($skipChromium -eq "" -or $skipChromium -eq "0" -or $skipChromium -eq "false") {
           Say "adding Playwright and Chromium for the browser tools"
-          if (-not [string]::IsNullOrWhiteSpace($wantedPw) -and (Invoke-NpmInstall @($pwSpec)) -eq 0) {
+          if ($havePw -or (-not [string]::IsNullOrWhiteSpace($wantedPw) -and (Invoke-NpmInstall @($pwSpec)) -eq 0)) {
             $prevEap = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
@@ -585,7 +725,7 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
               # Its last line says why, such as a PLAYWRIGHT_BROWSERS_PATH on a drive this session does not have.
               $pwReason = @($pwOutput | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 1)
               $pwWhy = if ($pwReason.Count -gt 0) { " ($($pwReason[0].Trim()))" } else { "" }
-              Say "Chromium could not be downloaded now$pwWhy; later: cd `"$appDir`" && npx playwright install chromium"
+              Say "Chromium could not be downloaded now$pwWhy; later: $chromiumLater"
             }
           } else {
             Say "Playwright could not be installed now; the browser tools stay off until: $browserLater"
@@ -610,10 +750,31 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       Copy-Item -LiteralPath (Join-Path $work "marker.json") -Destination $markerTmp -Force
       Move-Item -LiteralPath $markerTmp -Destination $markerDest -Force
 
-      # Swap app -> app.old, app.new -> app
+      # Swap node -> node.old, app.new\node -> node, then app -> app.old, app.new -> app. Node.js first: an app runs on
+      # a newer one, and a run stopped here leaves both in place.
+      $newNode = Join-Path $appNew "node"
+      $moved = (Test-Path -LiteralPath $nodeDir) -and -not (Test-Path -LiteralPath $newNode)
+      if (Test-Path -LiteralPath $newNode) {
+        if (Test-Path -LiteralPath $nodeOld) { Remove-Item -LiteralPath $nodeOld -Recurse -Force }
+        if (Test-Path -LiteralPath $nodeDir) { Move-Folder $nodeDir $nodeOld }
+        Move-Folder $newNode $nodeDir
+      }
       if (Test-Path -LiteralPath $appOld) { Remove-Item -LiteralPath $appOld -Recurse -Force }
-      if (Test-Path -LiteralPath $appDir) { Move-Item -LiteralPath $appDir -Destination $appOld }
-      Move-Item -LiteralPath $appNew -Destination $appDir
+      $hadBefore = Test-Path -LiteralPath $appDir
+      if ($hadBefore) { Move-Folder $appDir $appOld }
+      try {
+        Move-Folder $appNew $appDir
+      } catch {
+        if ($hadBefore) { Move-Folder $appOld $appDir }
+        Remove-Item -LiteralPath (Join-Path $appNew $marker) -Force -ErrorAction SilentlyContinue
+        Fail "the new install could not be moved to $appDir ($($_.Exception.Message)); the Tavi installed before, if any, is unchanged"
+      }
+      foreach ($gone in @($nodeOld) + @(if ($moved) { $nodeDir })) {
+        if (Test-Path -LiteralPath $gone) { Remove-Item -LiteralPath $gone -Recurse -Force -ErrorAction SilentlyContinue }
+      }
+      if ($moved) {
+        Say "Tavi's own Node.js is gone: if Tavi runs as a service, make its task again (tavi service unit), which names it"
+      }
 
       # Prune cached tarballs referenced by neither app nor app.old
       $keptText = ""
@@ -628,9 +789,9 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       $shim = Write-TaviShim $taviBin $taviHome
       Add-UserPath $taviBin
 
-      $verOut = (& $shim --version 2>$null)
-      if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($verOut)) { $verOut = "tavi" }
-      Say "installed $($verOut.Trim()) in $appDir"
+      $verOut = Read-Program $shim @("--version")
+      if ($verOut -eq "") { $verOut = "tavi" }
+      Say "installed $verOut in $appDir"
       Say "next: tavi setup"
     } finally {
       # What a stopped run leaves goes: app.new unless it is complete (its marker written, which the next run's
@@ -638,6 +799,8 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
       if ((Test-Path -LiteralPath $appNew) -and -not (Test-Path -LiteralPath (Join-Path $appNew $marker))) {
         Remove-Item -LiteralPath $appNew -Recurse -Force -ErrorAction SilentlyContinue
       }
+      # `irm | iex` runs in the person's own session, whose PATH this one's Node.js is not to stay on.
+      if ($env:PATH.StartsWith($ownPath)) { $env:PATH = $env:PATH.Substring($ownPath.Length) } else { $env:PATH = $env:PATH.Replace(";$ownPath", ";") }
       if (Test-Path -LiteralPath $lockDir) { Remove-Item -LiteralPath $lockDir -Recurse -Force -ErrorAction SilentlyContinue }
       if ($null -ne $work -and (Test-Path -LiteralPath $work)) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     }

@@ -21,6 +21,7 @@ import {
   isServiceManaged,
   locateInstallation,
   mayStop,
+  npmOf,
   ownersInListing,
   packListings,
   processAlive,
@@ -1266,5 +1267,18 @@ describe("tavi plugins available", () => {
     expect(text).toContain("runs on: no-such-platform (not this computer)");
     // Not installed, a pack's plugins run nothing: their setting is what applies once it is.
     expect(text).toContain("flights: The flights pack\n  plugin · not installed · off once installed");
+  });
+
+  it("runs the npm that came with its Node.js, and has none to name where that Node.js brought none", () => {
+    const root = dirs.create("tavi-packs-node-");
+    const node = { darwin: join(root, "unix", "bin", "node"), win32: join(root, "windows", "node.exe") };
+    expect(npmOf(node.darwin, "darwin")).toBeUndefined();
+    const scripts = { darwin: join(root, "unix", "lib"), win32: join(root, "windows") };
+    for (const platform of ["darwin", "win32"] as const) {
+      const bin = join(scripts[platform], "node_modules", "npm", "bin");
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, "npm-cli.js"), "");
+      expect(npmOf(node[platform], platform)).toBe(join(bin, "npm-cli.js"));
+    }
   });
 });
