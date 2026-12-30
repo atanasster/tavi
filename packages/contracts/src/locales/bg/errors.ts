@@ -16,6 +16,7 @@ export const errors = {
   "error.ideas.mainAdminOnly": "Идеите са за човека, който е настроил Tavi: те идват от неговите чатове",
   "error.hardware.onlyItsHolder": "Само човекът, чието е устройството, може да направи това",
   "error.hardware.adminsSet": "Това устройство е на всички вкъщи: настройва го администратор",
+  "error.task.listUnreadable": "Не успях да покажа чатовете: записаното за {taskId} е повредено ({field})",
   "error.task.onlyItsPerson": "Това може да направи само човекът, чийто е чатът",
   "error.task.onlyWhoAsked": "Това може да реши само човекът, който го е поискал",
   "error.task.anothersTurn": "Tavi работи по нещо, което друг е поискал в този чат. Изпрати това, след като приключи",

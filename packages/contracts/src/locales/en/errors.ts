@@ -14,6 +14,7 @@ export const errors = {
   "error.ideas.mainAdminOnly": "Ideas are for the person who set Tavi up: they come from that person's own chats",
   "error.hardware.onlyItsHolder": "Only the person this device belongs to can do that",
   "error.hardware.adminsSet": "This device is everybody's at home: an admin sets it",
+  "error.task.listUnreadable": "The chats could not be listed: what is kept of {taskId} is damaged ({field})",
   "error.task.onlyItsPerson": "Only the person whose chat this is can do that",
   "error.task.onlyWhoAsked": "Only the person who asked for this can decide it",
   "error.task.anothersTurn": "Tavi is at work on what somebody else asked in this chat. Send this once that is done",

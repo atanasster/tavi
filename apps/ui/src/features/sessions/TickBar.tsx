@@ -38,8 +38,8 @@ export function TickBar({
   const count = ticked.length;
   const places = placesOf(ticked);
   const chats = ticked.filter(({ kind }) => kind === "chat");
-  // What was said to a device is never unread.
-  const readable = placesOf(chats.filter(({ row }) => row?.deviceId === undefined));
+  // A device's chat is unread only while its last turn failed: any other has nothing to mark.
+  const readable = placesOf(chats.filter(({ row }) => row?.deviceId === undefined || row.unread === true));
   const gone = chats.flatMap((item) => (item.row !== undefined && rowActs(item, reader).flat().includes("delete") ? [item.row] : []));
   const isAway = (item: Listed): boolean => marksOf(item).archived === true;
   const away = ticked.filter(isAway);

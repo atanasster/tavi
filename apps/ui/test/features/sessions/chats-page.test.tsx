@@ -228,6 +228,14 @@ describe("several rows of a page at once", () => {
     expect(button(host, "Archive")?.disabled).toBe(false);
   });
 
+  it("marks as read a device's chat that failed", async () => {
+    const failed = placed("Hall", { section: "devices", deviceId: "hall", status: "failed", unread: true });
+    const { host } = await page("devices", { "": [failed] });
+    await clickSettled(button(host, "Select"));
+    await clickSettled(button(host, "Select all shown"));
+    expect(button(host, "Mark as read")?.disabled).toBe(false);
+  });
+
   it("are deleted one by one, where they may be, and what was refused is said by name", async () => {
     const rows = [mine("a"), mine("b"), mine("c"), mine("hers", { principalId: "maya", members: ["operator"], section: "shared" })];
     const { host, asked, titles, onDeleted } = await page("mine", { "": rows }, [], { b: "It is answering now." });

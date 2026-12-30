@@ -22,19 +22,29 @@ export const DEVICE_OF_CHAT_SQL = (t: string): string =>
 /** The chats of device `id`, newest first: what follows `SELECT …`. */
 const CHATS_OF_DEVICE_SQL = (workspaceId: string, id: string): string =>
   `FROM tavi_tasks d WHERE d.workspace_id = ${workspaceId} AND d.operation_key GLOB 'device:*' AND d.operation_key > 'device:' || ${id} || ':'
-    AND d.operation_key < 'device:' || ${id} || ';' AND d.chat_kind IS NULL ORDER BY d.created_at DESC, d.task_id DESC`;
+    AND d.operation_key < 'device:' || ${id} || ';' AND ${DEVICE_OF_CHAT_SQL("d")} = ${id} ORDER BY d.created_at DESC, d.task_id DESC`;
 
 /** Whether `c` is the chat a channel's conversation goes on in: never the owner's local connection, or a forum's topic. */
 export const IS_OPEN_CONVERSATION_SQL = (c: string): string =>
   `${c}.active = 1 AND substr(${c}.connection_id, 1, 6) <> 'local-' AND instr(${c}.external_conversation_id, '${TOPIC_CONVERSATION_SEPARATOR}') = 0`;
 
+/** The chat each device speaks in now, for a query that reads every chat: `PLACE_SQL` alone looks each one's up among its device's. */
+export const DEVICE_CHATS_NOW_CTE = `device_chats_now(task_id) AS MATERIALIZED (SELECT task_id FROM (
+    SELECT d.task_id, row_number() OVER (PARTITION BY d.workspace_id, ${DEVICE_OF_CHAT_SQL("d")} ORDER BY d.created_at DESC, d.task_id DESC) AS nth
+    FROM tavi_tasks d WHERE d.operation_key GLOB 'device:*' AND ${DEVICE_OF_CHAT_SQL("d")} IS NOT NULL) WHERE nth = 1)`;
+
 /**
  * The place task `t` is in now, as `<kind>:<id>` (`SidebarPlaceSchema`): its device while that is served and it is the
- * newest chat there, the conversation it goes on in, the routine or schedule whose run it is; else itself.
+ * newest chat there, the conversation it goes on in, the routine or schedule whose run it is; else itself. With
+ * `chatsNow`, by the query's own `DEVICE_CHATS_NOW_CTE`.
  */
-export const PLACE_SQL = (t: string): string => `COALESCE(
+export const PLACE_SQL = (t: string, { chatsNow = false }: { readonly chatsNow?: boolean } = {}): string => `COALESCE(
     (SELECT 'device:' || x.id FROM (SELECT ${DEVICE_OF_CHAT_SQL(t)} AS id) x
-      WHERE EXISTS (SELECT 1 FROM tavi_devices v WHERE v.id = x.id) AND ${t}.task_id = (SELECT d.task_id ${CHATS_OF_DEVICE_SQL(`${t}.workspace_id`, "x.id")} LIMIT 1)),
+      WHERE EXISTS (SELECT 1 FROM tavi_devices v WHERE v.id = x.id) AND ${t}.task_id ${
+        chatsNow
+          ? "IN (SELECT task_id FROM device_chats_now)"
+          : `= (SELECT d.task_id ${CHATS_OF_DEVICE_SQL(`${t}.workspace_id`, "x.id")} LIMIT 1)`
+      }),
     CASE WHEN ${t}.origin = 'messaging' AND ${t}.chat_kind IS NULL THEN (SELECT 'conversation:' || c.place_id
       FROM tavi_messaging_conversation_tasks c WHERE c.task_id = ${t}.task_id AND ${IS_OPEN_CONVERSATION_SQL("c")} ORDER BY c.created_at LIMIT 1) END,
     (SELECT 'routine:' || rr.routine_id FROM tavi_routine_runs rr WHERE rr.task_id = ${t}.task_id AND rr.workspace_id = ${t}.workspace_id
@@ -77,11 +87,17 @@ export class SqliteSidebarRepository implements SidebarRepositoryPort {
     this.#transaction = transaction;
   }
 
+  /** As they arranged it. One that is damaged is as if they had not: the list is worth more, and the next one replaces it. */
   layout({ workspaceId, principalId }: SidebarOwner): SidebarLayout {
     const row = this.#db()
       .prepare("SELECT layout_json FROM tavi_sidebar_layout WHERE workspace_id = ? AND principal_id = ?")
       .get(workspaceId, principalId) as { readonly layout_json: string } | undefined;
-    return row === undefined ? {} : parseJsonColumn(SidebarLayoutSchema, row.layout_json, "tavi_sidebar_layout.layout_json");
+    if (row === undefined) return {};
+    try {
+      return parseJsonColumn(SidebarLayoutSchema, row.layout_json, "tavi_sidebar_layout.layout_json");
+    } catch {
+      return {};
+    }
   }
 
   setLayout({ workspaceId, principalId }: SidebarOwner, layout: SidebarLayout, now: string): void {

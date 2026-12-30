@@ -25,6 +25,7 @@ import {
   TaskPromptsResultSchema,
   TaviError,
   isDeviceChat,
+  keyedError,
   type SidebarChats,
   type SidebarChatSection,
   type SidebarDeviceMarks,
@@ -39,9 +40,11 @@ import {
   type TaskPromptsResult,
 } from "@tavi/contracts";
 import { clip } from "@tavi/contracts/util";
+import { zodIssues } from "@tavi/contracts/zod-util";
 import { sha256Hex } from "@tavi/node-kit";
 import type { Database } from "./sqlite-loader.js";
 import {
+  DEVICE_CHATS_NOW_CTE,
   DEVICE_OF_CHAT_SQL,
   IS_ENDED_CONVERSATION_SQL,
   IS_OPEN_CONVERSATION_SQL,
@@ -273,11 +276,13 @@ export function queryTaskList(db: Database, input: TaskListFilters, viewer: Task
   const query = filters.query;
   if (query) {
     const searched = ["prompt", "final_text", "title", "title_override", "summary", "conversation"];
-    const found = searched.map((column) => `instr(lower(COALESCE(${column}, '')), lower(?)) > 0`);
+    // Words in A to Z alone are left to SQLite's own, which is twice as fast over long answers.
+    const isPlain = /^\p{ASCII}*$/u.test(query);
+    const found = searched.map((column) => (isPlain ? `instr(lower(${column}), ?) > 0` : `${column} GLOB ?`));
     const name = personNameKey(query);
     add(
       `(${[...found, ...(name === "" ? [] : [WITH_SOMEBODY_CALLED_SQL])].join(" OR ")})`,
-      ...searched.map(() => query),
+      ...searched.map(() => (isPlain ? query.toLowerCase() : anyCaseGlob(query))),
       ...(name === "" ? [] : [name]),
     );
   }
@@ -313,7 +318,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, viewer: Task
   const truncated = rows.length > limit;
   const shown = rows.slice(0, limit);
   const last = shown.at(-1);
-  return TaskListResultSchema.parse({
+  return answerOf(TaskListResultSchema, {
     action: "list",
     truncated,
     ...(!inbox && truncated && last
@@ -354,6 +359,23 @@ function conditions(): Conditions {
 }
 const whereOf = ({ sql }: Pick<Conditions, "sql">): string => (sql.length === 0 ? "" : `WHERE ${sql.join(" AND ")}`);
 
+/** Forms of a small letter that `toUpperCase` and `toLowerCase` do not lead to. */
+const FURTHER_FORMS: Readonly<Record<string, string>> = { σ: "ς", ß: "ẞ" };
+/**
+ * The pattern of every text with `words` in it, in capitals or not: SQLite's own `lower` and `LIKE` know the two cases of
+ * A to Z alone, so each letter stands here with its other case.
+ */
+const anyCaseGlob = (words: string): string => {
+  const one = (character: string): string => {
+    const upper = character.toUpperCase();
+    const forms = [character, character.toLowerCase(), upper, upper.toLowerCase()].flatMap((each) => [each, FURTHER_FORMS[each] ?? each]);
+    // One of more than one letter (ß is SS in capitals) is none that a class can hold.
+    const cases = [...new Set(forms)].filter((each) => [...each].length === 1);
+    return cases.length > 1 || "*?[".includes(character) ? `[${cases.join("")}]` : character;
+  };
+  return `*${[...words].map(one).join("")}*`;
+};
+
 /** Whether somebody other than who asks, whose name has the words searched for, is in the chat: whose it is, or a member of it. */
 const WITH_SOMEBODY_CALLED_SQL = `EXISTS (SELECT 1 FROM tavi_people p WHERE p.workspace_id = listed.workspace_id
     AND p.principal_id <> (SELECT id FROM viewer) AND instr(p.name_key, ?) > 0
@@ -384,48 +406,55 @@ const boundOf = ({ reader, household, marksOf, accounts }: Whose): (string | num
   accounts ? 1 : 0,
 ];
 
-/**
- * `listed`: every task as `viewer` would see it in the list, with their marks and its place in their sidebar. `whole` for a
- * query that reads them all, which has each one's facts worked out once and not again where they are named.
- */
-const listedCte = ({
-  whole,
-}: {
-  readonly whole: boolean;
-}): string => `WITH RECURSIVE ${TASK_NEEDS_CTE}, reader(id) AS (SELECT ? UNION ALL SELECT '${HOUSEHOLD_PRINCIPAL_ID}' WHERE ?), viewer(id, accounts) AS (SELECT ?, ?),
-  needs_here AS MATERIALIZED (SELECT n.* FROM needs n JOIN reader r ON r.id IS NULL OR n.person = r.id),
-  facts AS ${whole ? "MATERIALIZED" : "NOT MATERIALIZED"} (
-    SELECT t.task_id, t.workspace_id, t.principal_id, t.origin, t.origin_schedule_id, t.operation_key, t.created_at, t.updated_at, t.final_text, t.tool_count,
-      t.title, t.title_override, t.icon, t.icon_color, t.summary, t.summary_state, t.chat_kind, t.parent_chat_id, t.memory_mode,
-      ${IS_DELEGATION_WORKER} AS worker,
-      (SELECT COALESCE(d.root_task_id, d.parent_task_id) FROM tavi_agent_delegation_admissions d WHERE d.worker_task_id=t.task_id) AS root_task_id,
+/** What a row says of itself, beside where it stands: worked out for the rows that are shown, or searched. */
+const ROW_FACTS_SQL = `t.origin_schedule_id, t.operation_key, t.created_at, t.final_text, t.tool_count,
+      t.title, t.title_override, t.icon, t.icon_color, t.summary, t.summary_state, t.parent_chat_id, t.memory_mode,
       -- A worker with neither id is counted nowhere rather than guessed at.
       (SELECT count(*) FROM tavi_agent_delegation_admissions d WHERE d.workspace_id=t.workspace_id AND d.worker_task_id<>t.task_id
         AND (d.root_task_id=t.task_id OR (d.root_task_id IS NULL AND d.parent_task_id=t.task_id))) AS delegated,
       ${TASK_PROMPT_SQL("t")} AS prompt,
       (SELECT count(*) FROM tavi_admissions a WHERE a.task_id=t.task_id) AS admissions,
+      (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=0) AS own_needs,
+      (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=1) AS descendant_needs,
+      (SELECT n.person FROM needs n WHERE n.person NOT IN (SELECT id FROM reader) AND n.task_id=t.task_id AND n.workspace_id=t.workspace_id ORDER BY n.via_child, n.person LIMIT 1) AS waits_for,
+      ${CHANNEL_KIND_SQL("t")} AS channel_kind,
+      ${CONVERSATION_NAME_SQL("t")} AS conversation,`;
+
+/**
+ * `listed`: every task as `viewer` would see it in the list, with their marks and its place in their sidebar. `whole` for a
+ * query that reads them all, which has each one's facts worked out once and not again where they are named; `standing` for
+ * one that asks only where each stands, and leaves out `ROW_FACTS_SQL`.
+ */
+const listedCte = ({
+  whole,
+  standing = false,
+}: {
+  readonly whole: boolean;
+  readonly standing?: boolean;
+}): string => `WITH RECURSIVE ${TASK_NEEDS_CTE}, reader(id) AS (SELECT ? UNION ALL SELECT '${HOUSEHOLD_PRINCIPAL_ID}' WHERE ?), viewer(id, accounts) AS (SELECT ?, ?),
+  needs_here AS MATERIALIZED (SELECT n.* FROM needs n JOIN reader r ON r.id IS NULL OR n.person = r.id),
+  ${whole ? `${DEVICE_CHATS_NOW_CTE}, ` : ""}facts AS ${whole ? "MATERIALIZED" : "NOT MATERIALIZED"} (
+    SELECT t.task_id, t.workspace_id, t.principal_id, t.origin, t.updated_at, t.chat_kind, ${standing ? "" : ROW_FACTS_SQL}
+      ${IS_DELEGATION_WORKER} AS worker,
+      (SELECT COALESCE(d.root_task_id, d.parent_task_id) FROM tavi_agent_delegation_admissions d WHERE d.worker_task_id=t.task_id) AS root_task_id,
       EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='approval') AS approval,
       EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='review') AS review,
       EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='question') AS question,
       EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='handoff') AS handoff,
       EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='connect') AS connect_need,
-      (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=0) AS own_needs,
-      (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=1) AS descendant_needs,
-      (SELECT n.person FROM needs n WHERE n.person NOT IN (SELECT id FROM reader) AND n.task_id=t.task_id AND n.workspace_id=t.workspace_id ORDER BY n.via_child, n.person LIMIT 1) AS waits_for,
-      ${CHANNEL_KIND_SQL("t")} AS channel_kind,
       -- A Home never ends: between turns it is idle, never completed or failed.
       CASE WHEN t.chat_kind = 'home' AND t.status IN ('completed', 'failed', 'stopped') THEN 'idle'
         ELSE CASE t.status WHEN 'admitted' THEN 'submitted' WHEN 'running' THEN 'working' WHEN 'waiting' THEN 'input-required'
         WHEN 'completed' THEN 'completed' WHEN 'cancelled' THEN 'canceled' WHEN 'failed' THEN 'failed' WHEN 'stopped' THEN 'stopped'
         ELSE 'unknown' END END AS session_status,
-      ${PLACE_SQL("t")} AS place, ${DEVICE_OF_CHAT_SQL("t")} AS device_id, ${IS_ENDED_CONVERSATION_SQL("t")} AS ended,
-      ${CONVERSATION_NAME_SQL("t")} AS conversation
+      ${PLACE_SQL("t", { chatsNow: whole })} AS place, ${DEVICE_OF_CHAT_SQL("t")} AS device_id, ${IS_ENDED_CONVERSATION_SQL("t")} AS ended
     FROM tavi_tasks t
   ), listed AS (
     SELECT facts.*, ${SECTION_SQL("facts")} AS section, m.pinned_at IS NOT NULL AS pinned,
       -- One's own Home is never put away: it is where a message with nothing open goes.
       m.archived_at IS NOT NULL AND NOT (facts.chat_kind IS 'home' AND facts.principal_id = (SELECT id FROM viewer)) AS archived,
-      device_id IS NULL AND session_status NOT IN ('submitted', 'working')
+      -- What a device answered was heard there; that it could not answer was not.
+      (device_id IS NULL OR session_status = 'failed' AND place GLOB 'device:*') AND session_status NOT IN ('submitted', 'working')
         AND (m.unread_at IS NOT NULL OR ended = 0 AND facts.updated_at > COALESCE(m.seen_at, ${UNREAD_SINCE_SQL})) AS unread
     FROM facts LEFT JOIN tavi_sidebar_marks m ON m.workspace_id = facts.workspace_id AND m.principal_id = (SELECT id FROM viewer)
       AND m.kind = substr(place, 1, instr(place, ':') - 1) AND m.subject_id = substr(place, instr(place, ':') + 1)
@@ -534,6 +563,21 @@ function readRows(
     .all(...boundOf(whose), ...(onePerPlace ? wanted.values : []), ...kept.values, limit) as ListedRow[];
 }
 
+/** `answer` as its schema has it. Where a stored value does not fit, it is said in words whose it is and which. */
+function answerOf<S extends z.ZodType>(
+  schema: S,
+  answer: { readonly rows: readonly { readonly taskId: string }[]; readonly [field: string]: unknown },
+): z.output<S> {
+  const read = schema.safeParse(answer);
+  if (read.success) return read.data;
+  const [list, index, ...field] = read.error.issues[0]?.path ?? [];
+  const row = list === "rows" && typeof index === "number" ? answer.rows[index] : undefined;
+  const issues = zodIssues(read.error);
+  throw row === undefined
+    ? new TaviError("INTERNAL", `The list of chats is malformed: ${issues.join("; ")}`, { details: { issues } })
+    : keyedError("INTERNAL", "error.task.listUnreadable", { taskId: row.taskId, field: field.join(".") }, { details: { issues } });
+}
+
 /** A row as the answer has it, for its schema to check. */
 function rowOf(row: ListedRow) {
   return {
@@ -598,7 +642,7 @@ export function querySidebar(db: Database, workspaceId: string, viewer: TaskList
   if (reader !== undefined) wanted.add(REACHED_SQL, reader);
   // Every chat, though a sidebar shows few: a home has some thousands at most, and each section is counted whole.
   const all = db
-    .prepare(`${listedCte({ whole: true })}
+    .prepare(`${listedCte({ whole: true, standing: true })}
   SELECT task_id AS taskId, place, section, pinned, archived, unread, ended, waits, nth FROM (
     SELECT task_id, place, section, pinned, archived, unread, ended, updated_at, ${WAITS_SQL} AS waits,
       row_number() OVER (PARTITION BY place ORDER BY ${WAITS_SQL} DESC, updated_at DESC, task_id DESC) AS nth
@@ -661,7 +705,7 @@ export function querySidebar(db: Database, workspaceId: string, viewer: TaskList
     .pluck()
     .get(workspaceId, marksOf);
   return {
-    chats: SidebarChatsSchema.parse({
+    chats: answerOf(SidebarChatsSchema, {
       rows: readRows(db, whose, { wanted: ids, limit: shown.size }).map((row) => rowOf({ ...row, final_text: null })),
       ...(home === undefined ? {} : { home }),
       pinned,

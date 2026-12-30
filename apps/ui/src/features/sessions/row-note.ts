@@ -67,7 +67,8 @@ export function deviceNote(
   context: NoteContext,
 ): RowNote | undefined {
   const said = row === undefined ? undefined : doing(row, context.home);
-  if (said !== undefined) return said;
+  // What waits for the reader goes before what went wrong, as in a chat.
+  if (said !== undefined && (said.tone !== "failed" || waits === undefined)) return said;
   if (waits !== undefined) return { text: translateNow(`sessions.note.waits.${waits}`), tone: "needs" };
   if (away !== undefined)
     return {

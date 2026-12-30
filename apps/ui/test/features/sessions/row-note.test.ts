@@ -49,6 +49,13 @@ describe("the one thing said of a device", () => {
     expect(deviceNote(charged, undefined, context)?.text).toBe("21.4 °C");
   });
 
+  it("is that it could not answer, until its reader has opened it", () => {
+    const failed = row("a", "A", { status: "failed", ...at("2026-12-28T10:00:00.000Z") });
+    expect(deviceNote(everything, { ...failed, unread: true }, context)).toEqual({ text: "Failed", tone: "failed" });
+    expect(deviceNote(everything, failed, context)?.text).toBe("Away 2 h");
+    expect(deviceNote({ ...everything, waits: "pending" }, { ...failed, unread: true }, context)?.tone).toBe("needs");
+  });
+
   it("is when it was last spoken to where it measures nothing, and nothing at all where nobody has", () => {
     expect(deviceNote(device({}), row("a", "A", at("2026-12-28T10:00:00.000Z")), context)?.text).toBe("Mon");
     expect(deviceNote(device({}), undefined, context)).toBeUndefined();

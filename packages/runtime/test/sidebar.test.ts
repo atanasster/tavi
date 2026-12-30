@@ -159,6 +159,39 @@ describe("a mark on a place", () => {
   });
 });
 
+describe("a device that could not answer", () => {
+  it("is news until its person has looked, and its chats before that are not", () => {
+    const { store, sidebar, add, row, listed, serve } = opened();
+    const fail = (id: string) => store.handle.prepare("UPDATE tavi_tasks SET status = 'failed' WHERE task_id = ?").run(id);
+    serve("hall");
+    add("before", 1, { key: "device:hall:1" });
+    fail("before");
+    expect(row("before")).toMatchObject({ status: "failed", unread: true });
+    add("now", 2, { key: "device:hall:2" });
+    fail("now");
+    expect(listed({ unread: true }).map(({ taskId }) => taskId)).toEqual(["now"]);
+    expect(store.sidebarChats("default").chats.rows).toMatchObject([{ taskId: "now", unread: true }]);
+    sidebar.mark(ADMIN, [{ kind: "device", id: "hall" }], { read: true, upTo: later(2) }, later(3));
+    expect(row("now")).not.toHaveProperty("unread");
+  });
+});
+
+describe("a chat whose record is damaged", () => {
+  it("is named in words, by the list and by the sidebar", () => {
+    const { store, add, listed } = opened();
+    add("trip", 1);
+    add("broken", 2);
+    store.handle.pragma("ignore_check_constraints = ON");
+    store.handle.prepare("UPDATE tavi_tasks SET created_at = 'yesterday' WHERE task_id = 'broken'").run();
+    const said = expect.objectContaining({
+      message: "The chats could not be listed: what is kept of broken is damaged (createdAt)",
+      i18n: { key: "error.task.listUnreadable", params: { taskId: "broken", field: "createdAt" } },
+    });
+    expect(() => listed()).toThrow(said);
+    expect(() => store.sidebarChats("default")).toThrow(said);
+  });
+});
+
 describe("the list, by its marks", () => {
   it("fills a page though five hundred are archived, and finds those apart", () => {
     const { sidebar, add, store } = opened();
@@ -246,6 +279,24 @@ describe("a search", () => {
   });
 });
 
+describe("a search for words", () => {
+  it("finds them in capitals or not, in any alphabet, and takes nothing in them for a pattern", () => {
+    const { add, listed } = opened();
+    add("doctor", 1, { prompt: "НАПОМНИ ми за Лекаря" });
+    add("menu", 2, { prompt: "Crème BRÛLÉE [draft] 50% * why?" });
+    add("street", 3, { prompt: "Die Hauptstraße" });
+    add("sign", 4, { prompt: "HAUPTSTRAẞE 5" });
+    add("george", 5, { prompt: "ο Γιώργος" });
+    const found = (query: string) => listed({ query }).map(({ taskId }) => taskId);
+    for (const query of ["напомни", "НАПОМНИ", "лекаря", "Ми За"]) expect(found(query), query).toEqual(["doctor"]);
+    for (const query of ["crème brûlée", "BRÛLÉE", "[DRAFT]", "50% *", "WHY?", "*", "ée [draft]", "ÉE [DRAFT] 50% * W"])
+      expect(found(query), query).toEqual(["menu"]);
+    for (const query of ["hauptstraße", "HAUPTSTRAẞE"]) expect(found(query), query).toEqual(["sign", "street"]);
+    for (const query of ["γιώργος", "ΓΙΏΡΓΟΣ"]) expect(found(query), query).toEqual(["george"]);
+    for (const query of ["d?aft", "[a-z]", "напомня", "cr*me", "é?[draft]", "br*é"]) expect(found(query), query).toEqual([]);
+  });
+});
+
 describe("how the sidebar is laid out", () => {
   it("is each person's own, and as it comes until they say", () => {
     const { sidebar } = opened();
@@ -254,6 +305,15 @@ describe("how the sidebar is laid out", () => {
     sidebar.setLayout(ADMIN, { folded: ["shared"] }, later(1));
     expect(sidebar.layout(ADMIN)).toEqual({ folded: ["shared"] });
     expect(sidebar.layout(SAM)).toEqual({});
+  });
+
+  it("is as it comes where what was saved is damaged, until they arrange it again", () => {
+    const { store, sidebar } = opened();
+    sidebar.setLayout(ADMIN, { folded: ["people"] }, later(0));
+    store.handle.prepare("UPDATE tavi_sidebar_layout SET layout_json = '{\"folded\":7}'").run();
+    expect(sidebar.layout(ADMIN)).toEqual({});
+    sidebar.setLayout(ADMIN, { folded: ["shared"] }, later(1));
+    expect(sidebar.layout(ADMIN)).toEqual({ folded: ["shared"] });
   });
 });
 

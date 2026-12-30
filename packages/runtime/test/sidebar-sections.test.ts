@@ -157,6 +157,28 @@ describe("a list of one section", () => {
 });
 
 describe("the sidebar's one answer", () => {
+  it("has each device's chat of now, as the list has it, whichever of its chats was touched last", () => {
+    const { store, add, listed, serve } = opened();
+    for (const id of ["hall", "hall-2"]) serve(id);
+    add("hall-old", 1, { key: "device:hall:1" });
+    add("hall-now", 2, { key: "device:hall:2" });
+    add("other", 3, { key: "device:hall-2:1" });
+    add("gone", 4, { key: "device:attic:1" });
+    // Begun at once, and one whose key is no device's.
+    add("twin", 3, { key: "device:hall-2:2" });
+    add("odd", 5, { key: "device:hall:a:b" });
+    store.handle.prepare("UPDATE tavi_tasks SET updated_at = ? WHERE task_id = 'hall-old'").run(later(9));
+    const { rows } = store.sidebarChats(DEFAULT).chats;
+    expect(rows.map(({ taskId, place }) => [taskId, place?.id]).toSorted()).toEqual([
+      ["hall-now", "hall"],
+      ["odd", "odd"],
+      ["twin", "hall-2"],
+    ]);
+    // Asked one row a place, and row by row, the places are the same.
+    const placesOf = (filters: object) => Object.fromEntries(listed(filters).map(({ taskId, place }) => [taskId, place]));
+    expect(placesOf({ onePerPlace: true })).toEqual(placesOf({}));
+  });
+
   it("keeps one's own Home, though it was archived once", () => {
     const { store, add, sidebar, listed } = opened();
     add("home", 1, { chatKind: "home" });

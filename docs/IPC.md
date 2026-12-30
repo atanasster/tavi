@@ -290,13 +290,13 @@ The filters:
 | `taskIds` | keeps those chats, at most 50: one missing from the answer is not there for whoever asks, or not a row of a list |
 | `principalId` | keeps one person's tasks only |
 | `channelKinds` | keeps tasks whose `channel` (below) is one of those kinds; a task with no channel matches none |
-| `query` | matches the prompt, the last answer, the title, the summary, what a conversation is called, and the name of anybody other than the reader who is in the chat, case-insensitively |
+| `query` | matches the prompt, the last answer, the title, the summary, what a conversation is called, and the name of anybody other than the reader who is in the chat, in capitals or not, in any alphabet |
 
 What a row carries:
 - `chatKind` and `parentChatId` when it has them. A schedule's, reminder's or routine's fire is recorded `chatKind: "run"`, as `tavi run` is.
 - `status`: `submitted`, `working`, `input-required`, `completed`, `canceled`, `failed` or `unknown`. A Home is never `completed` or `failed` — its latest turn ended, it is `idle`. A status a client does not know reads as `unknown`; a canvas tab or `tavi chat` from before `idle` cannot read such a list, so reload or restart it after upgrading the owner.
 - `conversationHome: { kind: "direct" | "group", epoch }` on a messaging conversation's Home — the current epoch's task of a DM or group on a channel, never the owner's local connection's nor a forum topic's side chat. `kind` is read from the conversation's ids (a Telegram group's chat id is negative), `epoch` counts its `/new`s; an ended epoch's task has none.
-- `place` (`{ kind, id }`), where the marks of whoever asks are kept, and `pinned`, `archived` and `unread`, each `true` or absent. `unread`: it was last touched since they read it, or since Tavi began to keep that, and is not being answered. A device's chat never is, nor one that a channel's `/new` ended.
+- `place` (`{ kind, id }`), where the marks of whoever asks are kept, and `pinned`, `archived` and `unread`, each `true` or absent. `unread`: it was last touched since they read it, or since Tavi began to keep that, and is not being answered. The chat a device speaks in is only while its last turn failed, as what it answers is heard there; its earlier chats never are, nor one that a channel's `/new` ended.
 - `section`, the part of the sidebar it is listed in for whoever asks, and `deviceId` on a device's chat.
 - `needs`, which merges its own with its workers' (those are `descendantNeeds` as well); `ownNeeds` is the task's own alone, which is what an inbox shows on it, since a worker's question or review is its own row's.
 - `waitsFor`, in a chat several people share: somebody other than the reader whose turn is waiting. `needs` then holds only what the reader is to answer. A list read at the host's terminal has no reader, so it says every need and never `waitsFor`.

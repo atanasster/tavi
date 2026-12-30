@@ -410,7 +410,8 @@ reads **Working…** as soon as it is sent.
   or it is archived.
 - **Devices** are listed by room, one row each whatever was said to it and
   when: opening it opens the chat it speaks in now. At the right it says that it is
-  away and for how long, that its battery is low, or what it measures. **Mine**
+  away and for how long, that its battery is low, or what it measures. **Failed** is there before these when it could not
+  answer the last time, until you open its chat. **Mine**
   marks a device that is yours alone. To an admin a row also says **To approve**, of a device that said what it is and
   waits for your yes, and **New version**, of one whose new firmware says something else; it counts as something that
   needs you. One nobody has talked to, or whose chat only admins read, opens a page of its own that says so, with its
@@ -423,7 +424,7 @@ reads **Working…** as soon as it is sent.
 - **Your chats are now sorted by who is in them.** stands on top for whoever had chats before the list was sorted so,
   until they press **Got it**, on every screen of theirs.
 - **Search** covers every chat, archived or not, by its name, its summary, its first
-  words, its last answer and the name of anybody else in it, and devices by name and room; what it finds stands in
+  words, its last answer and the name of anybody else in it, and devices by name and room, in capitals or not; what it finds stands in
   place of the list. It takes `status:` and `origin:` as well
   (`status:failed, origin:schedule`).
 - The button beside the search has **Arrange the list…**, where sections are moved, hidden

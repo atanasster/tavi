@@ -204,7 +204,10 @@ export const TaskListRowSchema = z
     /** As whoever asks marked its place. */
     pinned: z.literal(true).optional(),
     archived: z.literal(true).optional(),
-    /** It said something since they last read it, and is done. A device's chat never is: what is said to it was heard there. */
+    /**
+     * It said something since they last read it, and is done. The chat a device speaks in is only when its last turn failed:
+     * what it answers is heard there.
+     */
     unread: z.literal(true).optional(),
     /** Who else is in the chat, first added first (`TaskRecord.members`). Absent: nobody, or an older owner. */
     members: z.array(IdSchema).min(1).optional(),
