@@ -42,6 +42,7 @@ change behaviour or stored data.
 
 ### Added
 
+- When reading aloud is not set up, each thing that is missing (the add-on, a voice, espeak-ng, the sandbox) is said in the reader's language, Bulgarian as well as English, with its command.
 - The card that asks before `audio.speak` writes its file says, in the web chat and on a channel, the voice, about how long the clip will be, and how the text begins; a text it would refuse (too long, nothing to say) is refused before anyone is asked. `tavi setup --help` tells the `voice` step (voice messages sent to Tavi) from `tavi setup speech --voices` (the voices that read aloud).
 - The guide *Have a text read aloud into an audio file* is written anew on `audio.speak`: set up the voices, ask, allow the file, listen on the card, and have `audio.transcribe` read the clip back.
 - The web chat plays a clip a chat read aloud: the `audio.speak` line's card has **Play**, which fetches the file from the chat's folder and plays it in the page, and **Download**. The page may play sound from what it holds itself and from no address (`media-src blob:`).

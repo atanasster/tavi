@@ -3,6 +3,8 @@ import { basename, extname } from "node:path";
 import {
   AUDIO_SPEAK_MAX_CHARS,
   AudioSpeakInputSchema,
+  englishOf,
+  textRef,
   type AudioSpeakInput,
   type CallAssessment,
   type ContentLabel,
@@ -197,8 +199,9 @@ export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOpti
         throw keyedError(
           "UNAVAILABLE",
           "error.speak.missing",
-          { missing: missing.join("; ") },
-          { details: { refused: "no-voice", missing } },
+          // Each reason is said in the reader's language, the list joined as one.
+          { missing: missing.reduceRight((rest, first) => textRef("error.speak.missing.and", { first, rest })) },
+          { details: { refused: "no-voice", missing: missing.map(englishOf) } },
         );
 
       const parts: Int16Array[] = [];

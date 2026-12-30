@@ -1,12 +1,15 @@
-import type { ConfinementPort } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { type ConfinementPort, englishOf, TEXT_REF_PARAM_MAX, type TextRef, textRef } from "@tavi/contracts";
+import { clip, errorMessage } from "@tavi/contracts/util";
 import type { Speech, SpeechLanguage, SpeechOptions, SpeechSetup } from "@tavi/speech";
 
 import { packInstalled } from "../../shared/optional-import.js";
 import { type Espeak, espeakInstall, espeakOf, findEspeak } from "../door/espeak.js";
 import { readSpeechSetup } from "../door/speech.js";
 import { SPEECH_SETUP_FILE, speechDirectory, whyNot } from "../door/speech-files.js";
-import { loadSpeechAddOn, noSandbox, openSpeechEngine, type SandboxCheck, speechRunsOn } from "./engine.js";
+import { loadSpeechAddOn, openSpeechEngine, type SandboxCheck, speechRunsOn } from "./engine.js";
+
+/** Words from outside (a cause, a list of names) as a keyed text holds them: one too long would lose the whole text its translation. */
+const held = (text: string): string => clip(text, TEXT_REF_PARAM_MAX);
 
 /**
  * The owner's voice: text made into sound for a chat, by the voices `tavi setup speech` put in the data directory. Its
@@ -40,7 +43,7 @@ export interface OwnerVoice {
    * Everything that keeps `lang` from being spoken here, each with what mends it; nothing when it can be. `voice`: one
    * asked for by name, which must be set up and speak `lang`.
    */
-  readonly missing: (lang: SpeechLanguage, voice?: string) => Promise<readonly string[]>;
+  readonly missing: (lang: SpeechLanguage, voice?: string) => Promise<readonly TextRef[]>;
   /** At most this many characters are said at once. */
   readonly mostAtOnce: () => Promise<number>;
   /** `text` as sound. Rejects once `signal` aborts, and what was being made is dropped. */
@@ -73,7 +76,7 @@ export function createOwnerVoice(options: OwnerVoiceOptions): OwnerVoice {
   const installed = options.installed ?? (() => packInstalled("@tavi/speech"));
   const directory = speechDirectory(dataDirectory);
   /** What was set up to speak with, never what hears; or why it cannot be read. */
-  const voicesSetUp = (): { readonly setup?: SpeechSetup; readonly broken?: string } => {
+  const voicesSetUp = (): { readonly setup?: SpeechSetup; readonly broken?: TextRef } => {
     try {
       const all = readSpeechSetup(directory);
       if (all === undefined) return {};
@@ -81,7 +84,7 @@ export function createOwnerVoice(options: OwnerVoiceOptions): OwnerVoice {
       const { espeak: phonemiser } = espeakOf(named, espeak);
       return { setup: phonemiser === undefined ? voices : { ...voices, phonemiser } };
     } catch (error) {
-      return { broken: `${directory}/${SPEECH_SETUP_FILE} cannot be read: ${whyNot(error)}` };
+      return { broken: textRef("error.speak.missing.setup", { file: `${directory}/${SPEECH_SETUP_FILE}`, reason: held(whyNot(error)) }) };
     }
   };
   const namesOf = (setup: SpeechSetup | undefined): readonly InstalledVoice[] => [
@@ -140,7 +143,7 @@ export function createOwnerVoice(options: OwnerVoiceOptions): OwnerVoice {
     clearTimeout(quiet);
     try {
       const { setup, broken } = voicesSetUp();
-      if (setup === undefined) throw new Error(broken ?? "no voice is set up");
+      if (setup === undefined) throw new Error(broken === undefined ? "no voice is set up" : englishOf(broken));
       const speech = await engineFor(setup, signal);
       signal?.throwIfAborted();
       const clauses: Int16Array[] = [];
@@ -175,33 +178,46 @@ export function createOwnerVoice(options: OwnerVoiceOptions): OwnerVoice {
   return {
     voices: () => namesOf(voicesSetUp().setup),
     missing: async (lang, voice) => {
-      if (!speechRunsOn(platform)) return ["speech runs on macOS and Linux only, not on this computer"];
+      if (!speechRunsOn(platform)) return [textRef("error.speak.missing.platform")];
       const { setup, broken } = voicesSetUp();
       const names = namesOf(setup);
       const named = voice === undefined ? undefined : names.find((one) => one.name === voice);
-      const spoken = lang === "bg" ? "Bulgarian" : "English";
+      const language = textRef(lang === "bg" ? "error.speak.language.bg" : "error.speak.language.en");
       const others = names.flatMap((one) => (one.name === undefined || one.lang !== lang ? [] : [one.name]));
       const sandbox = await options.checkSandbox?.();
       return [
-        ...(installed() ? [] : ["the speech add-on is not installed: `tavi plugins install speech`"]),
+        ...(installed() ? [] : [textRef("error.speak.missing.addOn")]),
         ...(broken !== undefined
           ? [broken]
           : setup?.voices[lang] === undefined && others.length === 0
-            ? [`no ${spoken} voice is set up: \`tavi setup speech --voices --yes\` fetches the voices (127 MB)`]
+            ? [textRef("error.speak.missing.noVoice", { language })]
             : voice === undefined
               ? // A voice with a name speaks only when it is asked for by it.
                 setup?.voices[lang] === undefined
-                ? [`${spoken} has no voice of its own here, only ones with a name: pass \`voice\` as one of ${others.join(", ")}`]
+                ? [textRef("error.speak.missing.onlyNamed", { language, voices: held(others.join(", ")) })]
                 : []
               : named?.lang !== lang
                 ? [
-                    `there is no ${spoken} voice called ${JSON.stringify(voice)}: ${others.length === 0 ? "leave `voice` out for the language's own" : `the ${spoken} ones are ${others.join(", ")}, or leave \`voice\` out for the language's own`}`,
+                    others.length === 0
+                      ? textRef("error.speak.missing.noSuchVoice", { language, voice: JSON.stringify(voice) })
+                      : textRef("error.speak.missing.noSuchVoiceOf", {
+                          language,
+                          voice: JSON.stringify(voice),
+                          voices: held(others.join(", ")),
+                        }),
                   ]
                 : []),
         ...(broken === undefined && setup?.phonemiser === undefined
-          ? [`espeak-ng, which the voices need, is not installed: \`${espeakInstall(platform)}\``]
+          ? [textRef("error.speak.missing.espeak", { command: espeakInstall(platform) })]
           : []),
-        ...(sandbox === undefined || sandbox.tier === "full" ? [] : [noSandbox(sandbox)]),
+        ...(sandbox === undefined || sandbox.tier === "full"
+          ? []
+          : [
+              textRef(sandbox.fix === undefined ? "error.speak.missing.sandbox" : "error.speak.missing.sandboxFix", {
+                cause: sandbox.cause === undefined ? textRef("error.speak.missing.didNotWork") : held(sandbox.cause),
+                ...(sandbox.fix === undefined ? {} : { fix: held(sandbox.fix) }),
+              }),
+            ]),
       ];
     },
     mostAtOnce: async () => {

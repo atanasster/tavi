@@ -1,13 +1,23 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { TaviError, untrustedLabel, type ChatFolder, type ContentLabel, type InvocationContext } from "@tavi/contracts";
+import {
+  renderTextRef,
+  TaviError,
+  textRef,
+  TextRefSchema,
+  untrustedLabel,
+  type ChatFolder,
+  type ContentLabel,
+  type InvocationContext,
+} from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { folderFileReader, folderFileTaint, folderSaver, type FsToolOptions } from "../../src/features/folders/fs-tools.js";
 import type { OwnerVoice } from "../../src/features/speech/owner-voice.js";
+import { cardWords } from "../../src/features/approvals/card-words.js";
 import { registerSpeakTool } from "../../src/features/speech/tools.js";
 
 /**
@@ -239,19 +249,50 @@ describe("audio.speak", () => {
 
   it("says everything that is missing at once, and saves nothing", async () => {
     const { voice } = standIn({
-      missing: async (lang, named) => [
-        `no voice for ${lang} ${named ?? "of its own"}: \`tavi setup speech --voices --yes\``,
-        "espeak-ng is not installed",
+      missing: async (lang) => [
+        textRef("error.speak.missing.noVoice", { language: textRef(`error.speak.language.${lang}`) }),
+        textRef("error.speak.missing.espeak", { command: "brew install espeak-ng" }),
       ],
     });
     const { managed, call } = chat(voice);
     const error = await rejection(call({ text: "Hello." }));
     expect(error.code).toBe("UNAVAILABLE");
     expect(error.message).toBe(
-      "Nothing was read aloud: reading text into sound is not ready on this computer. no voice for en of its own: `tavi setup speech --voices --yes`; espeak-ng is not installed. Tell the person this plainly, with the commands.",
+      "Nothing was read aloud: reading text into sound is not ready on this computer. no English voice is set up: `tavi setup speech --voices --yes` fetches the voices (127 MB); espeak-ng, which the voices need, is not installed: `brew install espeak-ng`. Tell the person this plainly, with the commands.",
     );
-    expect(error.details).toMatchObject({ refused: "no-voice", missing: [expect.any(String), "espeak-ng is not installed"] });
+    expect(error.details).toMatchObject({
+      refused: "no-voice",
+      missing: [expect.any(String), "espeak-ng, which the voices need, is not installed: `brew install espeak-ng`"],
+    });
+    // A person reads each reason in their own language, the commands as they are.
+    expect(renderTextRef(error.i18n!, cardWords({ locale: "bg" }))).toBe(
+      "Нищо не беше прочетено на глас: четенето на текст на глас не е готово на този компютър. няма настроен английски глас: `tavi setup speech --voices --yes` изтегля гласовете (127 MB); espeak-ng, който е нужен на гласовете, не е инсталиран: `brew install espeak-ng`. Кажи това ясно на човека, заедно с командите.",
+    );
     expect(existsSync(join(managed, "audio"))).toBe(false);
+  });
+
+  it("says one missing thing alone and four as one list, each a keyed text a reader's language can say", async () => {
+    const said = async (missing: Awaited<ReturnType<OwnerVoice["missing"]>>) => {
+      const { voice } = standIn({ missing: async () => missing });
+      const error = await rejection(chat(voice).call({ text: "Hello." }));
+      expect(TextRefSchema.safeParse(error.i18n).success).toBe(true);
+      return { english: error.message, bulgarian: renderTextRef(error.i18n!, cardWords({ locale: "bg" })) };
+    };
+    const one = await said([textRef("error.speak.missing.platform")]);
+    expect(one.english).toContain("this computer. speech runs on macOS and Linux only, not on this computer. Tell");
+    expect(one.bulgarian).toContain("компютър. говорът работи само на macOS и Linux, не и на този компютър. Кажи");
+    const four = await said([
+      textRef("error.speak.missing.addOn"),
+      textRef("error.speak.missing.noVoice", { language: textRef("error.speak.language.bg") }),
+      textRef("error.speak.missing.espeak", { command: "sudo apt install espeak-ng" }),
+      textRef("error.speak.missing.sandbox", { cause: textRef("error.speak.missing.didNotWork") }),
+    ]);
+    expect(four.english).toContain(
+      "the speech add-on is not installed: `tavi plugins install speech`; no Bulgarian voice is set up: `tavi setup speech --voices --yes` fetches the voices (127 MB); espeak-ng, which the voices need, is not installed: `sudo apt install espeak-ng`; the sandbox does not run here: it did not work. Tell",
+    );
+    expect(four.bulgarian).toContain(
+      "добавката за говор не е инсталирана: `tavi plugins install speech`; няма настроен български глас: `tavi setup speech --voices --yes` изтегля гласовете (127 MB); espeak-ng, който е нужен на гласовете, не е инсталиран: `sudo apt install espeak-ng`; изолираната среда не работи тук: не стана. Кажи",
+    );
   });
 
   it("never answers with silence: a clip with no sound, or none at all, is an error and no file", async () => {

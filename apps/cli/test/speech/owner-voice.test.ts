@@ -3,13 +3,14 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ChatFolder, InvocationContext } from "@tavi/contracts";
+import { type ChatFolder, englishOf, type InvocationContext } from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
 import { delay, needsPosix, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { speechDirectory } from "../../src/features/door/speech-files.js";
 import { folderFileReader, folderFileTaint, folderSaver, type FsToolOptions } from "../../src/features/folders/fs-tools.js";
+import { noSandbox } from "../../src/features/speech/engine.js";
 import { createOwnerVoice, type OwnerVoice, type OwnerVoiceOptions } from "../../src/features/speech/owner-voice.js";
 import { registerSpeakTool } from "../../src/features/speech/tools.js";
 import { directories } from "../support/door-home.js";
@@ -190,29 +191,33 @@ describe.skipIf(needsPosix(import.meta.url))("the owner's voice", () => {
       espeak: () => undefined,
       checkSandbox: async () => ({ tier: "unavailable", cause: "no bwrap", fix: "install it" }),
     });
-    expect(await bare.speaks.missing("bg")).toEqual([
+    expect((await bare.speaks.missing("bg")).map(englishOf)).toEqual([
       "the speech add-on is not installed: `tavi plugins install speech`",
       "no Bulgarian voice is set up: `tavi setup speech --voices --yes` fetches the voices (127 MB)",
       "espeak-ng, which the voices need, is not installed: `sudo apt install espeak-ng`",
       "the sandbox does not run here: no bwrap (fix: install it)",
     ]);
+    // The sandbox's reason is the door's, word for word.
+    expect(englishOf((await bare.speaks.missing("bg"))[3]!)).toBe(noSandbox({ cause: "no bwrap", fix: "install it" }));
+    const uncaused = voice(FILES, { checkSandbox: async () => ({ tier: "unavailable" }) });
+    expect((await uncaused.speaks.missing("en")).map(englishOf)).toEqual([noSandbox({})]);
     expect(bare.speaks.voices()).toEqual([]);
     await expect(bare.speaks.say("one", "en")).rejects.toThrow("no voice is set up");
     expect(bare.started).toEqual([]);
     const english = voice({ voices: { en: VOICE }, moreVoices: { anna: { ...VOICE, lang: "en" } } });
-    expect(await english.speaks.missing("en", "anna")).toEqual([]);
-    expect(await english.speaks.missing("bg")).toHaveLength(1);
+    expect((await english.speaks.missing("en", "anna")).map(englishOf)).toEqual([]);
+    expect((await english.speaks.missing("bg")).map(englishOf)).toHaveLength(1);
     // A voice with a name is no language's own: it speaks when asked for by it.
     const named = voice({ voices: { en: VOICE }, moreVoices: { ivan: { ...VOICE, lang: "bg" } } });
-    expect(await named.speaks.missing("bg")).toEqual([
+    expect((await named.speaks.missing("bg")).map(englishOf)).toEqual([
       "Bulgarian has no voice of its own here, only ones with a name: pass `voice` as one of ivan",
     ]);
-    expect(await named.speaks.missing("bg", "ivan")).toEqual([]);
-    expect(await english.speaks.missing("en", "ivan")).toEqual([
+    expect((await named.speaks.missing("bg", "ivan")).map(englishOf)).toEqual([]);
+    expect((await english.speaks.missing("en", "ivan")).map(englishOf)).toEqual([
       'there is no English voice called "ivan": the English ones are anna, or leave `voice` out for the language\'s own',
     ]);
-    expect((await voice("{").speaks.missing("en"))[0]).toMatch(/speech\.json cannot be read/);
-    expect(await voice(FILES, { platform: "win32" }).speaks.missing("en")).toEqual([
+    expect(englishOf((await voice("{").speaks.missing("en"))[0]!)).toMatch(/speech\.json cannot be read/);
+    expect((await voice(FILES, { platform: "win32" }).speaks.missing("en")).map(englishOf)).toEqual([
       "speech runs on macOS and Linux only, not on this computer",
     ]);
     // A sandbox that does not run keeps the child from starting, and is the reason given.
