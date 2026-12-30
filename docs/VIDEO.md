@@ -164,6 +164,17 @@ saying the file never came. With the video plugin turned off, it says that
 instead. `tavi doctor` has a **Transcription** line (ready, or what is
 missing) and lists the transcription chain with why an entry of it cannot run.
 
+### The other way: a text read aloud
+
+`audio.speak` goes the other way: a text, or a text or Markdown file of the
+chat's folder, read aloud into a new WAV file there. It is not part of the
+video tools and needs neither FFmpeg nor whisper.cpp: it speaks with the
+voices `tavi setup speech --voices --yes` fetches, through the speech add-on
+and espeak-ng, on macOS and Linux, in English and Bulgarian
+([the guide](use-cases/photos-and-video/local-voice-and-tts.md)).
+`audio.transcribe` reads such a clip back, which is a quick check of what a
+voice said.
+
 ## Analysers
 
 Pose, transcription and on-screen text come from **analysers**, chosen by the

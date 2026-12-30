@@ -36,7 +36,7 @@ Local shell commands run inside Tavi's confined sandbox without network access a
 
 ## Related
 
-- [Generate spoken audio locally](local-voice-and-tts.md)
+- [Have a text read aloud into an audio file](local-voice-and-tts.md)
 - [Transcribe a video locally](transcribe-a-video.md)
 - [Add an MCP server](../connected-apps/add-an-mcp-server.md)
 - Reference: [MCP.md](../../MCP.md), [SANDBOX.md](../../SANDBOX.md)

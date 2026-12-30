@@ -600,7 +600,7 @@ tavi setup speech
 2. **The models.** `tavi setup speech` lists each with its size, licence and maker, and fetches nothing. `tavi setup speech --yes` fetches them from Hugging Face and GitHub, checks each against its SHA-256, and puts them in `speech/` in the data directory. Nothing is copied by hand, and a second run fetches only what is missing or damaged.
 3. **espeak-ng**, for a board to speak: a program that turns text into the sounds a voice says. Both voices need it, the Bulgarian and the English. It is under the GPL, so Tavi does not carry it: install it yourself with `brew install espeak-ng`, or `sudo apt install espeak-ng` on Debian and Ubuntu. Without it boards are heard and answered in text.
 
-`tavi setup speech --voices` is the two voices alone (127 MB), for a computer where no board is to be heard: the door then says in its log that it cannot hear, and `tavi setup speech --yes` adds the rest whenever you want it.
+`tavi setup speech --voices` is the two voices alone (127 MB), for a computer where no board is to be heard: the door then says in its log that it cannot hear, and `tavi setup speech --yes` adds the rest whenever you want it. The same voices are what a chat reads a text aloud into an audio file with (`audio.speak`, [the guide](use-cases/photos-and-video/local-voice-and-tts.md)): that needs the add-on, the voices and espeak-ng, and no board.
 
 `tavi door serve` takes up new models, or an espeak-ng that was installed, within a few seconds, with nothing started again. After the add-on is installed or upgraded, start it again. When something is missing, its log says what.
 

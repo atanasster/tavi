@@ -1,42 +1,51 @@
-# Generate spoken audio locally
+# Have a text read aloud into an audio file
 
-Turn notes, scripts, or summaries into spoken audio files on your own computer using a text-to-speech program you installed (such as `espeak-ng` or Piper) inside Tavi's sandbox — with no cloud voice API. macOS's own `say` does not work there: it writes a clip with no sound in it. About five minutes.
+Ask Tavi to read a note, a script or a summary aloud, and get an audio file you can play: its own voices speak on your computer, in English and Bulgarian, and the voice sends nothing anywhere. About five minutes, most of it one download.
 
-> **Uses:** **Home** · working folders · sandboxed commands (`sandbox.run`) · approval cards
-> **Before you start:** a local model connected ([Connect to a local model server on your network](../run-and-maintain/lan-model-server.md)) · Tavi running with `tavi serve --fs-root ~/code` ([Attach a folder to a chat](../files-and-code/attach-a-folder.md)) · a speech synthesizer that is a program of its own (`espeak-ng` or Piper) and FFmpeg (`brew install ffmpeg`)
+> **Uses:** **Home** · working folders · `audio.speak` · approval cards
+> **Before you start:** macOS or Linux · Tavi running with `tavi serve --fs-root ~/code` ([Attach a folder to a chat](../files-and-code/attach-a-folder.md)) · the speech add-on (`tavi plugins install speech`) · espeak-ng (`brew install espeak-ng`, or `sudo apt install espeak-ng`) · for the last step, transcription set up ([Transcribe a video locally](transcribe-a-video.md))
 
-## 1. Attach an output folder and ask for spoken audio
+## 1. Set up the voices
 
-Open a chat with your output folder attached and ask Tavi to synthesize a short script into a local audio file using the program you installed (for example, `espeak-ng -w audio/brief.wav "…"`). The pictures here try macOS's `say`, to show what a clip that did not work looks like.
+In a terminal, run `tavi setup speech --voices`. It lists the two voices, a Bulgarian and an English one, with whose they are and how large, and fetches nothing yet. Run it again with `--yes` to fetch them: 127 MB, once. It also says whether the speech add-on or espeak-ng is still missing. (`tavi setup voice` is a different thing: it sets up reading the voice messages people send you.)
 
-![New chat with a folder attached, asking Tavi to run say into audio/brief.aiff and report the file's size](../../assets/use-cases/photos-and-video/local-voice-and-tts/01-attach-an-output-folder-and-ask-for-spoken-audio.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/photos-and-video/local-voice-and-tts/01-set-up-the-voices-dark.svg">
+  <img src="../../assets/use-cases/photos-and-video/local-voice-and-tts/01-set-up-the-voices.svg" alt="tavi setup speech --voices: the Bulgarian and the English voice with their sizes and licences, nothing fetched yet, and the command that fetches 127 MB">
+</picture>
 
-## 2. Approve the local synthesis command
+## 2. Attach a folder and ask for the clip
 
-Tavi pauses on an approval card showing the `sandbox.run` command and target filename. Choose **Allow once** (or **Allow for this chat** if you plan to convert the clip next).
+Open a new chat, attach the folder the clip should go to as read-write, and ask in your own words: name the text, or a text or Markdown file in the folder, and where the audio file goes. Markdown is read as its words, without its marks, code blocks or link addresses. Name a file and its text goes to the voice only; a text you type in the chat is read by the chat's model first, like any message.
 
-![Approval card for sandbox.run: the say command from your message, with Allow once, Allow for this chat, Always allow and Deny](../../assets/use-cases/photos-and-video/local-voice-and-tts/02-approve-the-local-synthesis-command.webp)
+![New chat with the notices folder attached, asking Tavi to read notices/water.md aloud into notices/water.wav](../../assets/use-cases/photos-and-video/local-voice-and-tts/02-attach-a-folder-and-ask-for-the-clip.webp)
 
-## 3. Check the generated audio file
+## 3. Allow the file
 
-Tavi runs the synthesizer offline inside the sandbox and says whether the file is there and how large it is. Ask for its duration too: a synthesizer can end without an error and leave a clip with no sound. That is what `say` does here, since the sandbox keeps it from the parts of macOS that hold its voices.
+A file in a folder of yours is written only when you say so: Tavi stops on a card that names the new file, the voice, about how long the clip will be, and how the text begins. Choose **Allow once**, or **Allow for this chat** if more clips will follow. A file that is already there is never replaced.
+
+![Approval card: Read text aloud into notices/water.wav, English voice, about 6 s of speech, the notice's first words, with Allow once, Allow for this chat, Always allow and Deny](../../assets/use-cases/photos-and-video/local-voice-and-tts/03-allow-the-file.webp)
+
+## 4. Listen to the clip
+
+Tavi says where the clip is and how long it runs. Open the `audio.speak` line above the answer and press **Play** to hear it in the page, or **Download** to save it; the file is also in your folder, as a WAV file any player opens. A long text takes a while: ten thousand characters, the most one file holds, is about nine minutes of speech and took a little over half a minute to make on the computers it was measured on.
 
 <!-- cover -->
-![Tavi's answer: say ran and wrote a 4 KB file, but with no sound in it, because the sandbox kept say from its voices](../../assets/use-cases/photos-and-video/local-voice-and-tts/03-check-the-generated-audio-file.webp)
+![The audio.speak line open on its card: notices/water.wav, its length, a player with the clip playing, and Download](../../assets/use-cases/photos-and-video/local-voice-and-tts/04-listen-to-the-clip.webp)
 
-## 4. Convert the clip with FFmpeg
+## 5. Check what was said
 
-In the same chat, ask Tavi to convert the generated audio to a standard WAV or MP3 clip with `ffmpeg` and report its duration. Approve the conversion command if prompted, and listen to the finished clip. A clip with no sound stays one: FFmpeg says that nothing was encoded.
+To check a clip without listening to all of it, ask Tavi to transcribe it: whisper.cpp reads it back on this computer. A name or a rare word a voice got wrong shows up there.
 
-![Tavi's answer after FFmpeg: the MP3 is 226 bytes with no sound, since the clip it was made from had none](../../assets/use-cases/photos-and-video/local-voice-and-tts/04-convert-the-clip-with-ffmpeg.webp)
+![Tavi's answer after audio.transcribe: the notice's two sentences, the water off on Saturday and the cans to fill on Friday evening](../../assets/use-cases/photos-and-video/local-voice-and-tts/05-check-what-was-said.webp)
 
 ## What Tavi will and won't do
 
-Audio synthesis and conversion run locally inside Tavi's sandbox with no network access, so your scripts and voice files stay on your machine. Tavi never runs shell commands without an explicit approval card first ([SANDBOX.md](../../SANDBOX.md)).
+The voices run in a sandboxed program on your computer that reads its models, writes nothing and reaches no network. They speak English and Bulgarian. When you do not name the language, it is told by the text's letters, Cyrillic or Latin, so name it for a text that mixes them; a text in a third language is not refused, and the wrong voice reads it badly. Nothing is cut: a text longer than ten thousand characters is refused, to be read in parts. A clip with no sound in it is never saved; you get an error in its place. And when something is missing (the add-on, the voices, espeak-ng, or on Linux the sandbox), Tavi says which, with the command for each. The file is a WAV file; for an MP3, see [Generate and grade media with local tools](local-media-generation.md), where FFmpeg converts one.
 
 ## Related
 
 - [Transcribe a video locally](transcribe-a-video.md)
 - [Generate and grade media with local tools](local-media-generation.md)
 - [Talk to Tavi on a small device](../run-and-maintain/talk-on-a-small-device.md)
-- Reference: [SANDBOX.md](../../SANDBOX.md), [VIDEO.md](../../VIDEO.md)
+- Reference: [TOOLS-AND-SKILLS.md](../../TOOLS-AND-SKILLS.md), [CLI.md](../../CLI.md#tavi-setup-speech), [DEVICE.md](../../DEVICE.md#setting-speech-up)
