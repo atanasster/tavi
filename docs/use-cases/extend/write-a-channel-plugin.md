@@ -172,10 +172,10 @@ Nobody reaches Tavi until you allow them. Open **Settings → People** and choos
 
 ## 7. Say hello
 
-Send a message on Parrot. Tavi answers it in a chat of its own, which the canvas lists under **Conversations**, and your connector's `send` posts the reply to Parrot's API.
+Send a message on Parrot. Tavi answers it in a chat of its own, which the canvas lists under **My chats**, marked **Parrot**, and your connector's `send` posts the reply to Parrot's API.
 
 <!-- cover -->
-![The Parrot chat on the canvas, marked DM: the message from Parrot, Tavi's messaging.send call, and its answer](../../assets/use-cases/extend/write-a-channel-plugin/07-say-hello.webp)
+![The Parrot chat on the canvas, marked Parrot in the chats list: the message from Parrot and Tavi's answer](../../assets/use-cases/extend/write-a-channel-plugin/07-say-hello.webp)
 
 ## What Tavi will and won't do
 

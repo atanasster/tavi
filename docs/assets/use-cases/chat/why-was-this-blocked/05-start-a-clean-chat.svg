@@ -6,10 +6,10 @@
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#8c5a07">… you have no Home yet: your next message begins it</tspan></text>
 <text x="20" y="89.0" xml:space="preserve"><tspan fill="#1f6b55">❯ Set a reminder for Friday at 18:00 to call Sam.</tspan></text>
-<text x="20" y="108.0" xml:space="preserve"><tspan fill="#8c5a07">◆ Earlier chats — British Museum opening hours lookup (task-mw6misbx-1)</tspan></text>
-<text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620" opacity="0.62">⏺ reminders.create({"when":{"kind":"once","at":"2026-11-13T18:00"},"text":"Call Sam","time…) ✓ 3 ms</tspan></text>
-<text x="20" y="146.0" xml:space="preserve"><tspan fill="#132620" opacity="0.62">  ⎿ {"reminderId":"rem-mw6mkqwl-n","text":"Call Sam","status":"active","nex…</tspan></text>
-<text x="20" y="165.0" xml:space="preserve"><tspan fill="#132620">Fri 13 Nov 18:00 Europe/London; I'll remind you then</tspan></text>
+<text x="20" y="108.0" xml:space="preserve"><tspan fill="#8c5a07">◆ Earlier chats — Look up British Museum opening hours (task-myaivxq1-1)</tspan></text>
+<text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620" opacity="0.62">⏺ reminders.create({"operationKey":"call-sam-2027-01-01-1800","when":{"kind":"once","at":"…) ✓ 4 ms</tspan></text>
+<text x="20" y="146.0" xml:space="preserve"><tspan fill="#132620" opacity="0.62">  ⎿ {"reminderId":"rem-myaixuxv-o","text":"Call Sam","status":"active","nex…</tspan></text>
+<text x="20" y="165.0" xml:space="preserve"><tspan fill="#132620">Fri 1 Jan 2027 18:00 Europe/London; I'll remind you then</tspan></text>
 <text x="20" y="184.0" xml:space="preserve"><tspan fill="#132620" opacity="0.62">✓ Done. Type to continue it (/side for a side chat), or Ctrl-C to quit.</tspan></text>
 <text x="20" y="203.0" xml:space="preserve"><tspan fill="#132620">❯ █</tspan></text>
 </g>

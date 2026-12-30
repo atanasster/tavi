@@ -14,6 +14,6 @@
 <text x="20" y="203.0" xml:space="preserve"><tspan fill="#132620">○ Търсене в мрежата — Търсенето в мрежата не е настроено</tspan></text>
 <text x="20" y="222.0" xml:space="preserve"><tspan fill="#132620">  в tavi ui или сега с: tavi search add &lt;id&gt; --kind &lt;kind&gt;</tspan></text>
 <text x="20" y="241.0" xml:space="preserve"><tspan fill="#132620">○ Tavi да работи постоянно — Каналите и графиците спират, когато tavi serve спре</tspan></text>
-<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">○ Опитай нещо — Пробвай първа идея</tspan></text>
+<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">○ Задай първия си въпрос — Какъвто и да е въпрос</tspan></text>
 </g>
 </svg>

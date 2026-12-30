@@ -20,9 +20,9 @@ Ask `Show the commits in recipes, one line each.` At the top of the chat's folde
 
 ## 3. Change a file and commit it
 
-Ask `Add a recipe for scrambled eggs in recipes/eggs.md and commit it.` Tavi asks before it writes the file and before each `git` command that changes the repository; read each card and allow it. The commit carries the author name and email from your own git settings.
+Ask `Add a recipe for scrambled eggs in recipes/eggs.md and commit it.` Tavi asks before it writes the file and before it changes the repository, in several cards or, as here, in one; read each card in full and allow it. The commit carries the author name and email from your own git settings.
 
-![The approval card for git commit in recipes, with the commit message, before it runs](../../assets/use-cases/files-and-code/clone-a-repo/03-change-a-file-and-commit-it.webp)
+![The approval card for one command that writes eggs.md, then runs git add and git commit in recipes with the commit message, before any of it runs](../../assets/use-cases/files-and-code/clone-a-repo/03-change-a-file-and-commit-it.webp)
 
 ## 4. Start a new repository
 
@@ -30,7 +30,7 @@ In `tavi chat`, ask `Start a new git repository in a folder called notes.` and p
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/files-and-code/clone-a-repo/04-start-a-new-repository-dark.svg">
-  <img src="../../assets/use-cases/files-and-code/clone-a-repo/04-start-a-new-repository.svg" alt="tavi chat: the round needs approval for git init notes, approved with y, then Tavi says the empty repository is ready in notes">
+  <img src="../../assets/use-cases/files-and-code/clone-a-repo/04-start-a-new-repository.svg" alt="tavi chat: the round needs approval for a command that makes notes and runs git init in it, approved with y, then Tavi says the empty repository is ready in notes">
 </picture>
 
 ## 5. Find the files

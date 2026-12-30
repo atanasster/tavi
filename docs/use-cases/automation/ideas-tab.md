@@ -36,7 +36,7 @@ Tavi looks for new ideas once a day, between 08:00 and 22:00 by default. Run `ta
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/automation/ideas-tab/05-choose-when-tavi-looks-dark.svg">
-  <img src="../../assets/use-cases/automation/ideas-tab/05-choose-when-tavi-looks.svg" alt="tavi ideas hours 07:00-21:00: Ideas look once a day between 07:00 and 21:00, in the workspace's timezone">
+  <img src="../../assets/use-cases/automation/ideas-tab/05-choose-when-tavi-looks.svg" alt="tavi ideas hours 07:00-21:00: Ideas look once a day between 07:00 and 21:00, in your timezone">
 </picture>
 
 ## What Tavi will and won't do

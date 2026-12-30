@@ -28,7 +28,7 @@ Choose **Allow once**. The write goes ahead and Tavi finishes its answer. The ne
 
 Ask for another change to the same file, for example `Add a second line to notes.txt: Call the plumber.`, and choose **Allow for this chat**. In this chat, Tavi won't ask again for that tool on that file; another file still asks. In Home, the same button reads **Allow until tomorrow**.
 
-![A second card, Edit notes.txt with fs.edit, with Allow for this chat beside Allow once, and the note on what Always allow would save](../../assets/use-cases/chat/approve-tool-calls/04-allow-it-for-the-rest-of-the-chat.webp)
+![A second card, for a change to notes.txt, with Allow for this chat beside Allow once, and the note on what Always allow would save](../../assets/use-cases/chat/approve-tool-calls/04-allow-it-for-the-rest-of-the-chat.webp)
 
 ## 5. Deny it with a reason
 
@@ -38,11 +38,11 @@ Ask for something you don't want, such as `Also write shopping.txt with: Eggs, b
 
 ## 6. Decide in the terminal
 
-In `tavi chat` the same card appears in the transcript. Press `y` to allow once, `s` for the rest of the chat, `a` to always allow (a rule for the whole workspace), `n` to deny, or `N` to deny with a reason. You can also decide from another terminal with `tavi approvals approve <task-id>` or `tavi approvals reject <task-id>`.
+In `tavi chat` the same card appears in the transcript. Press `y` to allow once, `s` for the rest of the chat (in Home, until tomorrow), `a` to always allow (a rule for the whole workspace), `n` to deny, or `N` to deny with a reason. You can also decide from another terminal with `tavi approvals approve <task-id>` or `tavi approvals reject <task-id>`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/chat/approve-tool-calls/06-decide-in-the-terminal-dark.svg">
-  <img src="../../assets/use-cases/chat/approve-tool-calls/06-decide-in-the-terminal.svg" alt="tavi chat: Round 1 needs approval for fs.write, the keys y, s, a, n and N, then the round approved and the file written">
+  <img src="../../assets/use-cases/chat/approve-tool-calls/06-decide-in-the-terminal.svg" alt="tavi chat: Round 2 needs approval for fs.write, the keys y, s, a, n and N, then the round approved and the file written">
 </picture>
 
 ## 7. Look back in the Command Center

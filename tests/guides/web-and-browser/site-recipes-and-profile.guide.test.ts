@@ -55,8 +55,8 @@ walkGuide("web-and-browser/site-recipes-and-profile", {
       // The picture is the question as the reader answers it.
       await walk.shot(dialog);
       await dialog.getByRole("button", { name: "Clear profile" }).click();
-      // The notice on the page; the screen reader's announcer says it too.
-      await page.locator(".notice", { hasText: "Browser profile cleared." }).waitFor();
+      // The notice on the page; the screen reader's announcer says it too. It goes on with the sessions it closed, if any.
+      await page.locator(".notice", { hasText: "Browser profile cleared" }).waitFor();
     },
   },
 });

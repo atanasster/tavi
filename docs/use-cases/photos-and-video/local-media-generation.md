@@ -13,9 +13,9 @@ Open a chat with your media folder attached and ask Tavi to apply a color-palett
 
 ## 2. Approve the local media command
 
-Review the `sandbox.run` approval card showing the exact `ffmpeg` (or `blender`) filter and output path, then choose **Allow once**.
+Review the `sandbox.run` approval card showing the exact `ffmpeg` (or `blender`) filter and output path, then choose **Allow once**. Tavi may first ask to list the folder and look for FFmpeg, as here: allow that once too, and the card with the edit follows.
 
-![Approval card for sandbox.run showing the local FFmpeg color-grading command](../../assets/use-cases/photos-and-video/local-media-generation/02-approve-the-local-media-command.webp)
+![Approval card for sandbox.run: Tavi first lists the media folder and looks for FFmpeg, with Allow once, Allow for this chat, Always allow and Deny](../../assets/use-cases/photos-and-video/local-media-generation/02-approve-the-local-media-command.webp)
 
 ## 3. Review the output file
 

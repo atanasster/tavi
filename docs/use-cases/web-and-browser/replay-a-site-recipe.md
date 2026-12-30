@@ -32,7 +32,7 @@ Run `tavi browser recipes --replay <host>`. The site's recipe is now listed with
 
 ## 4. Ask again in a new chat
 
-Start a chat that has read nothing yet and ask about the same site. A chat opened from the first one carries what that one read from the bookshop, so open the first chat, choose its **Read a web page** chip, then **Start a fresh chat**. When the browser opens the site, the recipe's steps run first, and the agent is told how many ran and why the replay stopped, if it did: here the shelf, the filter and the sort are already set when it first reads the page. A replay runs only in a chat you are in, and only while that chat has read nothing from the web or a document.
+Start a chat that has read nothing yet and ask about the same site. A chat opened from the first one carries what that one read from the bookshop, so open the first chat, choose the shield in its header, **Read a web page**, then **Start a fresh chat**. When the browser opens the site, the recipe's steps run first, and the agent is told how many ran and why the replay stopped, if it did: here the shelf, the filter and the sort are already set when it first reads the page. A replay runs only in a chat you are in, and only while that chat has read nothing from the web or a document.
 
 ![A new chat's answer: the same three books, found in fewer steps because the page opened with the shelf, filter and sort already set](../../assets/use-cases/web-and-browser/replay-a-site-recipe/04-ask-again-in-a-new-chat.webp)
 

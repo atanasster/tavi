@@ -40,7 +40,7 @@ A plugin loads when the owner starts, so stop `tavi serve` and start it again. `
 
 ## 5. Use it in a chat
 
-Start a new chat and ask something only the tool answers well, such as `How many miles is 42 km? Use the unit converter.` Tavi calls `acme.units.convert` straight away, without an approval card, because the tool is read-only. The header's **Read a plugin's output** says the chat now holds a plugin's answer, which Tavi treats like any outside content.
+Start a new chat and ask something only the tool answers well, such as `How many miles is 42 km? Use the unit converter.` Tavi calls `acme.units.convert` straight away, without an approval card, because the tool is read-only. The shield in the header, **Read a plugin's output**, says the chat now holds a plugin's answer, which Tavi treats like any outside content.
 
 <!-- cover -->
 ![A chat asking how many miles 42 km is: the acme.units.convert call done, and Tavi answering about 26.1 miles](../../assets/use-cases/extend/install-a-plugin/05-use-it-in-a-chat.webp)

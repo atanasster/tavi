@@ -5,10 +5,10 @@
 <line x1="0" y1="36" x2="880" y2="36" stroke="#26332e"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#e6efea">[tool] todos.list ← {}</tspan></text>
-<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">[tool] todos.list → {"todos":[{"todoId":"todo-2a72a9fd-d64e-4ad6-9a18-b09272241996","text":"Buy milk</tspan></text>
-<text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">","list":"groceries","status":"open","readBack":"open, on groceries, no due date"},{"todoId":"todo-1</tspan></text>
-<text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea">8b39f22-173e-4156-99e3-5278bc1f7267","text":"Renew the car insurance","list":"inbox","status":"open"</tspan></text>
-<text x="20" y="146.0" xml:space="preserve"><tspan fill="#e6efea">,"due":"2026-11-17","readBack":"open, on inbox, due 2026-11-17"}]} (1.3ms)</tspan></text>
-<text x="20" y="165.0" xml:space="preserve"><tspan fill="#e6efea">You have two open items: "Buy milk" (groceries) and "Renew the car insurance" (due 17 Nov 2026).</tspan></text>
+<text x="20" y="89.0" xml:space="preserve"><tspan fill="#e6efea">[tool] todos.list → {"todos":[{"todoId":"todo-254e5116-a48e-48e0-992d-1e0ad3403c20","text":"Buy milk</tspan></text>
+<text x="20" y="108.0" xml:space="preserve"><tspan fill="#e6efea">","list":"groceries","status":"open","readBack":"open, on groceries, no due date"},{"todoId":"todo-6</tspan></text>
+<text x="20" y="127.0" xml:space="preserve"><tspan fill="#e6efea">59a648f-056c-409e-bf54-6adff1e8d531","text":"Renew the car insurance","list":"inbox","status":"open"</tspan></text>
+<text x="20" y="146.0" xml:space="preserve"><tspan fill="#e6efea">,"due":"2027-01-09","readBack":"open, on inbox, due 2027-01-09"}]} (1.1ms)</tspan></text>
+<text x="20" y="165.0" xml:space="preserve"><tspan fill="#e6efea">Two open items: "Buy milk" (groceries) and "Renew the car insurance" (due 2027-01-09).</tspan></text>
 </g>
 </svg>

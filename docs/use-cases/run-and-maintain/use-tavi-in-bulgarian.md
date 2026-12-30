@@ -11,7 +11,7 @@ Run `tavi onboard`. On a first run it asks for the language before anything else
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/01-choose-bulgarian-when-you-set-up-dark.svg">
-  <img src="../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/01-choose-bulgarian-when-you-set-up.svg" alt="tavi onboard: the Language / Език question with English and Български, Език: Български once chosen, and the question about the model provider that follows in Bulgarian">
+  <img src="../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/01-choose-bulgarian-when-you-set-up.svg" alt="tavi onboard: the Language / Език question with English and Български, Език: Български once chosen, and the question that follows in Bulgarian, who will use Tavi here">
 </picture>
 
 ## 2. Change it in Settings
@@ -39,7 +39,7 @@ The terminal follows the same setting: `tavi chat`, its approval cards and keys 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/05-use-the-terminal-in-bulgarian-dark.svg">
-  <img src="../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/05-use-the-terminal-in-bulgarian.svg" alt="tavi onboard status in Bulgarian: Настройка: готови 3 от 8, the model, Telegram and Опитай нещо steps ticked, and the open steps, web search with the command that sets it up">
+  <img src="../../assets/use-cases/run-and-maintain/use-tavi-in-bulgarian/05-use-the-terminal-in-bulgarian.svg" alt="tavi onboard status in Bulgarian: Настройка: готови 1 от 8, the model step ticked, and the open steps, web search with the command that sets it up">
 </picture>
 
 ## What Tavi will and won't do

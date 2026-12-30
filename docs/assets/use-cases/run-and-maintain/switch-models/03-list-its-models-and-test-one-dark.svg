@@ -12,8 +12,8 @@
 <text x="20" y="165.0" xml:space="preserve"><tspan fill="#e6efea">    "chat",</tspan></text>
 <text x="20" y="184.0" xml:space="preserve"><tspan fill="#e6efea">    "tools"</tspan></text>
 <text x="20" y="203.0" xml:space="preserve"><tspan fill="#e6efea">  ],</tspan></text>
-<text x="20" y="222.0" xml:space="preserve"><tspan fill="#e6efea">  "latencyMs": 1583,</tspan></text>
-<text x="20" y="241.0" xml:space="preserve"><tspan fill="#e6efea">  "testedAt": "2026-11-07T21:27:35.240Z",</tspan></text>
+<text x="20" y="222.0" xml:space="preserve"><tspan fill="#e6efea">  "latencyMs": 1986,</tspan></text>
+<text x="20" y="241.0" xml:space="preserve"><tspan fill="#e6efea">  "testedAt": "2026-12-30T19:28:00.458Z",</tspan></text>
 <text x="20" y="260.0" xml:space="preserve"><tspan fill="#e6efea">  "draftHash": "f87992af274c15cd001f66711d0eb638"</tspan></text>
 <text x="20" y="279.0" xml:space="preserve"><tspan fill="#e6efea">}</tspan></text>
 </g>

@@ -233,13 +233,15 @@ export async function openChatFolder(page: Page): Promise<Locator> {
   return folder;
 }
 
-/** Attaches `folder` inside `~/code` as read-write, in the chat's folder (the panel's Files tab). */
+/** Attaches `folder` inside `~/code` as read-write to a new chat, before its first message: from the **Chat files** chip in its header. */
 export async function attachReadWrite(page: Page, folder: string): Promise<void> {
-  const panel = await openChatFolder(page);
+  await page.locator("button.folder-chip").click();
+  const panel = page.locator(".folder-panel");
   await panel.getByRole("button", { name: /^Attach a folder/ }).click();
   await panel.getByRole("button", { name: "Open code" }).click();
   await panel.getByRole("button", { name: `Attach read-write: ${folder}` }).click();
   await panel.getByRole("button", { name: `Detach ${folder}` }).waitFor({ timeout: 15_000 });
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
 }
 
 /**
@@ -298,17 +300,21 @@ export async function send(page: Page, text: string): Promise<void> {
   const before = await answers.count();
   await box.fill(text);
   await box.press("Enter");
+  // An answer that never came, or never ended, because the turn stopped on an approval: say which, rather than only
+  // that time ran out.
+  const orApproval = async (error: unknown): Promise<never> => {
+    const card = page.locator("section.round").filter({ hasText: "Needs your approval" }).last();
+    if ((await card.count()) > 0) throw new Error(`"${text}" stopped on an approval: ${((await card.textContent()) ?? "").slice(0, 300)}`);
+    throw error;
+  };
   await expect
     .poll(() => answers.count(), { timeout: SEND_TIMEOUT_MS, interval: 1_000 })
     .toBeGreaterThan(before)
-    .catch(async (error: unknown) => {
-      // An answer that never came because the turn stopped on an approval: say which, rather than only that time ran out.
-      const card = page.locator("section.round").filter({ hasText: "Needs your approval" }).last();
-      if ((await card.count()) > 0)
-        throw new Error(`"${text}" stopped on an approval: ${((await card.textContent()) ?? "").slice(0, 300)}`);
-      throw error;
-    });
-  await expect.poll(async () => (await box.getAttribute("placeholder")) ?? "", { timeout: 30_000 }).not.toMatch(/^Queue/);
+    .catch(orApproval);
+  await expect
+    .poll(async () => (await box.getAttribute("placeholder")) ?? "", { timeout: SEND_TIMEOUT_MS })
+    .not.toMatch(/^Queue/)
+    .catch(orApproval);
 }
 
 /** The chat panel's Setup tab on Details, its Technical details opened, until it shows the chat's id `id`. */

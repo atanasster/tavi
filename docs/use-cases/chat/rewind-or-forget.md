@@ -9,7 +9,7 @@ Take back a message and send it again differently, print a chat's saved history 
 
 Run `tavi ui` and send **Home** two messages. Every turn is saved as it ends, so the chat is there after a restart too.
 
-![Home after two turns: the end of Tavi's ideas for a bakery's name, then the question asking for a slogan and its answer](../../assets/use-cases/chat/rewind-or-forget/01-have-a-short-conversation.webp)
+![Home after two turns: Tavi's idea for a bakery's name, then the question asking for a slogan and its answer](../../assets/use-cases/chat/rewind-or-forget/01-have-a-short-conversation.webp)
 
 ## 2. Rewind to here
 

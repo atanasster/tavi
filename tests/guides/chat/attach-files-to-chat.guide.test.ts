@@ -112,9 +112,10 @@ walkGuide("chat/attach-files-to-chat", {
         .waitFor({ timeout: 180_000 });
       // The spreadsheet went in the message, and the chat opened the uploaded image.
       const home = (JSON.parse(walk.tavi("tasks")) as Tasks).tasks.find((task) => task.chatKind === "home");
-      const history = walk.tavi("tasks", "history", home?.taskId ?? "");
-      expect(history).toContain("spending.csv");
-      expect(history).toContain("artifacts.view_image");
+      const history = () => walk.tavi("tasks", "history", home?.taskId ?? "");
+      // A part of an answer can be copied before the turn is over: the history has the turn once it is.
+      await expect.poll(history, { timeout: 180_000, interval: 2_000 }).toContain("spending.csv");
+      expect(history()).toContain("artifacts.view_image");
       await page.getByText("artifacts.view_image").first().waitFor();
       await walk.shot(undefined, { mask: [page.locator("article .text")] });
     },

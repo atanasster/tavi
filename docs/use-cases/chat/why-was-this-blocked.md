@@ -26,9 +26,9 @@ In the same chat, ask `Set a reminder for tomorrow at 9:00 to visit the British 
 
 ## 3. Spot it on the canvas
 
-Open the same chat on the canvas (it is under **Chats**). Its header carries a chip naming what it read, **Read search results**, and the waiting card shows the same **Why am I asked?**, with only **Allow once** and **Deny…**.
+Open the same chat on the canvas (it is under **Chats**). Its header carries a shield that names what it read, **Read search results**, and the waiting card shows the same **Why am I asked?**, with only **Allow once** and **Deny…**.
 
-![The chat on the canvas: the Read search results chip in its header, and the reminder's card with Why am I asked, high risk, Allow once and Deny](../../assets/use-cases/chat/why-was-this-blocked/03-spot-it-on-the-canvas.webp)
+![The chat on the canvas: the shield in its header, and the reminder's card with Why am I asked, high risk, Allow once and Deny](../../assets/use-cases/chat/why-was-this-blocked/03-spot-it-on-the-canvas.webp)
 
 ## 4. Allow it once if it is right
 

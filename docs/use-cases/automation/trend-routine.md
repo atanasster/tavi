@@ -11,7 +11,7 @@ Run `tavi plugins install packages/external/trends/dist-plugin`, then `tavi plug
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/automation/trend-routine/01-add-the-trends-app-dark.svg">
-  <img src="../../assets/use-cases/automation/trend-routine/01-add-the-trends-app.svg" alt="tavi plugins show trends.radar: Trends, enabled, a confined worker, with the news and community sites it may read">
+  <img src="../../assets/use-cases/automation/trend-routine/01-add-the-trends-app.svg" alt="tavi plugins show trends.radar: Trends, enabled, the news and community sites it reads, and its approved version">
 </picture>
 
 ## 2. Name a topic to watch

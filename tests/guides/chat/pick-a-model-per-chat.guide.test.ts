@@ -54,8 +54,13 @@ walkGuide("chat/pick-a-model-per-chat", {
       }
       await option.click();
       await page.getByLabel("Chat model").getByText("Claude Haiku 5.5").waitFor();
-      // The pick is also the workspace's default for new chats.
-      await expect.poll(() => (JSON.parse(walk.tavi("models", "roles")) as Roles).workspaceDefault?.target.model).toBe(PICKED);
+      // The pick is this chat's alone: new chats keep the default.
+      await page
+        .locator("form")
+        .last()
+        .getByText(/^Only this chat runs/)
+        .waitFor();
+      expect((JSON.parse(walk.tavi("models", "roles")) as Roles).workspaceDefault?.target.model).toBe(MODEL.main);
       await walk.shot(page.locator("form").last());
     },
     "send-your-next-message": async (walk) => {
@@ -82,8 +87,8 @@ walkGuide("chat/pick-a-model-per-chat", {
           { until: "this chat runs", wait: 15 },
           { text: `/model ${MODEL.connection} ${MODEL.main}`, wait: 1 },
           { text: "\r" },
-          // The second reply; what it says is checked below.
-          { until: "this chat and new chats run", wait: 15 },
+          // The second reply: the model as a reply writes it, not as it was typed.
+          { until: `${MODEL.connection}/${MODEL.main};`, wait: 15 },
         ],
       });
       expect(screen.join("\n"), screen.join("\n")).toContain(`this chat runs ${MODEL.connection}/${PICKED}`);

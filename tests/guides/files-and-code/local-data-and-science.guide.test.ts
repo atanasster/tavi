@@ -52,9 +52,9 @@ walkGuide("files-and-code/local-data-and-science", {
     "approve-the-local-python-run": async (walk) => {
       const page = await walk.page();
       const card = page.locator("section.round").last();
-      await card.getByRole("button", { name: "Allow for this chat" }).waitFor({ timeout: 360_000 });
+      await card.getByRole("button", { name: "Allow once" }).waitFor({ timeout: 360_000 });
       await walk.shot(card);
-      await approveAndWaitForAnswer(page, "Allow for this chat");
+      await approveAndWaitForAnswer(page, "Allow once");
     },
     "review-the-computed-results": async (walk) => {
       const page = await walk.page();

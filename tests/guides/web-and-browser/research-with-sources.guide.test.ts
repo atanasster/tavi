@@ -70,7 +70,7 @@ walkGuide("web-and-browser/research-with-sources", {
       const page = await walk.page();
       await send(
         page,
-        "Read the Wikipedia article on the James Webb Space Telescope with web_fetch, and tell me how many segments the main mirror has.",
+        "Read https://en.wikipedia.org/wiki/James_Webb_Space_Telescope with web_fetch, and tell me how many segments the main mirror has.",
       );
       const fetched = await openCall(page, "web_fetch");
       await expect(fetched.textContent()).resolves.toContain("en.wikipedia.org");

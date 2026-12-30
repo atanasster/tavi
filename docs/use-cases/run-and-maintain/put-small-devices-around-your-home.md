@@ -54,7 +54,7 @@ Some things should not wait for a model. `tavi device rule kitchen --when button
 
 ## 6. See them all in the web UI
 
-Open **Settings → Home devices**. Each device is there by its name, with what it last measured. Open it for its own page: its name, room and volume first, then its voice, who can use it, its rules, all its settings and what it is. Letting a board in, approving, permits, settings and rules are all done there too.
+Open **Settings → Home devices**. Each device is there by its name, with what it last measured. Open it for its own page: its name, room and volume first, then its purpose, its voice, who can use it, its rules, all its settings and what it is. Letting a board in, approving, permits, settings and rules are all done there too.
 
 A device that measures has the room it is in there, and among its settings how often it measures. Which readings are remembered, and for how long, is chosen once for the whole home, on the list's page. What a screen shows, always or only when somebody asks, is on the page of the device with the screen. Does a better thermometer show something else? Open **About this device** on its page, press **Correct…** beside the reading and type what that one shows, and Tavi says by how much the device will be corrected from then on. To ask one device about another, "show me the balcony sensor", let it read that one under **Who can use it**. For its page to open as well, give the sensor a room and turn that screen on for it.
 
@@ -63,7 +63,7 @@ A device that watches a door, a leak, smoke or carbon monoxide, or whether someb
 A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → Abilities → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
 
 <!-- cover -->
-![Settings → Home devices, the kitchen: the temperature it last measured, its name, room and volume, then its voice, who can use it and its rules](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)
+![Settings → Home devices, the kitchen: the temperature it last measured, its name, room and volume, then its purpose](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)
 
 ## 7. Say how it should answer
 

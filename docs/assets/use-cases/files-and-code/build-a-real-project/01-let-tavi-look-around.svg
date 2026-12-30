@@ -6,23 +6,23 @@
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
 <text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">[tool] sandbox.run ← {"command":"ls","args":["-la"]}</tspan></text>
 <text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">[tool] sandbox.run → {"session":{"sessionId":"sandbox-run-1","state":"completed"},"exitCode":0,"stdout":"total 32\ndrwxr-xr-x@ 6 you  staff</tspan></text>
-<text x="20" y="108.0" xml:space="preserve"><tspan fill="#132620"> 192 Nov  7 22:12 .\ndrwxr-xr-x@ 3 you  staff   96 Nov  7 22:12 ..\n-rw-r--r--@ 1 you  staff  167 Nov  7 22:12 build.js\n-rw-r--r--@ 1 you</tspan></text>
-<text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620">staff   98 Nov  7 22:12 cart.js\n-rw-r--r--@ 1 you  staff  264 Nov  7 22:12 cart.test.js\n-rw-r--r--@ 1 at… (497.9ms)</tspan></text>
+<text x="20" y="108.0" xml:space="preserve"><tspan fill="#132620"> 192 Dec 30 19:48 .\ndrwxr-xr-x@ 3 you  staff   96 Dec 30 19:48 ..\n-rw-r--r--@ 1 you  staff  167 Dec 30 19:48 build.js\n-rw-r--r--@ 1 you</tspan></text>
+<text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620">staff   98 Dec 30 19:48 cart.js\n-rw-r--r--@ 1 you  staff  264 Dec 30 19:48 cart.test.js\n-rw-r--r--@ 1 at… (690.6ms)</tspan></text>
 <text x="20" y="146.0" xml:space="preserve"><tspan fill="#132620">[tool] sandbox.run ← {"args":["package.json"],"command":"cat"}</tspan></text>
 <text x="20" y="165.0" xml:space="preserve"><tspan fill="#132620">[tool] sandbox.run → {"session":{"sessionId":"sandbox-run-2","state":"completed"},"exitCode":0,"stdout":"{\n  \"name\": \"shop\",\n  \"priva</tspan></text>
 <text x="20" y="184.0" xml:space="preserve"><tspan fill="#132620">te\": true,\n  \"type\": \"module\",\n  \"scripts\": {\n    \"test\": \"node --test\",\n    \"build\": \"node build.js\"\n  }\n}\n","stderr"</tspan></text>
-<text x="20" y="203.0" xml:space="preserve"><tspan fill="#132620">:"","truncated":false,"tier":"full","mechanism":"seatbelt","violations":[],"violationsComplete":true} (235.7ms)</tspan></text>
-<text x="20" y="222.0" xml:space="preserve"><tspan fill="#132620">Here are the files in the project and the contents of `package.json`:</tspan></text>
+<text x="20" y="203.0" xml:space="preserve"><tspan fill="#132620">:"","truncated":false,"tier":"full","mechanism":"seatbelt","violations":[],"violationsComplete":true} (305.9ms)</tspan></text>
+<text x="20" y="222.0" xml:space="preserve"><tspan fill="#132620">Here is the project structure and the contents of `package.json`:</tspan></text>
 <text x="20" y="241.0" xml:space="preserve"></text>
-<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">### Directory listing (`ls -la`)</tspan></text>
+<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">### Files (`ls -la`)</tspan></text>
 <text x="20" y="279.0" xml:space="preserve"><tspan fill="#132620">```text</tspan></text>
 <text x="20" y="298.0" xml:space="preserve"><tspan fill="#132620">total 32</tspan></text>
-<text x="20" y="317.0" xml:space="preserve"><tspan fill="#132620">drwxr-xr-x@ 6 you  staff  192 Nov  7 22:12 .</tspan></text>
-<text x="20" y="336.0" xml:space="preserve"><tspan fill="#132620">drwxr-xr-x@ 3 you  staff   96 Nov  7 22:12 ..</tspan></text>
-<text x="20" y="355.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff  167 Nov  7 22:12 build.js</tspan></text>
-<text x="20" y="374.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff   98 Nov  7 22:12 cart.js</tspan></text>
-<text x="20" y="393.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff  264 Nov  7 22:12 cart.test.js</tspan></text>
-<text x="20" y="412.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff  136 Nov  7 22:12 package.json</tspan></text>
+<text x="20" y="317.0" xml:space="preserve"><tspan fill="#132620">drwxr-xr-x@ 6 you  staff  192 Dec 30 19:48 .</tspan></text>
+<text x="20" y="336.0" xml:space="preserve"><tspan fill="#132620">drwxr-xr-x@ 3 you  staff   96 Dec 30 19:48 ..</tspan></text>
+<text x="20" y="355.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff  167 Dec 30 19:48 build.js</tspan></text>
+<text x="20" y="374.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff   98 Dec 30 19:48 cart.js</tspan></text>
+<text x="20" y="393.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff  264 Dec 30 19:48 cart.test.js</tspan></text>
+<text x="20" y="412.0" xml:space="preserve"><tspan fill="#132620">-rw-r--r--@ 1 you  staff  136 Dec 30 19:48 package.json</tspan></text>
 <text x="20" y="431.0" xml:space="preserve"><tspan fill="#132620">```</tspan></text>
 <text x="20" y="450.0" xml:space="preserve"></text>
 <text x="20" y="469.0" xml:space="preserve"><tspan fill="#132620">### `package.json`</tspan></text>

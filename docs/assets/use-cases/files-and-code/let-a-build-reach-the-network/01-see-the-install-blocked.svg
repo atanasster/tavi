@@ -1,25 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="399" viewBox="0 0 880 399" role="img">
-<rect width="880" height="399" rx="12" fill="#ffffff" stroke="#d9e0dc"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="494" viewBox="0 0 880 494" role="img">
+<rect width="880" height="494" rx="12" fill="#ffffff" stroke="#d9e0dc"/>
 <circle cx="22" cy="18" r="6" fill="#e5675e"/><circle cx="42" cy="18" r="6" fill="#e9a62b"/><circle cx="62" cy="18" r="6" fill="#5bbd72"/>
 <text x="440" y="23" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="#52605a">tavi run</text>
 <line x1="0" y1="36" x2="880" y2="36" stroke="#d9e0dc"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-<text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">[approval] Run “npm install is-number@7.0.0” in the sandbox {"command":"npm","args":["install","is-n</tspan></text>
-<text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">umber@7.0.0"]}</tspan></text>
+<text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">[approval] Run “npm install is-number@7.0.0” in the sandbox {"command":"npm install is-number@7.0.0"</tspan></text>
+<text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">}</tspan></text>
 <text x="20" y="108.0" xml:space="preserve"><tspan fill="#132620">[approval] approved by --approval approve</tspan></text>
-<text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620">[attempt] replaced attempt-mxahfhge-4: resuming after the decision</tspan></text>
-<text x="20" y="146.0" xml:space="preserve"><tspan fill="#132620">[tool] sandbox.run ← {"command":"npm","args":["install","is-number@7.0.0"]}</tspan></text>
+<text x="20" y="127.0" xml:space="preserve"><tspan fill="#132620">[attempt] replaced attempt-mya8zncf-5: resuming after the decision</tspan></text>
+<text x="20" y="146.0" xml:space="preserve"><tspan fill="#132620">[tool] sandbox.run ← {"command":"npm install is-number@7.0.0"}</tspan></text>
 <text x="20" y="165.0" xml:space="preserve"><tspan fill="#132620">[tool] sandbox.run → {"session":{"sessionId":"sandbox-run-1","state":"completed"},"exitCode":1,"stdo</tspan></text>
 <text x="20" y="184.0" xml:space="preserve"><tspan fill="#132620">ut":"","stderr":"npm warn Unknown env config \"package-import-method\". This will stop working in th</tspan></text>
 <text x="20" y="203.0" xml:space="preserve"><tspan fill="#132620">e next major version of npm. See `npm help npmrc` for supported config options.\nnpm error code E403</tspan></text>
 <text x="20" y="222.0" xml:space="preserve"><tspan fill="#132620">\nnpm error 403 403 host is not on the allow list - GET https://registry.npmjs.org/is-number\nnpm er</tspan></text>
-<text x="20" y="241.0" xml:space="preserve"><tspan fill="#132620">ror 403 In most cases… (1142.1ms)</tspan></text>
-<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">The command failed with exit code 1 due to network access restrictions:</tspan></text>
+<text x="20" y="241.0" xml:space="preserve"><tspan fill="#132620">ror 403 In most cases… (667.4ms)</tspan></text>
+<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">Ran `npm install is-number@7.0.0` once in the working folder — it failed.</tspan></text>
 <text x="20" y="279.0" xml:space="preserve"></text>
-<text x="20" y="298.0" xml:space="preserve"><tspan fill="#132620">- **Reason**: Network access was refused because no domains are granted to the sandbox (`networkRefu</tspan></text>
-<text x="20" y="317.0" xml:space="preserve"><tspan fill="#132620">sed: "no domain is granted to the shell; the operator grants them (sandbox.domains)"`).</tspan></text>
-<text x="20" y="336.0" xml:space="preserve"><tspan fill="#132620">- **Error details**: `npm error 403 host is not on the allow list - GET https://registry.npmjs.org/i</tspan></text>
-<text x="20" y="355.0" xml:space="preserve"><tspan fill="#132620">s-number`.</tspan></text>
-<text x="20" y="374.0" xml:space="preserve"><tspan fill="#132620">- **Violations reported**: Blocked network connection attempts to `registry.npmjs.org:443`.</tspan></text>
+<text x="20" y="298.0" xml:space="preserve"><tspan fill="#132620">**What happened:**</tspan></text>
+<text x="20" y="317.0" xml:space="preserve"><tspan fill="#132620">- Exit code 1, `E403`: the sandbox network policy blocked the request to `registry.npmjs.org:443` —</tspan></text>
+<text x="20" y="336.0" xml:space="preserve"><tspan fill="#132620">"host is not on the allow list." Since no hosts were requested, npm couldn't download the package me</tspan></text>
+<text x="20" y="355.0" xml:space="preserve"><tspan fill="#132620">tadata at all.</tspan></text>
+<text x="20" y="374.0" xml:space="preserve"><tspan fill="#132620">- No `node_modules`, `package.json` changes, or lockfile updates were made.</tspan></text>
+<text x="20" y="393.0" xml:space="preserve"><tspan fill="#132620">- There was also a harmless warning about an unknown npm env config (`package-import-method`), unrel</tspan></text>
+<text x="20" y="412.0" xml:space="preserve"><tspan fill="#132620">ated to the failure.</tspan></text>
+<text x="20" y="431.0" xml:space="preserve"></text>
+<text x="20" y="450.0" xml:space="preserve"><tspan fill="#132620">The install needs `registry.npmjs.org` (and later any transitive dependency hosts) granted to the sa</tspan></text>
+<text x="20" y="469.0" xml:space="preserve"><tspan fill="#132620">ndbox. I stopped there as you asked and tried nothing else.</tspan></text>
 </g>
 </svg>

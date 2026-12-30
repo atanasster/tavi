@@ -13,9 +13,9 @@ Open a new chat with your data folder attached and ask Tavi to analyze `measurem
 
 ## 2. Approve the local Python run
 
-Tavi pauses and shows an approval card for `sandbox.run` with the exact Python command it wants to run inside your working folder. Review the command and choose **Allow for this chat**.
+Tavi pauses and shows an approval card for `sandbox.run` with the exact Python command it wants to run inside your working folder. Review the command and choose **Allow once**. **Allow for this chat**, where the card offers it, covers that same command only: each new piece of Python is asked about again, and a long one can only be allowed once.
 
-![Approval card showing the sandbox.run python3 command for analyzing measurements.csv](../../assets/use-cases/files-and-code/local-data-and-science/02-approve-the-local-python-run.webp)
+![Approval card for sandbox.run: inline Python that first looks for measurements.csv, with Allow once, Allow for this chat, Always allow and Deny](../../assets/use-cases/files-and-code/local-data-and-science/02-approve-the-local-python-run.webp)
 
 ## 3. Review the computed results
 

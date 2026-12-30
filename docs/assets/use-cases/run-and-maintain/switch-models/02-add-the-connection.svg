@@ -13,8 +13,8 @@
 <text x="20" y="184.0" xml:space="preserve"><tspan fill="#132620">  "defaultModel": "google/gemini-3.8-flash",</tspan></text>
 <text x="20" y="203.0" xml:space="preserve"><tspan fill="#132620">  "localOnly": false,</tspan></text>
 <text x="20" y="222.0" xml:space="preserve"><tspan fill="#132620">  "pdfInput": "openai-file",</tspan></text>
-<text x="20" y="241.0" xml:space="preserve"><tspan fill="#132620">  "createdAt": "2026-11-07T21:27:32.206Z",</tspan></text>
-<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">  "updatedAt": "2026-11-07T21:27:32.206Z",</tspan></text>
+<text x="20" y="241.0" xml:space="preserve"><tspan fill="#132620">  "createdAt": "2026-12-30T19:27:56.387Z",</tspan></text>
+<text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">  "updatedAt": "2026-12-30T19:27:56.387Z",</tspan></text>
 <text x="20" y="279.0" xml:space="preserve"><tspan fill="#132620">  "local": false</tspan></text>
 <text x="20" y="298.0" xml:space="preserve"><tspan fill="#132620">}</tspan></text>
 </g>

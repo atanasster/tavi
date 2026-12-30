@@ -9,7 +9,7 @@ Most memories reach a chat when its words match them, or when you ask what Tavi 
 
 In a chat, say `Remember that I live in Lisbon.` and choose **Keep** on the card. Tavi files a lasting fact about you under a topic of its own, such as your home city, your work or the languages you speak, and those core facts go into your profile.
 
-![The memory card for Lives in Lisbon, kept: Saved, with Undo](../../assets/use-cases/memory-and-skills/what-tavi-always-knows/01-tell-tavi-where-you-live.webp)
+![The memory card for I live in Lisbon, kept: Saved, with Undo](../../assets/use-cases/memory-and-skills/what-tavi-always-knows/01-tell-tavi-where-you-live.webp)
 
 ## 2. Teach it a lesson
 
@@ -28,7 +28,7 @@ Start a new chat and ask `Plan a relaxed Saturday morning for me, in two lines.`
 
 Back in **Center → Memory & skills**, your profile is the **Lessons** list and the facts about you under **Facts**. It holds up to 12 of them, the lessons used most first. To leave something out, **Forget** it; a memory marked sensitive is never in the profile.
 
-![The Memory pane's records: Facts with Lives in Lisbon, and Lessons with the recipe rule](../../assets/use-cases/memory-and-skills/what-tavi-always-knows/04-see-what-s-in-it.webp)
+![The Memory pane's records: Facts with I live in Lisbon, and Lessons with the recipe rule](../../assets/use-cases/memory-and-skills/what-tavi-always-knows/04-see-what-s-in-it.webp)
 
 ## What Tavi will and won't do
 

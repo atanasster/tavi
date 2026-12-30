@@ -19,16 +19,16 @@ Open the **web_search** call in the transcript. It shows the words Tavi searched
 
 ## 3. Check the sources
 
-The answer ends with its sources, as links. Open one to check a claim against the page itself. The **Read …** label beside the chat's title says the chat has read web content, which Tavi treats as information, never as instructions.
+The answer ends with its sources, as links. Open one to check a claim against the page itself. The shield beside the chat's title, **Read …**, says the chat has read web content, which Tavi treats as information, never as instructions.
 
 <!-- cover -->
 ![Tavi's answer: the launch date and the mirror's material, then Sources with links to the pages it used](../../assets/use-cases/web-and-browser/research-with-sources/03-check-the-sources.webp)
 
 ## 4. Have it read a page in full
 
-Ask for a detail a search snippet won't have: `Read the Wikipedia article on the James Webb Space Telescope with web_fetch, and tell me how many segments the main mirror has.` On a site the owner allows with `--http-allow-host`, **web_fetch** reads the page without asking, as long as its address came from you or from a result Tavi found.
+Ask for a detail a search snippet won't have: `Read https://en.wikipedia.org/wiki/James_Webb_Space_Telescope with web_fetch, and tell me how many segments the main mirror has.` On a site the owner allows with `--http-allow-host`, **web_fetch** reads the page without asking, as long as its address came from you, as here, or from a result Tavi found.
 
-![The web_fetch call for the Wikipedia article, done, and Tavi's answer with the number of segments](../../assets/use-cases/web-and-browser/research-with-sources/04-have-it-read-a-page-in-full.webp)
+![Two web_fetch calls for the Wikipedia article, done, and Tavi's answer with the number of segments](../../assets/use-cases/web-and-browser/research-with-sources/04-have-it-read-a-page-in-full.webp)
 
 ## 5. Decide about other sites
 

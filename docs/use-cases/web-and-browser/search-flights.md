@@ -7,9 +7,9 @@ Ask Tavi for flights in plain words and get itineraries back: airlines, flight n
 
 ## 1. Ask for flights
 
-In a new chat, say where from, where to, the day and who is flying: "Find me flights from London to Lisbon, one way, on 22 November, for one adult. Show me the three cheapest." A card asks before the search runs: **This chat wants to use the travel search**, flagged as sending the trip to Kiwi.com's flight search.
+In a new chat, say where from, where to, the day and who is flying: "Find me flights from London to Lisbon, one way, on 22 November, for one adult. Show me the three cheapest." A card asks before the search runs: **This chat wants to use the travel search**, flagged as sending the trip to Kiwi.com's flight search and to Google Flights.
 
-![The card: This chat wants to use the travel search, Search flights LON → LIS, low risk, flagged as sending the trip to Kiwi.com, with Allow for this chat, Allow once, Always allow and Deny](../../assets/use-cases/web-and-browser/search-flights/01-ask-for-flights.webp)
+![The card: This chat wants to use the travel search, Search flights London → Lisbon, low risk, flagged as sending the trip to Kiwi.com's flight search and to Google Flights, with Allow for this chat, Allow once, Always allow and Deny](../../assets/use-cases/web-and-browser/search-flights/01-ask-for-flights.webp)
 
 ## 2. Allow the search
 

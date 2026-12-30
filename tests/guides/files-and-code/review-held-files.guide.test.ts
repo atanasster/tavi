@@ -55,9 +55,10 @@ walkGuide("files-and-code/review-held-files", {
           { wait: 4 },
           { text: `Open http://127.0.0.1:${port}/ in the browser and download the Q1 sales report.`, wait: 1 },
           { text: "\r" },
-          { until: "Round 1 needs approval[\\s\\S]*n refuses", wait: 180 },
+          // A model may say what it will do first, so the first card is not always round 1.
+          { until: "Round \\d+ needs approval[\\s\\S]*n refuses", wait: 180 },
           { text: "y", wait: 2 },
-          { until: "Round 2 needs approval[\\s\\S]*n rejects", wait: 180 },
+          { until: "Round \\d+ needs approval[\\s\\S]*n rejects", wait: 180 },
           { text: "y", wait: 2 },
           { until: "y releases the output", wait: 180 },
         ],

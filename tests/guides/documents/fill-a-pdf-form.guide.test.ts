@@ -6,7 +6,7 @@ import { temporaryDirectories } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
 import type { Page } from "../../../scripts/docs/browser.mjs";
-import { homeId } from "../support/steps.js";
+import { homeId, turnEnded } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 /** A made-up club's fillable form: four text boxes, a drop-down and a signature box. */
@@ -109,6 +109,8 @@ walkGuide("documents/fill-a-pdf-form", {
         .getByRole("button", { name: /^Copy response/ })
         .first()
         .waitFor({ timeout: 180_000 });
+      // A part of an answer can be copied before the turn is over.
+      await turnEnded(page);
       // A new copy in the chat's forms folder, with the values read back, and the signature still blank.
       const forms = join(walk.dataDir, "chats/default", homeId(walk.tavi), "forms");
       const copies = readdirSync(forms).filter((name) => name.endsWith("-filled.pdf"));

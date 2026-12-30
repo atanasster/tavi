@@ -23,7 +23,7 @@ Run `tavi config set sandbox.network ask`, then open the chat on the canvas and 
 
 ## 3. Allow it once
 
-Choose **Allow once**. That run alone reaches the registry, and the package is installed. What came back from the internet now marks the chat (**Read sandbox output** in its header): its later commands get no network, so start a new chat for the next install.
+Choose **Allow once**. That run alone reaches the registry, and the package is installed. What came back from the internet now marks the chat (the shield in its header, **Read sandbox output**): its later commands get no network, so start a new chat for the next install.
 
 ![The chat after Allow once: sandbox.run npm install done, Tavi saying the install worked, and the untrusted-content chip Read sandbox output in the header](../../assets/use-cases/files-and-code/let-a-build-reach-the-network/03-allow-it-once.webp)
 
