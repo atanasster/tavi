@@ -1430,6 +1430,108 @@ describe("which steps Welcome walks", () => {
     expect(finished.querySelector("[role='note']")).toBeNull();
   });
 
+  it("goes from the model straight to the first question, and walks the steps left for later once one is opened", async () => {
+    const left = (id: "about" | "search", title: string) => ({
+      id,
+      kind: id,
+      title,
+      body: "A step.",
+      optional: true,
+      later: true as const,
+    });
+    const [model] = FLOW.flow.steps;
+    if (model === undefined) throw new Error("the flow has no model step");
+    const ideas = { id: "ideas", kind: "ideas" as const, title: "Ask your first question", body: "A step.", optional: true };
+    const done = status("done");
+    const todo = (kind: "about" | "search" | "ideas") => ({ kind, state: "todo" as const, detail: "" });
+    const { client } = owner({
+      ...base("done"),
+      "onboarding:flow": {
+        ...FLOW,
+        flow: { ...FLOW.flow, steps: [model, left("about", "About you"), left("search", "Web search"), ideas] },
+      },
+      "onboarding:status": {
+        ...done,
+        steps: [done.steps[0], todo("about"), todo("search"), todo("ideas")],
+        open: ["about", "search", "ideas"],
+      },
+      "ideas:settings": new Error("not offered"),
+    });
+    const onStep = vi.fn();
+    const at = (stepId: string | undefined, all = false) => (
+      <Welcome client={client} workspaceId="default" stepId={stepId} all={all} onStep={onStep} onLeave={() => {}} onSettings={() => {}} />
+    );
+    const labels = (page: HTMLElement) => [...page.querySelectorAll(".welcome-step-label")].map((label) => label.textContent);
+    const page = await mount(at("model"));
+    expect(labels(page)).toEqual([model.title, "Ask your first question"]);
+    await click(button(page, "Continue"));
+    expect(onStep).toHaveBeenLastCalledWith("ideas");
+    unmountAll();
+    // What was left is still named at the end, and each opens from Home's checklist with the others around it.
+    const last = await mount(at("ideas"));
+    expect(last.querySelector(".welcome-panel [role='note']")?.textContent).toContain("Not set up yet: About you, Web search.");
+    unmountAll();
+    const later = await mount(at("about"));
+    expect(labels(later)).toEqual([model.title, "About you", "Web search", "Ask your first question"]);
+    unmountAll();
+    expect(labels(await mount(at("model", true)))).toHaveLength(4);
+  });
+
+  it("ends setup as the first question is asked, or an idea picked", async () => {
+    const ideas = { id: "ideas", kind: "ideas" as const, title: "Ask your first question", body: "A step.", optional: true };
+    const [model] = FLOW.flow.steps;
+    if (model === undefined) throw new Error("the flow has no model step");
+    const left = async (press: (page: HTMLElement) => Promise<void>) => {
+      const { client, sent } = owner({
+        ...base("done"),
+        "onboarding:flow": {
+          ...FLOW,
+          flow: { ...FLOW.flow, steps: [model, { ...ideas, prompts: [{ label: "Plan my week", prompt: "Help me plan my week." }] }] },
+        },
+        "onboarding:status": {
+          ...status("done"),
+          steps: [status("done").steps[0], { kind: "ideas", state: "todo", detail: "" }],
+          open: ["ideas"],
+        },
+        "ideas:settings": new Error("not offered"),
+      });
+      const onAsk = vi.fn();
+      const onTry = vi.fn();
+      const page = await mount(
+        <Welcome
+          client={client}
+          workspaceId="default"
+          stepId="ideas"
+          onStep={() => {}}
+          onLeave={() => {}}
+          onSettings={() => {}}
+          onAsk={onAsk}
+          onTry={onTry}
+        />,
+      );
+      await press(page);
+      unmountAll();
+      return {
+        onAsk,
+        onTry,
+        ended: sent.filter(({ command, payload }) => command === "onboarding" && payload["action"] === "complete").length,
+      };
+    };
+    const asked = await left(async (page) => {
+      const field = page.querySelector("textarea");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(field, "Plan a soup");
+        field?.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await click(page.querySelector(".welcome-ask button"));
+    });
+    expect(asked.onAsk.mock.calls).toEqual([["Plan a soup"]]);
+    expect(asked.ended).toBe(1);
+    const tried = await left(async (page) => await click(button(page, "Plan my week") ?? button(page, "Try it")));
+    expect(tried.onTry.mock.calls[0]?.[0]).toBe("Help me plan my week.");
+    expect(tried.ended).toBe(1);
+  });
+
   it("moves on to the next step still to do, past a done one, and walks every step with all", async () => {
     const { client } = owner(base("done"));
     const onStep = vi.fn();

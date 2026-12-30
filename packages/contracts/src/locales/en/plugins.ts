@@ -214,8 +214,8 @@ export const plugins = {
   "plugins.onboarding.service.title": "Keep Tavi running",
   "plugins.onboarding.service.body":
     "Channels, reminders and schedules work only while tavi serve runs. Tavi can start it with your computer, as your user, never with sudo.",
-  "plugins.onboarding.ideas.title": "Try something",
-  "plugins.onboarding.ideas.body": "A first thing to ask, from what Tavi can do here now. Nothing is sent until you send it.",
+  "plugins.onboarding.ideas.title": "Ask your first question",
+  "plugins.onboarding.ideas.body": "Ask Tavi anything, in your own words.",
   "plugins.onboarding.ideas.week.label": "Plan my week",
   "plugins.onboarding.ideas.week.prompt": "Help me plan my week: ask me what I have on, then suggest a simple schedule.",
   "plugins.onboarding.ideas.research.label": "Research a topic",
@@ -223,7 +223,7 @@ export const plugins = {
   "plugins.onboarding.ideas.remind.label": "Remind me later",
   "plugins.onboarding.ideas.remind.prompt": "Remind me tomorrow at 9:00 to check what I asked you today.",
   "plugins.onboarding.done.title": "You're set up",
-  "plugins.onboarding.done.body": "Ask Tavi anything. Steps you skipped stay on the Home checklist and in tavi onboard.",
+  "plugins.onboarding.done.body": "Ask Tavi anything. What is not set up yet stays on the Home checklist and in tavi onboard.",
 
   // ——— Telegram's setup words (`tavi.telegram`).
   "plugins.telegram.app.summary": "Chat with Tavi from Telegram through a bot you create.",

@@ -92,6 +92,7 @@ Nothing else: no memory, chats, settings values or keys.
 A flow (`OnboardingFlowSchema`): `abi`, a `version` you bump when you add steps, a `title`, the `steps` in order, and the `done` screen's `title` and `body`. Each step has:
 - `id` (the address `/welcome/<id>` uses; `done` and `who` are taken), `kind` (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `voice`, `service`, `ideas`, `info`), `title`, `body`, `optional`; each kind at most once, so at most 10 steps;
 - `featured`: up to 4 ids to offer first (presets for the model, channel kinds, app ids), and `recommended`, one of them;
+- `later: true` on an optional step leaves it out of the canvas's first walk, which goes on to the next step: Home's checklist lists it, and the terminal asks it in its place. The built-in flow leaves all but the model and the first question;
 - `surfaces`: `["cli"]`, `["web"]` or both (the default);
 - `about.fields` for an about step; `prompts` (up to 3, each a `label` and a `prompt`) for an ideas step.
 

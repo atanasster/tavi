@@ -6,7 +6,8 @@ import { availableFor, defineOnboardingFlow, withAvailableFeatured } from "@tavi
 /**
  * The built-in onboarding flow, `tavi.onboarding`. One list of steps, which
  * the host shows per surface:
- * - the canvas walks model → about → apps → tasks → channels → voice → search → ideas;
+ * - the canvas walks model → ideas, the first question, and leaves about, apps, tasks, channels, voice, search and
+ *   the service (`later`) for Home's checklist, so a new person has an answer after three screens (who will use it is asked first);
  * - the terminal walks model → about → tasks → channels → voice → service → ideas, and
  *   leaves apps and search to the canvas, where a browser sign-in is at home
  *   (its tasks step points at the commands that connect a task app).
@@ -43,6 +44,7 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         title: t("plugins.onboarding.about.title"),
         body: t("plugins.onboarding.about.body"),
         optional: true,
+        later: true,
         about: { fields: ["name", "timezone", "activeHours"] },
       },
       {
@@ -51,6 +53,7 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         title: t("plugins.onboarding.apps.title"),
         body: t("plugins.onboarding.apps.body"),
         optional: true,
+        later: true,
         featured: ["gmail"],
         surfaces: ["web"],
       },
@@ -60,6 +63,7 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         title: t("plugins.onboarding.tasks.title"),
         body: t("plugins.onboarding.tasks.body"),
         optional: true,
+        later: true,
       },
       {
         id: "channels",
@@ -67,6 +71,7 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         title: t("plugins.onboarding.channels.title"),
         body: t("plugins.onboarding.channels.body"),
         optional: true,
+        later: true,
         featured: ["telegram"],
       },
       {
@@ -75,6 +80,7 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         title: t("plugins.onboarding.voice.title"),
         body: t("plugins.onboarding.voice.body"),
         optional: true,
+        later: true,
       },
       {
         id: "search",
@@ -82,6 +88,7 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         title: t("plugins.onboarding.search.title"),
         body: t("plugins.onboarding.search.body"),
         optional: true,
+        later: true,
         surfaces: ["web"],
       },
       {
@@ -90,6 +97,8 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         title: t("plugins.onboarding.service.title"),
         body: t("plugins.onboarding.service.body"),
         optional: true,
+        // On the canvas too, where it is only listed: a terminal does it.
+        later: true,
         surfaces: ["cli"],
       },
       {

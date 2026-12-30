@@ -39,6 +39,7 @@ import { WorkerCards } from "../workers/WorkerCards.js";
 import { workerLabel } from "../workers/WorkerView.js";
 import { Failure } from "../../ui/Parts.js";
 import { useT } from "../../lib/i18n.js";
+import { AddNext } from "../center/AddNext.js";
 import { lazyModule } from "../../ui/lazy-module.js";
 import { usePhone } from "../../hooks/page.js";
 import { useResetOnChange } from "../../hooks/use-reset-on-change.js";
@@ -109,6 +110,8 @@ export function ChatMain({
   openArchive,
   freshContext,
   setSeededIdea,
+  onAddPerson,
+  onAddDevice,
   navigate,
 }: {
   readonly state: ReturnType<CanvasStore["getSnapshot"]>;
@@ -146,6 +149,9 @@ export function ChatMain({
   readonly openArchive: (artifactId: string) => Promise<void>;
   readonly freshContext: (taskId: string) => Promise<string | undefined>;
   readonly setSeededIdea: (ideaId: string | undefined) => void;
+  /** Where somebody else, and a device, is added; absent for who may not. */
+  readonly onAddPerson: (() => void) | undefined;
+  readonly onAddDevice: (() => void) | undefined;
   readonly navigate: ReturnType<typeof usePageRoute>["navigate"];
 }) {
   const t = useT();
@@ -186,6 +192,7 @@ export function ChatMain({
     },
     deeds: rowDeeds,
   };
+  const adds = onAddPerson === undefined ? null : <AddNext onPerson={onAddPerson} onDevice={onAddDevice} />;
   const menuButton = useRef<HTMLButtonElement>(null);
   const { renaming, start: startRenaming, done: doneRenaming } = useRenaming(menuButton);
   useResetOnChange([chatTaskId], () => doneRenaming(false));
@@ -345,6 +352,7 @@ export function ChatMain({
                   key={workspaceId}
                   offer={sections.includes("heartbeat") ? (onDone) => <HeartbeatOffer key={workspaceId} onDone={onDone} /> : undefined}
                   ideas={offersIdeas}
+                  adds={adds}
                   onOpenStep={(stepId) => navigate((current) => ({ ...current, route: "welcome", stepId, welcomeAll: undefined }))}
                 />
               </Suspense>
@@ -361,6 +369,14 @@ export function ChatMain({
             onReview={sections.includes("identity") ? () => openSection("identity") : undefined}
           />
         )}
+        firstAnswer={
+          nav.welcomed && adds !== null ? (
+            <section className="section-card first-answer" aria-label={t("center.adds.title")}>
+              <p>{t("center.adds.lead")}</p>
+              {adds}
+            </section>
+          ) : undefined
+        }
         skillOffer={
           features.includes("skills")
             ? (run, index, runs) => {

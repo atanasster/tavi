@@ -21,6 +21,7 @@ import type { CanvasRun, CanvasState, CanvasStore, SubmitExtra } from "../../../
 import { InWorkspace } from "../../support/workspace.js";
 import { button, click, fill, flush, mount, unmountAll } from "../../support/dom.js";
 import { device, facts } from "../../support/hardware.js";
+import { WELCOME_FLOW } from "../../support/onboarding.js";
 import { listing, taskRow } from "../../support/rows.js";
 
 /**
@@ -3317,6 +3318,48 @@ describe("a page somebody is signed in on", () => {
       expect(asked.filter((command) => ["ideas", "onboarding", "credentials"].includes(command))).toEqual([]);
     },
   );
+
+  it("takes an admin from Add a person on Home's checklist to the invitation in Settings", async () => {
+    window.history.replaceState(null, "", "/");
+    const steps = [
+      { kind: "model", state: "done", detail: "OpenAI · gpt-5 · verified" },
+      { kind: "about", state: "todo", detail: "" },
+    ];
+    const setup = { workspaceId: "default", providerId: "tavi.onboarding", steps, complete: true, firstRun: false, open: ["about"] };
+    const answers: Record<string, unknown> = { "onboarding:flow": WELCOME_FLOW, "onboarding:status": setup };
+    const client = {
+      features: ["center", "onboarding", "people", "models"],
+      request: async (command: string, payload: Record<string, unknown> = {}) => {
+        const action = String(payload["action"]);
+        if (command === "people" && action === "me") return signedIn("admin", true);
+        if (command === "workspace-settings")
+          return {
+            ok: true,
+            result: {
+              workspaceId: "default",
+              revision: 1,
+              settings: {},
+              effective: { timezone: "UTC", homeChat: true },
+              hostTimezone: "UTC",
+            },
+          };
+        if (command === "tasks") return { ok: true, result: { action: "list", rows: [], truncated: false } };
+        const result = answers[`${command}:${action}`];
+        return result === undefined ? { ok: false, error: { code: "UNAVAILABLE", message: "not now" } } : { ok: true, result };
+      },
+    } as unknown as SettingsClient;
+    const { store } = fakeStore({ connection: "ready", runs: [], next: { kind: "home" } });
+    const account = { signOut: async () => ({ ok: true as const, value: undefined }) };
+    const page = await mount(<App store={store} client={client} workspaceId="default" navigation={window} account={account} />);
+    await vi.waitFor(async () => {
+      await flush();
+      expect(button(page, "Add a person")).toBeDefined();
+    });
+    await click(button(page, "Add a person"));
+    await flush();
+    expect(window.location.pathname).toBe("/settings/people");
+    expect(page.querySelector("dialog")?.textContent).toContain("Invite");
+  });
 
   it("shows an admin what an address names, and a member the chat in place of a page that is not theirs", async () => {
     for (const [path, person, title] of [

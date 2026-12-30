@@ -14,6 +14,10 @@ describe("the built-in onboarding flow", () => {
     expect(stepKinds(BUILTIN_ONBOARDING_FLOW, "cli")).toEqual(["model", "about", "tasks", "channels", "voice", "service", "ideas"]);
   });
 
+  it("leaves for later on the canvas all but the model and the first question", () => {
+    expect(BUILTIN_ONBOARDING_FLOW.steps.filter((step) => step.later !== true).map((step) => step.kind)).toEqual(["model", "ideas"]);
+  });
+
   it("recommends OpenRouter among the featured providers, and features Telegram and Gmail (its account carries the calendar)", () => {
     const steps = new Map(BUILTIN_ONBOARDING_FLOW.steps.map((step) => [step.kind, step]));
     expect(steps.get("model")).toMatchObject({

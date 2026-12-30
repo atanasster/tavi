@@ -13,10 +13,12 @@
 /* The Home chat's offers (setup checklist, Ideas, heartbeat) are one block each: their words sit inside the border, as a card body's do. */
 .onboarding-checklist,
 .onboarding-promise,
+.first-answer,
 .heartbeat-offer {
   padding: var(--space-1) var(--space-5) var(--space-4);
 }
 
+.onboarding-checklist > .actions,
 .heartbeat-offer > .heartbeat-actions {
   margin-top: var(--space-3);
 }

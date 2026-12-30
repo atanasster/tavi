@@ -44,7 +44,7 @@ export const onboarding = {
   "onboarding.voice.part.model": "{before}модел за реч{after}",
   "onboarding.voice.part.analyzers": "{before}analyzers.json с името на модела{after}",
   "onboarding.voice.todo": "Не е настроено",
-  "onboarding.ideas.todo": "Пробвай първа идея",
+  "onboarding.ideas.todo": "Какъвто и да е въпрос",
   "onboarding.advice.auth": "Ключът беше отказан. Провери го или създай нов.",
   "onboarding.advice.authAt": "Ключът беше отказан. Провери го или създай нов на {page}.",
   "onboarding.advice.quota": "{provider} отказа заради квота или плащане. Провери кредитите и лимитите на акаунта и опитай пак.",

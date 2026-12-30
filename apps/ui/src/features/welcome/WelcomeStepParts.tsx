@@ -33,6 +33,8 @@ export interface WelcomeProps {
   readonly openUrl?: (url: string) => void;
   /** *Try it* on a first idea: a new chat with the prompt in its composer, never sent. */
   readonly onTry?: (prompt: string, ideaId?: string) => void;
+  /** Starts a new chat with a question of the person's own, sent as they wrote it. */
+  readonly onAsk?: ((question: string) => void) | undefined;
   /** The `onboarding.step` contributions the canvas may show, and how frames reach the owner. */
   readonly frames?:
     | { readonly items: readonly (ResolvedContribution & { readonly placement: PluginUiPlacement })[]; readonly client: PluginFrameClient }

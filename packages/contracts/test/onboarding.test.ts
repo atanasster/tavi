@@ -81,6 +81,12 @@ describe("onboarding contracts", () => {
     expect(OnboardingFlowSchema.safeParse({ ...flow, extra: true }).success).toBe(false);
   });
 
+  it("leaves only an optional step for later", () => {
+    const step = { id: "about", kind: "about", title: "About you", body: "A step.", later: true };
+    expect(OnboardingFlowSchema.safeParse({ ...flow, steps: [...flow.steps, { ...step, optional: true }] }).success).toBe(true);
+    expect(OnboardingFlowSchema.safeParse({ ...flow, steps: [...flow.steps, { ...step, optional: false }] }).success).toBe(false);
+  });
+
   it("accepts every action's payload, and refuses an env variable outside the allowlist", () => {
     for (const payload of [
       { action: "status" },

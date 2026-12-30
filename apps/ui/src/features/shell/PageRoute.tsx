@@ -152,6 +152,8 @@ export function PageRoute({
   const { workspaceId } = useWorkspace();
   const {
     tryIdeaPrompt,
+    tryFromWelcome,
+    askFromWelcome,
     follow,
     select,
     openDevice,
@@ -223,7 +225,8 @@ export function PageRoute({
               navigate((current) => ({ ...current, ...settingsPage(next, sub), stepId: undefined, welcomeAll: undefined }))
             }
             onModelsChanged={onModelsChanged}
-            onTry={tryIdeaPrompt}
+            onTry={tryFromWelcome}
+            onAsk={askFromWelcome}
             frames={onboardingFrames}
             memory={features.includes("memory")}
           />
@@ -292,6 +295,7 @@ export function PageRoute({
           sub={page.settingsSub}
           find={page.settingsFind}
           addDevice={page.addDevice}
+          addPerson={page.addPerson}
           ruleId={ruleFocus}
           connected={connected}
           ideas={offersIdeas}

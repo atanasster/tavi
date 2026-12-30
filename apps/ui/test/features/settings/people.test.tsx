@@ -6,7 +6,7 @@ import { linkAddresses } from "../../../src/features/settings/link-addresses.js"
 import { People } from "../../../src/features/settings/People.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { pick, selected } from "../../pick.js";
-import { button, clickSettled, fill, mountSettled, pageOf } from "../../support/dom.js";
+import { button, clickSettled, fill, mountSettled, pageOf, unmountAll } from "../../support/dom.js";
 import { choiceOf, groupOf, rowIn, rowNames } from "../../support/setting-rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -79,7 +79,8 @@ async function household(
     of,
     writers = [],
     noChannels = false,
-  }: { refuse?: Refusals; urls?: string[]; of?: string; writers?: (typeof SENDER)[]; noChannels?: boolean } = {},
+    add,
+  }: { refuse?: Refusals; urls?: string[]; of?: string; writers?: (typeof SENDER)[]; noChannels?: boolean; add?: number } = {},
 ) {
   const asked: PeoplePayload[] = [];
   const sent: unknown[] = [];
@@ -124,6 +125,7 @@ async function household(
         account={{ signOut: async () => ({ ok: true, value: undefined }) }}
         origin={HOME}
         personId={of}
+        add={add}
       />
     </InWorkspace>,
   );
@@ -189,6 +191,14 @@ describe("Settings → People", () => {
     await inDialog("Cancel this invite");
     expect(asked.at(-1)).toEqual({ action: "cancel-invite", inviteId: "i2" });
     expect(view.querySelector("dialog")).toBeNull();
+  });
+
+  it("opens the invitation at once where it was asked to add a person", async () => {
+    const { view } = await household({}, { add: 1 });
+    expect(pageOf(view).dialog().querySelector('input[name="person"]')).not.toBeNull();
+    unmountAll();
+    const plain = await household();
+    expect(plain.view.ownerDocument.querySelector('input[name="person"]')).toBeNull();
   });
 
   it("offers the address each device can open, when there is one at home and one over Tailscale", async () => {

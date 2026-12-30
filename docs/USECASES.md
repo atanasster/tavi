@@ -183,9 +183,10 @@ tavi ui --port 4317 --print-url
 
 What you can do in the web canvas:
 
-- **First-run Welcome**: Walk through **Choose the model Tavi thinks with**, **About you** (your name and time zone), **Connect an app**, **Where do you keep tasks?**, **Message Tavi from your phone** (Telegram pairing via a scannable QR code, an **Open in Telegram** deep link, or a copyable `/link XXXX-XXXX` code), **Web search**, and **Try something**.
+- **First-run Welcome**: Say who will use Tavi here, **Choose the model Tavi thinks with**, and **Ask your first question**; then add a person or a device under the answer. The rest waits on Home's checklist: **About you** (your name and time zone), **Connect an app**, **Where do you keep tasks?**, **Message Tavi from your phone** (Telegram pairing via a scannable QR code, an **Open in Telegram** deep link, or a copyable `/link XXXX-XXXX` code), voice messages and **Web search**.
+- **The list beside the chat**: Your own chats, people, shared chats, devices and what runs by itself, each part apart, with what needs you on top. A menu on each row pins, renames, shares or archives it, and opens its settings.
 - **Chat (`Home` and side chats)**: Read streaming replies, review syntax-highlighted unified file diffs before `fs.write` or `fs.edit` touches disk, and approve or deny tool calls inline.
-- **Right-hand Chat Panel**: Inspect live tool **Activity**, conversation **Schedule** items, **Memory** items cited in the turn, **Instructions**, and **Details**.
+- **Right-hand Chat Panel**: **Activity** says what the chat waits on you for, what is coming up and what it did; **Files** has its files; **Setup** has its name, its **Purpose**, its model, who is in it and what it remembers.
 - **Live Browser & Takeover**: Watch Tavi's Chromium tab in real time, and click **Take over** when a login, MFA challenge, CAPTCHA, or final checkout/application review needs your own hands.
 - **Command Center**: Review global **Activity**, **Schedule** (routines, cron jobs, reminders), **Heartbeat**, pending **Approvals**, **Memory & skills**, and **Browser** sessions.
 - **Ideas Tab**: Browse personalized workflow suggestions backed by your enabled capabilities (`Try it`, `Pin`, `Make it recurring…`, `Remind me…`).

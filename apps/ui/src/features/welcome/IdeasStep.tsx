@@ -12,18 +12,20 @@ import { useEffect, useRef, useState } from "react";
 import { ideaChips, ideasSettings, refreshIdeas, tryIdea } from "../ideas/ideas-api.js";
 import { translateCore, translateNow, useT } from "../../lib/i18n.js";
 import type { SettingsClient } from "../../lib/ipc.js";
+import { localOnlySetup } from "../settings/models-api.js";
 import { Notice, Pending } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
+import { Field } from "../../ui/Field.js";
 
 /**
  * Setup's ideas step: "Here's what I
  * can do now". The chips show at once from `ideas chips` (ideas when there
  * are any, else what the census proves); `ideas refresh` runs in the
- * background, skipped when the fast model failed its verify, and the chips
+ * background, skipped when the fast model failed its verify or no model is a cloud's, and the chips
  * upgrade in place when new ones arrive, announced politely and never moving
  * focus. With Ideas off or not offered, the flow's own prompts show and
- * nothing is refreshed. A chip only fills a new chat's composer: nothing here
- * sends a message.
+ * nothing is refreshed. A chip only fills a new chat's composer; a question the
+ * person writes here themself starts its chat when they press *Ask*.
  */
 
 /** How often the step reads the chips again while the refresh runs, and for how long. */
@@ -75,6 +77,8 @@ export interface IdeasStepProps {
   readonly connectedBefore: ReadonlySet<string> | undefined;
   /** A new chat with `prompt` in its composer, never sent; `ideaId` when the owner marked that idea tried. */
   readonly onTry: (prompt: string, ideaId?: string) => void;
+  /** Starts a new chat with a question of the person's own. */
+  readonly onAsk?: ((question: string) => void) | undefined;
 }
 
 export function IdeasStep(props: IdeasStepProps) {
@@ -83,6 +87,8 @@ export function IdeasStep(props: IdeasStepProps) {
   const [chips, setChips] = useState<readonly IdeaChip[]>();
   const [announce, setAnnounce] = useState<string>();
   const [picking, setPicking] = useState(false);
+  const [question, setQuestion] = useState("");
+  const { onAsk } = props;
   // Still on screen, for a pick that answers late.
   const mounted = useRef(true);
   useEffect(() => {
@@ -105,7 +111,8 @@ export function IdeasStep(props: IdeasStepProps) {
       if (!settings.ok || !settings.value.settings.enabled || !first.ok) return setChips(fallback);
       const shown = first.value.chips.filter((chip) => chip.taskId === undefined).slice(0, SHOWN);
       setChips(shown.length > 0 ? shown : fallback);
-      if (fastFailed) return;
+      // On a model at home the look for ideas and the person's first question would wait for each other: the question goes first.
+      if (fastFailed || (await localOnlySetup(client, workspaceId)) || !live) return;
       const refreshed = await refreshIdeas(client, workspaceId);
       if (!live || !refreshed.ok) return;
       const until = Date.now() + CHIPS_WATCH_MS;
@@ -143,6 +150,38 @@ export function IdeasStep(props: IdeasStepProps) {
   };
   return (
     <div className="welcome-ideas">
+      {onAsk === undefined ? null : (
+        <form
+          className="welcome-ask"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (question.trim() !== "") onAsk(question.trim());
+          }}
+        >
+          <Field label={t("welcome.ideas.own")}>
+            {(control) => (
+              <textarea
+                {...control}
+                rows={2}
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  // As in the chat's own box: Enter sends, Shift+Enter is a new line, and an input method keeps its Enter.
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }}
+              />
+            )}
+          </Field>
+          <div className="actions">
+            <Button type="submit" variant="primary" disabled={question.trim() === ""}>
+              {t("welcome.ideas.ask")}
+            </Button>
+          </div>
+        </form>
+      )}
+      {onAsk === undefined || chips.length === 0 ? null : <p className="settings-description">{t("welcome.ideas.orOne")}</p>}
       {chips.length === 0 ? (
         <Notice>{t("welcome.ideas.none")}</Notice>
       ) : (

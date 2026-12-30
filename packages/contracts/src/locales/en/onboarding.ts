@@ -39,7 +39,7 @@ export const onboarding = {
   "onboarding.voice.part.model": "{before}a speech model{after}",
   "onboarding.voice.part.analyzers": "{before}analyzers.json naming the model{after}",
   "onboarding.voice.todo": "Not set up",
-  "onboarding.ideas.todo": "Try a first idea",
+  "onboarding.ideas.todo": "Any question will do",
   "onboarding.advice.auth": "The key was refused. Check it, or create a new one.",
   "onboarding.advice.authAt": "The key was refused. Check it, or create a new one at {page}.",
   "onboarding.advice.quota": "{provider} refused for quota or billing. Check the account's credits and limits, then try again.",

@@ -40,12 +40,15 @@ export function People({
   account,
   origin,
   personId,
+  add,
   onOpen,
 }: {
   readonly account: AccountActions;
   readonly origin?: string;
   /** Whose page it is; absent, everyone's. */
   readonly personId?: string | undefined;
+  /** Opened to add somebody, and which time that was asked for. */
+  readonly add?: number | undefined;
   readonly onOpen: OpenSettings;
 }) {
   const { client, workspaceId } = useWorkspace();
@@ -60,7 +63,7 @@ export function People({
   };
   const shared = { household, channels, reload, origin, onOpen };
   return personId === undefined ? (
-    <Everyone {...shared} left={left} />
+    <Everyone key={add ?? 0} {...shared} left={left} add={add !== undefined} />
   ) : (
     <PersonPage {...shared} account={account} personId={personId} onGone={setLeft} />
   );
@@ -82,7 +85,8 @@ function Everyone({
   origin,
   onOpen,
   left,
-}: PeopleData & { readonly left: string | undefined }) {
+  add,
+}: PeopleData & { readonly left: string | undefined; readonly add: boolean }) {
   const t = useT();
   const timeZone = useTimeZone();
   const me = usePerson();
@@ -90,7 +94,7 @@ function Everyone({
   useEffect(() => say(left), [say, left]);
   const busy = running !== undefined;
   const { askHousehold, dialog } = useHousehold();
-  const [invite, setInvite] = useState<{ readonly link?: PeopleLinkResult }>();
+  const [invite, setInvite] = useState<{ readonly link?: PeopleLinkResult } | undefined>(add ? {} : undefined);
   /** A link is said only when it is made: for one that was lost, another takes its place. */
   const renew = async ({ id, name, role, principalId }: InviteForPerson): Promise<Outcome<undefined>> => {
     const whose = principalId === null ? {} : { personId: principalId };

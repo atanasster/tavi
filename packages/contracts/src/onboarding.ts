@@ -209,6 +209,11 @@ export const OnboardingFlowStepSchema = z
     body: copy(ONBOARDING_BODY_MAX, true),
     /** The host forces `false` for `model`. */
     optional: z.boolean(),
+    /**
+     * An optional step that Welcome leaves for later: its first walk goes past it to the first question, and Home's
+     * checklist lists it. `tavi onboard` in a terminal asks it in its place.
+     */
+    later: z.literal(true).optional(),
     /** Model: preset ids; channels: channel kinds; apps: app ids. */
     featured: z.array(FlowRefSchema).max(ONBOARDING_FEATURED_MAX).readonly().optional(),
     /** One of `featured`. For the model step it applies only when no tool-capable Ollama is detected. */
@@ -247,6 +252,8 @@ export const OnboardingFlowStepSchema = z
     frame: ContributionIdSchema.optional(),
   })
   .superRefine((step, context) => {
+    if (step.later === true && !step.optional)
+      context.addIssue({ code: "custom", path: ["later"], message: "only an optional step can be left for later" });
     // `/welcome/done` is the closing screen: a step by that id could never be shown.
     if (step.id === ONBOARDING_DONE_STEP_ID)
       context.addIssue({

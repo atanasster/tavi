@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { TaviClient } from "@tavi/client/browser";
-import { isPlumbingOrigin, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
+import { isPlumbingOrigin, ONBOARDING_WHO_STEP_ID, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
 
 import { useResetOnChange } from "./hooks/use-reset-on-change.js";
 import { readThumbnail } from "./features/center/browser-api.js";
@@ -340,6 +340,13 @@ export function App({
   // In a chat somebody else shared they are theirs alone, as its name is.
   const chatEditable = offersChatContext && ownChat;
   const toAddDevice = (): void => navigate((now) => ({ ...now, ...settingsPage("hardware"), addDevice: (now.addDevice ?? 0) + 1 }));
+  /** Where nobody signs in yet, that is said first: who will use Tavi here. */
+  const toAddPerson = (): void =>
+    navigate((now) =>
+      account === undefined
+        ? { ...now, route: "welcome", stepId: ONBOARDING_WHO_STEP_ID, welcomeAll: undefined }
+        : { ...now, ...settingsPage("people"), addPerson: (now.addPerson ?? 0) + 1 },
+    );
   const begin: NewChats = {
     own: newOwnSession,
     withPurpose: offersChatContext ? () => setAskingPurpose(true) : undefined,
@@ -607,7 +614,7 @@ export function App({
               // Pressed again there, Settings is its first page: on a phone, the list of the others.
               ...(next === "settings" && current.route === "settings"
                 ? settingsPage("overview")
-                : { route: next, settingsFind: undefined, addDevice: undefined }),
+                : { route: next, settingsFind: undefined, addDevice: undefined, addPerson: undefined }),
               ...NO_SCHEDULE_PAGE,
             }))
           }
@@ -694,6 +701,8 @@ export function App({
                   openArchive={openArchive}
                   freshContext={freshContext}
                   setSeededIdea={setSeededIdea}
+                  onAddPerson={admin && offersOnboarding ? toAddPerson : undefined}
+                  onAddDevice={begin.device}
                   navigate={navigate}
                 />
               ) : (

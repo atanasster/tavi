@@ -440,9 +440,17 @@
 .welcome-card > button {
   align-self: flex-start;
   margin-top: auto;
+.welcome-ask textarea {
+  width: 100%;
+  min-height: var(--height-textarea);
+}
+.welcome-ask + p {
+  margin-bottom: var(--space-3);
+}
 }
 /* What follows a row of cards (a note, a status) stands clear of them. */
-.welcome-cards + * {
+.welcome-cards + *,
+.welcome-ask + * {
   margin-top: var(--space-3);
 }
 .welcome-choices {

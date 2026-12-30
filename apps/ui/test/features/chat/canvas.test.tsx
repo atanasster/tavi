@@ -769,6 +769,28 @@ it("counts a running turn's step in the plan an earlier turn kept, when it has m
   expect(html).toContain("step 1 of 2: Search routes");
 });
 
+it("draws what comes under a chat's first answer once that answer is whole, and under no later one", () => {
+  const turn = (id: string, status: "running" | "completed"): CanvasRun =>
+    run(id, "Hello", { ...initialRunState({ taskId: "task-1" }), status }, { startedAt: "2026-09-27T20:29:52Z" });
+  const drawn = (runs: readonly CanvasRun[]) =>
+    renderToStaticMarkup(
+      <InWorkspace>
+        <Canvas
+          state={{ connection: "ready", runs }}
+          session={sessionsOf(runs).at(-1)}
+          firstAnswer={<p>What comes next</p>}
+          onSubmit={noop}
+          onDecide={noop}
+          onAbort={noop}
+          onExpand={noop}
+        />
+      </InWorkspace>,
+    ).split("What comes next").length - 1;
+  expect(drawn([turn("a", "running")])).toBe(0);
+  expect(drawn([turn("a", "completed")])).toBe(1);
+  expect(drawn([turn("a", "completed"), turn("b", "completed")])).toBe(1);
+});
+
 it("renders durable task details and recorded steps when there are no stream events", () => {
   const saved = run(
     "saved",

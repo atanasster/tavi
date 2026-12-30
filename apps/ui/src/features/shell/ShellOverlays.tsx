@@ -64,7 +64,14 @@ export function ShellOverlays({
           labels={{ newTask: newLabel }}
           onAction={{
             newTask: newSession,
-            settings: () => navigate((current) => ({ ...current, route: "settings", settingsFind: undefined, addDevice: undefined })),
+            settings: () =>
+              navigate((current) => ({
+                ...current,
+                route: "settings",
+                settingsFind: undefined,
+                addDevice: undefined,
+                addPerson: undefined,
+              })),
             ...(admin ? { models: () => navigate((current) => ({ ...current, ...settingsPage("models") })) } : {}),
           }}
         />

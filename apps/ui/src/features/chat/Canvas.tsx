@@ -93,6 +93,8 @@ export interface CanvasProps {
   readonly memoryUsedChip?: ((run: CanvasRun) => ReactNode) | undefined;
   /** After a turn: the card for a skill the agent offered in it (`SkillOfferCard`), given the session's turns. */
   readonly skillOffer?: ((run: CanvasRun, index: number, runs: readonly CanvasRun[]) => ReactNode) | undefined;
+  /** Under the chat's first answer, once it is whole: what a person setting Tavi up does next. */
+  readonly firstAnswer?: ReactNode;
   /** Under a turn: the agents it handed work to (`WorkerCards`). */
   readonly workerCards?: ((run: CanvasRun) => ReactNode) | undefined;
   /** How many of the chat's agents are at work now (not ended, not waiting on a person): said in the header, and pressing it goes to the first still going. */
@@ -277,6 +279,7 @@ export function Canvas({
   memoryCard,
   memoryUsedChip,
   skillOffer,
+  firstAnswer,
   workerCards,
   workersGoing = 0,
   heartbeatOffer,
@@ -616,6 +619,7 @@ export function Canvas({
             />
             {workerCards?.(run)}
             {skillOffer?.(run, index, runs)}
+            {index === 0 && run.run.status === "completed" ? firstAnswer : null}
           </Fragment>
         ))}
         {session !== undefined ? placedAt(session.runs.length) : null}

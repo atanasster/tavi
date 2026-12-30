@@ -199,6 +199,8 @@ export interface PageRoute {
   readonly settingsFind?: { readonly name: string } | undefined;
   /** A device is to be added on Home devices, and which time that was asked for: the page's alone, never in the address. */
   readonly addDevice?: number | undefined;
+  /** The same of a person on People. */
+  readonly addPerson?: number | undefined;
   /** The page of the chats list the URL names. */
   readonly chats?: ChatsView | undefined;
   /** The device the URL names, on a page of its own. */
@@ -279,6 +281,7 @@ export const settingsPage = (view: SettingsView, sub?: string, find?: string) =>
     settingsSub: appId === undefined ? sub : undefined,
     settingsFind: find === undefined ? undefined : { name: find },
     addDevice: undefined,
+    addPerson: undefined,
     appId,
     appConnect: undefined,
     appRooms: undefined,

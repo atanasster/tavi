@@ -104,12 +104,6 @@ export const welcome = {
   "welcome.model.chatGptMeta": "Влез; ползва лимита на абонамента ти за ChatGPT",
   "welcome.model.showAll": "Всички доставчици",
 
-  "welcome.detected.env": "Ползвай {variable} от средата на Tavi",
-  "welcome.detected.running": { one: "{name} работи с {count} модел", other: "{name} работи с {count} модела" },
-  "welcome.detected.noTools": "{name} работи, но няма модел, който може да ползва инструменти: {command}",
-  "welcome.detected.noToolsLoaded": "{name} работи, но няма модел, който може да ползва инструменти: зареди такъв, например {command}",
-  "welcome.detected.shellKeys":
-    "Услугата не вижда ключовете от терминала ти. Постави ключа или пусни {command} в терминал, за да го внесеш.",
   "welcome.home.title": "Модели вкъщи",
   "welcome.home.here": "Модел на този компютър",
   "welcome.home.hereMeta": "Безплатно, и данните остават при теб. Tavi избира подходящ и го изтегля, когато кажеш",
@@ -166,6 +160,12 @@ export const welcome = {
   "welcome.signIn.finish": "Довърши входа в отворения раздел ({link}, ако не се е отворил); тази страница ще продължи сама.",
   "welcome.signIn.open": "отвори {name}",
 
+  "welcome.detected.env": "Ползвай {variable} от средата на Tavi",
+  "welcome.detected.running": { one: "{name} работи с {count} модел", other: "{name} работи с {count} модела" },
+  "welcome.detected.noTools": "{name} работи, но няма модел, който може да ползва инструменти: {command}",
+  "welcome.detected.noToolsLoaded": "{name} работи, но няма модел, който може да ползва инструменти: зареди такъв, например {command}",
+  "welcome.detected.shellKeys":
+    "Услугата не вижда ключовете от терминала ти. Постави ключа или пусни {command} в терминал, за да го внесеш.",
   "welcome.key.paste": "Постави ключа.",
   "welcome.key.waitingOpenRouter": "Чакам OpenRouter…",
   "welcome.key.signInOpenRouter": "Вход с OpenRouter",
@@ -202,12 +202,6 @@ export const welcome = {
   "welcome.roles.testAgain": "Провери отново",
   "welcome.roles.mainReady": "Основният модел е готов: {model}",
   "welcome.roles.fastReady": "Бързият модел е готов: {model}",
-  "welcome.roles.failed": "Неуспех:",
-  "welcome.roles.failedLine": "{model}: {reason}",
-  "welcome.roles.itFailed": "не успя",
-  "welcome.roles.defaultRefused": "Не успях да задам основния модел.",
-  "welcome.roles.fastRefused": "Не успях да задам бързия модел.",
-
   "welcome.roles.sized":
     "{from} нямаше достатъчно място за чат, затова Tavi ползва свое копие, {model}, с {context}. То не заема повече място на диска, а {from} си остава какъвто беше.",
   "welcome.roles.wait": {
@@ -226,6 +220,12 @@ export const welcome = {
   "welcome.about.hours": "Часове, в които пулсът може да проверява",
   "welcome.about.hoursHint": "Пиши ЧЧ:ММ-ЧЧ:ММ, например 08:00-22:00.",
   "welcome.about.yourName": "името ти е {name}",
+  "welcome.roles.failed": "Неуспех:",
+  "welcome.roles.failedLine": "{model}: {reason}",
+  "welcome.roles.itFailed": "не успя",
+  "welcome.roles.defaultRefused": "Не успях да задам основния модел.",
+  "welcome.roles.fastRefused": "Не успях да задам бързия модел.",
+
   "welcome.about.yourZone": "часовата ти зона е {zone}",
   "welcome.about.remember": "Tavi ще запомни: {what}",
   "welcome.about.memoryPaused": "Паметта е на пауза: пазя ги само в настройките на това работно пространство.",
@@ -326,6 +326,9 @@ export const welcome = {
   "welcome.ideas.newWith": "Ново с {app}",
   "welcome.ideas.uses": "Ползва:",
   "welcome.ideas.usesAsking": "{capabilities} — пита, преди да действа",
+  "welcome.ideas.own": "Първият ти въпрос",
+  "welcome.ideas.ask": "Питай",
+  "welcome.ideas.orOne": "Или започни с едно от тези. Можеш да промениш думите, преди да ги изпратиш.",
   "welcome.ideas.tryLabel": "Пробвай: {idea}",
   "welcome.ideas.try": "Пробвай",
   "welcome.ideas.missingSearch": `Липсва: доставчик за търсене в мрежата. Tavi може да отваря страниците, които му дадеш, но не може да ги търси, докато не добавиш доставчик в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,

@@ -212,9 +212,8 @@ export const plugins = {
   "plugins.onboarding.service.title": "Tavi да работи постоянно",
   "plugins.onboarding.service.body":
     "Каналите, напомнянията и графиците работят само докато върви tavi serve. Tavi може да го пуска с компютъра, от твоя потребител, никога със sudo.",
-  "plugins.onboarding.ideas.title": "Опитай нещо",
-  "plugins.onboarding.ideas.body":
-    "Първо нещо, което да попиташ, според това какво може Tavi тук сега. Нищо не се изпраща, докато не го изпратиш.",
+  "plugins.onboarding.ideas.title": "Задай първия си въпрос",
+  "plugins.onboarding.ideas.body": "Питай Tavi каквото искаш, със свои думи.",
   "plugins.onboarding.ideas.week.label": "Планирай седмицата ми",
   "plugins.onboarding.ideas.week.prompt": "Помогни ми да планирам седмицата си: попитай ме какво имам, после предложи прост график.",
   "plugins.onboarding.ideas.research.label": "Проучи тема",
@@ -222,7 +221,7 @@ export const plugins = {
   "plugins.onboarding.ideas.remind.label": "Напомни ми по-късно",
   "plugins.onboarding.ideas.remind.prompt": "Напомни ми утре в 9:00 да проверя какво те попитах днес.",
   "plugins.onboarding.done.title": "Готово, можеш да започваш",
-  "plugins.onboarding.done.body": "Питай Tavi каквото искаш. Пропуснатите стъпки остават в списъка на „Начало“ и в tavi onboard.",
+  "plugins.onboarding.done.body": "Питай Tavi каквото искаш. Каквото още не е настроено, остава в списъка на „Начало“ и в tavi onboard.",
 
   // Думите за настройка на Telegram.
   "plugins.telegram.app.summary": "Пиши на Tavi от Telegram през бот, който създаваш.",

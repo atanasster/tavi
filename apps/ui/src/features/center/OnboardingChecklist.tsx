@@ -92,11 +92,14 @@ export function OnboardingChecklist({
   offer,
   ideas = false,
   now = CLOCK,
+  adds,
   onOpenStep,
 }: {
   /** The owner offers Ideas: after setup, Home says when the first ones come. */
   readonly ideas?: boolean;
   readonly now?: () => Date;
+  /** The buttons that add a person and a device (`AddNext`), once a model answers. */
+  readonly adds?: ReactNode;
   /** The heartbeat's first-run offer, when Home may show it; it renders nothing unless due. */
   readonly offer?: ((onDone: () => void) => ReactNode) | undefined;
   /** Welcome at `stepId`, or at the first open step. */
@@ -215,8 +218,8 @@ export function OnboardingChecklist({
       </section>
     );
   }
-  // Back for a newer flow, it continues at the first step it lists, not the first open one.
-  const continueAt = status.returning === undefined ? undefined : listed[0]?.step?.id;
+  // At the first step it lists: Welcome by itself goes past those left for later.
+  const continueAt = listed[0]?.step?.id;
   const fallback = flow.fallback ?? status.flowFallback;
   const total = status.steps.filter((step) => step.state !== "unavailable").length;
   const done = status.steps.filter((step) => step.state === "done").length;
@@ -254,6 +257,7 @@ export function OnboardingChecklist({
           </li>
         ))}
       </ul>
+      {requiredOpen ? null : adds}
       <div className="heartbeat-actions cluster">
         <Button size="sm" onClick={() => onOpenStep(continueAt)}>
           {t("center.onboarding.continue")}

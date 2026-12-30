@@ -156,7 +156,7 @@ function statusAnswered(page: Awaited<ReturnType<typeof opened>>): Promise<void>
 }
 
 describe("Welcome in the browser", () => {
-  it("sends a first run's bare chat to Welcome, and walks the model step to a verified default with no restart", async (ctx) => {
+  it("sends a first run's bare chat to Welcome, and has an answer after three screens, with no restart, then offers a person and a device", async (ctx) => {
     if (skip !== undefined) return ctx.skip(skip);
     const baseUrl = await stub();
     const { handle, bridge } = await owner(false);
@@ -184,9 +184,17 @@ describe("Welcome in the browser", () => {
     const model = async () => (await handle.runtime.store.services.modelConfig.getWorkspaceDefault("default"))?.target;
     expect(await until(model, (target) => target !== undefined)).toMatchObject({ model: "m1" });
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("heading", { level: 1, name: "About you" }).waitFor({ timeout: 20_000 });
+    await page.getByRole("heading", { level: 1, name: "Ask your first question" }).waitFor({ timeout: 20_000 });
     const verifications = await handle.runtime.store.asPort().repositories.onboarding.verifications("default", "model");
     expect(verifications.find((row) => row.role === "main")).toMatchObject({ ok: true, model: "m1" });
+
+    await page.getByRole("textbox", { name: "Your first question" }).fill("What is a good soup for a cold day?");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Add a device" }).waitFor({ timeout: 30_000 });
+    expect(await page.locator(".canvas").textContent()).toContain("What is a good soup for a cold day?");
+    // Nobody signs in here yet: a person begins with who will use Tavi.
+    await page.getByRole("button", { name: "Add a person" }).click();
+    await page.getByRole("heading", { level: 1, name: "Who will use Tavi here?" }).waitFor({ timeout: 20_000 });
   }, 120_000);
 
   it("with no flow installed, keeps a first run on the chat, and Welcome opened anyway says to run tavi onboard", async (ctx) => {

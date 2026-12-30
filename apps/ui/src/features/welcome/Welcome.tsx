@@ -96,7 +96,8 @@ export function Welcome(props: WelcomeProps) {
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh]);
 
-  const steps = useMemo(() => {
+  /** Every step that applies here. */
+  const every = useMemo(() => {
     if (flow === undefined || status === undefined) return [];
     const stateOf = (kind: OnboardingFlowStep["kind"]) => status.steps.find((step) => step.kind === kind)?.state;
     // Every step that applies here, done ones too, checked in the rail: the count is over the whole flow.
@@ -105,6 +106,14 @@ export function Welcome(props: WelcomeProps) {
       return state !== undefined && state !== "unavailable";
     });
   }, [flow, status]);
+  // Without the steps left for later, until one of them is opened (from Home's checklist), or all are asked for (`?all=1`).
+  const opensLater = every.some((step) => step.later === true && step.id === props.stepId);
+  const [walksLater, setWalksLater] = useState(false);
+  useEffect(() => {
+    if (opensLater) setWalksLater(true);
+  }, [opensLater]);
+  const walksEvery = props.all === true || opensLater || walksLater;
+  const steps = useMemo(() => (walksEvery ? every : every.filter((step) => step.later !== true)), [every, walksEvery]);
   const isDone = (candidate: OnboardingFlowStep): boolean => status?.steps.find((entry) => entry.kind === candidate.kind)?.state === "done";
   /** The first step after `from` still to do; -1 when none is (the closing words). */
   const openAfter = (from: number): number => steps.findIndex((candidate, at) => at > from && !isDone(candidate));
@@ -138,7 +147,7 @@ export function Welcome(props: WelcomeProps) {
    * step and the done screen name, with where to finish them later (SER8 UI-15).
    */
   const notDone = (current: OnboardingFlowStep | undefined): readonly OnboardingFlowStep[] =>
-    steps.filter((candidate) => candidate !== current && candidate.kind !== "ideas" && candidate.kind !== "info" && !isDone(candidate));
+    every.filter((candidate) => candidate !== current && candidate.kind !== "ideas" && candidate.kind !== "info" && !isDone(candidate));
   if (failure !== undefined && flow === undefined) return <Failure>{failure}</Failure>;
   if (flow === undefined || status === undefined) return <Pending label={t("welcome.page.loading")} className="notice" status />;
   const leave = (): void => props.onLeave();
@@ -221,6 +230,11 @@ export function Welcome(props: WelcomeProps) {
     props.onStep(onward());
   };
   const modelOpen = status.steps.find((candidate) => candidate.kind === "model")?.state !== "done";
+  /** Leaves Welcome for a chat: that is setup's end, as the last screen's *Go to Home* is, and Home says when ideas come. */
+  const toChat = (go: () => void): void => {
+    void completeOnboarding(client, workspaceId);
+    go();
+  };
   // Why the selected flow plugin's steps are not the ones shown: said politely, never blocking.
   const fallback = flow.fallback ?? status.flowFallback;
   const canBack = index > 0;
@@ -300,10 +314,10 @@ export function Welcome(props: WelcomeProps) {
               </>
             ) : (
               <>
-                {/* The last step: *Try it* leaves Welcome for a chat, so what was left open is said before it. */}
-                {step.kind === "ideas" ? <NotDoneSummary steps={notDone(step)} /> : null}
                 <StepBody
                   {...props}
+                  onTry={(prompt, ideaId) => toChat(() => props.onTry?.(prompt, ideaId))}
+                  onAsk={props.onAsk === undefined ? undefined : (question) => toChat(() => props.onAsk?.(question))}
                   step={step}
                   status={status}
                   providerId={flow.providerId}
@@ -311,6 +325,8 @@ export function Welcome(props: WelcomeProps) {
                   onDone={next}
                   onStatus={setStatus}
                 />
+                {/* The last step: its question leaves Welcome for a chat, so what was left open is said here. */}
+                {step.kind === "ideas" ? <NotDoneSummary steps={notDone(step)} /> : null}
               </>
             )}
             {canBack || canSkip || canContinue ? (
@@ -381,7 +397,14 @@ function StepBody(props: StepProps) {
     case "voice":
       return <VoiceStep {...props} />;
     case "ideas":
-      return <IdeasStep {...props} connectedBefore={props.appsBefore} onTry={(prompt, ideaId) => props.onTry?.(prompt, ideaId)} />;
+      return (
+        <IdeasStep
+          {...props}
+          connectedBefore={props.appsBefore}
+          onTry={(prompt, ideaId) => props.onTry?.(prompt, ideaId)}
+          onAsk={props.onAsk}
+        />
+      );
     case "info":
       return <InfoStep {...props} />;
     // The service is the terminal's.

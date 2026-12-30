@@ -39,6 +39,7 @@ export function Settings({
   sub: namedSub,
   find,
   addDevice,
+  addPerson,
   ruleId,
   apps = {},
   onApps = () => undefined,
@@ -67,6 +68,8 @@ export function Settings({
   readonly find?: { readonly name: string } | undefined;
   /** Home devices is opened to add one, and which time that was asked for. */
   readonly addDevice?: number | undefined;
+  /** The same of a person on People. */
+  readonly addPerson?: number | undefined;
   /** A rule Permissions points out: the one an approval's "Always" row linked to. */
   readonly ruleId?: string | undefined;
   /** Where Apps is (an app, its connect sheet), and how to go elsewhere in it. */
@@ -156,7 +159,7 @@ export function Settings({
         return account === undefined ? (
           <PeopleOnChannels key={workspaceId} onOpen={onOpen} />
         ) : (
-          <People key={sub ?? ""} account={account} personId={sub} onOpen={onOpen} />
+          <People key={sub ?? ""} account={account} personId={sub} add={addPerson} onOpen={onOpen} />
         );
       case "hardware":
         return <Hardware key={workspaceId} sub={sub} add={addDevice} onOpen={onOpen} />;

@@ -100,12 +100,6 @@ export const welcome = {
   "welcome.model.chatGptMeta": "Sign in; uses your ChatGPT plan's allowance",
   "welcome.model.showAll": "Show all providers",
 
-  "welcome.detected.env": "Use the {variable} found in the owner's environment",
-  "welcome.detected.running": { one: "{name} is running with {count} model", other: "{name} is running with {count} models" },
-  "welcome.detected.noTools": "{name} is running but has no model that can use tools: {command}",
-  "welcome.detected.noToolsLoaded": "{name} is running but has no model that can use tools: load one that can, such as {command}",
-  "welcome.detected.shellKeys":
-    "Keys in your shell aren't visible to the service. Paste the key, or run {command} in a terminal to import it.",
   "welcome.home.title": "Models at home",
   "welcome.home.here": "A model on this computer",
   "welcome.home.hereMeta": "Free and private. Tavi picks one that fits, and downloads it when you say so",
@@ -162,6 +156,12 @@ export const welcome = {
   "welcome.signIn.finish": "Finish signing in in the tab that opened ({link} if none did); this page continues on its own.",
   "welcome.signIn.open": "open {name}",
 
+  "welcome.detected.env": "Use the {variable} found in the owner's environment",
+  "welcome.detected.running": { one: "{name} is running with {count} model", other: "{name} is running with {count} models" },
+  "welcome.detected.noTools": "{name} is running but has no model that can use tools: {command}",
+  "welcome.detected.noToolsLoaded": "{name} is running but has no model that can use tools: load one that can, such as {command}",
+  "welcome.detected.shellKeys":
+    "Keys in your shell aren't visible to the service. Paste the key, or run {command} in a terminal to import it.",
   "welcome.key.paste": "Paste the key.",
   "welcome.key.waitingOpenRouter": "Waiting for OpenRouter…",
   "welcome.key.signInOpenRouter": "Sign in with OpenRouter",
@@ -198,12 +198,6 @@ export const welcome = {
   "welcome.roles.testAgain": "Test again",
   "welcome.roles.mainReady": "Inference ready: {model}",
   "welcome.roles.fastReady": "Fast model ready: {model}",
-  "welcome.roles.failed": "Failed:",
-  "welcome.roles.failedLine": "{model}: {reason}",
-  "welcome.roles.itFailed": "it failed",
-  "welcome.roles.defaultRefused": "The default model was not set.",
-  "welcome.roles.fastRefused": "The fast model was not set.",
-
   "welcome.roles.sized":
     "{from} had too little room for a chat, so Tavi uses its own copy, {model}, with {context}. It takes no more disk space, and {from} is as it was.",
   "welcome.roles.wait": {
@@ -221,6 +215,12 @@ export const welcome = {
   "welcome.about.hours": "Hours the heartbeat may check in",
   "welcome.about.hoursHint": "Use HH:MM-HH:MM, such as 08:00-22:00.",
   "welcome.about.yourName": "your name is {name}",
+  "welcome.roles.failed": "Failed:",
+  "welcome.roles.failedLine": "{model}: {reason}",
+  "welcome.roles.itFailed": "it failed",
+  "welcome.roles.defaultRefused": "The default model was not set.",
+  "welcome.roles.fastRefused": "The fast model was not set.",
+
   "welcome.about.yourZone": "you're in {zone}",
   "welcome.about.remember": "Tavi will remember: {what}",
   "welcome.about.memoryPaused": "Memory is paused: these are kept in this workspace's settings only.",
@@ -322,6 +322,9 @@ export const welcome = {
   "welcome.ideas.newWith": "New with {app}",
   "welcome.ideas.uses": "Uses:",
   "welcome.ideas.usesAsking": "{capabilities} — asks before acting",
+  "welcome.ideas.own": "Your first question",
+  "welcome.ideas.ask": "Ask",
+  "welcome.ideas.orOne": "Or start from one of these. You can change the words before you send them.",
   "welcome.ideas.tryLabel": "Try it: {idea}",
   "welcome.ideas.try": "Try it",
   "welcome.ideas.missingSearch": `Missing: a web search provider. Tavi can open the pages it is given, but cannot search for them until you add one in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,

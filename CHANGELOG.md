@@ -23,6 +23,9 @@ change behaviour or stored data.
   once whether Tavi should also start at every login (`--login`, `--no-login`), needs no administrator, and starts the door
   too once it is on. It works through the same launchd, systemd or Task Scheduler service as `tavi setup service`, and
   leaves one that you wrote or changed yourself as it is.
+- **Setup in the browser asks three things**: who will use Tavi here, the model, and your first question, which it sends. The rest
+  waits on Home's checklist, and `tavi onboard` still asks it all. Under the first answer, **Add a person** and **Add a device**
+  stand side by side.
 - `tavi` alone says five things to begin with; the whole list is `tavi help`.
 - `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
   PATH line. Your data stays unless you say `--delete-data`.
@@ -33,9 +36,6 @@ change behaviour or stored data.
 - `install.ps1` says that Tavi is running and stops before it changes anything, where Windows could not replace it.
 
 ### Fixed
-
-- The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.
-- Setup and `tavi models test` no longer call a model on this computer ready when its server gives it too little context for a chat:
 - **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
   Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
   Models are offered once each has been tried on a computer of that size. *A model on another computer at home* finds an
@@ -44,6 +44,9 @@ change behaviour or stored data.
   and your own model stays as it is.
 - The model check says how long a new chat's first answer takes to begin. Where it is quick enough, setup offers to list every
   tool up front.
+
+- The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.
+- Setup and `tavi models test` no longer call a model on this computer ready when its server gives it too little context for a chat:
   Ollama as it installs passed, and the first message then failed. They ask the server how much it gives, measure what a
   chat's first request takes of it, and say where to raise it.
 - A chat whose first message is longer than the model's context no longer says to `/compact` it, which frees nothing there. It says

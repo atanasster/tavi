@@ -47,9 +47,20 @@ export function useChatNavigation({
   /** A chat is begun: what was set up for one before it is not its. */
   readonly onBegin: () => void;
 }) {
+  /** The chat begun from Welcome: `next` until its first message gives it an id. */
+  const [fromWelcome, setFromWelcome] = useState<"next" | { readonly taskId: string }>();
+  const shownTaskId = current?.taskId;
+  useEffect(() => {
+    if (fromWelcome === "next" && shownTaskId !== undefined) setFromWelcome({ taskId: shownTaskId });
+  }, [fromWelcome, shownTaskId]);
+  /** That chat is on screen: under its first answer, a person and a device can be added. */
+  const welcomed = fromWelcome === "next" || (fromWelcome !== undefined && fromWelcome.taskId === shownTaskId);
+  /** Another chat is opened or begun: where Welcome's had no message yet, that one is not it. */
+  const leaveWelcome = (): void => setFromWelcome((now) => (now === "next" ? undefined : now));
   /** An empty canvas, until the first message's own entry appears. */
   const begin = (): void => {
     onBegin();
+    leaveWelcome();
     setDraft(new Set(runs.map((run) => run.id)));
   };
   /** A new chat, of `parent` or of its own: it starts from no idea (*Try it* names its own after this). */
@@ -89,6 +100,7 @@ export function useChatNavigation({
   };
   const select = (taskId: string) => {
     setDraft(undefined);
+    leaveWelcome();
     navigate((page) => ({ ...page, route: "chat", taskId }));
   };
   /**
@@ -107,6 +119,7 @@ export function useChatNavigation({
   /** A task another route names (a routine's run, a schedule's fire, an Activity row), opened in the chat. */
   const follow = async (taskId: string): Promise<void> => {
     await store.openTask(taskId);
+    leaveWelcome();
     navigate((current) => ({ ...current, route: "chat", taskId }));
   };
   /** A chat a transcript card links to (a past-chat search's), opened in place; stable, so a card does not re-render for it. */
@@ -116,6 +129,7 @@ export function useChatNavigation({
   /** A task another route names, opened in the chat with its panel on `tab`. */
   const followWithPanel = async (taskId: string, where: "activity" | "memory" | "setup"): Promise<void> => {
     await store.openTask(taskId);
+    leaveWelcome();
     // The chat's memory is a section of its panel's Setup.
     const spot: PanelSpot =
       where === "activity" ? { tab: "activity" } : { tab: "setup", section: where === "memory" ? "memory" : "instructions" };
@@ -189,7 +203,21 @@ export function useChatNavigation({
     setSeededIdea(ideaId);
     setComposerSeed((before) => ({ text: prompt, key: (before?.key ?? 0) + 1 }));
   };
+  /** Welcome's *Try it*: an idea's prompt, as above. */
+  const tryFromWelcome = (prompt: string, ideaId: string | undefined): void => {
+    tryIdeaPrompt(prompt, ideaId);
+    setFromWelcome("next");
+  };
+  /** The first question, which the person wrote and sent in Welcome: it starts a chat of its own at once. */
+  const askFromWelcome = (question: string): void => {
+    startChat(undefined, { own: true });
+    store.submit(question, { asPrompt: true, viewing: undefined });
+    setFromWelcome("next");
+  };
   return {
+    welcomed,
+    tryFromWelcome,
+    askFromWelcome,
     newSession,
     newFreshSession,
     newPrivateSession,

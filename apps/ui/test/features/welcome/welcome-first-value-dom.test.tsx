@@ -11,12 +11,13 @@ import axe from "axe-core";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AddNext } from "../../../src/features/center/AddNext.js";
 import { OnboardingChecklist, promiseWords } from "../../../src/features/center/OnboardingChecklist.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { CHIPS_REREAD_MS, CHIPS_WATCH_MS, connectedApps, IdeasStep, newCapabilities } from "../../../src/features/welcome/IdeasStep.js";
 import { announceOnboardingChanged } from "../../../src/features/welcome/onboarding-api.js";
 import { InWorkspace } from "../../support/workspace.js";
-import { flush, settledBy, unmountAll } from "../../support/dom.js";
+import { fill, flush, settledBy, unmountAll } from "../../support/dom.js";
 
 /**
  * Setup's first value and its checklist: the ideas step's chips at once, upgraded in place when the
@@ -114,7 +115,7 @@ function status(overrides: Partial<OnboardingStatus> = {}): OnboardingStatus {
       { kind: "about", state: "todo", detail: "Your name and time zone" },
       { kind: "apps", state: "done", detail: "Gmail", items: [{ id: "gmail", label: "Gmail", state: "connected" }] },
       { kind: "search", state: "todo", detail: "Web search is not set up" },
-      { kind: "ideas", state: "todo", detail: "Try a first idea" },
+      { kind: "ideas", state: "todo", detail: "Any question will do" },
     ],
     complete: true,
     firstRun: false,
@@ -157,8 +158,8 @@ describe("the ideas step", () => {
     expect(document.activeElement).toBe(document.body);
     await click(button(page, "Try it"));
     expect(onTry).toHaveBeenCalledWith("Draft a reply to Dana.", "i1");
-    // Nothing here is a chat turn: only Ideas' own reads, its refresh and the try mark.
-    expect(sent.every((entry) => entry.command === "ideas")).toBe(true);
+    // Nothing here is a chat turn: only Ideas' own reads, its refresh and the try mark, and which models are connected.
+    expect([...new Set(sent.map((entry) => entry.command))].sort()).toEqual(["ideas", "models"]);
     vi.useRealTimers();
     const results = await axe.run(page, { rules: { region: { enabled: false } } });
     expect(results.violations.map((violation) => violation.id)).toEqual([]);
@@ -198,6 +199,60 @@ describe("the ideas step", () => {
       />,
     );
     expect(slow.actions()).not.toContain("ideas:refresh");
+  });
+
+  it("starts a chat with the person's own question, on Enter or Ask, and never with an empty one", async () => {
+    const { client } = owner({ "ideas:settings": new Error("not offered") });
+    const onAsk = vi.fn();
+    const page = await mount(
+      <IdeasStep
+        connectedBefore={NONE_BEFORE}
+        client={client}
+        workspaceId="default"
+        step={IDEAS_STEP}
+        status={status()}
+        onTry={() => {}}
+        onAsk={onAsk}
+      />,
+    );
+    const box = page.querySelector("textarea");
+    expect(box?.labels?.[0]?.textContent).toBe("Your first question");
+    expect(button(page, "Ask")?.disabled).toBe(true);
+    await fill(box, "  What is a good soup for a cold day?  ");
+    await click(button(page, "Ask"));
+    expect(onAsk).toHaveBeenLastCalledWith("What is a good soup for a cold day?");
+    const press = async (init: KeyboardEventInit): Promise<void> =>
+      await act(
+        async () => void box?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init })),
+      );
+    await press({ shiftKey: true });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    await press({});
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    const results = await axe.run(page, { rules: { region: { enabled: false } } });
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
+  });
+
+  it("looks for no new ideas while the only model runs at home: the first question would wait for them", async () => {
+    const home = owner({
+      "ideas:settings": IDEAS_ON,
+      "ideas:chips": { chips: [{ label: "Look something up", prompt: "Search." }] },
+      "ideas:refresh": { status: "started" },
+      "models:list": [{ id: "ollama", localOnly: true }],
+    });
+    const page = await mount(
+      <IdeasStep
+        connectedBefore={NONE_BEFORE}
+        client={home.client}
+        workspaceId="default"
+        step={IDEAS_STEP}
+        status={status()}
+        onTry={() => {}}
+      />,
+    );
+    expect(page.textContent).toContain("Look something up");
+    expect(home.actions()).toContain("models:list");
+    expect(home.actions()).not.toContain("ideas:refresh");
   });
 
   it("stops reading once left, and stops by itself after two minutes without new ideas", async () => {
@@ -368,6 +423,26 @@ const HEARTBEAT_OFFER = () => (
 );
 
 describe("the setup checklist on Home", () => {
+  it("offers to add a person and a device once a model answers, not before", async () => {
+    const onPerson = vi.fn();
+    const onDevice = vi.fn();
+    const card = async (answer: OnboardingStatus, withDevices = true): Promise<HTMLElement> =>
+      await mount(
+        <InWorkspace client={owner({ "onboarding:flow": FLOW, "onboarding:status": answer }).client} workspaceId="default">
+          <OnboardingChecklist onOpenStep={() => {}} adds={<AddNext onPerson={onPerson} onDevice={withDevices ? onDevice : undefined} />} />
+        </InWorkspace>,
+      );
+    const ready = await card(status());
+    await click(button(ready, "Add a person"));
+    await click(button(ready, "Add a device"));
+    expect(onPerson).toHaveBeenCalledTimes(1);
+    expect(onDevice).toHaveBeenCalledTimes(1);
+    expect(button(await card(status(), false), "Add a device")).toBeUndefined();
+    const none = await card(status({ steps: [{ kind: "model", state: "todo", detail: "" }], complete: false, open: ["model"] }));
+    expect(none.textContent).toContain("Setup checklist");
+    expect(button(none, "Add a person")).toBeUndefined();
+  });
+
   it("lists the open steps, each opening its Welcome step, and says where a terminal's step is done", async () => {
     const withService = status();
     const { client } = owner({
@@ -398,7 +473,8 @@ describe("the setup checklist on Home", () => {
     await click(button(page, "Web search"));
     expect(onOpenStep).toHaveBeenCalledWith("search");
     await click(button(page, "Continue setup"));
-    expect(onOpenStep).toHaveBeenLastCalledWith(undefined);
+    // At the first one listed: opened at none, Welcome would go past those it leaves for later.
+    expect(onOpenStep).toHaveBeenLastCalledWith("about");
     expect(page.textContent).toContain("Channels and schedules stop when tavi serve stops · in a terminal: tavi setup service");
     unmountAll();
     // An owner on another data directory: the row's command is the one for it (SER8 UI-12).
