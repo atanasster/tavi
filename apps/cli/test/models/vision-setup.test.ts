@@ -79,7 +79,7 @@ describe("the vision model a machine is offered", () => {
     expect(lines).not.toContain("This is WSL");
     const wsl = visionSetupPlan({ totalBytes: 8 * GIB, platform: "linux", arch: "x64", dataDirectory: "/d", wsl: true });
     expect(visionSetupLines(wsl).join("\n")).toContain("This is WSL: it reads the memory WSL gives its VM");
-    expect(lines).toContain("16K context (enough for the compact tools of the device profile");
+    expect(lines).toContain("16K context (enough for the voice tools of the device profile");
   });
 
   it("prints PowerShell's commands on Windows, and quotes a path with an apostrophe for each shell", () => {

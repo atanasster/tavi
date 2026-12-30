@@ -14,6 +14,8 @@ change behaviour or stored data.
   chat's first request takes of it, and say where to raise it.
 - A chat whose first message is longer than the model's context no longer says to `/compact` it, which frees nothing there. It says
   that the context is too small, and where to raise it.
+- The context a local model needs is 64K, or 16K with `tools.profile compact`: the docs, the connect step and `tavi models suggest`
+  said 48K and 8K, and a model that reads tools as JSON does not fit a chat in either. A test measures the requests they rest on.
 - `tavi models set-default` and `set-role` no longer warn that `tavi-2b` is missing when Ollama lists it as `tavi-2b:latest`. The
   model is saved as Ollama lists it, so its context and its role are checked too.
 - `install.sh`, run in a Windows shell such as Git Bash, names the PowerShell command that installs Tavi there, instead of sending

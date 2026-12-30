@@ -1,6 +1,6 @@
 import { totalmem } from "node:os";
 
-import { ModelPriceSheetSchema, type ModelPriceSheet, type ToolProfile } from "@tavi/contracts";
+import { ModelPriceSheetSchema, TURN_SIZES, type ModelPriceSheet, type ToolProfile } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { freeBytesAt } from "../../shared/disk.js";
 import {
@@ -39,20 +39,10 @@ export const RESOLVER_KEY_HINT =
 
 /** Each resolver call's deadline: a suggestion is never worth a long wait. */
 const RESOLVER_TIMEOUT_MS = 2_000;
-/**
- * An agent turn carries tools and a long system prompt, about 36K tokens on the full profile
- * (`reports/low-memory-profile/00-baseline.json`): the context a local model must hold, with room for the reply.
- */
-const LOCAL_MIN_CONTEXT = 49_152;
-/**
- * Under `tools.profile compact` a turn carries ~10 tools and a short prompt (~7K tokens): 8K still holds it. A `voice`
- * turn carries fewer still.
- */
-const LOCAL_MIN_CONTEXT_COMPACT = 8_192;
 
-/** The context a local model must hold for a workspace on `profile`. */
+/** The context a local model must hold for a workspace on `profile`: a chat's first request, and room for the reply. */
 function localMinContext(profile: ToolProfile | undefined): number {
-  return profile === "compact" || profile === "voice" ? LOCAL_MIN_CONTEXT_COMPACT : LOCAL_MIN_CONTEXT;
+  return TURN_SIZES[profile ?? "full"].enough;
 }
 /** Share of the machine's memory a local model may use, leaving room for the OS and tavi. */
 const LOCAL_MEMORY_SHARE = 0.75;
@@ -100,7 +90,7 @@ export interface SuggestDependencies {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof globalThis.fetch;
   readonly machine?: MachineLimits;
-  /** The workspace's `tools.profile`: `compact` asks for a local model that holds 8K, not 48K. */
+  /** The workspace's `tools.profile`: how much context a local model must hold (`TURN_SIZES`). */
   readonly toolProfile?: ToolProfile;
 }
 

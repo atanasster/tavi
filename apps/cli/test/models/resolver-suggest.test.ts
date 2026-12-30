@@ -120,7 +120,7 @@ describe("suggestModels", () => {
       providers: "ollama",
       needs: "tools",
       optimize: "quality",
-      min_context: "49152",
+      min_context: "65536",
       max_memory_gb: "12",
       max_vram_gb: "12",
       max_disk_gb: "200",
@@ -137,14 +137,14 @@ describe("suggestModels", () => {
     expect(suggestions?.catalogVersion).toBe("2026-11-01.1");
   });
 
-  it("asks for an 8K local model under tools.profile compact, and 48K under full", async () => {
+  it("asks for the context a turn needs: 16K under tools.profile compact, 64K under full", async () => {
     const compact = fakeResolver();
     await suggestModels([ollama], machine, { env: { RESOLVER_KEY: KEY }, fetch: compact.fetch, toolProfile: "compact" });
-    expect(compact.calls[0]?.url.searchParams.get("min_context")).toBe("8192");
+    expect(compact.calls[0]?.url.searchParams.get("min_context")).toBe("16384");
     clearRhumbCache();
     const full = fakeResolver();
     await suggestModels([ollama], machine, { env: { RESOLVER_KEY: KEY }, fetch: full.fetch, toolProfile: "full" });
-    expect(full.calls[0]?.url.searchParams.get("min_context")).toBe("49152");
+    expect(full.calls[0]?.url.searchParams.get("min_context")).toBe("65536");
   });
 
   it("always sends max_memory_gb, and leaves out limits it could not read", async () => {
@@ -355,11 +355,11 @@ describe("tavi models suggest", () => {
       expect(await main(["models", "suggest", "--data-dir", directory], { io: captured.io }), captured.stderr()).toBe(EXIT.ok);
       return resolver.calls.find((call) => call.url.pathname === "/v1/resolve")?.url.searchParams.get("min_context");
     };
-    expect(await minContext()).toBe("49152");
+    expect(await minContext()).toBe("65536");
 
     const set = capture();
     expect(await main(["config", "set", "tools.profile", "compact", "--data-dir", directory], { io: set.io }), set.stderr()).toBe(EXIT.ok);
-    expect(await minContext()).toBe("8192");
+    expect(await minContext()).toBe("16384");
   });
 
   it("uses a key stored as the credential rhumb when RHUMB_KEY is unset", async () => {

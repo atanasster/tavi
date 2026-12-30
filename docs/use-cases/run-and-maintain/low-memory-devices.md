@@ -7,7 +7,7 @@ Run Tavi on a 2–4 GB single-board computer or mini-PC: a short tool list and p
 
 ## 1. Keep fewer tools up front
 
-A turn normally lists every tool Tavi has, about 36K tokens with its prompt: more than an 8K–16K local model can hold. Run `tavi config set tools.profile compact` to list only a small everyday core (reminders, to-dos, memory, web search and `tools.search`) and find the rest with `tools.search` when a chat needs one.
+A turn normally lists every tool Tavi has, and with its prompt needs a context of 64K: more than a small local model is given. Run `tavi config set tools.profile compact` to need 16K and to list only a small everyday core (reminders, to-dos, memory, web search and `tools.search`) and find the rest with `tools.search` when a chat needs one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/low-memory-devices/01-keep-fewer-tools-up-front-dark.svg">

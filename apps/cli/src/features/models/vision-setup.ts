@@ -42,8 +42,8 @@ const VISION_CONNECTION_ID = "vision";
 const visionAliasOf = (choice: VisionModelChoice): string => choice.label.toLowerCase().replaceAll(/\s+/g, "-");
 
 /**
- * The `llama-server` context a tier's model is served with. A board of 2 or 4 GB runs the device profile, whose compact
- * tools and one picture fit 16K; a larger machine is offered Tavi's full tools, which need 48K or more.
+ * The `llama-server` context a tier's model is served with. A board of 2 or 4 GB runs the device profile, whose few
+ * voice tools and one picture fit 16K; a larger machine is offered Tavi's full tools, which need 64K.
  */
 const VISION_CONTEXT_TOKENS: Readonly<Record<VisionTier, number>> = { "2gb": 16_384, "4gb": 16_384, "8gb": 65_536, "16gb": 65_536 };
 
@@ -124,7 +124,7 @@ export function visionSetupLines(plan: VisionSetupPlan): readonly string[] {
       : []),
     "",
     plan.board
-      ? `Fetch it, check it against its pinned SHA-256, serve it on port ${String(VISION_PORT)} with a ${String(plan.contextTokens / 1024)}K context (enough for the compact tools of the device profile, not Tavi's full tools), and connect it as the board's one model: the vision role and the default, so Home reads the camera's pictures with it:`
+      ? `Fetch it, check it against its pinned SHA-256, serve it on port ${String(VISION_PORT)} with a ${String(plan.contextTokens / 1024)}K context (enough for the voice tools of the device profile, not Tavi's full tools), and connect it as the board's one model: the vision role and the default, so Home reads the camera's pictures with it:`
       : `Fetch it, check it against its pinned SHA-256, serve it on port ${String(VISION_PORT)} with a ${String(plan.contextTokens / 1024)}K context, and connect it as a connection of its own, bound to the vision role, which describes pictures for a chat whose model reads none (your chat model and default stay as they are):`,
     ...plan.commands.map((command) => `  ${command}`),
     "",

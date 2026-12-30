@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { ATTENDED_TASK_POLICY, TOOL_PROFILES, TURN_REPLY_TOKENS, TURN_SIZES, type ToolProfile } from "@tavi/contracts";
 import { promptTextChars } from "@tavi/agent-host/openai-stream-compat";
 import { turnSizedProbe } from "@tavi/runtime";
@@ -10,9 +14,10 @@ import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
 /**
  * How much of a model's context a chat's first request takes, measured on the request itself: `TURN_SIZES`, which a
- * model test holds a local server to.
+ * model test holds a local server to, and every figure the docs and the app give a person setting one up.
  */
 
+const root = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const directories = temporaryDirectories({ prefix: "tavi-turn-size-" });
 const measured = {} as Record<ToolProfile, { readonly tools: number; readonly text: number }>;
 
@@ -97,5 +102,27 @@ describe("a chat's first request", () => {
     const { toolChars, textChars } = TURN_SIZES[profile];
     expect(chars?.raw).toBeGreaterThanOrEqual(toolChars + textChars);
     expect(chars?.raw).toBeLessThanOrEqual((toolChars + textChars) * 1.1 + 2_000);
+  });
+
+  it("is said in the docs and the app as measured: the context for all the tools, and for the compact ones", () => {
+    const [full, compact] = [TURN_SIZES.full, TURN_SIZES.compact].map(({ enough }) => `${String(enough / 1024)}K`);
+    for (const file of [
+      "README.md",
+      "docs/CLI.md",
+      "docs/CONFIGURATION.md",
+      "docs/LOW-MEMORY.md",
+      "docs/use-cases/run-and-maintain/local-models.md",
+      "docs/use-cases/run-and-maintain/low-memory-devices.md",
+      "packages/contracts/src/locales/en/connect.ts",
+      "packages/contracts/src/locales/bg/connect.ts",
+      "packages/contracts/src/locales/en/onboarding.ts",
+      "packages/contracts/src/locales/bg/onboarding.ts",
+    ]) {
+      const text = readFileSync(join(root, file), "utf8");
+      expect(text, file).toContain(full);
+      expect(text, file).toContain(compact);
+      // What they said before anybody measured it.
+      expect(text, file).not.toMatch(/32,768-token context|\b(?:36K|48K)\b|\b8K(?: is enough|–16K| or more| или повече)/u);
+    }
   });
 });

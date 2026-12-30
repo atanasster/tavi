@@ -4,7 +4,7 @@ For the step-by-step how-to, with what each command prints, see [Run Tavi on a s
 
 ## 1. Enable the compact tool profile and prompt preset
 
-By default, a local model receives Tavi's full toolset (~100 tools, ~36K prompt tokens) so it does not have to search for tools. On a small device or an 8K–16K local model (such as Qwen3-4B or Llama 3.2 3B), switch to the compact profile and preset so only ~10 core everyday tools stay up front and everything else waits behind `tools.search`:
+By default, a local model receives Tavi's full toolset (~100 tools, 19,000 prompt tokens to one model and more than twice that to another, so it needs a 64K context) so it does not have to search for tools. On a small device or a local model with a 16K context (such as Qwen3-4B or Llama 3.2 3B), switch to the compact profile and preset so only ~10 core everyday tools stay up front and everything else waits behind `tools.search`:
 
 ```bash
 tavi config set tools.profile compact

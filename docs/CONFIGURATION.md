@@ -307,24 +307,28 @@ output tokens asked for (65,536 when none were), reasoning included, or after
 30 minutes, and the call fails saying so.
 
 A local server's context length is its own setting, not the model's: Ollama
-runs every model at 4,096 tokens unless told otherwise, and Tavi's prompt with
-its tools runs to about 36K. Such a server silently cuts what does not fit, and
+runs a model at 4,096 tokens on most computers unless told otherwise, and a chat's first
+request, with Tavi's instructions and its hundred tools, takes far more. How
+much is the model's own doing: gpt-oss writes tools out briefly and reads about
+19,000 tokens, and a model sent them as JSON, such as Qwen 3.5, more than twice
+that, so give it 64K. A server given less silently cuts what does not fit, and
 answers whatever end of the prompt it kept, so a call whose server reports
 reading far less than was sent (under one token per eight characters, tool
 definitions counted at half their JSON length, since a template such as
 gpt-oss's renders them far more compactly) fails with a note saying so and
 naming the setting to raise. On Ollama, set the
-context length in its Settings or with `OLLAMA_CONTEXT_LENGTH` (48K or more,
-64K for room to spare), or make a model of your own with `PARAMETER num_ctx 65536`
+context length in its Settings or with `OLLAMA_CONTEXT_LENGTH`, or make a model of your own with `PARAMETER num_ctx 65536`
 in a Modelfile. On llama.cpp's `llama-server`, `-c` sets it; Tavi reads it from the
 server's `/props` when it lists the server's models, and records there too whether
 a projector is loaded (`--mmproj`, `modalities.vision`), so a model of any name that
 the server reads images with is sent them. On LM Studio, it is the model's
 Context Length in its load settings.
-Under `tools.profile compact` (or `voice`) a turn is about 7K tokens or less, so 8K is enough
-(`PARAMETER num_ctx 8192`); `tavi models suggest` asks for that much. It reads
+Under `tools.profile compact` the same request is about 5,400 tokens to gpt-oss
+and 11,900 to Qwen 3.5, so give it 16K (`PARAMETER num_ctx 16384`), and under
+`voice` 8K. `tavi models test` holds a server on this computer to the request
+itself, and `tavi models suggest` asks for these figures. It reads
 the stored `tools.profile` only: an owner started with `--tool-profile compact`
-(or `TAVI_TOOL_PROFILE`) still gets a 48K suggestion.
+(or `TAVI_TOOL_PROFILE`) still gets a 64K suggestion.
 
 Ollama also unloads a model five minutes after its last request, so the next
 turn waits for it to load again. `tavi serve --local-keep-alive -1` (or
@@ -497,7 +501,7 @@ tavi config unset <key>         # back to the default
 | `models.promptLayout` | `v1`, `v2` | `v2` | How a model call's prompt is laid out for prompt caching. `v2` is the cache-stable layout (see [ARCHITECTURE.md](ARCHITECTURE.md#token-and-prompt-cache-behaviour)), the default; `v1` is the layout earlier releases sent, and setting it is the rollback. Read on every model call, so a change reaches a running task's next call. |
 | `tasks.home` | `tavi`, `mcp:<server>` | `tavi` | Where you keep your tasks. `tavi`: Tavi's own to-do list (`todos.*`). `mcp:<server>`: a task app connected as an MCP server (such as `tavi mcp add todoist --preset todoist`); the system prompt then sends your to-dos there and `todos.*` keep only Tavi's own follow-ups. No sync: `tavi todos export`, or ask in a chat to move them ([AUTOMATION.md](AUTOMATION.md#to-dos)). |
 | `models.toolDeferral` | `auto`, `on`, `off` | `auto` | Whether an attended chat's rarely used built-in tools wait behind `tools.search` under `v2`. `auto` defers them unless the chat runs on a local model, which keeps the whole list; `on` always; `off` never. Whatever it says, a list past the 128 tools one request may carry defers the families. See [TOOLS-AND-SKILLS.md](TOOLS-AND-SKILLS.md#how-a-turns-tool-list-is-built). |
-| `tools.profile` | `full`, `compact`, `voice` | `full` | Upfront tool set for attended chats. `compact` keeps a small everyday core (~10 tools + `tools.search`) up front and defers every other authorized tool behind `tools.search` (including on `--local-only` models), cutting turn-1 prompt size for 8K–16K local models. `voice` offers only `tools.voiceCore`, no `tools.search`, and at most two model steps a turn (three when the first only reads memory or has a proposal refused, up to ten while it moves the device), for spoken chats on a device. `tavi serve --tool-profile` overrides it for every workspace on that owner. See [TOOLS-AND-SKILLS.md](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice). |
+| `tools.profile` | `full`, `compact`, `voice` | `full` | Upfront tool set for attended chats. `compact` keeps a small everyday core (~10 tools + `tools.search`) up front and defers every other authorized tool behind `tools.search` (including on `--local-only` models), cutting turn-1 prompt size for 16K local models. `voice` offers only `tools.voiceCore`, no `tools.search`, and at most two model steps a turn (three when the first only reads memory or has a proposal refused, up to ten while it moves the device), for spoken chats on a device. `tavi serve --tool-profile` overrides it for every workspace on that owner. See [TOOLS-AND-SKILLS.md](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice). |
 | `tools.voiceCore` | comma-separated tool ids, 1–8 | `reminders.spoken,reminders.list,reminders.cancel,memory.search` | The only tools a chat under `tools.profile voice` is offered. Set, it holds the chats of [devices served by name](DEVICE.md#devices-by-name) to it too, whatever the profile, except one given [tools of its own](DEVICE.md#how-it-speaks). `reminders.spoken` is the compact spoken form of `reminders.create` (a once-only or daily reminder), offered only to a voice core. An id the workspace does not have, or may not use, is left out. Where the computer's own screen has [pages for what you ask](DEVICE.md#devices-by-name), what is said to it is also offered `prices.quote`, `weather.forecast` and `screen.pages`. |
 | `browser.noThumbnailHosts` | comma-separated hosts (`*.domain` matches subdomains), `none` | common webmail and payment hosts, and `*.bank` | Hosts whose pages never get a Command Center thumbnail. Replaces the default list. |
 | `browser.sessionIdleMinutes` | whole minutes, `0`–`1440` | `30` | How long a browser session nobody is using stays open before it closes; its sign-ins stay in the profile. `0` keeps it until it is closed. |

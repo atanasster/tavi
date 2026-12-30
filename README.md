@@ -90,7 +90,7 @@ time, with the real screens.
   configure ([PRIVACY](docs/PRIVACY.md)).
 - **Any model.** OpenRouter, OpenAI, Anthropic, Gemini, a local Ollama, or any
   OpenAI-compatible endpoint, with separate roles for a main and a fast model.
-  A local model needs a context of 48K tokens or more (64K to spare): Ollama's default is 4K
+  A local model needs a context of 64K tokens, or 16K with a short tool list (`tools.profile compact`): Ollama's own default is often 4K
   ([CONFIGURATION](docs/CONFIGURATION.md#failover)). On a local model, connection tests,
   heartbeat checks, the ideas run, meaning search and chat titles allow for its slower pace, and an
   embedding model is kept out of chat pickers and offered for meaning search instead. A model picked
@@ -303,7 +303,7 @@ in that session cannot reach it: start it from the desktop or the logon task.
 
 **Small devices.** On a 2–4 GB board or mini-PC, `tavi serve --low-memory`
 runs SQLite in-process with a small cache, `tavi config set tools.profile compact`
-keeps a short tool list for an 8K–16K local model, `tavi serve --profile device`
+keeps a short tool list for a 16K local model, `tavi serve --profile device`
 suits a board that speaks its replies (it answers under the voice prompt), `tavi service unit --model-server llama`
 keeps the board's `llama-server` (or Ollama) running and started before the owner (run as a normal user,
 `tavi service unit` renders a `systemctl --user` unit that runs as you; `--scope system --user <name>` for a
