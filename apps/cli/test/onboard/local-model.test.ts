@@ -335,7 +335,7 @@ describe("Ollama's own program", () => {
     expect(shareSaid("####### 100.0%\n>>> Installing Ollama to /Applications...")).toBe(1);
   });
 
-  it.skipIf(process.platform === "win32")("has what the installer says passed on as it comes", async () => {
+  it.skipIf(needsPosix(import.meta.url))("has what the installer says passed on as it comes", async () => {
     const shares: number[] = [];
     await run("/bin/sh", ["-c", "printf '10.0%%\\r' >&2; sleep 0.2; printf '55.5%%\\r' >&2"], new AbortController().signal, (share) =>
       shares.push(share),
