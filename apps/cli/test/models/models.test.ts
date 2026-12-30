@@ -158,6 +158,36 @@ describe("tavi models", () => {
     expect(listed.stderr()).toBe("");
   });
 
+  it("saves a model as the catalog names it when only Ollama's `:latest` differs, unwarned, with its role checked", async () => {
+    const directory = directories.create();
+    const key = credentialFile(directory);
+    const stub = await startOpenAiStub({ models: ["tavi-2b:latest", "plain"] });
+    try {
+      const flags = ["--base-url", stub.baseUrl, "--credential", "ollama.key", "--data-dir", directory];
+      expect(await main(["models", "add", "ollama", ...flags], { io: capture().io })).toBe(EXIT.ok);
+      const discover = ["models", "discover", "ollama", "--credential-file", key, "--data-dir", directory];
+      expect(await main(discover, { io: capture().io })).toBe(EXIT.ok);
+    } finally {
+      await stub.close();
+    }
+    const run = async (...args: string[]) => {
+      const ran = capture();
+      const code = await main(["models", ...args, "--connection", "ollama", "--data-dir", directory], { io: ran.io });
+      return { code, out: ran.stdout(), err: ran.stderr() };
+    };
+    const tagged = await run("set-default", "--model", "tavi-2b");
+    expect(tagged).toMatchObject({ code: EXIT.ok, err: "" });
+    expect(JSON.parse(tagged.out)).toMatchObject({ target: { model: "tavi-2b:latest" } });
+    const bare = await run("set-default", "--model", "plain:latest");
+    expect(JSON.parse(bare.out)).toMatchObject({ target: { model: "plain" } });
+    // Another tag is another model.
+    expect((await run("set-default", "--model", "tavi-2b:q4")).err).toContain("does not list the model tavi-2b:q4");
+    // A chat model is refused for the embedding role by either name.
+    const refused = await run("set-role", "embedding", "--model", "tavi-2b");
+    expect(refused.code).not.toBe(EXIT.ok);
+    expect(refused.err).toContain("tavi-2b:latest is a chat model");
+  });
+
   it("sets a role only on a model it can be, as the web UI's role dialogs choose (SER8 RT-AI-2)", async () => {
     const directory = directories.create();
     await addConnection(directory);

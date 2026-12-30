@@ -290,6 +290,10 @@ describe("configuration commands under an owner", () => {
     });
     const listed = await models({ action: "set-role", role: "fast", connectionId: "lumen", model: "lumen-chat-1" }, "listed");
     expect(listed.result).not.toHaveProperty("warning");
+    // Ollama's implicit tag: saved as the catalog names it.
+    const tagged = await models({ action: "set-default", connectionId: "lumen", model: "lumen-chat-1:latest" }, "tagged");
+    expect(tagged.result).toMatchObject({ result: { target: { connectionId: "lumen", model: "lumen-chat-1" } } });
+    expect(tagged.result).not.toHaveProperty("warning");
   });
 
   it("replaces a model in the request's workspace only: a preview first, the change once confirmed", async () => {

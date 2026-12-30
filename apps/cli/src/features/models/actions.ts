@@ -73,6 +73,24 @@ export function connectionRecord(connection: ModelConnection): ModelConnection &
   return { ...connection, local: connectionLocality(connection) === "local" };
 }
 
+/** A model's name as Ollama reads it: `:latest` is the tag of a name given without one, so either names the same model. */
+const untagged = (modelId: string): string => modelId.replace(/:latest$/u, "");
+
+/**
+ * `target` with its model named as the connection's catalog names it, where they differ only by Ollama's `:latest`:
+ * what the catalog holds of a model (its context, whether it reads images) is found by its exact id.
+ */
+export async function asListed<T extends { readonly connectionId: string; readonly model?: string | undefined }>(
+  service: ModelConfigService,
+  target: T,
+): Promise<T> {
+  const { model } = target;
+  if (model === undefined) return target;
+  const listed = (await service.listCatalog(target.connectionId)).map((entry) => entry.modelId);
+  const same = listed.includes(model) ? undefined : listed.find((modelId) => untagged(modelId) === untagged(model));
+  return same === undefined ? target : { ...target, model: same };
+}
+
 /**
  * `set-default` and `set-role` save a model the connection's catalog does not
  * list — a model typed by hand is allowed, and a catalog can be behind — but

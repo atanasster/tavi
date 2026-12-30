@@ -101,6 +101,7 @@ import {
   sharedCredentialWarning,
   storeLocalPlaceholder,
   storedCredentialRefs,
+  asListed,
   unlistedModelWarning,
   probePdfAndRecord,
   probeVideoAndRecord,
@@ -581,7 +582,10 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
           return write(connectionRecord(connection));
         }
         case "set-default": {
-          const chosen = { connectionId: connectionId(), ...(input.model === undefined ? {} : { model: input.model }) };
+          const chosen = await asListed(service, {
+            connectionId: connectionId(),
+            ...(input.model === undefined ? {} : { model: input.model }),
+          });
           const value = await service.setWorkspaceDefault({ workspaceId, target: chosen });
           return withWarning(write(value), await unlistedModelWarning(service, chosen));
         }
@@ -590,7 +594,10 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
           return write({ cleared: workspaceId });
         }
         case "set-role": {
-          const chosen = { connectionId: connectionId(), ...(input.model === undefined ? {} : { model: input.model }) };
+          const chosen = await asListed(service, {
+            connectionId: connectionId(),
+            ...(input.model === undefined ? {} : { model: input.model }),
+          });
           const binding = await service.setRoleBinding({
             workspaceId,
             role: required(input.role, "a role", "models set-role") as NonNullable<ModelsPayload["role"]>,

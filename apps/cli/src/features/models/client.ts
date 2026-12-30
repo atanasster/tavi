@@ -28,6 +28,7 @@ import {
   storedCredentialRefs,
   testAndRecord,
   roleModelProblem,
+  asListed,
   unlistedModelWarning,
 } from "./actions.js";
 import { definedOnly } from "@tavi/contracts/util";
@@ -233,7 +234,10 @@ export async function modelsCommand(
         case "roles":
           return printModelsResult(options.action, await modelRolesDocument(service, DEFAULT_WORKSPACE_ID), io);
         case "set-default": {
-          const target = { connectionId: requireConnection(options), ...(options.model === undefined ? {} : { model: options.model }) };
+          const target = await asListed(service, {
+            connectionId: requireConnection(options),
+            ...(options.model === undefined ? {} : { model: options.model }),
+          });
           const value = await service.setWorkspaceDefault({ workspaceId: DEFAULT_WORKSPACE_ID, target });
           return printModelsResult(options.action, value, io, await unlistedModelWarning(service, target));
         }
@@ -242,7 +246,10 @@ export async function modelsCommand(
           return printModelsResult(options.action, { cleared: DEFAULT_WORKSPACE_ID }, io);
         }
         case "set-role": {
-          const target = { connectionId: requireConnection(options), ...(options.model === undefined ? {} : { model: options.model }) };
+          const target = await asListed(service, {
+            connectionId: requireConnection(options),
+            ...(options.model === undefined ? {} : { model: options.model }),
+          });
           const role = requireRole(options);
           // The rules the web UI's role dialogs choose by (SER8 RT-AI-2).
           const problem = await roleModelProblem(service, role, target, options.fallback?.length ?? 0);
