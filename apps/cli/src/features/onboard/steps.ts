@@ -789,6 +789,9 @@ const sayFailed = (context: StepContext, command: string, args: readonly string[
     `${GLYPHS.failed} ${wordsOf(context)("onboard.say.commandFailed", { command: [command, ...args].join(" "), output: output.trim().slice(0, 300) })}`,
   );
 
+/** Task Scheduler's result for a task that has not run yet, a number in every language of Windows. */
+const TASK_NOT_RUN = '"267011"';
+
 export async function serviceStep(context: StepContext): Promise<void> {
   const system = context.system;
   const own = context.status.steps.find((step) => step.kind === "service")?.createdRef;
@@ -927,6 +930,14 @@ export async function serviceStep(context: StepContext): Promise<void> {
       return;
     }
     await system.sleep(500);
+  }
+  // Windows takes the request to run a task with nobody signed in at the desktop, and runs nothing.
+  if (place.kind === "task") {
+    const { output } = await system.run("schtasks", ["/Query", "/TN", place.label, "/V", "/FO", "CSV", "/NH"]);
+    if (output.includes(TASK_NOT_RUN)) {
+      say(context, `${GLYPHS.todo} ${t("onboard.say.taskAtSignIn")}`);
+      return;
+    }
   }
   const log = {
     launchd: `launchctl print gui/$(id -u)/${place.label}`,

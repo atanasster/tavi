@@ -69,6 +69,8 @@ export const setup = {
     "Сървърът на Tavi отговаря, но не като услугата: друг tavi serve държи тази папка с данни. Спри го и услугата ще поеме.",
   "onboard.say.notServiceTask":
     "Сървърът на Tavi отговаря, но не като услугата: друг tavi serve държи тази папка с данни. Спри го и после изпълни: {load}",
+  "onboard.say.taskAtSignIn":
+    "Tavi ще се пусне следващия път, когато влезеш в профила си на този компютър. Windows не го пусна сега, защото там никой не е влязъл.",
   "onboard.say.noOwnerAnswered": "Услугата е пусната, но сървърът на Tavi не отговори до 10 секунди. Дневникът ѝ казва защо: {log}",
   "onboard.say.voiceUnavailable": "Гласови съобщения — {detail}",
   "onboard.say.voiceNeedsOwner": "Гласови съобщения — настройва ги работещият сървър на Tavi: пусни tavi serve, после tavi setup voice.",

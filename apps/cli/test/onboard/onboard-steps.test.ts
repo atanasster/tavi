@@ -883,6 +883,21 @@ describe("the service step", () => {
       expect(written()).toContain("Stop it, then run: schtasks /Run /TN dev.tavi.serve");
     });
 
+    it("says the task starts at the next sign-in when Windows ran nothing, instead of naming an empty log", async () => {
+      const { sys } = windows();
+      const { context: step, written } = context(scripted({}, false).transport, ["1", "y"], {
+        ...sys,
+        ownerIsService: async () => undefined,
+        run: async (command, args) =>
+          args.includes("/V")
+            ? { code: 0, output: '"PC","\\dev.tavi.serve","N/A","Ready","Interactive only","11/30/1999 12:00:00 AM","267011","N/A"\r\n' }
+            : await sys.run(command, args),
+      });
+      await serviceStep(step);
+      expect(written()).toContain("Tavi starts the next time you sign in at this computer.");
+      expect(written()).not.toContain("tavi logs");
+    });
+
     it("names the log of the data directory it serves", async () => {
       const { sys } = windows();
       const { context: step, written } = context(scripted({}, false).transport, ["1", "y"], {
