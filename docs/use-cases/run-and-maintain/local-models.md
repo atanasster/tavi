@@ -16,7 +16,7 @@ Run `tavi models add local --base-url http://127.0.0.1:8088/v1 --model qwen3-8b 
 
 ## 2. Test it
 
-Run `tavi models test local`. Tavi sends the model one short request, on your computer, and checks that it answers and can call a tool: a model that cannot is caught here, not in your first chat.
+Run `tavi models test local`. Tavi sends the model one short request, on your computer, and checks that it answers and can call a tool, and that its server gives it enough context for a chat: a model that cannot is caught here, not in your first chat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/local-models/02-test-it-dark.svg">

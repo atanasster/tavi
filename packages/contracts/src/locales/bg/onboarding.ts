@@ -70,6 +70,14 @@ export const onboarding = {
   "onboarding.advice.unreachableAnyAt": "Не успях да се свържа с доставчика на {url}. Провери адреса и мрежата си.",
   "onboarding.advice.timeout": "{provider} не отговори за {seconds} секунди. Опитай пак или избери по-малък модел.",
   "onboarding.advice.timeoutAny": "Доставчикът не отговори за {seconds} секунди. Опитай пак или избери по-малък модел.",
+  "onboarding.advice.contextOllama":
+    "Ollama дава на този модел твърде малък контекст за заявките на Tavi. Задай Context length в настройките на Ollama (или OLLAMA_CONTEXT_LENGTH) на 64K, или на 16K след `tavi config set tools.profile compact`. После провери пак.",
+  "onboarding.advice.contextLmStudio":
+    "LM Studio е заредил този модел с твърде малък контекст за заявките на Tavi. Зареди го с Context Length 64K, или 16K след `tavi config set tools.profile compact`. После провери пак.",
+  "onboarding.advice.contextLlamaCpp":
+    "Сървърът на llama.cpp е с твърде малък контекст за заявките на Tavi. Пусни го с `-c 65536`, или с `-c 16384` след `tavi config set tools.profile compact`. После провери пак.",
+  "onboarding.advice.contextAny":
+    "Сървърът дава на този модел твърде малък контекст за заявките на Tavi. Дай му 64K, или 16K след `tavi config set tools.profile compact`. После провери пак.",
   "onboarding.advice.noTools":
     "Този модел може да разговаря, но не извика инструмент. На Tavi му трябват инструменти за повечето задачи: ако можеш, избери друг модел.",
   "onboarding.advice.failed": "{provider} даде грешка. Опитай пак или избери друг модел.",

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { scrubCredentialText } from "@tavi/contracts";
+import { RAISE_CONTEXT_HOW, scrubCredentialText } from "@tavi/contracts";
 /**
  * OpenAI-compatible transport compatibility shim.
  *
@@ -215,10 +215,16 @@ export function truncatedPromptReason(
   const needed = Math.max(8, 2 ** Math.ceil(Math.log2(((raw / 4) * 1.25) / 1000)));
   return (
     `The model server read only ${promptTokens.toLocaleString("en-US")} tokens of a prompt of about ${String(sent)}K: ` +
-    "its context is smaller than the prompt, so it cut the request and its reply would not answer it. " +
-    `Raise the server's context length to ${String(needed)}K or more: on Ollama in its Settings (Context length) or with OLLAMA_CONTEXT_LENGTH, ` +
-    "on llama.cpp with -c / --ctx-size, on LM Studio in the model's load settings (Context Length)."
+    `${CUT_PROMPT}, so it cut the request and its reply would not answer it. ` +
+    `Raise the server's context length to ${String(needed)}K or more: ${RAISE_CONTEXT_HOW}.`
   );
+}
+
+const CUT_PROMPT = "its context is smaller than the prompt";
+
+/** Whether a failed call's message is `truncatedPromptReason`'s: its server read only part of what was sent. */
+export function isTruncatedPrompt(message: string): boolean {
+  return message.includes(CUT_PROMPT);
 }
 
 /** The usage object a streamed `data:` line carries, if any. */

@@ -1,5 +1,5 @@
 import { TaviError, type ModelConnection } from "@tavi/contracts";
-import { MAX_DISCOVERY_BYTES, discoverModels, hashDraft, testConnection } from "@tavi/runtime";
+import { MAX_DISCOVERY_BYTES, discoverModels, hashDraft, loadedContextOf, testConnection } from "@tavi/runtime";
 
 import { describe, expect, it } from "vitest";
 
@@ -280,6 +280,39 @@ describe("model discovery", () => {
   });
 });
 
+describe("the context a server runs a model with", () => {
+  const readSecret = async () => "";
+  /** What `loadedContextOf` reads off a server that answers `path` with `body` and nothing else. */
+  const read = async (modelId: string, path: string, body: unknown) =>
+    await loadedContextOf({
+      connection: { ...connection, baseUrl: "http://localhost:11434/v1/" },
+      modelId,
+      readSecret,
+      fetch: async (input) => (String(input) === `http://localhost:11434${path}` ? jsonResponse(body) : jsonResponse({}, 404)),
+    });
+
+  it("is what Ollama says of the loaded model, by its name with or without the implicit tag", async () => {
+    const body = {
+      models: [
+        { name: "other:7b", model: "other:7b", context_length: 32_768 },
+        { name: "tavi-2b:latest", model: "tavi-2b:latest", context_length: 4_096 },
+      ],
+    };
+    expect(await read("tavi-2b", "/api/ps", body)).toBe(4_096);
+    expect(await read("other:7b", "/api/ps", body)).toBe(32_768);
+    expect(await read("missing", "/api/ps", body)).toBeUndefined();
+    // An Ollama from before it said so.
+    expect(await read("m", "/api/ps", { models: [{ name: "m:latest" }] })).toBeUndefined();
+  });
+
+  it("is what llama-server or LM Studio says, and nothing for a server that says neither", async () => {
+    expect(await read("m", "/props", { default_generation_settings: { n_ctx: 16_384 } })).toBe(16_384);
+    const studio = { data: [{ id: "m", state: "loaded", max_context_length: 131_072, loaded_context_length: 8_192 }] };
+    expect(await read("m", "/api/v0/models", studio)).toBe(8_192);
+    expect(await read("m", "/nothing", {})).toBeUndefined();
+  });
+});
+
 describe("connection testing", () => {
   it("reports only the capabilities it observed", async () => {
     const result = await testConnection({
@@ -351,6 +384,119 @@ describe("connection testing", () => {
     });
     expect(seen).toEqual(["probe_noop"]);
     expect(result.capabilities).toEqual(["chat", "streaming", "tools"]);
+  });
+
+  describe("on a server whose context is its own setting", () => {
+    /** Tests a model that answers whatever it is asked and reads a token every `charsPerToken`, as `server` says and does. */
+    const testedOn = async (server: {
+      /** What it says it runs the model with. */
+      readonly says?: number;
+      /** What it runs it with: a longer request is cut to half of it, as Ollama does. Absent, it reads any. */
+      readonly holds?: number;
+      /** It refuses a longer request instead. */
+      readonly refuses?: boolean;
+      readonly charsPerToken?: number;
+      readonly counts?: boolean;
+      readonly profile?: "full" | "compact" | "voice";
+    }) => {
+      const asked: number[] = [];
+      const result = await testConnection({
+        connection,
+        modelId: "llama3",
+        turn: { profile: server.profile ?? "full", contextLength: async () => server.says },
+        generate: async ({ prompt, tools }) => {
+          const chars = prompt.length + JSON.stringify(tools).length;
+          asked.push(chars);
+          const tokens = Math.round(70 + chars / (server.charsPerToken ?? 4));
+          const held = server.holds === undefined || tokens <= server.holds;
+          if (!held && server.refuses === true)
+            throw new TaviError("MODEL_FAILED", "the request exceeds the context", { details: { code: "context_too_small" } });
+          return {
+            text: "ok",
+            toolCallNames: ["probe_noop"],
+            streamed: true,
+            ...(server.counts === false ? {} : { promptTokens: held ? tokens : (server.holds ?? 0) / 2 }),
+          };
+        },
+      });
+      return { result, asked };
+    };
+
+    it("fails at once on one too small for a chat's first request, saying what it has and where it is raised", async () => {
+      const { result, asked } = await testedOn({ says: 4_096 });
+      expect(result).toMatchObject({ ok: false, capabilities: [], failureCode: "context_too_small" });
+      // The server's setting, not a passing fault.
+      expect(result.transient).toBeUndefined();
+      expect(result.message).toContain("a context of 4,096 tokens, too few for a chat's first request");
+      // Whole within the length a failure is kept to, at the longest.
+      const { message } = (await testedOn({ says: 32_768, charsPerToken: 2.6 })).result;
+      expect(message).toContain("Raise it to 65,536: on Ollama in its Settings");
+      expect(message).toMatch(/\(Context Length\)\.$/u);
+      expect(asked).toHaveLength(1);
+      expect((await testedOn({ says: 4_096, profile: "compact" })).result.failureCode).toBe("context_too_small");
+    });
+
+    it("sends nothing more to one that has enough", async () => {
+      for (const [says, profile] of [
+        [65_536, "full"],
+        [16_384, "compact"],
+        [8_192, "voice"],
+      ] as const) {
+        const { result, asked } = await testedOn({ says, profile });
+        expect(result).toMatchObject({ ok: true, capabilities: ["chat", "streaming", "tools"] });
+        expect(asked).toHaveLength(1);
+      }
+    });
+
+    it("measures on a small sample what a turn is to this model, for one in between, and never sends it whole", async () => {
+      // At 8 characters a token, as gpt-oss reads it, 32K holds it all; at 2.6, as Qwen 3.5 does, half of it.
+      for (const [charsPerToken, ok] of [
+        [8, true],
+        [2.6, false],
+      ] as const) {
+        const { result, asked } = await testedOn({ says: 32_768, holds: 32_768, charsPerToken });
+        expect(result.ok, String(charsPerToken)).toBe(ok);
+        if (!ok) expect(result.failureCode).toBe("context_too_small");
+        expect(asked).toHaveLength(2);
+        expect(asked[1]).toBeLessThan(8_000);
+      }
+      expect((await testedOn({ says: 8_192, profile: "compact", charsPerToken: 2.6 })).result.ok).toBe(false);
+      expect((await testedOn({ says: 8_192, profile: "compact", charsPerToken: 5.5 })).result.ok).toBe(true);
+    });
+
+    it("sends the whole to one that does not say what it has, and sees it cut or refused", async () => {
+      const whole = await testedOn({});
+      expect(whole.result.ok).toBe(true);
+      expect(whole.asked).toHaveLength(3);
+      expect(whole.asked[2]).toBeGreaterThan(145_000);
+      for (const holds of [16_384, 32_768]) {
+        const cut = await testedOn({ holds });
+        expect(cut.result, String(holds)).toMatchObject({ ok: false, failureCode: "context_too_small" });
+        expect(cut.result.message).toContain("too small a context");
+      }
+      // A server that counts no tokens is believed when it answers, and when it refuses.
+      expect((await testedOn({ counts: false })).result.ok).toBe(true);
+      expect((await testedOn({ counts: false, says: 32_768 })).asked).toHaveLength(3);
+      const refused = await testedOn({ counts: false, holds: 16_384, refuses: true });
+      expect(refused.result.failureCode).toBe("context_too_small");
+    });
+
+    it("says it was the longer request that ran out of time, when the model had answered a short one", async () => {
+      let calls = 0;
+      const result = await testConnection({
+        connection,
+        modelId: "llama3",
+        timeoutMs: 50,
+        turn: { profile: "full", contextLength: async () => undefined },
+        generate: async ({ signal }) => {
+          calls += 1;
+          if (calls > 1) await new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+          return { text: "ok", toolCallNames: [], streamed: true };
+        },
+      });
+      expect(result).toMatchObject({ ok: false, transient: true });
+      expect(result.message).toContain("The model answered a short request, but to a longer one it gave no answer within 50 ms");
+    });
   });
 
   it("invalidates a stored result when the draft changes", () => {

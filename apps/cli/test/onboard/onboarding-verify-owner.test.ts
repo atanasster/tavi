@@ -24,16 +24,21 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** An OpenAI-compatible stub: `tools` calls the probe tool, `refuse` answers 401. */
-async function stub(mode: { current: "tools" | "refuse" }): Promise<string> {
+type StubMode = { current: "tools" | "refuse" | "cut" };
+
+/** An OpenAI-compatible stub: `tools` calls the probe tool, `cut` does too having read only a prompt's end, `refuse` answers 401. */
+async function stub(mode: StubMode): Promise<string> {
   const started = await startOpenAiStub({
-    reply: () =>
+    reply: ({ raw }) =>
       mode.current === "refuse"
         ? {
             status: 401,
             body: { error: { message: "Incorrect API key provided", type: "invalid_request_error", code: "invalid_api_key" } },
           }
-        : { calls: [{ id: "call_1", name: "probe_noop" }], usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 } },
+        : {
+            calls: [{ id: "call_1", name: "probe_noop" }],
+            usage: { prompt_tokens: mode.current === "cut" ? 2_051 : Math.ceil(raw.length / 4), completion_tokens: 1, total_tokens: 4 },
+          },
   });
   cleanups.push(() => started.close());
   return started.baseUrl;
@@ -64,7 +69,7 @@ async function owner(): Promise<IpcClient> {
 
 describe("onboarding verify on a running owner", () => {
   it("verifies the first model through models test, with its tool probe, and marks the model step done", async () => {
-    const mode = { current: "tools" as "tools" | "refuse" };
+    const mode: StubMode = { current: "tools" };
     const baseUrl = await stub(mode);
     const client = await owner();
     const before = (await client.request("onboarding", { action: "status" }, "status-1")).result as OnboardingStatus;
@@ -107,8 +112,24 @@ describe("onboarding verify on a running owner", () => {
     expect((await client.request("onboarding", { action: "verify" }, "verify-2")).error?.code).toBe("RATE_LIMITED");
   });
 
+  it("does not call a local server ready that has too little context for a chat, and says how to raise it", async () => {
+    // Ollama as it installs: 4,096 tokens, of which it kept 2,051 of the prompt and answered all the same.
+    const baseUrl = await stub({ current: "cut" });
+    const client = await owner();
+    await client.request("credentials", { action: "set", reference: "stub", value: "sk-test-not-real" }, "key");
+    await client.request("models", { action: "add", connectionId: "stub", baseUrl, credentialRef: "stub", model: "m1" }, "add");
+    await client.request("models", { action: "set-default", connectionId: "stub", model: "m1" }, "default");
+    const answer = (await client.request("onboarding", { action: "verify" }, "verify")).result as OnboardingVerifyAnswer;
+    expect(answer.results).toMatchObject([{ role: "main", model: "m1", ok: false, errorCode: "context_too_small" }]);
+    expect(answer.results[0]?.advice).toContain("too little context");
+    expect(answer.status).toMatchObject({ complete: false });
+    const step = answer.status.steps.find((entry) => entry.kind === "model");
+    expect(step).toMatchObject({ state: "todo" });
+    expect(step?.detail).toContain("Then check again.");
+  });
+
   it("gives the advice for a refused key and leaves the default target where it was", async () => {
-    const mode = { current: "refuse" as "tools" | "refuse" };
+    const mode: StubMode = { current: "refuse" };
     const baseUrl = await stub(mode);
     const client = await owner();
     await client.request("credentials", { action: "set", reference: "stub", value: "sk-test-not-real" }, "key");

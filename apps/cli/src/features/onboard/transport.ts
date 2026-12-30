@@ -16,6 +16,8 @@ import { BUILTIN_CHANNELS, builtinInstalled, createBuiltinOnboardingProvider } f
 import { BUILTIN_ONBOARDING_PROVIDER_ID, OnboardingProviderRegistry } from "@tavi/agent-host/onboarding-host";
 import { ModelConfigService, type DatabaseClient } from "@tavi/runtime";
 
+import { toolProfileOverrideOf } from "../../runtime/tool-profile.js";
+import { deviceProfileOf } from "../../server/device-profile.js";
 import { credentialsCommand, modelsCommand, searchCommand, type ConfigDependencies } from "../../server/config-commands.js";
 import { webProviderChoices } from "../search/provider-config.js";
 import { memorySettingsReader, openMemoryService, workspaceSettingsCommand } from "../../server/workspace-settings-commands.js";
@@ -61,12 +63,15 @@ export function offlineTransport(
     serialize: async (work) => await serializeCredentialAction(options.dataDirectory, work),
   });
   const revision = providerCredentialRevision(options.dataDirectory);
+  const toolProfileOverride = toolProfileOverrideOf({ deviceProfile: deviceProfileOf(undefined, process.env) });
   const config: ConfigDependencies = {
     modelConfig,
     repositories,
     dataDirectory: options.dataDirectory,
     webProviders: webProviderChoices(options.dataDirectory),
     externalSearchIds: () => [],
+    // As an owner started from this environment would have it.
+    ...(toolProfileOverride === undefined ? {} : { toolProfileOverride }),
     videoStatus: async () => ({}),
     target: { source: "placeholder", connectionId: "default", model: "default", workspaceId: "default" },
     startupProviders: [],

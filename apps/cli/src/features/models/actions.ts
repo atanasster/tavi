@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
   CONNECTION_TEST_MAX_MS,
+  CONTEXT_TOO_SMALL,
   catalogedModelEmbeds,
   catalogedModelReadsImages,
   isRerankModel,
@@ -17,12 +18,15 @@ import {
   presetVideoNever,
   videoDisclosure,
   withOwnedCapabilities,
+  withoutLatestTag,
   VIDEO_PROBED_CAPABILITY,
   type ModelConnection,
   type ModelRole,
+  type ToolProfile,
   type VideoDecoderPort,
 } from "@tavi/contracts";
 import { assertModelSpecification, createAiSdkModelAdapter, providerConnectionOf, streamDeadlinesOf } from "@tavi/agent-host/models";
+import { isTruncatedPrompt } from "@tavi/agent-host/openai-stream-compat";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { nearestOf } from "../../shared/nearest.js";
 import { createLocalCredentialStore, listCredentialRefs } from "../credentials/store.js";
@@ -32,6 +36,7 @@ import {
   DISCOVERY_CAPABILITIES,
   discoverModels,
   isDiscoveryStale,
+  loadedContextOf,
   DEFAULT_TEST_TIMEOUT_MS,
   OBSERVED_CAPABILITIES,
   sanitizeFailureMessage,
@@ -73,9 +78,6 @@ export function connectionRecord(connection: ModelConnection): ModelConnection &
   return { ...connection, local: connectionLocality(connection) === "local" };
 }
 
-/** A model's name as Ollama reads it: `:latest` is the tag of a name given without one, so either names the same model. */
-const untagged = (modelId: string): string => modelId.replace(/:latest$/u, "");
-
 /**
  * `target` with its model named as the connection's catalog names it, where they differ only by Ollama's `:latest`:
  * what the catalog holds of a model (its context, whether it reads images) is found by its exact id.
@@ -87,7 +89,7 @@ export async function asListed<T extends { readonly connectionId: string; readon
   const { model } = target;
   if (model === undefined) return target;
   const listed = (await service.listCatalog(target.connectionId)).map((entry) => entry.modelId);
-  const same = listed.includes(model) ? undefined : listed.find((modelId) => untagged(modelId) === untagged(model));
+  const same = listed.includes(model) ? undefined : listed.find((modelId) => withoutLatestTag(modelId) === withoutLatestTag(model));
   return same === undefined ? target : { ...target, model: same };
 }
 
@@ -447,7 +449,11 @@ export async function testAndRecord(
   readSecret: CredentialResolver,
   /** The test's deadline; `testConnection`'s default unless a test shortens it. */
   timeoutMs?: number,
-  options: { readonly fetch?: typeof globalThis.fetch } = {},
+  options: {
+    readonly fetch?: typeof globalThis.fetch;
+    /** The workspace's `tools.profile`: a local server's context is held to a turn of its size. Absent, `full`. */
+    readonly toolProfile?: ToolProfile;
+  } = {},
 ): Promise<Awaited<ReturnType<typeof testConnection>>> {
   const connection = await service.getConnection(connectionId);
   if (connection.providerBinding !== undefined)
@@ -497,6 +503,22 @@ export async function testAndRecord(
         connection,
         modelId,
         timeoutMs: deadline,
+        // A cloud model's context is the model's own, and never near this small.
+        ...(connectionLocality(connection) !== "local"
+          ? {}
+          : {
+              turn: {
+                profile: options.toolProfile ?? "full",
+                // Never the catalog's: that is what a model can hold, or what the server gave it before somebody raised it.
+                contextLength: async () =>
+                  await loadedContextOf({
+                    connection,
+                    modelId,
+                    readSecret,
+                    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+                  }),
+              },
+            }),
         generate: async (input) => {
           // The connection as serve sends on it; the probe names no document, so its PDF input changes nothing here.
           const adapter = adapterOf();
@@ -525,15 +547,23 @@ export async function testAndRecord(
             },
           );
           if (outcome.status !== "completed") {
-            throw new TaviError("MODEL_FAILED", outcome.error?.message ?? "the test generation failed", {
-              details: { code: outcome.error?.code ?? "unknown" },
+            const message = outcome.error?.message ?? "the test generation failed";
+            const cut = outcome.error?.contextOverflow === true || isTruncatedPrompt(message);
+            throw new TaviError("MODEL_FAILED", message, {
+              details: { code: cut ? CONTEXT_TOO_SMALL : (outcome.error?.code ?? "unknown") },
             });
           }
-          return { text: outcome.text, toolCallNames: outcome.toolCalls.map((call) => call.name), streamed };
+          return {
+            text: outcome.text,
+            toolCallNames: outcome.toolCalls.map((call) => call.name),
+            streamed,
+            ...(outcome.usage.inputTokens === undefined ? {} : { promptTokens: outcome.usage.inputTokens }),
+          };
         },
       });
   // A transient failure is not recorded: marked unavailable, the model would be skipped by every run until tested again.
-  if (!result.ok && result.transient === true) return result;
+  // Nor is a context too small: that is the server's setting, and the model works once it is raised.
+  if (!result.ok && (result.transient === true || result.failureCode === CONTEXT_TOO_SMALL)) return result;
   // The test's own tokens are replaced; the catalog's `video` and a probe's `video-probed` stay.
   const before = (await service.listCatalog(connection.connectionId)).find((entry) => entry.modelId === modelId);
   await service.putCatalogEntry({

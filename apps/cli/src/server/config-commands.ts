@@ -60,6 +60,8 @@ import {
   deviceOfChat,
   keepsShippedTemplate,
   type TurnDevice,
+  type ToolProfile,
+  toolProfileOf,
 } from "@tavi/contracts";
 import type { ModelConfigPort as ModelConfigService } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -210,6 +212,8 @@ export interface ConfigDependencies {
   readonly dataDirectory: string;
   /** `serve --video-ffmpeg` / `--video-ffprobe`: the FFmpeg the owner's video tools use, which a video probe uses too. */
   readonly videoBinaries?: { readonly ffmpeg?: string; readonly ffprobe?: string };
+  /** The owner's own `--tool-profile`, over every workspace's `tools.profile`: what a model test holds a server's context to. */
+  readonly toolProfileOverride?: ToolProfile;
   /** `models video-status`: doctor's `video` section. */
   readonly videoStatus: () => Promise<Record<string, unknown>>;
   /** `models voice-status` / `voice-setup`: voice messages' transcription, and the job that installs it; absent offline. */
@@ -718,7 +722,10 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
           await refuseCredentialElsewhere(service, connection, deps.startupProviders);
           const probed: unknown =
             input.action === "test"
-              ? await testAndRecord(service, connection.connectionId, input.model, deps.modelCredential ?? deps.readSecret)
+              ? await testAndRecord(service, connection.connectionId, input.model, deps.modelCredential ?? deps.readSecret, undefined, {
+                  toolProfile:
+                    deps.toolProfileOverride ?? toolProfileOf((await deps.repositories.workspaceSettings.get(workspaceId)).settings),
+                })
               : await discoverAndRecord(service, connection.connectionId, deps.modelCredential ?? deps.readSecret);
           return probed;
         }

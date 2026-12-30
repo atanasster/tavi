@@ -3,12 +3,12 @@ import { join } from "node:path";
 
 import { acquireDataDirectoryOwnership, ModelConfigService } from "@tavi/runtime";
 import { capture, temporaryDirectories } from "@tavi/test-support";
-import { startOpenAiStub, type OpenAiStub } from "@tavi/test-support/openai-stub";
+import { sse, startOpenAiStub, textChunk, type OpenAiStub } from "@tavi/test-support/openai-stub";
 import { SqliteStore } from "../support/database-fixture.js";
 import { afterEach, afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
-import { connectionDocument, modelRolesDocument } from "../../src/features/models/actions.js";
+import { connectionDocument, modelRolesDocument, testAndRecord } from "../../src/features/models/actions.js";
 
 /**
  * `tavi models`.
@@ -21,11 +21,16 @@ import { connectionDocument, modelRolesDocument } from "../../src/features/model
 
 const directories = temporaryDirectories({ prefix: "tavi-models-" });
 let endpoint: OpenAiStub | undefined;
+let cut = false;
 
 beforeAll(async () => {
   endpoint = await startOpenAiStub({
     models: [{ id: "llama3", owned_by: "local" }, "small"],
-    reply: () => ({ says: "ok", usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 } }),
+    // It reads the whole of what it is sent, unless it is `cut`, as a server with too little context does without a word.
+    reply: ({ raw }) => ({
+      says: "ok",
+      usage: { prompt_tokens: cut ? 2_051 : Math.ceil(raw.length / 4), completion_tokens: 1, total_tokens: 4 },
+    }),
   });
 }, 60_000);
 
@@ -276,6 +281,35 @@ describe("tavi models", () => {
     const keyed = capture();
     await main(["models", "test", "local", "--model", "llama3", "--data-dir", directory], { io: keyed.io });
     expect(keyed.stdout() + keyed.stderr()).toContain("--credential-file is required");
+  });
+
+  it("fails a server that cuts a chat's first request, saying where its context is raised, and keeps the model", async () => {
+    const directory = directories.create();
+    const added = capture();
+    await main(["models", "add", "box", "--base-url", baseUrl(), "--model", "llama3", "--local-only", "--data-dir", directory], {
+      io: added.io,
+    });
+    await main(["models", "discover", "box", "--data-dir", directory], { io: capture().io });
+    const state = async () => {
+      const shown = capture();
+      await main(["models", "show", "box", "--data-dir", directory], { io: shown.io });
+      const { catalog } = JSON.parse(shown.stdout()) as { catalog: { modelId: string; state: string }[] };
+      return catalog.find((entry) => entry.modelId === "llama3")?.state;
+    };
+    const before = await state();
+    cut = true;
+    try {
+      const tested = capture();
+      expect(await main(["models", "test", "box", "--model", "llama3", "--data-dir", directory], { io: tested.io })).toBe(EXIT.taskFailed);
+      const result = JSON.parse(tested.stdout()) as { ok: boolean; message: string };
+      expect(result).toMatchObject({ ok: false, failureCode: "context_too_small" });
+      expect(result.message).toContain("Raise it to 65,536");
+      expect(result.message).toContain("OLLAMA_CONTEXT_LENGTH");
+    } finally {
+      cut = false;
+    }
+    // The model is fine: its server's setting is not.
+    expect(await state()).toBe(before);
   });
 
   it("records a failed connection test as unusable and never prints the credential", async () => {
@@ -679,6 +713,72 @@ describe("models test on an install whose provider drifted", () => {
       vi.doUnmock("@tavi/agent-host/models");
       vi.resetModules();
     }
+  });
+});
+
+describe("a local server held to a chat's size", () => {
+  /** A connection at `baseUrl`, tested through a server that answers `/api/ps` with `context` and refuses a request over `most` characters. */
+  const tested = async (baseUrl: string, server: { readonly context?: number; readonly most?: number }, toolProfile?: "compact") => {
+    const store = await SqliteStore.open({ databasePath: ":memory:", inMemory: true });
+    const service = new ModelConfigService(store.asPort());
+    await service.putConnection({
+      connectionId: "box",
+      label: "box",
+      baseUrl,
+      credentialRef: "box.key",
+      localOnly: false,
+      defaultModel: "m",
+    });
+    await service.replaceCatalog("box", [{ modelId: "m", provenance: "live", state: "available", capabilities: ["chat"] }]);
+    const asked: number[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith("/api/ps") && server.context !== undefined)
+        return Response.json({ models: [{ name: "m:latest", context_length: server.context }] });
+      if (!url.endsWith("/chat/completions")) return new Response("no", { status: 404 });
+      const body = String(init?.body);
+      asked.push(body.length);
+      if (body.length > (server.most ?? Number.POSITIVE_INFINITY))
+        return Response.json(
+          {
+            error: {
+              code: 400,
+              type: "exceed_context_size_error",
+              message: "request (38442 tokens) exceeds the available context size (16384 tokens), try increasing it",
+            },
+          },
+          { status: 400 },
+        );
+      const usage = { prompt_tokens: Math.ceil(body.length / 4), completion_tokens: 1, total_tokens: 1 };
+      return new Response(sse([textChunk("ok", null), textChunk("", "stop", usage)]), { headers: { "content-type": "text/event-stream" } });
+    };
+    const result = await testAndRecord(service, "box", "m", async () => "key", undefined, {
+      fetch,
+      ...(toolProfile === undefined ? {} : { toolProfile }),
+    });
+    const state = (await service.listCatalog("box"))[0]?.state;
+    await store.close();
+    return { result, asked, state };
+  };
+  const LOCAL = "http://127.0.0.1:11434/v1";
+
+  it("sends a provider elsewhere one short request, whatever it would hold", async () => {
+    const { result, asked } = await tested("https://api.example.com/v1", { context: 4_096 });
+    expect(result.ok).toBe(true);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toBeLessThan(2_000);
+  });
+
+  it("asks for the context the workspace's tools need", async () => {
+    expect((await tested(LOCAL, { context: 16_384 }, "compact")).result.ok).toBe(true);
+    expect((await tested(LOCAL, { context: 16_384 })).result).toMatchObject({ ok: false, failureCode: "context_too_small" });
+  });
+
+  it("takes a refusal for length as a context too small, and leaves the model as it was", async () => {
+    const { result, asked, state } = await tested(LOCAL, { most: 60_000 });
+    expect(result).toMatchObject({ ok: false, failureCode: "context_too_small" });
+    expect(asked).toHaveLength(3);
+    expect(state).toBe("available");
   });
 });
 

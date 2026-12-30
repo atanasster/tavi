@@ -8,6 +8,7 @@ import {
   type ModelsWriteResult,
   type ModelRole,
   DEFAULT_WORKSPACE_ID,
+  toolProfileOf,
 } from "@tavi/contracts";
 import { ENCRYPTED_SECRET_FAMILY, ModelConfigService, createSessionSecretStore } from "@tavi/runtime";
 import {
@@ -41,6 +42,8 @@ import { glanceBudgetMsOf } from "../device/home-vision.js";
 import { modelsSuggestCommand } from "./suggest-command.js";
 import { modelsSyncCommand } from "./sync-command.js";
 import { modelsReplaceCommand } from "./replace-command.js";
+import { toolProfileOverrideOf } from "../../runtime/tool-profile.js";
+import { deviceProfileOf } from "../../server/device-profile.js";
 import { defaultRuntimeFactory, type RuntimeFactory } from "../../cli/runtime-options.js";
 import type { ModelsCommandOptions } from "./parse.js";
 import { requireFlag } from "../../cli/flags.js";
@@ -228,7 +231,11 @@ export async function modelsCommand(
         case "test": {
           // Resolved lazily, inside the generation: a missing `--credential-file`
           // is a failed test to record, not a usage error before it.
-          const result = await testAndRecord(service, requireConnection(options), options.model, offlineCredential(options));
+          const { settings } = await store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID);
+          const result = await testAndRecord(service, requireConnection(options), options.model, offlineCredential(options), undefined, {
+            // No owner runs: the profile one started from this environment would have.
+            toolProfile: toolProfileOverrideOf({ deviceProfile: deviceProfileOf(undefined, process.env) }) ?? toolProfileOf(settings),
+          });
           return printModelsResult(options.action, result, io);
         }
         case "roles":

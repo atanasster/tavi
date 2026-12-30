@@ -256,6 +256,9 @@ export function promptCacheOf(baseUrl: string): PromptCacheCapabilities {
   return presetOf(baseUrl)?.promptCache ?? {};
 }
 
+/** A model's name as Ollama reads it: `:latest` is the tag of a name given without one, so either names the same model. */
+export const withoutLatestTag = (modelId: string): string => modelId.replace(/:latest$/u, "");
+
 /** What `llama-server` says of itself at `GET /props`: its context length per slot, and whether a projector is loaded. */
 export interface LlamaServerProps {
   readonly contextLength?: number;

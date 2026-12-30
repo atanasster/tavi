@@ -2748,6 +2748,7 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
     workerActivity: (taskId, status) => workerActivity(runtime.runEventBus, repositories, taskId, status),
     dataDirectory: runtime.dataDirectory,
     videoBinaries: runtime.videoBinaries,
+    ...(runtime.memoryProfile.toolProfileOverride === undefined ? {} : { toolProfileOverride: runtime.memoryProfile.toolProfileOverride }),
     videoStatus: () => videoStatusDocument(runtime),
     voice: runtime.voiceSetup,
     lifecycleSync: async (workspaceId) => syncRuntimeModelLifecycle(runtime, { t: await lifecycleWords(workspaceId) }),

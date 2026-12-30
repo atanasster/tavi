@@ -2,13 +2,19 @@ import {
   type ModelCatalogEntry,
   ModelCatalogEntrySchema,
   type ModelConnection,
+  CONTEXT_TOO_SMALL,
+  RAISE_CONTEXT_HOW,
+  TURN_REPLY_TOKENS,
+  TURN_SIZES,
   TaviError,
+  type ToolProfile,
   VIDEO_CATALOG_CAPABILITY,
   IMAGE_CATALOG_CAPABILITY,
   llamaServerPropsOf,
   llamaServerPropsUrl,
   promptCacheOf,
   scrubCredentialText,
+  withoutLatestTag,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import { BodyTooLargeError, readBoundedBody, sha256Hex } from "@tavi/node-kit";
@@ -257,6 +263,34 @@ async function withServerContext(
   }));
 }
 
+/**
+ * The context a local server runs `modelId` with now, in tokens, as the server itself says; undefined when it does
+ * not. Ollama says it only of a loaded model (`/api/ps`), so it is asked after a call; `llama-server` says it at
+ * `/props`, LM Studio at `/api/v0/models`. Each is asked, whatever the port: a server answers its own and refuses the others.
+ */
+export async function loadedContextOf(options: ModelDiscoveryOptions & { readonly modelId: string }): Promise<number | undefined> {
+  const { connection, modelId } = options;
+  const credential = (await options.readSecret(connection.credentialRef)) ?? "";
+  const root = trimTrailingSlash(connection.baseUrl).replace(/\/v1$/u, "");
+  const ask = async (url: string) => await requestJson(url, credential, options, "server context").catch(() => undefined);
+  const [ollama, llama, lmStudio] = await Promise.all([
+    ask(`${root}/api/ps`),
+    ask(llamaServerPropsUrl(connection.baseUrl)),
+    ask(`${root}/api/v0/models`),
+  ]);
+  const running = entriesOf(ollama, "models").find((model) =>
+    [model["name"], model["model"]].some((name) => typeof name === "string" && withoutLatestTag(name) === withoutLatestTag(modelId)),
+  );
+  const loaded = entriesOf(lmStudio, "data").find((model) => model["id"] === modelId);
+  return capacity(running?.["context_length"], llamaServerPropsOf(llama).contextLength, loaded?.["loaded_context_length"]);
+}
+
+/** The objects in a JSON answer's array `key`; none for any other answer. */
+function entriesOf(body: unknown, key: string): readonly Record<string, unknown>[] {
+  const entries = isRecord(body) ? body[key] : undefined;
+  return Array.isArray(entries) ? (entries as readonly unknown[]).filter(isRecord) : [];
+}
+
 /** Capability tokens a connection test can observe. */
 export const OBSERVED_CAPABILITIES = ["chat", "streaming", "tools", "embedding"] as const;
 export type ObservedCapability = (typeof OBSERVED_CAPABILITIES)[number];
@@ -320,10 +354,97 @@ export interface ConnectionTestOptions {
     readonly prompt: string;
     readonly maxOutputTokens: number;
     readonly signal: AbortSignal;
-    readonly tools: readonly (typeof PROBE_TOOL)[];
-  }) => Promise<{ readonly text: string; readonly toolCallNames: readonly string[]; readonly streamed: boolean }>;
+    readonly tools: readonly ProbeTool[];
+  }) => Promise<GeneratedProbe>;
+  /**
+   * A server whose context length is its own setting is held to a turn's size under this profile too: `contextLength`
+   * is what the server runs the model with, asked once the model has answered (and so is loaded).
+   */
+  readonly turn?: { readonly profile: ToolProfile; readonly contextLength: () => Promise<number | undefined> };
   readonly now?: () => string;
   readonly timeoutMs?: number;
+}
+
+/** What a test's generation observed. */
+export interface GeneratedProbe {
+  readonly text: string;
+  readonly toolCallNames: readonly string[];
+  readonly streamed: boolean;
+  /** The tokens the server says it read of the request; absent when it does not say. */
+  readonly promptTokens?: number;
+}
+
+/** A tool a connection test offers. */
+export interface ProbeTool {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly inputJsonSchema: {
+    readonly $schema?: string;
+    readonly type: "object";
+    readonly properties: Record<string, unknown>;
+    readonly required?: readonly string[];
+    readonly additionalProperties: false;
+  };
+}
+
+/**
+ * A request the size of a chat's first one under `profile`, or `share` of it, holding nothing of anyone's: as many
+ * characters of text, and of tools of the same make as Tavi's. As much of a tool here is words, and as much its
+ * schema's rules, which some models' templates drop: gpt-oss reads 8.4 characters a token of either, and 3.4 of
+ * either written out as JSON.
+ */
+export function turnSizedProbe(profile: ToolProfile, share = 1): { readonly prompt: string; readonly tools: readonly ProbeTool[] } {
+  const toolChars = TURN_SIZES[profile].toolChars * share;
+  const textChars = TURN_SIZES[profile].textChars * share;
+  const text = "This line stands in for the instructions a chat begins with. ";
+  const properties = Object.fromEntries(
+    ["title", "text", "when", "where", "limit"].map((name) => [
+      name,
+      {
+        type: "string",
+        description: `What the ${name} of the thing asked about is.`,
+        minLength: 1,
+        maxLength: 200,
+        pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      },
+    ]),
+  );
+  const sample = (index: number): ProbeTool => ({
+    id: `probe.sample_${String(index)}`,
+    name: `probe_sample_${String(index)}`,
+    description: "Stands in for a tool a chat is offered, so that this test is the size of a real request. Never call it. "
+      .repeat(3)
+      .trim(),
+    inputJsonSchema: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      properties,
+      required: Object.keys(properties),
+      additionalProperties: false,
+    },
+  });
+  const tools: ProbeTool[] = [];
+  for (let chars = 0; chars < toolChars; chars += toolCharsOf([tools.at(-1) as ProbeTool])) tools.push(sample(tools.length + 1));
+  return { prompt: `${text.repeat(Math.ceil(textChars / text.length))}\nReply with the single word: ok`, tools };
+}
+
+/** The characters of `tools` as they are sent, each a function's JSON. */
+const toolCharsOf = (tools: readonly ProbeTool[]): number =>
+  tools.reduce(
+    (sum, { name, description, inputJsonSchema }) =>
+      sum + JSON.stringify({ type: "function", function: { name, description, parameters: inputJsonSchema } }).length,
+    0,
+  );
+
+/** Why a server's context cannot hold a turn: what it has when it says, and where it is raised (within a failure message's 300 characters). */
+function contextTooSmall(profile: ToolProfile, contextLength: number | undefined): TaviError {
+  const has = contextLength === undefined ? "too small a context" : `a context of ${contextLength.toLocaleString("en-US")} tokens, too few`;
+  return new TaviError(
+    "MODEL_FAILED",
+    `The server runs this model with ${has} for a chat's first request. Raise it to ${TURN_SIZES[profile].enough.toLocaleString("en-US")}: ${RAISE_CONTEXT_HOW}.`,
+    { details: { code: CONTEXT_TOO_SMALL } },
+  );
 }
 
 /**
@@ -336,22 +457,87 @@ export interface ConnectionTestOptions {
  * what was observed (`chat`, `streaming`) rather than assuming it from the model
  * name, and a failure is reported as a typed outcome instead of an exception: a
  * connection test is a diagnostic, not a task.
+ *
+ * With `turn`, a pass also means that a chat's first request fits (`holdsTurn`).
  */
 export async function testConnection(options: ConnectionTestOptions): Promise<ConnectionTestResult> {
-  return await probeConnection(options, async (signal) => {
-    const generated = await options.generate({
+  let answeredShort = false;
+  const probe = async (signal: AbortSignal): Promise<ObservedCapability[]> => {
+    const short: ProbeRequest = {
       // One synthetic call with a 512-token output limit: enough room for a
       // reasoning model's thinking tokens before calling the probe tool.
       prompt: "Call the probe_noop tool with no arguments. If you cannot call tools, reply with the single word: ok",
       maxOutputTokens: 512,
-      signal,
       tools: [PROBE_TOOL],
-    });
+    };
+    const generated = await options.generate({ ...short, signal });
+    answeredShort = true;
     const capabilities: ObservedCapability[] = ["chat"];
     if (generated.streamed) capabilities.push("streaming");
     if (generated.toolCallNames.length > 0) capabilities.push("tools");
+    if (options.turn !== undefined)
+      await holdsTurn(options.turn, async (request) => await options.generate({ ...request, signal }), {
+        request: short,
+        promptTokens: generated.promptTokens,
+      });
     return capabilities;
-  });
+  };
+  return await probeConnection(options, probe, () =>
+    answeredShort ? "The model answered a short request, but to a longer one it gave no answer" : "The model gave no answer",
+  );
+}
+
+type ProbeRequest = Omit<Parameters<ConnectionTestOptions["generate"]>[0], "signal">;
+
+const requestChars = ({ prompt, tools }: Pick<ProbeRequest, "prompt" | "tools">): number => prompt.length + toolCharsOf(tools);
+
+/** The characters of the sample that measures how many tokens a model makes of a turn: it fits any context that is not `tooSmall`. */
+const SAMPLE_CHARS = 5_000;
+
+/**
+ * Throws unless the server's context holds a chat's first request. One that says it has too little fails at once, and
+ * one that has enough whatever the model passes. In between, the model's own template and tokenizer decide: a small
+ * sample of such a request says how many tokens the whole would be, and nobody waits minutes for a slow computer to
+ * read it all. Only a server that does not say its context is sent the whole: it refuses it, or says it read less
+ * than all of it, as Ollama does of a request it cut without a word.
+ */
+async function holdsTurn(
+  turn: NonNullable<ConnectionTestOptions["turn"]>,
+  generate: (request: ProbeRequest) => Promise<GeneratedProbe>,
+  short: { readonly request: ProbeRequest; readonly promptTokens: number | undefined },
+): Promise<void> {
+  const { profile } = turn;
+  const contextLength = await turn.contextLength();
+  const { tooSmall, enough, toolChars, textChars } = TURN_SIZES[profile];
+  if (contextLength !== undefined && contextLength >= enough) return;
+  if (contextLength !== undefined && contextLength <= tooSmall) throw contextTooSmall(profile, contextLength);
+  const read = async (share: number) => {
+    const request: ProbeRequest = { ...turnSizedProbe(profile, share), maxOutputTokens: 16 };
+    try {
+      return { chars: requestChars(request), promptTokens: (await generate(request)).promptTokens };
+    } catch (error) {
+      if (TaviError.from(error).details?.["code"] === CONTEXT_TOO_SMALL) throw contextTooSmall(profile, contextLength);
+      throw error;
+    }
+  };
+  const sample = await read(Math.min(1, SAMPLE_CHARS / (toolChars + textChars)));
+  // Against the short request, so that what the template puts before any request is not counted as the sample's.
+  const shortChars = requestChars(short.request);
+  const moreTokens = (sample.promptTokens ?? 0) - (short.promptTokens ?? 0);
+  const tokensFor = (chars: number): number | undefined =>
+    sample.promptTokens === undefined || short.promptTokens === undefined || moreTokens <= 0
+      ? undefined
+      : short.promptTokens + ((chars - shortChars) * moreTokens) / (sample.chars - shortChars);
+  const expected = tokensFor(toolChars + textChars);
+  if (contextLength !== undefined && expected !== undefined) {
+    if (expected + TURN_REPLY_TOKENS > contextLength) throw contextTooSmall(profile, contextLength);
+    return;
+  }
+  const whole = await read(1);
+  const wholeTokens = tokensFor(whole.chars);
+  // A fifth less than the sample foretells is more than the two differ by, and less than any cut leaves.
+  if (whole.promptTokens !== undefined && wholeTokens !== undefined && whole.promptTokens < wholeTokens * 0.8)
+    throw contextTooSmall(profile, contextLength);
 }
 
 export interface EmbeddingTestOptions {
@@ -378,6 +564,8 @@ export async function testEmbedding(options: EmbeddingTestOptions): Promise<Conn
 async function probeConnection(
   options: Pick<ConnectionTestOptions, "connection" | "modelId" | "now" | "timeoutMs">,
   probe: (signal: AbortSignal) => Promise<ObservedCapability[]>,
+  /** What had not been answered when the time ran out. */
+  unanswered: () => string = () => "The model gave no answer",
 ): Promise<ConnectionTestResult> {
   const now = options.now ?? nowTimestamp;
   const draftHash = hashDraft(options.connection, options.modelId);
@@ -400,12 +588,13 @@ async function probeConnection(
     const taviError = controller.signal.aborted
       ? new TaviError(
           "UNAVAILABLE",
-          `The model gave no answer within ${timeoutMs >= 1000 ? `${String(Math.round(timeoutMs / 1000))} s` : `${String(timeoutMs)} ms`}`,
+          `${unanswered()} within ${timeoutMs >= 1000 ? `${String(Math.round(timeoutMs / 1000))} s` : `${String(timeoutMs)} ms`}`,
         )
       : TaviError.from(error);
     // Only what the provider says of the model or its key lasts; the rest may pass (a rate limit or a provider fault is transient).
     const modelCode = controller.signal.aborted ? undefined : taviError.details?.["code"];
-    const lasting = modelCode === "auth" || modelCode === "invalid_request" || modelCode === "quota_exceeded";
+    const lasting =
+      modelCode === "auth" || modelCode === "invalid_request" || modelCode === "quota_exceeded" || modelCode === CONTEXT_TOO_SMALL;
     return {
       connectionId: options.connection.connectionId,
       modelId: options.modelId,

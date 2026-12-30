@@ -220,6 +220,15 @@ describe("verify advice", () => {
     );
   });
 
+  it("says where each local server's context is raised, and to what, within a checklist line", () => {
+    const at = (preset?: string) => verifyAdvice("context_too_small", preset === undefined ? {} : { preset });
+    expect(at("ollama")).toContain("OLLAMA_CONTEXT_LENGTH");
+    expect(at("lmstudio")).toContain("Context Length at 64K");
+    expect(at("llamacpp")).toContain("`-c 65536`");
+    expect(new Set([at("ollama"), at("lmstudio"), at("llamacpp"), at(), at("openai")]).size).toBe(4);
+    for (const preset of ["ollama", "lmstudio", "llamacpp", undefined]) expect(at(preset).length).toBeLessThan(240);
+  });
+
   it("has advice for every code, without a preset", () => {
     for (const code of VERIFY_ADVICE_CODES) expect(verifyAdvice(code).length, code).toBeGreaterThan(10);
   });

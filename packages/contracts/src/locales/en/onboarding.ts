@@ -65,6 +65,14 @@ export const onboarding = {
   "onboarding.advice.unreachableAnyAt": "Tavi couldn't reach the provider at {url}. Check the address and your network.",
   "onboarding.advice.timeout": "{provider} didn't answer within {seconds} seconds. Try again, or pick a smaller model.",
   "onboarding.advice.timeoutAny": "The provider didn't answer within {seconds} seconds. Try again, or pick a smaller model.",
+  "onboarding.advice.contextOllama":
+    "Ollama gives this model too little context for Tavi's requests. Set Context length in Ollama's Settings (or OLLAMA_CONTEXT_LENGTH) to 64K, or to 16K after `tavi config set tools.profile compact`. Then check again.",
+  "onboarding.advice.contextLmStudio":
+    "LM Studio loaded this model with too little context for Tavi's requests. Load it with Context Length at 64K, or at 16K after `tavi config set tools.profile compact`. Then check again.",
+  "onboarding.advice.contextLlamaCpp":
+    "llama.cpp's server has too little context for Tavi's requests. Start it with `-c 65536`, or `-c 16384` after `tavi config set tools.profile compact`. Then check again.",
+  "onboarding.advice.contextAny":
+    "The server gives this model too little context for Tavi's requests. Give it 64K, or 16K after `tavi config set tools.profile compact`. Then check again.",
   "onboarding.advice.noTools":
     "This model can chat but didn't call a tool. Tavi needs tools for most tasks: pick another model if you can.",
   "onboarding.advice.failed": "{provider} failed. Try again, or pick another model.",

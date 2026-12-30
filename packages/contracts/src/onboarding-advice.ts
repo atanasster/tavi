@@ -3,6 +3,7 @@ import { clip } from "./util.js";
 import { daysBetween, LIFECYCLE_WARNING_DAYS, type ModelLifecycle } from "./model-lifecycle.js";
 import { MODEL_PROVIDER_PRESETS, keyPageOf, type ModelProviderPreset } from "./models-config.js";
 import { isCanvasCoreKey } from "./text-ref.js";
+import { CONTEXT_TOO_SMALL } from "./turn-size.js";
 import {
   fastModelFailure,
   ONBOARDING_ABI,
@@ -27,8 +28,8 @@ import {
  * Plain advice for a failed verify: what the
  * person can do next, never the provider's raw error. The codes are the model
  * adapter's `ModelError` codes, plus the few a connection test reports
- * otherwise (it could not connect, it ran out of time, the model never called
- * the probe tool).
+ * otherwise (it could not connect, it ran out of time, the server gives the
+ * model too little context for a turn, the model never called the probe tool).
  */
 export const VERIFY_ADVICE_CODES = [
   "auth",
@@ -39,6 +40,7 @@ export const VERIFY_ADVICE_CODES = [
   "invalid_request",
   "unreachable",
   "timeout",
+  CONTEXT_TOO_SMALL,
   "no-tools",
   "provider",
 ] as const;
@@ -51,6 +53,7 @@ export const LASTING_VERIFY_CODES: readonly VerifyAdviceCode[] = [
   "model_unavailable",
   "model_retired",
   "invalid_request",
+  CONTEXT_TOO_SMALL,
 ];
 
 export interface VerifyAdviceContext {
@@ -70,6 +73,13 @@ const START_LOCAL: Readonly<Record<string, CanvasCoreKey>> = {
   ollama: "onboarding.advice.startOllama",
   lmstudio: "onboarding.advice.startLmStudio",
   llamacpp: "onboarding.advice.startLlamaCpp",
+};
+
+/** How to give a model more context on each local server, by preset id. */
+const RAISE_CONTEXT: Readonly<Record<string, CanvasCoreKey>> = {
+  ollama: "onboarding.advice.contextOllama",
+  lmstudio: "onboarding.advice.contextLmStudio",
+  llamacpp: "onboarding.advice.contextLlamaCpp",
 };
 
 /** A `core` key and its parameters: a message said in whichever language the reader's surface speaks. */
@@ -120,6 +130,8 @@ export function verifyAdviceText(code: VerifyAdviceCode, context: VerifyAdviceCo
       return named("onboarding.advice.timeout", "onboarding.advice.timeoutAny", {
         seconds: String(Math.round((context.timeoutMs ?? 20_000) / 1000)),
       });
+    case CONTEXT_TOO_SMALL:
+      return { key: RAISE_CONTEXT[preset?.id ?? ""] ?? "onboarding.advice.contextAny" };
     case "no-tools":
       return { key: "onboarding.advice.noTools" };
     case "provider":

@@ -1,4 +1,4 @@
-import { TOOL_PROFILES, type ToolProfile } from "@tavi/contracts";
+import { toolProfileOverrideOf } from "./tool-profile.js";
 import { MAX_BACKGROUND_MODEL_IDLE_SECONDS } from "../server/parse.js";
 import { admitMemoryOverride } from "../server/workspace-settings-commands.js";
 import { OLLAMA_KEEP_ALIVE_PATTERN } from "@tavi/agent-host/models";
@@ -171,11 +171,6 @@ function parseBackgroundModelIdleEnv(): number | undefined {
   return seconds <= MAX_BACKGROUND_MODEL_IDLE_SECONDS ? seconds : undefined;
 }
 
-function parseToolProfileEnv(): ToolProfile | undefined {
-  const raw = process.env["TAVI_TOOL_PROFILE"]?.trim();
-  return TOOL_PROFILES.find((profile) => profile === raw);
-}
-
 /** `--profile device`'s `--background-model-idle`: half a minute without a chat call before background work runs. */
 const DEVICE_BACKGROUND_MODEL_IDLE_SECONDS = 30;
 
@@ -191,7 +186,7 @@ export function resolveMemoryProfile(options: Partial<TaviRuntimeOptions>): Runt
     options.sqliteMmapBytes ??
     parseNonNegativeIntEnv("TAVI_SQLITE_MMAP_BYTES", 0) ??
     (lowMemory ? LOW_MEMORY_SQLITE_MMAP_BYTES : DEFAULT_SQLITE_MMAP_BYTES);
-  const toolProfileOverride = options.toolProfile ?? parseToolProfileEnv() ?? (deviceProfile ? "voice" : undefined);
+  const toolProfileOverride = toolProfileOverrideOf({ toolProfile: options.toolProfile, deviceProfile });
   const localKeepAlive = options.localKeepAlive ?? parseLocalKeepAliveEnv() ?? (deviceProfile ? "-1" : undefined);
   const backgroundModelIdleSeconds =
     options.backgroundModelIdleSeconds ??
