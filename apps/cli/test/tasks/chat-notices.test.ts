@@ -212,6 +212,18 @@ describe("posting notices", () => {
     expect((await repositories.transcripts.notices("conv-1", { limit: 10 })).map((notice) => notice.sourceTaskId)).toEqual(["side-topic"]);
   });
 
+  it("says a failed side chat's or run's code, which no summary follows, and never its words", async () => {
+    const { repositories, task, notices } = await fixture({ homeOn: true });
+    await task("home-1", { chatKind: "home" });
+    await task("side-1", { chatKind: "side", parentChatId: "home-1", origin: "web", status: "failed" });
+    await task("run-1", { chatKind: "run", origin: "cli", status: "failed" });
+    const outcome = { error: { code: "MODEL_FAILED", message: "the prompt is longer than the context" } };
+    await notices.onTaskEnded("side-1", outcome);
+    await notices.onTaskEnded("run-1", outcome);
+    const posted = await repositories.transcripts.notices("home-1", { limit: 10 });
+    expect(posted.map((notice) => notice.summary)).toEqual(["Failed (MODEL_FAILED)", "Failed (MODEL_FAILED)"]);
+  });
+
   it("posts a standalone run's settle into Home only while Home is on and exists, and never for a worker", async () => {
     const off = await fixture();
     await off.task("home-1", { chatKind: "home" });

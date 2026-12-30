@@ -579,7 +579,7 @@ export function composeWorkflow(composed: AskingContext) {
               // What the turn proposed, as one card after it; best effort.
               await memoryCards.onTaskEnded(taskId, admissionId);
               try {
-                await chatNotices.onTaskEnded(taskId);
+                await chatNotices.onTaskEnded(taskId, outcome);
               } catch (error) {
                 logger.warn("a settled task's notice could not be posted", { taskId, reason: errorMessage(error) });
               }

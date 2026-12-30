@@ -2521,8 +2521,9 @@ Keys:
   Default `on`: when a task finishes, the serving owner makes one model call
   (at most 60 output tokens, no tools, recorded against the task) for a title
   of at most 60 characters and a one-line summary of at most 120, which
-  `tasks list` and Activity show. A task continued later is summarized again
-  when it finishes again. `off`: no call; a task
+  `tasks list` and Activity show. A task that failed gets no call: it is
+  marked `summaryState: "skipped"` and keeps the title and summary an earlier
+  turn received. A task continued later is summarized again when it finishes again. `off`: no call; a task
   that finishes (or finishes a follow-up turn) while summaries are off is
   marked `summaryState: "skipped"` and keeps whatever title it had — its
   prompt-derived one, or the generated title and summary an earlier turn

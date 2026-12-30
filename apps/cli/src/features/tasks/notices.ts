@@ -15,6 +15,7 @@ import {
   storedWords,
   textRef,
   untrustedLabel,
+  type AdmissionOutcome,
   type AdmissionResult,
   type ChatNotice,
   type ContentLabel,
@@ -187,8 +188,11 @@ function sideChatTitle(task: TaskRecord): TextRef {
 }
 
 export interface ChatNotices {
-  /** After an admission left `taskId` completed or failed (the run-events decorator's `onTaskEnded`). Best effort. */
-  onTaskEnded(taskId: string): Promise<void>;
+  /**
+   * After an admission left `taskId` completed or failed (the run-events decorator's `onTaskEnded`), with its outcome
+   * when known: a failure's code is said, never its words. Best effort.
+   */
+  onTaskEnded(taskId: string, outcome?: Pick<AdmissionOutcome, "error">): Promise<void>;
   /** A schedule's settled run into its person's Home (`deliverTo: "home"`); false with no Home. */
   deliverSchedule(schedule: ScheduleRecord, admission: AdmissionResult): Promise<boolean>;
   /**
@@ -366,10 +370,10 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
   };
 
   return {
-    async onTaskEnded(taskId) {
+    async onTaskEnded(taskId, outcome) {
       const task = await deps.repositories.tasks.get(taskId);
       if (task === undefined || task.chatKind === "worker" || task.chatKind === "home") return;
-      const status = noticeStatusRef(task.status);
+      const status = noticeStatusRef(task.status, outcome?.error?.code);
       // A side chat's settle, back into the chat it was opened from.
       if (task.chatKind === "side" && task.parentChatId !== undefined) {
         const parent = await deps.repositories.tasks.get(task.parentChatId);

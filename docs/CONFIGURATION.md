@@ -586,8 +586,9 @@ Your own name is a workspace setting too, which onboarding's about step sets:
 Task summaries are on by default. When a task finishes, the owner makes one
 small model call (at most 60 output tokens, no tools) that gives it a short
 title and a one-line summary, such as "Finish the SEO action plan / Delivered
-the 90-day roadmap PDF", rather than the raw first line of the prompt. A failed
-or cancelled task's summary says why. A task continued with a follow-up is
+the 90-day roadmap PDF", rather than the raw first line of the prompt. A
+cancelled task's summary says why. A task that failed gets no call: it keeps the
+title and summary it had, and its error says why. A task continued with a follow-up is
 summarized again when it finishes again. The call is recorded against the task
 like any other, so it shows in its cost.
 

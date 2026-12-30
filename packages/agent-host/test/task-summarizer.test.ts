@@ -352,17 +352,24 @@ describe("summarizing one task", () => {
     expect(logs).toContainEqual(expect.objectContaining({ level: "warn", message: expect.stringContaining("fast role") }));
   });
 
-  it("asks a failed or cancelled task's summary to say why", () => {
-    const failed = JSON.parse(summaryMessages(work({ status: "failed", finalText: null, error: "rate limited" })).user) as Record<
-      string,
-      unknown
-    >;
-    expect(failed).toMatchObject({ status: "failed", error: "rate limited" });
+  it("makes no model call for a task that failed, its first turn or a later one, and keeps what it was called", async () => {
+    for (const title of [undefined, "Book flights"]) {
+      const { model, requests } = fakeModel('{"title":"T","summary":"S"}');
+      const { value, recorded } = deps({ model });
+      const failed = work({ status: "failed", finalText: null, error: "context window", ...(title === undefined ? {} : { title }) });
+      expect(await summarizeTask(failed, value)).toBe("skipped");
+      expect(requests).toEqual([]);
+      expect(recorded).toEqual([expect.objectContaining({ state: "skipped" })]);
+      expect(recorded[0]).not.toHaveProperty("title");
+    }
+  });
+
+  it("asks a cancelled task's summary to say why", () => {
     expect(JSON.parse(summaryMessages(work({ status: "cancelled", finalText: null })).user)).toMatchObject({
       status: "cancelled",
       note: expect.stringMatching(/cancelled/),
     });
-    expect(summaryMessages(work()).system).toMatch(/failed or cancelled, the summary says why/);
+    expect(summaryMessages(work()).system).toMatch(/cancelled, the summary says why/);
   });
 
   it("falls back to the workspace's language when the request's is not clear; English is as it was", async () => {

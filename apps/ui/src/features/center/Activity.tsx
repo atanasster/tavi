@@ -401,7 +401,9 @@ function ActivityRow({
   const mark = rowMark(row);
   const tools = row.counts.tools;
   const followUps = followUpsLabel(row.followUps);
-  const detail = previewText(row.summary || row.lastText || "");
+  // A failed task gets no summary of its own: one that stands was written after an earlier turn, not of how this one ended.
+  const standing = row.status === "failed" && row.summaryState === "skipped" ? undefined : row.summary;
+  const detail = previewText(standing || row.lastText || "");
   return (
     <li>
       <div className="center-row-wrap">
