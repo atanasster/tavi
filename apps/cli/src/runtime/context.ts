@@ -27,6 +27,7 @@ import type { createAgentCommunicationService } from "@tavi/agent-host/agent-com
 import type { HeartbeatHostHandle } from "@tavi/agent-host/heartbeat-host";
 import type { ScheduleSchedulerDependencies } from "@tavi/agent-host/schedule-scheduler";
 import type { ChatsReach } from "../features/chats/reach.js";
+import type { OwnerVoice } from "../features/speech/owner-voice.js";
 import type { LeaveInChat } from "../features/chats/leave.js";
 import type { ConnectWaits } from "../features/apps/connect-waits.js";
 import type { createChannelApprovals } from "../features/approvals/channel-approvals.js";
@@ -107,6 +108,8 @@ export interface LateBindings {
   pdfService: PdfEnginePort | undefined;
   /** The video decoder, started on its first use. */
   videoDecoder: Promise<VideoDecoderPort> | undefined;
+  /** The voice text is read into sound with: its engine starts when something is first said. */
+  ownerVoice: OwnerVoice | undefined;
   /** Desktop control's helper process, while `tavi.desktop` is enabled. */
   desktopBridge: { dispose(): Promise<void> } | undefined;
   chatFolders: ChatFolders;

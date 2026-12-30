@@ -1,6 +1,7 @@
 import type { SpokenBriefs } from "../features/device/brief.js";
 import type { OWN_DEVICE } from "../features/device/holder.js";
 import type { LiveNumbers } from "../features/device/live.js";
+import type { OwnerVoice } from "../features/speech/owner-voice.js";
 import type { PagesOwner } from "../features/device/pages.js";
 import type { DeviceCalls } from "../features/device/calls.js";
 import type { DeviceCards } from "../features/device/cards.js";
@@ -1036,6 +1037,8 @@ export interface TaviRuntimeOverrides {
   readonly pdfOverride?: PdfEnginePort;
   /** The video decoder in place of the person's FFmpeg (tests): the tools see only `VideoDecoderPort`. */
   readonly videoDecoderOverride?: VideoDecoderPort;
+  /** The voice text is read into sound with, in place of the speech add-on's engine (tests). */
+  readonly ownerVoiceOverride?: OwnerVoice;
   /** The video analysers in place of `analyzers.json`'s (tests): the tools see only `VideoAnalyzerRegistry`. */
   readonly videoAnalyzersOverride?: VideoAnalyzerRegistry;
   /** The channels' webhook ingress listener: a test's fake server, never a real port. */

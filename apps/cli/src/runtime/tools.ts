@@ -45,6 +45,7 @@ import {
 } from "../features/video/probe.js";
 import { createVoiceSetup } from "../features/video/voice-setup.js";
 import { attendedVideoOrigin, registerVideoTools } from "../features/video/tools.js";
+import { createOwnerVoice } from "../features/speech/owner-voice.js";
 import { registerAudioTools } from "../features/video/audio.js";
 import { pdfPasswordRef } from "../features/pdf/password-ref.js";
 import { readPictureText, registerPdfTools } from "../features/pdf/tools.js";
@@ -453,6 +454,19 @@ export async function composeTools(composed: ChannelsContext) {
     const found = videoHost.videoFfmpeg(videoOptions);
     return "missing" in found ? found.missing : undefined;
   };
+  // The voice a chat's text is read into sound with. Making it starts nothing: its engine, which has no recogniser,
+  // starts when something is first to be said and ends after a quiet minute.
+  late.ownerVoice =
+    overrides.ownerVoiceOverride ??
+    createOwnerVoice({
+      dataDirectory: options.dataDirectory,
+      confinement: () => confinement,
+      log: (line) => logger.info(line),
+      checkSandbox: async () => {
+        const now = sandboxHost.current();
+        return now.tier === "checking" ? await sandboxHost.check() : now;
+      },
+    });
   // Registered even with the video plugin off or not installed: a voice note's line names this tool, which then says
   // how to turn it on or install it.
   registerAudioTools(tools, {

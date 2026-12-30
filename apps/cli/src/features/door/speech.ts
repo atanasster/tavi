@@ -1,20 +1,19 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 
-import type { ConfinementPort, SandboxStatus } from "@tavi/contracts";
+import type { ConfinementPort } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
-import { systemChildEnv } from "@tavi/node-kit";
 import type { Speech, SpeechOptions, SpeechSetup } from "@tavi/speech";
 
-import { optionalImport, packInstalled } from "../../shared/optional-import.js";
-import { createOwnerSandboxHost, offlineOwnerConfinement } from "../sandbox/host.js";
+import { packInstalled } from "../../shared/optional-import.js";
+import { offlineOwnerConfinement } from "../sandbox/host.js";
+import { loadSpeechAddOn, openSpeechEngine, type SandboxCheck } from "../speech/engine.js";
 import { type Espeak, espeakInstall, espeakOf, findEspeak } from "./espeak.js";
 import { readSpeechFiles, SPEECH_SETUP_FILE, speechDirectory, whyNot } from "./speech-files.js";
 
 /**
  * Speech for the boards at the door: `@tavi/speech` when it is installed, on the models in the data directory, in a
- * confined child of the door's own. The owner has no part in it: it is told words, and says words.
+ * confined child of the door's own (`openSpeechEngine`). The owner has no part in it: it is told words, and says words.
  */
 
 /** What the engine is started with, by what `speech.json` names; undefined when nothing was set up. Throws for one that cannot be read. */
@@ -65,7 +64,7 @@ export interface DoorSpeechOptions {
   readonly platform?: NodeJS.Platform;
   readonly confinement?: ConfinementPort;
   /** Whether a sandbox runs on this computer. */
-  readonly checkSandbox?: () => Promise<Pick<SandboxStatus, "tier" | "cause" | "fix">>;
+  readonly checkSandbox?: SandboxCheck;
   /** espeak-ng on this computer, for a `speech.json` that does not name it. */
   readonly espeak?: () => Espeak | undefined;
   /** Of the add-on (tests). */
@@ -90,14 +89,8 @@ export async function openDoorSpeech(options: DoorSpeechOptions): Promise<Opened
   // A board is spoken to first: with voices alone there is nothing for the door to do.
   if (setup.recogniser === undefined)
     return none("only voices were set up, so no board can be heard (`tavi setup speech`, without --voices, lists what hears them)");
-  if (platform !== "darwin" && platform !== "linux") return none("it runs on macOS and Linux only");
-  if (!packInstalled("@tavi/speech")) return none("@tavi/speech is not installed (`tavi plugins install speech`)");
-  const addOn = await optionalImport<typeof import("@tavi/speech")>(
-    "@tavi/speech",
-    "@tavi/speech",
-    async () => await import("@tavi/speech"),
-  );
-  if (addOn === undefined) return none("@tavi/speech is not installed (`tavi plugins install speech`)");
+  const addOn = await loadSpeechAddOn(platform);
+  if ("refused" in addOn) return none(addOn.refused);
   const { phonemiser: named, ...models } = setup;
   const { espeak: phonemiser, gone } = espeakOf(named, espeak);
   // Without it the engine starts all the same, and hears.
@@ -106,62 +99,23 @@ export async function openDoorSpeech(options: DoorSpeechOptions): Promise<Opened
   if (gone !== undefined) log(`door: ${gone}, which ${SPEECH_SETUP_FILE} names for espeak-ng, is not there`);
   if (phonemiser === undefined)
     log(`door: boards are heard and not answered aloud: espeak-ng is not installed (\`${espeakInstall(platform)}\`)`);
-  // The door may write nowhere else: what the sandbox is told of the child is there while it runs.
-  const policies = mkdtempSync(join(tmpdir(), "tavi-door-"));
-  const letGo = (): void => rmSync(policies, { recursive: true, force: true });
-  try {
-    // As on the owner: macOS always has its sandbox, and Linux when bubblewrap works there.
-    const host: NonNullable<DoorSpeechOptions["checkSandbox"]> =
-      options.checkSandbox ??
-      (platform === "darwin"
-        ? async () => ({ tier: "full" })
-        : async () => await createOwnerSandboxHost({ dataDirectory: policies }).check());
-    const checked = await Promise.race([host(), ...(stopped === undefined ? [] : [once(stopped)])]);
-    if (checked === undefined || stopped?.aborted === true) {
-      letGo();
-      return undefined;
-    }
-    const { tier, cause, fix } = checked;
-    if (tier !== "full") {
-      letGo();
-      return none(`the sandbox does not run here: ${cause ?? "it did not work"}${fix === undefined ? "" : ` (fix: ${fix})`}`);
-    }
-    const speech = addOn.openSpeech({
-      setup,
-      log: (line) => log(`door: ${line}`),
-      confine: ({ argv, readRoots }) => {
-        // What cleans the temporary folder may have taken it since the last start.
-        mkdirSync(policies, { recursive: true, mode: 0o700 });
-        // Made with each start: what the owner keeps from its children may have grown.
-        return (options.confinement ?? offlineOwnerConfinement(dataDirectory)).wrap({
-          argv,
-          env: systemChildEnv(),
-          policyFile: join(policies, "speech.json"),
-          policy: { denyRead: [dataDirectory], allowRead: readRoots, allowWrite: [], domains: [], nested: false },
-        });
-      },
-      ...(options.engine === undefined ? {} : { engine: options.engine }),
-      ...(options.timing === undefined ? {} : { timing: options.timing }),
-    });
-    return {
-      hear: speech.hear,
-      ...(speaks ? { say: speech.say } : {}),
-      close: async () => {
-        await speech.close();
-        letGo();
-      },
-    };
-  } catch (error) {
-    letGo();
-    throw error;
-  }
-}
-
-const once = async (signal: AbortSignal): Promise<undefined> =>
-  await new Promise((resolve) => {
-    if (signal.aborted) resolve(undefined);
-    else signal.addEventListener("abort", () => resolve(undefined), { once: true });
+  const speech = await openSpeechEngine(addOn, {
+    setup,
+    dataDirectory,
+    // Made with each start: what the owner keeps from its children may have grown.
+    confinement: () => options.confinement ?? offlineOwnerConfinement(dataDirectory),
+    log: (line) => log(`door: ${line}`),
+    name: "door",
+    stopped,
+    platform,
+    checkSandbox: options.checkSandbox,
+    ...(options.engine === undefined ? {} : { engine: options.engine }),
+    ...(options.timing === undefined ? {} : { timing: options.timing }),
   });
+  if (speech === undefined) return undefined;
+  if ("refused" in speech) return none(speech.refused);
+  return { hear: speech.hear, ...(speaks ? { say: speech.say } : {}), close: speech.close };
+}
 
 /** How often it is looked whether speech was set up anew. */
 const LOOK_EVERY_MS = 5_000;

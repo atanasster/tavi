@@ -42,6 +42,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     reason: "speech for the home's boards runs on macOS and Linux only",
   },
   {
+    file: "apps/cli/test/speech/owner-voice.test.ts",
+    reason: "the owner's voice runs the speech engine, on macOS and Linux only",
+  },
+  {
     file: "apps/cli/test/door/motion-tunnel.test.ts",
     reason: "a motion controller at the door is served on a unix socket; on Windows the door serves none",
   },

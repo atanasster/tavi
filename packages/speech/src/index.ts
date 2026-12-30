@@ -20,7 +20,7 @@ import {
   MAX_SOUND_BYTES,
 } from "./frames.js";
 
-export { SPEECH_RATE, type SpeechLanguage } from "./frames.js";
+export { MAX_SAY_CHARS, SPEECH_RATE, type SpeechLanguage } from "./frames.js";
 export type { SpeechSetup, VoiceFiles } from "./engine.js";
 
 /**

@@ -354,7 +354,11 @@ that key's public half ever crosses.
 Where `@tavi/speech` is installed and `speech/speech.json` in the data directory
 names its models, the door starts the speech engine's child
 (`features/door/speech.ts`): never in its own event loop, never unconfined, and
-never in the owner. `tavi setup speech` (`features/door/speech-setup.ts`) fetches the
+never in the owner. The owner has a voice of its own for a chat's text
+(`features/speech/owner-voice.ts`): the same engine through the same opener
+(`features/speech/engine.ts`), given the voices and no recogniser, in a confined child that
+starts when something is first to be said, says one text at a time and ends after a
+quiet minute. `tavi setup speech` (`features/door/speech-setup.ts`) fetches the
 models by the list in `features/door/speech-list.ts` and writes that file, and the
 door opens the engine anew when it changes. The child reads the engine and its models, and has no network,
 no key and nowhere to write. What a board hears while its button is held

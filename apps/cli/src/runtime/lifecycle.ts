@@ -232,6 +232,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       (decoder) => decoder.close(),
       () => undefined,
     );
+    // Its child, when one runs, never outlives the owner.
+    void late.ownerVoice?.close().catch(() => undefined);
     // Best effort: cleanup of something that may already be closed or gone; nothing waits on it.
     void videoAnalyzers.close().catch(() => undefined);
     routineWork.stop();
