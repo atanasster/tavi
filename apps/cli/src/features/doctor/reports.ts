@@ -77,7 +77,7 @@ import { memoryVectorsDoctor, workspacePrincipals } from "../memory/vectors.js";
 import { pluginUiEntries } from "../plugins/actions.js";
 import { scheduledWorkThisMonth } from "../schedules/actions.js";
 import { inProcessAudit } from "../plugins/audit.js";
-import { builtinRunsOn } from "../plugins/packs-install.js";
+import { builtinRunsOn } from "../plugins/known-packs.js";
 import { checkpointContextLabel, readCheckpointValues, taskHistory } from "../tasks/history.js";
 
 import type { BrowserBoundary, TaviRuntime } from "../../runtime/types.js";

@@ -54,16 +54,15 @@ import { runFamily } from "../../cli/owner.js";
 import { type ResolvedDataDirectory, withStorePreservingOwnership } from "../../cli/store.js";
 import { offlineKeptBy } from "../mcp/offline-context.js";
 import { BUILD_ID } from "../../build-id.js";
+import { checkoutPacks, embeddedManifest } from "./known-packs.js";
 import {
   PACK_ID,
   PackError,
   changePacks,
   defaultPackDeps,
-  embeddedManifest,
   locateInstallation,
   packListings,
   packOf,
-  checkoutPacks,
   releaseManifest,
   unmanagedAnswer,
   type Installation,

@@ -21,7 +21,7 @@ import { coreEnglish } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { BUILTIN_CHANNELS, builtinMissing, builtinViewIn } from "./catalog.js";
 import { builtinUiViewIn, localizedUiEntries } from "./localized.js";
-import { builtinPlatforms, builtinRunsOn } from "./packs-install.js";
+import { builtinPlatforms, builtinRunsOn } from "./known-packs.js";
 
 /**
  * One `plugins` action, shared by the owner's IPC handler and the

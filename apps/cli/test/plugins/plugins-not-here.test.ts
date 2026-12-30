@@ -3,7 +3,7 @@ import { temporaryDirectories } from "@tavi/test-support";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { offeredHere } from "../../src/features/plugins/actions.js";
-import { builtinPlatforms, builtinRunsOn } from "../../src/features/plugins/packs-install.js";
+import { builtinPlatforms, builtinRunsOn } from "../../src/features/plugins/known-packs.js";
 import { pluginPackagesReport } from "../../src/features/doctor/reports.js";
 import { pluginPackageLines } from "../../src/features/doctor/client.js";
 import { readableLogLine } from "../../src/server/log-file.js";
