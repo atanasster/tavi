@@ -5,13 +5,21 @@ import { needsPosix } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LOCAL_MODEL_LIST_URL, createLocalModelSetup, type LocalModelSetupOptions } from "../../src/features/onboard/local-model.js";
-import { ollamaProgram, run, type OllamaProgram } from "../../src/features/onboard/ollama.js";
+import { ollamaProgram, run, shareSaid, type OllamaProgram } from "../../src/features/onboard/ollama.js";
 import { startOllamaStub, type OllamaStub } from "../support/ollama-stub.js";
 
 const MAC: Computer = { memoryGb: 16, freeDiskGb: 200, graphics: { kind: "shared", memoryGb: 16 } };
 const connection = { connectionId: "ollama", models: [] };
 /** The bundled list as if each row had been tried. */
-const TRIED = { ...LOCAL_MODEL_TABLE, models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: "2027-01-01", firstSeconds: 25 })) };
+const TRIED = {
+  ...LOCAL_MODEL_TABLE,
+  models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: { shared: "2027-01-01", card: "2027-01-01" }, firstSeconds: 25 })),
+};
+/** The same list with no row tried. */
+const UNTRIED = {
+  ...LOCAL_MODEL_TABLE,
+  models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: { shared: null, card: null } })),
+};
 
 let stubs: OllamaStub[] = [];
 afterEach(async () => {
@@ -23,18 +31,15 @@ afterEach(async () => {
 async function setup(
   options: Omit<Partial<LocalModelSetupOptions>, "program"> & {
     readonly models?: readonly string[];
-    readonly tried?: string | null;
+    readonly untried?: true;
     readonly program?: Partial<OllamaProgram>;
   } = {},
 ) {
   const stub = await startOllamaStub(options.models === undefined ? {} : { models: options.models });
   stubs.push(stub);
-  const list =
-    options.tried === undefined
-      ? TRIED
-      : { ...LOCAL_MODEL_TABLE, models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: options.tried ?? null })) };
+  const list = options.untried === true ? UNTRIED : TRIED;
   let installed = true;
-  const { models: _models, tried: _tried, program, ...rest } = options;
+  const { models: _models, untried: _untried, program, ...rest } = options;
   const local = createLocalModelSetup({
     computer: async () => MAC,
     pause: async (_ms, signal) => signal.throwIfAborted(),
@@ -71,14 +76,14 @@ describe("a model on this computer", () => {
   });
 
   it("is not offered where nobody has tried one, or where none runs well, and the reason is said", async () => {
-    expect((await (await setup({ tried: null })).local.status()).none).toEqual({ reason: "untried" });
+    expect((await (await setup({ untried: true })).local.status()).none).toEqual({ reason: "untried" });
     const none = await setup({ computer: async () => ({ memoryGb: 32 }) });
     expect(await none.local.status()).toMatchObject({ none: { reason: "no-graphics" } });
     await expect(none.local.download("qwen3.5:9b", async () => connection)).rejects.toThrow("not the model offered");
   });
 
   it("uses the release's own list when the repository's cannot be read, or is not a list", async () => {
-    const bundled = LOCAL_MODEL_TABLE.models.some((row) => row.tried !== null);
+    const bundled = LOCAL_MODEL_TABLE.models.some((row) => row.tried.shared !== null);
     for (const answer of [
       () => Promise.reject(new TypeError("fetch failed")),
       async () => Response.json({ version: 1, models: [{ model: "x" }] }),
@@ -262,6 +267,40 @@ describe("Ollama, where it is missing", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("says how far its installer's download is, and how long the rest takes", async () => {
+    let clock = 0;
+    let finish = (): void => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    let share: ((part: number) => void) | undefined;
+    const made = await setup({
+      now: () => clock,
+      program: {
+        install: async (_signal, onShare) => {
+          share = onShare;
+          await finished;
+          made.installs(true);
+          made.stub.up = true;
+          return { code: 0, output: "" };
+        },
+      },
+    });
+    made.installs(false);
+    made.stub.up = false;
+    expect((await made.local.install()).job).toEqual({ state: "running", phase: "install" });
+    share?.(0);
+    clock = 10_000;
+    share?.(0.25);
+    expect((await made.local.status()).job).toEqual({
+      state: "running",
+      phase: "install",
+      received: 60_000_000,
+      total: 240_000_000,
+      secondsLeft: 30,
+    });
+    finish();
+    expect((await made.settled()).job).toMatchObject({ state: "done" });
+  });
+
   it("is only started where it is installed", async () => {
     const install = vi.fn(async () => ({ code: 0, output: "" }));
     const made = await setup({ program: { install, start: async () => (made.stub.up = true) } });
@@ -290,6 +329,20 @@ describe("Ollama, where it is missing", () => {
 });
 
 describe("Ollama's own program", () => {
+  it("has its installer's last percentage read, and nothing else taken for one", () => {
+    expect(shareSaid(">>> Downloading Ollama for macOS...\n")).toBeUndefined();
+    expect(shareSaid("\r##           3.4%\r######      12.5%")).toBe(0.125);
+    expect(shareSaid("####### 100.0%\n>>> Installing Ollama to /Applications...")).toBe(1);
+  });
+
+  it.skipIf(process.platform === "win32")("has what the installer says passed on as it comes", async () => {
+    const shares: number[] = [];
+    await run("/bin/sh", ["-c", "printf '10.0%%\\r' >&2; sleep 0.2; printf '55.5%%\\r' >&2"], new AbortController().signal, (share) =>
+      shares.push(share),
+    );
+    expect(shares).toEqual([0.1, 0.555]);
+  });
+
   it.each([
     ["darwin", "/Applications/Ollama.app", true, "curl -fsSL https://ollama.com/install.sh | sh"],
     ["darwin", "/opt/homebrew/bin/ollama", true, "curl -fsSL https://ollama.com/install.sh | sh"],

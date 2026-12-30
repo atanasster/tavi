@@ -117,6 +117,12 @@ describe("a model on this computer", () => {
     vi.useFakeTimers();
     await click(button(page, "Install Ollama"));
     expect(page.textContent).toContain("Installing Ollama…");
+    // An installer that is stopped begins again: nothing of it is said to be kept.
+    expect(page.textContent).toContain("You can leave this page: Tavi goes on.");
+    now = { ...now, job: { state: "running", phase: "install", received: 60_000_000, total: 243_000_000, secondsLeft: 100 } };
+    await second();
+    expect(page.querySelector("progress")?.value).toBe(60_000_000);
+    expect(page.textContent).toContain("About 2 minutes left.");
     now = { ...now, ollama: "running", job: { state: "done", phase: "start" } };
     await second();
     await click(button(page, "Download Qwen 3.5 9B"));

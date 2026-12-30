@@ -37,8 +37,11 @@ export const LocalModelRowSchema = z.strictObject({
   sharedGb: z.number().positive().max(2_048),
   /** The least memory, in GB, of a graphics card with its own. */
   cardGb: z.number().positive().max(2_048),
-  /** When it was tried on a computer of this size: nobody is offered one that was not. */
-  tried: z.iso.date().nullable(),
+  /**
+   * When it was tried on a computer of this size, of each kind: nobody is offered one that was not tried on theirs.
+   * The two differ in more than memory: Ollama sends a Mac another file than it sends a computer with a card.
+   */
+  tried: z.strictObject({ shared: z.iso.date().nullable(), card: z.iso.date().nullable() }),
   /** How long a first question took there, the model's loading included; absent until it is tried. */
   firstSeconds: z.number().int().positive().max(600).optional(),
 });
@@ -92,7 +95,7 @@ export function pickLocalModel(
   if (graphics === undefined) return { reason: "no-graphics" };
   const fits = table.models.filter((row) => graphics.memoryGb >= (graphics.kind === "shared" ? row.sharedGb : row.cardGb) * REPORTED_SHARE);
   if (fits.length === 0) return { reason: "memory" };
-  const tried = fits.filter((row) => row.tried !== null);
+  const tried = fits.filter((row) => row.tried[graphics.kind] !== null);
   if (tried.length === 0) return { reason: "untried" };
   const needs = (row: LocalModelRow): number => (here.has(row.model) ? 0 : row.downloadBytes / GB + SPARE_DISK_GB);
   const free = computer.freeDiskGb;

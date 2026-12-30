@@ -10,7 +10,10 @@ import {
 } from "../src/index.js";
 
 /** The bundled rows as if each had been tried. */
-const TRIED: LocalModelTable = { ...LOCAL_MODEL_TABLE, models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: "2027-01-01" })) };
+const TRIED: LocalModelTable = {
+  ...LOCAL_MODEL_TABLE,
+  models: LOCAL_MODEL_TABLE.models.map((row) => ({ ...row, tried: { shared: "2027-01-01", card: "2027-01-01" } })),
+};
 const mac = (memoryGb: number, freeDiskGb = 500): Computer => ({
   memoryGb,
   freeDiskGb,
@@ -54,10 +57,14 @@ describe("the model offered for a computer", () => {
   it("is never one nobody has tried", () => {
     const only = (model: string): LocalModelTable => ({
       ...TRIED,
-      models: TRIED.models.map((row) => (row.model === model ? row : { ...row, tried: null })),
+      models: TRIED.models.map((row) => (row.model === model ? row : { ...row, tried: { shared: null, card: null } })),
     });
     expect(picked(mac(64), only("qwen3.5:9b"))).toBe("qwen3.5:9b");
     expect(picked(mac(8), only("qwen3.5:9b"))).toBe("untried");
+    // Tried on a Mac alone, it is not offered for a card.
+    const macs = { ...TRIED, models: TRIED.models.map((row) => ({ ...row, tried: { shared: "2027-01-01", card: null } })) };
+    expect(picked(mac(16), macs)).toBe("qwen3.5:9b");
+    expect(picked(card(8), macs)).toBe("untried");
   });
 
   it("comes from a list ordered by what it asks for, that names nothing outside Ollama's library", () => {

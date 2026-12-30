@@ -144,6 +144,7 @@ export const welcome = {
   "welcome.home.leftSoon": "Остава по-малко от минута.",
   "welcome.home.leftMinutes": { one: "Остава около {count} минута.", other: "Остават около {count} минути." },
   "welcome.home.leftHours": "Остават около {hours} часа.",
+  "welcome.home.goesOnInstall": "Можеш да затвориш тази страница: Tavi продължава.",
   "welcome.home.goesOn": "Можеш да затвориш тази страница: Tavi продължава, а изтегленото се пази.",
   "welcome.home.failed": "Не стана: {reason}",
   "welcome.home.none.raspberryPi": "Tavi работи добре на Raspberry Pi, но модел на него е твърде бавен за разговор.",

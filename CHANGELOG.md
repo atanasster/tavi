@@ -79,6 +79,7 @@ change behaviour or stored data.
 
 - **A reminder can be made by a model on Ollama.** Ollama hands a value that has several shapes back as text when a tool describes
   them with `oneOf`, so the time of a reminder was refused each time. Tools now describe such values with `anyOf`.
+- Welcome says how far Ollama's own installer is, and how long the rest takes, where it only said "Installing Ollama…".
 - The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.
 - Setup and `tavi models test` no longer call a model on this computer ready when its server gives it too little context for a chat:
   Ollama as it installs passed, and the first message then failed. They ask the server how much it gives, measure what a

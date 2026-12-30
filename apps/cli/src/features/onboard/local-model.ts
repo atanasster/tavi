@@ -182,14 +182,22 @@ export function createLocalModelSetup(options: LocalModelSetupOptions): LocalMod
       throw new TaviError("UNAVAILABLE", "Ollama is installed and does not answer: open it, then try again");
   };
 
-  /** How far one try of the download is, and its speed over the last seconds. */
-  const progressOf = (row: LocalModelRow) => {
+  /** How long the rest of a download takes, by its speed over the last seconds; nothing until there is a speed. */
+  const pace = () => {
     let marks: { readonly at: number; readonly came: number }[] = [];
-    return ({ received, total, came }: PullProgress): void => {
+    return (came: number, rest: number): { readonly secondsLeft?: number } => {
       const at = now();
       marks = [...marks.filter((mark) => at - mark.at <= RATE_MS), { at, came }];
       const [first] = marks;
       const rate = first === undefined || at === first.at ? 0 : ((came - first.came) * 1_000) / (at - first.at);
+      return rate > 0 ? { secondsLeft: Math.ceil(rest / rate) } : {};
+    };
+  };
+
+  /** How far one try of the download is. */
+  const progressOf = (row: LocalModelRow) => {
+    const secondsLeft = pace();
+    return ({ received, total, came }: PullProgress): void => {
       // The parts are named as they begin, so early on the list's own size says more than their sum.
       const whole = Math.max(total, received, total < row.downloadBytes / 2 ? row.downloadBytes : 0);
       job = {
@@ -197,7 +205,7 @@ export function createLocalModelSetup(options: LocalModelSetupOptions): LocalMod
         phase: "download",
         received,
         total: whole,
-        ...(rate > 0 ? { secondsLeft: Math.ceil((whole - received) / rate) } : {}),
+        ...secondsLeft(came, whole - received),
       };
     };
   };
@@ -246,7 +254,12 @@ export function createLocalModelSetup(options: LocalModelSetupOptions): LocalMod
           );
         begin(here ? "start" : "install", async (signal) => {
           if (!here) {
-            const { code, output } = await program.install(signal);
+            const secondsLeft = pace();
+            const { code, output } = await program.install(signal, (share) => {
+              const total = program.downloadBytes;
+              const received = Math.round(share * total);
+              job = { state: "running", phase: "install", received, total, ...secondsLeft(received, total - received) };
+            });
             signal.throwIfAborted();
             // Judged by what is there: on a Mac the app is in place even when the `ollama` command could not be linked.
             if (program.installedAt() === undefined)

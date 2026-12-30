@@ -220,13 +220,19 @@ export interface OllamaProgram {
   readonly automatic: boolean;
   /** About how much it downloads. */
   readonly downloadBytes: number;
-  /** Runs the line; resolves with its exit code and the end of what it said. */
-  readonly install: (signal: AbortSignal) => Promise<{ readonly code: number; readonly output: string }>;
+  /** Runs the line; resolves with its exit code and the end of what it said. `onShare`: how much of its download came, 0 to 1. */
+  readonly install: (signal: AbortSignal, onShare?: (share: number) => void) => Promise<{ readonly code: number; readonly output: string }>;
   /** Starts an installed one that is not running; false where only its owner can (a system service). */
   readonly start: () => Promise<boolean>;
 }
 
 const INSTALL_MS = 60 * 60_000;
+
+/** How much of its download an installer last said it has, 0 to 1: curl's bar ends in a percentage, drawn over and over. */
+export function shareSaid(output: string): number | undefined {
+  const percent = [...output.matchAll(/(\d{1,3}(?:\.\d)?)%/gu)].at(-1)?.[1];
+  return percent === undefined ? undefined : Math.min(1, Number(percent) / 100);
+}
 
 /**
  * Runs a program with nothing to type into, and keeps the end of what it says. Aborted, it ends with all that it started;
@@ -236,6 +242,7 @@ export function run(
   command: string,
   args: readonly string[],
   signal: AbortSignal,
+  onShare?: (share: number) => void,
 ): Promise<{ readonly code: number; readonly output: string }> {
   const ends = AbortSignal.any([signal, AbortSignal.timeout(INSTALL_MS)]);
   return new Promise((resolve) => {
@@ -254,6 +261,8 @@ export function run(
     let output = "";
     const keep = (chunk: Buffer): void => {
       output = `${output}${chunk.toString("utf8")}`.slice(-2_000);
+      const share = onShare === undefined ? undefined : shareSaid(output);
+      if (share !== undefined) onShare?.(share);
     };
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
@@ -290,10 +299,15 @@ export function ollamaProgram(platform: NodeJS.Platform = process.platform, exis
     command,
     automatic: platform === "darwin" || platform === "win32",
     downloadBytes: platform === "darwin" ? 243_000_000 : platform === "win32" ? 2_110_000_000 : 1_760_000_000,
-    install: async (signal) =>
+    install: async (signal, onShare) =>
       platform === "win32"
-        ? await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WINDOWS_LINE], signal)
-        : await run("/bin/sh", ["-c", UNIX_LINE], signal),
+        ? await run(
+            "powershell.exe",
+            ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WINDOWS_LINE],
+            signal,
+            onShare,
+          )
+        : await run("/bin/sh", ["-c", UNIX_LINE], signal, onShare),
     start: async () => {
       const at = installedAt();
       if (at === undefined) return false;

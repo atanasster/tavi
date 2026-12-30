@@ -140,6 +140,7 @@ export const welcome = {
   "welcome.home.leftSoon": "Less than a minute left.",
   "welcome.home.leftMinutes": { one: "About {count} minute left.", other: "About {count} minutes left." },
   "welcome.home.leftHours": "About {hours} hours left.",
+  "welcome.home.goesOnInstall": "You can leave this page: Tavi goes on.",
   "welcome.home.goesOn": "You can leave this page: Tavi goes on, and what is downloaded is kept.",
   "welcome.home.failed": "It did not work: {reason}",
   "welcome.home.none.raspberryPi": "A Raspberry Pi runs Tavi well, but a model on it is too slow to talk to.",

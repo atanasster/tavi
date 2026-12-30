@@ -47,7 +47,7 @@ function timeLeft(seconds: number | undefined): string {
 function JobProgress({ job, name }: { readonly job: NonNullable<LocalModelStatus["job"]>; readonly name: string }) {
   const t = useT();
   const { received, total } = job;
-  const sized = job.phase === "download" && received !== undefined && total !== undefined && total > 0;
+  const sized = (job.phase === "download" || job.phase === "install") && received !== undefined && total !== undefined && total > 0;
   return (
     <>
       <Working>{t(job.waiting === true ? "welcome.home.waiting" : PHASES[job.phase], { name })}</Working>
@@ -55,8 +55,9 @@ function JobProgress({ job, name }: { readonly job: NonNullable<LocalModelStatus
         <>
           <progress className="delete-progress" max={total} value={Math.min(received, total)} aria-label={t("welcome.home.progress")} />
           <p className="hint">
-            {t("welcome.home.received", { received: gigabytes(received), total: gigabytes(total) })}
-            {job.waiting === true ? "" : ` ${timeLeft(job.secondsLeft)}`}
+            {/* The installer is a fifth of a gigabyte: its bar says more than figures would. */}
+            {job.phase === "download" ? `${t("welcome.home.received", { received: gigabytes(received), total: gigabytes(total) })} ` : ""}
+            {job.waiting === true ? "" : timeLeft(job.secondsLeft)}
           </p>
         </>
       ) : null}
@@ -147,7 +148,7 @@ export function LocalModelPanel(
       return (
         <>
           <JobProgress job={job} name={offer?.name ?? ""} />
-          <p>{t("welcome.home.goesOn")}</p>
+          <p>{t(job.phase === "install" ? "welcome.home.goesOnInstall" : "welcome.home.goesOn")}</p>
           <div className="actions">
             <Button disabled={asking} onClick={() => void act({ action: "local-stop" })}>
               {t("welcome.home.stop")}
@@ -198,9 +199,16 @@ export function LocalModelPanel(
             </Button>
           ) : (
             <Button variant="primary" disabled={asking} onClick={() => void act({ action: "local-download", model: offer.model })}>
-              {t(offer.here ? "welcome.home.use" : stopped?.received === undefined ? "welcome.home.download" : "welcome.home.resume", {
-                name: offer.name,
-              })}
+              {t(
+                offer.here
+                  ? "welcome.home.use"
+                  : stopped?.phase !== "download" || stopped.received === undefined
+                    ? "welcome.home.download"
+                    : "welcome.home.resume",
+                {
+                  name: offer.name,
+                },
+              )}
             </Button>
           )}
         </div>
