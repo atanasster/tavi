@@ -772,19 +772,8 @@ export function folderFacts(folder: ChatFolder | undefined, unavailable: string 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
-/**
- * `Tue 29 Sep 2026, 19:42 (Europe/Berlin, UTC+02:00)`, or `undefined` for an
- * instant that does not parse.
- *
- * Assembled from numeric parts rather than a locale's own rendering, so the
- * sentence is byte-identical across ICU versions (`en-GB` spells September
- * "Sept" in newer ones). The offset is derived from the same parts: the local
- * wall time read as UTC, minus the instant. A zone the platform does not know
- * is stated as UTC rather than failing the model call. In a language other
- * than English it is the catalogue's words in that language's order
- * (`петък, 16 януари 2026 г., 00:30 (Europe/Berlin, UTC+01:00)`).
- */
-export function formatLocalTime(now: string, timezone: string, locale: Locale = DEFAULT_LOCALE): string | undefined {
+/** `now` as `timezone`'s clocks show it (UTC's for an unknown zone); `undefined` when it does not parse. */
+function wallClock(now: string, timezone: string) {
   const instant = new Date(now);
   if (Number.isNaN(instant.getTime())) return undefined;
   const formatterFor = (timeZone: string): Intl.DateTimeFormat =>
@@ -807,7 +796,40 @@ export function formatLocalTime(now: string, timezone: string, locale: Locale = 
   }
   const parts = formatter.formatToParts(instant);
   const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((entry) => entry.type === type)?.value ?? "0");
-  const [year, month, day, hour, minute] = [part("year"), part("month"), part("day"), part("hour"), part("minute")];
+  return { instant, zone, year: part("year"), month: part("month"), day: part("day"), hour: part("hour"), minute: part("minute") };
+}
+
+/**
+ * The seven days after today, each with its date as a tool takes it (`Friday is 2027-01-01, …`): told only today's,
+ * a small model sets "Friday" a day or two off.
+ */
+export function comingDays(now: string, timezone: string, locale: Locale = DEFAULT_LOCALE): string | undefined {
+  const clock = wallClock(now, timezone);
+  if (clock === undefined) return undefined;
+  return [1, 2, 3, 4, 5, 6, 7]
+    .map((ahead) => {
+      const date = new Date(Date.UTC(clock.year, clock.month - 1, clock.day + ahead));
+      return `${date.toLocaleDateString(locale, { weekday: "long", timeZone: "UTC" })} is ${date.toISOString().slice(0, 10)}`;
+    })
+    .join(", ");
+}
+
+/**
+ * `Tue 29 Sep 2026, 19:42 (Europe/Berlin, UTC+02:00)`, or `undefined` for an
+ * instant that does not parse.
+ *
+ * Assembled from numeric parts rather than a locale's own rendering, so the
+ * sentence is byte-identical across ICU versions (`en-GB` spells September
+ * "Sept" in newer ones). The offset is derived from the same parts: the local
+ * wall time read as UTC, minus the instant. A zone the platform does not know
+ * is stated as UTC rather than failing the model call. In a language other
+ * than English it is the catalogue's words in that language's order
+ * (`петък, 16 януари 2026 г., 00:30 (Europe/Berlin, UTC+01:00)`).
+ */
+export function formatLocalTime(now: string, timezone: string, locale: Locale = DEFAULT_LOCALE): string | undefined {
+  const clock = wallClock(now, timezone);
+  if (clock === undefined) return undefined;
+  const { instant, zone, year, month, day, hour, minute } = clock;
   const wall = Date.UTC(year, month - 1, day, hour, minute);
   const offsetMinutes = Math.round((wall - Math.floor(instant.getTime() / 60_000) * 60_000) / 60_000);
   const sign = offsetMinutes < 0 ? "-" : "+";
@@ -1131,10 +1153,11 @@ export function renderStepFacts(input: RuntimeFactsInput): string {
   ];
   const localTime =
     input.localTime === undefined ? undefined : formatLocalTime(input.localTime.now, input.localTime.timezone, input.locale);
-  if (localTime !== undefined) {
+  if (input.localTime !== undefined && localTime !== undefined) {
+    const coming = comingDays(input.localTime.now, input.localTime.timezone, input.locale);
     lines.push(
       `- The current local time is ${localTime}. Resolve relative dates and times such as "tomorrow" or ` +
-        `"next Monday at 10" against it, in this zone unless the person names another.`,
+        `"next Monday at 10" against it, in this zone unless the person names another. The coming days: ${coming}.`,
     );
   }
   if (input.spokenIn !== undefined) {

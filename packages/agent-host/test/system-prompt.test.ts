@@ -19,6 +19,7 @@ import {
   composeSystemPromptLayers,
   PLACE_PURPOSE_HEADINGS,
   SHARED_HOME_LINE,
+  comingDays,
   formatLocalTime,
   MEMORY_NOT_AUTHORITATIVE_GUIDANCE,
   MEMORY_PROPOSE_GUIDANCE,
@@ -163,8 +164,18 @@ describe("renderRuntimeFacts", () => {
     const summer = renderStepFacts({ ...base, localTime: { now: "2026-09-29T17:42:00Z", timezone: "Europe/Berlin" } }).split("\n");
     expect(summer[2]).toBe(
       "- The current local time is Tue 29 Sep 2026, 19:42 (Europe/Berlin, UTC+02:00). " +
-        'Resolve relative dates and times such as "tomorrow" or "next Monday at 10" against it, in this zone unless the person names another.',
+        'Resolve relative dates and times such as "tomorrow" or "next Monday at 10" against it, in this zone unless the person names another. ' +
+        "The coming days: Wednesday is 2026-09-30, Thursday is 2026-10-01, Friday is 2026-10-02, Saturday is 2026-10-03, " +
+        "Sunday is 2026-10-04, Monday is 2026-10-05, Tuesday is 2026-10-06.",
     );
+    // The days are counted from the person's own date: past midnight in Berlin it is another day than in UTC or New York.
+    expect(comingDays("2026-12-30T23:30:00Z", "Europe/Berlin")).toMatch(
+      /^Friday is 2027-01-01, Saturday is 2027-01-02, .*, Thursday is 2027-01-07$/,
+    );
+    expect(comingDays("2026-12-30T23:30:00Z", "America/New_York")).toMatch(/^Thursday is 2026-12-31, Friday is 2027-01-01, /);
+    // Across a change of the clocks, and in the workspace's language.
+    expect(comingDays("2026-10-24T22:30:00Z", "Europe/Sofia", "bg")).toMatch(/^понеделник is 2026-10-26, вторник is 2026-10-27, /);
+    expect(comingDays("yesterday", "UTC")).toBeUndefined();
     // Winter time: the offset follows the zone's rules for that instant, and a
     // local date that differs from the UTC date is the local one.
     expect(formatLocalTime("2026-01-15T23:30:00.000Z", "Europe/Berlin")).toBe("Fri 16 Jan 2026, 00:30 (Europe/Berlin, UTC+01:00)");

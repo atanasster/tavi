@@ -208,8 +208,8 @@ const COMPACT_FORMS: Partial<Readonly<Record<keyof typeof operations, CompactToo
   create: {
     description:
       'Remind this person of something at a time: "remind me", an alarm, a timer, an appointment, every day or evening. Something to do with no time is todos.add. ' +
-      "`when.kind`: `in` some minutes from now; `once` at a time; `event` for an appointment, told by default the evening before at 20:00 and an hour before (say so); " +
-      "`repeat` on days of the week, monthly or yearly. It repeats at no other interval, such as every two weeks: say so, and offer the nearest. " +
+      '`when.kind`: `in` some minutes from now; `once` at a time, also on a named day ("on Friday"); `event` only for an appointment they have, told by default the evening before at 20:00 and an hour before (say so); ' +
+      "`repeat` only when they say every, daily, weekly, monthly or yearly. It repeats at no other interval, such as every two weeks: say so, and offer the nearest. " +
       'Count "tomorrow" or "Monday" from the current local time. Say the answer\'s `readBack` word for word. ' +
       'Example: {"text":"Pay the rent","when":{"kind":"repeat","times":["09:00"],"monthly":{"dayOfMonth":1}},"operationKey":"rent"}.',
     fields: {

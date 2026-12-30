@@ -82,6 +82,9 @@ change behaviour or stored data.
 
 - **A reminder can be made by a model on Ollama.** Ollama hands a value that has several shapes back as text when a tool describes
   them with `oneOf`, so the time of a reminder was refused each time. Tools now describe such values with `anyOf`.
+- "Remind me on Friday" is one reminder. In a chat on a local model it could become one for every Friday, or an appointment told the
+  evening before: the tool now says when each is meant. And the day is the right one: each step tells the model the dates of the
+  coming seven days, which a small model counted wrong.
 - Welcome says how far Ollama's own installer is, and how long the rest takes, where it only said "Installing Ollama…".
 - The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.
 - Setup and `tavi models test` no longer call a model on this computer ready when its server gives it too little context for a chat:
