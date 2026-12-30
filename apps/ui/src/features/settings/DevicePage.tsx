@@ -1,4 +1,11 @@
-import type { HardwareManifestReview, HardwarePayload, HardwarePermitted, HardwareChange, ServedDeviceInfo } from "@tavi/contracts";
+import {
+  isHousehold,
+  type HardwareManifestReview,
+  type HardwarePayload,
+  type HardwarePermitted,
+  type HardwareChange,
+  type ServedDeviceInfo,
+} from "@tavi/contracts";
 
 import type { ReactNode } from "react";
 
@@ -9,7 +16,9 @@ import { LoadState, Notice, PageHead } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { useDeviceFacts } from "../device/use-device-facts.js";
 import type { DevicePart } from "../shell/route.js";
-import { useTimeZone } from "../shell/Workspace.js";
+import { useGiving } from "../device/use-giving.js";
+import { DevicePurpose } from "../device/DevicePurpose.js";
+import { usePerson, useTimeZone } from "../shell/Workspace.js";
 import { DeviceAbout } from "./DeviceAbout.js";
 import { DeviceChats } from "./DeviceChats.js";
 import { DeviceWhoseNotices } from "./DeviceWhose.js";
@@ -108,7 +117,13 @@ function Main(props: Props) {
   const settings = useDeviceSettings(id);
   const watched = useDeviceWatches(id);
   const change = changes(props);
-  const give = async (to: string) => await change({ action: "belongs", id, to });
+  const { give, asking } = useGiving(device, shown.data?.whose, async (payload) => {
+    const done = await change(payload);
+    if (done.ok) shown.reload();
+    return done;
+  });
+  const me = usePerson();
+  const holder = shown.data?.whose.answersAs;
   const waiting = shown.data?.reviews.filter(({ state }) => state !== "approved") ?? [];
   const screen = screenOf(inHome.home, id);
   const shows = screen === undefined ? 0 : new Set([...screen.shows, ...screen.asked]).size;
@@ -141,7 +156,9 @@ function Main(props: Props) {
           if (done.ok) shown.reload();
           return done;
         }}
+        give={give}
       />
+      {asking}
       <DeviceNow reports={device.reports} watches={watched.watches} isAway={watched.isAway} />
       <DeviceEveryday
         device={device}
@@ -168,6 +185,7 @@ function Main(props: Props) {
           }}
         />
       ))}
+      {holder === undefined || !(isHousehold(holder) || holder === me) ? null : <DevicePurpose key={holder} id={id} />}
       <DeviceMore
         device={device}
         permits={shown.data?.permits}

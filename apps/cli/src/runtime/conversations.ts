@@ -1361,6 +1361,7 @@ export function composeConversations(composed: SchedulesContext) {
             origin: "messaging",
             // A forum topic's chat is a side chat of the group's Home.
             ...(parentChatId === undefined ? {} : { chatKind: "side" as const, parentChatId }),
+            conversation: { connectionId: event.connectionId, externalConversationId: key },
             ...(mention === undefined ? (turn.prompt === undefined ? {} : { prompt: turn.prompt }) : { prompt: mention.content }),
             ...(turn.inbound.length === 0 ? {} : { inbound: turn.inbound }),
             ...(await photoCalls()),

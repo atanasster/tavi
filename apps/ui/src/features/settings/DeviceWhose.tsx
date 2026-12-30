@@ -9,7 +9,7 @@ import {
 } from "@tavi/contracts";
 import { useState, type ReactNode } from "react";
 
-import { useSetting } from "../../hooks/use-setting.js";
+import { ASKED, useSetting } from "../../hooks/use-setting.js";
 import { useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
@@ -178,17 +178,19 @@ export function DeviceWhoseNotices({
   device,
   shown,
   change,
+  give,
 }: {
   readonly device: ServedDeviceInfo;
   /** Undefined until it is read. */
   readonly shown: HardwareShown | undefined;
   readonly change: (payload: HardwarePayload) => Promise<Outcome<unknown>>;
+  readonly give: (to: string) => Promise<Outcome<unknown>>;
 }) {
   if (shown === undefined) return null;
   const { id, name } = device;
   return (
     <>
-      <DeviceBecameShared device={device} whose={shown.whose} give={async (to) => await change({ action: "belongs", id, to })} />
+      <DeviceBecameShared device={device} whose={shown.whose} give={give} />
       <DeviceLeftReminders
         name={name}
         left={shown.left ?? []}
@@ -206,7 +208,7 @@ function useDeed() {
     setBusy(true);
     void deed().then((done) => {
       setBusy(false);
-      setFailed(done.ok ? undefined : done.message);
+      setFailed(done.ok || done === ASKED ? undefined : done.message);
     });
   };
   return { busy, failed, run };

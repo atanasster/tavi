@@ -50,6 +50,7 @@ export type CenterRepositoryPort = WorkerRepository<Public.CenterRepositoryPort>
 export type ReminderRepositoryPort = WorkerRepository<Public.ReminderRepositoryPort>;
 export type TaskSummaryRepositoryPort = WorkerRepository<Public.TaskSummaryRepositoryPort>;
 export type ChatInstructionsRepositoryPort = WorkerRepository<Public.ChatInstructionsRepositoryPort>;
+export type PlacePurposesRepositoryPort = WorkerRepository<Public.PlacePurposesRepositoryPort>;
 export type TaskFoldersRepositoryPort = WorkerRepository<Public.TaskFoldersRepositoryPort>;
 export type HeartbeatRepositoryPort = WorkerRepository<Public.HeartbeatRepositoryPort>;
 export type IdeaRepositoryPort = WorkerRepository<Public.IdeaRepositoryPort>;

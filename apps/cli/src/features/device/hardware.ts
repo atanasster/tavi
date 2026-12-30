@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import {
+  CHAT_INSTRUCTIONS_HISTORY_MAX,
   DEFAULT_WORKSPACE_ID,
   DEVICE_SOCKET_FILE,
   deviceKey,
@@ -19,10 +20,13 @@ import {
   type DeviceTakers,
   type HardwareNumbers,
   type HardwarePayload,
+  type HardwarePurpose,
+  type HardwareRenamed,
   type HardwareServer,
   type HardwareUnit,
   type JoinUnit,
   type NearbyUnit,
+  type PersistencePort,
   type ServedDeviceInfo,
   UNIT_SHOWN,
   UNITS_WAITING_MAX,
@@ -38,7 +42,7 @@ import type { Door } from "../door/owner.js";
 import { voicesSetUp } from "../door/speech-files.js";
 import type { UnitJoiner } from "../join/owner.js";
 import { soundingOf, type StateNow } from "../sensor/states.js";
-import { isPage, type Caller } from "../people/caller.js";
+import { actorOf, isPage, type Caller } from "../people/caller.js";
 import type { ChatViewer } from "../tasks/access.js";
 import { factsOf } from "./facts.js";
 import { giveDevice } from "./holder.js";
@@ -88,7 +92,7 @@ export interface HardwareDependencies {
   readonly ticket: Door["ticket"] | undefined;
   /** Joins units that are on the home network; undefined as `pair` is. */
   readonly joiner: UnitJoiner | undefined;
-  readonly repositories: PermitRepositories;
+  readonly repositories: PermitRepositories & Pick<PersistencePort["repositories"], "placePurposes">;
   /** What was set at a device by whoever had it before the household did. */
   readonly left?: LeftReminders;
   /** Whom the devices answer as. */
@@ -96,7 +100,7 @@ export interface HardwareDependencies {
     readonly holderOf: (device: DeviceRecord) => string;
     /** Whether people have accounts here (`tavi hub on`). */
     readonly accountsOn: () => Promise<boolean>;
-    /** Whether a turn runs in the chat a device speaks in now. */
+    /** Whether a turn runs, or waits for somebody, in the chat a device speaks in now. */
     readonly answersNow: (id: string) => Promise<boolean>;
     /** Has the chat a device speaks in now go on as a new one would; undefined where nothing was said to it yet. */
     readonly afresh: (id: string) => Promise<boolean | undefined>;
@@ -175,6 +179,25 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       // Only a board that is connected tells how it is.
       connected: device.parts.length === 0 ? deps.hasSidecar(device.id) : reports.some(({ health }) => health !== undefined),
     };
+  };
+  const { ownOnly, admin } = deps.sees;
+  const isMember = ownOnly && admin !== true;
+  const holderOfId = (id: string): string | undefined => {
+    const device = registry.get(id);
+    return device === undefined ? undefined : deps.whose.holderOf(device);
+  };
+  /**
+   * Whom device `id` belongs to, for whoever may say what only its holder says: of the household's an admin, of a person's
+   * own that person alone. Else why not.
+   */
+  const heldBy = (id: string): { readonly ok: true; readonly holder: string } | IpcRefusal => {
+    const holder = holderOfId(id);
+    // Somebody else's is not there for a member, as in their sidebar.
+    if (holder === undefined || (isMember && holder !== deps.by && !isHousehold(holder)))
+      return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+    if (holder === deps.by) return { ok: true, holder };
+    if (!isHousehold(holder)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.onlyItsHolder");
+    return isMember ? refuseKeyed("NOT_AUTHORIZED", "error.hardware.adminsSet") : { ok: true, holder };
   };
   /** Who a device could be given to beside the household: with no accounts, the main admin alone. */
   const takers = async (): Promise<DeviceTakers> => {
@@ -377,8 +400,6 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       }
       case "facts": {
         const { id } = payload;
-        const { ownOnly, admin } = deps.sees;
-        const isMember = ownOnly && admin !== true;
         const device = registry.get(id);
         const holder = device === undefined ? undefined : deps.whose.holderOf(device);
         // Somebody else's is not there for a member, as in their sidebar.
@@ -475,8 +496,47 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (id === undefined && name === undefined) return refuseKeyed("INVALID_INPUT", "error.hardware.badName");
         return await changed(registry.add(idOf(id, name ?? ""), name, deps.by).then(sharedFromTheStart));
       }
-      case "rename":
-        return await changed(registry.rename(payload.id, payload.name));
+      case "rename": {
+        const { id, name } = payload;
+        if (!isMember) return await changed(registry.rename(id, name));
+        const held = heldBy(id);
+        if (!held.ok) return held;
+        try {
+          const renamed = await registry.rename(id, name);
+          return { ok: true, result: { id, name: renamed.name } satisfies HardwareRenamed };
+        } catch (error) {
+          // Which device has it may be somebody else's, which a member hears nothing of.
+          if (TaviError.from(error).code === "CONFLICT") return refuseKeyed("CONFLICT", "error.hardware.nameUsed");
+          throw error;
+        }
+      }
+      case "purpose": {
+        const { id, text, expectedRevision, expectedHolder, history } = payload;
+        const held = heldBy(id);
+        if (!held.ok) return held;
+        if (expectedHolder !== undefined && expectedHolder !== held.holder) return refuseKeyed("CONFLICT", "error.hardware.changedHands");
+        const place = { kind: "device", id, principalId: held.holder } as const;
+        const { placePurposes } = deps.repositories;
+        const current =
+          text === undefined || expectedRevision === undefined
+            ? await placePurposes.current(place)
+            : await placePurposes.record({
+                ...place,
+                text: text.trim() === "" ? "" : text,
+                author: actorOf(caller),
+                expectedRevision,
+                now: deps.now(),
+              });
+        const revisions = history === true ? [...(await placePurposes.history(place, CHAT_INSTRUCTIONS_HISTORY_MAX))] : undefined;
+        const result: HardwarePurpose = {
+          id,
+          holder: held.holder,
+          revision: current?.revision ?? 0,
+          current: current ?? null,
+          ...definedOnly({ revisions }),
+        };
+        return { ok: true, result };
+      }
       case "fresh": {
         const { id } = payload;
         const device = registry.get(id);
@@ -494,11 +554,19 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       case "about":
         return await changed(registry.tell(payload.id, payload.about));
       case "belongs": {
-        const { id, to } = payload;
+        const { id, to, keepPurpose = false } = payload;
         const { answersNow } = deps.whose;
+        // Whoever may not read what one person wrote for it cannot hand it on either.
+        const held = keepPurpose ? heldBy(id) : undefined;
+        if (held?.ok === false) return held;
+        const from = holderOfId(id);
         // `meant` found them here, or it was refused.
-        const given = giveDevice({ registry, isHere: () => true, answersNow }, id, to === null ? null : await meant(to));
-        return await changed(given);
+        const given = await giveDevice({ registry, isHere: () => true, answersNow }, id, to === null ? null : await meant(to));
+        const holder = deps.whose.holderOf(given);
+        // What is in force is its holder's alone, so nothing of the last one's is read even before this is written.
+        if (from !== undefined && from !== holder)
+          await deps.repositories.placePurposes.handOver({ kind: "device", id }, { from, to: holder, keep: keepPurpose });
+        return await changed(Promise.resolve(given));
       }
       case "give-reminders": {
         const { id, reminders } = payload;

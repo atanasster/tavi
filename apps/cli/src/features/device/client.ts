@@ -38,6 +38,7 @@ import {
   DEFAULT_CABLE_BAUD,
   MANIFEST_MAX_BYTES,
   type HardwarePayload,
+  type HardwarePurpose,
   type Permit,
   type ServedDeviceInfo,
   doorLink,
@@ -57,6 +58,7 @@ import type { IpcClient } from "@tavi/runtime";
 import { EXIT, refusalExit, reportRefusal } from "../../cli/exit.js";
 import { attachToOwner, configFailureReporter, runFamily } from "../../cli/owner.js";
 import type { CliIo } from "../../cli/io.js";
+import { terminalText } from "../../shared/terminal-text.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import {
   CLIPPING_PEAK_DBFS,
@@ -302,6 +304,8 @@ export async function deviceCliCommand(
         return await changeDevice(options, io, host, { action: "about", id, about: options.deviceAbout ?? null }, (device) =>
           device.about === null ? `${device.id} has no sentence of yours\n` : `${device.id}: ${device.about}\n`,
         );
+      case "purpose":
+        return await purposeOf(options, io, host, id);
       case "speech":
         return Object.keys(options.speaks ?? {}).length === 0
           ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
@@ -419,7 +423,7 @@ async function changeHardware(
   const { dataDirectory } = options;
   return await runFamily(dataDirectory, "hardware", io, {
     label: `tavi device ${options.action}`,
-    mutates: !LOOKS.has(payload.action),
+    mutates: !LOOKS.has(payload.action) && !(payload.action === "purpose" && payload.text === undefined),
     build: () => payload,
     render: (result) => {
       render(result, true);
@@ -492,11 +496,35 @@ async function changeHardware(
   });
 }
 
+/** `tavi device purpose`: what a device is for, or a new purpose saved on the one that is there now. */
+async function purposeOf(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
+  const text = options.devicePurpose;
+  if (text === undefined)
+    return await changeHardware(options, io, host, { action: "purpose", id }, (result) => {
+      const purpose = result as HardwarePurpose;
+      const { current } = purpose;
+      print(io, options, purpose, current === null || current.text === "" ? `${id} has no purpose\n` : `${terminalText(current.text)}\n`);
+    });
+  const read = await asksHardware(options, io, host)<HardwarePurpose>({ action: "purpose", id });
+  if ("exit" in read) return read.exit;
+  const { revision: expectedRevision, holder: expectedHolder } = read.result;
+  return await changeHardware(options, io, host, { action: "purpose", id, text, expectedRevision, expectedHolder }, (result) => {
+    const purpose = result as HardwarePurpose;
+    print(
+      io,
+      options,
+      purpose,
+      purpose.current?.text === "" ? `${id} has no purpose any more\n` : `saved: ${id} answers by it from the next thing said to it\n`,
+    );
+  });
+}
+
 /** `tavi device belongs`: gives a device to the household or a person, or with neither says whose it is. */
 async function belongsTo(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
   const to = options.deviceBelongs;
   if (to !== undefined) {
-    const given = await changeHardware(options, io, host, { action: "belongs", id, to }, () => undefined);
+    const { keepPurpose } = options;
+    const given = await changeHardware(options, io, host, { action: "belongs", id, to, ...definedOnly({ keepPurpose }) }, () => undefined);
     if (given !== EXIT.ok) return given;
   }
   return await changeHardware(options, io, host, { action: "show", id }, (result) => {

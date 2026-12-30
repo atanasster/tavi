@@ -2782,6 +2782,7 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
     explicitSystemPrompt: runtime.systemPromptExplicit,
     ...(runtime.memoryProfile.deviceProfile ? { shippedSystemPrompt: shippedSystemPrompt(true) } : {}),
     turnDevice: async (deviceId, principalId) => await heldDeviceOf(runtime.devices, deviceId, principalId),
+    deviceHolder: (deviceId) => runtime.holders.of(deviceId),
     contextBudgetTokens: runtime.contextBudgetTokens,
     knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
     actsIn: (workspaceId, principalId) => runtime.access.actsIn(workspaceId, principalId),
@@ -5943,7 +5944,10 @@ async function dispatchCommand(
             accountsOn: async () => await accountsAreOn(runtime.store),
             answersNow: async (id) => {
               const chat = await chatOfDevice(runtime, DEFAULT_WORKSPACE_ID, id);
-              return chat !== undefined && (await repositories.executions.current(chat))?.state === "active";
+              if (chat === undefined) return false;
+              // One that waits for somebody goes on under what it began with.
+              const { status } = (await repositories.tasks.get(chat)) ?? {};
+              return status === "waiting" || (await repositories.executions.current(chat))?.state === "active";
             },
             afresh: async (id) => {
               const chat = await chatOfDevice(runtime, DEFAULT_WORKSPACE_ID, id);
@@ -6006,6 +6010,7 @@ async function dispatchCommand(
       return await chatContextCommand(
         {
           repositories,
+          holderOf: (deviceId) => runtime.holders.of(deviceId),
           author: actorOf(caller),
           principalOf,
           now: () => runtime.clock.now(),

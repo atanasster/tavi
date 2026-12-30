@@ -652,10 +652,16 @@ describe("group conversations read only their chat's notes", () => {
       expect(first).not.toContain("Lisbon");
       expect(first).not.toContain("terse-wombat");
       const epoch0 = (await repositories.messagingConversations.get("conn-g", "group-42"))?.taskId ?? "";
+      // What the group is for is kept with it.
+      const kept = await repositories.placePurposes.placeOf(epoch0);
+      if (kept === undefined) throw new Error("the group keeps no purpose");
+      const said = { text: "Answer the group in rhyme.", author: "operator:ui", expectedRevision: 0, now: runtime.clock.now() };
+      await repositories.placePurposes.record({ ...kept, ...said });
       // The group starts over: its first epoch is an earlier chat of the same conversation.
       await runtime.messaging.ingest(event({ providerEventId: "g-new", content: "/new" }));
       await runtime.messaging.ingest(event({ providerEventId: "g-2", content: "hi again" }));
       const groupHome = (await repositories.messagingConversations.get("conn-g", "group-42"))?.taskId ?? "";
+      expect(instructionsAndContextOf(model.calls.at(-1))).toContain(said.text);
       expect(groupHome).not.toBe("");
       expect(groupHome).not.toBe(epoch0);
       await approve({

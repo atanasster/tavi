@@ -1269,6 +1269,64 @@ END`);
       db.exec("ALTER TABLE tavi_tasks ADD COLUMN icon_color TEXT");
     },
   },
+  {
+    // What a device or a conversation in a chat app is for, kept with it and not with one of its chats (`PurposePlaceSchema`).
+    id: "0064_place_purposes",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_place_purposes (
+  purpose_id    TEXT PRIMARY KEY,
+  kind          TEXT NOT NULL,
+  subject_id    TEXT NOT NULL,
+  principal_id  TEXT NOT NULL,
+  revision      INTEGER NOT NULL CHECK (revision > 0),
+  text          TEXT NOT NULL,
+  author        TEXT NOT NULL,
+  recorded_at   TEXT NOT NULL,
+  UNIQUE (kind, subject_id, principal_id, revision)
+)`);
+      db.exec("ALTER TABLE tavi_admissions ADD COLUMN place_purpose_id TEXT");
+      const gone = (table: string, kind: string, id: string, unless = ""): void => {
+        db.exec(`CREATE TRIGGER tavi_purpose_${kind}_gone AFTER DELETE ON ${table} ${unless}BEGIN
+  DELETE FROM tavi_place_purposes WHERE kind = '${kind}' AND subject_id = OLD.${id};
+END`);
+      };
+      gone("tavi_devices", "device", "id");
+      gone(
+        "tavi_messaging_conversation_tasks",
+        "conversation",
+        "place_id",
+        "WHEN NOT EXISTS (SELECT 1 FROM tavi_messaging_conversation_tasks WHERE place_id = OLD.place_id) ",
+      );
+      // The words of the chat each of them goes on in now: the place has them from here on, and that chat none, so
+      // nothing is read twice. A turn that waits there keeps the revision it began under.
+      const moved = db
+        .prepare(`SELECT 'device' AS kind, v.id AS subject_id, t.task_id, t.principal_id FROM tavi_devices v
+          JOIN tavi_tasks t ON t.task_id = (SELECT d.task_id FROM tavi_tasks d WHERE d.operation_key GLOB 'device:*'
+            AND d.operation_key > 'device:' || v.id || ':' AND d.operation_key < 'device:' || v.id || ';' AND d.chat_kind IS NULL
+            ORDER BY d.created_at DESC, d.task_id DESC LIMIT 1)
+          UNION ALL SELECT 'conversation', c.place_id, t.task_id, t.principal_id FROM tavi_messaging_conversation_tasks c
+          JOIN tavi_tasks t ON t.task_id = c.task_id AND t.origin = 'messaging' AND t.chat_kind IS NULL
+          WHERE c.active = 1 AND c.place_id IS NOT NULL AND substr(c.connection_id, 1, 6) <> 'local-'
+            AND instr(c.external_conversation_id, '#topic:') = 0
+            AND c.rowid = (SELECT o.rowid FROM tavi_messaging_conversation_tasks o WHERE o.task_id = c.task_id AND o.active = 1
+              ORDER BY o.created_at LIMIT 1)`)
+        .all() as { readonly kind: string; readonly subject_id: string; readonly task_id: string; readonly principal_id: string }[];
+      const words = db.prepare("SELECT * FROM tavi_chat_instructions WHERE task_id = ? ORDER BY revision DESC LIMIT 1");
+      const add = db.prepare(
+        `INSERT INTO tavi_place_purposes (purpose_id, kind, subject_id, principal_id, revision, text, author, recorded_at)
+         VALUES (lower(hex(randomblob(16))), ?, ?, ?, 1, ?, ?, ?)`,
+      );
+      const blank = db.prepare("INSERT INTO tavi_chat_instructions (task_id, revision, text, author, recorded_at) VALUES (?, ?, '', ?, ?)");
+      for (const { kind, subject_id, task_id, principal_id } of moved) {
+        const row = words.get(task_id) as
+          | { readonly revision: number; readonly text: string; readonly author: string; readonly recorded_at: string }
+          | undefined;
+        if (row === undefined || row.text.trim() === "") continue;
+        add.run(kind, subject_id, principal_id, row.text, row.author, row.recorded_at);
+        blank.run(task_id, row.revision + 1, row.author, row.recorded_at);
+      }
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1620,6 +1678,7 @@ export const APPLICATION_TABLES = [
   "tavi_gate_observations",
   "tavi_transcript_entries",
   "tavi_chat_instructions",
+  "tavi_place_purposes",
   "tavi_chat_members",
   "tavi_chat_steers",
   "tavi_chat_notices",

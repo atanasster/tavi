@@ -1354,6 +1354,7 @@ it("shows a device's settings and properties beside its chat, as its row asks fo
       whose: { accountsOn: false, people: [], answersAs: "operator" },
     },
     settings: { device: hall, connected: true, settings: [] },
+    purpose: { id: "hall", revision: 1, current: { revision: 1, text: "Be brief.", author: "operator:ui", recordedAt: at } },
   };
   const client = {
     features: ["chat-context", "hardware"],
@@ -1401,7 +1402,8 @@ it("shows a device's settings and properties beside its chat, as its row asks fo
   // Its name and its purpose are above the sections, none of which is open.
   expect(seen()).toEqual({ said: 1 });
   expect(page.querySelector<HTMLInputElement>('.device-views input[name="name"]')?.value).toBe("Hall");
-  expect(page.querySelector(".device-views h4")?.textContent).toBe("Purpose");
+  expect(page.querySelector(".device-views .chat-panel-editor label")?.textContent).toBe("Purpose");
+  expect(page.querySelector<HTMLTextAreaElement>(".device-views textarea")?.value).toBe("Be brief.");
   const sections = () => [...page.querySelectorAll(".chat-setup-toggle")].map((toggle) => toggle.textContent);
   expect(sections()).toEqual(["Model", "Memory", "Earlier chats", "Details"]);
   expect(page.querySelector('.chat-setup-toggle[aria-expanded="true"]')).toBeNull();

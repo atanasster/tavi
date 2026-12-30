@@ -1,10 +1,12 @@
 import type { AdmitRequest, TaskRepositoryPort } from "../internal-contracts.js";
 import { assertBoundedPayload, assertPositiveLimit } from "../values.js";
 import { assertChatInstructionsBound, currentChatInstructionsRevision, insertChatInstructions } from "../chat-instructions.js";
+import { currentPurpose, purposePlaceOf } from "../place-purposes.js";
 import { TASK_PROMPT_SQL, displayTitleOf } from "../task-list.js";
 import {
   TaviError,
   HOME_CHAT_INDEX,
+  TOPIC_CONVERSATION_SEPARATOR,
   admissionIdentity,
   type AdmissionRecord,
   type AdmissionState,
@@ -52,6 +54,14 @@ import {
 } from "./task-prompt-snapshots.js";
 import { getTask, listTasks, toTaskRecord, updateTaskStatus, type TaskRow } from "./tasks.js";
 import { stmt } from "../statement-cache.js";
+
+/** The conversation a new chat goes on, and what its person called the chat before it and gave it as a picture. */
+interface ConversationBefore {
+  readonly placeId: string;
+  readonly title: string | null;
+  readonly icon: string | null;
+  readonly color: string | null;
+}
 
 /**
  * Durable task and admission records.
@@ -241,6 +251,8 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
           throw new TaviError("CONFLICT", "This person already has a Home in this workspace", { details: { index: HOME_CHAT_INDEX } });
         }
       }
+      // What its person called a conversation is its name in the next chat there too.
+      const goesOn = this.#conversationBefore(task, request.conversation);
       stmt(
         this.#store.handle,
         `INSERT INTO tavi_tasks
@@ -265,9 +277,9 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
         task.chatKind ?? null,
         task.parentChatId ?? null,
         task.memoryMode ?? null,
-        request.chatName?.title ?? null,
-        request.chatName?.icon?.name ?? null,
-        request.chatName?.icon?.color ?? null,
+        request.chatName?.title ?? goesOn?.title ?? null,
+        request.chatName?.icon?.name ?? goesOn?.icon ?? null,
+        request.chatName?.icon?.color ?? goesOn?.color ?? null,
       );
 
       // The initializer runs here and nowhere else: this is the branch that
@@ -311,7 +323,7 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
         });
       }
 
-      return { task, admission: this.#insertAdmission(request, task, intentHash), created: true };
+      return { task, admission: this.#insertAdmission(request, task, intentHash, undefined, goesOn?.placeId), created: true };
     });
   }
 
@@ -385,7 +397,32 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
     return pin;
   }
 
-  #insertAdmission(request: AdmitRequest, task: TaskRecord, intentHash: string, promptPin?: number): AdmissionRecord {
+  /**
+   * The chat that conversation `of` went on in before `task`, the same person's, whose mapping is written once `task` is
+   * admitted: a forum's topic is a side chat, and has a name and a purpose of its own.
+   */
+  #conversationBefore(
+    { workspaceId, principalId, chatKind }: TaskRecord,
+    of: AdmitRequest["conversation"],
+  ): ConversationBefore | undefined {
+    if (of === undefined || chatKind !== undefined || of.externalConversationId.includes(TOPIC_CONVERSATION_SEPARATOR)) return undefined;
+    return stmt(
+      this.#store.handle,
+      `SELECT c.place_id AS placeId, t.title_override AS title, t.icon, t.icon_color AS color FROM tavi_messaging_conversation_tasks c
+         JOIN tavi_tasks t ON t.task_id = c.task_id
+       WHERE c.connection_id = ? AND c.external_conversation_id = ? AND c.place_id IS NOT NULL AND t.workspace_id = ? AND t.principal_id = ?
+         AND t.chat_kind IS NULL ORDER BY c.epoch DESC LIMIT 1`,
+    ).get(of.connectionId, of.externalConversationId, workspaceId, principalId) as ConversationBefore | undefined;
+  }
+
+  #insertAdmission(
+    request: AdmitRequest,
+    task: TaskRecord,
+    intentHash: string,
+    promptPin?: number,
+    /** The conversation that a chat begun now is the next one of: nothing in the database says so yet. */
+    conversation?: string,
+  ): AdmissionRecord {
     const now = request.now();
     const admission: AdmissionRecord = {
       admissionId: request.newAdmissionId(),
@@ -399,13 +436,13 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
       createdAt: now,
       updatedAt: now,
     };
-    const instructionsRevision = this.#pinnedInstructions(task.taskId, request.kind);
+    const { instructionsRevision, placePurpose } = this.#pinnedWords(task, request, conversation);
     const askedBy = this.#askerOf(task, request);
     stmt(
       this.#store.handle,
       `INSERT INTO tavi_admissions
-           (admission_id, task_id, operation_key, kind, intent, intent_hash, state, result, created_at, updated_at, instructions_revision, prompt_pin, asked_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (admission_id, task_id, operation_key, kind, intent, intent_hash, state, result, created_at, updated_at, instructions_revision, place_purpose_id, prompt_pin, asked_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       admission.admissionId,
       admission.taskId,
@@ -418,6 +455,7 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
       admission.createdAt,
       admission.updatedAt,
       instructionsRevision ?? null,
+      placePurpose ?? null,
       promptPin ?? null,
       askedBy,
     );
@@ -435,24 +473,30 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
   }
 
   /**
-   * The chat instructions' revision an admission runs under: a prompt
-   * (`start`, `reply`) starts a turn under the chat's current revision; an
-   * approval, a deadline or a cancel resumes the turn that suspended, so it
-   * keeps the revision of the latest admission that settled waiting — not
-   * the newest prompt's, which may be queued behind the paused turn under a
-   * newer revision. Undefined: none.
+   * What its person said of a chat that an admission runs under: the purpose of the place the chat is in, else the chat's
+   * own instructions, never both, for only the one is shown there. A prompt (`start`, `reply`) starts a turn under what is
+   * in force now; an approval, a deadline or a cancel resumes the turn that suspended, so it keeps what the latest
+   * admission that settled waiting had — not the newest prompt's, which may be queued behind the paused turn under newer
+   * words.
    */
-  #pinnedInstructions(taskId: string, kind: AdmissionRecord["kind"]): number | undefined {
+  #pinnedWords(
+    { taskId, principalId }: TaskRecord,
+    { kind, deviceHolder }: Pick<AdmitRequest, "kind" | "deviceHolder">,
+    conversation?: string,
+  ): { readonly instructionsRevision?: number | undefined; readonly placePurpose?: string | undefined } {
     const db = this.#store.handle;
     if (kind === "start" || kind === "reply") {
+      const at = conversation === undefined ? purposePlaceOf(db, taskId) : { kind: "conversation" as const, id: conversation, principalId };
+      const isAnothers = at?.kind === "device" && deviceHolder !== undefined && deviceHolder !== principalId;
+      if (at !== undefined && !isAnothers) return { placePurpose: currentPurpose(db, at)?.purpose_id };
       const current = currentChatInstructionsRevision(db, taskId);
-      return current === 0 ? undefined : current;
+      return current === 0 ? {} : { instructionsRevision: current };
     }
     const row = stmt(
       db,
-      "SELECT instructions_revision FROM tavi_admissions WHERE task_id = ? AND state = 'committed' AND json_extract(result, '$.status') = 'waiting' ORDER BY updated_at DESC, rowid DESC LIMIT 1",
-    ).get(taskId) as { instructions_revision: number | null } | undefined;
-    return row?.instructions_revision ?? undefined;
+      "SELECT instructions_revision, place_purpose_id FROM tavi_admissions WHERE task_id = ? AND state = 'committed' AND json_extract(result, '$.status') = 'waiting' ORDER BY updated_at DESC, rowid DESC LIMIT 1",
+    ).get(taskId) as { instructions_revision: number | null; place_purpose_id: string | null } | undefined;
+    return { instructionsRevision: row?.instructions_revision ?? undefined, placePurpose: row?.place_purpose_id ?? undefined };
   }
 
   get(taskId: string): TaskRecord | undefined {

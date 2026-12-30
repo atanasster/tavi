@@ -19,8 +19,7 @@ const SIGNALS = [
   [-70, "device.signal.good"],
   [-80, "device.signal.weak"],
 ] as const;
-export const signalWords = (t: Translate, rssi: number): string =>
-  t(SIGNALS.find(([from]) => rssi >= from)?.[1] ?? "device.signal.veryWeak");
+const signalWords = (t: Translate, rssi: number): string => t(SIGNALS.find(([from]) => rssi >= from)?.[1] ?? "device.signal.veryWeak");
 
 /** What the kinds of a device's events come to, by the first part of their names; any other is shown as its maker wrote it. */
 const NOTICES = {

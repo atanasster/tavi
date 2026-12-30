@@ -448,7 +448,8 @@ How the request is composed:
 - A persona is appended after the base rather than replacing it (an edited
   persona is read again at each model call). A chat's own instructions
   (`tavi tasks instructions`) are the top layer, after the base and any
-  persona.
+  persona. Those of a device or a chat app's conversation are kept with it, for
+  its later chats too ([DEVICE.md](DEVICE.md#what-a-device-is-for)).
 - A routine keeps its own pinned instructions, and the compaction summary call
   keeps its own prompt.
 
@@ -697,8 +698,8 @@ Nothing is reachable by default. The most used:
 | `RESOLVER_URL` | Model resolver base URL | `https://rhumbdata.com` |
 | `TAVI_CREDENTIAL_KEYCHAIN` | `off` keeps a new credential key out of the OS keychain: a new data directory then starts unencrypted, and `tavi credentials encrypt` writes a key file | the OS keychain where available |
 | `TAVI_SANDBOX` | `off` turns `sandbox.run` off, as `serve --sandbox-tier unavailable` does | on where the host supports it |
-| `TAVI_BROWSER_HEADED` | `1` opens the agent's browser in an off-screen window instead of headless; on Linux it then runs outside the sandbox | headless |
 | `TAVI_BROWSER_DOWNLOAD` | `0` never downloads the browser when a chat first opens a page ([BROWSER](BROWSER.md)) | on |
+| `TAVI_BROWSER_HEADED` | `1` opens the agent's browser in an off-screen window instead of headless; on Linux it then runs outside the sandbox | headless |
 | `TAVI_BROWSER_LINUX_CHROMIUM` | `headless-shell` runs Playwright's headless shell only in a confined Linux launch; `auto` prefers the full Chromium where it starts confined | `auto` |
 | `TAVI_SCREEN_READER` | `1` asks setup's prompts as plain numbered lines, as `--plain` does | Ink prompts at a terminal |
 | `TAVI_SERVICE` | `1` marks an owner as a service (`tavi service unit` sets it): no setup offer, no `--dev-plugin` | unset |

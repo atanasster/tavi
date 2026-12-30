@@ -163,6 +163,7 @@ async function opened(
   const answers: Record<string, unknown> = {
     facts: says,
     show: { device: one, reviews: [], voices: [], tools: [], permits: [], whose: { accountsOn: true, people: [], answersAs: "household" } },
+    purpose: { id: "hall", holder: listed?.mine === true ? "maya" : "household", revision: 0, current: null },
     home: { device: one, readings: [], rooms: [], comfortable: {}, otherwise: [], screens: [], reads: true },
     settings: {
       device: one,
@@ -310,6 +311,65 @@ describe("a device's page", () => {
     expect(view(page)).toBe("Settings");
     unmountAll();
     expect((await (await opened(VOICE, { listed: null })).show()).textContent).toContain("This device is not here any more.");
+  });
+});
+
+describe("what a device is for", () => {
+  const PURPOSE = 'textarea[name="chatInstructions"], .chat-panel-editor textarea';
+  const area = (page: ParentNode) => page.querySelector<HTMLTextAreaElement>(PURPOSE)!;
+
+  it("is said on its page, from an example too, and warned of when it is long", async () => {
+    const { asked, answers, show } = await opened(VOICE);
+    const page = await show();
+    expect(page.querySelector(".chat-panel-editor h5 label")?.textContent).toBe("Purpose");
+    expect(page.textContent).toContain("Everybody at home gets answers shaped by it.");
+    await clickSettled(button(page, "In the kitchen"));
+    expect(area(page).value).toContain("This device is in the kitchen.");
+    expect(page.textContent).not.toContain("This is long for a device");
+    await fill(area(page), "x".repeat(1_001));
+    expect(page.textContent).toContain("This is long for a device");
+    await fill(area(page), "Short answers.");
+    const saved = { revision: 1, text: "Short answers.", author: "operator:ui", recordedAt: AT };
+    answers["purpose"] = { id: "hall", holder: "household", revision: 1, current: saved, revisions: [saved] };
+    await clickSettled(button(page.querySelector(".chat-panel-editor")!, "Save"));
+    expect(asked).toContainEqual({
+      action: "purpose",
+      id: "hall",
+      text: "Short answers.",
+      expectedRevision: 0,
+      expectedHolder: "household",
+    });
+    expect(area(page).value).toBe("Short answers.");
+  });
+
+  it("is a member's to say of their own, with its name, and nothing else of it", async () => {
+    const { asked, did, show } = await opened(VOICE, { admin: false, listed: { ...HALL, mine: true } });
+    const page = await show();
+    expect(view(page)).toBe("Settings");
+    expect(groups(page)).toEqual(["This device"]);
+    expect(area(page)).not.toBeNull();
+    expect(page.textContent).not.toContain("Everybody at home gets answers");
+    await fill(page.querySelector('input[name="name"]'), "My lamp");
+    await clickSettled(button(page, "Save"));
+    expect(asked).toContainEqual({ action: "rename", id: "hall", name: "My lamp" });
+    expect(did.onChanged).toHaveBeenCalled();
+    // Its rules, voice and boards are an admin's to ask for.
+    expect(new Set(asked.map(({ action }) => action))).toEqual(new Set(["facts", "purpose", "rename"]));
+  });
+
+  it("is not shown of somebody else's own, which is theirs to say", async () => {
+    const { asked, answers, show } = await opened(VOICE);
+    const { device: one } = answers["show"] as { readonly device: object };
+    answers["show"] = {
+      device: one,
+      reviews: [],
+      voices: [],
+      tools: [],
+      permits: [],
+      whose: { accountsOn: true, people: [], answersAs: "p-ivo" },
+    };
+    expect(area(await show())).toBeNull();
+    expect(asked.map(({ action }) => action)).not.toContain("purpose");
   });
 });
 

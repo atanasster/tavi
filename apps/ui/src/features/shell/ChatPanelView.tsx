@@ -48,6 +48,8 @@ const memoryTab = lazyModule(() => import("../chat-panel/Memory.js").then((modul
 const instructionsTab = lazyModule(() => import("../chat-panel/Instructions.js").then((module) => module.Instructions));
 const filesTab = lazyModule(() => import("../chat-panel/Files.js").then((module) => module.Files));
 const deviceTab = lazyModule(() => import("../device/DeviceSetup.js").then((module) => module.DeviceSetup));
+const ownDeviceTab = lazyModule(() => import("../device/DeviceSetup.js").then((module) => module.OwnDeviceSetup));
+const inheritedPart = lazyModule(() => import("../chat-panel/Instructions.js").then((module) => module.Inherited));
 const earlierTab = lazyModule(() => import("../device/EarlierChats.js").then((module) => module.EarlierChats));
 const ChatSchedule = scheduleTab.Route;
 const Details = detailsTab.Route;
@@ -55,8 +57,10 @@ const ChatMemory = memoryTab.Route;
 const Instructions = instructionsTab.Route;
 const Files = filesTab.Route;
 const DeviceSetup = deviceTab.Route;
+const OwnDeviceSetup = ownDeviceTab.Route;
+const Inherited = inheritedPart.Route;
 const EarlierChats = earlierTab.Route;
-const tabs = [scheduleTab, detailsTab, memoryTab, instructionsTab, filesTab, deviceTab, earlierTab];
+const tabs = [scheduleTab, detailsTab, memoryTab, instructionsTab, filesTab, deviceTab, ownDeviceTab, inheritedPart, earlierTab];
 
 /**
  * Settles once every panel tab the chat fetches on first view is in, so a
@@ -386,31 +390,32 @@ export function ChatPanelView({
         onLook={admin ? () => onOpenSettings("hardware", device.id) : undefined}
         settings={({ reload }) => (
           <>
-            {admin ? (
-              <DeviceSetup
-                id={device.id}
-                purpose={devicePurpose()}
-                onOpenSettings={onOpenSettings}
-                onChanged={() => {
-                  reload();
-                  void store.loadSessions();
-                }}
-              />
-            ) : (
-              devicePurpose()
-            )}
+            <Shown tell={onPurposeShown}>
+              {admin ? (
+                <DeviceSetup {...deviceOwn(device.id, reload)} onOpenSettings={onOpenSettings} />
+              ) : device.mine === true ? (
+                <OwnDeviceSetup {...deviceOwn(device.id, reload)} name={device.name} />
+              ) : mine ? (
+                // The device is somebody else's now: this chat of theirs has a purpose of its own.
+                purpose()
+              ) : null}
+            </Shown>
             {/* Its purpose is above: that being the panel's section, none of these is open. */}
             <Setup open={parts.some(({ section }) => section === openPart) ? openPart : undefined} onOpen={onOpenPart} parts={parts} />
           </>
         )}
       />
     );
-  const devicePurpose = (): ReactNode => (
-    <section className="chat-setup-section">
-      <h4>{t("device.purpose")}</h4>
-      <Shown tell={onPurposeShown}>{purpose()}</Shown>
-    </section>
-  );
+  const deviceOwn = (id: string, reload: () => void) => ({
+    id,
+    version: chatLive,
+    onPurposeSaved: chatChanged,
+    onChanged: () => {
+      reload();
+      void store.loadSessions();
+    },
+    beneath: mine ? <Inherited version={`${chatLive}|${chatSummary.revision ?? 0}`} taskId={current?.taskId} /> : undefined,
+  });
   const waitingFiles = filesBadge(counted !== undefined && counted.key === current?.key ? counted : undefined, turnsWaiting);
   return (
     <ChatPanel

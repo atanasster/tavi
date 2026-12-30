@@ -30,6 +30,7 @@ import {
   keyedError,
 } from "@tavi/contracts";
 
+import { heldPlaceOf, type HolderOf } from "../device/held-place.js";
 import { pendingRoundRefusal, refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
 import { clip } from "@tavi/contracts/util";
 
@@ -37,7 +38,7 @@ import { clip } from "@tavi/contracts/util";
 export interface ChatContextDependencies {
   readonly repositories: Pick<
     PersistencePort["repositories"],
-    "chatInstructions" | "tasks" | "agentDelegations" | "taskSummaries" | "transcripts"
+    "chatInstructions" | "placePurposes" | "tasks" | "agentDelegations" | "taskSummaries" | "transcripts"
   > &
     Partial<Pick<PersistencePort["repositories"], "agentMailbox">>;
   /** Let go of a thread's older checkpoints, keeping its newest; answers how many went. */
@@ -67,6 +68,8 @@ export interface ChatContextDependencies {
   readonly memory?: Pick<MemoryServicePort, "list" | "forget">;
   /** Who saved: the front end that asked (`operator:ui`, `operator:cli`) or `person:<name>`, never a payload field. */
   readonly author: string;
+  /** Whom a device answers as: what one is for is said in the chat of whoever has it. */
+  readonly holderOf: HolderOf;
   /** The operator principal a workspace is served for, or undefined for one this owner does not serve. */
   readonly principalOf: (workspaceId: string) => string | undefined;
   readonly now: () => string;
@@ -85,7 +88,11 @@ async function chatOfDelegated(deps: ChatContextDependencies, taskId: string): P
 }
 
 async function stateOf(deps: ChatContextDependencies, taskId: string): Promise<ChatContextAnswer> {
-  const current = await deps.repositories.chatInstructions.current(taskId);
+  const { chatInstructions, placePurposes } = deps.repositories;
+  // Where its place has its words, the chat's own are none: they would not be in the next chat there.
+  const place = await heldPlaceOf(placePurposes, deps.holderOf, taskId);
+  const kept = place === undefined ? undefined : await placePurposes.current(place);
+  const current = place === undefined ? await chatInstructions.current(taskId) : kept === undefined ? undefined : { taskId, ...kept };
   const delegatedFrom = await chatOfDelegated(deps, taskId);
   const task = await deps.repositories.tasks.get(taskId);
   // A worker's memory is its chat's.
@@ -94,6 +101,7 @@ async function stateOf(deps: ChatContextDependencies, taskId: string): Promise<C
     taskId,
     revision: current?.revision ?? 0,
     current: current ?? null,
+    ...(place === undefined ? {} : { place: { kind: place.kind, id: place.id } }),
     ...(delegatedFrom === undefined ? {} : { delegatedFrom }),
     ...(task?.title === null || task?.title === undefined ? {} : { title: clip(task.title, TASK_TITLE_MAX) }),
     ...(task?.titleRenamed === true ? { renamed: true } : {}),
@@ -320,8 +328,14 @@ export async function chatContextCommand(
       case "get":
         return { ok: true, result: await stateOf(deps, payload.taskId) };
       case "history": {
-        const revisions = await deps.repositories.chatInstructions.history(payload.taskId, payload.limit ?? CHAT_INSTRUCTIONS_HISTORY_MAX);
-        return { ok: true, result: ChatContextHistoryAnswerSchema.parse({ taskId: payload.taskId, revisions }) };
+        const { taskId, limit = CHAT_INSTRUCTIONS_HISTORY_MAX } = payload;
+        const { chatInstructions, placePurposes } = deps.repositories;
+        const place = await heldPlaceOf(placePurposes, deps.holderOf, taskId);
+        const revisions =
+          place === undefined
+            ? await chatInstructions.history(taskId, limit)
+            : (await placePurposes.history(place, limit)).map((revision) => ({ taskId, ...revision }));
+        return { ok: true, result: ChatContextHistoryAnswerSchema.parse({ taskId, revisions }) };
       }
       case "rename":
         await deps.repositories.taskSummaries.rename({ taskId: payload.taskId, title: payload.title });
@@ -497,13 +511,16 @@ export async function chatContextCommand(
             "INVALID_INPUT",
             `Task ${payload.taskId} is an agent's task and runs under its agent's instructions; set them on its chat, ${chat}`,
           );
-        await deps.repositories.chatInstructions.record({
-          taskId: payload.taskId,
+        const { chatInstructions, placePurposes } = deps.repositories;
+        const saved = {
           text: payload.action === "set" ? payload.text : "",
           author: deps.author,
           expectedRevision: payload.expectedRevision,
           now: deps.now(),
-        });
+        };
+        const place = await heldPlaceOf(placePurposes, deps.holderOf, payload.taskId);
+        if (place === undefined) await chatInstructions.record({ taskId: payload.taskId, ...saved });
+        else await placePurposes.record({ ...place, ...saved });
         return { ok: true, result: await stateOf(deps, payload.taskId) };
       }
     }

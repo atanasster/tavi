@@ -126,7 +126,7 @@ export interface GiveDevice {
   readonly registry: Pick<DeviceRegistry, "get" | "belongs">;
   /** Whether a person may be given one: somebody with an account here, or the main admin. */
   readonly isHere: (principalId: string) => boolean;
-  /** Whether a turn runs in the chat the device speaks in now. */
+  /** Whether a turn runs, or waits for somebody, in the chat the device speaks in now. */
   readonly answersNow: (deviceId: string) => Promise<boolean>;
 }
 

@@ -320,6 +320,19 @@ export interface AdmitRequest {
   readonly chatInstructions?: { readonly text: string; readonly author: string };
   /** What its person called a new chat before its first message, and the picture they gave it. Ignored on a follow-up. */
   readonly chatName?: ChatNaming;
+  /** The conversation in a chat app that a new chat is the next one of: its name and its purpose go on. Ignored on a follow-up. */
+  readonly conversation?: ConversationKey;
+  /**
+   * Whom the device answers as whose chat this is. Where that is not the chat's own person, the device is somebody
+   * else's now, and the turn runs under the chat's own instructions.
+   */
+  readonly deviceHolder?: string;
+}
+
+/** A conversation in a chat app, as its connection knows it. */
+export interface ConversationKey {
+  readonly connectionId: string;
+  readonly externalConversationId: string;
 }
 
 export interface AdmitResult {

@@ -67,6 +67,39 @@ interface ChatInstructionsRepositoryPortDefinition {
 export type ChatInstructionsRepositoryPort = AsyncRepository<ChatInstructionsRepositoryPortDefinition>;
 
 /**
+ * The places that begin new chats of their own: a device served by name, after it was left alone for a while, and a
+ * conversation in a chat app, at `/new`. What such a chat is for is kept with its place, so it outlives the chat.
+ */
+export const PURPOSE_PLACE_KINDS = ["device", "conversation"] as const;
+export const PurposePlaceSchema = z.strictObject({ kind: z.enum(PURPOSE_PLACE_KINDS), id: IdSchema });
+export type PurposePlace = z.infer<typeof PurposePlaceSchema>;
+
+/** A place in somebody's hands: whom its chats are. What one person wrote for it is never another's to read. */
+export interface HeldPlace extends PurposePlace {
+  readonly principalId: string;
+}
+
+/** What a place is for, as it was saved once: as a chat's own instructions are kept, each save a revision. */
+export const PlacePurposeRevisionSchema = ChatInstructionsRevisionSchema.omit({ taskId: true });
+export type PlacePurposeRevision = z.infer<typeof PlacePurposeRevisionSchema>;
+
+interface PlacePurposesRepositoryPortDefinition {
+  /** The place whose purpose the turns of a chat begun or answered now run under; absent for a chat that keeps its own. */
+  placeOf(taskId: string): HeldPlace | undefined;
+  /** What the place is for now; absent when nobody ever said. */
+  current(place: HeldPlace): PlacePurposeRevision | undefined;
+  /** What it was for when an admission was made; absent when nothing was said then. */
+  forAdmission(admissionId: string): (PlacePurposeRevision & Pick<PurposePlace, "kind">) | undefined;
+  /** Revisions newest first, at most `limit` (bounded by `CHAT_INSTRUCTIONS_HISTORY_MAX`). */
+  history(place: HeldPlace, limit: number): readonly PlacePurposeRevision[];
+  /** Save a new revision, refused as a chat's instructions are. */
+  record(input: HeldPlace & Omit<RecordChatInstructionsInput, "taskId">): PlacePurposeRevision;
+  /** The place is another's from now on: nothing anybody else said of it is left, but with `keep` the words in force are theirs. */
+  handOver(place: PurposePlace, change: { readonly from: string; readonly to: string; readonly keep: boolean }): void;
+}
+export type PlacePurposesRepositoryPort = AsyncRepository<PlacePurposesRepositoryPortDefinition>;
+
+/**
  * The `chat-context` IPC command: a chat's
  * instructions, read and saved by the chat panel and `tavi tasks
  * instructions`. `set` and `reset` are compare-and-set on the revision the
@@ -172,6 +205,11 @@ export const ChatContextAnswerSchema = z.strictObject({
   /** The current revision, 0 when the chat never had instructions; what a save sends back as `expectedRevision`. */
   revision: z.number().int().nonnegative(),
   current: ChatInstructionsRevisionSchema.nullable(),
+  /**
+   * Where the instructions are kept, when that is not with the chat: its device or its conversation has them, and so
+   * does the next chat there. They are read and saved through this chat all the same.
+   */
+  place: PurposePlaceSchema.optional(),
   /**
    * The chat a delegated task belongs to: a delegated task runs under its own
    * agent's instructions, not a chat layer, so its panel names this chat and

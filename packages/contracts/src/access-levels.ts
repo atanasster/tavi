@@ -423,7 +423,9 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     // Of their own and the household's, which the answer tells apart.
     facts: "member",
     add: "admin",
-    rename: "admin",
+    // A member's of their own alone, like its purpose.
+    rename: "member",
+    purpose: "member",
     fresh: "admin",
     area: "admin",
     about: "admin",

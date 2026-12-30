@@ -1,3 +1,4 @@
+import { heldPlaceOf, type HolderOf } from "../features/device/held-place.js";
 import { readAgentTree } from "../features/agents/tree.js";
 import { channelDescriptorOf, channelDescriptors } from "../features/channels/catalog.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
@@ -54,6 +55,8 @@ import {
   localeOf,
   type TaintMode,
   type ChatInstructionsRevision,
+  type PlacePurposeRevision,
+  type PurposePlace,
   type ToolDefinition,
   englishOf,
   navPath,
@@ -195,6 +198,7 @@ export interface ConfigDependencies {
     | "tasks"
     | "workspaceSettings"
     | "chatInstructions"
+    | "placePurposes"
     | "messagingConnections"
     | "messagingConversations"
     | "memory"
@@ -275,6 +279,8 @@ export interface ConfigDependencies {
   readonly shippedSystemPrompt?: ShippedSystemPrompt;
   /** What a named device is, as a person approved it. */
   readonly turnDevice?: (deviceId: string, principalId: string) => Promise<TurnDevice | undefined>;
+  /** Whom a device answers as, for the preview of its chat. */
+  readonly deviceHolder?: HolderOf;
   /** The context budget a preview measures a chat's fixed prompt against; absent, no budget is said. */
   readonly contextBudgetTokens?: (workspaceId: string) => Promise<number>;
   readonly now: () => Date;
@@ -1348,6 +1354,7 @@ export function systemPromptCommand(
         deps.shippedSystemPrompt,
         deps.turnDevice,
         (deps.callerPrincipal ?? deps.workspacePrincipal)?.(workspaceId),
+        deps.deviceHolder,
       );
     }
     // Whom the owner established the request is from — never a payload-supplied
@@ -1426,7 +1433,7 @@ export async function systemPromptAnswerFor(
 export async function systemPromptPreviewFor(
   repositories: Pick<
     PersistencePort["repositories"],
-    "systemPrompts" | "agents" | "workspaceSettings" | "skills" | "tasks" | "chatInstructions"
+    "systemPrompts" | "agents" | "workspaceSettings" | "skills" | "tasks" | "chatInstructions" | "placePurposes"
   >,
   workspaceId: string,
   agentId: string | undefined,
@@ -1438,6 +1445,8 @@ export async function systemPromptPreviewFor(
   turnDevice?: (deviceId: string, principalId: string) => Promise<TurnDevice | undefined>,
   /** Whose next turn it is, for the language and time zone its facts are stated in; the workspace's without it. */
   principalId?: string,
+  /** Whom a device answers as: the chat of whoever had it before runs under its own instructions. */
+  holderOf: HolderOf = () => undefined,
 ): Promise<SystemPromptPreview> {
   const record = await repositories.systemPrompts.get(workspaceId);
   // A stored override is described through the same check `get` makes, so a
@@ -1451,6 +1460,7 @@ export async function systemPromptPreviewFor(
   /** The base the chat's latest turn ran under: a chat on a shipped template keeps it when a newer one ships. */
   let pinned: Awaited<ReturnType<typeof repositories.tasks.getPromptSnapshot>>;
   let chat: ChatInstructionsRevision | undefined;
+  let place: (PlacePurposeRevision & Pick<PurposePlace, "kind">) | undefined;
   let chatOf: string | undefined;
   let deviceId: string | undefined;
   let device: TurnDevice | undefined;
@@ -1461,7 +1471,13 @@ export async function systemPromptPreviewFor(
     snapshot = await repositories.tasks.getPromptSnapshot(taskId);
     const latest = await repositories.tasks.latestSettledAdmission(taskId);
     pinned = latest === undefined ? snapshot : await repositories.tasks.getPromptSnapshot(taskId, latest.admissionId);
-    chat = await repositories.chatInstructions.current(taskId);
+    // As a turn is admitted: under what its place is for, else under its own.
+    const held = await heldPlaceOf(repositories.placePurposes, holderOf, taskId);
+    if (held === undefined) chat = await repositories.chatInstructions.current(taskId);
+    else {
+      const purpose = await repositories.placePurposes.current(held);
+      if (purpose !== undefined) place = { ...purpose, kind: held.kind };
+    }
     deviceId = deviceOfChat(task);
     chatOf = task.principalId;
     if (deviceId !== undefined) {
@@ -1503,6 +1519,7 @@ export async function systemPromptPreviewFor(
     shipped: { text: shippedPrompt.text, templateVersion: shippedPrompt.version },
     ...definedOnly({ persona, device }),
     ...(isHousehold(chatOf) ? { household: true } : {}),
+    ...(place === undefined ? {} : { place: { kind: place.kind, text: place.text, revision: place.revision } }),
     ...(chat === undefined ? {} : { chat: { text: chat.text, revision: chat.revision } }),
     factsSample,
     // Only an approved version can be activated, so every activation counts.
@@ -1518,6 +1535,7 @@ export async function systemPromptPreviewFor(
     ...definedOnly({
       personaText: composed.personaText,
       deviceText: composed.deviceText,
+      placeText: composed.placeText,
       taskId,
       chatText: composed.chatText,
     }),

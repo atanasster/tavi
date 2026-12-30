@@ -162,6 +162,37 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
     expect(JSON.stringify((await ana("tasks", { action: "transcript", taskId })).result)).toContain("heron");
   });
 
+  it("answers by the device's purpose, which its chat shows and an admin says, and by none in other hands", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { ana, sam } = await pagesOf(home);
+    const purpose = { action: "purpose", id: "kitchen", workspaceId: undefined };
+    const text = "Answer as a ship's cook.";
+    expect(await sam("hardware", { ...purpose, text, expectedRevision: 0, expectedHolder: HOUSEHOLD_PRINCIPAL_ID })).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED" },
+    });
+    expect(await ana("hardware", { ...purpose, text, expectedRevision: 0, expectedHolder: HOUSEHOLD_PRINCIPAL_ID })).toMatchObject({
+      ok: true,
+    });
+    const { taskId } = await home.say("What is for dinner?");
+    expect(home.told.at(-1)).toContain(text);
+    expect(await ana("chat-context", { action: "get", taskId })).toMatchObject({
+      result: { taskId, revision: 1, current: { taskId, text, author: "person:Ana" }, place: { kind: "device", id: "kitchen" } },
+    });
+    expect(await ana("hardware", { ...purpose, history: true })).toMatchObject({ result: { revisions: [{ revision: 1, text }] } });
+    // The chat itself is still nobody's to set up.
+    expect(await ana("chat-context", { action: "set", taskId, text: "Mine.", expectedRevision: 1 })).toMatchObject({ ok: false });
+    expect(await ana("hardware", { action: "belongs", id: "kitchen", to: SAM, workspaceId: undefined })).toMatchObject({ ok: true });
+    // Until its new holder says something to it, the household's chat is the newest there. It is no longer the device's.
+    const own = await ana("chat-context", { action: "get", taskId });
+    expect(own).toMatchObject({ ok: true, result: { revision: 0, current: null } });
+    expect((own as { readonly result: object }).result).not.toHaveProperty("place");
+    await home.say("What is for lunch?");
+    expect(home.told.at(-1)).not.toContain(text);
+    expect(await sam("hardware", purpose)).toMatchObject({ ok: true, result: { revision: 0, current: null } });
+  });
+
   it("does not begin afresh while something is still to be answered in it", async () => {
     const home = await homeOf();
     await home.letIn();
@@ -397,6 +428,20 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
     expect((await whose()).answersAs).toBe(SAM);
     await home.ask("hardware", { ...give, to: null });
     expect((await whose()).answersAs).toBe(HOUSEHOLD_PRINCIPAL_ID);
+  });
+
+  it("is not given away while a turn there waits for somebody", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { taskId } = await home.say("Hello there, how are things?");
+    const { tasks } = home.repositories;
+    const { get } = tasks;
+    const read = vi.spyOn(tasks, "get").mockImplementation(async (id) => {
+      const task = await get.call(tasks, id);
+      return id === taskId && task !== undefined ? { ...task, status: "waiting" } : task;
+    });
+    running.push(() => read.mockRestore());
+    await expect(home.ask("hardware", { action: "belongs", id: DEVICE, to: SAM })).rejects.toThrow("CONFLICT");
   });
 
   it("is not given away while it answers", async () => {

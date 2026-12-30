@@ -57,6 +57,9 @@ const HOT_TABLES = new Set<string>([
  * scans nobody has filed yet.
  */
 const KNOWN_SCANS = [
+  // Once, as migration `0064_place_purposes` moves what a device was for from its newest chat to the device: the walk is
+  // of the index of devices' chats alone, for each device there is.
+  "persistence/migrations.ts | tavi_tasks | SELECT 'device' AS kind, v.id AS subject_id, t.task_id, t.principal_id FROM tavi",
   // Bounded: `tavi_tasks_created_idx` (migration `0024_hot_query_indexes`) serves the order, so the
   // walk stops after `LIMIT` rows instead of sorting the table.
   "persistence/store/tasks.ts | tavi_tasks | SELECT * FROM tavi_tasks ORDER BY created_at DESC LIMIT ?",

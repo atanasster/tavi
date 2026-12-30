@@ -1016,7 +1016,8 @@ export const settings = {
   "settings.hardware.permitPresence": "Learns whether somebody is there",
   "settings.hardware.permitted": "Saved for {who}. It holds from the next thing that is asked.",
   "settings.hardware.about": "What it is, in your words",
-  "settings.hardware.aboutHint": "One sentence, kept beside what its maker says. It may stay empty.",
+  "settings.hardware.aboutHint":
+    "One sentence that tells your other chats what it is, kept beside what its maker says. How it should answer is its purpose. It may stay empty.",
   "settings.hardware.find.title": "Find a new board",
   "settings.hardware.find.about":
     "A new board, or one that was reset, says on your network that it can join. Only boards that are on the network already are found here.",

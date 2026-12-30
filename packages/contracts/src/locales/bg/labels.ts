@@ -31,6 +31,8 @@ export const labels = {
   "prompt.layer.persona": "Характер: {name}",
   "prompt.layer.device": "Устройство: {name}",
   "prompt.layer.household": "На всички вкъщи",
+  "prompt.layer.placeDevice": "Предназначението на това устройство (версия {revision})",
+  "prompt.layer.placeConversation": "Предназначението на този разговор (версия {revision})",
   "prompt.layer.chat": "Предназначението на този чат (версия {revision})",
   "prompt.layer.facts": "Данни за хода",
   "prompt.layer.context": "Памет и умения",

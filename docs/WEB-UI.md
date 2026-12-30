@@ -686,6 +686,11 @@ applies wherever the owner runs it: the web canvas, the terminal, Telegram or
 email alike. `tavi tasks instructions <task-id> [show|history|set
 "<text>"|reset]` reads and saves the same text from a terminal.
 
+A device, and a person or a room in a chat app, begin a new chat now and then, on their own or with `/new`. What such a
+chat is for **stays with its place**: you say it once, in the chat that goes on there now, and every later one has it. An
+earlier chat has a purpose of its own. A person or a room you renamed keeps its name and icon too. The section says so where
+it is so.
+
 Setup's **Details** section says how many turns the chat took, the model it is set to and the
 models that made its calls (by name; the full id on hover), its token totals,
 any round waiting on a decision (only while one is), and folds the task, its
@@ -716,8 +721,10 @@ Beside a device's chat, **Setup** has two views, and **Settings…** and **Prope
 one or the other. A device with no chat to open has them on its own page. One you talk to opens on Settings, a sensor
 or a box of buttons on Properties, until you choose the other.
 
-- **Settings**: its name, its room, **Whose is it?** while people have accounts, its chat's purpose, and up to six
-  settings of its own, its volume and brightness first. Below are the ways to the rest, on its page in
+- **Settings**: its name, its room, **Whose is it?** while people have accounts, its
+  [purpose](DEVICE.md#what-a-device-is-for), and up to six
+  settings of its own, its volume and brightness first. You see these as an admin; of a device of your own you always set
+  its name and its purpose. Below are the ways to the rest, on its page in
   [Settings → **Home devices**](#home-devices): all its settings, its voice, who can use it and its rules.
   The sections that a chat has too are under them, with **Earlier chats** in the place of a chat's people.
 - **Properties** only tells. **Now** is whether it is connected, what it measured last and when, its doors and alarms,

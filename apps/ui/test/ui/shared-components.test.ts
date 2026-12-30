@@ -100,8 +100,8 @@ const RULES: readonly Rule[] = [
         reason: "A checkbox wrapped in its label, the box before the words.",
       },
       {
-        paths: ["features/chat-panel/Instructions.tsx"],
-        reason: "The label sits inside the section's h4 heading, beside the revision, not above a bare control.",
+        paths: ["features/chat-panel/PurposeEditor.tsx"],
+        reason: "The label sits inside the section's heading, beside the revision, not above a bare control.",
       },
       {
         paths: ["features/settings/SystemPromptEditor.tsx", "features/settings/PersonaEditor.tsx"],

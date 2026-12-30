@@ -56,6 +56,7 @@ const DEVICE_ACTIONS = [
   "rename",
   "area",
   "about",
+  "purpose",
   "belongs",
   "speech",
   "shows",
@@ -96,6 +97,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   approve: ["the device's id"],
   area: ["the device's id"],
   about: ["the device's id"],
+  purpose: ["the device's id"],
   belongs: ["the device's id"],
   speech: ["the device's id"],
   shows: ["the device's id"],
@@ -119,6 +121,7 @@ const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, readonly string[] | undefin
   approve: ["one of its boards"],
   area: ["the place"],
   about: ["what it is, in your words"],
+  purpose: ["what it is for"],
   belongs: ["household, or a person"],
   button: ["what it asks"],
   setting: ["the setting", "its value"],
@@ -252,11 +255,15 @@ Actions:
                              stands nowhere in particular
   about <id> [<sentence>]    Say what a device is in your own words, kept beside
                              its maker's sentence; with none, it is taken away
+  purpose <id> [<text>]      What a device is for and how it answers, which is
+                             read with everything said to it from the next thing
+                             on. With none, says it; with "", clears it
   belongs <id> [household|<person>]
                              Whose a device is, and with that whose memory,
                              reminders and accounts it answers from: household for
                              a shared room, or a person by name. With neither,
-                             says whose it is
+                             says whose it is. Its purpose then begins empty,
+                             unless --keep-purpose hands it on
   speech <id> [--language en|bg|home] [--voice <name>|home] [--tools <a,b>|home]
                              The language a device says things in by itself and
                              has typed words answered in (what you say to it is
@@ -541,6 +548,10 @@ export interface DeviceCliOptions {
   readonly deviceBelongs?: string;
   /** (about, accept) What it is, in the household's words. */
   readonly deviceAbout?: string;
+  /** (purpose) What it is for; empty clears it. */
+  readonly devicePurpose?: string;
+  /** (belongs) Its purpose goes with it. */
+  readonly keepPurpose?: true;
   /** (permit) Whose chats, and what they may be told; none with an empty list. */
   readonly permitTo?: string;
   readonly permits?: readonly Permit[];
@@ -799,6 +810,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     approve: ["--digest", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
+    purpose: ["--format", "--data-dir"],
     belongs: ["--format", "--data-dir"],
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
     shows: ["--kinds", "--asked", "--format", "--data-dir"],
@@ -836,19 +848,21 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
               ? ["--pin", "--unpin"]
               : action === "button"
                 ? ["--tap"]
-                : action === "simulate"
-                  ? ["--cues", "--measured-track", "--partials"]
-                  : action === "check-controller"
-                    ? ["--reboot"]
-                    : action === "check-sidecar"
-                      ? ["--unattended"]
-                      : action === "check-link"
-                        ? ["--unattended", "--join"]
-                        : action === "simulate-controller"
-                          ? ["--screen-only", "--touch"]
-                          : action === "simulate-clock"
-                            ? ["--reset"]
-                            : [],
+                : action === "belongs"
+                  ? ["--keep-purpose"]
+                  : action === "simulate"
+                    ? ["--cues", "--measured-track", "--partials"]
+                    : action === "check-controller"
+                      ? ["--reboot"]
+                      : action === "check-sidecar"
+                        ? ["--unattended"]
+                        : action === "check-link"
+                          ? ["--unattended", "--join"]
+                          : action === "simulate-controller"
+                            ? ["--screen-only", "--touch"]
+                            : action === "simulate-clock"
+                              ? ["--reset"]
+                              : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       NAMED_DEVICE_ARGUMENTS[action] !== undefined
@@ -1080,6 +1094,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         pageChange: action === "pages" ? pageChangeOf(flags) : undefined,
         setting: action === "setting" ? settingSaid(positionals.slice(1), flags, switches) : undefined,
         deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
+        devicePurpose: action === "purpose" ? positionals[1] : undefined,
+        keepPurpose: switches.has("--keep-purpose") ? (true as const) : undefined,
         deviceBelongs: action === "belongs" ? positionals[1] : flags.get("--belongs"),
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,

@@ -1,6 +1,8 @@
 import {
   type AgentDefinition,
   type ChatInstructionsRevision,
+  type PlacePurposeRevision,
+  type PurposePlace,
   type AgentMailboxRepositoryPort,
   type InvocationContext,
   type MemoryActor,
@@ -31,7 +33,8 @@ import type { TurnRetrievalQuery } from "./retrieval.js";
 /**
  * The instructions a task runs under: the task's selected base prompt, then the
  * persona of the agent definition it named, then what the device is whose own
- * chat it is, then the chat's own instructions as the turn pinned them.
+ * chat it is, what that device or the chat's conversation is for, and the
+ * chat's own instructions, both as the turn pinned them.
  *
  * Delegates to `composeSystemPromptLayers`, the one composition `system-prompt
  * preview` also lists its layers from, so the preview cannot drift from the
@@ -46,12 +49,15 @@ export function composeAgentPrompt(
   device?: TurnDevice,
   /** The chat is the household's: nobody in particular reads or hears it. */
   household = false,
+  /** What the device or the conversation the chat goes on in is for, as the turn pinned it. */
+  place?: PlacePurposeRevision & Pick<PurposePlace, "kind">,
 ): string {
   return composeSystemPromptLayers({
     base: snapshotBase(snapshot),
     ...(definition === undefined ? {} : { persona: definition }),
     ...(device === undefined ? {} : { device }),
     ...(household ? { household } : {}),
+    ...(place === undefined ? {} : { place: { kind: place.kind, text: place.text, revision: place.revision } }),
     ...(chat === undefined ? {} : { chat: { text: chat.text, revision: chat.revision } }),
   }).text;
 }

@@ -1,6 +1,7 @@
 import { assertProfileFormat } from "./profile-validation.js";
 import { SqliteTaskMemoryUseRepository } from "./memory-use.js";
 import { SqliteChatInstructionsRepository } from "./chat-instructions.js";
+import { SqlitePlacePurposesRepository } from "./place-purposes.js";
 import { SqliteTaskFoldersRepository } from "./task-folders.js";
 import { SqliteHeartbeatRepository } from "./heartbeat-repository.js";
 import { MemoryVectorCache } from "../memory/vectors.js";
@@ -753,6 +754,10 @@ export class SqliteStore {
         reminders: new SqliteReminderRepository(this),
         taskSummaries: new SqliteTaskSummaryRepository(() => this.handle),
         chatInstructions: new SqliteChatInstructionsRepository(
+          () => this.handle,
+          (work) => this.transactionImmediate(work),
+        ),
+        placePurposes: new SqlitePlacePurposesRepository(
           () => this.handle,
           (work) => this.transactionImmediate(work),
         ),

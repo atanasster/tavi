@@ -584,6 +584,18 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_place_purposes_1",
+      "tbl_name": "tavi_place_purposes",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_place_purposes_2",
+      "tbl_name": "tavi_place_purposes",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_plugin_hook_prunes_1",
       "tbl_name": "tavi_plugin_hook_prunes",
       "sql": null
@@ -2056,7 +2068,7 @@
       "type": "table",
       "name": "tavi_admissions",
       "tbl_name": "tavi_admissions",
-      "sql": "CREATE TABLE tavi_admissions (\n    admission_id  TEXT PRIMARY KEY,\n    task_id       TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n    operation_key TEXT NOT NULL,\n    kind          TEXT NOT NULL,\n    intent        TEXT NOT NULL,\n    intent_hash   TEXT NOT NULL,\n    state         TEXT NOT NULL,\n    -- Durable outcome, so replaying a committed or suspended admission returns a\n    -- known result instead of re-running the graph.\n    result        TEXT,\n    created_at    TEXT NOT NULL,\n    updated_at    TEXT NOT NULL\n  , instructions_revision INTEGER, prompt_pin INTEGER, asked_by TEXT)"
+      "sql": "CREATE TABLE tavi_admissions (\n    admission_id  TEXT PRIMARY KEY,\n    task_id       TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n    operation_key TEXT NOT NULL,\n    kind          TEXT NOT NULL,\n    intent        TEXT NOT NULL,\n    intent_hash   TEXT NOT NULL,\n    state         TEXT NOT NULL,\n    -- Durable outcome, so replaying a committed or suspended admission returns a\n    -- known result instead of re-running the graph.\n    result        TEXT,\n    created_at    TEXT NOT NULL,\n    updated_at    TEXT NOT NULL\n  , instructions_revision INTEGER, prompt_pin INTEGER, asked_by TEXT, place_purpose_id TEXT)"
     },
     {
       "type": "table",
@@ -2615,6 +2627,12 @@
       "name": "tavi_permits",
       "tbl_name": "tavi_permits",
       "sql": "CREATE TABLE tavi_permits (\n  holder_kind  TEXT NOT NULL CHECK (holder_kind IN ('person', 'device')),\n  holder_id    TEXT NOT NULL,\n  device_id    TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  can          TEXT NOT NULL,\n  given_at     TEXT NOT NULL,\n  PRIMARY KEY (holder_kind, holder_id, device_id, can)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_place_purposes",
+      "tbl_name": "tavi_place_purposes",
+      "sql": "CREATE TABLE tavi_place_purposes (\n  purpose_id    TEXT PRIMARY KEY,\n  kind          TEXT NOT NULL,\n  subject_id    TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  revision      INTEGER NOT NULL CHECK (revision > 0),\n  text          TEXT NOT NULL,\n  author        TEXT NOT NULL,\n  recorded_at   TEXT NOT NULL,\n  UNIQUE (kind, subject_id, principal_id, revision)\n)"
     },
     {
       "type": "table",
@@ -3260,6 +3278,18 @@
     },
     {
       "type": "trigger",
+      "name": "tavi_purpose_conversation_gone",
+      "tbl_name": "tavi_messaging_conversation_tasks",
+      "sql": "CREATE TRIGGER tavi_purpose_conversation_gone AFTER DELETE ON tavi_messaging_conversation_tasks WHEN NOT EXISTS (SELECT 1 FROM tavi_messaging_conversation_tasks WHERE place_id = OLD.place_id) BEGIN\n  DELETE FROM tavi_place_purposes WHERE kind = 'conversation' AND subject_id = OLD.place_id;\nEND"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_purpose_device_gone",
+      "tbl_name": "tavi_devices",
+      "sql": "CREATE TRIGGER tavi_purpose_device_gone AFTER DELETE ON tavi_devices BEGIN\n  DELETE FROM tavi_place_purposes WHERE kind = 'device' AND subject_id = OLD.id;\nEND"
+    },
+    {
+      "type": "trigger",
       "name": "tavi_reminder_fires_center_delete",
       "tbl_name": "tavi_reminder_fires",
       "sql": "CREATE TRIGGER tavi_reminder_fires_center_delete AFTER DELETE ON tavi_reminder_fires BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT s, 'reminder', 1 FROM (SELECT (SELECT m.workspace_id FROM tavi_reminders m WHERE m.reminder_id = OLD.reminder_id) AS s) WHERE s IS NOT NULL\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
@@ -3749,6 +3779,10 @@
       },
       {
         "migration_id": "0063_chat_icon",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0064_place_purposes",
         "applied_at": "<timestamp>"
       }
     ]

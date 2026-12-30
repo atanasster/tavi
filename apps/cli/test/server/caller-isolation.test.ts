@@ -428,6 +428,9 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "apps decline-connect": ({ waitId }) => [{ waitId }],
   // Who is told of which device is read in facts.test.ts.
   "hardware facts": () => [{ id: "nowhere" }],
+  // Whose may be renamed, and who reads what one is for, is in purpose.test.ts.
+  "hardware rename": () => [{ id: "nowhere", name: "Mine" }],
+  "hardware purpose": () => [{ id: "nowhere" }, { id: "nowhere", text: "Mine.", expectedRevision: 0, expectedHolder: "household" }],
 };
 
 const snapshotOf = ({ operationKey: _key, name: _name, conversationId: _chat, ...snapshot }: ReturnType<typeof dailyRoutine>) => ({

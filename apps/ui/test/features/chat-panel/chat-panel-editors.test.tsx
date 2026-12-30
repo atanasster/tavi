@@ -42,7 +42,14 @@ const preview = {
 const revision = (n: number, text: string) => ({ taskId: "t1", revision: n, text, author: "operator:ui", recordedAt: at });
 
 /** An owner holding one chat's instructions, answering every chat panel read and write. */
-function owner(options: { readonly conflictOnce?: boolean; readonly delegatedFrom?: string } = {}) {
+function owner(
+  options: {
+    readonly conflictOnce?: boolean;
+    readonly delegatedFrom?: string;
+    readonly place?: { readonly kind: string; readonly id: string };
+  } = {},
+) {
+  let { place } = options;
   const sent: { command: string; payload: Record<string, unknown> }[] = [];
   let revisions = [revision(1, "Be brief.")];
   let conflict = options.conflictOnce === true;
@@ -55,6 +62,7 @@ function owner(options: { readonly conflictOnce?: boolean; readonly delegatedFro
         taskId: "t1",
         revision: revisions.at(-1)?.revision ?? 0,
         current: revisions.at(-1) ?? null,
+        ...(place === undefined ? {} : { place }),
         ...(options.delegatedFrom === undefined ? {} : { delegatedFrom: options.delegatedFrom }),
       });
       if (command === "chat-context") {
@@ -75,7 +83,12 @@ function owner(options: { readonly conflictOnce?: boolean; readonly delegatedFro
   const elsewhere = (text: string) => {
     revisions = [...revisions, revision((revisions.at(-1)?.revision ?? 0) + 1, text)];
   };
-  return { client, sent, elsewhere };
+  /** `/new` in the chat app: the place goes on in another chat, and this one never had words of its own. */
+  const ended = () => {
+    place = undefined;
+    revisions = [];
+  };
+  return { client, sent, elsewhere, ended };
 }
 
 describe("the chat panel's instructions editor", () => {
@@ -101,6 +114,25 @@ describe("the chat panel's instructions editor", () => {
     expect((page.querySelector(".chat-panel-editor textarea") as HTMLTextAreaElement).value).toBe("Be thorough.");
     await click(button(page, "Clear"));
     expect(sent.find((entry) => entry.payload["action"] === "reset")?.payload).toMatchObject({ expectedRevision: 2 });
+  });
+
+  it("says that a conversation keeps its purpose, and has none of it once the chat is ended there", async () => {
+    const { client, ended } = owner({ place: { kind: "conversation", id: "c1" } });
+    const view = (version: string) => (
+      <InWorkspace client={client} workspaceId="default">
+        <Instructions session={session} editable version={version} onSettings={() => undefined} />
+      </InWorkspace>
+    );
+    const page = await mount(view("1"));
+    const field = () => page.querySelector(".chat-panel-editor textarea") as HTMLTextAreaElement;
+    await type(field(), "She writes in Spanish.");
+    await click(button(page, "Save"));
+    expect(page.textContent).toContain("It stays with this conversation");
+    ended();
+    await rerender(view("2"));
+    await settle();
+    expect(field().value).toBe("");
+    expect(page.textContent).not.toContain("It stays with this conversation");
   });
 
   it("reads the instructions again when the chat changes: an untouched editor follows a save made elsewhere, a draft is kept", async () => {

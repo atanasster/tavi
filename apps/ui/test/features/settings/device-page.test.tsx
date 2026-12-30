@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick } from "../../pick.js";
-import { button, clickSettled, fill, settle } from "../../support/dom.js";
+import { button, clickSettled, fill, settle, unmountAll } from "../../support/dom.js";
 import { AT, device, DIGEST, ear, facts, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
 import { groupOf, rowIn } from "../../support/setting-rows.js";
 
@@ -183,6 +183,68 @@ describe("Settings → Home devices, a device's page", () => {
     await pick(busy.view.querySelector('[aria-label="Whose is it?"]'), "operator");
     expect(busy.view.textContent).toContain("Hall is answering somebody now");
     expect(busy.view.querySelector('[aria-label="Whose is it?"]')?.textContent).toBe("Everyone at home");
+  });
+
+  it("shows what it is for as it is given away, and leaves that out unless it is kept", async () => {
+    const takers = {
+      accountsOn: true,
+      people: [
+        { id: "operator", name: "Maya" },
+        { id: "p-ivo", name: "Ivo" },
+      ],
+    };
+    const { view, asked } = await hardware({ at: "hall", takers, purpose: "The spare key is under the pot." });
+    const whose = () => view.querySelector('[aria-label="Whose is it?"]');
+    const dialog = () => document.querySelector("dialog") as HTMLElement;
+    await pick(whose(), "p-ivo");
+    expect(dialog().textContent).toContain("Change whose Hall is?");
+    expect(dialog().textContent).toContain("The spare key is under the pot.");
+    expect(dialog().querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+    // Nothing is given until that is answered.
+    await clickSettled(button(dialog(), "Cancel"));
+    expect([asked, whose()?.textContent]).toEqual([[], "Everyone at home"]);
+    await pick(whose(), "p-ivo");
+    await clickSettled(button(dialog(), "Change"));
+    expect(asked).toEqual([{ action: "belongs", id: "hall", to: "p-ivo" }]);
+    expect([dialog(), whose()?.textContent]).toEqual([null, "Ivo"]);
+    unmountAll();
+    const kept = await hardware({ at: "hall", takers, purpose: "Short answers." });
+    // The line that offers it to whoever set Tavi up asks the same.
+    await clickSettled(button(kept.view, "Make it mine"));
+    await clickSettled(dialog().querySelector('[role="switch"]'));
+    await clickSettled(button(dialog(), "Change"));
+    expect(kept.asked).toEqual([{ action: "belongs", id: "hall", to: "operator", keepPurpose: true }]);
+  });
+
+  it("gives away one whose purpose is not the reader's to read, and says in the dialog why nothing was given", async () => {
+    const takers = {
+      accountsOn: true,
+      people: [
+        { id: "operator", name: "Maya" },
+        { id: "p-ivo", name: "Ivo" },
+      ],
+    };
+    const theirs = await hardware({
+      at: "hall",
+      takers,
+      devices: [device("hall", "Hall", { belongsTo: "p-ivo" })],
+      refuse: { purpose: { code: "NOT_AUTHORIZED", message: "Only its person can" } },
+    });
+    expect(theirs.view.querySelector("textarea")).toBeNull();
+    await pick(theirs.view.querySelector('[aria-label="Whose is it?"]'), "household");
+    const told = document.querySelector("dialog") as HTMLElement;
+    expect(told.textContent).toContain("If they wrote what it is for, that is deleted");
+    expect(told.querySelector('blockquote, [role="switch"]')).toBeNull();
+    expect(theirs.asked).toEqual([]);
+    await clickSettled(button(told, "Change"));
+    expect(theirs.asked).toEqual([{ action: "belongs", id: "hall", to: "household" }]);
+    unmountAll();
+    const busy = { belongs: { code: "CONFLICT", message: "Hall is answering somebody now" } };
+    const { view } = await hardware({ at: "hall", takers, purpose: "Short answers.", refuse: busy });
+    await pick(view.querySelector('[aria-label="Whose is it?"]'), "p-ivo");
+    const dialog = document.querySelector("dialog") as HTMLElement;
+    await clickSettled(button(dialog, "Change"));
+    expect(dialog.textContent).toContain("Hall is answering somebody now");
   });
 
   it("offers what somebody is to look at first, and leads to every part of it", async () => {

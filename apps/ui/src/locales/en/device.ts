@@ -5,6 +5,26 @@ export const device = {
   "device.view.properties": "Properties",
   "device.is": "This device",
   "device.purpose": "Purpose",
+  "device.purpose.placeholder": "What this device is for, and how it should answer…",
+  "device.purpose.reads":
+    "Tavi reads this with everything said to this device, from the next thing on. It stays when the device begins a new chat.",
+  "device.purpose.readsShared": "Everybody at home gets answers shaped by it.",
+  "device.purpose.long":
+    "This is long for a device: it is read before every answer, so whoever asks waits longer. Under 1,000 characters is best.",
+  "device.purpose.example.short.name": "Short answers",
+  "device.purpose.example.short.text": "Answer in one short sentence. Say more only when asked to.",
+  "device.purpose.example.kitchen.name": "In the kitchen",
+  "device.purpose.example.kitchen.text":
+    "This device is in the kitchen. Help with timers, amounts and what to use instead of something. Give a recipe one step at a time.",
+  "device.purpose.example.children.name": "For children",
+  "device.purpose.example.children.text":
+    "Children talk to this device. Use simple words, be kind and patient, and send questions about money or strangers to their parents.",
+  "device.give.title": "Change whose {name} is?",
+  "device.give.message": "Its purpose was written for whoever has it now. It is left out, unless you keep it:",
+  "device.give.theirs": "Somebody else has it now. If they wrote what it is for, that is deleted, and you cannot see it.",
+  "device.give.keep": "Keep this purpose",
+  "device.give.keepHint": "Whoever has the device next can read and change it.",
+  "device.give.action": "Change",
   "device.own": "Its own settings",
   "device.earlier": "Earlier chats",
   "device.earlier.none": "None yet.",

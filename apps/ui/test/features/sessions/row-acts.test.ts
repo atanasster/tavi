@@ -77,7 +77,8 @@ describe("what a row's menu offers", () => {
     ],
     ["a device nobody talked to, for an admin", device(), ADMIN, "pin rename | settings properties who | hide devicePage"],
     ["the household's device, for a member", device({ closed: true }), MAYA, "pin | properties | hide"],
-    ["a member's own device", device({ mine: true }, { principalId: "maya" }), MAYA, "pin | settings properties fresh | hide"],
+    ["a member's own device", device({ mine: true }, { principalId: "maya" }), MAYA, "pin rename | settings properties fresh | hide"],
+    ["a member's own device nobody talked to", device({ mine: true }), MAYA, "pin rename | settings properties | hide"],
     ["a hidden device", device({ archived: true, pinned: true, closed: true }), MAYA, "unpin | properties | show"],
     [
       "an earlier chat of the household's with a device",

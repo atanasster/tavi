@@ -1,4 +1,4 @@
-import type { HardwareChange, HardwarePayload, HardwareSettings } from "@tavi/contracts";
+import { isHousehold, type HardwareChange, type HardwarePayload, type HardwareRenamed, type HardwareSettings } from "@tavi/contracts";
 import type { ReactNode } from "react";
 
 import { useT } from "../../lib/i18n.js";
@@ -13,7 +13,9 @@ import type { OpenSettings } from "../settings/SettingsLink.js";
 import { useDeviceHome } from "../settings/use-device-home.js";
 import { useDeviceSettings } from "../settings/use-device-settings.js";
 import { useDeviceShown } from "../settings/use-device-shown.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { usePerson, useWorkspace } from "../shell/Workspace.js";
+import { useGiving } from "./use-giving.js";
+import { DevicePurpose } from "./DevicePurpose.js";
 
 /** The most settings of its own that are beside a device's chat: the rest are on its page. */
 const OWN_MAX = 6;
@@ -27,14 +29,19 @@ const ownSettings = ({ settings }: HardwareSettings) =>
 /** What an admin sets of a device beside its chat: what it is called, where it stands, whose it is, its own settings, and the ways to the rest. */
 export function DeviceSetup({
   id,
-  purpose,
+  version,
+  beneath,
   onOpenSettings,
+  onPurposeSaved,
   onChanged,
 }: {
   readonly id: string;
-  /** What it is for, after its name. */
-  readonly purpose?: ReactNode;
+  /** Its purpose is read again when this changes. */
+  readonly version?: string | undefined;
+  /** What stands under its purpose. */
+  readonly beneath?: ReactNode;
   readonly onOpenSettings: OpenSettings;
+  readonly onPurposeSaved?: (() => void) | undefined;
   /** It is called, stands or belongs otherwise now, which the list beside it says too. */
   readonly onChanged: () => void;
 }) {
@@ -52,6 +59,9 @@ export function DeviceSetup({
     }
     return changed;
   };
+  const me = usePerson();
+  const holder = shown.data?.whose.answersAs;
+  const { give, asking } = useGiving({ id, name: device?.name ?? "" }, shown.data?.whose, change);
   const settings = own.data === undefined ? [] : ownSettings(own.data);
   return (
     <>
@@ -73,11 +83,16 @@ export function DeviceSetup({
               changeHome={inHome.change}
             />
           )}
-          <DeviceWhoseRow whose={shown.data?.whose} give={async (to) => await change({ action: "belongs", id, to })} />
+          <DeviceWhoseRow whose={shown.data?.whose} give={give} />
         </SettingGroup>
       )}
-      {device === undefined ? null : <DeviceWhoseNotices device={device} shown={shown.data} change={change} />}
-      {purpose}
+      {device === undefined ? null : <DeviceWhoseNotices device={device} shown={shown.data} change={change} give={give} />}
+      {asking}
+      {/* What somebody else's is for is theirs alone to read. */}
+      {holder === undefined || !(isHousehold(holder) || holder === me) ? null : (
+        <DevicePurpose key={holder} id={id} version={version} onSaved={onPurposeSaved} />
+      )}
+      {beneath}
       {settings.length === 0 ? null : (
         <SettingGroup title={t("device.own")} {...(own.data?.connected === false ? { about: t("settings.device.away") } : {})}>
           {settings.map((one) => (
@@ -93,6 +108,33 @@ export function DeviceSetup({
           onOpen={onOpenSettings}
         />
       )}
+    </>
+  );
+}
+
+/** What somebody who is no admin sets of a device of their own: what it is called, and what it is for. */
+export function OwnDeviceSetup({
+  id,
+  name,
+  version,
+  beneath,
+  onPurposeSaved,
+  onChanged,
+}: Omit<Parameters<typeof DeviceSetup>[0], "onOpenSettings"> & { readonly name: string }) {
+  const t = useT();
+  const { client } = useWorkspace();
+  const rename = async (next: string): Promise<Outcome<unknown>> => {
+    const renamed = await ask<HardwareRenamed>(client, "hardware", { action: "rename", id, name: next });
+    if (renamed.ok) onChanged();
+    return renamed;
+  };
+  return (
+    <>
+      <SettingGroup title={t("device.is")}>
+        <DeviceNameRow name={name} rename={rename} />
+      </SettingGroup>
+      <DevicePurpose id={id} version={version} onSaved={onPurposeSaved} />
+      {beneath}
     </>
   );
 }

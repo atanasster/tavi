@@ -123,7 +123,7 @@ describe("the devices of a home, from a page", () => {
       const said = { on: true, lost: true, sinceMs: 1, heardMs: 1 };
       let states: readonly StateNow[] = [{ ...sink, said }];
       const deps = {
-        whose: ONE_PERSONS,
+        ...HOUSE,
         registry,
         dataDirectory: directory,
         repositories,
@@ -273,7 +273,7 @@ describe("the devices of a home, from a page", () => {
       const says = { unit, device: { model: "coach" } } as unknown as JoinUnit;
       let sinceMs = Date.now() - 1_000;
       const deps = {
-        whose: ONE_PERSONS,
+        ...HOUSE,
         registry,
         repositories,
         dataDirectory: directory,
@@ -319,11 +319,10 @@ describe("the devices of a home, from a page", () => {
     await withDevices(directory, async (registry, repositories) => {
       await registry.add("hall", "Hall");
       const deps = {
+        ...HOUSE,
         registry,
         repositories,
         dataDirectory: directory,
-        tools: HOUSE.tools,
-        whose: ONE_PERSONS,
       } as unknown as HardwareDependencies;
       const reports = async () => [];
       const ask = async (payload: HardwarePayload) =>
@@ -433,7 +432,7 @@ describe("the devices of a home, from a page", () => {
     const directory = directories.create();
     await withDevices(directory, async (registry, repositories) => {
       const deps = {
-        whose: ONE_PERSONS,
+        ...HOUSE,
         registry,
         dataDirectory: directory,
         platform: "linux" as const,

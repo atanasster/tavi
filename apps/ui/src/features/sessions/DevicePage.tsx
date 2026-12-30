@@ -1,7 +1,7 @@
 import { useT } from "../../lib/i18n.js";
 import { Notice, PageHead, Pending } from "../../ui/Parts.js";
 import type { CanvasState } from "../chat/store/types.js";
-import { DeviceSetup } from "../device/DeviceSetup.js";
+import { DeviceSetup, OwnDeviceSetup } from "../device/DeviceSetup.js";
 import { DeviceViews, type DeviceViewed } from "../device/DeviceViews.js";
 import type { OpenSettings } from "../settings/SettingsLink.js";
 import { AppLink } from "../shell/AppLink.js";
@@ -70,7 +70,9 @@ export function DevicePage({
                 />
               ),
             }
-          : {})}
+          : device.mine === true
+            ? { settings: () => <OwnDeviceSetup id={device.id} name={device.name} onChanged={onChanged} /> }
+            : {})}
       />
       {admin ? (
         <p>

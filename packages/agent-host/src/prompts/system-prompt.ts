@@ -12,6 +12,7 @@ import {
   isReadAloud,
   isReadOnScreen,
   lineSafe,
+  type PurposePlace,
   type BoundTaskPromptSnapshot,
   type ChatFolder,
   type ReachableChannel,
@@ -1255,6 +1256,8 @@ export interface ComposeSystemPromptLayersInput {
    * text (a reset) is listed as inactive and not joined.
    */
   readonly chat?: { readonly text: string; readonly revision: number };
+  /** What the device or the conversation the chat goes on in is for, as the turn pinned it: joined before the chat's own words. */
+  readonly place?: { readonly kind: PurposePlace["kind"]; readonly text: string; readonly revision: number };
   /** In a device's own chat, what the device is: joined after the persona, before the person's own instructions, which outrank it. */
   readonly device?: TurnDevice;
   /** The chat is the household's, and of no device served by name. */
@@ -1273,12 +1276,20 @@ export interface ComposedSystemPrompt {
   readonly personaText?: string;
   /** What the chat's device is, as appended. */
   readonly deviceText?: string;
+  /** What its place is for, as appended, heading included. */
+  readonly placeText?: string;
   /** The chat's instructions as appended, heading included, when they apply. */
   readonly chatText?: string;
 }
 
 /** What introduces a chat's instructions in the prompt, so the model knows where they came from and how far they reach. */
 export const CHAT_INSTRUCTIONS_HEADING = "Instructions for this chat, from the person you work for. They apply to this conversation only:";
+
+/** What introduces the words kept with a chat's place: they hold for every chat there, and say what the place is for. */
+export const PLACE_PURPOSE_HEADINGS: { readonly [Kind in PurposePlace["kind"]]: string } = {
+  device: "What this device is for, and how to answer here, from whoever sets it up. It applies to everything said to this device:",
+  conversation: "Instructions for this conversation, from the person you work for. They apply to this conversation only:",
+};
 
 /** The most of a sentence on a device that a chat read aloud is given: every word is read before the first is spoken. */
 const SPOKEN_ABOUT_MAX = 100;
@@ -1367,7 +1378,7 @@ export function snapshotBase(
 }
 
 export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput): ComposedSystemPrompt {
-  const { base, shipped, persona, device, household, chat } = input;
+  const { base, shipped, persona, device, household, place, chat } = input;
   const layers: SystemPromptLayer[] = [];
   const baseLabel = (source: SystemPromptLayerSource, templateVersion?: string | null, revision?: number | null): string =>
     source === "shipped"
@@ -1445,23 +1456,31 @@ export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput)
     });
     text = text === "" ? deviceText : `${text}\n\n${deviceText}`;
   }
-  let chatText: string | undefined;
-  if (chat !== undefined) {
-    const trimmed = chat.text.trim();
+  /** Words a person wrote for this chat or its place, under what says whose they are and how far they reach. */
+  const joinPurpose = (
+    kind: "place" | "chat",
+    of: "device" | "conversation" | "chat",
+    { text: written, revision }: { readonly text: string; readonly revision: number },
+    heading: string,
+  ): string | undefined => {
+    const trimmed = written.trim();
     layers.push({
-      kind: "chat",
-      label: `This chat's purpose (revision ${chat.revision})`,
+      kind,
+      label: `This ${of}'s purpose (revision ${revision})`,
       length: trimmed.length,
       generated: false,
       active: trimmed !== "",
-      revision: chat.revision,
+      revision,
+      ...(kind === "place" ? { name: of } : {}),
       ...(trimmed === "" ? { detail: "Cleared, so nothing is appended" } : {}),
     });
-    if (trimmed !== "") {
-      chatText = `${CHAT_INSTRUCTIONS_HEADING}\n${trimmed}`;
-      text = text === "" ? chatText : `${text}\n\n${chatText}`;
-    }
-  }
+    if (trimmed === "") return undefined;
+    const joined = `${heading}\n${trimmed}`;
+    text = text === "" ? joined : `${text}\n\n${joined}`;
+    return joined;
+  };
+  const placeText = place === undefined ? undefined : joinPurpose("place", place.kind, place, PLACE_PURPOSE_HEADINGS[place.kind]);
+  const chatText = chat === undefined ? undefined : joinPurpose("chat", "chat", chat, CHAT_INSTRUCTIONS_HEADING);
   layers.push({
     kind: "facts",
     label: "Runtime facts",
@@ -1482,7 +1501,7 @@ export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput)
     detail: CONTEXT_LAYER_DETAIL,
     ...(input.skills === undefined ? {} : { skills: input.skills }),
   });
-  return { layers, text, ...definedOnly({ personaText, deviceText, chatText }) };
+  return { layers, text, ...definedOnly({ personaText, deviceText, placeText, chatText }) };
 }
 
 /**

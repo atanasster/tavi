@@ -85,8 +85,13 @@ function chatActs(row: TaskListRow, { me, others }: RowReader): Groups {
 function deviceActs(device: SidebarDevice, row: TaskListRow | undefined, { me, admin }: RowReader): Groups {
   const pin = pinning(device);
   const away = device.archived === true ? "show" : "hide";
-  const isMine = row !== undefined && row.principalId === me;
-  if (!admin) return [[pin], [isMine ? "settings" : undefined, "properties", isMine ? "fresh" : undefined], [away]];
+  const isMine = device.mine === true;
+  if (!admin)
+    return [
+      [pin, isMine ? "rename" : undefined],
+      [isMine ? "settings" : undefined, "properties", isMine && row?.principalId === me ? "fresh" : undefined],
+      [away],
+    ];
   return [
     [pin, "rename"],
     ["settings", "properties", "who", row === undefined ? undefined : "fresh"],

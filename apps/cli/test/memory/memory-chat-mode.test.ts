@@ -109,7 +109,7 @@ async function composed(
   };
   const chatContext = (payload: Record<string, unknown>) =>
     chatContextCommand(
-      { repositories, author: "operator:cli", principalOf: () => "operator", now: () => nowTimestamp() },
+      { repositories, holderOf: () => undefined, author: "operator:cli", principalOf: () => "operator", now: () => nowTimestamp() },
       ChatContextPayloadSchema.parse({ workspaceId: "default", ...payload }),
     );
   /** A memory command from the terminal, as `plugin-commands` runs it, in chat `taskId`. */

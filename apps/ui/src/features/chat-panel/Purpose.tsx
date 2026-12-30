@@ -6,20 +6,23 @@ import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
 import { FieldParts } from "../../ui/Field.js";
 
-/** Purposes to begin from while a chat has none: each its name, and the text it puts in the field. */
-const EXAMPLES = [
+/** Purposes to begin from while there is none: each its name, and the text it puts in the field. */
+export type PurposeExampleKeys = readonly (readonly [UiKey, UiKey])[];
+
+/** Those of a chat. */
+export const PURPOSE_EXAMPLES: PurposeExampleKeys = [
   ["chatPanel.instructions.example.trip.name", "chatPanel.instructions.example.trip.text"],
   ["chatPanel.instructions.example.study.name", "chatPanel.instructions.example.study.text"],
   ["chatPanel.instructions.example.cooking.name", "chatPanel.instructions.example.cooking.text"],
-] as const satisfies readonly (readonly [UiKey, UiKey])[];
+];
 
 /** The examples, under an empty purpose. */
-export function PurposeExamples({ onUse }: { readonly onUse: (text: string) => void }) {
+export function PurposeExamples({ examples, onUse }: { readonly examples: PurposeExampleKeys; readonly onUse: (text: string) => void }) {
   const t = useT();
   return (
     <div className="purpose-examples" role="group" aria-label={t("chatPanel.instructions.examples")}>
       <span className="meta-sm">{t("chatPanel.instructions.examples")}</span>
-      {EXAMPLES.map(([name, text]) => (
+      {examples.map(([name, text]) => (
         <Button key={name} variant="ghost" size="sm" onClick={() => onUse(t(text))}>
           {t(name)}
         </Button>
@@ -61,7 +64,7 @@ export function PurposeField({ text, onText }: { readonly text: string; readonly
           onChange={(event) => onText(event.target.value)}
         />
       </FieldParts>
-      {text === "" ? <PurposeExamples onUse={onText} /> : null}
+      {text === "" ? <PurposeExamples examples={PURPOSE_EXAMPLES} onUse={onText} /> : null}
     </>
   );
 }

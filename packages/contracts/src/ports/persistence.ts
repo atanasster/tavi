@@ -5,7 +5,7 @@ import type { BrowserHistoryRepositoryPort } from "../browser-history.js";
 import type { CenterRepositoryPort } from "../center.js";
 import type { ApprovalRoundDeliveryRepositoryPort, ChannelPurgeRepositoryPort, ChannelRoomRepositoryPort } from "../channel-rooms.js";
 import type { TaskFoldersRepositoryPort } from "../chat-folders.js";
-import type { ChatInstructionsRepositoryPort } from "../chat-instructions.js";
+import type { ChatInstructionsRepositoryPort, PlacePurposesRepositoryPort } from "../chat-instructions.js";
 import type { TaskFindingRepositoryPort } from "../findings.js";
 import type { HeartbeatRepositoryPort } from "../heartbeat.js";
 import type { IdeaRepositoryPort } from "../ideas.js";
@@ -102,6 +102,8 @@ export type PersistenceRepositories = {
   readonly taskSummaries: TaskSummaryRepositoryPort;
   /** Each chat's own instructions, by revision. */
   readonly chatInstructions: ChatInstructionsRepositoryPort;
+  /** What each device and each conversation in a chat app is for, by revision. */
+  readonly placePurposes: PlacePurposesRepositoryPort;
   /** Each chat's working folder, when it is not its origin's default. */
   readonly taskFolders: TaskFoldersRepositoryPort;
   /** The memories each chat's turns were given. */

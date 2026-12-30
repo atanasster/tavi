@@ -188,6 +188,7 @@ export const chatPanel = {
   "chatPanel.memory.usedWhen": "used {when}",
 
   "chatPanel.instructions.reads": "Tavi reads this with every message, from the next one on.",
+  "chatPanel.instructions.keptWithPlace": "It stays with this conversation when a new chat begins here.",
   "chatPanel.instructions.readsShared": "Everyone who reads this chat gets answers shaped by it.",
   "chatPanel.instructions.notYours": "Only {name} can change this.",
   "chatPanel.instructions.noneYet": "This chat has no purpose of its own.",

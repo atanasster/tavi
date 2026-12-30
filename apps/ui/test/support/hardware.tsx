@@ -10,6 +10,7 @@ import type {
   HardwareList,
   HardwareManifestReview,
   HardwarePayload,
+  HardwarePurpose,
   HardwareRules,
   HardwareServer,
   HardwareSettings,
@@ -132,6 +133,7 @@ export async function hardware({
   watches = [],
   tools = [],
   says = facts(),
+  purpose = "",
   at,
   add,
 }: {
@@ -174,6 +176,8 @@ export async function hardware({
   tools?: string[];
   /** What each of them is and can do. */
   says?: DeviceFacts;
+  /** What every device is for. */
+  purpose?: string;
   /** The page that is open: a device's (`hall`), or a part of it (`hall/screen`); none, the list. */
   at?: string;
   /** Opened to add a device. */
@@ -209,6 +213,14 @@ export async function hardware({
           left: state.left,
         },
       };
+    if (payload.action === "purpose" && payload.text === undefined) {
+      if (refuse.purpose !== undefined) return { ok: false, error: refuse.purpose };
+      const current = purpose === "" ? null : { revision: 1, text: purpose, author: "operator:ui", recordedAt: AT };
+      return {
+        ok: true,
+        result: { id: one.id, holder: answersAs(one), revision: current?.revision ?? 0, current } satisfies HardwarePurpose,
+      };
+    }
     if (payload.action === "belongs" && refuse.belongs === undefined)
       state.devices = state.devices.map((each) => (each.id === payload.id ? { ...each, belongsTo: payload.to } : each));
     if (payload.action === "give-reminders") state.left = state.left.filter(({ reminderId }) => !payload.reminders.includes(reminderId));

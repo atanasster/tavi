@@ -1,19 +1,17 @@
-import { actorWords, CHAT_INSTRUCTIONS_MAX, type ChatContextAnswer, type ChatInstructionsRevision } from "@tavi/contracts";
-import { useEffect, useId, useRef, useState } from "react";
+import type { ChatContextAnswer } from "@tavi/contracts";
+import { useState } from "react";
 
 import { loadPromptPreview } from "../center/memory-api.js";
-import { instantLabel, todayIn } from "../../lib/time.js";
 import { LayerRow } from "../center/LayerRow.js";
-import { copyDraft } from "../../lib/clipboard.js";
 import { translateNow, useT } from "../../lib/i18n.js";
-import { ConflictNotice } from "../settings/SystemPromptEditor.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
-import { Failure, Pending, StatusNote } from "../../ui/Parts.js";
+import { Pending } from "../../ui/Parts.js";
 import type { Session } from "../shell/shell.js";
 import { loadChatContext, loadChatHistory, loadChatPreview, saveChatInstructions } from "./api.js";
-import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
+import { useWorkspace } from "../shell/Workspace.js";
 import { Button } from "../../ui/Button.js";
-import { PurposeCount, PurposeExamples, PurposeField } from "./Purpose.js";
+import { PURPOSE_EXAMPLES, PurposeField } from "./Purpose.js";
+import { PurposeEditor } from "./PurposeEditor.js";
 
 /**
  * Purpose, in the chat panel's Setup: the chat's own
@@ -117,6 +115,7 @@ function TheirInstructions({ taskId, whose, version }: { readonly taskId: string
   );
 }
 
+/** The purpose of a chat of the reader's, or of the place it goes on in, which its next chats have too. */
 function ChatInstructions({
   version,
   taskId,
@@ -132,203 +131,42 @@ function ChatInstructions({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
-  const { data: loaded, error, reload } = useLoaded(() => loadChatContext(client, workspaceId, taskId), [version]);
-  /** A save's acknowledgement: the saved state until a read at least as new arrives. */
-  const [acknowledged, setAcknowledged] = useState<ChatContextAnswer>();
-  const data = acknowledged !== undefined && (loaded === undefined || acknowledged.revision > loaded.revision) ? acknowledged : loaded;
-  const [draft, setDraft] = useState<string>();
-  /**
-   * When to seed the draft from a load: `null` the first load; an answer, the
-   * next load that is not it (a Reload saved: the answer held when it was
-   * asked is stale); `undefined` never — a refresh must not erase what the
-   * reader is writing.
-   */
-  const [adoptAfter, setAdoptAfter] = useState<object | null | undefined>(null);
-  const [saving, setSaving] = useState(false);
-  const [conflict, setConflict] = useState<string>();
-  const [refusal, setRefusal] = useState<string>();
-  const [savedNote, setSavedNote] = useState(false);
-  /** What a Copy draft said: the draft is on the clipboard, or how to copy it by hand. */
-  const [copied, setCopied] = useState<string>();
-  const [history, setHistory] = useState(0);
-  const id = useId();
-  const saved = data?.current?.text ?? "";
-  /** The saved text the editor last showed, so a change made elsewhere reaches an editor the reader has not touched. */
-  const shown = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (data === undefined) return;
-    const now = data.current?.text ?? "";
-    if (adoptAfter !== undefined && data !== adoptAfter) {
-      setDraft(now);
-      setAdoptAfter(undefined);
-    } else if (shown.current !== undefined && shown.current !== now && draft === shown.current) {
-      setDraft(now);
-    }
-    shown.current = now;
-  }, [data, adoptAfter, draft]);
-
-  if (data === undefined) return <Pending error={error} />;
-  if (data.delegatedFrom !== undefined) {
-    return (
-      <section className="chat-panel-editor" aria-label={t("chatPanel.instructions.label")}>
-        <h5>{t("chatPanel.instructions.heading")}</h5>
-        <p className="chat-panel-note meta-sm">{t("chatPanel.instructions.agentTask")}</p>
-        {onOpenTask === undefined ? null : (
-          <Button variant="ghost" size="sm" onClick={() => onOpenTask(data.delegatedFrom as string)}>
-            {t("chatPanel.instructions.openParent")}
-          </Button>
-        )}
-      </section>
-    );
-  }
-  const text = draft ?? saved;
-  const dirty = text !== saved;
-  const over = text.length > CHAT_INSTRUCTIONS_MAX;
-  const save = async (next: string): Promise<void> => {
-    setSaving(true);
-    setConflict(undefined);
-    setRefusal(undefined);
-    setCopied(undefined);
-    const outcome = await saveChatInstructions(client, workspaceId, taskId, next.trim() === "" ? "" : next, data.revision);
-    setSaving(false);
-    if (outcome.ok) {
-      // The acknowledgement is the saved state: the draft becomes it now, and
-      // the read that follows only confirms it.
-      setAcknowledged(outcome.value);
-      setDraft(outcome.value.current?.text ?? "");
-      setSavedNote(true);
-      setHistory((value) => value + 1);
-      reload();
-      onSaved?.();
-    } else if (outcome.code === "CONFLICT") setConflict(t("chatPanel.instructions.conflict"));
-    else setRefusal(outcome.message);
-  };
   return (
-    <section className="chat-panel-editor" aria-label={t("chatPanel.instructions.label")}>
-      <h5>
-        <label htmlFor={id}>{t("chatPanel.instructions.heading")}</label>{" "}
-        {data.revision === 0 ? null : <span className="muted">{t("chatPanel.instructions.revision", { revision: data.revision })}</span>}
-      </h5>
-      <textarea
-        id={id}
-        rows={8}
-        value={text}
-        placeholder={t("chatPanel.instructions.placeholder")}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setSavedNote(false);
-        }}
-        aria-invalid={over}
-      />
-      {text === "" ? (
-        <PurposeExamples
-          onUse={(example) => {
-            setDraft(example);
-            setSavedNote(false);
-          }}
-        />
-      ) : null}
-      <p className="chat-panel-note meta-sm">
-        {t("chatPanel.instructions.reads")}
-        {shared ? ` ${t("chatPanel.instructions.readsShared")}` : null}
-      </p>
-      <p className="chat-panel-note meta-sm">
-        {dirty || savedNote ? <span className="chat-panel-pill">{t("chatPanel.instructions.appliesNext")}</span> : null}{" "}
-        <PurposeCount text={text} />
-      </p>
-      <StatusNote note={copied} className="" />
-      {conflict === undefined ? null : (
-        <ConflictNotice
-          message={conflict}
-          what="instructions"
-          disabled={saving}
-          onReload={() => {
-            setConflict(undefined);
-            setCopied(undefined);
-            setAdoptAfter(data);
-            reload();
-          }}
-          onCopy={() => void copyDraft(text).then(setCopied)}
-        />
-      )}
-      <Failure message={refusal} />
-      <div className="actions">
-        <Button variant="primary" size="sm" disabled={!dirty || saving || over} onClick={() => void save(text)}>
-          {saving ? t("ui.parts.saving") : t("chatPanel.instructions.save")}
-        </Button>
-        {/* Discard is offered for an edit, Clear for saved instructions: each only when it would do something. */}
-        {dirty ? (
-          <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(saved)}>
-            {t("chatPanel.instructions.discard")}
-          </Button>
-        ) : null}
-        {saved === "" ? null : (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={saving}
-            onClick={() => {
-              setDraft("");
-              void save("");
-            }}
-          >
-            {t("chatPanel.instructions.clear")}
-          </Button>
-        )}
-      </div>
-      {data.revision === 0 ? null : (
-        <History
-          key={history}
-          taskId={taskId}
-          onUse={(revision) => {
-            setDraft(revision.text);
-            setSavedNote(false);
-          }}
-        />
-      )}
-    </section>
-  );
-}
-
-/** Earlier revisions, read when opened; any can be taken back into the draft (undo). */
-function History({ taskId, onUse }: { readonly taskId: string; readonly onUse: (revision: ChatInstructionsRevision) => void }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="chat-panel-inherited" onToggle={(event) => setOpen((event.target as HTMLDetailsElement).open)}>
-      <summary className="disclosure">{t("chatPanel.instructions.history")}</summary>
-      {open ? <HistoryList taskId={taskId} onUse={onUse} /> : null}
-    </details>
-  );
-}
-
-function HistoryList({ taskId, onUse }: { readonly taskId: string; readonly onUse: (revision: ChatInstructionsRevision) => void }) {
-  const t = useT();
-  const { client, workspaceId } = useWorkspace();
-  const { data, error } = useLoaded(() => loadChatHistory(client, workspaceId, taskId));
-  const timeZone = useTimeZone();
-  if (data === undefined) return <Pending error={error} />;
-  const today = todayIn(timeZone);
-  return (
-    <ol className="chat-panel-records">
-      {data.revisions.map((revision) => (
-        <li key={revision.revision}>
-          <span className="chat-panel-item-title truncate">
-            {revision.text === "" ? t("chatPanel.instructions.cleared") : revision.text}
-          </span>
-          <span className="chat-panel-item-detail meta-sm">
-            {t("chatPanel.instructions.revisionLine", {
-              revision: revision.revision,
-              author: actorWords(revision.author),
-              when: instantLabel(revision.recordedAt, timeZone, today),
-            })}{" "}
-            <Button variant="ghost" size="sm" onClick={() => onUse(revision)}>
-              {t("chatPanel.instructions.useThis")}
-            </Button>
-          </span>
-        </li>
-      ))}
-    </ol>
+    <PurposeEditor<ChatContextAnswer>
+      version={version}
+      source={{
+        read: () => loadChatContext(client, workspaceId, taskId),
+        save: (text, { revision }) => saveChatInstructions(client, workspaceId, taskId, text, revision),
+        earlier: async () => {
+          const history = await loadChatHistory(client, workspaceId, taskId);
+          return history.ok ? { ok: true, value: history.value.revisions } : history;
+        },
+      }}
+      label={t("chatPanel.instructions.heading")}
+      placeholder={t("chatPanel.instructions.placeholder")}
+      examples={PURPOSE_EXAMPLES}
+      reads={({ place }) =>
+        [
+          t("chatPanel.instructions.reads"),
+          ...(place === undefined ? [] : [t("chatPanel.instructions.keptWithPlace")]),
+          ...(shared ? [t("chatPanel.instructions.readsShared")] : []),
+        ].join(" ")
+      }
+      instead={({ delegatedFrom }) =>
+        delegatedFrom === undefined ? undefined : (
+          <section className="chat-panel-editor" aria-label={t("chatPanel.instructions.label")}>
+            <h5>{t("chatPanel.instructions.heading")}</h5>
+            <p className="chat-panel-note meta-sm">{t("chatPanel.instructions.agentTask")}</p>
+            {onOpenTask === undefined ? null : (
+              <Button variant="ghost" size="sm" onClick={() => onOpenTask(delegatedFrom)}>
+                {t("chatPanel.instructions.openParent")}
+              </Button>
+            )}
+          </section>
+        )
+      }
+      onSaved={onSaved}
+    />
   );
 }
 
@@ -337,7 +175,7 @@ function HistoryList({ taskId, onUse }: { readonly taskId: string; readonly onUs
  * turn would be given (its own base, then its instructions); without one, what
  * a new chat is given now.
  */
-function Inherited({
+export function Inherited({
   version,
   taskId,
 }: {

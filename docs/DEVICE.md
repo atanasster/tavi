@@ -715,6 +715,8 @@ tavi device belongs desk Maya            # Maya's
   which are what it can do, its model and its firmware. What it measures, whether its doors are open and when it was last used are for admins.
 - **Its chat** can be read by admins and by no member, and the page says so. An approval it asks for goes to every admin, and
   the first answer counts. When a device changes hands it starts a new chat, and nothing of the old one is copied.
+- **Its [purpose](#what-a-device-is-for)** is an admin's to say for the household's, and for one person's device that person's
+  alone, who can rename it too. In other hands it begins empty, unless whoever gives it away keeps it.
 - **What the household knows** is in the Command Center under **Memory & skills**, on the tab **The household's**. Everybody at
   home can read it. What is said in a room is kept only once an admin agrees, and admins change and remove what is there.
 - **Reminders.** One that you set there is said there only while the device is yours. One of the household's is said there whoever
@@ -732,6 +734,26 @@ each device that became the household's though nobody chose that. The speaker of
 
 **The speaker, screens, motors and sensors of the computer that Tavi runs on** (`tavi serve --profile device`) go by the same rule,
 and talk in a Home of the household's while the hub is on. They are in no list of devices, so you cannot choose whose they are.
+
+## What a device is for
+
+A device has a **purpose**: how Tavi should answer everything that is said to it. "This device is in the kitchen. Give a
+recipe one step at a time." Say it under **Settings** beside the device's chat, on its page in Settings → **Home devices**, or here:
+
+```bash
+tavi device purpose kitchen "This device is in the kitchen. Answer in one or two sentences."
+tavi device purpose kitchen        # what it is now
+tavi device purpose kitchen ""     # none
+```
+
+- It counts from the next thing said to the device, and stays when the device begins a new chat. An earlier one can be put back
+  from **History**.
+- It is read before every answer, so a long one makes whoever asks wait. Under 1,000 characters is best; 8,000 is the most.
+- It is not what `tavi device about` says: that is one sentence that tells your *other* chats what the device is.
+- **When the device changes hands** its purpose is left out, for it may name something private. The page shows it to you first,
+  with **Keep this purpose**, and of somebody else's device says only that it goes; from a terminal it is `tavi device belongs kitchen Maya --keep-purpose`. If the device only became the
+  household's because you turned the hub on, **Make it mine** gives it your own purpose back.
+- Removing the device removes it.
 
 ## A spoken turn
 

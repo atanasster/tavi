@@ -145,6 +145,10 @@ function labelWords(layer: SystemPromptLayer): LayerWords | undefined {
       return layer.name === undefined ? undefined : ["prompt.layer.persona", { name: layer.name }];
     case "device":
       return layer.name === undefined ? ["prompt.layer.household"] : ["prompt.layer.device", { name: layer.name }];
+    case "place":
+      return layer.revision === undefined
+        ? undefined
+        : [layer.name === "device" ? "prompt.layer.placeDevice" : "prompt.layer.placeConversation", { revision: String(layer.revision) }];
     case "chat":
       return layer.revision === undefined ? undefined : ["prompt.layer.chat", { revision: String(layer.revision) }];
     case "facts":

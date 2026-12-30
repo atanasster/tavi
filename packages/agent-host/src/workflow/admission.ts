@@ -272,6 +272,8 @@ export function createAdmit(scope: AdmissionScope) {
       // A new chat's instructions, saved with its task; a follow-up's are the chat panel's to change.
       ...(input.taskId !== undefined || input.chatInstructions === undefined ? {} : { chatInstructions: input.chatInstructions }),
       ...(input.taskId !== undefined || input.chatName === undefined ? {} : { chatName: input.chatName }),
+      ...(input.taskId !== undefined || input.conversation === undefined ? {} : { conversation: input.conversation }),
+      ...definedOnly({ deviceHolder: deviceId === undefined ? undefined : options.deviceHolder?.(deviceId) }),
       newTaskId: input.taskId === undefined && input.newTaskId !== undefined ? input.newTaskId : newId("task"),
       newThreadId: newId("thread"),
       newAdmissionId: newId("admission"),

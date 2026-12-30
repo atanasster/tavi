@@ -251,6 +251,7 @@ describe("tavi tasks history", () => {
     const deps = {
       repositories,
       author: "operator:cli",
+      holderOf: () => undefined,
       principalOf: () => "operator",
       now: () => "2026-10-05T00:00:00.000Z",
       epochSummary: async () => "We planned the garden.",
@@ -488,7 +489,13 @@ describe("tavi tasks history", () => {
         createdAt: "2026-10-04T00:00:00.000Z",
       });
     }
-    const deps = { repositories, author: "operator:cli", principalOf: () => "operator", now: () => "2026-10-05T00:00:00.000Z" };
+    const deps = {
+      repositories,
+      author: "operator:cli",
+      holderOf: () => undefined,
+      principalOf: () => "operator",
+      now: () => "2026-10-05T00:00:00.000Z",
+    };
     const pages: { markdown: string; turns: number; nextAfter?: number; nextNoticeSkip?: number }[] = [];
     let cursor: { after?: number; noticeSkip?: number } = {};
     for (let guard = 0; guard < 20; guard += 1) {
@@ -527,7 +534,14 @@ describe("tavi tasks history", () => {
         pendingProviders: ["acme.index"],
       }),
     };
-    const deps = { repositories, memory, author: "operator:cli", principalOf: () => "operator", now: () => nowTimestamp() };
+    const deps = {
+      repositories,
+      memory,
+      author: "operator:cli",
+      holderOf: () => undefined,
+      principalOf: () => "operator",
+      now: () => nowTimestamp(),
+    };
     const answer = await chatContextCommand(deps, {
       action: "forget",
       workspaceId: "default",
@@ -552,6 +566,7 @@ describe("tavi tasks history", () => {
     const deps = {
       repositories,
       author: "operator:cli",
+      holderOf: () => undefined,
       principalOf: () => "operator",
       now: () => "2026-10-05T00:00:00.000Z",
       pruneCheckpoints: async (threadId: string) => (pruned.push(threadId), 3),
@@ -630,6 +645,7 @@ describe("tavi tasks history", () => {
     const deps = {
       repositories,
       author: "operator:ui",
+      holderOf: () => undefined,
       principalOf: () => "operator",
       now: () => "2026-10-05T00:00:00.000Z",
       dropRetainedEvents: (taskId: string, before?: string) => void bus.dropRetained(taskId, before),

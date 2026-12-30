@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { CHAT_INSTRUCTIONS_HISTORY_MAX, ChatInstructionsTextSchema, PlacePurposeRevisionSchema } from "./chat-instructions.js";
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { DEVICE_THING_KINDS, DevicePageIdSchema, isPageName } from "./device-pages.js";
@@ -59,7 +60,30 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
    * Whose it is, and with that whose memory, reminders and accounts it answers from: `household`, or a person by their id or
    * name; null for nobody's in particular.
    */
-  z.strictObject({ action: z.literal("belongs"), id: said, to: said.nullable() }),
+  z.strictObject({
+    action: z.literal("belongs"),
+    id: said,
+    to: said.nullable(),
+    /** Its purpose is the next holder's to read and change; without it, theirs begins empty. */
+    keepPurpose: z.literal(true).optional(),
+  }),
+  /**
+   * What the device is for, which everything said to it is answered by: read with neither, saved with `text` against the
+   * revision that was read. The household's is an admin's, and a person's own theirs alone. `history` adds the earlier ones.
+   */
+  z
+    .strictObject({
+      action: z.literal("purpose"),
+      id: said,
+      text: ChatInstructionsTextSchema.optional(),
+      expectedRevision: z.number().int().nonnegative().optional(),
+      /** Whose it was as it was read: what one wrote for a device of their own is not saved for whoever has it by then. */
+      expectedHolder: said.optional(),
+      history: z.literal(true).optional(),
+    })
+    .refine((asked) => new Set([asked.text, asked.expectedRevision, asked.expectedHolder].map((one) => one === undefined)).size === 1, {
+      message: "a purpose is saved with the revision and the holder it was read at",
+    }),
   /**
    * Gives the household those reminders of the asker's that were set at this device, which is the household's now and says them no
    * more. Each is named: one set since is given by nobody who did not see it.
@@ -480,6 +504,20 @@ export const HardwareShownSchema = z.strictObject({
     .optional(),
 });
 export type HardwareShown = z.infer<typeof HardwareShownSchema>;
+/** What `purpose` answers: what the device is for now, and with `history` what it was for before, newest first. */
+export const HardwarePurposeSchema = z.strictObject({
+  id: z.string(),
+  /** Whom the device belongs to, whose purpose this is; what a save sends back as `expectedHolder`. */
+  holder: z.string(),
+  /** 0 when nobody ever said; what a save sends back as `expectedRevision`. */
+  revision: z.number().int().nonnegative(),
+  current: PlacePurposeRevisionSchema.nullable(),
+  revisions: z.array(PlacePurposeRevisionSchema).max(CHAT_INSTRUCTIONS_HISTORY_MAX).optional(),
+});
+export type HardwarePurpose = z.infer<typeof HardwarePurposeSchema>;
+/** What `rename` answers a member, of a device of their own: what else is known of it is an admin's. */
+export const HardwareRenamedSchema = z.strictObject({ id: z.string(), name: z.string() });
+export type HardwareRenamed = z.infer<typeof HardwareRenamedSchema>;
 /** What every action that changes a device answers: the device as it is now, or as it was when it was taken out. */
 export const HardwareChangeSchema = z.strictObject({ device: ServedDeviceSchema });
 export type HardwareChange = z.infer<typeof HardwareChangeSchema>;

@@ -361,6 +361,8 @@ export function composeWorkflow(composed: AskingContext) {
         // Each chat's own instructions, joined after the persona at the revision
         // the turn was admitted under.
         chatInstructions: persistencePort.repositories.chatInstructions,
+        // What its device or conversation is for, before them.
+        placePurposes: persistencePort.repositories.placePurposes,
         // The memories each chat's turns were given, for its panel's "Used here".
         memoryUse: persistencePort.repositories.memoryUse,
         // `v2`: which memories a chat's kept context blocks showed are forgotten, so those blocks are dropped.
@@ -398,6 +400,7 @@ export function composeWorkflow(composed: AskingContext) {
         },
         // What a named device is, as a person approved it: its own chat's base, how long it answers and what it is told of it.
         turnDevice: async (deviceId, principalId) => await heldDeviceOf(devices, deviceId, principalId),
+        deviceHolder: (deviceId) => holders.of(deviceId),
         // `voice.moodTag`: a spoken turn's reply begins with a mood tag, which the device's speech takes off.
         moodTag: async (workspaceId) => moodTagOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.parallelReads`, read only for a step with independent reads to run together.

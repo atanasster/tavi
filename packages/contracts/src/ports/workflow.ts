@@ -8,7 +8,7 @@ import type { ToolOutputRedactionKind } from "../redaction.js";
 import type { ChatMemoryMode, TaskOrigin, TurnChannel } from "../task-origins.js";
 import type { CheckpointQueryPort } from "./checkpoint-query.js";
 import type { InvocationContext } from "./invocation.js";
-import type { AdmissionKind, AdmissionOutcome, ChatKind } from "./tasks.js";
+import type { AdmissionKind, AdmissionOutcome, ChatKind, ConversationKey } from "./tasks.js";
 import type { FirstCall } from "../workflow-state.js";
 import type { Locale } from "../i18n.js";
 import type { WorkflowInterrupt, WorkflowResumeDecision, WorkflowReviewInterrupt, WorkflowWaitInterrupt } from "./workflow-interrupts.js";
@@ -26,6 +26,8 @@ export interface AdmitInput {
   readonly chatInstructions?: { readonly text: string; readonly author: string };
   /** A task-creating admission's name and picture (`AdmitRequest.chatName`); ignored on a follow-up. */
   readonly chatName?: ChatNaming;
+  /** The conversation a task-creating admission begins the next chat of (`AdmitRequest.conversation`). */
+  readonly conversation?: ConversationKey;
   readonly context: InvocationContext;
   readonly operationKey: string;
   readonly kind: AdmissionKind;

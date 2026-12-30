@@ -244,10 +244,11 @@ export async function taskHistoryCli(io: CliIo, dataDirectory: string, options: 
       if (answer.ok) return { result: answer.result };
       return { exit: refusalExit(io, answer.error) };
     }
-    const [{ ChatFolders, measureFolder }, { chatContextCommand }, { operatorActor }] = await Promise.all([
+    const [{ ChatFolders, measureFolder }, { chatContextCommand }, { operatorActor }, { holdersOnDisk }] = await Promise.all([
       import("@tavi/runtime"),
       import("./history-owner.js"),
       import("../people/caller.js"),
+      import("../device/held-place.js"),
     ]);
     return withStorePreservingOwnership(dataDirectory, async (store) => {
       const repositories = store.asPort().repositories;
@@ -263,6 +264,7 @@ export async function taskHistoryCli(io: CliIo, dataDirectory: string, options: 
       const answer = await chatContextCommand(
         {
           repositories,
+          holderOf: await holdersOnDisk(store, repositories),
           author: operatorActor(false),
           principalOf: () => "operator",
           now: nowTimestamp,
@@ -444,6 +446,13 @@ export async function taskInstructionsCli(io: CliIo, dataDirectory: string, opti
       return EXIT.ok;
     }
     const answer = result as ChatContextAnswer;
+    const { place } = answer;
+    if (place !== undefined)
+      io.stdout(
+        place.kind === "device"
+          ? `Kept with the device ${place.id}, whose next chats have them too (tavi device purpose ${place.id}).\n`
+          : "Kept with this conversation: the chats that /new begins there have them too.\n",
+      );
     if (write) {
       io.stdout(`Saved revision ${answer.revision}; it applies from the chat's next turn.\n`);
       return EXIT.ok;
@@ -478,16 +487,27 @@ export async function taskInstructionsCli(io: CliIo, dataDirectory: string, opti
     },
     render,
     offline: async (store) => {
-      const [{ chatContextCommand }, { operatorActor }] = await Promise.all([import("./history-owner.js"), import("../people/caller.js")]);
+      const [{ chatContextCommand }, { operatorActor }, { holdersOnDisk }] = await Promise.all([
+        import("./history-owner.js"),
+        import("../people/caller.js"),
+        import("../device/held-place.js"),
+      ]);
       const repositories = store.asPort().repositories;
       const deps = {
         repositories,
+        holderOf: await holdersOnDisk(store, repositories),
         author: operatorActor(false),
         principalOf: () => "operator",
         now: nowTimestamp,
         pruneCheckpoints: (threadId: string) => store.checkpoints.pruneThread({ threadId, keep: CHECKPOINTS_KEPT }),
       };
-      const expectedRevision = options.revision ?? (await repositories.chatInstructions.current(options.taskId))?.revision ?? 0;
+      // The revision a write is checked against, where the owner reads it too.
+      const read =
+        write && options.revision === undefined
+          ? await chatContextCommand(deps, { action: "get", workspaceId: options.workspaceId, taskId: options.taskId })
+          : undefined;
+      if (read?.ok === false) return refusalExit(io, read.error);
+      const expectedRevision = options.revision ?? (read?.result as ChatContextAnswer | undefined)?.revision ?? 0;
       const payload = ChatContextPayloadSchema.safeParse(payloadFor(expectedRevision));
       if (!payload.success) {
         io.stderr(`${label}: ${terminalText(payload.error.issues[0]?.message ?? "invalid arguments")}\n`);

@@ -1,4 +1,5 @@
 import { fixturePromptPolicy } from "../support/prompt-policy.js";
+import type { SystemPromptPreview } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
@@ -128,6 +129,50 @@ describe("tavi tasks instructions", () => {
     expect((await run(directory, "w1")).out).toBe(
       "An agent's task: it runs under its agent's instructions, not those of its chat t1.\nNo instructions of its own.\n",
     );
+  });
+
+  it("says that a device keeps the words, which its next chats have too, with an owner and without", async () => {
+    const { directory, handle } = await owner();
+    const { runtime } = handle;
+    await runtime.devices.add("hall", "Hall");
+    await runtime.store.asPort().repositories.tasks.admit({
+      prompt: fixturePromptPolicy,
+      workspaceId: "default",
+      principalId: "operator",
+      operationKey: "device:hall:1",
+      kind: "start",
+      intent: { prompt: "hi" },
+      checkpointNamespace: "",
+      newTaskId: "d1",
+      newAdmissionId: "adm-d1",
+      newThreadId: "thread-d1",
+      now: nowTimestamp(),
+    });
+    const KEPT = "Kept with the device hall, whose next chats have them too (tavi device purpose hall).\n";
+    expect((await run(directory, "d1", "set", "One sentence.")).out).toBe(
+      `${KEPT}Saved revision 1; it applies from the chat's next turn.\n`,
+    );
+    // What its next turn is given has them once, as the device's.
+    const previewed = async () => {
+      const captured = capture();
+      await main(["system-prompt", "preview", "--chat", "d1", "--format", "json", "--data-dir", directory], { io: captured.io });
+      const { layers, placeText, chatText } = JSON.parse(captured.out()) as SystemPromptPreview;
+      return { active: layers.filter(({ kind, active }) => active && (kind === "place" || kind === "chat")), placeText, chatText };
+    };
+    const given = (text: string) => ({
+      active: [expect.objectContaining({ kind: "place", name: "device" })],
+      placeText: expect.stringContaining(text),
+      chatText: undefined,
+    });
+    expect(await previewed()).toEqual(given("One sentence."));
+    await handle.shutdown("offline");
+    handles.pop();
+    expect((await run(directory, "d1", "set", "Two at most.")).out).toContain("Saved revision 2");
+    expect(await previewed()).toEqual(given("Two at most."));
+    const shown = (await run(directory, "d1")).out;
+    expect(shown).toContain(KEPT);
+    expect(shown).toContain("Two at most.");
+    expect((await run(directory, "d1", "history")).out.trim().split("\n")).toHaveLength(2);
   });
 
   it("does the same from the data directory when no owner runs", async () => {

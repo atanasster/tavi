@@ -73,6 +73,12 @@ describe("the center in Bulgarian", () => {
     expect(layerLabel({ kind: "chat", label: "This chat's purpose (revision 3)", revision: 3, generated: false, active: true })).toBe(
       "Предназначението на този чат (версия 3)",
     );
+    const placed = (name: string) =>
+      layerLabel({ kind: "place", label: `This ${name}'s purpose (revision 2)`, name, revision: 2, generated: false, active: true });
+    expect([placed("device"), placed("conversation")]).toEqual([
+      "Предназначението на това устройство (версия 2)",
+      "Предназначението на този разговор (версия 2)",
+    ]);
     expect(layerLabel({ kind: "facts", label: "Runtime facts", generated: true, active: true })).toBe("Данни за хода");
     const context = {
       kind: "context",

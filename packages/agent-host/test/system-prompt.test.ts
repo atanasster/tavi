@@ -17,6 +17,7 @@ import {
   SYSTEM_PROMPT_FACTS_HEADING,
   CHAT_INSTRUCTIONS_HEADING,
   composeSystemPromptLayers,
+  PLACE_PURPOSE_HEADINGS,
   SHARED_HOME_LINE,
   formatLocalTime,
   MEMORY_NOT_AUTHORITATIVE_GUIDANCE,
@@ -1027,5 +1028,30 @@ describe("a chat of the household's", () => {
     const onDevice = composeSystemPromptLayers({ base, household: true, device: { name: "Kitchen", shared: true } as never });
     expect(onDevice.text).not.toContain(SHARED_HOME_LINE);
     expect(onDevice.text).toContain("It is shared by everybody at home.");
+  });
+});
+
+describe("the purpose of the place a chat goes on in", () => {
+  const base = { text: "You are Tavi.", source: "shipped", templateVersion: "t-1", revision: null } as const;
+
+  it("comes after what the device is and before the chat's own, and says whose words they are", () => {
+    const { text, placeText, layers } = composeSystemPromptLayers({
+      base,
+      device: { name: "Kitchen", shared: true } as never,
+      place: { kind: "device", text: " Answer in one sentence. ", revision: 3 },
+      chat: { text: "Be brief.", revision: 1 },
+    });
+    expect(placeText).toBe(`${PLACE_PURPOSE_HEADINGS.device}\nAnswer in one sentence.`);
+    const at = ["It is shared by everybody at home.", placeText ?? "?", CHAT_INSTRUCTIONS_HEADING].map((part) => text.indexOf(part));
+    expect(at.every((one) => one > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(layers.map(({ kind }) => kind)).toEqual(["base", "device", "place", "chat", "facts", "context"]);
+    expect(layers.find(({ kind }) => kind === "place")).toMatchObject({ revision: 3, length: 23, active: true });
+  });
+
+  it("is listed and not said once it is cleared", () => {
+    const { text, placeText, layers } = composeSystemPromptLayers({ base, place: { kind: "conversation", text: "", revision: 2 } });
+    expect([text, placeText]).toEqual(["You are Tavi.", undefined]);
+    expect(layers.find(({ kind }) => kind === "place")).toMatchObject({ label: "This conversation's purpose (revision 2)", active: false });
   });
 });

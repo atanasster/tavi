@@ -23,6 +23,7 @@ import type {
   AgentCommunicationServicePort,
   AgentDefinitionRepositoryPort,
   ChatInstructionsRepositoryPort,
+  PlacePurposesRepositoryPort,
   TaskMemoryUseRepositoryPort,
   AgentMailboxRepositoryPort,
   ApprovalRepositoryPort,
@@ -429,6 +430,8 @@ export interface WorkflowAdapterOptions {
    * household's is told that the device is everybody's.
    */
   readonly turnDevice?: (deviceId: string, principalId: string) => Promise<TurnDevice | undefined>;
+  /** Whom device `deviceId` answers as now; the chat its last holder had there runs under its own instructions. Absent: not asked. */
+  readonly deviceHolder?: (deviceId: string) => string | undefined;
   /** `voice.moodTag`: a spoken turn's runtime facts ask its reply to begin with a mood tag. Absent: off. */
   readonly moodTag?: (workspaceId: string) => Promise<boolean>;
   /**
@@ -582,6 +585,8 @@ export interface WorkflowAdapterOptions {
    * under, however the chat's instructions change while it runs.
    */
   readonly chatInstructions?: Pick<ChatInstructionsRepositoryPort, "forAdmission">;
+  /** What the device or the conversation a chat goes on in is for, read as `chatInstructions` is. */
+  readonly placePurposes?: Pick<PlacePurposesRepositoryPort, "forAdmission">;
   /**
    * The task's agent mailbox — deliberately the
    * raw repository, not `agents`/`AgentCommunicationServicePort`. Context

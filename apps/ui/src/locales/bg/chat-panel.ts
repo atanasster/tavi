@@ -194,6 +194,7 @@ export const chatPanel = {
   "chatPanel.memory.usedWhen": "използвано {when}",
 
   "chatPanel.instructions.reads": "Tavi го чете с всяко съобщение, от следващото нататък.",
+  "chatPanel.instructions.keptWithPlace": "Остава с този разговор и когато тук започне нов чат.",
   "chatPanel.instructions.readsShared": "То влияе на отговорите за всички, които четат този чат.",
   "chatPanel.instructions.notYours": "Само {name} може да го променя.",
   "chatPanel.instructions.noneYet": "Този чат няма свое предназначение.",

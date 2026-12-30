@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import { turnDeviceIn } from "../device/declared.js";
+import { holdersOnDisk } from "../device/held-place.js";
 import { operatorActor } from "../people/caller.js";
 import { systemPromptAnswerFor, systemPromptPreviewFor } from "../../server/config-commands.js";
 import type { SystemPromptCommandOptions } from "./parse.js";
@@ -171,6 +172,7 @@ export async function systemPromptCommand(options: ResolvedDataDirectory<SystemP
               return device === undefined ? undefined : await turnDeviceIn(repositories.devices, device);
             },
             OWNER_WORKSPACE.principalId,
+            await holdersOnDisk(store, repositories),
           ),
         );
       if (options.action !== "show") {
