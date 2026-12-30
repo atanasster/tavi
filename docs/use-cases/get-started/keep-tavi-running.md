@@ -1,8 +1,10 @@
 # Keep Tavi running in the background
 
-Reminders, schedules and phone channels only work while `tavi serve` runs. Start it in a terminal to try Tavi out, then let your computer start it at login so nothing stops when you close that terminal. About five minutes.
+Reminders, schedules and phone channels only work while Tavi runs. **Run `tavi start`**: it asks whether Tavi should start whenever you log in, runs it in the background, and opens its page in your browser, signed in. Nothing needs an administrator. Run it again whenever you want the page; `tavi stop` stops Tavi until your next login, and `tavi stop --no-login` for good.
 
-> **Uses:** the owner (`tavi serve`) · service units (`tavi service unit`) · setup's **Keep Tavi running** step (`tavi setup service`)
+The steps below are for running it in a terminal, and for a service of your own. About five minutes.
+
+> **Uses:** `tavi start` and `tavi stop` · the owner (`tavi serve`) · service units (`tavi service unit`) · setup's **Keep Tavi running** step (`tavi setup service`)
 > **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](install.md)) · a model connected ([Connect your first model](first-model.md))
 
 ## 1. Start Tavi in a terminal

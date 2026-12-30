@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
-import { connect } from "node:net";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer, request as httpRequest } from "node:http";
+import { connect, type AddressInfo } from "node:net";
 import { join } from "node:path";
 
 import { connectThroughBridge, type FetchFunction, type TaviClient, type WebSocketConstructor } from "@tavi/client/browser";
@@ -27,6 +27,7 @@ import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 
 import { UI_USAGE } from "../../src/features/ui/parse.js";
 import { fittedText } from "../../src/shared/terminal-text.js";
+import { isUiAt, leaveUiLink } from "../../src/shared/ui-links.js";
 import { parseArgs } from "../../src/cli/parse.js";
 import { EXIT, main } from "../../src/main.js";
 import type { CliIo } from "../../src/cli/io.js";
@@ -41,7 +42,7 @@ import {
   type UiBridgeOptions,
 } from "../../src/server/ui-bridge.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
-import { LAN_NOTE, SHARED_HOST_NOTE, builtCanvasDirectory, runUi } from "../../src/features/ui/client.js";
+import { LAN_NOTE, builtCanvasDirectory, runUi, sharedHostNote } from "../../src/features/ui/client.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 import { sessionlessConnection } from "../support/fake-client.js";
 
@@ -442,6 +443,43 @@ describe("tavi ui: the listener", () => {
     const link = bridge.mintLink();
     now += 60_001;
     expect((await http(bridge, "POST", UI_SESSION_PATH, pageOf(bridge), JSON.stringify({ token: tokenOf(link) }))).status).toBe(401);
+  });
+
+  it("takes a link that `tavi start` left once, at its own address, whichever bridge is asked", async () => {
+    const directory = directories.create();
+    const [bridge, other] = await Promise.all([bridgeFor(directory), bridgeFor(directory)]);
+    const use = async (at: UiBridge, link: string): Promise<number> =>
+      (await http(at, "POST", UI_SESSION_PATH, pageOf(at), JSON.stringify({ token: tokenOf(link) }))).status;
+    const link = leaveUiLink(directory, bridge.origin, 60_000);
+    expect(await use(other, link)).toBe(401);
+    expect(await use(bridge, link)).toBe(200);
+    expect(await use(bridge, link)).toBe(401);
+    // A new bridge, as after a restart, knows no more of it.
+    expect(await use(await bridgeFor(directory), link)).toBe(401);
+    expect(await use(bridge, leaveUiLink(directory, bridge.origin, -1))).toBe(401);
+    const raced = leaveUiLink(directory, bridge.origin, 60_000);
+    expect((await Promise.all(Array.from({ length: 8 }, () => use(bridge, raced)))).filter((status) => status === 200)).toHaveLength(1);
+    // Neither a path nor a digest is a token.
+    for (const token of ["../../owner.token", readdirSync(join(directory, "ui", "links"))[0] ?? "x"])
+      expect((await http(bridge, "POST", UI_SESSION_PATH, pageOf(bridge), JSON.stringify({ token }))).status).toBe(401);
+  });
+
+  it("proves to `tavi start` whose page it is, which no other program can", async () => {
+    const directory = directories.create();
+    const [bridge, another] = await Promise.all([bridgeFor(directory), bridgeFor(directories.create())]);
+    expect(await isUiAt(directory, bridge.origin)).toBe(true);
+    expect(await isUiAt(directory, another.origin)).toBe(false);
+    // A program that has the port and passes each question on to the real page, or answers every one with a page.
+    let answer = async (url: string): Promise<string> => await (await fetch(`${bridge.origin}${url}`)).text();
+    const between = createServer((request, response) => void answer(request.url ?? "/").then((text) => response.end(text)));
+    await new Promise<void>((done) => between.listen(0, "127.0.0.1", done));
+    const origin = `http://127.0.0.1:${(between.address() as AddressInfo).port}`;
+    expect(await isUiAt(directory, origin)).toBe(false);
+    answer = async () => "<!doctype html>";
+    expect(await isUiAt(directory, origin)).toBe(false);
+    await new Promise((done) => between.close(done));
+    expect((await http(bridge, "GET", "/proof?nonce=short", hostOf(bridge))).status).toBe(404);
+    expect((await http(bridge, "GET", "/proof?nonce=short", { host: "elsewhere.example" })).status).toBe(403);
   });
 
   it("answers the API only to the page's Origin with the cookie and the secret — a replayed cookie alone is refused", async () => {
@@ -1512,8 +1550,8 @@ describe("tavi ui (the command)", () => {
     );
     await waitFor(() => opened.length === 1);
     expect(opened[0]).toMatch(new RegExp(`^${bridge?.origin}/#[A-Za-z0-9_-]{43}$`));
-    await waitFor(() => notes.includes(SHARED_HOST_NOTE));
-    expect(SHARED_HOST_NOTE).toContain("tavi ui --print-url");
+    await waitFor(() => notes.includes(sharedHostNote("tavi ui")));
+    expect(sharedHostNote("tavi ui")).toContain("tavi ui --print-url");
     stop();
     expect(await running).toBe(EXIT.ok);
 
@@ -1529,7 +1567,7 @@ describe("tavi ui (the command)", () => {
     await waitFor(() => printed.length === 1);
     stopPrinting();
     expect(await printing).toBe(EXIT.ok);
-    expect(printedNotes).not.toContain(SHARED_HOST_NOTE);
+    expect(printedNotes).not.toContain(sharedHostNote("tavi ui"));
   });
 });
 

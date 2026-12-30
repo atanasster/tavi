@@ -78,6 +78,8 @@ export interface RenderServiceUnitInput {
   readonly systemd?: SystemdServiceOptions;
   /** task only: the account (`DOMAIN\\user`) whose logon starts it, and whose it runs as. */
   readonly windowsUser?: string;
+  /** task only: `false` for one that no logon starts, only whoever runs it. */
+  readonly atLogon?: boolean;
 }
 
 export const SYSTEMD_SCOPES = ["system", "user"] as const;
@@ -425,12 +427,16 @@ export function renderLogonTask(
   <RegistrationInfo>
     <Description>${xmlEscape(description)}</Description>
   </RegistrationInfo>
-  <Triggers>
+  <Triggers>${
+    input.atLogon === false
+      ? ""
+      : `
     <LogonTrigger>
       <Enabled>true</Enabled>
       <UserId>${xmlEscape(user)}</UserId>
     </LogonTrigger>
-  </Triggers>
+  `
+  }</Triggers>
   <Principals>
     <Principal id="Author">
       <UserId>${xmlEscape(user)}</UserId>

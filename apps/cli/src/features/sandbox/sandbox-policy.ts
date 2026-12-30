@@ -61,6 +61,8 @@ const DATA_DIRECTORY_ENTRIES = [
   "channels",
   "plugins",
   "ui",
+  // What `tavi start` gives the service manager to run.
+  "service",
   "logs",
   "runtime",
   "cache",

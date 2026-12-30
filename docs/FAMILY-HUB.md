@@ -31,10 +31,9 @@ the **main admin's**, which holds the chats, memory and reminders already here.
 It then prints the addresses the other devices open, such as
 `http://192.168.1.20:8790`.
 
-They answer while `tavi serve` and `tavi ui` run. To have both start with the
-computer, install a service for each: `tavi service unit` prints the first one's,
-and `tavi service unit --ui` the second's
-([OPERATIONS.md](OPERATIONS.md#running-the-owner)).
+They answer while Tavi runs. `tavi start --login` has it start whenever you log
+in to that computer; to have it run with nobody logged in, see
+[OPERATIONS.md](OPERATIONS.md#running-the-owner).
 
 ## 2. Sign in on your own phone
 

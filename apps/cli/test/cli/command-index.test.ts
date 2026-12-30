@@ -19,6 +19,8 @@ import { parseArgs, type ParsedCommand } from "../../src/cli/parse.js";
 const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
   run: true,
   serve: true,
+  start: true,
+  stop: true,
   doctor: true,
   tasks: true,
   plugins: true,

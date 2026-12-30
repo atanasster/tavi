@@ -74,6 +74,11 @@ its clients (see [CONCEPTS.md](CONCEPTS.md#the-owner)). It runs schedules,
 reminders, the heartbeat, messaging channels and the six-hourly retention
 sweep (daily under `--profile device`).
 
+**In the background.** `tavi start` installs and starts the services below for
+your own account, now or at every login, and `tavi stop` stops them
+([CLI](CLI.md#tavi-start-and-tavi-stop)). What follows is for a service you
+write yourself: a system one, or one with flags of its own.
+
 **As a service.** `tavi service unit` renders a launchd (macOS) or systemd
 (Linux) unit, or a Windows Task Scheduler logon task, that keeps `tavi serve`, and with it the scheduler, running
 across reboots. Nothing is installed: the unit is printed (or written with

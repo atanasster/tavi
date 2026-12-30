@@ -167,7 +167,7 @@ async function serveUi(
     // A browser that would not open still gets the link, by hand.
     if (!opened) io.stdout(`${link}\n`);
     // The opener's command line held the link, where other users of this computer can read it (not macOS's, which reads it on stdin).
-    else if (hooks.openBrowser !== undefined || openerShowsUrl()) io.stderr(SHARED_HOST_NOTE);
+    else if (hooks.openBrowser !== undefined || openerShowsUrl()) io.stderr(sharedHostNote("tavi ui"));
   };
   if (service) io.stderr(`tavi ui is serving ${bridge.origin} for ${options.dataDirectory}, as a service.\n`);
   else {
@@ -315,8 +315,8 @@ export const LAN_NOTE =
   "--listen out and forward the port over SSH (ssh -L) instead.\n";
 
 /** Said after a link is opened by an opener whose command line held it, which other users can list. */
-export const SHARED_HOST_NOTE =
-  "If other people have accounts on this computer, use `tavi ui --print-url` instead: it keeps the sign-in link out of the process list, where they could copy it.\n";
+export const sharedHostNote = (command: "tavi ui" | "tavi start"): string =>
+  `If other people have accounts on this computer, use \`${command} --print-url\` instead: it keeps the sign-in link out of the process list, where they could copy it.\n`;
 
 /** Resolves `done` at the first SIGINT or SIGTERM; `stop` removes the listener when the command ends otherwise. */
 function interrupted(): { readonly done: Promise<void>; readonly stop: () => void } {

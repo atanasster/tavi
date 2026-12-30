@@ -60,6 +60,7 @@ import { createPluginUiRoute, isPlainNetwork, pluginFrameSource } from "./plugin
 import { openPageAnnouncer } from "../features/hub/announce.js";
 import { servedHosts, type HubNetwork } from "../features/hub/hosts.js";
 import type { Announce } from "../shared/announcer.js";
+import { takeUiLink, UI_PROOF_PATH, uiProof } from "../shared/ui-links.js";
 import { oauthCallbackPage } from "../features/oauth/flow.js";
 
 /** Where a provider sends the browser back after an OAuth sign-in. */
@@ -598,6 +599,17 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       await oauthCallback(request, response);
       return;
     }
+    // `tavi start` asks whose page this is before it leaves a link for it. The answer names no one and opens nothing.
+    if (request.method === "GET" && path === UI_PROOF_PATH) {
+      const proof = uiProof(options.dataDirectory, new URL(request.url ?? "/", origin).searchParams.get("nonce") ?? "", origin);
+      if (proof === undefined) {
+        respond(response, 404, { error: "not found" });
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/plain", "content-length": String(proof.length), "cache-control": "no-store" });
+      response.end(proof);
+      return;
+    }
     const page =
       pageOrigin === origin && !isPlainNetwork(origin)
         ? undefined
@@ -749,10 +761,10 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     // Compare-and-swap in one synchronous step: of two exchanges racing for a
     // token, the first to reach this line deletes it and the other finds nothing.
     const digest = sha256Hex(given.token);
-    const expiresAt = tokens.get(digest);
+    const expiresAt = tokens.get(digest) ?? takeUiLink(options.dataDirectory, digest, originOf(request) ?? origin);
     tokens.delete(digest);
     if (expiresAt === undefined || expiresAt <= now()) {
-      respond(response, 401, { error: "this link was used or has expired: open a new one from `tavi ui`" });
+      respond(response, 401, { error: "this link was used or has expired: open a new one with `tavi start`, or from `tavi ui`" });
       return;
     }
     const session: Session = {

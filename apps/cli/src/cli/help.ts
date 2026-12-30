@@ -25,6 +25,7 @@ import { DOOR_USAGE } from "../features/door/parse.js";
 import { HUB_USAGE } from "../features/hub/parse.js";
 import { PEOPLE_USAGE } from "../features/people/parse.js";
 import { REMOTE_USAGE } from "../features/remote/parse.js";
+import { START_USAGE, STOP_USAGE } from "../features/start/parse.js";
 import { SKILLS_USAGE } from "../features/skills/parse.js";
 import { SYSTEM_PROMPT_USAGE } from "../features/system-prompt/parse.js";
 import { CANCEL_USAGE, RECOVER_USAGE } from "../features/tasks/parse.js";
@@ -45,6 +46,8 @@ Terms (owner, principal, taint, …): docs/CONCEPTS.md#glossary
 A [name] after a command is the pack it needs: install it with plugins install <name>
 
 Usage:
+  tavi start [options]          Start Tavi in the background, and open its page
+  tavi stop [options]           Stop it
   tavi onboard [status]         Set up what is still open: a model first (about 2 minutes)
   tavi setup [<step>]           Go through every setup step, or one, keeping what is set
   tavi serve [options]          Start the owner: the background process other commands use
@@ -112,6 +115,8 @@ export function formatCommandIndex(): string {
 export function formatHelp(): string {
   return `${COMMAND_INDEX}
 
+${START_USAGE}
+${STOP_USAGE}
 ${SERVE_USAGE}
 ${MODELS_USAGE}
 ${ROUTER_USAGE}

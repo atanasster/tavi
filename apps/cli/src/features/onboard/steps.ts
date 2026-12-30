@@ -87,12 +87,16 @@ export interface StepSystem {
 /** What the service step asks of Task Scheduler, each for a task of this account's own: none takes an account or a password. */
 const TASK_ACTIONS: readonly string[] = ["/Create", "/Run", "/End", "/Delete", "/Query"];
 
+/** Has this account's own units run with nobody signed in. */
+export const ENABLE_LINGER: readonly string[] = ["--no-ask-password", "enable-linger"];
+
 /** A user-scope service command for the service step: `launchctl`, `systemctl --user` or `schtasks`, never through a shell, never `sudo`. */
 export async function userScopeRunner(
   command: string,
   args: readonly string[],
 ): Promise<{ readonly code: number; readonly output: string }> {
-  if (command !== "launchctl" && command !== "systemctl" && command !== "schtasks")
+  const lingers = command === "loginctl" && args.length === ENABLE_LINGER.length && args.every((arg, at) => arg === ENABLE_LINGER[at]);
+  if (command !== "launchctl" && command !== "systemctl" && command !== "schtasks" && !lingers)
     throw new TaviError("NOT_AUTHORIZED", `the service step runs only launchctl or systemctl --user (schtasks on Windows), not ${command}`);
   if (command === "systemctl" && args[0] !== "--user") throw new TaviError("NOT_AUTHORIZED", "the service step runs systemctl --user only");
   if (command === "schtasks" && (!TASK_ACTIONS.includes(args[0] ?? "") || args.some((arg) => /^\/(?:RU|RP|U|P|S|RL)$/iu.test(arg))))
@@ -722,7 +726,7 @@ export async function channelsStep(context: StepContext): Promise<void> {
 
 // ------------------------------------------------------------------ keeping it running
 
-interface UnitPlace {
+export interface UnitPlace {
   readonly kind: "launchd" | "systemd" | "task";
   readonly path: string;
   readonly label: string;
@@ -791,6 +795,20 @@ const sayFailed = (context: StepContext, command: string, args: readonly string[
 
 /** Task Scheduler's result for a task that has not run yet, a number in every language of Windows. */
 const TASK_NOT_RUN = '"267011"';
+
+/** Whether Windows took the request to run a task with nobody signed in at the desktop, which runs nothing. */
+export async function taskWaitsForSignIn(system: Pick<StepSystem, "run">, label: string): Promise<boolean> {
+  return (await system.run("schtasks", ["/Query", "/TN", label, "/V", "/FO", "CSV", "/NH"])).output.includes(TASK_NOT_RUN);
+}
+
+/** The command that says what became of the owner a service manager started. */
+export function serviceLogCommand(kind: UnitPlace["kind"], label: string, dataDirectory: string): string {
+  return {
+    launchd: `launchctl print gui/$(id -u)/${label}`,
+    systemd: `journalctl --user -u ${label}`,
+    task: `tavi logs ${windowsCommandLine(["--data-dir", dataDirectory])}`,
+  }[kind];
+}
 
 export async function serviceStep(context: StepContext): Promise<void> {
   const system = context.system;
@@ -931,20 +949,14 @@ export async function serviceStep(context: StepContext): Promise<void> {
     }
     await system.sleep(500);
   }
-  // Windows takes the request to run a task with nobody signed in at the desktop, and runs nothing.
-  if (place.kind === "task") {
-    const { output } = await system.run("schtasks", ["/Query", "/TN", place.label, "/V", "/FO", "CSV", "/NH"]);
-    if (output.includes(TASK_NOT_RUN)) {
-      say(context, `${GLYPHS.todo} ${t("onboard.say.taskAtSignIn")}`);
-      return;
-    }
+  if (place.kind === "task" && (await taskWaitsForSignIn(system, place.label))) {
+    say(context, `${GLYPHS.todo} ${t("onboard.say.taskAtSignIn")}`);
+    return;
   }
-  const log = {
-    launchd: `launchctl print gui/$(id -u)/${place.label}`,
-    systemd: `journalctl --user -u ${place.label}`,
-    task: `tavi logs ${windowsCommandLine(["--data-dir", system.dataDirectory])}`,
-  }[place.kind];
-  say(context, `${GLYPHS.failed} ${t("onboard.say.noOwnerAnswered", { log })}`);
+  say(
+    context,
+    `${GLYPHS.failed} ${t("onboard.say.noOwnerAnswered", { log: serviceLogCommand(place.kind, place.label, system.dataDirectory) })}`,
+  );
 }
 
 // ------------------------------------------------------------------ web search

@@ -28,6 +28,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi run` under a live owner](#tavi-run-under-a-live-owner)
   - [`tavi abort`](#tavi-abort)
   - [`tavi chat`](#tavi-chat)
+  - [`tavi start` and `tavi stop`](#tavi-start-and-tavi-stop)
   - [`tavi ui`](#tavi-ui)
   - [`tavi serve`](#tavi-serve)
   - [`tavi tasks`](#tavi-tasks)
@@ -100,6 +101,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | Command | What it does |
 | :--- | :--- |
 | `tavi onboard` / `setup` | Set up what is still open (a model first) / go through every setup step again, or one; `tavi onboard status` is the checklist |
+| `tavi start` / `stop` | Run Tavi and its web page in the background and open the page signed in / stop them |
 | `tavi serve` | Start the owner: the background process that holds the data directory and serves the other commands, messaging, schedules and the heartbeat |
 | `tavi chat` | Chat in the terminal (needs the owner running) |
 | `tavi ui` | Open the web canvas in a browser (needs the owner running) |
@@ -990,6 +992,39 @@ a tool produced.
 
 The UI (React, Ink) is loaded for this command alone. No other command pays
 for it, and it runs in React's production build whatever `NODE_ENV` says.
+
+---
+
+### `tavi start` and `tavi stop`
+
+`tavi start` runs Tavi in the background and opens its web page, signed in. On a new install that is where it is set up;
+later, `tavi start` opens the page again.
+
+```bash
+tavi start [--login | --no-login] [--print-url] [--port <n>] [--data-dir <path>]
+tavi stop [--no-login] [--data-dir <path>]
+```
+
+This account's own service manager runs it (launchd, `systemctl --user`, or Task Scheduler), so nothing needs an
+administrator: the owner (`dev.tavi.serve`), the web UI (`dev.tavi.ui`) and, once `tavi door on` was said, the door
+(`dev.tavi.door`). These are the services that [`tavi service unit`](#tavi-service) renders.
+
+#### Options of `tavi start`
+- `--login`: Start at every login too, without asking. Without either flag a terminal is asked once, and the answer is kept.
+- `--no-login`: Start now only: Tavi then ends when you log out or the computer restarts.
+- `--print-url`: Print the page's link instead of opening a browser, as also happens where there is none. A printed link works for 10 minutes and an opened one for a minute, each once. Over SSH the command that brings the page's port to the computer you sit at is printed with it.
+- `--port <n>`: The page's port on this computer (1024–65535). Without it, the hub's (8790 unless another is chosen), or the next free one.
+
+`tavi stop` ends them. Those that start at a login come back at the next one; `tavi stop --no-login` takes them out.
+
+- **What it leaves alone.** A service file that you wrote or changed is started as it is, never rewritten or removed. A Tavi that you started with `tavi serve`, or that another service runs, keeps running as it is, and only the page is added. A service of the same name for another data directory is refused (exit `4`).
+- **After an upgrade**, `tavi start` starts again what an earlier version of Tavi started.
+- **After you log out**, Linux ends your services. With `--login`, `tavi start` asks systemd to keep them running and to start them with the computer; where only an administrator may, it prints the command.
+- **On Windows**, nothing of yours runs before you sign in at the computer, so over SSH `tavi start` says so and exits `4`; Tavi starts when you sign in.
+- **Without a service manager** (most containers, WSL 1) it exits `4` and names `tavi serve` and `tavi ui`.
+
+The page proves that it belongs to this data directory before a link is left for it, so a link is never opened on another
+program that has the port.
 
 ---
 

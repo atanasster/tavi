@@ -64,7 +64,7 @@ function unreadableWorkingFolder(cwd: () => string): string | undefined {
 }
 
 /** The commands that start a runtime: each refuses a Node.js older than `engines.node` before it starts. */
-const NODE_CHECKED_COMMANDS: ReadonlySet<ParsedCommand["command"]> = new Set(["serve", "run", "chat", "ui"]);
+const NODE_CHECKED_COMMANDS: ReadonlySet<ParsedCommand["command"]> = new Set(["serve", "run", "chat", "ui", "start"]);
 
 export { BUILD_ID };
 export { EXIT };
@@ -626,6 +626,26 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
         { stdout: io.stdout, stderr: io.stderr, ...(process.stdin.isTTY === true ? { input: process.stdin } : {}) },
         { ok: EXIT.ok, unavailable: EXIT.unavailable },
       );
+    }
+    case "start": {
+      const [{ startCommand }, { builtCanvasDirectory }] = await Promise.all([
+        import("./features/start/client.js"),
+        import("./canvas-directory.js"),
+      ]);
+      if (parsed.start === undefined) {
+        io.stderr("start requires options\n");
+        return EXIT.usage;
+      }
+      if (builtCanvasDirectory() === undefined) return refusalExit(io, keyedError("UNAVAILABLE", "error.plugin.webUiNotInstalled"));
+      return await startCommand(resolveCommand(parsed.start), io);
+    }
+    case "stop": {
+      const { stopCommand } = await import("./features/start/client.js");
+      if (parsed.stop === undefined) {
+        io.stderr("stop requires options\n");
+        return EXIT.usage;
+      }
+      return await stopCommand(resolveCommand(parsed.stop), io);
     }
     case "abort": {
       const { abortTask } = await import("./features/run/client.js");
