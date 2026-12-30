@@ -443,6 +443,12 @@ export const safety = {
   "approval.card.fs.edit": "Редактирай {path}",
   "approval.card.fs.save": "Запази отговора в {path}",
   "approval.card.fs.speak": "Прочети текст на глас в {path}",
+  "approval.card.speak.english": "Английски глас",
+  "approval.card.speak.bulgarian": "Български глас",
+  "approval.card.speak.named": "Гласът {voice}",
+  "approval.card.speak.seconds": "{voice}, около {count} сек говор.",
+  "approval.card.speak.minutes": "{voice}, около {count} мин говор.",
+  "approval.card.speak.begins": "Започва така: {text}",
   "approval.reason.fs.attached": "пише в прикачената папка „{label}“",
   "approval.reason.fs.sideChat": "постоянно правило от страничен чат за този файл ще важи и в родителския чат",
   "approval.reason.fs.runsOnItsOwn":

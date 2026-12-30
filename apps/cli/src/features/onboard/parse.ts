@@ -171,6 +171,8 @@ export const SETUP_USAGE = `tavi setup [<step>] [options]
 Goes through every setup step (or one: model, about, search, apps, tasks,
 channels, voice, service, ideas), showing what is set now and keeping it on Enter. The only
 command that changes a step that is done. See also: tavi onboard.
+The voice step is for reading voice messages sent to Tavi; the voices that
+read a text aloud into an audio file are "tavi setup speech --voices", below.
 
   tavi setup vision [--tier 2gb|4gb|8gb|16gb] [--connection <id> [--model <id>]
                     [--credential-file <path>]] [--json] [--data-dir <path>]

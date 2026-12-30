@@ -556,7 +556,7 @@ tavi onboard import [--from openclaw|hermes] [--dry-run] [--with-secrets] [--jso
 
 ### `tavi setup`
 
-Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `service`, `ideas`; [`vision`](#tavi-setup-vision) and [`speech`](#tavi-setup-speech) are their own), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). Without a step it asks the language and [who uses Tavi](ONBOARDING.md#who-will-use-tavi-here) first; going back to just you wants a yes, for it signs everybody out. The only command that changes a step that is done.
+Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `voice`, `service`, `ideas`; [`vision`](#tavi-setup-vision) and [`speech`](#tavi-setup-speech) are their own), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). Without a step it asks the language and [who uses Tavi](ONBOARDING.md#who-will-use-tavi-here) first; going back to just you wants a yes, for it signs everybody out. The only command that changes a step that is done. The `voice` step is for reading voice messages sent to Tavi; the voices that read a text aloud into an audio file are [`tavi setup speech --voices`](#tavi-setup-speech).
 
 ```bash
 tavi setup [<step>] [--workspace <id>] [--data-dir <path>] [--plain] [--paste]

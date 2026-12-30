@@ -11,10 +11,11 @@ import {
   keyedError,
   TaviError,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { clip, errorMessage } from "@tavi/contracts/util";
 import { speakable } from "@tavi/plugin-device/speech";
 import type { ToolRegistry } from "@tavi/runtime";
 
+import { cardWords } from "../approvals/card-words.js";
 import { folderFileLabel, type FolderFile, type FolderSaver } from "../folders/fs-tools.js";
 import type { OwnerVoice } from "./owner-voice.js";
 import { languageByLetters, peakOf, piecesOf, SILENCE_PEAK, silence, spokenText, wavOf } from "./spoken-text.js";
@@ -33,6 +34,10 @@ const MAX_FILE_BYTES = 256 * 1024;
  */
 const SPEAK_TIMEOUT_MS = 10 * 60_000;
 const VERB = "Read text aloud into";
+/** How many characters the voices say in a second: both were measured at 18 to 19. */
+const CHARS_A_SECOND = 18;
+/** How much of the text's beginning a card shows. */
+const CARD_BEGINS = 300;
 const FOLDER = "audio";
 
 export interface SpeakToolOptions {
@@ -79,14 +84,51 @@ function refusedInput(input: AudioSpeakInput, output: string): TaviError | undef
   return undefined;
 }
 
+/** Why a text is refused for what it is, once cleaned: nothing to say, too much for one file, or no letters to tell a language by. */
+function refusedText(spoken: string, language: AudioSpeakInput["language"]): TaviError | undefined {
+  if (spoken === "") return keyedError("INVALID_INPUT", "error.speak.nothingToSay");
+  if (spoken.length > AUDIO_SPEAK_MAX_CHARS)
+    return keyedError("INVALID_INPUT", "error.speak.tooLong", { characters: String(spoken.length), most: String(AUDIO_SPEAK_MAX_CHARS) });
+  if (language === undefined) return keyedError("INVALID_INPUT", "error.speak.noLanguage");
+  return undefined;
+}
+
+/** `spokenText`, remembering the last text it cleaned: one call is assessed more than once, and then run, on the same text. */
+function cleaner(): (written: string) => string {
+  let last: { readonly written: string; readonly spoken: string } | undefined;
+  return (written) => {
+    if (last?.written !== written) last = { written, spoken: spokenText(written) };
+    return last.spoken;
+  };
+}
+
+/**
+ * What a person is shown under the file's name before they allow it: the voice, about how long the clip will be, and
+ * how the text begins, on one line.
+ */
+function cardDetail(input: AudioSpeakInput, spoken: string, language: "en" | "bg", context: InvocationContext): string {
+  const t = cardWords(context);
+  const voice =
+    input.voice !== undefined
+      ? t("approval.card.speak.named", { voice: input.voice })
+      : t(language === "bg" ? "approval.card.speak.bulgarian" : "approval.card.speak.english");
+  const seconds = Math.max(1, Math.round(spoken.length / CHARS_A_SECOND));
+  const length =
+    seconds < 90
+      ? t("approval.card.speak.seconds", { voice, count: String(seconds) })
+      : t("approval.card.speak.minutes", { voice, count: String(Math.round(seconds / 60)) });
+  return `${length}\n\n${t("approval.card.speak.begins", { text: clip(spoken, CARD_BEGINS, { squeeze: true }) })}`;
+}
+
 export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOptions): void {
   const { voice, saver } = options;
+  const clean = cleaner();
   registry.register({
     id: "audio.speak",
     timeoutMs: SPEAK_TIMEOUT_MS,
     sink: "none",
     version: "1.0.0",
-    description: `Reads a text aloud into a new audio file (WAV), on this computer, with Tavi's own voices: nothing leaves it. Pass the \`text\`, or the \`path\` of a text or Markdown file of your folders; Markdown is read as its words. English (en) and Bulgarian (bg) only: \`language\` is told by the text's letters when left out, so pass it for a text of mixed letters. At most ${AUDIO_SPEAK_MAX_CHARS} characters go into one file: read a longer text in parts. When speech is not set up, it says what is missing and the command for each: pass that on.`,
+    description: `Reads a text aloud into a new audio file (WAV), on this computer, with Tavi's own voices: nothing leaves it. Pass the \`text\`, or the \`path\` of a text or Markdown file of your folders; Markdown is read as its words. English (en) and Bulgarian (bg) only: \`language\` is told by the text's letters when left out, so pass it for a text of mixed letters; another language is read badly, not refused. At most ${AUDIO_SPEAK_MAX_CHARS} characters go into one file: read a longer text in parts. When speech is not set up, it says what is missing and the command for each: pass that on.`,
     effect: "mutating",
     requiredPermissions: ["tools.invoke"],
     inputSchema: AudioSpeakInputSchema,
@@ -96,9 +138,31 @@ export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOpti
       const place = { ...saver.assess(output, context, VERB), ruleAliases: ["fs.write"] };
       // Nobody is asked to allow a call that would then be refused for how it is written.
       const refused = parsed.success ? refusedInput(parsed.data, output) : undefined;
-      return refused === undefined || place.hardDeny !== undefined
-        ? place
-        : { ...place, risk: "high", reasons: [refused.message], hardDeny: `audio.speak refused: ${refused.message}` };
+      if (refused !== undefined && place.hardDeny === undefined)
+        return { ...place, risk: "high", reasons: [refused.message], hardDeny: `audio.speak refused: ${refused.message}` };
+      if (!parsed.success || place.hardDeny !== undefined) return place;
+      // The text as the call will say it. A file that cannot be read here gets no more on its card: the call says why.
+      let written = parsed.data.text;
+      if (parsed.data.path !== undefined) {
+        try {
+          written = utf8(options.readFile(parsed.data.path, context, MAX_FILE_BYTES).bytes);
+        } catch {
+          return place;
+        }
+      }
+      if (written === undefined) return place;
+      const spoken = clean(written);
+      const language = parsed.data.language ?? languageByLetters(spoken);
+      // Nor is anybody asked to allow a text the call would then refuse.
+      const unsayable = refusedText(spoken, language);
+      if (unsayable !== undefined || language === undefined)
+        return {
+          ...place,
+          risk: "high",
+          reasons: [unsayable?.message ?? ""],
+          hardDeny: `audio.speak refused: ${unsayable?.message ?? ""}`,
+        };
+      return { ...place, display: { ...place.display, detail: cardDetail(parsed.data, spoken, language, context) } };
     },
     handler: async ({ input, context, signal, contextLabel, assessedSubjects }) => {
       const parsed = AudioSpeakInputSchema.parse(input);
@@ -121,14 +185,10 @@ export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOpti
         const own = folderFileLabel(file, await options.fileTaint(file, context), context, new Date().toISOString());
         label = label === undefined ? own : joinLabels(label, own);
       }
-      const spoken = spokenText(written);
-      if (spoken === "") throw keyedError("INVALID_INPUT", "error.speak.nothingToSay");
-      if (spoken.length > AUDIO_SPEAK_MAX_CHARS)
-        throw keyedError("INVALID_INPUT", "error.speak.tooLong", {
-          characters: String(spoken.length),
-          most: String(AUDIO_SPEAK_MAX_CHARS),
-        });
+      const spoken = clean(written);
       const language = parsed.language ?? languageByLetters(spoken);
+      const unsayable = refusedText(spoken, language);
+      if (unsayable !== undefined) throw unsayable;
       if (language === undefined) throw keyedError("INVALID_INPUT", "error.speak.noLanguage");
 
       // Everything missing, said at once: one round of setting up, not one for each piece.

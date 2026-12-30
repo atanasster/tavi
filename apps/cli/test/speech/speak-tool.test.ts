@@ -64,7 +64,7 @@ function chat(voice: OwnerVoice, options: Partial<FsToolOptions> = {}) {
     fileTaint: folderFileTaint(fsOptions),
   });
   const tool = registry.get("audio.speak")!;
-  const assess = (input: unknown) => tool.assess!(input, context);
+  const assess = (input: unknown, locale?: "en" | "bg") => tool.assess!(input, locale === undefined ? context : { ...context, locale });
   const call = (input: unknown, more: { signal?: AbortSignal; contextLabel?: ContentLabel } = {}) =>
     tool.handler({
       input,
@@ -130,6 +130,46 @@ describe("audio.speak", () => {
     expect(existsSync(join(managed, "spoken", "morning.wav"))).toBe(true);
     // Without an `output`, the file is named after the one read.
     expect(await call({ path: "бележки.md" })).toMatchObject({ output: "audio/бележки.wav" });
+  });
+
+  it("shows on the card the voice, about how long the clip will be and how the text begins", () => {
+    const { voice } = standIn();
+    const { managed, assess } = chat(voice);
+    expect(assess({ text: "# Notice\n\nThe **water** is off on Saturday.", output: "a.wav" }).display.detail).toBe(
+      "English voice, about 2 s of speech.\n\nIt begins: Notice. The water is off on Saturday.",
+    );
+    // A file's own words, a named voice, a long text in minutes with only its beginning, and a Bulgarian card.
+    writeFileSync(join(managed, "long.md"), "Word. ".repeat(1_500));
+    const long = assess({ path: "long.md", voice: "anna", output: "b.wav" }).display.detail ?? "";
+    expect(long).toMatch(/^The voice anna, about 8 min of speech\.\n\nIt begins: Word\. Word\./);
+    expect(long.endsWith("…")).toBe(true);
+    expect(long.length).toBeLessThan(400);
+    expect(assess({ text: "Добро утро.", output: "c.wav" }, "bg").display.detail).toBe(
+      "Български глас, около 1 сек говор.\n\nЗапочва така: Добро утро.",
+    );
+    expect(assess({ text: "Hello there.", language: "bg", output: "c2.wav" }).display.detail).toMatch(/^Bulgarian voice, about 1 s/);
+    // Nothing is made up for a file that is not there, is not text or is too large, or for a call that is refused.
+    writeFileSync(join(managed, "binary.md"), Buffer.from([72, 0, 105]));
+    writeFileSync(join(managed, "huge.md"), "a".repeat(300 * 1024));
+    for (const input of [{ path: "missing.md" }, { path: "binary.md" }, { path: "huge.md" }, { text: "Hello.", output: "hello.mp3" }])
+      expect(assess({ output: "d.wav", ...input }).display.detail).toBeUndefined();
+    // An emoji at the cut is left out whole, never as half of one.
+    const cut = assess({ text: `${"a".repeat(298)}😀 and more`, output: "e.wav" }).display.detail ?? "";
+    expect(cut.endsWith("…")).toBe(true);
+    expect(cut).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+  });
+
+  it("refuses before anyone is asked a text the call would refuse: too long, nothing to say, no letters", () => {
+    const { voice } = standIn();
+    const { assess } = chat(voice);
+    const refused = (text: string) => assess({ text, output: "f.wav" });
+    expect(refused("Word. ".repeat(2_000))).toMatchObject({
+      risk: "high",
+      hardDeny: expect.stringMatching(/audio\.speak refused: .*10,?000/),
+    });
+    expect(refused("```\ncode\n```").hardDeny).toMatch(/^audio\.speak refused: \S/);
+    expect(refused("12 34").hardDeny).toMatch(/^audio\.speak refused: \S/);
+    for (const text of ["Word. ".repeat(2_000), "```\ncode\n```", "12 34"]) expect(refused(text).display.detail).toBeUndefined();
   });
 
   it("is assessed as fs.write's creation of the file, and marks the chat's folder when what it says is not the person's", async () => {
