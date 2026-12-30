@@ -501,6 +501,8 @@ const TaskDocumentPayloadSchema = z.object({
 export const TasksPayloadSchema = z.union([
   TaskDocumentPayloadSchema.strict(),
   TaskListFiltersSchema.safeExtend({ action: z.literal("list") }),
+  // What the whole sidebar shows. Answers `TaskSidebarResult`.
+  z.strictObject({ action: z.literal("sidebar"), workspaceId: IdSchema.optional() }),
   // A task's follow-up prompts, for Activity's expandable line.
   TaskPromptsFiltersSchema.safeExtend({ action: z.literal("prompts") }),
   // A chat's saved history, a page at a time.

@@ -2,6 +2,7 @@ import { Suspense, type MutableRefObject } from "react";
 
 import { translateNow } from "../../lib/i18n.js";
 import { refusal } from "../../lib/ipc.js";
+import { listedChat } from "../chat/shared-chat.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../chat/store/types.js";
 import type { LivePluginFrameClient } from "../plugin-host/PluginFrame.js";
 import type { Session } from "../shell/shell.js";
@@ -26,7 +27,7 @@ export function takeoverReady(): Promise<void> {
  */
 function takeoverStopLabel(taskId: string, home: string | undefined, directory: CanvasState["directory"]): string {
   if (taskId === home) return stopLabel("home", true);
-  const row = [...(directory?.rows ?? []), ...(directory?.needs ?? [])].find((listed) => listed.taskId === taskId);
+  const row = directory === undefined ? undefined : listedChat({ directory }, taskId);
   return stopLabel(row?.chatKind, row !== undefined);
 }
 

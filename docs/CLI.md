@@ -784,9 +784,12 @@ prompt with nothing else to continue goes the same way. Commands:
 - `/home` — back to Home: the chat shown is let go (a turn still running goes
   on at the owner; prompts queued behind it are dropped, and said so), and Home
   is opened as at the start. With no Home yet, the next message begins it.
-- `/chats` — the workspace's 20 most recently touched chats (`tasks list`, `chatKinds:
-  ["home", "side", "run", "chat"]`, so no worker), the person's own Home first,
-  each with its task id, kind, status and title; the one shown is marked.
+- `/chats` — the chats and devices as the web page's sidebar has them (`tasks
+  sidebar`): Home, what is pinned, then each section under its name with how many
+  it holds, in the order you arranged them there. A chat is its task id, status
+  and title; a device is the task id of its chat, whether it is connected, its
+  name and room. The one shown is marked. What needs you is listed though its
+  section is folded, and under **Needs you** at the end where no section shown has it.
 - `/open <task-id>` — opens that chat as `--attach` does (a Home as `/home`
   does), and continues it.
 - `/compact` — fresh context: sends `chat-context { action:
@@ -1181,9 +1184,10 @@ the `web-ui` pack's package, `@tavi/canvas`, installed beside the CLI; an
 install without it (a core-only one) has no web UI, and `tavi ui` says how to
 install it.
 
-The chats sidebar shows workspace **default**. Search accepts `status:` and
-`origin:` filters; Needs you has an independent bounded inbox so older pending
-tasks are not hidden behind history pages. The header count names its workspace.
+The chats sidebar shows workspace **default**. It is one
+request (`tasks sidebar`, [IPC.md](IPC.md)): the first rows of each section with
+its totals, the devices, and every chat that needs you, so an older pending one is
+never hidden. Search accepts `status:` and `origin:` filters. The header count names its workspace.
 Other workspaces are excluded. Pins, archives and unread markers live with the
 owner, in its database, each person's their own (`ui-preferences`, action `mark`),
 so they survive reloads and are the same in every tab and on every device. A

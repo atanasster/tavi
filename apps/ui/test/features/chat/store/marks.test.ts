@@ -1,17 +1,20 @@
-import type { TaskListRow } from "@tavi/contracts";
+import type { SidebarDevice, SidebarPlace, TaskListRow } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { createCanvasStore } from "../../../../src/features/chat/store/store.js";
 import type { CanvasClient } from "../../../../src/features/chat/store/types.js";
-import { taskRow } from "../../../support/rows.js";
+import { sidebarAnswer, taskRow } from "../../../support/rows.js";
 
 /** Pins, archive and read marks as the page's store sends them: shown at once, and held to what the owner then lists. */
 
 const listed = (taskId: string, marks: Partial<TaskListRow> = {}): TaskListRow =>
   taskRow(taskId, taskId, { place: { kind: "chat", id: taskId }, ...marks });
 
-/** An owner that lists `rows`, and `archived` apart, and answers a mark as `answers` says. */
-async function opened(rows: readonly TaskListRow[], archived: readonly TaskListRow[] = []) {
+const LAMP: SidebarDevice = { id: "lamp", name: "Lamp", connected: true };
+const place = (id: string, kind: SidebarPlace["kind"] = "chat"): SidebarPlace => ({ kind, id });
+
+/** An owner that lists `rows` and a lamp, and answers a mark or a layout as `answers` says. */
+async function opened(rows: readonly TaskListRow[]) {
   const owner = { rows, answers: true };
   const asked: Record<string, unknown>[] = [];
   const client = {
@@ -20,10 +23,7 @@ async function opened(rows: readonly TaskListRow[], archived: readonly TaskListR
       asked.push({ command, ...input });
       if (command === "ui-preferences")
         return owner.answers ? { ok: true, result: { marked: 1 } } : { ok: false, error: { code: "NOT_FOUND", message: "gone" } };
-      if (command !== "tasks" || input["action"] !== "list") return { ok: true, result: {} };
-      const answer =
-        input["needs"] !== undefined || input["chatKinds"] !== undefined ? [] : input["archived"] === "only" ? archived : owner.rows;
-      return { ok: true, result: { action: "list", rows: answer, truncated: false } };
+      return { ok: true, result: sidebarAnswer(owner.rows, { devices: [LAMP] }) };
     },
     onState: () => () => undefined,
     state: () => "ready",
@@ -38,12 +38,12 @@ async function opened(rows: readonly TaskListRow[], archived: readonly TaskListR
 describe("a mark set on this page", () => {
   it("names the places, and is shown before the owner answers", async () => {
     const { store, row, marks } = await opened([listed("trip", { archived: true, unread: true }), listed("other")]);
-    const saved = store.mark([row("trip")!], { pinned: true, read: true, upTo: "2026-09-20T00:00:00.000Z" });
+    const saved = store.mark([place("trip")], { pinned: true, read: true, upTo: "2026-09-20T00:00:00.000Z" });
     // Pinning brings back what was archived.
     expect(row("trip")).toMatchObject({ pinned: true });
     expect(row("trip")).not.toHaveProperty("archived");
     expect(row("trip")).not.toHaveProperty("unread");
-    expect(row("other")).toEqual(listed("other"));
+    expect(row("other")).toMatchObject(listed("other"));
     expect(await saved).toBe(true);
     expect(marks()).toEqual([
       {
@@ -60,7 +60,7 @@ describe("a mark set on this page", () => {
   it("unpins what it archives", async () => {
     const { store, owner, row } = await opened([listed("trip", { pinned: true })]);
     owner.rows = [listed("trip", { archived: true })];
-    await store.mark([row("trip")!], { archived: true });
+    await store.mark([place("trip")], { archived: true });
     expect(row("trip")).toMatchObject({ archived: true });
     expect(row("trip")).not.toHaveProperty("pinned");
     store.dispose();
@@ -69,23 +69,49 @@ describe("a mark set on this page", () => {
   it("is taken back when the owner refuses it", async () => {
     const { store, owner, row } = await opened([listed("trip")]);
     owner.answers = false;
-    expect(await store.mark([row("trip")!], { pinned: true })).toBe(false);
+    expect(await store.mark([place("trip")], { pinned: true })).toBe(false);
     expect(row("trip")).not.toHaveProperty("pinned");
     store.dispose();
   });
 });
 
-describe("a list with nothing in it", () => {
-  it("says whether that is because every chat is archived", async () => {
-    const archived = await opened([], [listed("old", { archived: true })]);
-    expect(archived.store.getSnapshot().directory).toMatchObject({ rows: [], allArchived: true });
-    archived.store.dispose();
-    const none = await opened([]);
-    expect(none.store.getSnapshot().directory).not.toHaveProperty("allArchived");
-    // A search that finds nothing asks no more.
-    const before = none.asked.length;
-    await none.store.loadSessions({ query: "nothing", archived: "no" });
-    expect(none.asked.slice(before).filter((one) => one["archived"] === "only")).toEqual([]);
-    none.store.dispose();
+describe("a device hidden from the list", () => {
+  it("is hidden at once, and shown again when it is pinned", async () => {
+    const { store } = await opened([]);
+    const lamp = () => store.getSnapshot().directory?.sidebar?.devices[0];
+    const hidden = store.mark([place("lamp", "device")], { archived: true });
+    expect(lamp()).toMatchObject({ archived: true });
+    await hidden;
+    // As the owner has it, which this one says nothing of.
+    expect(lamp()).toEqual(LAMP);
+    void store.mark([place("lamp", "device")], { archived: true });
+    void store.mark([place("lamp", "device")], { pinned: true });
+    expect(lamp()).toEqual({ ...LAMP, pinned: true });
+    store.dispose();
+  });
+});
+
+describe("the list's arrangement", () => {
+  it("is shown at once and kept with the owner, and taken back when that is refused", async () => {
+    const { store, owner, marks } = await opened([]);
+    const layout = () => store.getSnapshot().directory?.sidebar?.layout;
+    const saved = store.arrange({ folded: ["mine"] });
+    expect(layout()).toEqual({ folded: ["mine"] });
+    expect(await saved).toBe(true);
+    expect(marks()).toEqual([{ command: "ui-preferences", action: "layout", workspaceId: "default", layout: { folded: ["mine"] } }]);
+    owner.answers = false;
+    expect(await store.arrange({ hidden: ["shared"] })).toBe(false);
+    expect(layout()).toEqual({});
+    store.dispose();
+  });
+
+  it("is not undone by a list asked for before it", async () => {
+    const { store } = await opened([listed("trip")]);
+    const before = store.loadSessions();
+    const saved = store.arrange({ byRoom: false });
+    await before;
+    expect(store.getSnapshot().directory?.sidebar?.layout).toEqual({ byRoom: false });
+    await saved;
+    store.dispose();
   });
 });

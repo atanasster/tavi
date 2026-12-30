@@ -133,7 +133,15 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   abort: ({ approving }) => [{ taskId: approving }],
   cancel: ({ approving }) => [{ taskId: approving, reason: "no", operator: "x" }],
   tasks: ({ approving }) => [{ taskId: approving }, {}],
-  "tasks list": ({ approving, principalId, word }) => [{}, { parentChatId: approving }, { principalId }, { query: word }],
+  "tasks list": ({ approving, principalId, word }) => [
+    {},
+    { parentChatId: approving },
+    { principalId },
+    { query: word },
+    { of: { kind: "chat", id: approving } },
+    { section: "mine", onePerPlace: true },
+  ],
+  "tasks sidebar": HOUSEHOLD,
   "tasks prompts": ({ approving }) => [{ taskId: approving }],
   "tasks transcript": ({ approving }) => [{ taskId: approving }],
   "tasks notices": ({ approving }) => [{ taskId: approving }],
@@ -783,7 +791,7 @@ describe("a chat somebody was added to", () => {
         const said = `${key} ${JSON.stringify(payload)}`;
         const answer = await household.sam.ask(command, request);
         const text = JSON.stringify(answer.result ?? {});
-        const open = openInSharedChat(command, request) || key === "tasks list";
+        const open = openInSharedChat(command, request) || key === "tasks list" || key === "tasks sidebar";
         // A notice names the chat its news is from, which is not there for whoever reads it here.
         const hidden = [
           ...elsewhere.filter((mark) => mark !== admins.reviewing || !/^(tasks|chat-context export)/.test(key)),

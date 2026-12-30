@@ -44,7 +44,8 @@ fresh install, with the model's waits sped up.
   Mailgun email and Discord for when you are away from your desk.
 - **Work with your files and code.** Each chat has its own folder, or attaches
   one of yours. Tavi edits files with a diff you approve and runs builds and
-  tests in a sandbox. A chat you are done with is archived, or deleted for good with its files and what it
+  tests in a sandbox. The list beside the chat keeps your own chats, people, shared chats, devices and
+  what runs by itself apart, and puts what needs you on top. A chat you are done with is archived, or deleted for good with its files and what it
   taught ([Web UI](docs/WEB-UI.md#deleting-a-chat)), there or with `tavi tasks delete`.
 - **Use the web.** Search, fetch pages, or drive a real browser, by sight where
   a page needs it (a screenshot only when an action changed the page;

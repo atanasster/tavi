@@ -52,7 +52,7 @@ import { withParts } from "../../ui/with-parts.js";
 export function lastingChatOf(run: CanvasRun, state: Pick<CanvasState, "home" | "directory">): boolean {
   const taskId = run.run.taskId ?? run.continues;
   if (run.toHome === true || (taskId !== undefined && taskId === state.home)) return true;
-  const row = taskId === undefined ? undefined : state.directory?.rows.find((listed) => listed.taskId === taskId);
+  const row = listedChat(state, taskId);
   return row?.origin === "messaging" || row?.deviceChat === true || row?.chatKind === "home";
 }
 /** Whether a run's chat is another person's: what is allowed there for good is allowed in their chats, not the reader's. */

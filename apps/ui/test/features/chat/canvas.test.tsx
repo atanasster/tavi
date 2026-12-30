@@ -3,20 +3,16 @@ import { CLIENT_PROTOCOL_VERSION, type ClientEvent } from "@tavi/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { TaskListRow } from "@tavi/contracts";
-
 import { Settings } from "../../../src/features/settings/SettingsPage.js";
 import { SettingsNav } from "../../../src/features/settings/SettingsNav.js";
 import { Bar } from "../../../src/features/shell/Bar.js";
 import { Canvas } from "../../../src/features/chat/Canvas.js";
-import { SessionDirectory } from "../../../src/features/sessions/SessionDirectory.js";
 import { Details } from "../../../src/features/chat-panel/Details.js";
 import { replyFacts } from "../../../src/features/chat/reply-facts.js";
 import { sessionsOf, sessionStats, shellState } from "../../../src/features/shell/shell.js";
-import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
+import type { CanvasRun, CanvasState } from "../../../src/features/chat/store/types.js";
 import { WorkspaceProvider } from "../../../src/features/shell/Workspace.js";
 import { InWorkspace } from "../../support/workspace.js";
-import { taskRow as row } from "../../support/rows.js";
 
 /** The chat and run view, rendered from states the reducer produces. */
 
@@ -529,91 +525,6 @@ describe("the canvas", () => {
     expect(render({ connection: "ready", runs: [run("ui-1", "p", boundary)] })).toContain("Expand 1 older entry");
   });
 
-  it("lists the workspace's chats by what they need, naming the workspace, and never a worker", () => {
-    const html = directory(false);
-    // The scope is shown rather than implied: a count that did not say which workspace is the wrong count.
-    expect(html).toContain("Workspace <code>default</code>");
-    expect(html).toContain("<h3>Needs you</h3>");
-    for (const title of ["Home", "Plan the trip", "Book the room", "Morning digest"]) expect(html).toContain(`>${title}<`);
-    // The reader's Home is an ordinary chat pinned on top, under no Home heading.
-    expect(html).not.toContain("<h3>Home</h3>");
-    const pinned = html.slice(html.indexOf('<section class="group pinned-group" aria-label="Pinned">'));
-    expect(pinned.slice(0, pinned.indexOf("</section>"))).toContain(">Home<");
-    expect(html.indexOf("pinned-group")).toBeLessThan(html.indexOf("<h3>Needs you</h3>"));
-    // Home off: no Home or Activity section, nothing nested, and a worker is never a chat.
-    expect(html).not.toContain("<h3>Activity</h3>");
-    expect(html).not.toContain("side-chat");
-    expect(html).not.toContain("Delegated research");
-    expect(html).toContain('aria-label="New chat"');
-  });
-
-  it("pins Home on top, nests a side chat under its parent and groups runs under Activity while Home is on", () => {
-    const html = directory(true);
-    const headings = [...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map((match) => match[1]);
-    expect(headings[0]).toBe("Home");
-    // A status reads in people's words; its class keeps the raw status for styling.
-    expect(html).toContain('class="badge badge-plain status-input-required">needs you<');
-    expect(html).toContain('class="badge badge-plain status-working">working<');
-    expect(html).not.toContain(">input-required<");
-    expect(headings.at(-1)).toBe("Activity");
-    // The side chat comes right after its parent, marked as nested.
-    const home = html.slice(html.indexOf('<section class="group home-group">'), html.indexOf("</section>"));
-    expect(home).toMatch(/>Home<[\s\S]*session-item side-chat[\s\S]*>Plan the trip</);
-    // A side chat that needs the reader stays under Needs you, not under its parent.
-    expect(home).not.toContain("Which hotel?");
-    const needs = html.slice(html.indexOf("<h3>Needs you</h3>"));
-    expect(needs.slice(0, needs.indexOf("</section>"))).toContain(">Which hotel?<");
-    // Only the reader's own Home is pinned; another person's is an ordinary chat.
-    expect(home).not.toContain("Someone else");
-    expect(html).toContain(">Someone else&#x27;s Home<");
-    const activity = html.slice(html.lastIndexOf("<section"));
-    expect(activity).toContain(">Morning digest<");
-    expect(html).not.toContain("Delegated research");
-    expect(html).toContain('aria-label="New side chat"');
-  });
-
-  it("offers New chat, a chat of its own, beside New side chat while Home is on", () => {
-    const html = directory(true, [], undefined, noop);
-    expect(html).toContain('aria-label="New chat"');
-    expect(html).toContain('aria-label="New side chat"');
-    expect(html.indexOf('aria-label="New chat"')).toBeLessThan(html.indexOf('aria-label="New side chat"'));
-  });
-
-  it("lists Home before its first message, after chats begun with +, and only once with a Home to list", () => {
-    const sides = [row("side-1", "Plan the trip", { chatKind: "side" })];
-    const before = directory(true, sides, noop);
-    const headings = [...before.matchAll(/<h3>([^<]*)<\/h3>/g)].map((match) => match[1]);
-    expect(headings[0]).toBe("Home");
-    expect(before).toContain("No messages yet");
-    // Home with a task: its own row, not a second entry.
-    const started = directory(true, [row("home-1", "Home", { chatKind: "home", principalId: "operator" }), ...sides], noop);
-    expect(started).not.toContain("No messages yet");
-    expect([...started.matchAll(/<h3>Home<\/h3>/g)]).toHaveLength(1);
-    // Home off: no Home to open.
-    expect(directory(false, sides, noop)).not.toContain("No messages yet");
-  });
-
-  it("does not say there are no chats above the Home it lists", () => {
-    const empty = directory(true, [], noop);
-    expect(empty).toContain("No messages yet");
-    expect(empty).not.toContain("No chats yet.");
-    // Home off: nothing listed, so the list says it is empty.
-    expect(directory(false, [], noop)).toContain("No chats yet.");
-  });
-
-  it("lists a channel conversation's Home under Conversations, its topics' side chats beneath it, only while Home is on", () => {
-    const on = directory(true);
-    const headings = [...on.matchAll(/<h3>([^<]*)<\/h3>/g)].map((match) => match[1]);
-    expect(headings.slice(0, 2)).toEqual(["Home", "Conversations"]);
-    const conversations = on.slice(on.indexOf("<h3>Conversations</h3>"));
-    expect(conversations.slice(0, conversations.indexOf("</section>"))).toMatch(
-      />Family group<[\s\S]*>group<[\s\S]*session-item side-chat[\s\S]*>Holiday topic</,
-    );
-    const off = directory(false);
-    expect(off).not.toContain("<h3>Conversations</h3>");
-    expect(off).toContain(">Family group<");
-  });
-
   it("gives the run's facts in the chat panel's Details tab", () => {
     const state: CanvasState = {
       connection: "ready",
@@ -892,36 +803,3 @@ it("renders durable task details and recorded steps when there are no stream eve
   expect(html).toContain("1 step");
   expect(html).not.toContain("0 steps");
 });
-
-/** The sidebar over a Home, its side chat, an ordinary chat, a run and a worker — or over `only` those rows. */
-function directory(homeChat: boolean, only?: readonly TaskListRow[], onHome?: () => void, onNewOwn?: () => void): string {
-  const rows = only ?? [
-    row("home-1", "Home", { chatKind: "home", status: "working", principalId: "operator" }),
-    row("side-1", "Plan the trip", { chatKind: "side", parentChatId: "home-1" }),
-    row("side-2", "Which hotel?", { chatKind: "side", parentChatId: "home-1", status: "input-required", needs: ["question"] }),
-    row("home-2", "Someone else's Home", { chatKind: "home", principalId: "guest" }),
-    row("chat-1", "Book the room", { status: "input-required", needs: ["question"] }),
-    row("run-1", "Morning digest", { chatKind: "run" }),
-    row("worker-1", "Delegated research", { chatKind: "worker", status: "working" }),
-    row("conv-1", "Family group", { origin: "messaging", conversationHome: { kind: "group", epoch: 0 } }),
-    row("topic-1", "Holiday topic", { origin: "messaging", chatKind: "side", parentChatId: "conv-1" }),
-  ];
-  const state: CanvasState = { connection: "ready", runs: [], directory: { rows, needs: [], needsTruncated: false, loading: false } };
-  const store = { loadSessions: async () => undefined, openTask: async () => undefined } as unknown as CanvasStore;
-  return renderToStaticMarkup(
-    <InWorkspace client={{ request: () => new Promise<never>(() => undefined) }} workspaceId="default" timeZone="UTC">
-      <SessionDirectory
-        state={state}
-        store={store}
-        homeChat={homeChat}
-        principal="operator"
-        selected={undefined}
-        onSelect={noop}
-        onNew={noop}
-        newLabel={homeChat ? "New side chat" : "New chat"}
-        onHome={onHome}
-        onNewOwn={onNewOwn}
-      />
-    </InWorkspace>,
-  );
-}

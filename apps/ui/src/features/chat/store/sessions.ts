@@ -5,25 +5,33 @@ import { conversationOfRecorded, turnEnded } from "@tavi/client/browser";
 import {
   isHousehold,
   TASK_LIST_DEFAULT_LIMIT,
-  TASK_NEEDS,
   type SidebarChange,
-  type TaskListFilters,
+  type SidebarDevice,
+  type SidebarPlace,
   TaskListResultSchema,
   type TaskListRow,
+  TaskSidebarResultSchema,
 } from "@tavi/contracts";
 
-import { refusedAs, said, SaidError, saidOf } from "./said.js";
-import { mergeBy } from "../../../lib/paging.js";
+import { said, SaidError, saidOf } from "./said.js";
 import { readTaskRecord } from "../tasks-api.js";
 import type { StoreContext } from "./context.js";
 import { cancelReasonOf, messagesOf, promptsOf, RECORD_READ } from "./record.js";
 import { without } from "./runs.js";
-import type { CanvasStore } from "./types.js";
+import type { CanvasState, CanvasStore } from "./types.js";
+
+type Directory = NonNullable<CanvasState["directory"]>;
 
 const taskKey = (row: TaskListRow): string => row.taskId;
 
+/** The list as it was last read, with nothing said of a read that failed. */
+function held(previous: Directory | undefined): Directory {
+  const { error: _error, ...kept } = previous ?? { rows: [], needs: [], needsTruncated: false, loading: false };
+  return kept;
+}
+
 /** A row as it is once its place is marked. */
-function markedRow(row: TaskListRow, { pinned, archived, read }: SidebarChange): TaskListRow {
+export function markedRow(row: TaskListRow, { pinned, archived, read }: SidebarChange): TaskListRow {
   const flags = {
     pinned: pinned ?? (archived === true ? false : row.pinned === true),
     archived: archived ?? (pinned === true ? false : row.archived === true),
@@ -38,13 +46,23 @@ function markedRow(row: TaskListRow, { pinned, archived, read }: SidebarChange):
   };
 }
 
+/** A device's row as it is once it is marked. */
+function markedDevice(device: SidebarDevice, { pinned, archived }: SidebarChange): SidebarDevice {
+  const flags = {
+    pinned: pinned ?? (archived === true ? false : device.pinned === true),
+    archived: archived ?? (pinned === true ? false : device.archived === true),
+  };
+  const { pinned: _pinned, archived: _archived, ...rest } = device;
+  return { ...rest, ...(flags.pinned ? { pinned: true as const } : {}), ...(flags.archived ? { archived: true as const } : {}) };
+}
+
+export const isAmong = (places: readonly SidebarPlace[], place: SidebarPlace | undefined): boolean =>
+  places.some((one) => one.kind === place?.kind && one.id === place.id);
+
 /** The chat list, and opening a chat. */
 export function installSessions(ctx: StoreContext): void {
   const { client, options, conversations, workers, reopening } = ctx;
   let listGeneration = 0;
-  let loadedPages = 1;
-  let activeSessionFilters: TaskListFilters = { archived: "no" };
-  let listedRows: readonly TaskListRow[] = [];
   /** The shown chat's listed `updatedAt` when the page first saw it settled: a later one is a turn the page missed. */
   const settledSince = new Map<string, string>();
   /** A row as this page goes by it: who is in a chat only while somebody is signed in (`CanvasOptions.signedIn`). */
@@ -80,111 +98,39 @@ export function installSessions(ctx: StoreContext): void {
         .map((row) => ({ taskId: row.taskId, ...(isOwnChat(row, options.principal) ? { deleted: true as const } : {}) })),
     };
   };
-  /** Whether the whole list, with nothing in it, leaves out chats that are archived. */
-  const hasArchived = async ({ archived, ...narrowed }: TaskListFilters): Promise<boolean> => {
-    if (archived !== "no" || Object.keys(narrowed).length > 0) return false;
-    const answer = await client
-      .request("tasks", { action: "list", workspaceId: options.workspaceId, archived: "only", limit: 1 })
-      .catch(() => undefined);
-    const read = answer?.ok === true ? TaskListResultSchema.safeParse(answer.result) : undefined;
-    return read?.success === true && read.data.rows.length > 0;
-  };
-  const loadSessions: CanvasStore["loadSessions"] = async (filters, more = false, refresh = false) => {
-    if (filters !== undefined) activeSessionFilters = filters;
-    const query = activeSessionFilters;
+  const loadSessions: CanvasStore["loadSessions"] = async () => {
     const observedNeeds = Object.fromEntries(
       ctx.state.runs.flatMap((run) => (run.run.taskId && run.needsRevision ? [[run.run.taskId, run.needsRevision]] : [])),
     );
     const generation = ++listGeneration;
     const previous = ctx.state.directory;
-    const pages = refresh ? loadedPages : 1;
-    const cursor = more ? previous?.nextCursor : undefined;
-    ctx.publish({
-      ...ctx.state,
-      directory: {
-        ...previous,
-        rows: previous?.rows ?? [],
-        needs: previous?.needs ?? [],
-        open: previous?.open ?? [],
-        needsTruncated: previous?.needsTruncated ?? false,
-        loading: true,
-      },
-    });
+    ctx.publish({ ...ctx.state, directory: { ...held(previous), loading: true } });
     try {
-      const [page, inbox, homeAnswer] = await Promise.all([
-        client.request("tasks", { ...query, action: "list", workspaceId: options.workspaceId, ...(cursor ? { cursor } : {}) }),
-        client.request("tasks", { action: "list", workspaceId: options.workspaceId, needs: [...TASK_NEEDS] }),
-        // The reader's Home, read apart: pinned in the sidebar
-        // whatever the search, and however many newer chats push it off the page.
-        // An owner that cannot answer costs only the pin.
-        client
-          .request("tasks", {
-            action: "list",
-            workspaceId: options.workspaceId,
-            chatKinds: ["home"],
-            principalId: options.principal,
-            limit: 1,
-          })
-          .catch(() => undefined),
-      ]);
+      const answer = await client.request("tasks", { action: "sidebar", workspaceId: options.workspaceId });
       if (ctx.disposed || generation !== listGeneration) return;
-      if (!page.ok || !inbox.ok) {
-        const refused = page.error ?? inbox.error;
+      if (!answer.ok)
         throw new SaidError(
-          said("chat.files.restartHint", { message: refused === undefined ? said("chat.store.listRefused") : errorWords(refused) }),
+          said("chat.files.restartHint", {
+            message: answer.error === undefined ? said("chat.store.listRefused") : errorWords(answer.error),
+          }),
         );
-      }
-      const list = TaskListResultSchema.safeParse(page.result);
-      const needs = TaskListResultSchema.safeParse(inbox.result);
-      if (!list.success || !needs.success) throw new SaidError(said("chat.store.listUnsupported"));
-      const inWorkspace = (row: TaskListRow) => row.workspaceId === options.workspaceId;
-      // A worker is no chat: its need is its root's, which counts it (`descendantNeeds`)
-      // and shows it in the root's transcript, so its own inbox row is never listed.
-      const needsRows = needs.data.rows
-        .filter((row) => inWorkspace(row) && row.rootTaskId === undefined && row.chatKind !== "worker")
-        .map(seen);
-      const pageRows = list.data.rows.filter(inWorkspace).map(seen);
-      let nextCursor = list.data.nextCursor;
-      for (let pageIndex = 1; pageIndex < pages && nextCursor; pageIndex++) {
-        const answer = await client.request("tasks", { ...query, action: "list", workspaceId: options.workspaceId, cursor: nextCursor });
-        if (ctx.disposed || generation !== listGeneration) return;
-        if (!answer.ok) {
-          const why = refusedAs(answer, said("chat.store.listRefused"));
-          throw typeof why === "string" ? new Error(why) : new SaidError(why);
-        }
-        const next = TaskListResultSchema.parse(answer.result);
-        pageRows.push(...next.rows.filter(inWorkspace).map(seen));
-        nextCursor = next.nextCursor;
-      }
-      loadedPages = more ? loadedPages + 1 : pages;
-      const homeList = homeAnswer?.ok === true ? TaskListResultSchema.safeParse(homeAnswer.result) : undefined;
-      const homeRows =
-        homeList?.success === true
-          ? homeList.data.rows.filter((row) => inWorkspace(row) && row.chatKind === "home" && !isHousehold(row.principalId)).map(seen)
-          : [];
-      listedRows = mergeBy([homeRows, more ? listedRows : [], pageRows], taskKey);
-      const inboxRows = new Map(needsRows.map((row) => [row.taskId, row]));
-      const rows = mergeBy(
-        [
-          listedRows.map((row) => ({ ...row, needs: inboxRows.get(row.taskId)?.needs ?? (needs.data.truncated ? row.needs : []) })),
-          needsRows,
-        ],
-        taskKey,
-      );
-      const allArchived = rows.length === 0 && (await hasArchived(query));
+      const read = TaskSidebarResultSchema.safeParse(answer.result);
+      if (!read.success) throw new SaidError(said("chat.store.listUnsupported"));
+      const { action: _action, rows: listed, ...sidebar } = read.data;
+      const rows = listed.map(seen);
       const { open, gone } = await readOpen(rows);
       if (ctx.disposed || generation !== listGeneration) return;
+      const waiting = new Set(sidebar.needs);
       ctx.publish({
         ...ctx.state,
         directory: {
           observedNeeds,
           rows,
-          needs: needsRows,
+          needs: rows.filter((row) => waiting.has(row.taskId)),
           open,
-          needsTruncated: needs.data.truncated,
+          sidebar,
+          needsTruncated: sidebar.needsTotal > sidebar.needs.length,
           loading: false,
-          ...(allArchived ? { allArchived } : {}),
-          ...(nextCursor ? { nextCursor } : {}),
         },
       });
       for (const { taskId, ...how } of gone) {
@@ -230,18 +176,7 @@ export function installSessions(ctx: StoreContext): void {
       }
     } catch (error) {
       if (!ctx.disposed && generation === listGeneration)
-        ctx.publish({
-          ...ctx.state,
-          directory: {
-            ...previous,
-            rows: previous?.rows ?? [],
-            needs: previous?.needs ?? [],
-            open: previous?.open ?? [],
-            needsTruncated: previous?.needsTruncated ?? false,
-            loading: false,
-            error: saidOf(error),
-          },
-        });
+        ctx.publish({ ...ctx.state, directory: { ...held(previous), loading: false, error: saidOf(error) } });
     }
   };
   const openTask: CanvasStore["openTask"] = async (taskId) => {
@@ -290,7 +225,7 @@ export function installSessions(ctx: StoreContext): void {
     );
     if (!conversationId) conversations.delete(taskId);
     // Whose it is and who is in it, for one the chat list leaves out.
-    if (ctx.state.directory !== undefined && listedChat(ctx.state, taskId) === undefined) void loadSessions(undefined, false, true);
+    if (ctx.state.directory !== undefined && listedChat(ctx.state, taskId) === undefined) void loadSessions();
   };
   const forget: CanvasStore["forget"] = (taskId) => {
     const gone = ctx.state.runs.filter((run) => ctx.chatOf(run) === taskId);
@@ -311,7 +246,6 @@ export function installSessions(ctx: StoreContext): void {
       // Storage refused: nothing was kept.
     }
     const stays = (row: TaskListRow): boolean => row.taskId !== taskId;
-    listedRows = listedRows.filter(stays);
     const { directory } = ctx.state;
     ctx.publish({
       ...ctx.state,
@@ -328,21 +262,56 @@ export function installSessions(ctx: StoreContext): void {
           }),
     });
   };
-  const mark: CanvasStore["mark"] = async (rows, change) => {
-    const places = rows.flatMap(({ place }) => (place === undefined ? [] : [place]));
+  /** A read on its way was asked before what the reader has just changed: what it answers is not shown over that. */
+  const dropRead = (): void => {
+    listGeneration += 1;
+  };
+  const mark: CanvasStore["mark"] = async (places, change) => {
     if (places.length === 0) return true;
-    const isMarked = ({ place }: TaskListRow): boolean => places.some((one) => one.kind === place?.kind && one.id === place.id);
     const shown = ctx.state.directory;
     // Shown at once; the list read after it is what holds, whether it was let or not.
     if (shown !== undefined) {
-      const markedIn = (list: readonly TaskListRow[]) => list.map((row) => (isMarked(row) ? markedRow(row, change) : row));
-      ctx.publish({ ...ctx.state, directory: { ...shown, rows: markedIn(shown.rows), needs: markedIn(shown.needs) } });
+      dropRead();
+      const markedIn = (list: readonly TaskListRow[]) => list.map((row) => (isAmong(places, row.place) ? markedRow(row, change) : row));
+      const { sidebar } = shown;
+      ctx.publish({
+        ...ctx.state,
+        directory: {
+          ...shown,
+          loading: false,
+          rows: markedIn(shown.rows),
+          needs: markedIn(shown.needs),
+          open: markedIn(shown.open ?? []),
+          ...(sidebar === undefined
+            ? {}
+            : {
+                sidebar: {
+                  ...sidebar,
+                  devices: sidebar.devices.map((device) =>
+                    isAmong(places, { kind: "device", id: device.id }) ? markedDevice(device, change) : device,
+                  ),
+                },
+              }),
+        },
+      });
     }
     const answer = await client
       .request("ui-preferences", { action: "mark", workspaceId: options.workspaceId, places, change })
       .catch(() => undefined);
-    if (!ctx.disposed && (answer?.ok !== true || change.archived !== undefined)) await loadSessions(undefined, false, true);
+    if (!ctx.disposed) await loadSessions();
     return answer?.ok === true;
   };
-  Object.assign(ctx, { mark, loadSessions, openTask, forget } satisfies Partial<StoreContext>);
+  const arrange: CanvasStore["arrange"] = async (layout) => {
+    const shown = ctx.state.directory;
+    if (shown?.sidebar !== undefined) {
+      dropRead();
+      ctx.publish({ ...ctx.state, directory: { ...shown, loading: false, sidebar: { ...shown.sidebar, layout } } });
+    }
+    const answer = await client
+      .request("ui-preferences", { action: "layout", workspaceId: options.workspaceId, layout })
+      .catch(() => undefined);
+    if (!ctx.disposed) await loadSessions();
+    return answer?.ok === true;
+  };
+  Object.assign(ctx, { mark, arrange, loadSessions, openTask, forget } satisfies Partial<StoreContext>);
 }

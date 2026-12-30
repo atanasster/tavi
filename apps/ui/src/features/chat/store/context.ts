@@ -101,6 +101,7 @@ type InstalledApi = Pick<
   CanvasStore,
   | "loadSessions"
   | "mark"
+  | "arrange"
   | "openTask"
   | "forget"
   | "answerQuestion"

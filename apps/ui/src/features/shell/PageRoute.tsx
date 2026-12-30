@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import type { useCenterFeed } from "../center/feed.js";
 import type { useUnseenReminders } from "../center/ReminderNotifications.js";
-import type { CanvasStore } from "../chat/store/types.js";
+import type { CanvasState, CanvasStore } from "../chat/store/types.js";
 import type { usePluginSlots } from "../plugin-host/use-plugin-slots.js";
 import type { usePageRoute } from "./route.js";
 import { settingsPage } from "./route.js";
@@ -24,6 +24,10 @@ const schedule = lazyModule(() => import("../center/Schedule.js").then((module) 
 const ideasPage = lazyModule(() => import("../ideas/IdeasPage.js").then((module) => module.IdeasPage));
 const settings = lazyModule(() => import("../settings/SettingsPage.js").then((module) => module.Settings));
 const welcome = lazyModule(() => import("../welcome/Welcome.js").then((module) => module.Welcome));
+const chatsPage = lazyModule(() => import("../sessions/ChatsPage.js").then((module) => module.ChatsPage));
+const devicePage = lazyModule(() => import("../sessions/DevicePage.js").then((module) => module.DevicePage));
+const ChatsPage = chatsPage.Route;
+const DevicePage = devicePage.Route;
 const CenterPage = centerPage.Route;
 const Schedule = schedule.Route;
 const IdeasPage = ideasPage.Route;
@@ -31,7 +35,7 @@ const Settings = settings.Route;
 const Welcome = welcome.Route;
 
 /** Each page is its own chunk, fetched the first time it is shown (`lazyModule`). */
-const pages = [centerPage, schedule, ideasPage, settings, welcome];
+const pages = [chatsPage, devicePage, centerPage, schedule, ideasPage, settings, welcome];
 
 /**
  * Settles once every page `PageRoute` draws is fetched, so a test that
@@ -47,7 +51,7 @@ export function retryPageRoutes(): void {
 }
 
 /**
- * The shell's routes other than the chat: Ideas, setup (Welcome), the
+ * The shell's routes other than the chat: a page of the chats list, a device's, Ideas, setup (Welcome), the
  * Command Center (or Schedule alone, on an owner that offers only that) and
  * Settings, each with the words for an owner that does not offer it.
  */
@@ -83,7 +87,10 @@ export function PageRoute({
   unknown,
   onModelsChanged,
   client,
+  state,
   store,
+  onDelete,
+  deleted,
 }: {
   readonly route: Exclude<ReturnType<typeof usePageRoute>["page"]["route"], "chat">;
   readonly page: ReturnType<typeof usePageRoute>["page"];
@@ -127,13 +134,19 @@ export function PageRoute({
   /** The models changed in Settings or setup: the chat's model is read again. */
   readonly onModelsChanged: () => void;
   readonly client: Parameters<typeof reloadAfterReset>[0] & SettingsClient;
+  readonly state: CanvasState;
   readonly store: CanvasStore;
+  /** Asks whether to delete a chat for good, and the last one that was. */
+  readonly onDelete: Parameters<typeof ChatsPage>[0]["onDelete"];
+  readonly deleted: string | undefined;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
   const {
     tryIdeaPrompt,
     follow,
+    select,
+    openDevice,
     openSection,
     openRoutine,
     openReminder,
@@ -148,7 +161,25 @@ export function PageRoute({
   } = nav;
   return (
     <Suspense fallback={<Pending className="empty page-loading" />}>
-      {unknown !== undefined && route !== "center" ? (
+      {route === "chats" && page.chats !== undefined ? (
+        <ChatsPage
+          key={`${workspaceId}/${page.chats}`}
+          view={page.chats}
+          state={state}
+          store={store}
+          onOpenChat={select}
+          onOpenDevice={openDevice}
+          onDelete={onDelete}
+          deleted={deleted}
+        />
+      ) : route === "device" && page.deviceId !== undefined ? (
+        <DevicePage
+          deviceId={page.deviceId}
+          state={state}
+          onOpenChat={select}
+          onSettings={() => navigate((current) => ({ ...current, ...settingsPage("hardware", page.deviceId) }))}
+        />
+      ) : unknown !== undefined && route !== "center" ? (
         <Pending error={unknown.error} reload={unknown.reload} className="empty page-loading" />
       ) : route === "ideas" ? (
         offersIdeas ? (

@@ -156,7 +156,7 @@ describe("one person's list", () => {
     add("everyone", EVERYONE_AT_HOME);
     const listed = (reader?: string, includeDelegated = true) =>
       store
-        .listTaskSessions({ workspaceId: "default", includeDelegated }, reader)
+        .listTaskSessions({ workspaceId: "default", includeDelegated }, { reader })
         .rows.map((row) => row.taskId)
         .sort();
     expect(listed("sam")).toEqual(["everyone", "sams", "shared", "worker", "worker-sams"]);
@@ -164,21 +164,21 @@ describe("one person's list", () => {
     expect(listed("nana", false)).toEqual(["everyone"]);
     expect(listed("operator")).toEqual(["everyone", "private", "shared", "worker", "worker-sams"]);
     expect(listed()).toHaveLength(6);
-    const rows = store.listTaskSessions({ workspaceId: "default" }, "operator").rows;
+    const rows = store.listTaskSessions({ workspaceId: "default" }, { reader: "operator" }).rows;
     expect(Object.fromEntries(rows.map((row) => [row.taskId, row.members]))).toEqual({
       private: undefined,
       shared: ["sam", "leo"],
       everyone: [EVERYONE_AT_HOME],
     });
-    const workers = store.listTaskSessions({ workspaceId: "default", includeDelegated: true }, "sam").rows;
+    const workers = store.listTaskSessions({ workspaceId: "default", includeDelegated: true }, { reader: "sam" }).rows;
     expect(workers.find((row) => row.taskId === "worker")?.members).toEqual(["sam", "leo"]);
   });
 
   it("is paged by a cursor of its own", () => {
     const { store, admit } = fixture();
     for (const id of ["a", "b", "c"]) admit("operator", "start", { newTaskId: id });
-    const page = store.listTaskSessions({ limit: 2 }, "operator");
-    expect(store.listTaskSessions({ limit: 2, cursor: page.nextCursor ?? "" }, "operator").rows).toHaveLength(1);
-    expect(() => store.listTaskSessions({ limit: 2, cursor: page.nextCursor ?? "" }, "sam")).toThrow(/cursor/);
+    const page = store.listTaskSessions({ limit: 2 }, { reader: "operator" });
+    expect(store.listTaskSessions({ limit: 2, cursor: page.nextCursor ?? "" }, { reader: "operator" }).rows).toHaveLength(1);
+    expect(() => store.listTaskSessions({ limit: 2, cursor: page.nextCursor ?? "" }, { reader: "sam" })).toThrow(/cursor/);
   });
 });

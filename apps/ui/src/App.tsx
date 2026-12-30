@@ -20,6 +20,7 @@ import type { CanvasStore } from "./features/chat/store/types.js";
 import { useChatModel } from "./features/chat/use-chat-model.js";
 import { useHomeChat, useOpenHome } from "./features/chat/use-home-chat.js";
 import { DeleteChat } from "./features/sessions/DeleteChat.js";
+import { CHATS_TITLES } from "./features/sessions/SidebarSection.js";
 import { useChatDeletion } from "./features/sessions/use-chat-deletion.js";
 import { useScrollToBrowserTool } from "./features/chat/use-scroll-to-browser-tool.js";
 import { NEED_TOAST_ID, useFaviconDot, useNeedNotifications } from "./features/needs/NeedNotify.js";
@@ -43,6 +44,7 @@ import {
   settingsPage,
   settingsSubLabel,
   settingsViewFor,
+  tabOf,
   usePageRoute,
   type PageNavigation,
 } from "./features/shell/route.js";
@@ -58,6 +60,7 @@ import { ShellOverlays } from "./features/shell/ShellOverlays.js";
 import { ShellSidebar } from "./features/shell/ShellSidebar.js";
 import { usePhoneFold } from "./features/shell/use-phone-fold.js";
 import { useChatReads } from "./features/shell/use-chat-reads.js";
+import { useMarkedRead } from "./features/shell/use-marked-read.js";
 import { useSessionsRefresh } from "./features/shell/use-sessions-refresh.js";
 import { useConnectCards } from "./features/shell/use-connect-cards.js";
 import { useShellAnnouncer } from "./features/shell/use-shell-announcer.js";
@@ -204,8 +207,8 @@ export function App({
   const memoryRow =
     current?.taskId === undefined
       ? undefined
-      : state.directory?.rows.find(
-          (row) => row.taskId === current.taskId && row.rootTaskId === undefined && row.chatKind !== "run" && !isPlumbingOrigin(row.origin),
+      : [listedChat(state, current.taskId)].find(
+          (row) => row !== undefined && row.rootTaskId === undefined && row.chatKind !== "run" && !isPlumbingOrigin(row.origin),
         );
   /** The chat on screen as the chat list reads it, and the people it can be shared with. */
   const chatRow = listedChat(state, current?.taskId);
@@ -213,8 +216,7 @@ export function App({
   /** Off a chat that is the reader's no more: to their own Home, or a chat of its own, never a side chat of the one they left. */
   const leaveChat = (taskId: string): void => {
     store.forget(taskId);
-    const home =
-      state.home ?? state.directory?.rows.find((row) => row.chatKind === "home" && row.principalId === (principal ?? MAIN_ADMIN))?.taskId;
+    const home = state.home ?? state.directory?.sidebar?.home;
     if (!homeChat) newOwnSession();
     else if (home === undefined) openHome();
     else select(home);
@@ -223,7 +225,7 @@ export function App({
   const atHome = useAtHomeValue({
     client,
     me: me === undefined ? undefined : principal,
-    shown: route === "chat",
+    shown: tabOf(route) === "chat",
     rows: state.directory?.rows ?? NO_ROWS,
     current: chatRow,
   });
@@ -344,6 +346,7 @@ export function App({
     if (current?.taskId !== undefined) store.answerWorker(current.taskId, waitId, text);
   };
   useChatReads(store, current, state);
+  useMarkedRead(store, state, route === "chat" ? current?.taskId : undefined);
   const { takeover, setTakeover, rereadTimer, takeoverActions, takeOverHere } = useTakeoverState({
     liveClient,
     workspaceId,
@@ -363,7 +366,7 @@ export function App({
   /** After a change made in the panel: its badges and the session list's marks are read again. */
   const chatChanged = (): void => {
     chatSummary.refresh();
-    void store.loadSessions(undefined, false, true);
+    void store.loadSessions();
   };
   /** Name the open chat, then read its name and the session list again; the answer is a refusal's message, or undefined. */
   const rename = async (title: string | null): Promise<string | undefined> => {
@@ -425,7 +428,7 @@ export function App({
   // With the Center offered, what waits is its count — every task's needs, memory proposals and fired reminders — not this page's sessions.
   const waiting = centered ? waitingCount(feed.summary) : shell.needs;
   useTabTitle(waiting, !centered && (state.directory?.needsTruncated ?? false), [
-    route === "welcome" ? t("app.tab.setup") : ROUTES.find((entry) => entry.value === route)?.label,
+    route === "welcome" ? t("app.tab.setup") : ROUTES.find((entry) => entry.value === tabOf(route))?.label,
     route === "settings"
       ? known
         ? (settingsSubLabel(shownView, page.settingsSub) ??
@@ -435,7 +438,11 @@ export function App({
         ? CENTER_SECTIONS.find((entry) => entry.value === section)?.label
         : route === "chat"
           ? current?.title
-          : undefined,
+          : route === "device"
+            ? state.directory?.sidebar?.devices.find((device) => device.id === page.deviceId)?.name
+            : page.route === "chats" && page.chats !== undefined
+              ? t(CHATS_TITLES[page.chats])
+              : undefined,
   ]);
   useFaviconDot(waiting);
   // An address of a page that is not this person's opens the chat.
@@ -578,8 +585,10 @@ export function App({
             state={state}
             store={store}
             homeChat={homeChat}
-            principal={principal}
             current={current}
+            deviceId={page.deviceId}
+            openChats={nav.openChats}
+            openDevice={nav.openDevice}
             select={select}
             foldOnPhone={foldOnPhone}
             newSession={newSession}
@@ -597,7 +606,7 @@ export function App({
           />
           <main className="main" id="main" tabIndex={-1}>
             {routeError === undefined ? null : <Failure alert={false}>{routeError}</Failure>}
-            <ViewBoundary resetKey={`${route}:${view}:${page.settingsSub ?? ""}`} onRetry={retryPageRoutes}>
+            <ViewBoundary resetKey={`${route}:${view}:${page.settingsSub ?? page.chats ?? page.deviceId ?? ""}`} onRetry={retryPageRoutes}>
               {route === "chat" ? (
                 <ChatMain
                   state={state}
@@ -666,7 +675,10 @@ export function App({
                     setNewChatModel(undefined);
                   }}
                   client={client}
+                  state={state}
                   store={store}
+                  onDelete={deletion.ask}
+                  deleted={deletion.deleted}
                 />
               )}
             </ViewBoundary>

@@ -11,15 +11,14 @@ import { ShareChat } from "../../../src/features/chat/ShareChat.js";
 import { askerOf, isShareable, waitsForOther } from "../../../src/features/chat/shared-chat.js";
 import { messagesOf } from "../../../src/features/chat/store/record.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
-import { SessionDirectory } from "../../../src/features/sessions/SessionDirectory.js";
-import { directoryLayout } from "../../../src/features/sessions/sessions.js";
+import { Sidebar } from "../../../src/features/sessions/Sidebar.js";
 import { AtHomeProvider, useAtHomeValue, type AtHome } from "../../../src/features/shell/AtHome.js";
 import { announcementOf } from "../../../src/features/shell/a11y.js";
 import { needsCount, sessionsOf, shellState } from "../../../src/features/shell/shell.js";
 import { WorkspaceProvider } from "../../../src/features/shell/Workspace.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { button, clickSettled, mountSettled, settle, unmountAll } from "../../support/dom.js";
-import { taskRow } from "../../support/rows.js";
+import { listing, taskRow } from "../../support/rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -332,35 +331,26 @@ describe("shared chats in the sidebar", () => {
     chat({ taskId: "asks-me", title: "Asks me", members: [SAM], status: "input-required", needs: ["approval"] }),
   ];
 
-  it("are listed after Home, but for one that needs the reader", () => {
-    const { sections } = directoryLayout(rows, true, "UTC", MAYA);
-    expect(sections.slice(0, 2).map((section) => [section.label, section.rows.map((row) => row.taskId)])).toEqual([
-      ["Home", ["home"]],
-      ["Shared", ["with-sam", "leos"]],
-    ]);
-    expect(sections.find((section) => section.rows.some((row) => row.taskId === "asks-me"))?.label).toBe("Needs you");
-    expect(directoryLayout([rows[1] as TaskListRow], true, "UTC", MAYA).sections.some((section) => section.label === "Shared")).toBe(false);
-  });
-
   it("show who else is in them, and Home that it is only the reader's", async () => {
     const { on } = pageOf(MAYA);
     const store = { loadSessions: async () => undefined } as unknown as CanvasStore;
     // Where the speaker of Tavi's own computer talks, which every admin reads.
-    const everyones = taskRow("everyones", "Home", { principalId: "household", chatKind: "home", titleSource: "home" });
+    const everyones = taskRow("everyones", "Home", { principalId: "household", chatKind: "home", titleSource: "home", section: "mine" });
     const state = {
       ...stateOf([], chat()),
       homeOn: true,
-      directory: { rows: [...rows, everyones], needs: [], loading: false, observedNeeds: 0 },
+      directory: listing([...rows, everyones], { home: "home" }),
     };
     const host = await mountSettled(
       on(
-        <SessionDirectory
+        <Sidebar
           state={state as unknown as CanvasState}
           store={store}
           homeChat
-          principal={MAYA}
-          selected={undefined}
-          onSelect={noop}
+          onScreen={{}}
+          onOpenChat={noop}
+          onOpenDevice={noop}
+          onChats={noop}
           onNew={noop}
           onCollapse={noop}
         />,
@@ -371,8 +361,8 @@ describe("shared chats in the sidebar", () => {
       [...host.querySelectorAll<HTMLElement>(".session")].find((row) => row.querySelector(".session-title")?.textContent?.includes(title));
     expect(rowOf("Home for everyone")?.textContent).not.toContain("Only you");
     expect(rowOf("Home")?.textContent).toContain("Only you");
-    expect(rowOf("Mine")?.querySelector(".people-initials")).toBeNull();
-    expect(rowOf("With Sam")?.querySelector(".people-initials")?.getAttribute("aria-label")).toBe("Sam");
-    expect(rowOf("Leo's")?.querySelector(".people-initials")?.getAttribute("aria-label")).toBe("Everyone at home");
+    expect(rowOf("Mine")?.querySelector(".session-icon-people")).toBeNull();
+    expect(rowOf("With Sam")?.querySelector(".session-icon-people")?.getAttribute("aria-label")).toBe("Sam");
+    expect(rowOf("Leo's")?.querySelector(".session-icon-people")?.getAttribute("aria-label")).toBe("Everyone at home");
   });
 });

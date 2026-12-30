@@ -26,7 +26,7 @@ import {
   type PastChatHit,
   type PersonRef,
 } from "@tavi/contracts";
-import { queryTaskList, queryTaskPrompts } from "./task-list.js";
+import { querySidebar, queryTaskList, queryTaskPrompts, type QueriedSidebar, type TaskListViewer } from "./task-list.js";
 import { queryChatMeasurement, type ChatMeasurement } from "./chat-measurement.js";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -568,12 +568,14 @@ export class SqliteStore {
     return queryArtifacts(this.handle, filters, principalId);
   }
 
-  /**
-   * With `reader`, only that person's chats and the ones they were added to; with `household`, everybody's at home too.
-   * Marked as `marksOf` marked them: `reader`, or else the main admin.
-   */
-  listTaskSessions(filters: TaskListFilters, reader?: string, household?: boolean, marksOf?: string): TaskListResult {
-    return queryTaskList(this.handle, filters, reader, household, marksOf);
+  /** A page of the chat list, as `viewer` has it (`tasks list`). */
+  listTaskSessions(filters: TaskListFilters, viewer?: TaskListViewer): TaskListResult {
+    return queryTaskList(this.handle, filters, viewer);
+  }
+
+  /** What the sidebar shows of the chats (`tasks sidebar`). */
+  sidebarChats(workspaceId: string, viewer?: TaskListViewer): QueriedSidebar {
+    return querySidebar(this.handle, workspaceId, viewer);
   }
 
   /** A task's follow-up prompts (`tasks prompts`); undefined when it is not found in the workspace named. */

@@ -5,7 +5,7 @@ import { TASK_NEEDS } from "./need-kinds.js";
 import { CONVERSATION_HOME_KINDS } from "./messaging.js";
 import { CHAT_KINDS, CHAT_MEMORY_MODES, TASK_ORIGINS } from "./ports/tasks.js";
 import { TASK_SUMMARY_STATES, TASK_SUMMARY_TEXT_MAX } from "./task-summaries.js";
-import { SidebarPlaceSchema } from "./ui-preferences.js";
+import { SIDEBAR_SECTIONS, SidebarLayoutSchema, SidebarPlaceSchema } from "./ui-preferences.js";
 
 /** Session list bounds also keep worst-case escaped Unicode within one IPC frame. */
 export const TASK_LIST_LIMIT = 100;
@@ -13,6 +13,12 @@ export const TASK_NEEDS_LIMIT = 128;
 export const TASK_LIST_DEFAULT_LIMIT = 50;
 /** The chat kinds a list may be narrowed to: the recorded kinds, and `chat` for a task with none. */
 export const TASK_LIST_CHAT_KINDS = ["home", "side", "worker", "run", "chat"] as const;
+/**
+ * The part of the sidebar a chat is in: Home, or one of its sections (`mine`: only its reader is in it; `people`: a room,
+ * or what somebody else said to Tavi; `automatic`: a run, or begun by a routine, a schedule or a reminder).
+ */
+export const TASK_SECTIONS = ["home", ...SIDEBAR_SECTIONS] as const;
+export type TaskSection = (typeof TASK_SECTIONS)[number];
 /**
  * A listed task's status. `idle` is a Home's between turns: a chat that
  * never ends is never `completed`, nor `failed` because
@@ -75,6 +81,12 @@ export const TaskListFiltersSchema = z
     unread: z.literal(true).optional(),
     /** Only what they pinned. */
     pinned: z.literal(true).optional(),
+    /** Only one section of the sidebar of whoever asks. */
+    section: z.enum(TASK_SECTIONS).optional(),
+    /** Only one place's chats, its earlier ones too: a routine's runs, those a device had, a conversation's from before its `/new`. */
+    of: SidebarPlaceSchema.optional(),
+    /** One row a place: of a routine or a schedule its last run, or one that needs whoever asks. */
+    onePerPlace: z.literal(true).optional(),
     /** Only the side chats opened from this chat. */
     parentChatId: IdSchema.optional(),
     // SQLite stores UTC milliseconds; normalize accepted ISO precision to match.
@@ -116,10 +128,13 @@ export const TaskListRowSchema = z
      */
     status: z.enum(TASK_SESSION_STATUSES).catch("unknown"),
     origin: z.enum(TASK_ORIGINS).nullable(),
-    /** The reader's rename, else the generated title when the task has one, else the first line of its prompt (`titleSource`). */
+    /**
+     * The reader's rename, else for a conversation of `people` whose it is, or its room's name, else the generated title
+     * when the task has one, else the first line of its prompt (`titleSource`).
+     */
     title: z.string().max(120).optional(),
     /** Optional so an older owner's rows still parse; this owner sends it with every title. */
-    titleSource: z.enum(["generated", "prompt", "reader", "home"]).optional(),
+    titleSource: z.enum(["generated", "prompt", "reader", "home", "conversation"]).optional(),
     /** The generated one-line summary of what the task did, or null before one exists. */
     summary: z.string().max(TASK_SUMMARY_TEXT_MAX).nullable().optional(),
     /** Where the summary stands: null for a Home, or before the task's first admission. */
@@ -163,6 +178,8 @@ export const TaskListRowSchema = z
     chatKind: z.enum(CHAT_KINDS).optional(),
     /** The chat of a device served by name (`isDeviceChat`), where a chat grant lasts a day. Absent: not one, or an older owner. */
     deviceChat: z.literal(true).optional(),
+    /** The device whose chat it is, or was. */
+    deviceId: IdSchema.optional(),
     parentChatId: IdSchema.optional(),
     /** The chat's own memory mode: absent while memory is on, or from an older owner. */
     memoryMode: z.enum(CHAT_MEMORY_MODES).optional(),
@@ -177,6 +194,8 @@ export const TaskListRowSchema = z
       .object({ kind: z.enum(CONVERSATION_HOME_KINDS), epoch: z.number().int().nonnegative() })
       .strict()
       .optional(),
+    /** The part of the sidebar it is in, for whoever asks. Absent from an older owner. */
+    section: z.enum(TASK_SECTIONS).optional(),
     /** Where the marks below are kept: the device, conversation or routine the chat is part of now, else the chat itself. Absent from an older owner. */
     place: SidebarPlaceSchema.optional(),
     /** As whoever asks marked its place. */
@@ -199,6 +218,79 @@ export const TaskListResultSchema = z
   })
   .strict();
 export type TaskListResult = z.infer<typeof TaskListResultSchema>;
+
+/**
+ * The most pinned chats that stand on top of the sidebar, any more in their own sections; and the most that need the
+ * person whose rows it holds, every one counted.
+ */
+export const SIDEBAR_PINNED_MAX = 40;
+export const SIDEBAR_NEEDS_MAX = 40;
+
+/** The sections with chats in them: `devices` has rows of its own. */
+export const SIDEBAR_CHAT_SECTIONS = SIDEBAR_SECTIONS.filter((section) => section !== "devices");
+export type SidebarChatSection = (typeof SIDEBAR_CHAT_SECTIONS)[number];
+/** What the sidebar says of one of them. One of `pinned` is in none of its figures: it stands above them. */
+export const SidebarSectionListSchema = z.strictObject({
+  /** Its first chats (`SIDEBAR_FIRST`), the one last touched first. */
+  first: z.array(IdSchema),
+  /** How many rows it has; the archived are not counted, unless they need the person. */
+  total: z.number().int().nonnegative(),
+  needs: z.number().int().nonnegative(),
+  unread: z.number().int().nonnegative(),
+});
+export type SidebarSectionList = z.infer<typeof SidebarSectionListSchema>;
+
+/**
+ * A device as its row in the sidebar says it. Of one that is the household's a member is told what it is, where, and
+ * whether it is there: `closed`, for what is said to it is an admin's to read, and nothing that would say who is at home.
+ */
+export const SidebarDeviceSchema = z.strictObject({
+  id: IdSchema,
+  name: z.string(),
+  room: z.string().optional(),
+  /** It is one person's, while people have accounts here: whoever asks. */
+  mine: z.literal(true).optional(),
+  closed: z.literal(true).optional(),
+  /** It has a chat of its own: a box of buttons has none. */
+  talks: z.literal(true).optional(),
+  connected: z.boolean(),
+  /** It should be there and is not, since then, where whoever asks may know. One that sleeps between its reports is not away. */
+  away: z.strictObject({ since: TimestampSchema.optional() }).optional(),
+  batteryLow: z.literal(true).optional(),
+  /** The first thing it measures, unless it is too old to go by. */
+  reading: z.strictObject({ value: z.number(), unit: z.string().optional() }).optional(),
+  pinned: z.literal(true).optional(),
+  /** Hidden from the list. */
+  archived: z.literal(true).optional(),
+});
+export type SidebarDevice = z.infer<typeof SidebarDeviceSchema>;
+
+/** How a person marked the devices that have rows, by id. */
+export type SidebarDeviceMarks = Readonly<Record<string, Pick<SidebarDevice, "pinned" | "archived">>>;
+
+/** The chats of `tasks sidebar`, as the database has them. */
+export const SidebarChatsSchema = z.strictObject({
+  /** Every chat that is named below, each once, with those that the devices speak in now; without `lastText`. */
+  rows: z.array(TaskListRowSchema),
+  home: IdSchema.optional(),
+  pinned: z.array(IdSchema),
+  sections: z.record(z.enum(SIDEBAR_CHAT_SECTIONS), SidebarSectionListSchema),
+  /** What needs the person, wherever it is, up to `SIDEBAR_NEEDS_MAX`; `needsTotal` is all of it. */
+  needs: z.array(IdSchema),
+  needsTotal: z.number().int().nonnegative(),
+  /** How many rows are archived and not listed for that. */
+  archived: z.number().int().nonnegative(),
+});
+export type SidebarChats = z.infer<typeof SidebarChatsSchema>;
+
+/** `tasks sidebar`: what the whole sidebar shows, in one answer; a section's other rows are `tasks list` with `section`. */
+export const TaskSidebarResultSchema = SidebarChatsSchema.extend({
+  action: z.literal("sidebar"),
+  /** By room in the household's own order, those with none last, and by name in each. */
+  devices: z.array(SidebarDeviceSchema),
+  layout: SidebarLayoutSchema,
+});
+export type TaskSidebarResult = z.infer<typeof TaskSidebarResultSchema>;
 
 /** `tasks prompts`: at most this many follow-ups, oldest first. */
 export const TASK_PROMPTS_LIMIT = 50;

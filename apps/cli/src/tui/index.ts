@@ -30,6 +30,7 @@ import {
   type SchedulesListResult,
   type SubscribeResult,
   TaskListResultSchema,
+  TaskSidebarResultSchema,
   TranscriptPageSchema,
   TaskLabelAnswerSchema,
   NoticeListResultSchema,
@@ -185,9 +186,6 @@ const NOT_CONTINUED_CODES: ReadonlySet<string> = new Set(["CANCELLED", "TASK_CAN
 
 /** The pending approval rows the approvals pane reads: 200 rows, however many rounds. */
 const APPROVALS_PANE_LIMIT = 200;
-
-/** The chats `/chats` lists, most recently touched first. */
-const CHATS_PANE_LIMIT = 20;
 
 /** A request that threw, as the refusal the handlers read. */
 const failedOf = (error: unknown) => ({ ok: false as const, error: { code: "FAILED", message: errorMessage(error) } });
@@ -1875,18 +1873,14 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
         });
     };
 
-    /** `/chats`: the recent chats, the person's Home first; workers are no chats. */
+    /** `/chats`: the chats and devices, as the web page's sidebar has them. */
     const showChats = (): void => {
       if (ownerGone(t("tui.chat.gone.chats"))) return;
       void owner
-        .request(
-          "tasks",
-          { action: "list", workspaceId: options.workspaceId, chatKinds: ["home", "side", "run", "chat"], limit: CHATS_PANE_LIMIT },
-          { timeoutMs: READ_TIMEOUT_MS },
-        )
+        .request("tasks", { action: "sidebar", workspaceId: options.workspaceId }, { timeoutMs: READ_TIMEOUT_MS })
         .catch(failedOf)
         .then((answer) => {
-          const listed = answer.ok ? TaskListResultSchema.safeParse(answer.result) : undefined;
+          const listed = answer.ok ? TaskSidebarResultSchema.safeParse(answer.result) : undefined;
           if (listed === undefined || !listed.success) {
             const why = answer.ok
               ? t("tui.chat.answerUnreadable")
@@ -1899,7 +1893,6 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
               listed.data,
               options.workspaceId,
               {
-                principalId: options.principalId,
                 homeOn,
                 ...(current === undefined ? {} : { followed: current }),
               },

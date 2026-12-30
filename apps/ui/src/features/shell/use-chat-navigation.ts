@@ -9,7 +9,7 @@ import type { PanelSpot } from "../chat-panel/tabs.js";
 import type { CanvasRun, CanvasStore } from "../chat/store/types.js";
 import type { BrowserToolTarget } from "../chat/use-scroll-to-browser-tool.js";
 import type { OpenWorker } from "../workers/WorkerView.js";
-import { NO_SCHEDULE_PAGE, type CenterSection, type Navigate, type Route, type SettingsView } from "./route.js";
+import { NO_SCHEDULE_PAGE, type CenterSection, type ChatsView, type Navigate, type Route, type SettingsView } from "./route.js";
 import type { Session } from "./shell.js";
 import type { PanelPlace } from "./use-panel-layout.js";
 
@@ -136,6 +136,10 @@ export function useChatNavigation({
   /** A Center section from its nav or rail: the section itself, never a routine last open in it. */
   const openSection = (section: CenterSection): void =>
     navigate((current) => ({ ...current, route: "center", section, ...NO_SCHEDULE_PAGE }));
+  /** A section of the chats list whole, or the archive. */
+  const openChats = (chats: ChatsView): void => navigate((current) => ({ ...current, route: "chats", chats }));
+  /** The page of a device that has no chat to open. */
+  const openDevice = (deviceId: string): void => navigate((current) => ({ ...current, route: "device", deviceId }));
   /** Schedule's lists (no routine), a routine's page, or one of its runs. */
   const openRoutine = (routineId: string | undefined, runId?: string): void =>
     navigate((current) => ({ ...current, route: "center", section: "schedule", ...NO_SCHEDULE_PAGE, routineId, runId }));
@@ -179,6 +183,8 @@ export function useChatNavigation({
     ruleFocus,
     setRuleFocus,
     openSection,
+    openChats,
+    openDevice,
     openRoutine,
     openReminder,
     openSchedule,

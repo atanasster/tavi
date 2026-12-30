@@ -14,6 +14,7 @@ import { alignedColumns, paddedCell } from "../../src/shared/terminal-text.js";
 import { localeOfSettingsAnswer, wordsIn, yesNoHint, yesNoOf } from "../../src/shared/terminal-words.js";
 import { commandHelp } from "../../src/tui/commands.js";
 import { chatsPane } from "../../src/tui/panes.js";
+import { sidebarOf } from "../support/sidebar.js";
 
 /**
  * The terminal in the workspace's language: what `tavi tasks`, `tavi reports`, `tavi heartbeat`, `tavi doctor`,
@@ -82,23 +83,10 @@ describe("columns", () => {
     expect(commandHelp(true, 200, bg).join("\n")).toContain("всичко, което чака теб");
   });
 
-  it("size /chats' kind column to the widest kind in the language", () => {
-    const row = (taskId: string, chatKind: string, principalId = "operator") =>
-      ({ taskId, status: "completed", chatKind, principalId, title: `${taskId} title` }) as never;
-    const lines = chatsPane(
-      { rows: [row("task-h", "home"), row("task-c", "chat")], truncated: false } as never,
-      "default",
-      {
-        principalId: "operator",
-        homeOn: true,
-      },
-      bg,
-    );
+  it("head /chats' sections in the language", () => {
+    const lines = chatsPane(sidebarOf([{ taskId: "task-c" }]), "default", { homeOn: true }, bg);
     expect(lines[0]).toContain("чатове (работно пространство default)");
-    const home = lines.find((line) => line.includes("task-h")) ?? "";
-    const chat = lines.find((line) => line.includes("task-c")) ?? "";
-    expect(home).toContain("„Начало“");
-    expect(stringWidth(home.slice(0, home.indexOf("completed")))).toBe(stringWidth(chat.slice(0, chat.indexOf("completed"))));
+    expect(lines[1]).toBe("  Моите чатове 1");
   });
 });
 

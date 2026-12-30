@@ -1,4 +1,4 @@
-import { CLIENT_PROTOCOL_VERSION, TaviError, type ClientEvent } from "@tavi/contracts";
+import { CLIENT_PROTOCOL_VERSION, TaviError, type ClientEvent, type TaskListRow } from "@tavi/contracts";
 import {
   CLIENT_TIMEOUT,
   initialRunState,
@@ -26,6 +26,7 @@ import { BLOCKING_KINDS } from "../../../../src/features/chat/store/stream.js";
 import type { CanvasClient, CanvasRun } from "../../../../src/features/chat/store/types.js";
 import { spoken, type Said } from "../../../../src/features/chat/store/said.js";
 import { setLocale, translateNow } from "../../../../src/lib/i18n.js";
+import { sidebarAnswer } from "../../../support/rows.js";
 
 /** A message the store kept, in the words the page shows for it. */
 function words(value: Said | readonly Said[] | undefined): string | undefined {
@@ -69,6 +70,12 @@ const row = (steps: number, callId: string) => ({
 });
 
 type Answer = (command: string, payload: unknown) => ClientResponse;
+
+/** What a test's owner says to a list, as the answer to the sidebar: the same chats, each in its section. */
+function asSidebar(answered: ReturnType<Answer>): ReturnType<Answer> {
+  const { action, rows } = (answered.ok ? answered.result : {}) as { action?: string; rows?: readonly TaskListRow[] };
+  return action === "list" && rows !== undefined ? { ok: true, result: sidebarAnswer(rows) } : answered;
+}
 
 function fakeClient(answer: Answer = () => ({ ok: true, result: {} })) {
   const requests: { command: string; payload: unknown }[] = [];
@@ -115,7 +122,9 @@ function fakeClient(answer: Answer = () => ({ ok: true, result: {} })) {
     },
     request: (command, payload) => {
       requests.push({ command, payload });
-      return Promise.resolve(fake.answer(command, payload));
+      const { action } = payload as { action?: string };
+      if (command !== "tasks" || action !== "sidebar") return Promise.resolve(fake.answer(command, payload));
+      return Promise.resolve(asSidebar(fake.answer(command, { ...(payload as object), action: "list" })));
     },
   };
   return { client, fake };
@@ -1406,16 +1415,16 @@ describe("the canvas store", () => {
         waitsFor: "p-sam",
         ...more,
       });
-      /** The page on Sam's chat, whose list holds it until a search leaves it out, and which Sam shares until `shared` is off. */
+      /** The page on Sam's chat, which the sidebar names until `listed` is off, and which Sam shares until `shared` is. */
       const open = async (signedIn = true, whose: Record<string, unknown> = {}) => {
         sequence = 0;
         keys = 0;
-        const owner = { shared: true, answers: true };
+        const owner = { shared: true, listed: true, answers: true };
         const { client, fake } = fakeClient((command, payload) => {
-          const { action, query, taskIds, needs } = payload as { action?: string; query?: string; taskIds?: string[]; needs?: string[] };
+          const { action, taskIds } = payload as { action?: string; taskIds?: string[] };
           if (command !== "tasks" || action !== "list") return { ok: true, result: {} };
           if (taskIds !== undefined && !owner.answers) return { ok: false, error: { code: "INVALID_INPUT", message: "an older owner" } };
-          const rows = needs === undefined && query === undefined && owner.shared ? [row("task-1", whose)] : [];
+          const rows = owner.shared && (owner.listed || taskIds !== undefined) ? [row("task-1", whose)] : [];
           return { ok: true, result: { action: "list", rows, truncated: false } };
         });
         fake.queueRun({ ok: true, result: { taskId: "task-1", subscriptionId: "sub-1", conversationId: "ui-1" } });
@@ -1430,14 +1439,15 @@ describe("the canvas store", () => {
         return { fake, store, owner, chat: () => listedChat(store.getSnapshot(), "task-1") };
       };
 
-      it("is known for one when a search leaves it out of the list", async () => {
+      it("is known for one when the sidebar does not name it", async () => {
         const { store, owner, chat } = await open();
-        await store.loadSessions({ query: "something else" });
+        owner.listed = false;
+        await store.loadSessions();
         expect(store.getSnapshot().directory?.rows).toEqual([]);
         expect(chat()).toMatchObject({ members: ["operator"], waitsFor: "p-sam" });
         // One an owner cannot say by its id is as it was last known.
         owner.answers = false;
-        await store.loadSessions({ query: "another" });
+        await store.loadSessions();
         expect(chat()).toMatchObject({ members: ["operator"] });
         expect(store.getSnapshot().takenOut).toBeUndefined();
         store.dispose();
@@ -1447,7 +1457,7 @@ describe("the canvas store", () => {
         for (const signedIn of [true, false]) {
           const { store, owner } = await open(signedIn, { principalId: "operator" });
           owner.shared = false;
-          await store.loadSessions({ query: "something else" });
+          await store.loadSessions();
           expect(store.getSnapshot()).toMatchObject({ runs: [], takenOut: { taskId: "task-1", deleted: true } });
           store.dispose();
         }
@@ -1456,19 +1466,20 @@ describe("the canvas store", () => {
       it("goes from the page once the reader is taken out of it", async () => {
         const { store, owner, chat } = await open();
         owner.shared = false;
-        await store.loadSessions(undefined, false, true);
+        await store.loadSessions();
         expect(store.getSnapshot()).toMatchObject({ runs: [], takenOut: { taskId: "task-1" } });
         expect(chat()).toBeUndefined();
         store.dispose();
       });
 
       it("is as any other where nobody signs in: the page decides everybody's turns", async () => {
-        const { store, fake, chat } = await open(false);
+        const { store, fake, owner, chat } = await open(false);
         expect(chat()).toMatchObject({ principalId: "p-sam" });
         expect(chat()).not.toHaveProperty("members");
         expect(chat()).not.toHaveProperty("waitsFor");
         // One the list leaves out is asked for by its id: its row is still known, and still says nothing of who is in it.
-        await store.loadSessions({ query: "something else" });
+        owner.listed = false;
+        await store.loadSessions();
         expect(fake.requests.some(({ payload }) => (payload as { taskIds?: unknown }).taskIds !== undefined)).toBe(true);
         expect(chat()).toMatchObject({ principalId: "p-sam" });
         expect(chat()).not.toHaveProperty("members");
@@ -2816,7 +2827,7 @@ describe("the canvas store", () => {
       cancelled = true;
       listed = row("canceled", "2026-10-04T00:02:00.000Z");
       fake.subscribeResponse = { ok: true, result: { replayed: 0 } };
-      await store.loadSessions(undefined, false, true);
+      await store.loadSessions();
       await settle();
       await settle();
       const run = store.getSnapshot().runs[0];
@@ -3403,38 +3414,6 @@ it("opens a record-only IPC task, displays its prompt and outcome, and continues
   store.dispose();
 });
 
-it("refreshes every loaded history page without losing its cursor", async () => {
-  const session = (taskId: string) => ({
-    taskId,
-    workspaceId: "default",
-    status: "completed",
-    origin: "ipc",
-    createdAt: "2026-09-19T12:00:00.000Z",
-    updatedAt: "2026-09-19T12:00:00.000Z",
-    needs: [],
-    counts: { admissions: 1, tools: null },
-  });
-  const { client } = fakeClient((_command, payload) => {
-    const query = payload as { needs?: string[]; cursor?: string };
-    return {
-      ok: true,
-      result: {
-        action: "list",
-        rows: query.needs ? [] : [session(query.cursor ? "older" : "latest")],
-        truncated: false,
-        ...(!query.needs ? { nextCursor: query.cursor ? "third" : "second" } : {}),
-      },
-    };
-  });
-  const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "page" });
-  await store.loadSessions();
-  await store.loadSessions({}, true);
-  await store.loadSessions({}, false, true);
-  expect(store.getSnapshot().directory?.rows.map((row) => row.taskId)).toEqual(["latest", "older"]);
-  expect(store.getSnapshot().directory?.nextCursor).toBe("third");
-  store.dispose();
-});
-
 it("does not pair durable prompts with partial replay and opens concurrent requests once", async () => {
   let key = 0;
   const record = {
@@ -3482,7 +3461,7 @@ it("pairs an opened task's prompts with its turns when every turn is replayed", 
   store.dispose();
 });
 
-it("scopes both list reads and excludes a second workspace from its needs snapshot", async () => {
+it("asks for its own workspace alone, and opens no chat of another", async () => {
   const other = {
     taskId: "other-task",
     workspaceId: "other",
@@ -3490,37 +3469,37 @@ it("scopes both list reads and excludes a second workspace from its needs snapsh
     origin: "ipc",
     createdAt: "2026-09-19T12:00:00.000Z",
     updatedAt: "2026-09-19T12:00:00.000Z",
-    needs: ["question"],
+    needs: [],
     counts: { admissions: 1, tools: 0 },
   };
-  const { client, fake } = fakeClient(() => ({ ok: true, result: { action: "list", rows: [other], truncated: false } }));
+  const { client, fake } = fakeClient((_command, payload) =>
+    (payload as { action?: string }).action === "list"
+      ? { ok: true, result: { action: "list", rows: [], truncated: false } }
+      : { ok: true, result: { found: true, task: other, admissions: [] } },
+  );
   const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "scope" });
-  await store.loadSessions({ workspaceId: "other" });
+  await store.loadSessions();
   expect(fake.requests.every((request) => (request.payload as { workspaceId: string }).workspaceId === "default")).toBe(true);
-  expect(store.getSnapshot().directory).toMatchObject({ rows: [], needs: [] });
   await expect(store.openTask("other-task")).rejects.toThrow("Chat not found in this workspace");
   expect(fake.subscribes).toHaveLength(0);
   store.dispose();
 });
 
-it("retains known history needs when the independent inbox is capped", async () => {
+it("says there are more that need the reader than the owner names", async () => {
   const row = {
     taskId: "older",
     workspaceId: "default",
-    status: "input-required",
-    origin: "ipc",
+    status: "input-required" as const,
+    origin: "ipc" as const,
     createdAt: "2026-09-19T12:00:00.000Z",
     updatedAt: "2026-09-19T12:00:00.000Z",
-    needs: ["question"],
+    needs: ["question" as const],
     counts: { admissions: 1, tools: 0 },
   };
-  const { client } = fakeClient((_command, payload) => ({
-    ok: true,
-    result: { action: "list", rows: "needs" in (payload as object) ? [] : [row], truncated: "needs" in (payload as object) },
-  }));
+  const { client } = fakeClient(() => ({ ok: true, result: sidebarAnswer([row], { needsTotal: 41 }) }));
   const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "cap" });
   await store.loadSessions();
-  expect(store.getSnapshot().directory?.rows[0]?.needs).toEqual(["question"]);
+  expect(store.getSnapshot().directory).toMatchObject({ needsTruncated: true, needs: [{ taskId: "older" }], rows: [{ taskId: "older" }] });
   store.dispose();
 });
 
@@ -3846,65 +3825,11 @@ it("rejects stale artifact reads and ignores a write response from an older roun
   store.dispose();
 });
 
-it("preserves search filters when the global inbox refreshes history", async () => {
+it("reads the whole list in one request", async () => {
   const { client, fake } = fakeClient(() => ({ ok: true, result: { action: "list", rows: [], truncated: false } }));
-  const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "filter" });
-  await store.loadSessions({ query: "needle", status: ["failed"] });
-  await store.loadSessions(undefined, false, true);
-  // Each read is the list, the needs inbox and the reader's Home, read apart.
-  expect(fake.requests[3]?.payload).toMatchObject({ query: "needle", status: ["failed"], workspaceId: "default" });
-  expect(fake.requests[4]?.payload).not.toHaveProperty("query");
-  expect(fake.requests[5]?.payload).toEqual({
-    action: "list",
-    workspaceId: "default",
-    chatKinds: ["home"],
-    principalId: "operator",
-    limit: 1,
-  });
-  store.dispose();
-});
-
-it("keeps the reader's Home in the sidebar whatever the search or however many newer chats", async () => {
-  const row = (taskId: string, extra: Record<string, unknown> = {}) => ({
-    taskId,
-    workspaceId: "default",
-    principalId: "operator",
-    status: "completed",
-    origin: "web",
-    createdAt: "2026-10-04T00:00:00.000Z",
-    updatedAt: "2026-10-04T00:00:00.000Z",
-    delegated: 0,
-    summary: null,
-    summaryState: null,
-    needs: [],
-    ownNeeds: [],
-    counts: { admissions: 1, tools: 0 },
-    followUps: 0,
-    title: taskId,
-    ...extra,
-  });
-  let principalId = "operator";
-  const { client } = fakeClient((_command, payload) => {
-    const asked = payload as { chatKinds?: string[]; needs?: string[] };
-    if (asked.chatKinds?.includes("home"))
-      return {
-        ok: true,
-        result: {
-          action: "list",
-          rows: [row("home-1", { chatKind: "home", status: "idle", title: "Home", principalId })],
-          truncated: false,
-        },
-      };
-    if (asked.needs !== undefined) return { ok: true, result: { action: "list", rows: [], truncated: false } };
-    return { ok: true, result: { action: "list", rows: [row("chat-1")], truncated: false } };
-  });
-  const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "home" });
-  await store.loadSessions({ query: "chat" });
-  expect(store.getSnapshot().directory?.rows.map((listed) => listed.taskId)).toEqual(["home-1", "chat-1"]);
-  // Nor is the household's pinned in its place, should an older owner answer with that.
-  principalId = "household";
-  await store.loadSessions({ query: "chat" });
-  expect(store.getSnapshot().directory?.rows.map((listed) => listed.taskId)).toEqual(["chat-1"]);
+  const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "one" });
+  await store.loadSessions();
+  expect(fake.requests).toEqual([{ command: "tasks", payload: { action: "sidebar", workspaceId: "default" } }]);
   store.dispose();
 });
 
@@ -4284,7 +4209,7 @@ describe("a root chat's workers' questions", () => {
     store.dispose();
   });
 
-  it("lists no worker in the sidebar, while its root's row counts its need and its questions are read again", async () => {
+  it("are read again with the list while their root's row counts their need", async () => {
     const at = "2026-09-19T12:00:00.000Z";
     const root = {
       taskId: "root",
@@ -4298,22 +4223,10 @@ describe("a root chat's workers' questions", () => {
       descendantNeeds: ["question"],
       counts: { admissions: 1, tools: 0 },
     };
-    const worker = {
-      taskId: "worker-1",
-      workspaceId: "default",
-      status: "input-required",
-      origin: "agent",
-      createdAt: at,
-      updatedAt: at,
-      needs: ["question"],
-      ownNeeds: ["question"],
-      counts: { admissions: 1, tools: 0 },
-      rootTaskId: "root",
-    };
-    const { client, fake } = fakeClient((command, payload) => {
+    const { client, fake } = fakeClient((command) => {
       if (command === "approvals")
         return { ok: true, result: { needs: [question("wait-1", "worker-1", "Which source?")], handoffs: [], truncated: false } };
-      return { ok: true, result: { action: "list", rows: "needs" in (payload as object) ? [root, worker] : [root], truncated: false } };
+      return { ok: true, result: { action: "list", rows: [root], truncated: false } };
     });
     const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "list" });
     await store.loadWorkerNeeds("root");

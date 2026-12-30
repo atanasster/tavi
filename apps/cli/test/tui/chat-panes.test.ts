@@ -13,6 +13,7 @@ import {
   relative,
   schedulesPane,
 } from "../../src/tui/panes.js";
+import { sidebarOf } from "../support/sidebar.js";
 
 /** `tavi chat`'s status panes: what a command is, and what each pane prints. */
 
@@ -595,20 +596,88 @@ describe("needsPane", () => {
 });
 
 describe("chatsPane", () => {
-  it("marks a private chat in /chats", () => {
-    const row = (taskId: string, memoryMode?: string) =>
-      ({
-        taskId,
-        status: "completed",
-        chatKind: "chat",
-        title: `${taskId} title`,
-        ...(memoryMode === undefined ? {} : { memoryMode }),
-      }) as never;
-    const lines = chatsPane({ rows: [row("task-p", "private"), row("task-o")], truncated: false } as never, "default", {
-      principalId: "operator",
-      homeOn: false,
-    });
+  const pane = (answer: ReturnType<typeof sidebarOf>, followed?: string) =>
+    chatsPane(answer, "default", { homeOn: true, ...(followed === undefined ? {} : { followed }) });
+
+  it("lists Home, what is pinned and each kind under the headings the web page has", () => {
+    const rows = [
+      { taskId: "task-h", section: "home", title: "Home" },
+      { taskId: "task-k", pinned: true },
+      { taskId: "task-m" },
+      { taskId: "task-s", section: "shared", members: ["p-sam"] },
+      { taskId: "task-r", section: "automatic" },
+      { taskId: "task-d", section: "devices", place: { kind: "device", id: "kitchen" } },
+    ] satisfies Parameters<typeof sidebarOf>[0];
+    const devices = [
+      { id: "kitchen", name: "Kitchen speaker", room: "Kitchen", connected: true },
+      { id: "lamp", name: "Lamp", connected: false },
+      { id: "old", name: "Old", connected: false, archived: true },
+    ] as const;
+    expect(pane(sidebarOf(rows, { devices: [...devices] }), "task-m").slice(1)).toEqual([
+      "    task-h  completed      Home",
+      "  Pinned",
+      "    task-k  completed      task-k title",
+      "  My chats 1",
+      "  ❯ task-m  completed      task-m title",
+      "  Shared 1",
+      "    task-s  completed      task-s title",
+      "  Devices 2",
+      "    task-d  connected      Kitchen speaker, Kitchen",
+      "    -       not connected  Lamp",
+      "  Automatic 1",
+      "      … 1 more: `tavi tasks` lists every chat",
+      "  /open <task-id> continues one; /home goes back to Home",
+    ]);
+  });
+
+  it("keeps the reader's own order, and lists what waits though its section is folded", () => {
+    const rows = [
+      { taskId: "task-m" },
+      { taskId: "task-r", section: "automatic", needs: ["approval"], status: "input-required" },
+      { taskId: "task-s", section: "shared" },
+    ] as const;
+    const text = pane(
+      sidebarOf(
+        rows.map((row) => ({ ...row, needs: "needs" in row ? [...row.needs] : [] })),
+        { layout: { order: ["automatic"], hidden: ["shared"] } },
+      ),
+    );
+    expect(text.filter((line) => /^ {2}\S/u.test(line)).slice(0, 2)).toEqual(["  Automatic 1", "  My chats 1"]);
+    expect(text.some((line) => line.includes("task-r"))).toBe(true);
+    expect(text.some((line) => line.includes("task-s"))).toBe(false);
+  });
+
+  it("says when there is nothing", () => {
+    expect(pane(sidebarOf([]))[1]).toBe("  none yet: your first message begins Home");
+  });
+
+  it("lists last what waits in a hidden section, or of a device that is gone", () => {
+    const answer = sidebarOf(
+      [
+        { taskId: "task-m" },
+        { taskId: "task-s", section: "shared", needs: ["question"] },
+        { taskId: "task-g", section: "devices", needs: ["approval"] },
+      ],
+      { layout: { hidden: ["shared"] } },
+    );
+    expect(pane(answer).slice(1, -1)).toEqual([
+      "  My chats 1",
+      "    task-m  completed  task-m title",
+      "  Needs you",
+      "    task-s  completed  task-s title",
+      "    task-g  completed  task-g title",
+    ]);
+  });
+
+  it("marks a private chat in /chats, and names no chat of a device only admins read", () => {
+    const closed = { taskId: "task-d", section: "devices", place: { kind: "device", id: "hall" } } as const;
+    const lines = pane(
+      sidebarOf([{ taskId: "task-p", memoryMode: "private" }, { taskId: "task-o" }, closed], {
+        devices: [{ id: "hall", name: "Hall", connected: true, closed: true }],
+      }),
+    );
     expect(lines.find((line) => line.includes("task-p"))).toContain("private · task-p title");
     expect(lines.find((line) => line.includes("task-o"))).not.toContain("private");
+    expect(lines.some((line) => line.includes("task-d"))).toBe(false);
   });
 });

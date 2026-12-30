@@ -221,6 +221,9 @@ export class DatabaseClient {
   ): Promise<StoreOperations["store.listTaskSessions"]["output"]> {
     return this.call("store.listTaskSessions", args);
   }
+  sidebarChats(...args: StoreOperations["store.sidebarChats"]["input"]): Promise<StoreOperations["store.sidebarChats"]["output"]> {
+    return this.call("store.sidebarChats", args);
+  }
   taskPrompts(...args: StoreOperations["store.taskPrompts"]["input"]): Promise<StoreOperations["store.taskPrompts"]["output"]> {
     return this.call("store.taskPrompts", args);
   }

@@ -39,6 +39,8 @@ export type SidebarChange = Readonly<z.infer<typeof SidebarChangeSchema>>;
 /** The sections of the sidebar below the pins, in the order they come in unless somebody moves them. */
 export const SIDEBAR_SECTIONS = ["mine", "people", "shared", "devices", "automatic"] as const;
 export type SidebarSection = (typeof SIDEBAR_SECTIONS)[number];
+/** How many rows each section shows before *See all*. */
+export const SIDEBAR_FIRST = { mine: 6, people: 5, shared: 5, devices: 8, automatic: 4 } as const satisfies Record<SidebarSection, number>;
 const sections = z.array(z.enum(SIDEBAR_SECTIONS)).max(SIDEBAR_SECTIONS.length);
 
 /** How one person has the sidebar laid out. Each part left out is as it comes. */
@@ -54,6 +56,13 @@ export const SidebarLayoutSchema = z.strictObject({
   told: z.literal(true).optional(),
 });
 export type SidebarLayout = Readonly<z.infer<typeof SidebarLayoutSchema>>;
+
+/** The order of the sections: as the reader moved them, and any they did not after those, as they come. */
+export function sectionOrder({ order = [] }: SidebarLayout): readonly SidebarSection[] {
+  return [...new Set([...order, ...SIDEBAR_SECTIONS])];
+}
+/** The folded sections: the automatic one, until the reader folds or unfolds any. */
+export const foldedSections = ({ folded }: SidebarLayout): readonly SidebarSection[] => folded ?? ["automatic"];
 
 const workspaceId = IdSchema;
 export const UiPreferencesPayloadSchema = z.discriminatedUnion("action", [

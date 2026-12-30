@@ -4,7 +4,7 @@ import type { TaskListRow } from "@tavi/contracts";
 
 import { CenterNav } from "../center/CenterNav.js";
 import type { CanvasStore } from "../chat/store/types.js";
-import { SessionDirectory } from "../sessions/SessionDirectory.js";
+import { Sidebar } from "../sessions/Sidebar.js";
 import type { SettingsWaiting } from "../settings/SettingsList.js";
 import type { OpenSettings } from "../settings/SettingsLink.js";
 import { SettingsNav } from "../settings/SettingsNav.js";
@@ -18,7 +18,7 @@ import type { useOwnerFeatures } from "./use-owner-features.js";
 /**
  * The shell's left zone: the Center's nav on the Center (a strip of tabs on a
  * phone) and Settings' on Settings (none on a phone, whose overview is the
- * list), the chat list on Chat and Ideas, each folded to its rail; nothing on
+ * list), the chats and devices everywhere else, each folded to its rail; nothing on
  * Setup.
  */
 export function ShellSidebar({
@@ -34,8 +34,10 @@ export function ShellSidebar({
   state,
   store,
   homeChat,
-  principal,
   current,
+  deviceId,
+  openChats,
+  openDevice,
   select,
   foldOnPhone,
   newSession,
@@ -65,8 +67,11 @@ export function ShellSidebar({
   readonly state: ReturnType<CanvasStore["getSnapshot"]>;
   readonly store: CanvasStore;
   readonly homeChat: boolean;
-  readonly principal: string | undefined;
   readonly current: ReturnType<typeof shellState>["current"];
+  /** The device whose page is on screen. */
+  readonly deviceId: string | undefined;
+  readonly openChats: ReturnType<typeof useChatNavigation>["openChats"];
+  readonly openDevice: ReturnType<typeof useChatNavigation>["openDevice"];
   readonly select: ReturnType<typeof useChatNavigation>["select"];
   /** On a phone, picking a chat folds the sidebar again. */
   readonly foldOnPhone: () => void;
@@ -111,14 +116,21 @@ export function ShellSidebar({
           <SidebarRail panel="settings" onExpand={() => setSidebar(true)} />
         )
       ) : sidebar ? (
-        <SessionDirectory
+        <Sidebar
           state={state}
           store={store}
           homeChat={homeChat}
-          principal={principal}
-          selected={current?.key}
-          onSelect={(taskId) => {
+          onScreen={route === "device" ? { deviceId } : route === "chats" ? {} : { taskId: current?.key }}
+          onOpenChat={(taskId) => {
             select(taskId);
+            foldOnPhone();
+          }}
+          onOpenDevice={(id) => {
+            openDevice(id);
+            foldOnPhone();
+          }}
+          onChats={(view) => {
+            openChats(view);
             foldOnPhone();
           }}
           onDelete={onDelete}

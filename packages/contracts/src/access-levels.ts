@@ -37,6 +37,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
   tasks: {
     "": "member",
     list: "member",
+    sidebar: "member",
     prompts: "member",
     transcript: "member",
     notices: "member",

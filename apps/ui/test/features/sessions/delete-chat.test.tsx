@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { DeleteChat } from "../../../src/features/sessions/DeleteChat.js";
-import { SessionDirectory } from "../../../src/features/sessions/SessionDirectory.js";
+import { Sidebar } from "../../../src/features/sessions/Sidebar.js";
 import { useChatDeletion } from "../../../src/features/sessions/use-chat-deletion.js";
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
 import { delay } from "../../../src/lib/delay.js";
 import { button, clickSettled, mountSettled, unmountAll } from "../../support/dom.js";
-import { taskRow as row } from "../../support/rows.js";
+import { listing, taskRow as row } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -75,7 +75,7 @@ function Listed({
   const state: CanvasState = {
     connection: "ready",
     runs: [],
-    directory: { rows: left, needs: [], needsTruncated: false, loading: false },
+    directory: listing(left),
   };
   const deletion = useChatDeletion(store, current, (taskId) => {
     setLeft((now) => now.filter((one) => one.taskId !== taskId));
@@ -84,13 +84,14 @@ function Listed({
   return (
     <>
       <main id="main" tabIndex={-1} />
-      <SessionDirectory
+      <Sidebar
         state={state}
         store={store}
         homeChat
-        principal="operator"
-        selected={current}
-        onSelect={() => undefined}
+        onScreen={{ taskId: current }}
+        onOpenChat={() => undefined}
+        onOpenDevice={() => undefined}
+        onChats={() => undefined}
         onDelete={deletion.ask}
       />
       {deletion.asked === undefined ? null : (
@@ -135,13 +136,8 @@ describe("deleting a chat", () => {
       row("trip", "Trip"),
       row("mine", "Mine", { principalId: "operator", members: ["p-sam"] }),
       row("sams", "Sam's", { principalId: "p-sam", members: ["operator"] }),
-      row("old", "Old", { archived: true }),
     ]);
     expect(["Home", "Trip", "Mine", "Sam's"].map((title) => page.querySelector(label(title)) !== null)).toEqual([false, true, true, false]);
-    // One that was archived is offered it as well.
-    expect(page.querySelector(label("Old"))).toBeNull();
-    await clickSettled(button(page, "Archived") ?? page.querySelector('[aria-label="Archived chats"]'));
-    expect(page.querySelector(label("Old"))).not.toBeNull();
   });
 
   it("says what goes and what stays, and forgets what the chat taught unless the box is cleared", async () => {
@@ -163,7 +159,7 @@ describe("deleting a chat", () => {
     // Not the open one: the page stays where it is.
     expect(leave).not.toHaveBeenCalled();
     expect(store.forget).toHaveBeenCalledWith("trip");
-    expect(store.loadSessions).toHaveBeenLastCalledWith(undefined, false, true);
+    expect(store.loadSessions).toHaveBeenLastCalledWith();
     expect(document.getElementById(ANNOUNCER_ID)?.textContent).toContain("Deleted Trip.");
   });
 

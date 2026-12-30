@@ -75,7 +75,7 @@ export function ShareChat({
 const INITIALS = 3;
 
 /** The initials of everybody in a shared chat but the reader, or a house for everyone at home; said in words, too. */
-export function PeopleInitials({ row, home }: { readonly row: TaskListRow; readonly home: AtHome }) {
+function PeopleInitials({ row, home }: { readonly row: TaskListRow; readonly home: AtHome }) {
   const t = useT();
   if (withEveryone(row))
     return (

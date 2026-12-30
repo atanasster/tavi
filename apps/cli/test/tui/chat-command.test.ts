@@ -31,6 +31,7 @@ import type { ServeHandle } from "../../src/server/serve.js";
 import { ATTACHED, capture, turns, useAttachedOwners } from "../support/attached-owner.js";
 import { ScriptedClient, subscription } from "../support/fake-client.js";
 import { BACKSPACE, CLEAR_SCROLLBACK, CTRL_C, fakeTty } from "../support/fake-tty.js";
+import { sidebarOf } from "../support/sidebar.js";
 
 /**
  * `tavi chat`: the TUI in a terminal of a fixed size,
@@ -2473,6 +2474,14 @@ describe("tavi chat over a scripted owner", () => {
             : [row("side-1", { title: "plan a trip", chatKind: "side" }), ...(home ? [HOME_ROW] : [])];
           return { ok: true, result: { action: "list", rows, truncated: false } };
         }
+        if (asked.action === "sidebar")
+          return {
+            ok: true,
+            result: sidebarOf([
+              { taskId: "side-1", title: "plan a trip" },
+              ...(home ? [{ taskId: "home-1", title: "Home", section: "home" as const }] : []),
+            ]),
+          };
         if (asked.action === "transcript") return { ok: true, result: { entries: asked.taskId === "home-1" ? [SAVED] : [] } };
         return asked.taskId === "home-1" ? HOME_RECORD : TASK_RECORD;
       };
@@ -2629,12 +2638,9 @@ describe("tavi chat over a scripted owner", () => {
       tty.type("/chats\r");
       await waitFor(() => tty.output().includes("/open <task-id> continues one; /home goes back to Home"));
       const output = tty.output();
-      expect(output).toContain("❯ home-1  Home  completed       Home");
-      expect(output.indexOf("home-1  Home")).toBeLessThan(output.indexOf("side-1  side"));
-      const listed = client.requests
-        .filter((request) => request.command === "tasks" && (request.payload as { action?: string }).action === "list")
-        .at(-1)?.payload;
-      expect((listed as { chatKinds?: string[] }).chatKinds).not.toContain("worker");
+      expect(output).toContain("❯ home-1  completed  Home");
+      expect(output).toContain("My chats 1");
+      expect(output.indexOf("❯ home-1")).toBeLessThan(output.indexOf("side-1  completed"));
       client.subscribed = {
         result: { replayed: 2, resync: false, truncated: false, roundsAnsweredBy: "client" },
         events: [

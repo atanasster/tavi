@@ -87,7 +87,7 @@ import { createHomeScreens, type HomeScreens } from "../features/device/home-scr
 import { HOME_TOOL_ID, opensPageOf, registerHomeTool } from "../features/device/home-tool.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
-import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
+import { deviceSignalsSource, sourceOf, type AskedDevice, type Listened, type WatchedDevice } from "../features/device/last-heard.js";
 import { deviceReach } from "../features/device/reach.js";
 import type { DeviceCalls } from "../features/device/calls.js";
 import { deviceChats } from "../features/device/device-chats.js";
@@ -314,6 +314,7 @@ import {
   type IpcParsedPayload,
   type SubscribeResult,
   type TaskLabelAnswer,
+  type TaskSidebarResult,
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
@@ -837,6 +838,7 @@ export async function serve(
     credentialsWritten: new Set(),
     answeringRuns: createAnsweringRuns(),
     conversationHolds: new Map(),
+    startedMs: Date.parse(runtime.clock.now()),
     stopping: false,
     resetRequested: false,
     shutdown: new AbortController(),
@@ -1061,15 +1063,13 @@ export async function serve(
       chats: chatsOfDevices(runtime, () => state.target.workspaceId),
     };
     // They are looked after on any owner: none of them can say that it has gone quiet.
-    const startedMs = Date.parse(runtime.clock.now());
     runtime.heartbeat.signals.install(
       "devices",
       deviceSignalsSource(async (whose) => {
         if (whose.workspaceId !== state.target.workspaceId) return undefined;
         const watched = (await reach.devices(whose)).filter(({ can }) => can.includes("read"));
         if (watched.length === 0) return undefined;
-        const door = await doorOf(runtime, state);
-        return [watched, { nowMs: Date.parse(runtime.clock.now()), heardSinceMs: door.heardSince(), startedMs }];
+        return [watched, await listenedOf(runtime, state)];
       }),
       "builtin",
     );
@@ -1528,6 +1528,8 @@ const DISPATCHED_IPC_COMMANDS = [
 interface DispatchState {
   /** The model connections the command line configured, whole: a device's reply wait reads one (`localReplyWithinMs`). */
   readonly startupConnections: readonly ProviderConnection[];
+  /** When this owner started, in ms: it knows nothing that a device said before. */
+  readonly startedMs: number;
   /** Set once shutdown begins: no new command is started after it. */
   stopping: boolean;
   /** A device owner's log of its spoken turns' stages (`stages.jsonl` in its state folder), set once it opens. */
@@ -1740,6 +1742,13 @@ async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<A
     catalogs: runtime.deviceCatalogs.of(device.id),
   };
 }
+
+/** When the devices are looked at now, and since when they could have been heard. */
+const listenedOf = async (runtime: TaviRuntime, state: DispatchState): Promise<Listened> => ({
+  nowMs: Date.parse(runtime.clock.now()),
+  heardSinceMs: (await doorOf(runtime, state)).heardSince(),
+  startedMs: state.startedMs,
+});
 
 /** The same, with which of its boards are connected now, and when each was last heard. */
 async function watchedNow(runtime: TaviRuntime, state: DispatchState, device: DeviceRecord): Promise<WatchedDevice> {
@@ -4996,12 +5005,17 @@ async function dispatchCommand(
         const reader = listedFor(viewer, listedIn);
         const { principalId: _whose, ...theirs } = asked;
         const filters = reader === undefined ? asked : { ...theirs, workspaceId: listedIn };
+        // Asked for their own alone, as a page asks for their Home: the household's is no admin's own.
+        const alsoHousehold = withHousehold(viewer) && !(reader !== undefined && asked.principalId === reader);
+        const page = await runtime.store.listTaskSessions(filters, {
+          reader,
+          household: alsoHousehold,
+          marksOf: principalOf(listedIn),
+          accounts: await accountsAreOn(runtime.store),
+        });
         // A chat's notes are counted as the operator keeps them, as its panel lists them: by the memory
         // service, after the page query, never by the list's own SQL.
         // A list without a workspace spans every one: each workspace's rows are counted as its operator keeps them.
-        // Asked for their own alone, as a page asks for their Home: the household's is no admin's own.
-        const alsoHousehold = withHousehold(viewer) && !(reader !== undefined && asked.principalId === reader);
-        const page = await runtime.store.listTaskSessions(filters, reader, alsoHousehold, principalOf(listedIn));
         const byWorkspace = new Map<string, string[]>();
         for (const row of page.rows) byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.taskId]);
         const counted = await Promise.all(
@@ -5018,6 +5032,49 @@ async function dispatchCommand(
           rows: page.rows.map((row) => (notes[row.taskId] === undefined ? row : { ...row, chatNotes: notes[row.taskId] })),
         };
         return { ok: true, result: listed };
+      }
+      if ("action" in taskInput && taskInput.action === "sidebar") {
+        const workspaceId = taskInput.workspaceId ?? DEFAULT_WORKSPACE_ID;
+        const reader = listedFor(viewer, workspaceId);
+        const principalId = principalOf(workspaceId);
+        if (principalId === undefined) return refuseKeyed("NOT_FOUND", "error.workspace.notConfigured", { workspaceId });
+        const accountsOn = await accountsAreOn(runtime.store);
+        const [{ chats, devices: marks }, layout, { sidebarDevices }, listened, { settings }] = await Promise.all([
+          runtime.store.sidebarChats(workspaceId, {
+            reader,
+            household: withHousehold(viewer),
+            marksOf: principalId,
+            accounts: accountsOn,
+          }),
+          repositories.sidebar.layout({ workspaceId, principalId }),
+          import("../features/device/sidebar.js"),
+          listenedOf(runtime, state),
+          repositories.workspaceSettings.get(workspaceId),
+        ]);
+        // Devices are served in one workspace: another one's sidebar has none.
+        const devices =
+          workspaceId !== state.target.workspaceId
+            ? []
+            : await sidebarDevices(
+                {
+                  registry: runtime.devices,
+                  holderOf: (id) => runtime.holders.of(id),
+                  accountsOn,
+                  watched: async (device) => await watchedNow(runtime, state, device),
+                  listened,
+                  rooms: settings.sensorHome?.rooms.map(({ name }) => name) ?? [],
+                },
+                viewer,
+                principalId,
+                marks,
+              );
+        const result: TaskSidebarResult = {
+          action: "sidebar",
+          ...chats,
+          devices: [...devices],
+          layout,
+        };
+        return { ok: true, result };
       }
       if ("action" in taskInput && taskInput.action === "prompts") {
         const { action: _action, ...filters } = taskInput;

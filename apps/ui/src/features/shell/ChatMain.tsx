@@ -246,7 +246,7 @@ export function ChatMain({
             <ShareChat
               key={`${workspaceId}:${chatRow.taskId}:share`}
               row={chatRow}
-              onChanged={() => void store.loadSessions(undefined, false, true)}
+              onChanged={() => void store.loadSessions()}
               onLeft={() => onLeft(chatRow.taskId)}
             />
           )

@@ -19,7 +19,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { button, click, flush, mount, unmountAll } from "../../support/dom.js";
-import { taskRow } from "../../support/rows.js";
+import { listing, taskRow } from "../../support/rows.js";
 
 /**
  * The shell, composed. Every part of it is asserted on its
@@ -75,6 +75,7 @@ function fakeStore(initial: CanvasState) {
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
     mark: async () => true,
+    arrange: async () => true,
     forget: () => undefined,
     openTask: async (taskId) => void opened.push(taskId),
     getSnapshot: () => state,
@@ -119,35 +120,16 @@ function fakeStore(initial: CanvasState) {
 }
 
 /** The chat list's rows for `runs`' tasks, as the owner would list them: the sidebar shows those. */
-const listed = (runs: readonly CanvasRun[]): NonNullable<CanvasState["directory"]> => ({
-  rows: [
+const listed = (runs: readonly CanvasRun[]): NonNullable<CanvasState["directory"]> =>
+  listing([
     ...new Map(
-      runs.flatMap((entry): [string, TaskListRow][] =>
-        entry.run.taskId === undefined
+      runs.flatMap(({ prompt, run: { taskId } }): [string, TaskListRow][] =>
+        taskId === undefined
           ? []
-          : [
-              [
-                entry.run.taskId,
-                {
-                  taskId: entry.run.taskId,
-                  workspaceId: "default",
-                  status: "completed",
-                  origin: "web",
-                  title: entry.prompt,
-                  createdAt: "2026-10-04T00:00:00Z",
-                  updatedAt: "2026-10-04T00:00:00Z",
-                  needs: [],
-                  counts: { admissions: 1, tools: null },
-                },
-              ],
-            ],
+          : [[taskId, taskRow(taskId, prompt, { createdAt: "2026-10-04T00:00:00Z", updatedAt: "2026-10-04T00:00:00Z" })]],
       ),
     ).values(),
-  ],
-  needs: [],
-  needsTruncated: false,
-  loading: false,
-});
+  ]);
 
 /** An owner that never answers: the model target's read stays open. */
 const silent: SettingsClient = { request: () => new Promise<never>(() => undefined) };
@@ -631,7 +613,7 @@ describe("the shell", () => {
     await settle();
     expect(sent.find((entry) => entry["action"] === "rename")).toMatchObject({ taskId: "task-1", title: "Site audit" });
     expect(page.querySelector(".chat-panel-title h2")?.textContent).toBe("Site audit");
-    expect(loads.slice(before)).toEqual([[undefined, false, true]]);
+    expect(loads.slice(before)).toEqual([[]]);
     // Escape leaves the name as it was; "Use the generated name" goes back.
     await click(page.querySelector('.chat-panel-title [aria-label="Rename this chat"]'));
     await act(async () =>
@@ -684,7 +666,7 @@ describe("the shell", () => {
     const before = loads.length;
     await click([...page.querySelectorAll(".chat-panel-editor button")].find((node) => node.textContent === "Save"));
     for (let index = 0; index < 4; index += 1) await act(async () => undefined);
-    expect(loads.slice(before)).toEqual([[undefined, false, true]]);
+    expect(loads.slice(before)).toEqual([[]]);
   });
 
   it("reads the session list again after the panel adds a chat note", async () => {
@@ -734,7 +716,7 @@ describe("the shell", () => {
     const before = loads.length;
     await act(async () => (page.querySelector(".chat-panel-add") as HTMLFormElement).requestSubmit());
     for (let index = 0; index < 4; index += 1) await act(async () => undefined);
-    expect(loads.slice(before)).toEqual([[undefined, false, true]]);
+    expect(loads.slice(before)).toEqual([[]]);
   });
 
   it("drops a rename begun on one chat when another opens", async () => {
@@ -1103,7 +1085,7 @@ describe("the shell", () => {
     const { store, publish } = fakeStore({ connection: "ready", runs: first, directory: listed(first) });
     const page = await mount(<App store={store} client={silent} workspaceId="default" />);
     await click(page.querySelector(".session"));
-    expect(page.querySelector(".session.current")?.textContent).toContain("first");
+    expect(page.querySelector(".session-item.current")?.textContent).toContain("first");
     // A second prompt arrives, in a chat of its own.
     const both = [
       run("ui-1", "first", { taskId: "task-1", status: "running" }),
@@ -1111,7 +1093,7 @@ describe("the shell", () => {
     ];
     await act(async () => publish({ connection: "ready", runs: both, directory: listed(both) }));
     // The reader's choice survives the re-keying rather than jumping to the newest.
-    expect(page.querySelector(".session.current")?.textContent).toContain("first");
+    expect(page.querySelector(".session-item.current")?.textContent).toContain("first");
     expect(page.querySelector(".task-header")?.textContent).toContain("first");
   });
 });
@@ -1229,7 +1211,7 @@ it("turns a chat's memory on or off in Setup's Memory, never in the header, and 
   const { store } = fakeStore({
     connection: "ready",
     runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })],
-    directory: { rows: [row("task-1")], needs: [], needsTruncated: false, loading: false },
+    directory: listing([row("task-1")]),
   });
   const page = await mount(<App store={store} client={client} workspaceId="default" />);
   // The tab stored before the panel was three opens Setup on Memory, where the switch says its state in words.
@@ -1247,7 +1229,7 @@ it("turns a chat's memory on or off in Setup's Memory, never in the header, and 
   const secret = fakeStore({
     connection: "ready",
     runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })],
-    directory: { rows: [row("task-1", { memoryMode: "private" })], needs: [], needsTruncated: false, loading: false },
+    directory: listing([row("task-1", { memoryMode: "private" })]),
   });
   const hidden = await mount(<App store={secret.store} client={client} workspaceId="default" />);
   expect(hidden.querySelector(".task-header .memory-mode-private")).not.toBeNull();
@@ -1272,7 +1254,7 @@ it("opens history rows, and keeps an archived chat that needs you in the list", 
   const fake = fakeStore({
     connection: "ready",
     runs: [run("live", "Old question", { taskId: "old", status: "waiting" })],
-    directory: { rows: [row], needs: [row], needsTruncated: false, loading: false },
+    directory: listing([row]),
   });
   const opened: string[] = [];
   const page = await mount(
@@ -1287,8 +1269,8 @@ it("opens history rows, and keeps an archived chat that needs you in the list", 
       workspaceId="default"
     />,
   );
-  expect(page.textContent).toContain("Keyword search");
-  expect(page.textContent).toContain("Needs you");
+  expect(page.textContent).toContain("Search chats and devices");
+  expect(page.textContent).toContain("1 needs you");
   expect(page.querySelector('[aria-label="unread"]')).toBeNull();
   await click(page.querySelector(".session"));
   expect(opened).toEqual(["old"]);
@@ -1297,38 +1279,14 @@ it("opens history rows, and keeps an archived chat that needs you in the list", 
     fake.publish({
       connection: "ready",
       runs: [],
-      directory: { rows: [archived], needs: [archived], needsTruncated: false, loading: false },
+      directory: listing([archived]),
     }),
   );
-  expect(page.querySelector(".session")?.textContent).toContain("Old question");
-  await click([...page.querySelectorAll(".sidebar button")].find((button) => button.textContent === "Archived"));
   expect(page.querySelector(".session")?.textContent).toContain("Old question");
   expect(page.querySelector('[aria-label="Unpin Old question"]')).not.toBeNull();
 });
 
-it("marks a session that keeps its own instructions or notes", async () => {
-  const base = {
-    workspaceId: "default",
-    status: "completed" as const,
-    origin: "ipc" as const,
-    createdAt: "2026-09-29T00:00:00Z",
-    updatedAt: "2026-09-29T00:00:00Z",
-    needs: [],
-    counts: { admissions: 1, tools: null },
-  };
-  const rows = [
-    { ...base, taskId: "a", title: "With both", chatInstructions: true as const, chatNotes: 2 },
-    { ...base, taskId: "b", title: "Plain" },
-  ];
-  const fake = fakeStore({ connection: "ready", runs: [], directory: { rows, needs: [], needsTruncated: false, loading: false } });
-  const page = await mount(<App store={fake.store} client={silent} workspaceId="default" />);
-  const session = (title: string) => [...page.querySelectorAll(".session")].find((node) => node.textContent?.includes(title));
-  expect(session("With both")?.querySelector('[aria-label="has its own instructions"]')).not.toBeNull();
-  expect(session("With both")?.querySelector('[aria-label="2 chat notes"]')?.textContent).toBe("2");
-  expect(session("Plain")?.querySelector(".session-marks")).toBeNull();
-});
-
-it("marks a chat that came from a chat app with the app's name, and a conversation's Home with its kind", async () => {
+it("marks a chat that came from a chat app with the app's name", async () => {
   const base = {
     workspaceId: "default",
     status: "completed" as const,
@@ -1368,14 +1326,13 @@ it("marks a chat that came from a chat app with the app's name, and a conversati
       return { ok: true, result: [] };
     },
   };
-  const fake = fakeStore({ connection: "ready", runs: [], directory: { rows, needs: [], needsTruncated: false, loading: false } });
+  const fake = fakeStore({ connection: "ready", runs: [], directory: listing(rows) });
   const page = await mount(<App store={fake.store} client={client} workspaceId="default" />);
   await flush();
   const mark = (title: string) =>
     [...page.querySelectorAll(".session")].find((node) => node.textContent?.includes(title))?.querySelector(".session-mark");
-  expect(mark("Now")?.textContent).toBe("Telegram DM");
+  expect(mark("Now")?.textContent).toBe("Telegram");
   expect(mark("Before new")?.textContent).toBe("Telegram");
-  expect(mark("Before new")?.getAttribute("title")).toBe("From Telegram");
   // A reminder is not a chat app: no mark.
   expect(mark("Reminder") ?? null).toBeNull();
 });
@@ -1400,12 +1357,12 @@ it("shows the pins and archive that come with the list, and marks a row in the s
     listedRow("plain", "Plain", { unread: true }),
     listedRow("first", "Kept on top", { pinned: true }),
   ];
-  const fake = fakeStore({ connection: "ready", runs: [], directory: { rows, needs: [], needsTruncated: false, loading: false } });
+  const fake = fakeStore({ connection: "ready", runs: [], directory: listing(rows) });
   const marked: unknown[] = [];
   const store: CanvasStore = {
     ...fake.store,
     mark: async (chosen, change) => {
-      marked.push([chosen.map(({ taskId }) => taskId), change]);
+      marked.push([chosen.map(({ id }) => id), change]);
       return true;
     },
   };
@@ -1417,18 +1374,14 @@ it("shows the pins and archive that come with the list, and marks a row in the s
   expect(page.querySelectorAll('[aria-label="unread"]')).toHaveLength(1);
   await click(page.querySelector('[aria-label="Pin Plain"]'));
   await click(page.querySelector('[aria-label="Archive Plain"]'));
-  await click([...page.querySelectorAll(".sidebar button")].find((button) => button.textContent === "Archived"));
-  expect(titles().some((title) => title.includes("Old task"))).toBe(true);
-  await click(page.querySelector('[aria-label="Unarchive Old task"]'));
   expect(marked).toEqual([
     [["plain"], { pinned: true }],
     [["plain"], { archived: true }],
-    [["old"], { archived: false }],
   ]);
 });
 
 it("says the chats list is empty only once the owner answered with nothing, never beside a refusal", async () => {
-  const empty = fakeStore({ connection: "ready", runs: [], directory: { rows: [], needs: [], needsTruncated: false, loading: false } });
+  const empty = fakeStore({ connection: "ready", runs: [], directory: listing([]) });
   const page = await mount(<App store={empty.store} client={silent} workspaceId="default" />);
   expect(page.querySelector(".sidebar")?.textContent).toContain("No chats yet.");
   const refused = fakeStore({
@@ -1438,7 +1391,7 @@ it("says the chats list is empty only once the owner answered with nothing, neve
   });
   const other = await mount(<App store={refused.store} client={silent} workspaceId="default" />);
   expect(other.querySelector(".sidebar")?.textContent).toContain("owner unreachable");
-  expect(other.querySelector(".sidebar")?.textContent).not.toMatch(/No chats yet|No matching chats|archived\./);
+  expect(other.querySelector(".sidebar")?.textContent).not.toMatch(/No chats yet|archived\./);
 });
 
 it("starts a new chat from the panel: an empty canvas until the next prompt's entry appears", async () => {
@@ -1452,7 +1405,7 @@ it("starts a new chat from the panel: an empty canvas until the next prompt's en
   expect(page.querySelector(".task-header")).toBeNull();
   expect(page.textContent).toContain("Ask Tavi something to start a chat.");
   expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Start a new chat…");
-  expect(page.querySelector(".session.current")).toBeNull();
+  expect(page.querySelector(".session-item.current")).toBeNull();
   // The prompt's own entry ends the draft: the canvas follows it.
   await act(async () =>
     fake.publish({
@@ -1625,7 +1578,7 @@ describe("Home", () => {
       const fake = fakeStore({
         connection: "ready",
         runs: [run("t", "Rome?", { taskId: "trip", status: "completed" }, { restored: true })],
-        directory: { rows, needs: [], needsTruncated: false, loading: false },
+        directory: listing(rows),
         next: { kind: "continue", taskId: "trip" },
       });
       const { client: home } = owner(on, on ? [homeRow] : []);
@@ -2072,7 +2025,7 @@ describe("approval decisions", () => {
       const fake = fakeStore({
         connection: "ready",
         runs,
-        directory: { rows: [taskRow("task-1", "Kitchen", extra)], needs: [], needsTruncated: false, loading: false },
+        directory: listing([taskRow("task-1", "Kitchen", extra)]),
       });
       const page = await mount(<App store={fake.store} client={silent} workspaceId="default" />);
       return [...page.querySelectorAll(".round button")].map((button) => button.textContent);
@@ -2602,7 +2555,7 @@ it("refreshes the workspace inbox while the sidebar is hidden, but pauses in a h
   const original = Object.getOwnPropertyDescriptor(document, "hidden");
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   try {
-    const fake = fakeStore({ connection: "ready", runs: [], directory: { rows: [], needs: [], loading: false, needsTruncated: false } });
+    const fake = fakeStore({ connection: "ready", runs: [], directory: listing([]) });
     let reads = 0;
     const page = await mount(
       <App
@@ -2744,10 +2697,10 @@ it("lists the chat's saved files in the panel's Files tab, opens one's facts in 
   const both = [...first, run("other", "another task", { taskId: "task-2", status: "completed" })];
   await act(async () => fake.publish({ connection: "ready", runs: both, directory: listed(both) }));
   // The picked chat holds, and so does its opened file, until the reader switches chats.
-  expect(page.querySelector(".session.current")?.textContent).toContain("p");
+  expect(page.querySelector(".session-item.current")?.textContent).toContain("p");
   expect(files()?.querySelector(".held-file-open")).not.toBeNull();
   await click(row("another task"));
-  expect(page.querySelector(".session.current")?.textContent).toContain("another task");
+  expect(page.querySelector(".session-item.current")?.textContent).toContain("another task");
   expect(files()?.querySelector(".held-file-open") ?? null).toBeNull();
 });
 

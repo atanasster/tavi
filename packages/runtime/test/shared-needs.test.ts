@@ -11,8 +11,8 @@ async function chat() {
   const { tasks, center, ask } = await chatOfTwo(store);
   /** The chat as `principalId`'s list shows it: what waits for them, whom else it waits for, and their count of approvals. */
   const listOf = async (principalId: string | undefined) => {
-    const [row] = store.listTaskSessions({ workspaceId: "default" }, principalId).rows;
-    const inbox = store.listTaskSessions({ workspaceId: "default", needs: ["approval"] }, principalId).rows.length;
+    const [row] = store.listTaskSessions({ workspaceId: "default" }, { reader: principalId }).rows;
+    const inbox = store.listTaskSessions({ workspaceId: "default", needs: ["approval"] }, { reader: principalId }).rows.length;
     const { counts } = await center.summary({
       workspaceId: "default",
       principalId: principalId ?? "operator",
@@ -25,7 +25,7 @@ async function chat() {
     return { needs: row?.needs, own: row?.ownNeeds, waitsFor: row?.waitsFor, inbox, counted: counts.approvals };
   };
   const isListed = (principalId: string, taskIds: string[]): boolean =>
-    store.listTaskSessions({ workspaceId: "default", taskIds }, principalId).rows.length > 0;
+    store.listTaskSessions({ workspaceId: "default", taskIds }, { reader: principalId }).rows.length > 0;
   return { tasks, ask, listOf, isListed };
 }
 

@@ -6,7 +6,7 @@ import { TaviMark, Wordmark } from "../../ui/TaviMark.js";
 import { Tabs } from "../../ui/Tabs.js";
 import type { CanvasState } from "../chat/store/types.js";
 import { AskingDot } from "./AskingDot.js";
-import { ROUTES, type Route } from "./route.js";
+import { ROUTES, tabOf, type Route } from "./route.js";
 import { Failure } from "../../ui/Parts.js";
 import { useWorkspace } from "./Workspace.js";
 import { Command } from "../../ui/Command.js";
@@ -93,7 +93,7 @@ export function Bar({
         {focused ? (
           <span className="bar-context">{t("shell.bar.setup")}</span>
         ) : (
-          <Tabs label={t("shell.bar.pages")} className="views" items={routes} current={route} onPick={onRoute} />
+          <Tabs label={t("shell.bar.pages")} className="views" items={routes} current={tabOf(route)} onPick={onRoute} />
         )}
         <span className="bar-spacer" />
         {/* Seen, not announced here: the page has one live region

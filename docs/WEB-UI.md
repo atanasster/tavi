@@ -384,22 +384,46 @@ list is compact, its rows at its search field's size.
 
 ### The chats list
 
-Chats are grouped by **Needs you**, **Working**, then **Stopped**, **Failed** and
-**Completed** by day, newest day first, in the workspace's time zone: what a
-fleet is read for is which one needs you, not which is newest. A finished chat
-you send another message in moves under **Working** as soon as it is sent, and
-under how that turn ended once it does, without waiting for the list to be
-read again. A chat you
-stopped is not done, so it has a heading of its own, and a reply goes on in it; so does one that failed. A pen marks a chat with instructions of its own, and a
-bookmark with a count the notes it keeps.
+The list is Home, what you pinned, and then five sections: **My chats**, **People**
+(who writes to Tavi from a chat app, and groups there), **Shared** (chats you
+are in with others at home), **Devices**, and **Automatic** (the chats of
+schedules, reminders, routines and `tavi run`). An empty section is not
+shown. Each has its name and how many it holds, shows its first rows, and ends in
+**See all**, which opens the section on a page of its own (`/chats/mine`) with
+a search and the older chats a page at a time.
 
-- Each chat can be pinned to the top or archived out of the list (the
-  **Archived** toggle below the list brings the archive up), even one that needs you, which the
-  Center's Needs queue still lists. A chat's unread dot clears once you have
-  looked at it. These marks are the owner's, kept per workspace under the data
-  directory (`ui/`), not the browser's, so they survive `tavi ui` restarting on
-  a new port. Beside them, the bin deletes the chat for good, archived or not
+A row is a picture of what it is, its name, and one thing at the right: **Needs
+you**, **Working…**, **Failed** until you have opened it, or when it was last
+touched. A square is a chat with Tavi, a circle is people, and a device has a dot
+that is filled while it is connected. A finished chat you send another message in
+reads **Working…** as soon as it is sent.
+
+- **What needs you** is counted in a strip on top. Pressing it leaves only
+  those, from folded and hidden sections too, and pressing it again brings the
+  rest back. A chat that needs you is always listed, though its section is folded
+  or it is archived.
+- **Devices** are listed by room, one row each whatever was said to it and
+  when: opening it opens the chat it speaks in now. At the right it says that it is
+  away and for how long, that its battery is low, or what it measures. **Mine**
+  marks a device that is yours alone. One nobody has talked to, or whose chat
+  only admins read, opens a page that says so with its room and state. When the owner cannot tell, nothing is said.
+- **Search** covers every chat, archived or not, by its name, its summary, its first
+  words and its last answer, and devices by name and room; what it finds stands in
+  place of the list. It takes `status:` and `origin:` as well
+  (`status:failed, origin:schedule`).
+- The button beside the search has **Arrange the list…**, where sections are moved, hidden
+  or shown and devices stand by room or not, **All devices** and **Archived chats**. How you
+  arranged and folded the list is kept for you by the owner, so it is the same on
+  every screen.
+- Each chat can be pinned to the top or archived out of the list, and a device
+  pinned or hidden from it; the **Devices** page has the hidden ones, and your
+  earlier chats with devices, those you removed or gave away too. A chat's unread dot clears once you have looked at
+  it. These marks are kept by the owner, each person's their own, and stay on the
+  place: a pinned device or conversation stays pinned when a new chat begins there.
+  Beside them, the bin deletes the chat for good, archived or not
   ([below](#deleting-a-chat)).
+- While Tavi cannot be reached, the list stays as it was, and says that it
+  may be old.
 - The **+** beside the list (**New side chat**, or **New chat** with Home off)
   starts a new chat: the canvas empties and the next prompt starts a chat of
   its own. With a chat open it is a side chat of that one, and the box says
@@ -419,11 +443,8 @@ bookmark with a count the notes it keeps.
   beside the button that shows the chat's panel. There, pulling the chat down
   past its top does not reload the page; pulling from the header does. Picking a chat there
   opens it, whichever route you were on.
-- A worker is never listed as a chat, nor as a row of its own under Needs you:
-  the chat that delegated to it carries its need: it reads **needs you**, Home
-  too, and its badge counts it.
-- Schedule, reminder, routine and `tavi run` fires are grouped under
-  **Activity** (one that needs you under **Needs you**).
+- A worker is never listed as a chat: the chat that delegated to it carries its
+  need, and reads **Needs you**, Home too.
 
 The header, the panel and the chats list all use the owner's name for a chat:
 your rename, its generated title, or **Home** for your Home.
@@ -438,9 +459,9 @@ another), which begins with background from it and reads its chat notes (see
 [TERMINAL-UI.md](TERMINAL-UI.md#side-chats)), or a chat of its own when none is
 open.
 
-- The chats list pins Home on top, whatever you search and however many chats
-  are newer, shown **ready** between turns (status `idle`, never `completed`), and lists
-  side chats under the chat they came from. Before Home's first message it is
+- The chats list has Home on top, however many chats are newer, and lists a side
+  chat under the chat it came from where that one is shown, unless it needs you.
+  One begun from Home stands in **My chats** by itself. Before Home's first message it is
   listed there all the same, as **Home** with "No messages yet": choosing it
   opens an empty Home, and the message you send there starts it, whatever chat
   you had open before.
@@ -477,10 +498,9 @@ it **Only you**), nor is a chat from a messaging app, a schedule or a device. A
 chat with a turn queued, running or waiting is first shared once that turn is
 over.
 
-- The chats list has a **Shared** section after Home, whoever began the chat,
-  with the initials of the others in it. One that needs you is under **Needs
-  you** as any other, and one that waits for somebody else reads **needs
-  ‹name›**.
+- The chats list has a **Shared** section, whoever began the chat, with
+  somebody else in it as its picture. One that
+  waits for somebody else reads **needs ‹name›**.
 - Each message carries its sender's name, and the box says who will see yours:
   "Message as Maya. Sam and Leo will see it."
 - Each turn is its sender's. What Tavi asks during it, an approval, a question
@@ -1771,6 +1791,8 @@ the main column until the chat or page is ready:
 | `/center/schedule/routines/<routineId>` | A routine's page; `/runs/<runId>` beneath it is one of its runs |
 | `/center/schedule/reminders/<reminderId>` | A reminder's page |
 | `/center/schedule/schedules/<scheduleId>` | A plain schedule's page |
+| `/chats/<section>` | A section of the chats list whole: `mine`, `people`, `shared`, `devices`, `automatic`, or everything `archived` |
+| `/devices/<deviceId>` | A device with no chat for you to open: its room and state |
 | `/ideas` | The Ideas tab |
 | `/welcome`, `/welcome/<stepId>` | Setup's Welcome, at that step (`?all=1` walks every step) |
 | `/settings` | Settings' overview; an unknown page of Settings opens it too |
@@ -1906,7 +1928,7 @@ page follows it again.
 | **Loopback UI Bridge & Plugin Route** | `apps/cli/src/server/ui-bridge.ts`, `apps/cli/src/server/plugin-ui-route.ts` | Binds `127.0.0.1`, exchanges one-time fragment tokens for a 12-hour session cookie + tab secret, proxies authorized IPC commands and WebSocket event streams to the owner, and serves CSP-isolated plugin UI assets at `/plugin-ui/<plugin-id>/<content-hash>/<path>`. |
 | **Browser Client (`@tavi/client/browser`)** | `packages/client/src/browser.ts`, `packages/client/src/browser/*`, `packages/client/src/reduce-run.ts` | Browser-safe HTTP + WebSocket client (`websocket.ts`), run-event state reducer, and cursor management. |
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
-| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, workers' cards and read-only view, and the right-hand chat panel (Activity with what is coming up, Files, and Setup: instructions, memory, other chats, details) (`Activity`, `Files`, `Setup`, with `Schedule`, `Memory`, `Instructions`, `Reach` and `Details` inside them). |
+| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Sidebar (Home, pinned, **My chats** / **People** / **Shared** / **Devices** / **Automatic**) and its *See all* pages, composer + model picker, Markdown/KaTeX transcript with each turn's steps, workers' cards and read-only view, and the right-hand chat panel (Activity with what is coming up, Files, and Setup: instructions, memory, other chats, details) (`Activity`, `Files`, `Setup`, with `Schedule`, `Memory`, `Instructions`, `Reach` and `Details` inside them). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
 | **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings' overview, list and search (`SettingsOverview.tsx`, `SettingsList.tsx`, `settings-index.ts`), its pages (`SettingsPage.tsx`) and the people and their QR-code / deep-link channel pairing (`People.tsx`, `PersonPage.tsx`, `ChannelPeople.tsx`, `QrCode.tsx`); apps and channels, a page each (`ConnectedApps.tsx`, `AppDetail.tsx`, `ChannelAccount.tsx`). |
 

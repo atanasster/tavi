@@ -47,6 +47,7 @@ export type StoreOperations = {
   "store.listSaverTables": { input: Parameters<SqliteStore["listSaverTables"]>; output: ReturnType<SqliteStore["listSaverTables"]> };
   "store.listArtifacts": { input: Parameters<SqliteStore["listArtifacts"]>; output: ReturnType<SqliteStore["listArtifacts"]> };
   "store.listTaskSessions": { input: Parameters<SqliteStore["listTaskSessions"]>; output: ReturnType<SqliteStore["listTaskSessions"]> };
+  "store.sidebarChats": { input: Parameters<SqliteStore["sidebarChats"]>; output: ReturnType<SqliteStore["sidebarChats"]> };
   "store.taskPrompts": { input: Parameters<SqliteStore["taskPrompts"]>; output: ReturnType<SqliteStore["taskPrompts"]> };
   "store.taskNeeds": { input: Parameters<SqliteStore["taskNeeds"]>; output: ReturnType<SqliteStore["taskNeeds"]> };
   "store.listTasks": { input: Parameters<SqliteStore["listTasks"]>; output: ReturnType<SqliteStore["listTasks"]> };

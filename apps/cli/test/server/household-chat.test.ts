@@ -1,6 +1,7 @@
 import {
   ATTENDED_TASK_POLICY,
   canonicalJson,
+  TaskSidebarResultSchema,
   HOUSEHOLD_PRINCIPAL_ID,
   type CenterSummaryAnswer,
   type ClientEvent,
@@ -110,6 +111,35 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
       (await repositories.reminders.listTodos({ workspaceId: "default", principalId, statuses: ["open"], limit: 10 })).todos.length;
     await waitFor(async () => (await listed(HOUSEHOLD_PRINCIPAL_ID)) === 1);
     expect([await listed(ADMIN), await listed(ANA)]).toEqual([0, 0]);
+  });
+
+  it("is in an admin's sidebar with its device, and a member's has the device alone", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { ana, sam } = await pagesOf(home);
+    const sidebar = async (page: typeof ana) => TaskSidebarResultSchema.parse((await page("tasks", { action: "sidebar" })).result);
+    // Nobody spoke to it: it is there all the same.
+    expect((await sidebar(ana)).devices).toMatchObject([{ id: "kitchen", name: "Kitchen" }]);
+    const { taskId } = await home.say("What is on my calendar?");
+    const [admins, members] = [await sidebar(ana), await sidebar(sam)];
+    expect(admins.rows.find((row) => row.taskId === taskId)).toMatchObject({
+      deviceId: "kitchen",
+      section: "devices",
+      place: { kind: "device", id: "kitchen" },
+    });
+    expect(admins.devices).toHaveLength(1);
+    expect(admins.devices[0]).not.toHaveProperty("closed");
+    expect(JSON.stringify(members)).not.toContain(taskId);
+    expect(members.devices).toMatchObject([{ id: "kitchen", closed: true }]);
+    // It has a row in each list, so each may mark it for themselves.
+    const pin = { action: "mark", places: [{ kind: "device", id: "kitchen" }], change: { pinned: true } };
+    expect(await sam("ui-preferences", pin)).toMatchObject({ ok: true });
+    expect((await sidebar(sam)).devices).toMatchObject([{ pinned: true }]);
+    expect((await sidebar(ana)).devices[0]).not.toHaveProperty("pinned");
+    // Given to Ana it is hers, and in nobody else's sidebar.
+    await home.runtime.devices.belongs(DEVICE, ANA);
+    expect((await sidebar(ana)).devices).toMatchObject([{ id: "kitchen", mine: true }]);
+    expect((await sidebar(sam)).devices).toEqual([]);
   });
 
   it("is written in by an admin from the app, as the household's still", async () => {

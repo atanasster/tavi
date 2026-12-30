@@ -9,8 +9,10 @@ import type {
   PluginCommandView,
   RunPayload,
   SidebarChange,
-  TaskListFilters,
+  SidebarLayout,
+  SidebarPlace,
   TaskListRow,
+  TaskSidebarResult,
   TranscriptMemoryUsed,
 } from "@tavi/contracts";
 
@@ -19,6 +21,9 @@ import type { PendingRoundCard } from "../../center/inbox-model.js";
 import type { CallDecision } from "../tasks-api.js";
 import type { RecordedMessage } from "./record.js";
 import type { Said } from "./said.js";
+
+/** The sidebar as the owner has it: which chat stands where, by id, its devices, and how its reader has it laid out. */
+export type Sidebar = Omit<TaskSidebarResult, "action" | "rows">;
 
 /** An answer sent from this page to a worker's question, and the question it answered. */
 export interface WorkerAnswer {
@@ -159,13 +164,15 @@ export interface CanvasState {
   readonly commandAnswer?: { readonly name: string; readonly text: Said; readonly failed?: true };
   readonly directory?: {
     readonly observedNeeds?: Readonly<Record<string, string>>;
+    /** Every chat the sidebar names, the one last touched first. */
     readonly rows: readonly TaskListRow[];
+    /** Those of them that need the reader. */
     readonly needs: readonly TaskListRow[];
-    /** The chats on the page that neither holds: past the list's end, or left out by a search. */
+    /** The chats on the page that it does not name. */
     readonly open?: readonly TaskListRow[];
-    readonly nextCursor?: string;
-    /** There is nothing to list, and only because every chat is archived. */
-    readonly allArchived?: boolean;
+    /** Where each stands in the sidebar, its devices and how it is laid out; absent until it was first read. */
+    readonly sidebar?: Sidebar;
+    /** More need the reader than are named. */
     readonly needsTruncated: boolean;
     readonly loading: boolean;
     readonly error?: Said;
@@ -304,9 +311,11 @@ export interface TaskMemory {
 }
 
 export interface CanvasStore {
-  loadSessions(filters?: TaskListFilters, more?: boolean, refresh?: boolean): Promise<void>;
-  /** Pins, archives or marks the places of these rows as read. Answers whether the owner took it. */
-  mark(rows: readonly TaskListRow[], change: SidebarChange): Promise<boolean>;
+  loadSessions(): Promise<void>;
+  /** Pins, archives or marks these places as read. Answers whether the owner took it. */
+  mark(places: readonly SidebarPlace[], change: SidebarChange): Promise<boolean>;
+  /** Keeps how the reader has the sidebar laid out, whole. Answers whether the owner took it. */
+  arrange(layout: SidebarLayout): Promise<boolean>;
   openTask(taskId: string): Promise<void>;
   answerQuestion(id: string, text: string): void;
   /** Read what root chat `rootTaskId`'s workers wait on the reader for. */

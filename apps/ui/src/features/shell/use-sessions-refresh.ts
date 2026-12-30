@@ -10,13 +10,13 @@ export function useSessionsRefresh(store: CanvasStore, state: ReturnType<CanvasS
     .join("|");
   usePoll(
     () => {
-      if (!document.hidden && !store.getSnapshot().directory?.loading) void store.loadSessions(undefined, false, true);
+      if (!document.hidden && !store.getSnapshot().directory?.loading) void store.loadSessions();
     },
     LIVE_POLL_MS,
     { visibility: true },
     [store],
   );
   useEffect(() => {
-    if (!document.hidden && !store.getSnapshot().directory?.loading) void store.loadSessions(undefined, false, true);
+    if (!document.hidden && !store.getSnapshot().directory?.loading) void store.loadSessions();
   }, [store, inboxVersion]);
 }

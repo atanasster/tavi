@@ -75,6 +75,8 @@ export function dispatchStore(store: SqliteStore, operation: string, input: unkn
       return store.listArtifacts(...(input as StoreOperations[typeof operation]["input"]));
     case "store.listTaskSessions":
       return store.listTaskSessions(...(input as StoreOperations[typeof operation]["input"]));
+    case "store.sidebarChats":
+      return store.sidebarChats(...(input as StoreOperations[typeof operation]["input"]));
     case "store.taskPrompts":
       return store.taskPrompts(...(input as StoreOperations[typeof operation]["input"]));
     case "store.taskNeeds":

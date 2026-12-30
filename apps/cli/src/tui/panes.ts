@@ -2,7 +2,9 @@ import {
   describeMemoryDeclaration,
   describePluginHeartbeat,
   describeRouterDeclaration,
+  foldedSections,
   pluginRunningVersion,
+  sectionOrder,
   type AgentsListResult,
   type ApprovalsListResult,
   type NeedsAnswer,
@@ -10,9 +12,12 @@ import {
   type ModelWorkspaceDefault,
   type PluginView,
   type SchedulesListResult,
-  type TaskListResult,
+  type SidebarDevice,
+  type SidebarSection,
+  type TaskListRow,
+  type TaskSidebarResult,
 } from "@tavi/contracts";
-import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
+import { coreEnglish, type CoreKey, type CoreT } from "@tavi/contracts/locales/core";
 import stringWidth from "string-width";
 
 import { replacementsInWords, type ModelReplacements } from "../features/models/replacements.js";
@@ -416,62 +421,95 @@ export function pluginsPane(result: { readonly plugins: readonly PluginView[] },
 }
 
 /**
- * `/chats`: the recent chats, the person's own Home first, each with
- * its task id, its kind, its status and its title; the one followed here is
- * marked. Workers are not chats and are not asked for.
+ * `/chats`: the chats and devices as the web page's sidebar has them, by section and in the reader's own order: each
+ * chat's task id, status and title, each device's chat, whether it is connected, its name and room. The one followed
+ * here is marked. What waits for the reader is listed whatever is folded or hidden, last of all where no section has it.
  */
 export function chatsPane(
-  result: TaskListResult,
+  { rows, home, pinned, sections, needs, devices, layout }: TaskSidebarResult,
   workspaceId: string,
-  reader: { readonly principalId: string; readonly homeOn: boolean; readonly followed?: string },
+  reader: { readonly homeOn: boolean; readonly followed?: string },
   t: CoreT = coreEnglish,
 ): string[] {
-  const lines = [header(t("tui.pane.chats"), workspaceId, t)];
-  const mine = (row: TaskListResult["rows"][number]): boolean => row.chatKind === "home" && row.principalId === reader.principalId;
-  // Another person's Home is a chat like any other here; with Home off, so is the reader's.
-  const rows = reader.homeOn ? [...result.rows.filter(mine), ...result.rows.filter((row) => !mine(row))] : result.rows;
-  if (rows.length === 0) lines.push(t(reader.homeOn ? "tui.pane.chats.noneHome" : "tui.pane.chats.none"));
-  // The kind's column fits the widest of Home, dm and chat in this language (4 in English); a group's
-  // name, rarer, may run one past it, as it always has. The status is a code: its column is 14 wide, or as
-  // wide as the widest status listed (`awaiting_approval`), so the titles after it line up.
-  const kindWidth = Math.max(
-    4,
-    ...(
-      [
-        "tui.pane.chats.kind.home",
-        "tui.pane.chats.kind.dm",
-        "tui.pane.chats.kind.chat",
-        "tui.pane.chats.kind.side",
-        "tui.pane.chats.kind.run",
-      ] as const
-    ).map((key) => stringWidth(t(key))),
-  );
-  const statusWidth = Math.max(14, ...rows.map((row) => stringWidth(row.status)));
-  for (const row of rows) {
-    // A channel conversation's Home says which kind it is.
-    const kind =
-      reader.homeOn && mine(row)
-        ? t("tui.pane.chats.kind.home")
-        : row.conversationHome !== undefined
-          ? row.conversationHome.kind === "group"
-            ? t("tui.pane.chats.kind.group")
-            : t("tui.pane.chats.kind.dm")
-          : row.chatKind === undefined || row.chatKind === "home"
-            ? t("tui.pane.chats.kind.chat")
-            : row.chatKind === "side"
-              ? t("tui.pane.chats.kind.side")
-              : row.chatKind === "run"
-                ? t("tui.pane.chats.kind.run")
-                : row.chatKind;
+  const byId = new Map(rows.map((row) => [row.taskId, row]));
+  const waits = (row: TaskListRow | undefined): boolean => (row?.needs.length ?? 0) > 0;
+  const chat = (row: TaskListRow): PaneRow => {
     const title = row.title ?? row.promptPreview ?? "";
     const clipped = title.length > 60 ? `${title.slice(0, 59)}${GLYPHS.more}` : title;
-    // A private chat is marked: nothing in it is remembered.
-    const marked = row.memoryMode === "private" ? t("tui.pane.chats.private", { title: clipped }) : clipped;
-    lines.push(
-      `  ${row.taskId === reader.followed ? GLYPHS.prompt : " "} ${row.taskId}  ${paddedCell(kind, kindWidth)}  ${paddedCell(row.status, statusWidth)}  ${marked}`.trimEnd(),
-    );
+    return {
+      taskId: row.taskId,
+      status: row.status,
+      // A private chat is marked: nothing in it is remembered.
+      title: row.memoryMode === "private" ? t("tui.pane.chats.private", { title: clipped }) : clipped,
+    };
+  };
+  const named = (ids: readonly string[]): readonly TaskListRow[] => ids.flatMap((id) => byId.get(id) ?? []);
+  const speaksIn = new Map(rows.flatMap((row) => (row.place?.kind === "device" ? [[row.place.id, row] as const] : [])));
+  const chatOf = (device: SidebarDevice): TaskListRow | undefined => (device.closed === true ? undefined : speaksIn.get(device.id));
+  const device = (one: SidebarDevice): PaneRow => ({
+    taskId: chatOf(one)?.taskId ?? "-",
+    status: waits(chatOf(one))
+      ? (chatOf(one)?.status ?? "")
+      : t(one.connected ? "tui.pane.chats.device.connected" : "tui.pane.chats.device.notConnected"),
+    title: one.room === undefined ? one.name : `${one.name}, ${one.room}`,
+  });
+  const listed = devices.filter((one) => one.archived !== true || waits(chatOf(one)));
+  const folded = foldedSections(layout);
+  const parts: { readonly heading?: string; readonly rows: readonly PaneRow[]; readonly more: number }[] = [
+    { rows: named(home === undefined ? [] : [home]).map(chat), more: 0 },
+    {
+      heading: t("tui.pane.chats.pinned"),
+      rows: [...named(pinned).map(chat), ...listed.filter((one) => one.pinned === true).map(device)],
+      more: 0,
+    },
+    ...sectionOrder(layout)
+      .filter((section) => layout.hidden?.includes(section) !== true)
+      .map((section) => {
+        const isFolded = folded.includes(section);
+        const own = listed.filter((one) => one.pinned !== true);
+        const first = section === "devices" ? [] : sections[section].first;
+        const chats = rows.filter(
+          (row) => row.section === section && !pinned.includes(row.taskId) && (waits(row) || (!isFolded && first.includes(row.taskId))),
+        );
+        const shown = section === "devices" ? own.filter((one) => !isFolded || waits(chatOf(one))).map(device) : chats.map(chat);
+        const total = section === "devices" ? own.length : Math.max(sections[section].total, shown.length);
+        return { heading: `${t(SECTION_HEADINGS[section])} ${total}`, rows: shown, more: total - shown.length };
+      }),
+  ];
+  // One in a hidden section, or said to a device that is gone, is in no part above.
+  const above = new Set(parts.flatMap((part) => part.rows).map(({ taskId }) => taskId));
+  parts.push({ heading: t("tui.pane.chats.needs"), rows: named(needs.filter((id) => !above.has(id))).map(chat), more: 0 });
+  const all = parts.flatMap((part) => part.rows);
+  // Ids and statuses are as wide as the widest listed, so the titles after them line up.
+  const idWidth = Math.max(0, ...all.map(({ taskId }) => stringWidth(taskId)));
+  const statusWidth = Math.max(0, ...all.map(({ status }) => stringWidth(status)));
+  const lines = [header(t("tui.pane.chats"), workspaceId, t)];
+  if (parts.every((part) => part.rows.length === 0 && part.more === 0))
+    lines.push(t(reader.homeOn ? "tui.pane.chats.noneHome" : "tui.pane.chats.none"));
+  for (const part of parts) {
+    if (part.rows.length === 0 && part.more === 0) continue;
+    if (part.heading !== undefined) lines.push(`  ${part.heading}`);
+    for (const { taskId, status, title } of part.rows)
+      lines.push(
+        `  ${taskId === reader.followed ? GLYPHS.prompt : " "} ${paddedCell(taskId, idWidth)}  ${paddedCell(status, statusWidth)}  ${title}`.trimEnd(),
+      );
+    if (part.more > 0) lines.push(t("tui.pane.chats.more", { mark: GLYPHS.more, count: String(part.more) }));
   }
-  if (result.truncated || result.nextCursor !== undefined) lines.push(t("tui.pane.chats.older", { mark: GLYPHS.more }));
   lines.push(t(reader.homeOn ? "tui.pane.chats.howHome" : "tui.pane.chats.how"));
   return lines;
 }
+
+/** One line of `/chats`. */
+interface PaneRow {
+  readonly taskId: string;
+  readonly status: string;
+  readonly title: string;
+}
+
+const SECTION_HEADINGS = {
+  mine: "tui.pane.chats.mine",
+  people: "tui.pane.chats.people",
+  shared: "tui.pane.chats.shared",
+  devices: "tui.pane.chats.devices",
+  automatic: "tui.pane.chats.automatic",
+} as const satisfies Record<SidebarSection, CoreKey>;

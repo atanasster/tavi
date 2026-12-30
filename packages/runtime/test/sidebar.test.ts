@@ -1,69 +1,13 @@
-import { EVERYONE_AT_HOME, HOUSEHOLD_PRINCIPAL_ID, type SidebarPlace, type TaskOrigin } from "@tavi/contracts";
+import { EVERYONE_AT_HOME, HOUSEHOLD_PRINCIPAL_ID, type SidebarPlace } from "@tavi/contracts";
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { MIGRATIONS, runMigrations, SIDEBAR_MARKS_MIGRATION } from "../src/persistence/migrations.js";
-import { SqliteStore } from "../src/persistence/store.js";
+import { ADMIN, later, SAM, sidebarHomes } from "./support/sidebar.js";
 
 /** What each person marked in the sidebar: kept on the place a chat is in, and read back with the list. */
 
-const stores: SqliteStore[] = [];
-afterEach(() => {
-  for (const store of stores.splice(0)) store.close();
-});
-
-const ADMIN = { workspaceId: "default", principalId: "operator" };
-const SAM = { workspaceId: "default", principalId: "p-sam" };
-/** After the marks came to the database, whenever this runs: what is said then is news. */
-const LATER = Date.now() + 60_000;
-const later = (seconds: number): string => new Date(LATER + seconds * 1000).toISOString();
-
-function opened() {
-  const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
-  stores.push(store);
-  const { repositories } = store.asPort();
-  const { tasks, sidebar } = repositories;
-  const add = (
-    id: string,
-    seconds: number,
-    { key = id, principalId = "operator", origin }: { key?: string; principalId?: string; origin?: TaskOrigin } = {},
-  ): void => {
-    const at = later(seconds);
-    tasks.admit({
-      ...ADMIN,
-      principalId,
-      operationKey: key,
-      kind: "start",
-      intent: { prompt: `Prompt ${id}` },
-      checkpointNamespace: "",
-      ...(origin === undefined ? {} : { origin }),
-      now: () => at,
-      newTaskId: () => id,
-      newThreadId: () => `thread-${id}`,
-      newAdmissionId: () => `admission-${id}`,
-    });
-    tasks.commitAdmission({
-      admissionId: `admission-${id}`,
-      taskId: id,
-      state: "committed",
-      result: { status: "completed", finalText: "" },
-    });
-    store.handle.prepare("UPDATE tavi_tasks SET status = 'completed', updated_at = ? WHERE task_id = ?").run(at, id);
-  };
-  const listed = (filters: object = {}, reader?: string, household = false) =>
-    store.listTaskSessions({ workspaceId: "default", ...filters }, reader, household).rows;
-  const row = (id: string, reader?: string) => listed({}, reader).find(({ taskId }) => taskId === id);
-  const serve = (id: string) => repositories.devices.add({ id, handle: id, name: id, area: null, about: null, approves: false }, later(0));
-  const converse = (taskId: string, conversation = "chat-1") =>
-    repositories.messagingConversations.record({
-      connectionId: "telegram-default",
-      externalConversationId: conversation,
-      taskId,
-      createdAt: later(0),
-      providerId: "telegram",
-    });
-  return { store, repositories, sidebar, add, listed, row, serve, converse };
-}
+const opened = sidebarHomes();
 
 const chat = (id: string): SidebarPlace => ({ kind: "chat", id });
 
@@ -73,7 +17,7 @@ describe("a mark on a chat", () => {
     add("trip", 1);
     expect(repositories.tasks.share({ taskId: "trip", by: "operator", with: [EVERYONE_AT_HOME], now: later(1) })).toBe("shared");
     sidebar.mark(ADMIN, [chat("trip")], { pinned: true, read: true }, later(2));
-    const of = (reader: string) => store.listTaskSessions({ workspaceId: "default" }, reader).rows[0];
+    const of = (reader: string) => store.listTaskSessions({ workspaceId: "default" }, { reader }).rows[0];
     expect(of("operator")).toMatchObject({ taskId: "trip", place: chat("trip"), pinned: true });
     expect(of("operator")).not.toHaveProperty("unread");
     expect(of("p-sam")).toMatchObject({ taskId: "trip", unread: true });
@@ -236,7 +180,7 @@ describe("the list, by its marks", () => {
     // A cursor is one list's, and one person's: another's marks make another list.
     const other = { workspaceId: "default", limit: 50, cursor: page.nextCursor! } as const;
     expect(() => store.listTaskSessions({ ...other, archived: "only" })).toThrow(/cursor/);
-    expect(() => store.listTaskSessions({ ...other, archived: "no" }, undefined, false, "p-sam")).toThrow(/cursor/);
+    expect(() => store.listTaskSessions({ ...other, archived: "no" }, { marksOf: "p-sam" })).toThrow(/cursor/);
   });
 
   it("keeps an archived chat that waits for the reader in sight", () => {

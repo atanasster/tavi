@@ -155,6 +155,11 @@ const FIGURES: Readonly<Record<string, readonly [says: string, unit: string]>> =
   pressureHpa: ["pressure ", " hPa"],
 } satisfies Record<(typeof ENV_QUANTITIES)[number], readonly [string, string]>;
 const ORDER = Object.keys(FIGURES);
+/** Where a reading stands among them; a maker's own after them all. */
+const placeIn = ({ quantity }: Pick<LastReading, "quantity">): number => {
+  const at = ORDER.indexOf(quantity);
+  return at === -1 ? ORDER.length : at;
+};
 const rounded = (value: number): number => Math.round(value * 10) / 10;
 
 /** A figure as a model is given it: no finer than anybody says one, with its unit; of a maker's own, with the unit it declared. */
@@ -192,9 +197,7 @@ function measuredBy(asked: AskedDevice, most: number, figuresMax: number): strin
   const latest = newest(readings);
   if (latest === undefined) return undefined;
   const who = `${JSON.stringify(name)}${area === null ? "" : ` in ${JSON.stringify(area)}`}`;
-  const fresh = readings
-    .filter(({ stale }) => !stale)
-    .toSorted((one, other) => ORDER.indexOf(one.quantity) - ORDER.indexOf(other.quantity));
+  const fresh = readings.filter(({ stale }) => !stale).toSorted((one, other) => placeIn(one) - placeIn(other));
   if (fresh.length === 0) return `${who}: nothing for ${lengthOf(latest.ageMs)}`;
   const quantities = [...new Set(fresh.map(({ quantity }) => quantity))].slice(0, most);
   const all = fresh.filter(({ quantity }) => quantities.includes(quantity));
@@ -277,6 +280,105 @@ const wakesEveryMs = (manifest: DeviceManifest | undefined): number =>
     ...(manifest === undefined ? [] : manifestBodies(manifest)).map(({ capabilities }) => capabilities?.reach?.wakes?.everyS ?? 0),
   ) * 1_000;
 
+/** One board of a device now, or a device that is one thing (`part` null): whether it is here, and what it last said. */
+interface BoardNow {
+  readonly part: string | null;
+  readonly manifest: DeviceManifest | undefined;
+  /** It connects by itself, and says how it is all the time. Of any other, only one that measures is known to have stopped. */
+  readonly dials: boolean;
+  readonly isHere: boolean;
+  readonly read: LastReading | undefined;
+  /** `ageMs` is 0 while it says so of itself. */
+  readonly battery: { readonly pct: number; readonly charging?: boolean | undefined; readonly ageMs: number } | undefined;
+  /** When it was last heard, in ms, where that is known. */
+  readonly heardMs: number | undefined;
+}
+
+/** Each board of a device as it is now, but those that were reset and are no longer the board they were. */
+function boardsNow(watched: WatchedDevice, nowMs: number): readonly BoardNow[] {
+  const { device, health, approved, connected } = watched;
+  const lasts = lastOfBoards(watched);
+  const boards = device.parts.length === 0 ? [undefined] : device.parts.filter(({ goneAt }) => goneAt === null);
+  return boards.map((board) => {
+    const part = board?.part ?? null;
+    const last = lasts.find((one) => one.board === part);
+    const well = health.find((one) => one.part === part)?.health;
+    const read = newest(last?.readings ?? []);
+    const readMs = read === undefined ? undefined : nowMs - read.ageMs;
+    const dials = board !== undefined && board.cable === null;
+    const seenMs = board?.seenAt == null ? undefined : Date.parse(board.seenAt);
+    const saidMs = board === undefined ? undefined : watched.heardAt?.(board.part);
+    // What was said under its name before it came was another board's.
+    const wellMs = saidMs !== undefined && board !== undefined && saidMs >= Date.parse(board.addedAt) ? saidMs : 0;
+    return {
+      part,
+      manifest: approved.get(part),
+      dials,
+      isHere: board === undefined ? connected : well !== undefined,
+      read,
+      battery: well?.batteryPct === undefined ? last?.battery : { pct: well.batteryPct, charging: well.charging, ageMs: 0 },
+      heardMs: dials ? (seenMs === undefined ? undefined : Math.max(seenMs, readMs ?? 0, wellMs)) : readMs,
+    };
+  });
+}
+
+const isLow = ({ pct, charging }: NonNullable<BoardNow["battery"]>): boolean => pct < BATTERY_LOW_PCT && charging !== true;
+
+/**
+ * Whether a board that is not here has been silent for longer than it may: `leastMs`, two of the waits it said it sleeps
+ * for, or two of the longest it lets pass between readings. `unjudged` while nobody has listened for as long as that.
+ */
+function silenceOf(
+  { part, manifest, read, heardMs }: BoardNow,
+  { nowMs, heardSinceMs }: Listened,
+  leastMs: number,
+): { readonly is: "quiet"; readonly heardMs: number } | { readonly is: "unjudged" | "expected" } {
+  const waitsMs = Math.max(leastMs, 2 * wakesEveryMs(manifest), read === undefined ? 0 : 2 * longestWaitMs(manifest, read));
+  if (heardMs === undefined || nowMs - heardMs <= waitsMs) return { is: "expected" };
+  const wasListening = part === null || (heardSinceMs !== undefined && nowMs - heardSinceMs > waitsMs);
+  return wasListening ? { is: "quiet", heardMs } : { is: "unjudged" };
+}
+
+/** How long a device that should be there is gone before a page says so: long enough to start again. */
+export const AWAY_AFTER_MS = 2 * MINUTE_MS;
+
+/** How a device is, as one line of a list says it. */
+export interface DeviceStanding {
+  readonly connected: boolean;
+  /** It should be there and is not; when it was last heard, where that is known. */
+  readonly away?: { readonly heardMs?: number };
+  readonly batteryLow?: true;
+  /** The first thing it measures that is new enough to go by, those of a room before its maker's own. */
+  readonly reading?: ReturnType<typeof figureOf>;
+}
+
+/** The same rules as the heartbeat's (`deviceSignals`), but that it is away sooner, and as a whole: while no board of it is here. */
+export function standingNow(watched: WatchedDevice, listened: Listened): DeviceStanding {
+  const boards = boardsNow(watched, listened.nowMs);
+  const connected = boards.some(({ isHere }) => isHere);
+  const [reading] = lastOfBoards(watched)
+    .flatMap(({ readings }) => readings)
+    .filter(({ stale }) => !stale)
+    .toSorted((one, other) => placeIn(one) - placeIn(other));
+  const heard = boards.flatMap((board) => {
+    const silence = silenceOf(board, listened, AWAY_AFTER_MS);
+    return silence.is === "quiet" ? [silence.heardMs] : [];
+  });
+  const [whole] = boards;
+  // One that is one thing says by its own sidecar that it is here: once a person approved what it is, it should be.
+  const neverCame =
+    whole?.part === null &&
+    whole.manifest !== undefined &&
+    whole.heardMs === undefined &&
+    listened.nowMs - listened.startedMs > Math.max(AWAY_AFTER_MS, 2 * wakesEveryMs(whole.manifest));
+  return {
+    connected,
+    ...(connected || (heard.length === 0 && !neverCame) ? {} : { away: heard.length === 0 ? {} : { heardMs: Math.max(...heard) } }),
+    ...(boards.some(({ battery }) => battery !== undefined && isLow(battery)) ? { batteryLow: true as const } : {}),
+    ...(reading === undefined ? {} : { reading: figureOf(reading) }),
+  };
+}
+
 /** What is said of an alarm sensor that is not heard, by its kind: what nobody would be told of meanwhile. */
 const UNHEARD = {
   water: "A leak sensor is not heard: a leak there would not be noticed",
@@ -328,69 +430,42 @@ export function deviceSignals(
   devices: readonly WatchedDevice[],
   listened: Listened,
 ): { readonly signals: readonly Omit<HeartbeatSignal, "at" | "source">[]; readonly incomplete: boolean | readonly string[] } {
-  const { nowMs, heardSinceMs, startedMs } = listened;
+  const { nowMs, startedMs } = listened;
   let incomplete = false;
   const unjudged: string[] = [];
   const isNew = nowMs - startedMs < DAY_MS;
   const found = devices.flatMap((watched) => {
-    const { device, health, approved, connected } = watched;
-    const lasts = lastOfBoards(watched);
-    const boards = device.parts.length === 0 ? [undefined] : device.parts;
+    const { device } = watched;
     const unheard = unheardSignals(watched, listened);
     unjudged.push(...unheard.unjudged);
-    const ofBoards = boards.flatMap((board) => {
-      const part = board?.part ?? null;
-      // It was reset, and is no longer the board it was.
-      if (board !== undefined && board.goneAt !== null) return [];
+    const ofBoards = boardsNow(watched, nowMs).flatMap((board) => {
+      const { part, manifest, dials, read, battery, isHere } = board;
       const key = part === null ? device.id : `${device.id}/${part}`;
       const named = { device: device.name, ...(part === null || device.parts.length < 2 ? {} : { board: part }) };
-      const last = lasts.find((one) => one.board === part);
-      const well = health.find((one) => one.part === part)?.health;
       const signals: Omit<HeartbeatSignal, "at" | "source">[] = [];
-
-      const pct = well?.batteryPct ?? last?.battery?.pct;
-      const charging = well?.batteryPct === undefined ? last?.battery?.charging : well.charging;
-      if (pct !== undefined && pct < BATTERY_LOW_PCT && charging !== true) {
+      if (battery !== undefined && isLow(battery)) {
         // A figure from long ago is none to go by: then when it was said is told in its place.
-        const agoMs = well?.batteryPct === undefined ? (last?.battery?.ageMs ?? 0) : 0;
+        const { pct, ageMs } = battery;
         signals.push({
           key: `device:battery:${key}`,
           hash: "low",
           title: "A device's battery is nearly empty",
-          data: { ...named, ...(agoMs > QUIET_AFTER_MS ? { lastHeard: minuteOf(nowMs - agoMs) } : { batteryPct: Math.round(pct) }) },
+          data: { ...named, ...(ageMs > QUIET_AFTER_MS ? { lastHeard: minuteOf(nowMs - ageMs) } : { batteryPct: Math.round(pct) }) },
         });
       }
-
-      const read = newest(last?.readings ?? []);
-      const waitsMs = Math.max(
-        QUIET_AFTER_MS,
-        2 * wakesEveryMs(approved.get(part)),
-        read === undefined ? 0 : 2 * longestWaitMs(approved.get(part), read),
-      );
-      const readMs = read === undefined ? undefined : nowMs - read.ageMs;
-      // One that dials in says how it is all the time. Of any other, only one that measures is known to have stopped.
-      const dials = board !== undefined && board.cable === null;
-      const seenMs = board?.seenAt == null ? undefined : Date.parse(board.seenAt);
-      const saidMs = board === undefined ? undefined : watched.heardAt?.(board.part);
-      // What was said under its name before it came was another board's.
-      const wellMs = saidMs !== undefined && board !== undefined && saidMs >= Date.parse(board.addedAt) ? saidMs : 0;
-      const heardMs = dials ? (seenMs === undefined ? undefined : Math.max(seenMs, readMs ?? 0, wellMs)) : readMs;
-      const isHere = board === undefined ? connected : well !== undefined;
       if (isHere) return signals;
-      if (heardMs !== undefined && nowMs - heardMs > waitsMs) {
-        if (board === undefined || (heardSinceMs !== undefined && nowMs - heardSinceMs > waitsMs))
-          signals.push({
-            key: `device:quiet:${key}`,
-            hash: "quiet",
-            title: "A device has gone quiet",
-            data: { ...named, lastHeard: minuteOf(heardMs) },
-          });
-        else incomplete = true;
-      }
+      const silence = silenceOf(board, listened, QUIET_AFTER_MS);
+      if (silence.is === "quiet")
+        signals.push({
+          key: `device:quiet:${key}`,
+          hash: "quiet",
+          title: "A device has gone quiet",
+          data: { ...named, lastHeard: minuteOf(silence.heardMs) },
+        });
+      if (silence.is === "unjudged") incomplete = true;
       // Its owner heard nothing of it since it started, and may have said something of it before.
-      const manifest = approved.get(part);
       const measures = manifest !== undefined && manifestBodies(manifest).some(({ readings = [] }) => readings.length > 0);
-      if (isNew && ((runsOnBattery(manifest) && pct === undefined) || (!dials && measures && read === undefined))) incomplete = true;
+      if (isNew && ((runsOnBattery(manifest) && battery === undefined) || (!dials && measures && read === undefined))) incomplete = true;
       return signals;
     });
     return [...unheard.signals, ...ofBoards];

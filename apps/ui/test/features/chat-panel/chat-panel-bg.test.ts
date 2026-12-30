@@ -7,7 +7,6 @@ import { CHAT_PANEL_LABELS } from "../../../src/features/chat-panel/tabs.js";
 import { said, spoken } from "../../../src/features/chat/store/said.js";
 import { answerOutcome, deadlineLabel, lastMinutesSentence } from "../../../src/features/needs/NeedCard.js";
 import { needHeadline } from "../../../src/features/needs/NeedNotify.js";
-import { groupHeading } from "../../../src/features/sessions/sessions.js";
 import type { Session } from "../../../src/features/shell/shell.js";
 import { formatControlled } from "../../../src/features/takeover/input.js";
 import { videoPreviewsOf } from "../../../src/features/transcript/VideoFrames.js";
@@ -46,11 +45,8 @@ const session = (state: Partial<RunState> = {}): Session => ({
 });
 
 describe("chat helpers in Bulgarian", () => {
-  it("name the panel's tabs and the sidebar's groups", () => {
+  it("name the panel's tabs", () => {
     expect(CHAT_PANEL_LABELS.activity).toBe("Дейност");
-    expect(groupHeading("Needs you")).toBe("Чака теб");
-    expect(groupHeading("Stopped · 2026-11-22")).toBe("Спрени · 2026-11-22");
-    expect(groupHeading("Completed · 2026-11-22")).toBe("Завършени · 2026-11-22");
   });
 
   it("list items with „и“ before the last", () => {
@@ -111,7 +107,6 @@ describe("chat helpers in Bulgarian", () => {
   it("speak English again once the language is switched back", async () => {
     await setLocale("en");
     expect(CHAT_PANEL_LABELS.activity).toBe("Activity");
-    expect(groupHeading("Stopped · 2026-11-22")).toBe("Stopped · 2026-11-22");
     expect(listed(["a", "b", "c"])).toBe("a, b, c");
     expect(formatControlled(72_400)).toBe("1 m 12 s");
     expect(spoken(said("chat.store.answerNotRecorded"), translateNow)).toBe("The answer was not recorded.");

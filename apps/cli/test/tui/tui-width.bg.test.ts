@@ -18,6 +18,7 @@ import { commandHelp } from "../../src/tui/commands.js";
 import { FORMS, enterField, openForm, type FormId, type FormStep } from "../../src/tui/forms.js";
 import { agentsPane, approvalsPane, chatsPane, credentialsPane, needsPane, pluginsPane, schedulesPane } from "../../src/tui/panes.js";
 import { ChatStore } from "../../src/tui/store.js";
+import { sidebarOf } from "../support/sidebar.js";
 
 /**
  * `tavi chat` and the text commands in a Bulgarian workspace, at 80 and 120
@@ -425,29 +426,28 @@ describe("/help and the panes in Bulgarian", () => {
     });
   }
 
-  it("lines up /chats' columns whatever kind a chat is", () => {
-    const row = (taskId: string, chatKind: string | undefined, status = "completed") =>
-      ({ taskId, status, principalId: "operator", title: `${taskId} заглавие`, ...(chatKind === undefined ? {} : { chatKind }) }) as never;
+  it("lines up /chats' columns whatever a chat or a device is doing", () => {
     const lines = chatsPane(
-      {
-        rows: [
-          row("task-h", "home"),
-          row("task-c", undefined),
-          row("task-s", "side", "running"),
-          row("task-r", "run", "awaiting_approval"),
+      sidebarOf(
+        [
+          { taskId: "task-1", section: "home" },
+          { taskId: "task-22", status: "input-required" },
+          { taskId: "task-333", section: "people" },
         ],
-        truncated: false,
-      } as never,
+        {
+          devices: [{ id: "lamp", name: "lamp title", connected: false }],
+        },
+      ),
       "default",
-      { principalId: "operator", homeOn: true },
+      { homeOn: true },
       bg,
-    ).filter((line) => line.includes("заглавие"));
-    expect(lines.map((line) => line.split(/ {2,}/u)[2])).toEqual(["„Начало“", "чат", "страничен", "изпълнение"]);
-    // The status and the title each start in one column.
-    for (const word of ["completed|running|awaiting_approval", "task-\\S+ заглавие"]) {
-      const starts = lines.map((line) => stringWidth(line.slice(0, line.search(new RegExp(`(?<= {2})(?:${word})`, "u")))));
-      expect(new Set(starts).size).toBe(1);
-    }
+    );
+    const starts = lines.flatMap((line) => {
+      const at = line.search(/(?:task-\d+|lamp) title/u);
+      return at < 0 ? [] : [stringWidth(line.slice(0, at))];
+    });
+    expect(starts).toHaveLength(4);
+    expect(new Set(starts).size).toBe(1);
   });
 });
 

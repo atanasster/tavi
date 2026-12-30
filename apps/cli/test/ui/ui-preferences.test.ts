@@ -49,7 +49,7 @@ async function opened() {
   const mark = async (who: ChatViewer, places: SidebarPlace[], change: SidebarChange = { pinned: true }) =>
     await ask(who, { action: "mark", workspaceId: "default", places, change });
   const pinned = async (reader: string) =>
-    (await store.listTaskSessions({ workspaceId: "default", pinned: true }, undefined, false, reader)).rows.map(({ taskId }) => taskId);
+    (await store.listTaskSessions({ workspaceId: "default", pinned: true }, { marksOf: reader })).rows.map(({ taskId }) => taskId);
   return { store, repositories, chat, ask, mark, pinned };
 }
 

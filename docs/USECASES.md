@@ -199,7 +199,7 @@ See [WEB-UI.md](WEB-UI.md) and [ONBOARDING.md](ONBOARDING.md).
 
 When `tavi serve` is running, connected channels route into your agent:
 
-- **Your own direct messages (Telegram, Gmail, Mailgun)** each have their own persistent conversation Home by default (listed under **Conversations**), and you can opt a chat-channel DM directly into your main **`Home`** via `tavi config set chat.home-dm <connection>:<sender-id>` so you can start a task in `tavi chat` at your desk and continue it from Telegram on your phone (`Home` reminders, heartbeat items, notices, and approvals can also notify your channels).
+- **Your own direct messages (Telegram, Gmail, Mailgun)** each have their own persistent conversation Home by default (listed under **My chats**, marked with the channel's name), and you can opt a chat-channel DM directly into your main **`Home`** via `tavi config set chat.home-dm <connection>:<sender-id>` so you can start a task in `tavi chat` at your desk and continue it from Telegram on your phone (`Home` reminders, heartbeat items, notices, and approvals can also notify your channels).
 - **Other people and shared rooms (Telegram groups, Discord channels/threads)** get their own isolated conversation per sender or room, running under a tighter guest tool policy that never reads your private memory or `Home` transcript.
 
 See [CHANNELS.md](CHANNELS.md) for setup, pairing, and room governance.

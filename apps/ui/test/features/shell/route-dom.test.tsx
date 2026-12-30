@@ -8,6 +8,7 @@ import { App } from "../../../src/App.js";
 import { panelTabsReady } from "../../../src/features/shell/ChatPanelView.js";
 import { pageRoutesReady } from "../../../src/features/shell/PageRoute.js";
 import type { PageNavigation } from "../../../src/features/shell/route.js";
+import { listing, taskRow } from "../../support/rows.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { click, fill, flush, mountSettled, unmountAll } from "../../support/dom.js";
@@ -47,22 +48,8 @@ afterEach(() => {
 });
 
 /** The chat list's rows, as the owner lists them: the sidebar shows those. */
-const listed = (...chats: readonly (readonly [string, string])[]): NonNullable<CanvasState["directory"]> => ({
-  rows: chats.map(([taskId, title]) => ({
-    taskId,
-    workspaceId: "default",
-    status: "completed",
-    origin: "web",
-    title,
-    createdAt: "2026-10-04T00:00:00Z",
-    updatedAt: "2026-10-04T00:00:00Z",
-    needs: [],
-    counts: { admissions: 1, tools: null },
-  })),
-  needs: [],
-  needsTruncated: false,
-  loading: false,
-});
+const listed = (...chats: readonly (readonly [string, string])[]): NonNullable<CanvasState["directory"]> =>
+  listing(chats.map(([taskId, title]) => taskRow(taskId, title, { createdAt: "2026-10-04T00:00:00Z", updatedAt: "2026-10-04T00:00:00Z" })));
 
 const run = (id: string, prompt: string, state: Partial<RunState>, extra: Partial<CanvasRun> = {}): CanvasRun => ({
   id,
@@ -162,6 +149,7 @@ function fakeStore(initial: CanvasState, open?: (taskId: string) => Promise<void
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
     mark: async () => true,
+    arrange: async () => true,
     forget: () => undefined,
     openTask: async (taskId) => {
       opened.push(taskId);

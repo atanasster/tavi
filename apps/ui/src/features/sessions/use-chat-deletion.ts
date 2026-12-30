@@ -26,6 +26,7 @@ export function useChatDeletion(store: CanvasStore, currentTaskId: string | unde
   }, [deleted, asked]);
   return {
     asked,
+    deleted,
     ask: setAsked,
     close: () => setAsked(undefined),
     onDeleted: (taskId: string): void => {
@@ -33,7 +34,7 @@ export function useChatDeletion(store: CanvasStore, currentTaskId: string | unde
       if (asked !== undefined) unsaid.current = rowTitle(asked);
       if (taskId === currentTaskId) leave(taskId);
       else store.forget(taskId);
-      void store.loadSessions(undefined, false, true);
+      void store.loadSessions();
     },
   };
 }

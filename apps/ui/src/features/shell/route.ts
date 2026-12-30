@@ -1,3 +1,4 @@
+import { SIDEBAR_SECTIONS, type SidebarSection } from "@tavi/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formerPanelTab, isChatPanelTab, isPluginPanelTab, type PanelTab, type SetupSection } from "../chat-panel/tabs.js";
@@ -12,6 +13,8 @@ import { said, saidCoreEntry } from "./said.js";
  * - `/` — the chat, on the session the page holds (the remembered task);
  * - `/tasks/<taskId>` — the chat, reading that session;
  * - `/tasks/<taskId>/<tab>` — the same, with the chat panel open on that tab;
+ * - `/chats/<section>` — one section of the sidebar whole, and `/chats/archived`;
+ * - `/devices/<deviceId>` — a device that has no chat for the reader to open;
  * - `/center` and `/center/<section>` — the Command Center, at that section,
  *   Activity when none is named;
  * - `/center/schedule/routines/<routineId>` — one routine's page, in Schedule;
@@ -42,7 +45,15 @@ import { said, saidCoreEntry } from "./said.js";
  */
 
 /** The shell's primary routes. */
-export type Route = "chat" | "ideas" | "center" | "settings" | "welcome";
+export type Route = "chat" | "chats" | "device" | "ideas" | "center" | "settings" | "welcome";
+
+/** The route whose tab is lit in the bar: the pages of the chats list are the chat's. */
+export const tabOf = (route: Route): Route => (route === "chats" || route === "device" ? "chat" : route);
+
+/** What a page of the chats list holds: a section of the sidebar, or everything archived. */
+export type ChatsView = SidebarSection | "archived";
+const CHATS_VIEWS: ReadonlySet<string> = new Set([...SIDEBAR_SECTIONS, "archived"]);
+const isChatsView = (name: string | undefined): name is ChatsView => name !== undefined && CHATS_VIEWS.has(name);
 
 /**
  * Every route, in the bar's order. `center` is offered only by an owner that
@@ -186,6 +197,10 @@ export interface PageRoute {
   readonly settingsSub?: string | undefined;
   /** The setting that a search found, by its words, for its page to point out: the page's alone, never in the address. */
   readonly settingsFind?: { readonly name: string } | undefined;
+  /** The page of the chats list the URL names. */
+  readonly chats?: ChatsView | undefined;
+  /** The device the URL names, on a page of its own. */
+  readonly deviceId?: string | undefined;
   /** The session the URL names, when it names one. */
   readonly taskId: string | undefined;
   /** The routine the URL names, in the Center's Schedule section. */
@@ -297,6 +312,8 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
       section: second !== undefined && CENTER_SECTION_NAMES.has(second) ? (second as CenterSection) : DEFAULT_CENTER_SECTION,
     };
   }
+  if (first === "chats" && parts.length === 2 && isChatsView(second)) return { ...CHAT, route: "chats", chats: second };
+  if (first === "devices" && parts.length === 2) return { ...CHAT, route: "device", deviceId: second };
   if (first === "ideas" && parts.length === 1) return { ...CHAT, route: "ideas" };
   if (first === "welcome" && parts.length <= 2)
     return {
@@ -364,6 +381,8 @@ export function routePath(page: PageRoute): string {
     }
     return page.section === undefined || page.section === DEFAULT_CENTER_SECTION ? "/center" : `/center/${page.section}`;
   }
+  if (page.route === "chats" && page.chats !== undefined) return `/chats/${page.chats}`;
+  if (page.route === "device" && page.deviceId !== undefined) return `/devices/${encodeURIComponent(page.deviceId)}`;
   if (page.route === "ideas") return "/ideas";
   if (page.route === "welcome")
     return `${page.stepId === undefined ? "/welcome" : `/welcome/${encodeURIComponent(page.stepId)}`}${page.welcomeAll === true ? "?all=1" : ""}`;
@@ -382,6 +401,12 @@ export function routePath(page: PageRoute): string {
 
 /** A session's address. */
 export const taskPath = (taskId: string): string => routePath({ ...CHAT, taskId });
+
+/** The address of a page of the chats list. */
+export const chatsPath = (chats: ChatsView): string => routePath({ ...CHAT, route: "chats", chats });
+
+/** The address of a device's own page. */
+export const devicePath = (deviceId: string): string => routePath({ ...CHAT, route: "device", deviceId });
 
 /** A Command Center section's address. */
 export const centerPath = (section: CenterSection): string => routePath({ ...CHAT, route: "center", section });

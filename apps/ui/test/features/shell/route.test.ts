@@ -4,8 +4,10 @@ import { CHAT_PANEL_TABS } from "../../../src/features/chat-panel/tabs.js";
 import {
   CENTER_SECTIONS,
   CHAT,
+  chatsPath,
   DEFAULT_CENTER_SECTION,
   DEFAULT_SETTINGS_VIEW,
+  devicePath,
   parseRoute,
   routePath,
   ROUTES,
@@ -16,6 +18,7 @@ import {
   SETTINGS_GROUPS,
   SETTINGS_SUBS,
   SETTINGS_VIEWS,
+  tabOf,
   type CenterSection,
   type PageRoute,
   deviceOfSub,
@@ -54,6 +57,26 @@ describe("the page's address", () => {
     expect(parseRoute("/ideas/")).toEqual({ ...CHAT, route: "ideas" });
     expect(routePath({ ...CHAT, route: "ideas" })).toBe("/ideas");
     expect(parseRoute("/ideas/idea-1")).toEqual(chat(undefined));
+  });
+
+  it("names each section of the chats list, and what is archived", () => {
+    for (const chats of ["mine", "people", "shared", "devices", "automatic", "archived"] as const) {
+      const page: PageRoute = { ...CHAT, route: "chats", chats };
+      expect(chatsPath(chats)).toBe(`/chats/${chats}`);
+      expect(parseRoute(chatsPath(chats))).toEqual(page);
+      expect(routePath(page)).toBe(chatsPath(chats));
+    }
+    for (const path of ["/chats", "/chats/other", "/chats/mine/more"]) expect(parseRoute(path)).toEqual(chat(undefined));
+  });
+
+  it("names a device's own page, whatever its id holds", () => {
+    expect(devicePath("a/b c")).toBe("/devices/a%2Fb%20c");
+    expect(parseRoute(devicePath("a/b c"))).toEqual({ ...CHAT, route: "device", deviceId: "a/b c" });
+    for (const path of ["/devices", "/devices/hall/more"]) expect(parseRoute(path)).toEqual(chat(undefined));
+  });
+
+  it("lights the Chat tab on the pages of the chats list", () => {
+    expect((["chat", "chats", "device", "center"] as const).map(tabOf)).toEqual(["chat", "chat", "chat", "center"]);
   });
 
   it("names a routine, and one of its runs, by id, inside Schedule", () => {

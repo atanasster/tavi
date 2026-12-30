@@ -269,7 +269,7 @@ How notices are posted and read:
 
 A **chat** is a root task as a person sees it. IPC commands and fields keep `task` (`tasks`, `taskId`), and `session` names only browser sessions; the scope value `session` of an approval is a chat grant.
 
-`tasks` with `action: "list"` (`{ workspaceId?, status?, origin?, principalId?, channelKinds?, chatKinds?, parentChatId?, taskIds?, since?, until?, query?, limit?, cursor?, order?, includeDelegated?, needs?, archived?, unread?, pinned? }`) answers `{ action: "list", rows, nextCursor?, truncated }`, at most `limit` rows (default 50, at most 100) and a `nextCursor` for the next page.
+`tasks` with `action: "list"` (`{ workspaceId?, status?, origin?, principalId?, channelKinds?, chatKinds?, parentChatId?, taskIds?, since?, until?, query?, limit?, cursor?, order?, includeDelegated?, needs?, archived?, unread?, pinned?, section?, of?, onePerPlace? }`) answers `{ action: "list", rows, nextCursor?, truncated }`, at most `limit` rows (default 50, at most 100) and a `nextCursor` for the next page.
 
 The filters:
 
@@ -277,6 +277,9 @@ The filters:
 | --- | --- |
 | `order` | `"updated"` (the default: last touched first, every Home it matches before the rest, paged in that order) or `"created"` (newest prompt first, for grouping by the day it was asked) |
 | `archived`, `unread`, `pinned` | by the marks of whoever asks: `archived` `"no"` (without them, except what needs the reader), `"only"` or `"any"` (the default); `unread: true` and `pinned: true` only those. Applied before the page is cut, so a page is full whatever is archived |
+| `section` | keeps one section of the sidebar: `mine`, `people`, `shared`, `devices` or `automatic` (or `home`) |
+| `of` | keeps what was said in one place (`{ kind, id }`): a device's chats, a conversation's, the ended ones too, a routine's or a schedule's runs, or one chat |
+| `onePerPlace` | `true` keeps one row a place: of a routine's or a schedule's runs the one that needs the reader, else the last. A device's or a conversation's earlier chats are places of their own, and stay |
 | `since`/`until` | bound the same column the order reads |
 | `cursor` | valid only for the order and filters it came from — another one is `INVALID_INPUT`, so restart the list |
 | `includeDelegated` | `true` lists workers too, each with `rootTaskId`. Otherwise a delegation worker is not a row of its own: its root task's row counts it in `delegated` (the worker's parent, for a worker recorded without a root) |
@@ -293,11 +296,20 @@ What a row carries:
 - `status`: `submitted`, `working`, `input-required`, `completed`, `canceled`, `failed` or `unknown`. A Home is never `completed` or `failed` — its latest turn ended, it is `idle`. A status a client does not know reads as `unknown`; a canvas tab or `tavi chat` from before `idle` cannot read such a list, so reload or restart it after upgrading the owner.
 - `conversationHome: { kind: "direct" | "group", epoch }` on a messaging conversation's Home — the current epoch's task of a DM or group on a channel, never the owner's local connection's nor a forum topic's side chat. `kind` is read from the conversation's ids (a Telegram group's chat id is negative), `epoch` counts its `/new`s; an ended epoch's task has none.
 - `place` (`{ kind, id }`), where the marks of whoever asks are kept, and `pinned`, `archived` and `unread`, each `true` or absent. `unread`: it was last touched since they read it, or since Tavi began to keep that, and is not being answered. A device's chat never is, nor one that a channel's `/new` ended.
+- `section`, the part of the sidebar it is listed in for whoever asks, and `deviceId` on a device's chat.
 - `needs`, which merges its own with its workers' (those are `descendantNeeds` as well); `ownNeeds` is the task's own alone, which is what an inbox shows on it, since a worker's question or review is its own row's.
 - `waitsFor`, in a chat several people share: somebody other than the reader whose turn is waiting. `needs` then holds only what the reader is to answer. A list read at the host's terminal has no reader, so it says every need and never `waitsFor`.
 - `principalId`, the person the task runs for.
 - `title`: the reader's name for the chat when it was renamed, else its generated title when it has one, else the first line of its first prompt (at most 120 characters). `titleSource` says which (`reader`, `generated`, `prompt`, or `home` for a Home). A Home's `title` is `Home` (`titleSource: "home"`) unless the reader renamed it.
 - `summary`: the generated one-line summary (at most 120 characters) or `null`, and `summaryState` where it stands (`pending`, `done`, `failed`, `skipped`, or `null` for a Home, or before the task's first start or reply admission).
+
+`tasks` with `action: "sidebar"` (`{ workspaceId? }`) answers what the web page's sidebar and `/chats` draw, in one request:
+- `rows`: every chat named in it, each once, as `list` has them but without `lastText` and `chatNotes`.
+- `home`: the reader's own Home, whatever was archived; `pinned`: their pinned chats, newest first, at most 40 (any more stay in their sections).
+- `sections`: for each of `mine`, `people`, `shared` and `automatic`, `first` (the task ids it begins with), `total`, `needs` and `unread`. One of `pinned` is counted in none, nor is an archived chat, unless it needs the reader.
+- `needs`: the chats that need the reader (at most 40, archived ones too), and `needsTotal`, how many there are. `archived`: how many chats are.
+- `devices` (none but in the workspace that devices are served in): every device the reader may see, connected or not, with its `name`, `room`, whether it is `mine`, its marks, and what it last told Tavi: `away`, `batteryLow` and its first `reading`. `closed` is one whose chat only admins read; its chat is then not named to anybody else.
+- `layout`: how the reader arranged it (`ui-preferences`, `layout`): `order`, `folded`, `hidden`, `byRoom`.
 
 A task's `origin` records how it started:
 

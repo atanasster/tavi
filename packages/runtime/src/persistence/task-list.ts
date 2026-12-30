@@ -4,6 +4,10 @@ import {
   EVERYONE_AT_HOME,
   HOUSEHOLD_PRINCIPAL_ID,
   PLUMBING_ORIGINS_SQL,
+  SIDEBAR_CHAT_SECTIONS,
+  SIDEBAR_FIRST,
+  SIDEBAR_NEEDS_MAX,
+  SIDEBAR_PINNED_MAX,
   REMINDER_TASK_KEY_ISO_LENGTH,
   REMINDER_TASK_KEY_PREFIX,
   TASK_CHANNEL_LABEL_MAX,
@@ -14,13 +18,20 @@ import {
   TASK_PROMPT_TEXT_MAX,
   TASK_TITLE_MAX,
   TASK_PROMPTS_LIMIT,
+  SidebarChatsSchema,
   TaskListFiltersSchema,
   TaskListResultSchema,
   TaskPromptsFiltersSchema,
   TaskPromptsResultSchema,
   TaviError,
   isDeviceChat,
+  type SidebarChats,
+  type SidebarChatSection,
+  type SidebarDeviceMarks,
+  type SidebarPlaceKind,
+  type SidebarSectionList,
   type TaskChannel,
+  type TaskSection,
   type TaskListFilters,
   type TaskListResult,
   type TaskPromptsFilters,
@@ -85,7 +96,7 @@ export function displayTitleOf(generated: string | null, prompt: string | null):
 }
 /**
  * The title the chat list shows a task under (`queryTaskList`), and where it
- * came from: the reader's rename, then Home, then its generated title, then
+ * came from: the reader's rename, then Home, then whose conversation it is, then its generated title, then
  * the first line of its prompt; undefined when it has none of them.
  */
 export function listedTitleOf(row: {
@@ -93,11 +104,15 @@ export function listedTitleOf(row: {
   readonly chat_kind: string | null;
   readonly title: string | null;
   readonly prompt: string | null;
-}): { readonly title: string; readonly titleSource: "reader" | "home" | "generated" | "prompt" } | undefined {
+  /** The person or the room, of a conversation that is not the reader's own. */
+  readonly conversation?: string | null;
+}): { readonly title: string; readonly titleSource: "reader" | "home" | "conversation" | "generated" | "prompt" } | undefined {
   if (typeof row.title_override === "string" && row.title_override.length > 0)
     return { title: clip(row.title_override, TASK_TITLE_MAX), titleSource: "reader" };
   // A Home is called Home, whatever was asked in it.
   if (row.chat_kind === "home") return { title: "Home", titleSource: "home" };
+  if (typeof row.conversation === "string" && row.conversation.trim() !== "")
+    return { title: clip(row.conversation, TASK_TITLE_MAX), titleSource: "conversation" };
   if (typeof row.title === "string" && row.title.length > 0) return { title: clip(row.title, TASK_TITLE_MAX), titleSource: "generated" };
   if (typeof row.prompt === "string") return { title: taskTitleOf(row.prompt), titleSource: "prompt" };
   return undefined;
@@ -115,6 +130,51 @@ const CHANNEL_KIND_SQL = (t: string) => `CASE
     WHEN ${t}.origin IN ('reminder', 'schedule', 'agent', 'web') THEN ${t}.origin
     WHEN ${t}.origin IN ('cli', 'ipc') THEN 'terminal'
   END`;
+/** The conversations that task `t` is or was the chat of. */
+const CONVERSATIONS_SQL = (t: string): string => `FROM tavi_messaging_conversation_tasks c WHERE c.task_id = ${t}.task_id`;
+/**
+ * What the conversation that goes on in task `t` is called at home: a group's room by its label, and a person by the name
+ * they were let in under, else the one they have here.
+ */
+const CONVERSATION_NAME_SQL = (
+  t: string,
+): string => `CASE WHEN ${t}.origin = 'messaging' THEN (SELECT CASE WHEN c.conversation_kind = 'group'
+    THEN (SELECT r.label FROM tavi_channel_rooms r WHERE r.connection_id = c.connection_id AND r.conversation_id = c.external_conversation_id)
+    ELSE COALESCE(
+      (SELECT NULLIF(trim(b.display_name), '') FROM tavi_messaging_identity_bindings b
+        WHERE b.connection_id = c.connection_id AND b.workspace_id = ${t}.workspace_id AND b.principal_id = ${t}.principal_id
+        ORDER BY b.display_name IS NULL, b.created_at LIMIT 1),
+      (SELECT p.name FROM tavi_people p WHERE p.workspace_id = ${t}.workspace_id AND p.principal_id = ${t}.principal_id)) END
+    ${CONVERSATIONS_SQL(t)} AND ${IS_OPEN_CONVERSATION_SQL("c")} ORDER BY c.created_at LIMIT 1) END`;
+/**
+ * The part of the sidebar task `t` of `facts` is in for `viewer`, by the first that holds: their Home; a device's; what runs by
+ * itself; what others at home are in, once people have accounts; a room, or what somebody else said to Tavi; else their own.
+ */
+const SECTION_SQL = (t: string): string => `CASE
+    WHEN ${t}.chat_kind IS 'home' AND ${t}.principal_id = (SELECT id FROM viewer) THEN 'home'
+    WHEN ${t}.device_id IS NOT NULL THEN 'devices'
+    WHEN ${t}.chat_kind IS 'run' OR ${t}.origin IN ('schedule', 'reminder') OR ${t}.place GLOB 'routine:*' THEN 'automatic'
+    WHEN (SELECT accounts FROM viewer) AND (${t}.principal_id = '${HOUSEHOLD_PRINCIPAL_ID}'
+      OR EXISTS (SELECT 1 FROM tavi_chat_members m WHERE m.task_id = COALESCE(${t}.root_task_id, ${t}.task_id))) THEN 'shared'
+    WHEN ${t}.principal_id <> (SELECT id FROM viewer)
+      OR (${t}.origin IS 'messaging' AND EXISTS (SELECT 1 ${CONVERSATIONS_SQL(t)} AND c.conversation_kind IN ('group', 'thread'))) THEN 'people'
+    ELSE 'mine' END`;
+
+/** Whom a list is for. */
+export interface TaskListViewer {
+  /**
+   * Only what this person reaches: their own chats, the ones they were added to, and the workers of either. A row's needs
+   * are then the ones they are to answer, and `waitsFor` names somebody else it waits for. Without, everybody's.
+   */
+  readonly reader?: string | undefined;
+  /** An admin reads and answers in the household's chats as in their own. */
+  readonly household?: boolean;
+  /** Whose marks and sections the rows have: `reader`, or else the main admin. */
+  readonly marksOf?: string | undefined;
+  /** People have accounts here, so a chat may be shared. */
+  readonly accounts?: boolean;
+}
+
 /**
  * Indexed, bounded session projection. Inbox filters deliberately bypass pagination.
  *
@@ -122,20 +182,10 @@ const CHANNEL_KIND_SQL = (t: string) => `CASE
  * only, so the owner adds each shown chat's count from
  * `MemoryServicePort.counts` after the page query.
  *
- * With `reader`, only what that person reaches: their own chats, the ones they
- * were added to, and the workers of either. A row's needs are then the ones
- * `reader` is to answer, and `waitsFor` names somebody else it waits for. An
- * admin reads and answers in the `household`'s chats as in their own.
- *
  * Each row is marked as `marksOf` marked its place in the sidebar.
  */
-export function queryTaskList(
-  db: Database,
-  input: TaskListFilters,
-  reader?: string,
-  household = false,
-  marksOf = reader ?? MAIN_ADMIN.principalId,
-): TaskListResult {
+export function queryTaskList(db: Database, input: TaskListFilters, viewer: TaskListViewer = {}): TaskListResult {
+  const { reader, household = false, marksOf = reader ?? MAIN_ADMIN.principalId, accounts = false } = viewer;
   const filters = TaskListFiltersSchema.parse(input);
   const needs = filters.needs ?? [];
   const inbox = needs.length > 0;
@@ -161,6 +211,10 @@ export function queryTaskList(
     filters.archived === undefined && filters.unread === undefined && filters.pinned === undefined
       ? []
       : [{ marksOf, archived: filters.archived, unread: filters.unread, pinned: filters.pinned }];
+  const placed =
+    filters.section === undefined && filters.of === undefined && filters.onePerPlace === undefined
+      ? []
+      : [{ marksOf, accounts, section: filters.section, of: filters.of, one: filters.onePerPlace }];
   const scope = sha256Hex(
     JSON.stringify([
       filters.workspaceId,
@@ -175,21 +229,19 @@ export function queryTaskList(
       ...kinds,
       ...chosen,
       ...marked,
+      ...placed,
       ...(reader === undefined ? [] : [household ? { reader, household } : { reader }]),
     ]),
   );
-  const params: (string | number)[] = [];
-  const where: string[] = [];
-  const add = (sql: string, ...values: (string | number)[]) => {
-    where.push(sql);
-    params.push(...values);
-  };
+  const wanted = conditions();
+  const { add } = wanted;
+  /** Where the page goes on from: of what is listed, once it is one row a place. */
+  const from = conditions();
   if (filters.workspaceId !== undefined) add("workspace_id = ?", filters.workspaceId);
   if (filters.since !== undefined) add(`${column} >= ?`, filters.since);
   if (filters.until !== undefined) add(`${column} <= ?`, filters.until);
-  if (nested) where.push("worker = 0");
-  // Plumbing — a heartbeat tick, an idea's prepared step — is never a row of the list, whatever the filters (principle 9).
-  where.push(`COALESCE(origin, '') NOT IN (${PLUMBING_ORIGINS_SQL})`);
+  if (nested) add("worker = 0");
+  add(IS_LISTED_SQL);
   if (filters.status?.length) add(`session_status IN (${filters.status.map(() => "?").join(",")})`, ...filters.status);
   if (filters.origin?.length) {
     // A filter for `ipc` also matches the canvas runs recorded as `web`.
@@ -197,12 +249,7 @@ export function queryTaskList(
     add(`origin IN (${origins.map(() => "?").join(",")})`, ...origins);
   }
   if (filters.principalId !== undefined) add("principal_id = ?", filters.principalId);
-  if (reader !== undefined)
-    add(
-      `(principal_id IN (SELECT id FROM reader) OR root_task_id IN (SELECT own.task_id FROM tavi_tasks own WHERE own.principal_id IN (SELECT id FROM reader))
-        OR COALESCE(root_task_id, task_id) IN (SELECT m.task_id FROM tavi_chat_members m WHERE m.principal_id IN (?, '${EVERYONE_AT_HOME}')))`,
-      reader,
-    );
+  if (reader !== undefined) add(REACHED_SQL, reader);
   if (filters.channelKinds?.length) add(`channel_kind IN (${filters.channelKinds.map(() => "?").join(",")})`, ...filters.channelKinds);
   // `chat` is a task recorded with no kind: an ordinary chat.
   if (filters.chatKinds?.length) {
@@ -215,19 +262,20 @@ export function queryTaskList(
   }
   if (filters.taskIds !== undefined) add(`task_id IN (${filters.taskIds.map(() => "?").join(",")})`, ...filters.taskIds);
   if (filters.parentChatId !== undefined) add("parent_chat_id = ?", filters.parentChatId);
-  const waits = "(approval OR review OR question OR handoff OR connect_need)";
-  if (filters.archived === "no") where.push(`(archived = 0 OR ${waits})`);
-  if (filters.archived === "only") where.push("archived = 1");
-  if (filters.unread === true) where.push("unread = 1");
-  if (filters.pinned === true) where.push("pinned = 1");
+  if (filters.archived === "no") add(`(archived = 0 OR ${WAITS_SQL})`);
+  if (filters.archived === "only") add("archived = 1");
+  if (filters.unread === true) add("unread = 1");
+  if (filters.pinned === true) add("pinned = 1");
+  if (filters.section !== undefined) add("section = ?", filters.section);
+  if (filters.of !== undefined) add(CHATS_OF_SQL[filters.of.kind], filters.of.id);
   const query = filters.query;
   if (query) {
-    const searched = ["prompt", "final_text", "title", "title_override", "summary"];
+    const searched = ["prompt", "final_text", "title", "title_override", "summary", "conversation"];
     add(`(${searched.map((column) => `instr(lower(COALESCE(${column}, '')), lower(?)) > 0`).join(" OR ")})`, ...searched.map(() => query));
   }
   if (inbox) {
     const columns = { approval: "approval", review: "review", question: "question", handoff: "handoff", connect: "connect_need" } as const;
-    where.push(`(${needs.map((need) => `${columns[need]} = 1`).join(" OR ")})`);
+    add(`(${needs.map((need) => `${columns[need]} = 1`).join(" OR ")})`);
   } else if (filters.cursor !== undefined) {
     try {
       const cursor = Cursor.parse(JSON.parse(Buffer.from(filters.cursor, "base64url").toString("utf8")));
@@ -235,24 +283,104 @@ export function queryTaskList(
       // Paged over the whole sort key: Homes first, then the rest. After a Home, the
       // Homes after it and every other row follow; after any other row, no Home does.
       if (homeFirst && cursor.home === true) {
-        add(
+        from.add(
           `((chat_kind IS 'home' AND (${column} < ? OR (${column} = ? AND task_id < ?))) OR chat_kind IS NOT 'home')`,
           cursor.at,
           cursor.at,
           cursor.id,
         );
       } else {
-        add(`(${column} < ? OR (${column} = ? AND task_id < ?))`, cursor.at, cursor.at, cursor.id);
-        if (homeFirst) where.push("chat_kind IS NOT 'home'");
+        from.add(`(${column} < ? OR (${column} = ? AND task_id < ?))`, cursor.at, cursor.at, cursor.id);
+        if (homeFirst) from.add("chat_kind IS NOT 'home'");
       }
     } catch {
       throw new TaviError("INVALID_INPUT", "Invalid session cursor; restart the list query");
     }
   }
-  const rows = db
-    .prepare(`WITH RECURSIVE ${TASK_NEEDS_CTE}, reader(id) AS (SELECT ? UNION ALL SELECT '${HOUSEHOLD_PRINCIPAL_ID}' WHERE ?),
+  const rows = readRows(
+    db,
+    { reader, household, marksOf, accounts },
+    { wanted, from, onePerPlace: filters.onePerPlace === true, homeFirst, column, limit: limit + 1 },
+  );
+  const truncated = rows.length > limit;
+  const shown = rows.slice(0, limit);
+  const last = shown.at(-1);
+  return TaskListResultSchema.parse({
+    action: "list",
+    truncated,
+    ...(!inbox && truncated && last
+      ? {
+          nextCursor: Buffer.from(
+            JSON.stringify({
+              v: 1,
+              at: order === "created" ? last.created_at : last.updated_at,
+              id: last.task_id,
+              scope,
+              order,
+              ...(homeFirst && last.chat_kind === "home" ? { home: true } : {}),
+            }),
+          ).toString("base64url"),
+        }
+      : {}),
+    rows: shown.map(rowOf),
+  });
+}
+
+/** Conditions on the listed rows, and the values bound in them, in order. */
+interface Conditions {
+  readonly sql: string[];
+  readonly values: (string | number)[];
+  readonly add: (sql: string, ...values: (string | number)[]) => void;
+}
+function conditions(): Conditions {
+  const sql: string[] = [];
+  const values: (string | number)[] = [];
+  return {
+    sql,
+    values,
+    add: (one, ...bound) => {
+      sql.push(one);
+      values.push(...bound);
+    },
+  };
+}
+const whereOf = ({ sql }: Pick<Conditions, "sql">): string => (sql.length === 0 ? "" : `WHERE ${sql.join(" AND ")}`);
+
+/** Plumbing — a heartbeat tick, an idea's prepared step — is never a row of the list, whatever the filters (principle 9). */
+const IS_LISTED_SQL = `COALESCE(origin, '') NOT IN (${PLUMBING_ORIGINS_SQL})`;
+/** What the reader reaches, bound by their id once more. */
+const REACHED_SQL = `(principal_id IN (SELECT id FROM reader) OR root_task_id IN (SELECT own.task_id FROM tavi_tasks own WHERE own.principal_id IN (SELECT id FROM reader))
+        OR COALESCE(root_task_id, task_id) IN (SELECT m.task_id FROM tavi_chat_members m WHERE m.principal_id IN (?, '${EVERYONE_AT_HOME}')))`;
+const WAITS_SQL = "(approval OR review OR question OR handoff OR connect_need)";
+/** The chats each kind of place has or had, bound by its id. */
+const CHATS_OF_SQL: Readonly<Record<SidebarPlaceKind, string>> = {
+  chat: "task_id = ?",
+  device: "device_id = ?",
+  conversation: "task_id IN (SELECT c.task_id FROM tavi_messaging_conversation_tasks c WHERE c.place_id = ?)",
+  routine: "task_id IN (SELECT rr.task_id FROM tavi_routine_runs rr WHERE rr.routine_id = ?)",
+  schedule: "origin_schedule_id = ?",
+};
+
+type Whose = Required<Pick<TaskListViewer, "household" | "accounts">> & { readonly reader: string | undefined; readonly marksOf: string };
+/** The values `listedCte` binds. */
+const boundOf = ({ reader, household, marksOf, accounts }: Whose): (string | number | null)[] => [
+  reader ?? null,
+  reader !== undefined && household ? 1 : 0,
+  marksOf,
+  accounts ? 1 : 0,
+];
+
+/**
+ * `listed`: every task as `viewer` would see it in the list, with their marks and its place in their sidebar. `whole` for a
+ * query that reads them all, which has each one's facts worked out once and not again where they are named.
+ */
+const listedCte = ({
+  whole,
+}: {
+  readonly whole: boolean;
+}): string => `WITH RECURSIVE ${TASK_NEEDS_CTE}, reader(id) AS (SELECT ? UNION ALL SELECT '${HOUSEHOLD_PRINCIPAL_ID}' WHERE ?), viewer(id, accounts) AS (SELECT ?, ?),
   needs_here AS MATERIALIZED (SELECT n.* FROM needs n JOIN reader r ON r.id IS NULL OR n.person = r.id),
-  facts AS (
+  facts AS ${whole ? "MATERIALIZED" : "NOT MATERIALIZED"} (
     SELECT t.task_id, t.workspace_id, t.principal_id, t.origin, t.origin_schedule_id, t.operation_key, t.created_at, t.updated_at, t.final_text, t.tool_count,
       t.title, t.title_override, t.summary, t.summary_state, t.chat_kind, t.parent_chat_id, t.memory_mode,
       ${IS_DELEGATION_WORKER} AS worker,
@@ -276,18 +404,98 @@ export function queryTaskList(
         ELSE CASE t.status WHEN 'admitted' THEN 'submitted' WHEN 'running' THEN 'working' WHEN 'waiting' THEN 'input-required'
         WHEN 'completed' THEN 'completed' WHEN 'cancelled' THEN 'canceled' WHEN 'failed' THEN 'failed' WHEN 'stopped' THEN 'stopped'
         ELSE 'unknown' END END AS session_status,
-      ${PLACE_SQL("t")} AS place, ${DEVICE_OF_CHAT_SQL("t")} AS device_id, ${IS_ENDED_CONVERSATION_SQL("t")} AS ended
+      ${PLACE_SQL("t")} AS place, ${DEVICE_OF_CHAT_SQL("t")} AS device_id, ${IS_ENDED_CONVERSATION_SQL("t")} AS ended,
+      ${CONVERSATION_NAME_SQL("t")} AS conversation
     FROM tavi_tasks t
   ), listed AS (
-    SELECT facts.*, m.pinned_at IS NOT NULL AS pinned, m.archived_at IS NOT NULL AS archived,
+    SELECT facts.*, ${SECTION_SQL("facts")} AS section, m.pinned_at IS NOT NULL AS pinned,
+      -- One's own Home is never put away: it is where a message with nothing open goes.
+      m.archived_at IS NOT NULL AND NOT (facts.chat_kind IS 'home' AND facts.principal_id = (SELECT id FROM viewer)) AS archived,
       device_id IS NULL AND session_status NOT IN ('submitted', 'working')
         AND (m.unread_at IS NOT NULL OR ended = 0 AND facts.updated_at > COALESCE(m.seen_at, ${UNREAD_SINCE_SQL})) AS unread
-    FROM facts LEFT JOIN tavi_sidebar_marks m ON m.workspace_id = facts.workspace_id AND m.principal_id = ?
+    FROM facts LEFT JOIN tavi_sidebar_marks m ON m.workspace_id = facts.workspace_id AND m.principal_id = (SELECT id FROM viewer)
       AND m.kind = substr(place, 1, instr(place, ':') - 1) AND m.subject_id = substr(place, instr(place, ':') + 1)
-  ), page AS (
+  )`;
+
+interface ListedRow {
+  routine_name: string | null;
+  connection_id: string | null;
+  provider_id: string | null;
+  conversation_home: string | null;
+  reminder_text: string | null;
+  schedule_name: string | null;
+  follow_ups: number;
+  chat_instructions: number;
+  members: string;
+  task_id: string;
+  workspace_id: string;
+  principal_id: string;
+  origin: string | null;
+  created_at: string;
+  updated_at: string;
+  root_task_id: string | null;
+  delegated: number;
+  final_text: string | null;
+  tool_count: number | null;
+  prompt: string | null;
+  title: string | null;
+  title_override: string | null;
+  summary: string | null;
+  summary_state: string | null;
+  chat_kind: string | null;
+  operation_key: string | null;
+  parent_chat_id: string | null;
+  memory_mode: string | null;
+  own_needs: string | null;
+  descendant_needs: string | null;
+  waits_for: string | null;
+  admissions: number;
+  approval: number;
+  review: number;
+  question: number;
+  handoff: number;
+  connect_need: number;
+  session_status: string;
+  place: string;
+  device_id: string | null;
+  section: TaskSection;
+  conversation: string | null;
+  pinned: number;
+  archived: number;
+  unread: number;
+}
+
+/** The rows of the list that are `wanted`, in its order. With `onePerPlace`, of each place the one that waits, else the last. */
+function readRows(
+  db: Database,
+  whose: Whose,
+  {
+    wanted,
+    from = conditions(),
+    onePerPlace = false,
+    homeFirst = false,
+    column = "updated_at",
+    limit,
+  }: {
+    readonly wanted: Conditions;
+    readonly from?: Conditions;
+    readonly onePerPlace?: boolean;
+    readonly homeFirst?: boolean;
+    readonly column?: "created_at" | "updated_at";
+    readonly limit: number;
+  },
+): readonly ListedRow[] {
+  const inOrder = `${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC`;
+  if (onePerPlace) from.add("nth = 1");
+  const source = onePerPlace
+    ? `(SELECT *, row_number() OVER (PARTITION BY place ORDER BY ${WAITS_SQL} DESC, ${column} DESC, task_id DESC) AS nth FROM listed ${whereOf(wanted)})`
+    : "listed";
+  const kept = onePerPlace ? from : { sql: [...wanted.sql, ...from.sql], values: [...wanted.values, ...from.values] };
+  return db
+    .prepare(`${listedCte({ whole: onePerPlace })}, page AS (
     SELECT task_id, workspace_id, principal_id, origin, origin_schedule_id, operation_key, created_at, updated_at, substr(final_text,1,256) AS final_text,
-      tool_count, title, title_override, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, waits_for, session_status, root_task_id, delegated, place, pinned, archived, unread FROM listed ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-      ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC LIMIT ?
+      tool_count, title, title_override, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, waits_for, session_status, root_task_id, delegated, place, device_id, section, conversation, pinned, archived, unread
+      FROM ${source} ${whereOf(kept)} ORDER BY ${inOrder} LIMIT ?
   )
   -- Read for the page only: where each shown task came from, and its follow-ups.
   SELECT page.*,
@@ -306,113 +514,143 @@ export function queryTaskList(
     EXISTS(SELECT 1 FROM tavi_chat_instructions c WHERE c.task_id=page.task_id AND trim(c.text, ' '||char(9)||char(10)||char(11)||char(12)||char(13))<>''
       AND c.revision=(SELECT max(c2.revision) FROM tavi_chat_instructions c2 WHERE c2.task_id=page.task_id)) AS chat_instructions,
     (SELECT json_group_array(m.principal_id) FROM (SELECT principal_id FROM tavi_chat_members WHERE task_id=COALESCE(page.root_task_id, page.task_id) ORDER BY added_at, rowid) m) AS members
-  FROM page ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC`)
-    .all(reader ?? null, reader !== undefined && household ? 1 : 0, marksOf, ...params, limit + 1) as {
-    routine_name: string | null;
-    connection_id: string | null;
-    provider_id: string | null;
-    conversation_home: string | null;
-    reminder_text: string | null;
-    schedule_name: string | null;
-    follow_ups: number;
-    chat_instructions: number;
-    members: string;
+  FROM page ORDER BY ${inOrder}`)
+    .all(...boundOf(whose), ...(onePerPlace ? wanted.values : []), ...kept.values, limit) as ListedRow[];
+}
 
-    task_id: string;
-    workspace_id: string;
-    principal_id: string;
-    origin: string | null;
-    created_at: string;
-    updated_at: string;
-    root_task_id: string | null;
-    delegated: number;
-    final_text: string | null;
-    tool_count: number | null;
-    prompt: string | null;
-    title: string | null;
-    title_override: string | null;
-    summary: string | null;
-    summary_state: string | null;
-    chat_kind: string | null;
-    operation_key: string | null;
-    parent_chat_id: string | null;
-    memory_mode: string | null;
-    own_needs: string | null;
-    descendant_needs: string | null;
-    waits_for: string | null;
-    admissions: number;
-    approval: number;
-    review: number;
-    question: number;
-    handoff: number;
-    connect_need: number;
-    session_status: string;
-    place: string;
-    pinned: number;
-    archived: number;
-    unread: number;
+/** A row as the answer has it, for its schema to check. */
+function rowOf(row: ListedRow) {
+  return {
+    taskId: row.task_id,
+    workspaceId: row.workspace_id,
+    principalId: row.principal_id,
+    status: row.session_status,
+    origin: row.origin,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    delegated: row.delegated,
+    ...(row.root_task_id === null ? {} : { rootTaskId: row.root_task_id }),
+    ...(typeof row.prompt === "string" ? { promptPreview: row.prompt.slice(0, 256) } : {}),
+    ...listedTitleOf({ ...row, conversation: row.section === "people" ? row.conversation : null }),
+    summary: typeof row.summary === "string" && row.summary.length > 0 ? row.summary : null,
+    summaryState: row.summary_state,
+    ...(row.final_text === null ? {} : { lastText: clip(row.final_text, 256) }),
+    needs: [
+      row.approval ? "approval" : null,
+      row.review ? "review" : null,
+      row.question ? "question" : null,
+      row.handoff ? "handoff" : null,
+      row.connect_need ? "connect" : null,
+    ].filter(Boolean),
+    ownNeeds: TASK_NEEDS.filter((need) => row.own_needs?.split(",").includes(need) === true),
+    ...(row.descendant_needs ? { descendantNeeds: row.descendant_needs.split(",") } : {}),
+    ...(row.waits_for === null ? {} : { waitsFor: row.waits_for }),
+    counts: { admissions: row.admissions, tools: row.tool_count },
+    ...optional("channel", channelOf(row)),
+    followUps: row.follow_ups,
+    ...(row.chat_instructions === 1 ? { chatInstructions: true } : {}),
+    ...(row.chat_kind === null ? {} : { chatKind: row.chat_kind }),
+    ...(row.chat_kind === null && isDeviceChat({ creationOperationKey: row.operation_key }) ? { deviceChat: true } : {}),
+    ...(row.device_id === null ? {} : { deviceId: row.device_id }),
+    ...(row.parent_chat_id === null ? {} : { parentChatId: row.parent_chat_id }),
+    ...(row.memory_mode === null ? {} : { memoryMode: row.memory_mode }),
+    ...optional("conversationHome", conversationHomeOf(row.conversation_home)),
+    section: row.section,
+    place: placeOf(row.place),
+    ...(row.pinned === 1 ? { pinned: true } : {}),
+    ...(row.archived === 1 ? { archived: true } : {}),
+    ...(row.unread === 1 ? { unread: true } : {}),
+    ...(row.members === "[]" ? {} : { members: JSON.parse(row.members) as unknown }),
+  };
+}
+
+/** What the sidebar shows of the chats, and how the devices are marked, whose rows are made of what they are. */
+export interface QueriedSidebar {
+  readonly chats: SidebarChats;
+  readonly devices: SidebarDeviceMarks;
+}
+
+/** The chats of the sidebar (`tasks sidebar`): each section's first and its figures, what is pinned and what needs whoever asks. */
+export function querySidebar(db: Database, workspaceId: string, viewer: TaskListViewer = {}): QueriedSidebar {
+  const { reader, household = false, marksOf = reader ?? MAIN_ADMIN.principalId, accounts = false } = viewer;
+  const whose: Whose = { reader, household, marksOf, accounts };
+  const wanted = conditions();
+  wanted.add("workspace_id = ?", workspaceId);
+  wanted.add("worker = 0");
+  wanted.add(IS_LISTED_SQL);
+  if (reader !== undefined) wanted.add(REACHED_SQL, reader);
+  // Every chat, though a sidebar shows few: a home has some thousands at most, and each section is counted whole.
+  const all = db
+    .prepare(`${listedCte({ whole: true })}
+  SELECT task_id AS taskId, place, section, pinned, archived, unread, waits, nth FROM (
+    SELECT task_id, place, section, pinned, archived, unread, updated_at, ${WAITS_SQL} AS waits,
+      row_number() OVER (PARTITION BY place ORDER BY ${WAITS_SQL} DESC, updated_at DESC, task_id DESC) AS nth
+    FROM listed ${whereOf(wanted)}
+  ) WHERE nth = 1 OR waits ORDER BY updated_at DESC, task_id DESC`)
+    .all(...boundOf(whose), ...wanted.values) as {
+    readonly taskId: string;
+    readonly place: string;
+    readonly section: TaskSection;
+    readonly pinned: number;
+    readonly archived: number;
+    readonly unread: number;
+    readonly waits: number;
+    readonly nth: number;
   }[];
-  const truncated = rows.length > limit;
-  const shown = rows.slice(0, limit);
-  const last = shown.at(-1);
-  return TaskListResultSchema.parse({
-    action: "list",
-    truncated,
-    ...(!inbox && truncated && last
-      ? {
-          nextCursor: Buffer.from(
-            JSON.stringify({
-              v: 1,
-              at: order === "created" ? last.created_at : last.updated_at,
-              id: last.task_id,
-              scope,
-              order,
-              ...(homeFirst && last.chat_kind === "home" ? { home: true } : {}),
-            }),
-          ).toString("base64url"),
-        }
-      : {}),
-    rows: shown.map((row) => ({
-      taskId: row.task_id,
-      workspaceId: row.workspace_id,
-      principalId: row.principal_id,
-      status: row.session_status,
-      origin: row.origin,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      delegated: row.delegated,
-      ...(row.root_task_id === null ? {} : { rootTaskId: row.root_task_id }),
-      ...(typeof row.prompt === "string" ? { promptPreview: row.prompt.slice(0, 256) } : {}),
-      ...listedTitleOf(row),
-      summary: typeof row.summary === "string" && row.summary.length > 0 ? row.summary : null,
-      summaryState: row.summary_state,
-      ...(row.final_text === null ? {} : { lastText: clip(row.final_text, 256) }),
-      needs: [
-        row.approval ? "approval" : null,
-        row.review ? "review" : null,
-        row.question ? "question" : null,
-        row.handoff ? "handoff" : null,
-        row.connect_need ? "connect" : null,
-      ].filter(Boolean),
-      ownNeeds: TASK_NEEDS.filter((need) => row.own_needs?.split(",").includes(need) === true),
-      ...(row.descendant_needs ? { descendantNeeds: row.descendant_needs.split(",") } : {}),
-      ...(row.waits_for === null ? {} : { waitsFor: row.waits_for }),
-      counts: { admissions: row.admissions, tools: row.tool_count },
-      ...optional("channel", channelOf(row)),
-      followUps: row.follow_ups,
-      ...(row.chat_instructions === 1 ? { chatInstructions: true } : {}),
-      ...(row.chat_kind === null ? {} : { chatKind: row.chat_kind }),
-      ...(row.chat_kind === null && isDeviceChat({ creationOperationKey: row.operation_key }) ? { deviceChat: true } : {}),
-      ...(row.parent_chat_id === null ? {} : { parentChatId: row.parent_chat_id }),
-      ...(row.memory_mode === null ? {} : { memoryMode: row.memory_mode }),
-      ...optional("conversationHome", conversationHomeOf(row.conversation_home)),
-      place: placeOf(row.place),
-      ...(row.pinned === 1 ? { pinned: true } : {}),
-      ...(row.archived === 1 ? { archived: true } : {}),
-      ...(row.unread === 1 ? { unread: true } : {}),
-      ...(row.members === "[]" ? {} : { members: JSON.parse(row.members) as unknown }),
-    })),
-  });
+  const waiting = all.filter(({ waits }) => waits === 1);
+  const needs = waiting.slice(0, SIDEBAR_NEEDS_MAX).map(({ taskId }) => taskId);
+  const places = all.filter(({ nth }) => nth === 1);
+  const listed = places.filter(({ archived, waits }) => archived === 0 || waits === 1);
+  const chats = listed.filter(({ section }) => section !== "devices");
+  const home = chats.find(({ section }) => section === "home")?.taskId;
+  const pinned = chats
+    .filter((row) => row.pinned === 1 && row.section !== "home")
+    .slice(0, SIDEBAR_PINNED_MAX)
+    .map(({ taskId }) => taskId);
+  const above = new Set(pinned);
+  const sectionOf = (section: SidebarChatSection): SidebarSectionList => {
+    const rows = chats.filter((row) => row.section === section && !above.has(row.taskId));
+    return {
+      first: rows.slice(0, SIDEBAR_FIRST[section]).map(({ taskId }) => taskId),
+      total: rows.length,
+      needs: rows.filter(({ waits }) => waits === 1).length,
+      unread: rows.filter(({ unread }) => unread === 1).length,
+    };
+  };
+  const sections = Object.fromEntries(SIDEBAR_CHAT_SECTIONS.map((section) => [section, sectionOf(section)]));
+  const spokenIn = places.filter(({ place }) => place.startsWith("device:")).map(({ taskId }) => taskId);
+  const shown = new Set([
+    ...(home === undefined ? [] : [home]),
+    ...pinned,
+    ...Object.values(sections).flatMap(({ first }) => first),
+    ...needs,
+    ...spokenIn,
+  ]);
+  const ids = conditions();
+  ids.add("task_id IN (SELECT value FROM json_each(?))", JSON.stringify([...shown]));
+  const marked = db
+    .prepare(
+      `SELECT subject_id AS id, pinned_at IS NOT NULL AS pinned, archived_at IS NOT NULL AS archived FROM tavi_sidebar_marks
+       WHERE workspace_id = ? AND principal_id = ? AND kind = 'device' AND (pinned_at IS NOT NULL OR archived_at IS NOT NULL)`,
+    )
+    .all(workspaceId, marksOf) as { readonly id: string; readonly pinned: number; readonly archived: number }[];
+  return {
+    chats: SidebarChatsSchema.parse({
+      rows: readRows(db, whose, { wanted: ids, limit: shown.size }).map((row) => rowOf({ ...row, final_text: null })),
+      ...(home === undefined ? {} : { home }),
+      pinned,
+      sections,
+      needs,
+      needsTotal: waiting.length,
+      archived: places.length - listed.length,
+    }),
+    devices: Object.fromEntries(
+      marked.map((one) => [
+        one.id,
+        { ...(one.pinned === 1 ? { pinned: true as const } : {}), ...(one.archived === 1 ? { archived: true as const } : {}) },
+      ]),
+    ),
+  };
 }
 
 /** A conversation Home's facts from the mapping row the list joined: its kind, as the conversation recorded it, and its epoch. */
