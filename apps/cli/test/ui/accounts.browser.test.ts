@@ -399,7 +399,7 @@ describe("signing in to the web UI in a browser", () => {
     const { bridge } = await household(false);
     const page = await (await browser()).newPage();
     await page.goto(bridge.origin);
-    await page.getByText("Open this page from the link").waitFor();
+    await page.getByText("it opens this page, signed in").waitFor();
     await page.goto(bridge.mintLink());
     await page.locator(".canvas").waitFor();
     expect(await page.getByRole("button", { name: /^Account/ }).count()).toBe(0);
