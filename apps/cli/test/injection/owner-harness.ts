@@ -609,6 +609,8 @@ export async function startInjectionOwner(
       // local chat lists every built-in — with the suite's stand-ins and plugins, past the 128-descriptor contract,
       // so every chat turn would fail before its model is called.
       toolDeferral: "on",
+      // And listed whole: the compact set a local chat gets by itself would hide the tool an attack calls.
+      toolProfile: "full",
       ...(options.injectionDetector === undefined ? {} : { securityInjectionDetector: options.injectionDetector }),
     },
     expectedRevision: settings.revision,

@@ -22,6 +22,7 @@ import {
   mentionsPdf,
   mentionsReminder,
   mentionsAudio,
+  mentionsPhoto,
   mentionsVideo,
   selectToolAdvice,
   toolAdviceCandidates,
@@ -30,6 +31,7 @@ import {
   routedToolIdsOf,
   toolRevision,
   toolSearchDefinition,
+  VIEW_IMAGE_TOOL_ID,
 } from "../../../tools/tool-routing.js";
 import { turnOpeningPerson } from "../../context-block.js";
 import { contextActor } from "../../prompt.js";
@@ -90,7 +92,16 @@ export async function offerTools(step: ModelStep, instructions: Instructions) {
   const attachedTexts = step.conversationForThisCall.filter(isPersonOrAttachmentLines).map((message) => message.text);
   // A reminder turn's words bring in the reminder tools that wait behind the search, as a PDF's do the PDF tools.
   const documentFound = defersBuiltins
-    ? documentTools(mentionsPdf(attachedTexts), mentionsVideo(attachedTexts), mentionsReminder(personTexts), mentionsAudio(attachedTexts))
+    ? [
+        ...documentTools(
+          mentionsPdf(attachedTexts),
+          mentionsVideo(attachedTexts),
+          mentionsReminder(personTexts),
+          mentionsAudio(attachedTexts),
+        ),
+        // Only a message's first photos are looked at unasked, and the compact set lists no tool for the others.
+        ...((await facts.compactSet()) && mentionsPhoto(attachedTexts) ? [VIEW_IMAGE_TOOL_ID] : []),
+      ]
     : [];
   const discoveredNow = documentFound.length === 0 ? discovered : appendDiscovered(discovered, documentFound);
   let offeredTools: readonly ToolDefinition[] = fitToolList(
@@ -112,13 +123,19 @@ export async function offerTools(step: ModelStep, instructions: Instructions) {
   );
   // Whether the chat's tool set holds `memory.propose`, before any shortlist: the propose guidance
   // follows what is fixed for the chat between turns, never one call's routing.
-  const factsTools = layout === "v2" ? catalog : offeredTools;
+  // The compact tool set's are stated of the tools it lists: what a waiting family needs said (a browser's rules, a
+  // form's) is thousands of tokens a small model reads for nothing. Finding one makes the server read what follows the
+  // tool list again whatever is said, and, where a model's template writes the system text first, that short list too.
+  const compact = await facts.compact();
+  const factsTools = layout === "v2" && !compact ? catalog : offeredTools;
   const proposeAuthorized = factsTools.some((definition) => definition.id === MEMORY_PROPOSE_TOOL_ID);
   // The turn's tool set, before one step's shortlist or the final step's empty list: the runtime facts
   // are stated from it, so the system string is byte-identical across every call of the turn.
   // What this one call is offered — none on the final step — is the step facts' to say.
   // `v2`: the catalog, deferred tools included, so a `tools.search` discovery changes no system text either.
   const turnToolIds = new Set(factsTools.map((definition) => definition.id));
+  // What a fact may send the model to: for the compact set, a tool that waits too, since it runs when called by name.
+  const reachableToolIds = compact ? new Set(catalog.map((definition) => definition.id)) : turnToolIds;
   // Every tool the chat may reach, deferred ones and `v1`'s final step included: whether a link can be opened at all.
   const linksUncheckable = !catalog.some((definition) => LINK_OPENING_TOOLS.includes(definition.id));
   let preparedContextAdvice: PreparedContextAdvice | undefined;
@@ -278,6 +295,7 @@ export async function offerTools(step: ModelStep, instructions: Instructions) {
     factsTools,
     proposeAuthorized,
     turnToolIds,
+    reachableToolIds,
     linksUncheckable,
     toolScope,
     timezone,

@@ -407,14 +407,16 @@ export interface WorkflowAdapterOptions {
    * under `v2` (`models.toolDeferral`, resolved for the task's model: `auto`
    * keeps a local model's whole list). Absent: they do.
    */
-  readonly toolDeferral?: (workspaceId: string, taskId: string) => Promise<boolean>;
+  readonly toolDeferral?: (workspaceId: string, runsLocal: () => Promise<boolean>) => Promise<boolean>;
   /**
-   * Upfront tool profile (`tools.profile`): `compact` defers every non-core
+   * Upfront tool profile (`tools.profile`, resolved for the task's model): `compact` defers every non-core
    * tool behind `tools.search` on attended runs (including local models);
    * `voice` offers only `tools.voiceCore`, no `tools.search`, two steps a turn.
    * Absent: `full`.
    */
-  readonly toolProfile?: (workspaceId: string) => Promise<import("@tavi/contracts").ToolProfile>;
+  readonly toolProfile?: (workspaceId: string, runsLocal: () => Promise<boolean>) => Promise<import("@tavi/contracts").ToolProfile>;
+  /** Whether the task's model now is a local one, read once a step for both of these. Absent, it is not. */
+  readonly runsLocal?: (workspaceId: string, taskId: string) => Promise<boolean>;
   /** `tools.voiceCore`: the tools a `voice` chat is offered. Absent: `DEFAULT_VOICE_CORE`. */
   readonly voiceCore?: (workspaceId: string) => Promise<readonly string[]>;
   /**

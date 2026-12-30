@@ -19,6 +19,7 @@ import {
   maxOutputTokensOf,
   promptLayoutOf,
   toolDeferralOf,
+  toolProfileFor,
   toolProfileOf,
   parallelReadsOf,
   tasksHomeOf,
@@ -381,14 +382,19 @@ export function composeWorkflow(composed: AskingContext) {
         // The workspace's `models.promptLayout`, read per call as the zone is.
         promptLayout: async (workspaceId) => promptLayoutOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `models.toolDeferral`: `auto` defers a chat's rarely used built-ins unless it runs on a local model.
-        toolDeferral: async (workspaceId, taskId) => {
+        runsLocal: localChatModels.runsLocal,
+        toolDeferral: async (workspaceId, runsLocal) => {
           const setting = toolDeferralOf((await readMemos.workspaceSettings.get(workspaceId)).settings);
-          return setting === "auto" ? !(await localChatModels.runsLocal(workspaceId, taskId)) : setting === "on";
+          return setting === "auto" ? !(await runsLocal()) : setting === "on";
         },
         // `tools.profile`: `compact` keeps ~10 core tools up front and defers everything else behind `tools.search`;
-        // `voice` offers only `tools.voiceCore`.
-        toolProfile: async (workspaceId) =>
-          memoryProfile.toolProfileOverride ?? toolProfileOf((await readMemos.workspaceSettings.get(workspaceId)).settings),
+        // `voice` offers only `tools.voiceCore`; `auto` is `compact` on a local model and `full` on any other.
+        toolProfile: async (workspaceId, runsLocal) => {
+          if (memoryProfile.toolProfileOverride !== undefined) return memoryProfile.toolProfileOverride;
+          const { settings } = await readMemos.workspaceSettings.get(workspaceId);
+          // Only `auto` asks whether the chat's model is a local one.
+          return toolProfileFor(settings, toolProfileOf(settings) === "auto" && (await runsLocal()));
+        },
         // `tools.voiceCore`: the tools a `voice` chat is offered; unset, with those of the device's camera and motors.
         voiceCore: async (workspaceId) => effectiveVoiceCore((await readMemos.workspaceSettings.get(workspaceId)).settings, tools),
         // Set by the person, it holds a named device's chat too, which otherwise has what a typed chat has.

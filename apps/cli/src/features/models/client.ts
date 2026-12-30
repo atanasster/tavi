@@ -8,7 +8,7 @@ import {
   type ModelsWriteResult,
   type ModelRole,
   DEFAULT_WORKSPACE_ID,
-  toolProfileOf,
+  toolProfileFor,
 } from "@tavi/contracts";
 import { ENCRYPTED_SECRET_FAMILY, ModelConfigService, createSessionSecretStore } from "@tavi/runtime";
 import {
@@ -234,7 +234,8 @@ export async function modelsCommand(
           const { settings } = await store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID);
           const result = await testAndRecord(service, requireConnection(options), options.model, offlineCredential(options), undefined, {
             // No owner runs: the profile one started from this environment would have.
-            toolProfile: toolProfileOverrideOf({ deviceProfile: deviceProfileOf(undefined, process.env) }) ?? toolProfileOf(settings),
+            toolProfile:
+              toolProfileOverrideOf({ deviceProfile: deviceProfileOf(undefined, process.env) }) ?? toolProfileFor(settings, true),
           });
           return printModelsResult(options.action, result, io);
         }

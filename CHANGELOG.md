@@ -8,6 +8,10 @@ change behaviour or stored data.
 
 ### Changed
 
+- **A chat on a local model starts sooner and fits a 16K context.** `tools.profile` has a new default, `auto`: on a local model a
+  chat lists about ten everyday tools, in fewer words, and finds the rest with `tools.search`, and so does a turn that a channel,
+  a schedule or an agent starts; on any other model it is as before. Its first request is about a tenth of what it was.
+  `tavi config set tools.profile full` lists every tool again, and needs 64K. A workspace that set `tools.profile` keeps what it set.
 - **The README starts with the one command that installs Tavi.** Six lines say what happens next, and the list of all it does moved to [docs/FEATURES.md](docs/FEATURES.md). The install guide, the Bulgarian page, the Windows page and the upgrade guide describe the installer and `tavi start` in place of a build from source, and a test holds every page to the same command.
 
 ### Added
@@ -36,7 +40,9 @@ change behaviour or stored data.
   chat's first request takes of it, and say where to raise it.
 - A chat whose first message is longer than the model's context no longer says to `/compact` it, which frees nothing there. It says
   that the context is too small, and where to raise it.
-- The context a local model needs is 64K, or 16K with `tools.profile compact`: the docs, the connect step and `tavi models suggest`
+- A tool that waits behind `tools.search`, called by the name models know it by (`plan_update`), runs as it does called by its id. It
+  was answered as unknown.
+- The context a local model needs is 16K, or 64K with every tool listed: the docs, the connect step and `tavi models suggest`
   said 48K and 8K, and a model that reads tools as JSON does not fit a chat in either. A test measures the requests they rest on.
 - `tavi models set-default` and `set-role` no longer warn that `tavi-2b` is missing when Ollama lists it as `tavi-2b:latest`. The
   model is saved as Ollama lists it, so its context and its role are checked too.

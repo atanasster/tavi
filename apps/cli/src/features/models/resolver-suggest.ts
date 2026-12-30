@@ -42,7 +42,7 @@ const RESOLVER_TIMEOUT_MS = 2_000;
 
 /** The context a local model must hold for a workspace on `profile`: a chat's first request, and room for the reply. */
 function localMinContext(profile: ToolProfile | undefined): number {
-  return TURN_SIZES[profile ?? "full"].enough;
+  return TURN_SIZES[profile ?? "compact"].enough;
 }
 /** Share of the machine's memory a local model may use, leaving room for the OS and tavi. */
 const LOCAL_MEMORY_SHARE = 0.75;
@@ -90,7 +90,7 @@ export interface SuggestDependencies {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof globalThis.fetch;
   readonly machine?: MachineLimits;
-  /** The workspace's `tools.profile`: how much context a local model must hold (`TURN_SIZES`). */
+  /** The profile a chat on a local model runs under here: how much context the model must hold (`TURN_SIZES`). Absent, `compact`. */
   readonly toolProfile?: ToolProfile;
 }
 

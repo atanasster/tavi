@@ -177,12 +177,13 @@ Keys:
                              built-ins (routines, PDF, plugins, …) wait behind
                              tools.search under v2. auto defers them unless
                              the chat runs on a local model. Default: auto
-  tools.profile              full, compact or voice: upfront tool set for
-                             attended chats. compact keeps ~10 core tools up
-                             front and defers everything else behind
-                             tools.search (even on local models); voice offers
-                             only tools.voiceCore, no search, two model steps a
-                             turn. Default: full
+  tools.profile              auto, full, compact or voice: upfront tool set
+                             for attended chats. compact keeps ~10 core tools
+                             up front and defers everything else behind
+                             tools.search; voice offers only tools.voiceCore,
+                             no search, two model steps a turn. auto is compact
+                             on a local model and full on any other.
+                             Default: auto
   tools.voiceCore            Comma-separated tool ids a voice chat may use (1-8).
                              Once set, also all that the chat of a device
                              served by name may use.

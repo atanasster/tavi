@@ -10,6 +10,7 @@ import {
   joinLabels,
   todoDueIsTime,
   type CallAssessment,
+  type CompactToolForm,
   type ContentLabel,
   type InvocationContext,
   type Todo,
@@ -202,6 +203,23 @@ function relabelOf(current: Todo, contextLabel: ContentLabel | undefined): Conte
   return current.label === undefined ? contextLabel : joinLabels(current.label, contextLabel);
 }
 
+/** The three a chat with the compact tool set lists, as it is offered them. */
+const COMPACT_FORMS: Partial<Readonly<Record<keyof typeof operations, CompactToolForm>>> = {
+  add: {
+    description:
+      'Add something to do to this person\'s list: "add milk to my list", "I need to renew my passport". Something to be told at a time is reminders.create; a due time also reminds then. Say the answer\'s `readBack`.',
+    fields: {
+      text: "As the person would write it",
+      list: '"groceries", "work"; left out, the inbox',
+      due: "A date, 2026-10-30, or a time to remind at, 2026-10-30T17:00",
+      operationKey: "A short key you choose; the same one for a retry",
+    },
+    omit: ["notes"],
+  },
+  list: { description: "This person's open to-dos, oldest first, each with its readBack.", fields: { cursor: "", list: "Only this list" } },
+  complete: { description: "Tick off a to-do, or put a done one back." },
+};
+
 export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependencies): void {
   const store = deps.repositories.reminders;
   const handlers: {
@@ -305,6 +323,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
       sink: SINKS[name],
       version: "1.0.0",
       description: DESCRIPTIONS[name],
+      ...definedOnly({ compact: COMPACT_FORMS[name] }),
       effect: name === "list" ? "read-only" : "mutating",
       // Removing ends a to-do for good; a second removal changes nothing more.
       ...(name === "remove" ? { annotations: { destructive: true, idempotent: true } } : {}),

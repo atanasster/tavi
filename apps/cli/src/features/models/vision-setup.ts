@@ -41,11 +41,8 @@ const VISION_CONNECTION_ID = "vision";
 /** A choice's served name: its label in lower case, words joined by hyphens (`Qwen3.5 2B` → `qwen3.5-2b`). */
 const visionAliasOf = (choice: VisionModelChoice): string => choice.label.toLowerCase().replaceAll(/\s+/g, "-");
 
-/**
- * The `llama-server` context a tier's model is served with. A board of 2 or 4 GB runs the device profile, whose few
- * voice tools and one picture fit 16K; a larger machine is offered Tavi's full tools, which need 64K.
- */
-const VISION_CONTEXT_TOKENS: Readonly<Record<VisionTier, number>> = { "2gb": 16_384, "4gb": 16_384, "8gb": 65_536, "16gb": 65_536 };
+/** The `llama-server` context the model is served with: it holds a picture, and a chat with a local model's short tool list. */
+const VISION_CONTEXT_TOKENS = 16_384;
 
 /** A path or value as one shell word: single-quoted, a quote inside closed and escaped (POSIX), or doubled (PowerShell). */
 const quoted = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
@@ -86,12 +83,12 @@ export function visionSetupPlan(machine: {
     platform: `${machine.platform}-${machine.arch}`,
     choice,
     directory,
-    contextTokens: VISION_CONTEXT_TOKENS[tier],
+    contextTokens: VISION_CONTEXT_TOKENS,
     commands: [
       windows ? `New-Item -ItemType Directory -Force -Path ${word(directory)}` : `mkdir -p ${word(directory)}`,
       ...files.map((file) => `${windows ? "curl.exe" : "curl"} -fL -o ${path(file)} ${visionFileUrl(choice, file)}`),
       ...files.map(check),
-      `llama-server -m ${path(choice.model)} --mmproj ${path(choice.projector)} -c ${String(VISION_CONTEXT_TOKENS[tier])} --port ${String(VISION_PORT)} --alias ${alias} --jinja`,
+      `llama-server -m ${path(choice.model)} --mmproj ${path(choice.projector)} -c ${String(VISION_CONTEXT_TOKENS)} --port ${String(VISION_PORT)} --alias ${alias} --jinja`,
       // A connection of its own, and the `vision` role: above a board's tiers the chat model and the default stay as they are.
       `tavi models add ${VISION_CONNECTION_ID} --base-url http://127.0.0.1:${String(VISION_PORT)}/v1 --model ${alias} --local-only`,
       `tavi models set-role vision --connection ${VISION_CONNECTION_ID} --model ${alias}`,

@@ -312,6 +312,84 @@ describe("prefix continuity across a chat's model calls", () => {
     }
   });
 
+  it("states a waiting tool's rules once the tool is found, by search or by its name, and changes nothing on a turn that finds none", async () => {
+    const tool = (id: string, more: Partial<DeclaredToolDefinition> = {}): DeclaredToolDefinition => ({
+      ...definition,
+      id,
+      description: `Uses ${id}`,
+      ...more,
+    });
+    const listedIn = (body: string): readonly string[] =>
+      ((JSON.parse(body) as { tools?: { function: { name: string } }[] }).tools ?? []).map((entry) => entry.function.name);
+    /** The requests of one turn whose first step makes `call`, or answers at once. */
+    const turn = async (
+      call: { readonly name: string; readonly arguments: unknown } | undefined,
+      more: {
+        readonly prompt?: string;
+        readonly context?: Partial<InvocationContext>;
+        readonly profile?: "full";
+        readonly origin?: "messaging";
+      } = {},
+    ): Promise<readonly string[]> => {
+      const { bodies, adapter } = harnessWith(
+        (index) =>
+          new Response(
+            sse(
+              index === 0 && call !== undefined
+                ? [toolCallChunk({ id: "call-0", ...call }), textChunk("", "tool_calls")]
+                : [textChunk("done", null), textChunk("", "stop")],
+            ),
+            { status: 200, headers: { "content-type": "text/event-stream" } },
+          ),
+        {
+          promptLayout: async () => "v2",
+          toolProfile: async () => more.profile ?? "compact",
+          browserHandoff: () => ({}),
+          tools: registryWith([
+            tool("memory.search"),
+            tool("pdf.read"),
+            tool("browser.create_session"),
+            tool("browser.request_handoff"),
+            tool("artifacts.view_image"),
+            tool("messaging.send"),
+          ]),
+        },
+      );
+      const admitted = await adapter.admit({
+        context: { ...context, ...more.context },
+        operationKey: "turn-1",
+        kind: "start",
+        prompt: more.prompt ?? "hello",
+        origin: more.origin ?? "cli",
+        executionPolicy: ATTENDED_TASK_POLICY,
+      });
+      expect(admitted.outcome.status, admitted.outcome.finalText).toBe("completed");
+      return bodies;
+    };
+
+    const [before, after] = await turn({ name: "pdf_read", arguments: {} });
+    expect(listedIn(before!)).toEqual(["memory_search", "tools_search"]);
+    expect(before).not.toContain("- PDFs:");
+    expect(listedIn(after!)).toEqual(["memory_search", "tools_search", "pdf_read"]);
+    expect(after).toContain("- PDFs:");
+    // A page only the person can pass is handed over, though that tool still waits.
+    const found = await turn({ name: "tools_search", arguments: { query: "select:browser.create_session" } });
+    expect(listedIn(found[1]!)).toEqual(["memory_search", "tools_search", "browser_create_session"]);
+    expect(found[1]).toContain("hand them over with `browser.request_handoff`");
+    const none = await turn({ name: "memory_search", arguments: {} });
+    expect(promptPrefixStable(none[0]!, none[1]!)).toMatchObject({ stable: true });
+    // What changes something still waits for what came before it.
+    expect(none[0]).toContain("only after reading what came before");
+    // A turn that a channel started has the short list too, and what answers there.
+    const sentFrom = { connectionId: "tg", externalConversationId: "c1", externalSenderId: "u1" };
+    expect(listedIn((await turn(undefined, { origin: "messaging", context: { messagingReplyTo: sentFrom } }))[0]!)).toEqual([
+      "memory_search",
+      "messaging_send",
+      "tools_search",
+    ]);
+    expect(listedIn((await turn(undefined, { profile: "full", origin: "messaging" }))[0]!)).toHaveLength(6);
+  });
+
   it("reuses the system prompt from a turn's first call to its second, but never marks the person's message on the first", async () => {
     const { bodies, twoTurns } = harness({ memory: memoryFinding() });
     await twoTurns();

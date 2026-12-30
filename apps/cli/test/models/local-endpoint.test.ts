@@ -77,6 +77,7 @@ afterEach(() => {
   directories.cleanup();
   delete process.env["TAVI_BASE_URL"];
   delete process.env["TAVI_API_KEY_FILE"];
+  delete process.env["TAVI_TOOL_PROFILE"];
 });
 
 describe("real prompt → model → tool → model result over real HTTP", () => {
@@ -88,6 +89,8 @@ describe("real prompt → model → tool → model result over real HTTP", () =>
 
     process.env["TAVI_BASE_URL"] = endpoint.baseUrl;
     process.env["TAVI_API_KEY_FILE"] = keyFile;
+    // A local endpoint's chat has the short tool set unless told otherwise; this reads the whole one off the wire.
+    process.env["TAVI_TOOL_PROFILE"] = "full";
 
     const captured = capture();
     // The default runtime factory: the real adapter, the real composition, the

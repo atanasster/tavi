@@ -48,7 +48,7 @@ import {
   startOfLocalDay,
   resolveContributions,
   toolResultRedactionOn,
-  toolProfileOf,
+  toolProfileFor,
   pdfToolsOn,
   videoToolsOn,
   type AdmissionKind,
@@ -60,6 +60,7 @@ import {
   SCHEDULED_BUDGET_NOTICE_PERCENT,
   keyedError,
 } from "@tavi/contracts";
+import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
 import {
@@ -1006,7 +1007,12 @@ export async function buildDoctorDocument(
     (await runtime.store.getMeta(HUB_MODE_KEY)) === "hub" ? await (await import("../people/passwords.js")).passwordCheckMs() : undefined;
   const bunVersion = (process.versions as Record<string, string | undefined>)["bun"];
   const defaultWorkspaceSettings = await runtime.store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID);
-  const toolProfile = runtime.memoryProfile.toolProfileOverride ?? toolProfileOf(defaultWorkspaceSettings.settings);
+  // The profile of a new chat, on the model it starts with.
+  const startsOn = (bindings.find(({ role }) => role === "main") ?? workspaceDefault)?.target.connectionId;
+  const starting = connections.find(({ connectionId }) => connectionId === startsOn);
+  const toolProfile =
+    runtime.memoryProfile.toolProfileOverride ??
+    toolProfileFor(defaultWorkspaceSettings.settings, starting !== undefined && connectionLocality(starting) === "local");
   const motionPort = motionPortOf(runtime);
   const displayPort = displayPortOf(runtime);
   const displayOf = async () => {

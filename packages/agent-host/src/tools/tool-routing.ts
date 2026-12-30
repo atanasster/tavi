@@ -268,6 +268,16 @@ export function mentionsAudio(texts: readonly string[]): boolean {
   return texts.some((text) => AUDIO_MENTION.test(text));
 }
 
+/** Opens a picture a message carries or a tool kept. */
+export const VIEW_IMAGE_TOOL_ID = "artifacts.view_image";
+/** A message that carries a photo: an attachment line (`media-intake.ts`). A GIF is a video's. */
+const PHOTO_MENTION = /\(image\/(?!gif)[a-z0-9.+-]+, /i;
+
+/** Whether any of `texts` names a photo attachment. */
+export function mentionsPhoto(texts: readonly string[]): boolean {
+  return texts.some((text) => PHOTO_MENTION.test(text));
+}
+
 /**
  * Built-in families an attended chat finds through `tools.search` rather than
  * in its first tool list (`models.promptLayout` `v2`), each with the line
@@ -306,6 +316,27 @@ const ATTENDED_DEFERRED_FAMILIES: readonly { readonly patterns: readonly string[
     line: "agents.send, agents.request, agents.reply, agents.cancel: message or stop a delegated task",
   },
 ];
+
+/** What `tools.search` says of a family that only the compact tool set puts behind it: a count told a small model nothing. */
+const COMPACT_FAMILY_LINES: Readonly<Record<string, string>> = {
+  "agents.*": "hand work to helper agents and follow it",
+  "artifacts.*": "look at a photo or open a file the person sent or a tool kept",
+  "browser.*": "open web pages, click, type, fill forms and take pictures of them",
+  "chats.*": "write to or ask the person's other chats",
+  "collect.*": "run a project's collectors",
+  "devices.*": "read, set and use the home's devices",
+  "fs.*": "find, search, read, write and edit files",
+  "http.*": "call a web API",
+  "math.*": "exact sums, percentages and dates",
+  "memory.*": "list, read and forget what is remembered",
+  "messaging.*": "send a message or an email to someone",
+  "news.*": "search the news",
+  "plan.*": "keep a plan for a long task",
+  "sandbox.*": "run commands and scripts",
+  "sessions.*": "search earlier chats",
+  "skills.*": "find and keep how-tos for bigger tasks",
+  "travel.*": "search flights",
+};
 
 const deferredFamilyOf = (toolId: string) =>
   ATTENDED_DEFERRED_FAMILIES.find((family) => family.patterns.some((pattern) => toolPatternMatches(pattern, toolId)));
@@ -377,7 +408,7 @@ export function deferredFamilyLines(tools: readonly ToolDefinition[]): string[] 
   }
   const lines = ATTENDED_DEFERRED_FAMILIES.filter((family) => knownOffered.has(family)).map((family) => family.line);
   for (const [family, count] of [...extraFamilies.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    lines.push(`${family}: ${count} tool${count === 1 ? "" : "s"} (search by family or task)`);
+    lines.push(`${family}: ${COMPACT_FAMILY_LINES[family] ?? `${count} tool${count === 1 ? "" : "s"} (search by family or task)`}`);
   }
   return lines;
 }

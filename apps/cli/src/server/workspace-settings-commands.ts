@@ -24,8 +24,8 @@ import {
   PromptLayoutSchema,
   TOOL_DEFERRALS,
   ToolDeferralSchema,
-  TOOL_PROFILES,
-  ToolProfileSchema,
+  TOOL_PROFILE_SETTINGS,
+  ToolProfileSettingSchema,
   TasksHomeSchema,
   parseVideoKeepDays,
   parseWholeNumberIn,
@@ -912,9 +912,9 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       return parsed.data;
     }
     case "toolProfile": {
-      const parsed = ToolProfileSchema.safeParse(value.trim());
+      const parsed = ToolProfileSettingSchema.safeParse(value.trim());
       if (!parsed.success)
-        throw refused("error.settings.toolProfile", { value: JSON.stringify(value), profiles: eitherOf(TOOL_PROFILES) }, key);
+        throw refused("error.settings.toolProfile", { value: JSON.stringify(value), profiles: eitherOf(TOOL_PROFILE_SETTINGS) }, key);
       return parsed.data;
     }
     case "voiceCore": {

@@ -5,8 +5,8 @@ import type { ToolProfile } from "./workspace-settings.js";
  * the person has said much. `apps/cli/test/models/turn-size.test.ts` sends one under each profile and holds these to it.
  *
  * A model's own template and tokenizer decide how many tokens the same request is, so there is no one figure:
- * gpt-oss writes tools out briefly and reads the full one as about 19,000 tokens and the compact one as 5,400, where
- * Qwen 3.5, sent them as JSON, reads the compact one as 11,900.
+ * gpt-oss writes tools out briefly and reads the full one as about 19,000 tokens and the compact one as 2,800, where
+ * Qwen 3.5, sent them as JSON, needs about 5,600 for the compact one.
  */
 export interface TurnSize {
   /** The tool definitions, in characters of the JSON sent. */
@@ -21,7 +21,7 @@ export interface TurnSize {
 
 export const TURN_SIZES: Readonly<Record<ToolProfile, TurnSize>> = {
   full: { toolChars: 136_000, textChars: 12_000, tooSmall: 16_384, enough: 65_536 },
-  compact: { toolChars: 19_000, textChars: 12_000, tooSmall: 4_096, enough: 16_384 },
+  compact: { toolChars: 10_500, textChars: 6_000, tooSmall: 2_048, enough: 16_384 },
   voice: { toolChars: 3_000, textChars: 4_000, tooSmall: 1_024, enough: 8_192 },
 };
 

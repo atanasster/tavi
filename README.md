@@ -98,7 +98,7 @@ fresh install, with the model's waits sped up.
   configure ([PRIVACY](docs/PRIVACY.md)).
 - **Any model.** OpenRouter, OpenAI, Anthropic, Gemini, a local Ollama, or any
   OpenAI-compatible endpoint, with separate roles for a main and a fast model.
-  A local model needs a context of 64K tokens, or 16K with a short tool list (`tools.profile compact`): Ollama's own default is often 4K
+  A local model needs a context of 16K tokens, or 64K with every tool listed (`tools.profile full`): Ollama's own default is often 4K
   ([CONFIGURATION](docs/CONFIGURATION.md#failover)). On a local model, connection tests,
   heartbeat checks, the ideas run, meaning search and chat titles allow for its slower pace, and an
   embedding model is kept out of chat pickers and offered for meaning search instead. A model picked

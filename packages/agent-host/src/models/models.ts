@@ -94,12 +94,11 @@ import {
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
+import { VIEW_IMAGE_TOOL_ID } from "../tools/tool-routing.js";
 import { connectionLocality, type ConnectionLocality, isLocalEndpoint } from "../schedulers/task-summarizer.js";
 
 /** Whether a model reads images, by its name: the rule lives in contracts, so the web UI judges as the owner does. */
 export { modelReadsImages } from "@tavi/contracts";
-/** The one tool whose result may put an image in front of the model. */
-const VIEW_IMAGE_TOOL_ID = "artifacts.view_image";
 /**
  * The built-in tools whose results may show an image: an approved artifact, and the agent's own browser — a capture, or
  * the screenshot a blocked or near-empty observation carries. Any other tool's

@@ -451,7 +451,7 @@ export async function testAndRecord(
   timeoutMs?: number,
   options: {
     readonly fetch?: typeof globalThis.fetch;
-    /** The workspace's `tools.profile`: a local server's context is held to a turn of its size. Absent, `full`. */
+    /** The profile a chat on a local model runs under here: a local server's context is held to a turn of its size. Absent, `compact`. */
     readonly toolProfile?: ToolProfile;
   } = {},
 ): Promise<Awaited<ReturnType<typeof testConnection>>> {
@@ -508,7 +508,7 @@ export async function testAndRecord(
           ? {}
           : {
               turn: {
-                profile: options.toolProfile ?? "full",
+                profile: options.toolProfile ?? "compact",
                 // Never the catalog's: that is what a model can hold, or what the server gave it before somebody raised it.
                 contextLength: async () =>
                   await loadedContextOf({

@@ -7,7 +7,7 @@ Point Tavi at a model running on your own computer, so your chats, their summari
 
 ## 1. Add the connection
 
-Run `tavi models add local --base-url http://127.0.0.1:8088/v1 --model qwen3-8b --local-only --first-byte-timeout 300`. `llama-server` takes no key, so you name none: Tavi stores a placeholder for this connection alone, under its own name (`credentialRef: local`). An address on this computer makes the connection local (`local: true` in the answer, with or without the flag); `--local-only` records it as declared too (`localOnly: true`). With Ollama, LM Studio, or `llama-server` on its default port (9931 in current builds) you can skip this step: `tavi setup model` finds a running one and connects it the same way (`--preset llamacpp` for `llama-server`). On that default address Tavi also asks `llama-server` to reuse the prompt it already holds, and reads the context length you started it with (`-c`); give it 64K for a chat with Tavi's tools (`-c 65536`), 16K under `tools.profile compact` (`-c 16384`). A large model can take a while to start answering, and `--first-byte-timeout` gives it five minutes instead of one before Tavi gives up on a call. On Ollama, start Tavi with `tavi serve --local-keep-alive -1` so the model stays loaded between chats instead of reloading after five idle minutes.
+Run `tavi models add local --base-url http://127.0.0.1:8088/v1 --model qwen3-8b --local-only --first-byte-timeout 300`. `llama-server` takes no key, so you name none: Tavi stores a placeholder for this connection alone, under its own name (`credentialRef: local`). An address on this computer makes the connection local (`local: true` in the answer, with or without the flag); `--local-only` records it as declared too (`localOnly: true`). With Ollama, LM Studio, or `llama-server` on its default port (9931 in current builds) you can skip this step: `tavi setup model` finds a running one and connects it the same way (`--preset llamacpp` for `llama-server`). On that default address Tavi also asks `llama-server` to reuse the prompt it already holds, and reads the context length you started it with (`-c`); give it 16K (`-c 16384`), or 64K (`-c 65536`) if you turn every tool on with `tavi config set tools.profile full`. A large model can take a while to start answering, and `--first-byte-timeout` gives it five minutes instead of one before Tavi gives up on a call. On Ollama, start Tavi with `tavi serve --local-keep-alive -1` so the model stays loaded between chats instead of reloading after five idle minutes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/local-models/01-add-the-connection-dark.svg">
@@ -16,7 +16,7 @@ Run `tavi models add local --base-url http://127.0.0.1:8088/v1 --model qwen3-8b 
 
 ## 2. Test it
 
-Run `tavi models test local`. Tavi sends the model one short request, on your computer, and checks that it answers and can call a tool, and that its server gives it enough context for a chat: a model that cannot is caught here, not in your first chat.
+Run `tavi models test local`. Tavi sends the model one short request, on your computer, and checks that it answers and can call a tool, and that its server gives it enough context for a chat: a model that cannot is caught here, not in your first chat. `wait` says how long a new chat's first answer takes to begin, in milliseconds.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/local-models/02-test-it-dark.svg">

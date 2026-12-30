@@ -1,6 +1,7 @@
 import type { WorkflowMessage } from "@tavi/contracts";
 import { defaultEstimateTokens } from "../../../context/context.js";
-import { TOOL_SEARCH_ID, toolSearchDescriptor } from "../../../tools/tool-routing.js";
+import { offeredForm } from "../../../tools/compact-form.js";
+import { TOOL_SEARCH_ID, toolSearchDescriptorFor } from "../../../tools/tool-routing.js";
 import {
   DEFAULT_COMPACTION_MODEL_TRIGGER_TOKENS,
   COMPACTION_WINDOW_FRACTION,
@@ -16,7 +17,6 @@ import {
   combineFolds,
 } from "../../compaction.js";
 import { contextBlockText, personsBehindFold, turnContextDelta } from "../../context-block.js";
-import { jsonSchemaOf } from "../../dispatch.js";
 import { EPOCH_MARKER_PATTERN } from "../../epoch.js";
 import { DEFAULT_COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS, createModelSummarizer, buildModelSummaryFold } from "../../model-summary.js";
 import { threadIdOf } from "../../run-config.js";
@@ -72,15 +72,16 @@ export async function foldUnderPressure(ctx: ModelCall): Promise<void> {
       ? ctx.systemPromptResult.context.trim() !== "" ||
         step.conversationForThisCall.some((message) => message.role === "system" && EPOCH_MARKER_PATTERN.test(message.text))
       : false;
+  const compact = await step.facts.compact();
   const toolSchemaText =
     offeredTools.length === 0
       ? ""
       : JSON.stringify(
-          offeredTools.map((tool) => ({
-            name: tool.id,
-            description: tool.description,
-            parameters: tool.id === TOOL_SEARCH_ID ? toolSearchDescriptor.inputJsonSchema : jsonSchemaOf(options.tools, tool.id),
-          })),
+          offeredTools.map((tool) => {
+            const { description, inputJsonSchema } =
+              tool.id === TOOL_SEARCH_ID ? toolSearchDescriptorFor(tool) : offeredForm(options.tools, tool, compact);
+            return { name: tool.id, description, parameters: inputJsonSchema };
+          }),
         );
   const overheadTokens =
     defaultEstimateTokens(ctx.systemPromptText) +

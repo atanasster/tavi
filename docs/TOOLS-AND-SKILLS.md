@@ -133,8 +133,8 @@ under `v2`, the oldest giving way).
 
 ### Calling a tool the turn was not shown
 
-A call to an offered but undisclosed tool by its exact id is treated as a
-discovery: it runs when its input fits the tool's whole schema, and still goes
+A call to an offered but undisclosed tool by its exact id, or by the name models
+are given for it, is treated as a discovery: it runs when its input fits the tool's whole schema, and still goes
 through the gate like any call. When the input does not fit, the refusal says
 what was wrong and carries the schema, or, when the schema is too long to send
 whole, says to call `tools.search` with `select:<id>` first. A tool that is not
@@ -147,14 +147,28 @@ at `tools.search` and names no near ids, which the task may not be shown.
 tools**) decides whether an attended chat defers the families under `v2`.
 `auto`, the default, defers them unless the chat runs on a local model, which
 may search badly and keeps the whole list; `on` always defers; `off` never. A
-remote model's chat under `auto` defers.
+remote model's chat under `auto` defers. It is read where the chat has the `full`
+tool set (below), so a local model's chat is under it once `tools.profile` is `full`.
 
 ### `tools.profile`: compact and voice
 
-`tools.profile` overrides the above for an attended chat. `compact` lists a
-small everyday core (reminders, to-dos, memory, web search; `home.sensors`, `devices.read`,
+`tools.profile` (`auto`, `full`, `compact`, `voice`) says which tool set a
+chat has. `auto`, the default, is `compact` for a chat on a local model
+and `full`, the above, for any other: a computer at home may read a few hundred
+tokens a second, and the full list is some 19,000 to one model and 40,000 to
+another. `compact` lists a small everyday core (reminders, to-dos, memory, web search; `home.sensors`, `devices.read`,
 `devices.call`, `devices.set`, `chats.send` and `chats.ask` in a chat that can use them) and puts every
-other tool the chat may use behind `tools.search`, even on a local model.
+other tool the chat may use behind `tools.search`. It holds for whatever started the turn: a person, a channel's
+message, a schedule, a heartbeat check or an agent. It has `messaging.send` too in
+a chat that answers on a channel, `messaging.send_to` in a schedule's run that sends its result somewhere, and the
+tools an agent or a task's allowlist names. The core's tools are offered in fewer words: a
+built-in tool's `compact` form (`CompactToolForm`) gives a shorter description,
+shorter words for its fields and the optional ones left out, and the limits of a
+value (its length, its pattern) are not sent. A call is still checked against the
+tool's whole schema, so a field left out works when a model sends it, and one out
+of bounds is refused with the reason. The runtime facts speak only of the tools
+the chat lists or has found; a waiting tool called by its name is found by that call. A photo, a PDF, a video or a
+voice message brings the tools that open it.
 `voice` is for a spoken turn: it lists only the tools in `tools.voiceCore`
 (by default `reminders.spoken`, `reminders.list`, `reminders.cancel` and
 `memory.search`; at most eight), offers no `tools.search`, and gives the turn at most two model
@@ -167,11 +181,11 @@ at a time, or daily. Only a voice core is offered it; every other chat gets
 `reminders.create` in full. The runtime facts of a spoken turn are short too:
 the step note, the reply language, that a refused call is final, and that
 memory can be out of date, plus the guidance of any tool the core adds. `tavi serve --tool-profile` sets either for every workspace
-on that owner, and `tavi serve --profile device` starts with `voice`. Channel
-turns, workers and unattended runs keep the full list.
+on that owner, and `tavi serve --profile device` starts with `voice`. Under
+`voice`, channel turns, workers and unattended runs keep the full list.
 
 The chat of a [device served by name](DEVICE.md#devices-by-name) lists its
-tools as `compact` does, whatever the profile, and is read aloud. Set
+tools as `compact` does, whatever the profile, in fewer words only where the profile is `compact` too, and is read aloud. Set
 `tools.voiceCore`, `tools.profile voice`, or [tools of its own](DEVICE.md#how-it-speaks)
 for that device, and it is a `voice` chat instead.
 

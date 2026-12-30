@@ -473,6 +473,21 @@ export function registerAgentTools(registry: ToolRegistry, agents: AgentCommunic
     version: "1.0.0",
     description:
       "Ask the operator a question in their chat and suspend until they answer, or until the deadline passes. Must be the only tool call in its turn. When the answer is a choice, offer 2-4 `options` — the operator taps one or replies with its number, and the result names the chosen labels in `answers` (or their own words in `other`). Never ask for a secret: tell the operator which `tavi credentials set` command to run instead, then verify only that the reference resolves.",
+    compact: {
+      description:
+        "Ask the person one thing that only they can say, and wait for it: the only call of its step. When it is a choice, give 2-4 `options`. Never ask for a password or a key.",
+      fields: {
+        question: "",
+        context: "Why you ask, in a sentence",
+        recommended: "The number of the option you suggest",
+        defaultOption: "The number of the option to go on with if nobody answers",
+        options: "",
+        label: "",
+        description: "",
+        multiSelect: "Several may apply",
+      },
+      omit: ["deadlineAt", "connectionId", "chatId", "header", "allowOther"],
+    },
     // `external`, because it puts a message in front of a person. Deliberately
     // not `read-only` even though it *waits*: a wait that a human reads is a
     // side effect outside this process, and classifying it as a read would hide

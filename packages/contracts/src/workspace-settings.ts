@@ -211,9 +211,9 @@ export type ToolDeferral = (typeof TOOL_DEFERRALS)[number];
 export const DEFAULT_TOOL_DEFERRAL: ToolDeferral = "auto";
 
 /**
- * Which upfront tool profile an attended chat uses (`tools.profile`):
- * `full` (the default) follows `models.toolDeferral`; `compact` keeps only a
- * small everyday core (~10 tools + `tools.search`) up front and defers
+ * Which upfront tool profile an attended chat runs under:
+ * `full` follows `models.toolDeferral`; `compact` keeps only a
+ * small everyday core (~10 tools + `tools.search`) up front, in fewer words, and defers
  * every other authorized tool behind `tools.search` (including on local models);
  * `voice` offers only `tools.voiceCore` (1–8 tools), no `tools.search`, and two
  * model steps a turn (more only while it moves the device, `VOICE_MOVING_MAX_STEPS`), and refuses any other
@@ -222,7 +222,16 @@ export const DEFAULT_TOOL_DEFERRAL: ToolDeferral = "auto";
 export const TOOL_PROFILES = ["full", "compact", "voice"] as const;
 export const ToolProfileSchema = z.enum(TOOL_PROFILES);
 export type ToolProfile = (typeof TOOL_PROFILES)[number];
-export const DEFAULT_TOOL_PROFILE: ToolProfile = "full";
+
+/**
+ * The setting `tools.profile`: a profile, or `auto` (the default), which is `compact` for a chat on a local model and
+ * `full` for any other. A computer at home reads a request a few hundred tokens a second, so the full one, some 40,000
+ * tokens to some models, is minutes of waiting before the first word.
+ */
+export const TOOL_PROFILE_SETTINGS = ["auto", ...TOOL_PROFILES] as const;
+export const ToolProfileSettingSchema = z.enum(TOOL_PROFILE_SETTINGS);
+export type ToolProfileSetting = (typeof TOOL_PROFILE_SETTINGS)[number];
+export const DEFAULT_TOOL_PROFILE: ToolProfileSetting = "auto";
 
 /**
  * The tools a `voice` chat is offered when `tools.voiceCore` is unset: reminders (a timer is one), set through
@@ -423,8 +432,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   promptLayout: PromptLayoutSchema.optional(),
   /** Whether attended chats defer rarely used built-ins behind `tools.search` (`ToolDeferral`). Absent: `auto`. */
   toolDeferral: ToolDeferralSchema.optional(),
-  /** Upfront tool profile (`tools.profile`): `full` (default), `compact` (small core + `tools.search`) or `voice`. */
-  toolProfile: ToolProfileSchema.optional(),
+  /** Upfront tool profile (`tools.profile`, `ToolProfileSetting`). Absent: `auto`. */
+  toolProfile: ToolProfileSettingSchema.optional(),
   /** The tools a `voice` chat is offered (`tools.voiceCore`), by id. Absent: `DEFAULT_VOICE_CORE`. */
   voiceCore: VoiceCoreSchema.optional(),
   /** Where the person keeps their tasks (`TasksHome`). Absent: `tavi`. */
@@ -791,9 +800,15 @@ export function toolDeferralOf(settings: WorkspaceSettings): ToolDeferral {
   return settings.toolDeferral ?? DEFAULT_TOOL_DEFERRAL;
 }
 
-/** The upfront tool profile in force for `settings` (`tools.profile`), defaulting to `full`. */
-export function toolProfileOf(settings: WorkspaceSettings): ToolProfile {
+/** The workspace's `tools.profile`; `toolProfileFor` says what a chat gets of it. */
+export function toolProfileOf(settings: WorkspaceSettings): ToolProfileSetting {
   return settings.toolProfile ?? DEFAULT_TOOL_PROFILE;
+}
+
+/** The profile a chat runs under: the workspace's own choice, else by whether the chat's model is a `local` one. */
+export function toolProfileFor(settings: WorkspaceSettings, local: boolean): ToolProfile {
+  const setting = toolProfileOf(settings);
+  return setting === "auto" ? (local ? "compact" : "full") : setting;
 }
 
 /** The tools a `voice` chat is offered for `settings` (`tools.voiceCore`), defaulting to `DEFAULT_VOICE_CORE`. */
@@ -1244,7 +1259,7 @@ export const WorkspaceSettingsAnswerSchema = z.strictObject({
     promptLayout: PromptLayoutSchema.optional(),
     /** Optional only so a page reads an owner from before the deferral setting; this build always sends it. */
     toolDeferral: ToolDeferralSchema.optional(),
-    toolProfile: ToolProfileSchema.optional(),
+    toolProfile: ToolProfileSettingSchema.optional(),
     /** Optional only so a page reads an owner from before the voice profile; this build always sends it. */
     voiceCore: z.array(z.string().min(1).max(128)).max(VOICE_CORE_MAX).optional(),
     /** Optional only so a page reads an owner from before the task home; this build always sends it. */

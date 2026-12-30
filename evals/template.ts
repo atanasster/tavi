@@ -46,12 +46,15 @@ export const isPrivateDirectory = (path: string): boolean => process.platform ==
 const TEMPLATE_TABLES = new Set([
   // A fresh directory's own rows.
   "sqlite_sequence",
+  "sqlite_stat1",
   "tavi_meta",
   "tavi_schema_migrations",
   "tavi_memory_fts_config",
   "tavi_memory_fts_data",
   "tavi_memory_fts_stem_config",
   "tavi_memory_fts_stem_data",
+  "tavi_task_history_fts_config",
+  "tavi_task_history_fts_data",
   // Model connections, the catalog, role bindings and the workspace default target.
   "tavi_model_connections",
   "tavi_model_catalog",
@@ -67,6 +70,9 @@ const TEMPLATE_TABLES = new Set([
   "tavi_tool_rules",
   "tavi_workspace_settings",
 ]);
+
+/** Full-text tables: one's own name holds no rows of its own; its shadow tables are listed beside it. */
+const FTS_TABLES = new Set(["tavi_memory_fts", "tavi_memory_fts_stem", "tavi_task_history_fts"]);
 
 /** The workspace settings a template may set (its workspace defaults); any other (`memory`, plugin UI roles, a linked DM) is refused. */
 const TEMPLATE_SETTINGS = new Set([
@@ -191,8 +197,21 @@ export async function templateHoldings(dataDir: string): Promise<Record<string, 
       (row) => row.name,
     );
     for (const table of tables) {
-      // An FTS5 table's own name holds no rows of its own; its shadow tables are listed beside it.
-      if (TEMPLATE_TABLES.has(table) || table === "tavi_memory_fts" || table === "tavi_memory_fts_stem") continue;
+      if (TEMPLATE_TABLES.has(table) || FTS_TABLES.has(table)) continue;
+      // The operator's own row is written with the database: only people added, or a changed operator, are refused.
+      if (table === "tavi_people") {
+        add(
+          "people",
+          Number(
+            (
+              db
+                .prepare("SELECT count(*) AS n FROM tavi_people WHERE is_primary = 0 OR state <> 'no-sign-in' OR password IS NOT NULL")
+                .get() as Record<string, number>
+            )["n"],
+          ),
+        );
+        continue;
+      }
       // `tavi models add` on a fresh directory writes onboarding's one row, blank: only progress in it is refused.
       if (table === "tavi_onboarding") {
         add(

@@ -55,8 +55,8 @@ time, with the real screens.
 ## On a small device
 
 On a 2–4 GB board or mini-PC, `tavi serve --low-memory`
-runs SQLite in-process with a small cache, `tavi config set tools.profile compact`
-keeps a short tool list for a 16K local model, `tavi serve --profile device`
+runs SQLite in-process with a small cache, a chat on a local model
+has a short tool list that a 16K context holds, `tavi serve --profile device`
 suits a board that speaks its replies (it answers under the voice prompt), `tavi service unit --model-server llama`
 keeps the board's `llama-server` (or Ollama) running and started before the owner (run as a normal user,
 `tavi service unit` renders a `systemctl --user` unit that runs as you; `--scope system --user <name>` for a

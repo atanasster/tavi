@@ -68,8 +68,7 @@ describe("the vision model a machine is offered", () => {
     expect(mac).toMatchObject({ tier: "8gb", tierFrom: "flag" });
     expect(mac.commands.some((command) => command.endsWith("| shasum -a 256 -c -"))).toBe(true);
     expect(visionSetupLines(mac)[0]).toContain("named with --tier");
-    // A larger machine is served a context for Tavi's full tools, a board one for the device profile's.
-    expect(mac.commands.some((command) => command.includes("-c 65536 "))).toBe(true);
+    expect(mac.commands.some((command) => command.includes("-c 16384 "))).toBe(true);
     // Above a board's tiers the default stays; a GPU the chat model shares: the CPU flags; WSL: its memory is the VM's.
     expect(mac.board).toBe(false);
     expect(mac.commands.some((command) => command.startsWith("tavi models set-default"))).toBe(false);

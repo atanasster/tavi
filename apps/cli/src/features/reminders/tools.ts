@@ -17,6 +17,7 @@ import {
   normalizeReminderWhen,
   reminderReadBack,
   type CallAssessment,
+  type CompactToolForm,
   type ContentLabel,
   type InvocationContext,
   type PersistencePort,
@@ -200,6 +201,36 @@ const DESCRIPTIONS: Readonly<Record<keyof typeof operations, string>> = {
   update: "Change one of this person's reminders: its text, its time, or the task it starts. Repeat the answer's `readBack` to the person.",
   cancel: "Cancel one of this person's reminders.",
   snooze: "Snooze the latest delivered fire of one of this person's reminders, by any span up to a week.",
+};
+
+/** `create` and `list` as a chat with the compact tool set is offered them. */
+const COMPACT_FORMS: Partial<Readonly<Record<keyof typeof operations, CompactToolForm>>> = {
+  create: {
+    description:
+      'Remind this person of something at a time: "remind me", an alarm, a timer, an appointment, every day or evening. Something to do with no time is todos.add. ' +
+      "`when.kind`: `in` some minutes from now; `once` at a time; `event` for an appointment, told by default the evening before at 20:00 and an hour before (say so); " +
+      "`repeat` on days of the week, monthly or yearly. It repeats at no other interval, such as every two weeks: say so, and offer the nearest. " +
+      'Count "tomorrow" or "Monday" from the current local time. Say the answer\'s `readBack` word for word. ' +
+      'Example: {"text":"Pay the rent","when":{"kind":"repeat","times":["09:00"],"monthly":{"dayOfMonth":1}},"operationKey":"rent"}.',
+    fields: {
+      text: 'What to say when it fires ("Take your pills")',
+      kind: "",
+      at: "Local date and time, 2026-10-05T10:00",
+      minutes: "",
+      notify: 'Before it: "-15m", "-2h", "-1d@20:00"',
+      times: "HH:MM, 24-hour",
+      daysOfWeek: "0 Sunday to 6 Saturday; left out, every day",
+      monthly: "In place of daysOfWeek",
+      dayOfMonth: "31: the last day",
+      nth: "-1: the last",
+      yearly: "In place of daysOfWeek",
+      until: "The last date, YYYY-MM-DD",
+      prompt: 'Also start a task then: what to do ("check the Frankfurt train")',
+      operationKey: "A short key you choose; the same one for a retry",
+    },
+    omit: ["timezone"],
+  },
+  list: { fields: { cursor: "" } },
 };
 
 /**
@@ -512,6 +543,7 @@ export function registerReminderTools(registry: ToolRegistry, deps: ReminderTool
       sink: SINKS[name],
       version: "1.0.0",
       description: DESCRIPTIONS[name],
+      ...definedOnly({ compact: COMPACT_FORMS[name] }),
       effect: name === "list" ? "read-only" : "mutating",
       // Cancelling ends a reminder for good; a second cancel changes nothing more.
       ...(name === "cancel" ? { annotations: { destructive: true, idempotent: true } } : {}),

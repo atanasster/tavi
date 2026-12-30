@@ -14,6 +14,7 @@ import {
   parseAgentState,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { COMPACT_CORE_TOOL_IDS, appendDiscovered } from "../../tools/tool-routing.js";
 import { CallSchema, MAX_TOOL_QUESTIONS, validateToolInput } from "../dispatch.js";
 import { resultUrlKeys, readsTypedPage } from "../known-urls.js";
 import { annotateBrowserProgress, REPEATED_CALL_ERROR, readOnlyToolOf, repeatEscalation } from "../repeats.js";
@@ -40,6 +41,7 @@ import { runWaitCall } from "./tools/waits.js";
 /** The tools node: runs the pending calls the gate and the approvals let through. */
 export function createToolsNode(scope: WorkflowScope): WorkflowNode {
   const {
+    authorizedTools,
     callNeedsApproval,
     executionPolicyOf,
     hardDenyOf,
@@ -51,6 +53,7 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
     originOf,
     outsideResult,
     refreshLease,
+    stepFactsOf,
     toolContextOf,
     toolDisclosureRefusal,
     turnTainted,
@@ -555,6 +558,16 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
           reason: errorMessage(error),
         });
       }
+    }
+    // A waiting tool called by its name is found by it, as by a search: the next request lists it and says its rules.
+    const facts = stepFactsOf(current.invocation, current.runId);
+    const unlisted = calls.map((call) => call.name).filter((id) => !COMPACT_CORE_TOOL_IDS.has(id) && !round.discoveredToolIds.includes(id));
+    if (unlisted.length > 0 && !current.toolDisclosureRequired && (await facts.compact())) {
+      const waiting = new Set((await authorizedTools(current, facts)).filter((tool) => tool.deferred === true).map((tool) => tool.id));
+      round.discoveredToolIds = appendDiscovered(
+        round.discoveredToolIds,
+        unlisted.filter((id) => waiting.has(id)),
+      );
     }
     return {
       conversation: messages,

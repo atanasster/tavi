@@ -54,6 +54,20 @@ describe("ToolRegistry", () => {
     expect(registry.list().find((tool) => tool.id === "acme.echo")?.promptGuidance).toBeUndefined();
   });
 
+  it("keeps a built-in's shorter form, in its listing too, checks a call against the whole schema, and takes none from a plugin", () => {
+    const registry = new ToolRegistry();
+    const { sink: _sink, ...unstated } = baseDefinition;
+    const compact = { description: "Echo.", omit: ["note"] };
+    const inputSchema = z.strictObject({ text: z.string().max(3), note: z.string().optional() });
+    registry.register({ ...baseDefinition, compact, inputSchema, handler: async () => ({}) });
+    registry.registerExternal({ ...unstated, id: "acme.echo", compact, handler: async () => ({}) });
+    expect(registry.get("fixture.echo")?.compact).toEqual(compact);
+    expect(registry.list().find((tool) => tool.id === "fixture.echo")?.compact).toEqual(compact);
+    expect(registry.get("fixture.echo")?.inputSchema.safeParse({ text: "hi", note: "left out" }).success).toBe(true);
+    expect(registry.get("fixture.echo")?.inputSchema.safeParse({ text: "long" }).success).toBe(false);
+    expect(registry.get("acme.echo")?.compact).toBeUndefined();
+  });
+
   it("keeps a built-in's word that a spoken yes may approve it, and never a plugin's", () => {
     const registry = new ToolRegistry();
     const { sink: _sink, ...unstated } = baseDefinition;

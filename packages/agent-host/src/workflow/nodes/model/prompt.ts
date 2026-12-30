@@ -1,4 +1,5 @@
 import {
+  BROWSER_REQUEST_HANDOFF_TOOL_ID,
   DEVICES_CALL_TOOL_ID,
   DEVICES_READ_TOOL_ID,
   isPlumbingOrigin,
@@ -35,7 +36,7 @@ import type { Instructions } from "./instructions.js";
  */
 export async function buildModelCall(step: ModelStep, instructions: Instructions, offer: ToolOffer, attemptId: string): Promise<ModelCall> {
   const { promptSnapshot, executionPolicy, instructionPrefix } = instructions;
-  const { finalStep, factsTools, proposeAuthorized, turnToolIds, linksUncheckable, timezone, offeredTools } = offer;
+  const { finalStep, factsTools, proposeAuthorized, turnToolIds, reachableToolIds, linksUncheckable, timezone, offeredTools } = offer;
   const { config, current, facts, latestUser, layout, moving, taskMaxSteps } = step;
   const { approvalFor, maxToolCalls, now, options } = step.scope;
   // A loop the model is in, and on the final step what the task kept to answer from.
@@ -82,8 +83,10 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
   const contextKept = turnPerson?.contextText !== undefined;
   // Under `v2`, the channels the turn can send through, said in its context block instead of the runtime facts.
   const turnChannels =
-    layout === "v2" && turnToolIds.has("messaging.send_to") && options.reachableChannels !== undefined
-      ? (renderReachableChannels(options.reachableChannels(current.invocation.workspaceId)) ?? NO_REACHABLE_CHANNELS_LINE)
+    layout === "v2" && reachableToolIds.has("messaging.send_to") && options.reachableChannels !== undefined
+      ? (renderReachableChannels(options.reachableChannels(current.invocation.workspaceId)) ??
+        // That there are none is worth saying only where the tool to send with is listed.
+        (turnToolIds.has("messaging.send_to") ? NO_REACHABLE_CHANNELS_LINE : undefined))
       : undefined;
   const factsInput: RuntimeFactsInput = {
     policy: executionPolicy,
@@ -102,9 +105,11 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     waitsOffered: turnToolIds.has(AGENTS_WAIT_TOOL_ID),
     devicesReadOffered: turnToolIds.has(DEVICES_READ_TOOL_ID),
     devicesCallOffered: turnToolIds.has(DEVICES_CALL_TOOL_ID),
-    chatsOffered: { send: turnToolIds.has("chats.send"), ask: turnToolIds.has("chats.ask"), list: turnToolIds.has("reach.list") },
+    chatsOffered: { send: turnToolIds.has("chats.send"), ask: turnToolIds.has("chats.ask"), list: reachableToolIds.has("reach.list") },
     // What the offered tools bring (browsing, PDFs, videos, channels), each only while its tool is offered.
     ...offeredToolFlags(turnToolIds),
+    // The way out of a page only the person can pass: said while browsing, found by its name.
+    handoffOffered: reachableToolIds.has(BROWSER_REQUEST_HANDOFF_TOOL_ID),
     // Each offered built-in tool's own line, in tool-id order so the prompt's bytes stay put.
     toolGuidance: [...factsTools]
       .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
@@ -158,6 +163,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     memoryProposeOffered: proposeAuthorized && turnMemory !== undefined,
     // A spoken turn's facts are the few its two steps need (`tools.profile voice`).
     ...((await facts.spoken()) ? { spoken: true } : {}),
+    ...((await facts.compact()) ? { compact: true } : {}),
     moving,
     // Read aloud with a typed chat's tools (a named device's chat): the whole facts, and what a voice changes of them.
     ...((await facts.readAloud()) ? { readAloud: true } : {}),

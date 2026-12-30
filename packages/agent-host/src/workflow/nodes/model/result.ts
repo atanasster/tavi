@@ -185,7 +185,13 @@ export async function stepResult(ctx: ModelCall, called: CallOutcome): Promise<W
   const shownContext = turnPerson === undefined ? ctx.systemPromptResult.context : (ctx.sentDelta?.text ?? turnPerson.contextText ?? "");
   // A call a final step returns — offered no tools under `v1`, told a call is not run under `v2` — is dropped,
   // not dispatched, so the turn ends with its answer rather than at the guard.
-  const calls = finalStep ? [] : outcome.toolCalls;
+  // The adapter knows the names of the tools it was given. One that waits behind `tools.search` may be called by its
+  // name too, as the model saw it earlier or guesses it: read as its id, it is checked and gated as that tool is.
+  const calls = finalStep
+    ? []
+    : outcome.toolCalls.map((call) =>
+        options.tools.get(call.name) === undefined ? { ...call, name: options.tools.resolveModelName(call.name) ?? call.name } : call,
+      );
   const answer = finalStep && outcome.text.trim() === "" ? FINAL_STEP_FALLBACK : outcome.text;
   // The browser pages this generation's calls type into, collected as the gate assesses them.
   const typedInto = new Set<string>();

@@ -2,7 +2,17 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ATTENDED_TASK_POLICY, TOOL_PROFILES, TURN_REPLY_TOKENS, TURN_SIZES, type ToolProfile } from "@tavi/contracts";
+import {
+  ATTENDED_TASK_POLICY,
+  TOOL_PROFILES,
+  TURN_REPLY_TOKENS,
+  TURN_SIZES,
+  UNATTENDED_TASK_POLICY,
+  type CompactToolForm,
+  type TaskExecutionPolicy,
+  type TaskOrigin,
+  type ToolProfile,
+} from "@tavi/contracts";
 import { promptTextChars } from "@tavi/agent-host/openai-stream-compat";
 import { turnSizedProbe } from "@tavi/runtime";
 import { temporaryDirectories } from "@tavi/test-support";
@@ -20,15 +30,26 @@ import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 const root = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const directories = temporaryDirectories({ prefix: "tavi-turn-size-" });
 const measured = {} as Record<ToolProfile, { readonly tools: number; readonly text: number }>;
+/** Every built-in tool that has a shorter form for the compact tool set, by id. */
+const compactForms = new Map<string, { readonly form: CompactToolForm; readonly schema: string }>();
 
-/** The characters of the tools and of the text a chat's first request sends under `toolProfile`, over the wire. */
-async function firstRequest(toolProfile: ToolProfile): Promise<{ readonly tools: number; readonly text: number }> {
+/**
+ * The characters of the tools and of the text a chat's first request sends under `toolProfile`, over the wire; absent,
+ * what a chat on a model on this computer has by itself.
+ */
+async function firstRequest(
+  toolProfile: ToolProfile | undefined,
+  started: { readonly origin: TaskOrigin; readonly executionPolicy: TaskExecutionPolicy } = {
+    origin: "ipc",
+    executionPolicy: ATTENDED_TASK_POLICY,
+  },
+): Promise<{ readonly tools: number; readonly text: number }> {
   const stub = await startOpenAiStub();
   try {
     const runtime = await composeTaviRuntime(
       fixtureRuntimeOptions(directories.create(), {
         scheduleSweepEnabled: false,
-        toolProfile,
+        ...(toolProfile === undefined ? {} : { toolProfile }),
         providers: [{ connectionId: "local", kind: "openai-compatible", baseUrl: stub.baseUrl, credentialRef: "local.key" }],
         credentials: { "local.key": { value: "none" } },
         defaultConnectionId: "local",
@@ -36,13 +57,15 @@ async function firstRequest(toolProfile: ToolProfile): Promise<{ readonly tools:
       }),
     );
     try {
+      for (const { id, compact } of runtime.tools.list()) {
+        if (compact !== undefined) compactForms.set(id, { form: compact, schema: JSON.stringify(runtime.tools.get(id)?.inputJsonSchema) });
+      }
       await runtime.workflow?.admit({
         context: { workspaceId: "default", principalId: "operator", runId: "pending", caller: "test" },
         kind: "start",
         operationKey: "hello",
         prompt: "Hello! What can you do?",
-        origin: "ipc",
-        executionPolicy: ATTENDED_TASK_POLICY,
+        ...started,
       });
       const sent = stub.requests.find((request) => request.url.endsWith("/chat/completions"));
       const chars = promptTextChars(sent?.raw);
@@ -65,8 +88,9 @@ afterAll(() => directories.cleanup());
 
 /**
  * Characters a token, as two models read these requests. gpt-oss 20B's template writes tools out briefly: its
- * `llama-server` counts 18,789 tokens in the full one, 5,435 in the compact and 1,309 in the voice one, each a little
- * more than this says. Qwen 3.5 2B is sent them as JSON: 11,916 in the compact one.
+ * `llama-server` counts 18,789 tokens in the full one, 2,824 in the compact and 1,309 in the voice one, each a little
+ * more than this says.
+ * Qwen 3.5 2B is sent them as JSON: 11,916 tokens for 31,000 characters of them.
  */
 const READ_BRIEFLY = { tools: 8.5, text: 4.5 };
 const READ_AS_JSON = 2.6;
@@ -87,6 +111,27 @@ describe("a chat's first request", () => {
       expect((tools + text) / READ_AS_JSON + TURN_REPLY_TOKENS, said).toBeLessThanOrEqual(enough);
     },
   );
+
+  it.each([
+    ["ipc", ATTENDED_TASK_POLICY],
+    ["messaging", ATTENDED_TASK_POLICY],
+    ["reminder", UNATTENDED_TASK_POLICY],
+    ["agent", UNATTENDED_TASK_POLICY],
+  ] as const)("on a model on this computer is the compact one, in a chat that %s starts too", async (origin, executionPolicy) => {
+    const { tools, text } = await firstRequest(undefined, { origin, executionPolicy });
+    const said = `${String(tools)} characters of tools and ${String(text)} of text`;
+    expect(tools, said).toBeLessThanOrEqual(TURN_SIZES.compact.toolChars);
+    expect(text, said).toBeLessThanOrEqual(TURN_SIZES.compact.textChars);
+  });
+
+  it("says in its shorter forms only fields its tools have", () => {
+    expect([...compactForms.keys()]).toEqual(
+      expect.arrayContaining(["memory.propose", "operator.ask_user", "reminders.create", "todos.add"]),
+    );
+    for (const [id, { form, schema }] of compactForms)
+      for (const field of [...Object.keys(form.fields ?? {}), ...(form.omit ?? [])])
+        expect(schema, `${id}: ${field}`).toContain(`"${field}":`);
+  });
 
   it.each(TOOL_PROFILES)("is stood in for under the %s profile by a probe of the same size", (profile) => {
     const { prompt, tools } = turnSizedProbe(profile);

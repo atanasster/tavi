@@ -39,6 +39,11 @@ export function registerWeatherTools(registry: ToolRegistry, deps: WeatherToolDe
     version: "1.0.0",
     description:
       "The weather of a town or city: now, each of the next 24 hours, and each day for a week, by the clocks there. On a device with a screen for it, it also stays there as a page. Use it for any question about the weather, before a web search. With no place said and none known, ask which.",
+    compact: {
+      description:
+        "The weather of a town: now, the next 24 hours and each day of a week. Use it before a web search. With no place said and none known, ask which.",
+      fields: { place: 'As the person said it, with its country or state where there are several: "Paris, Texas"' },
+    },
     effect: "read-only",
     annotations: { openWorld: true },
     untrustedOutput: true,

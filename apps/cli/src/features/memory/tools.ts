@@ -433,6 +433,12 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
     version: "1.0.0",
     description:
       'Search what you remember about this person: their own authorized memory. Not for what was said in earlier chats (sessions.search). Returns snippets with citations, never full bodies; falls back to partial matches when no memory holds every word, says `coverage: "partial"` when nothing matched (memory.list shows what is kept, before you say nothing is), marks meaning-only hits (`match: "meaning"`) as loose matches rather than known facts, and with `includePast: true` includes ended and replaced facts for what used to be true.',
+    compact: {
+      description:
+        'Search what you remember about this person. `coverage: "partial"`: nothing held every word. What was said in an earlier chat is sessions.search.',
+      fields: { query: "", includePast: "Also what used to be true" },
+      omit: ["limit"],
+    },
     effect: "read-only",
     voiceFiller: "checking",
     requiredPermissions: ["tools.invoke"],
@@ -587,6 +593,23 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
     description:
       "Suggest a fact, preference or lesson to remember. Stays in review until a person explicitly approves it — " +
       "this call alone never makes anything active. A lesson is a short durable rule (three lines or fewer); a reusable multi-step procedure is a skill (skills.propose).",
+    compact: {
+      description:
+        "Remember something lasting this person told you or asked you to keep: a fact, a preference, or a lesson (how they want something done). It waits for their OK: say it is noted only once this succeeds.",
+      fields: {
+        kind: "",
+        title: "A few words",
+        body: "One sentence. A lesson: 'When <situation>, <do this>'",
+        preferenceKey: "A preference's stable key, 'ui.theme'",
+        preferenceValue: "A preference's value",
+        topicKey: "What a fact is about: 'me.home_city', 'alice.city'",
+        scope: "'chat': for this chat only",
+        validUntil: "The last day of something time-bound, YYYY-MM-DD",
+        sensitive: "Health, beliefs, money, an address, someone else's private details",
+        updates: "The id (mem-…) of the fact or lesson this replaces",
+      },
+      omit: ["keywords"],
+    },
     effect: "mutating",
     requiredPermissions: ["tools.invoke"],
     inputSchema: MemoryProposeInputSchema,

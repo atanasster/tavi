@@ -206,8 +206,8 @@ switches SQLite and directory ownership to `--persistence-mode in-process`
 4 MiB (`TAVI_SQLITE_CACHE_KB=4000`), disables `mmap_size`
 (`TAVI_SQLITE_MMAP_BYTES=0`), and skips the startup sandbox probe. Combine with
 `NODE_OPTIONS="--max-old-space-size=192 --max-semi-space-size=2"`, `UV_THREADPOOL_SIZE=2`, `MALLOC_ARENA_MAX=2` (systemd), and
-`tavi config set tools.profile compact` (plus `tavi system-prompt set --preset compact`)
-to trim both daemon RSS (~38% lower) and turn-1 prompt tokens (70 to 80% smaller, by the model).
+`tavi config set tools.profile compact` (a local model's chats have it already; plus `tavi system-prompt set --preset compact`)
+to trim both daemon RSS (~38% lower) and turn-1 prompt tokens (about 90% smaller).
 `tavi serve` can also run under Bun (`bun apps/cli/dist/executable.mjs serve --low-memory`),
 which uses Bun's built-in `bun:sqlite` driver automatically unless
 `TAVI_SQLITE_DRIVER=better-sqlite3` is set. See the step-by-step guide in

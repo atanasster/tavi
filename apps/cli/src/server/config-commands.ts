@@ -64,7 +64,7 @@ import {
   keepsShippedTemplate,
   type TurnDevice,
   type ToolProfile,
-  toolProfileOf,
+  toolProfileFor,
 } from "@tavi/contracts";
 import type { ModelConfigPort as ModelConfigService } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -730,7 +730,8 @@ export function modelsCommand(deps: ConfigDependencies, input: ModelsPayload): P
             input.action === "test"
               ? await testAndRecord(service, connection.connectionId, input.model, deps.modelCredential ?? deps.readSecret, undefined, {
                   toolProfile:
-                    deps.toolProfileOverride ?? toolProfileOf((await deps.repositories.workspaceSettings.get(workspaceId)).settings),
+                    // Asked of a local server only (`testAndRecord`).
+                    deps.toolProfileOverride ?? toolProfileFor((await deps.repositories.workspaceSettings.get(workspaceId)).settings, true),
                 })
               : await discoverAndRecord(service, connection.connectionId, deps.modelCredential ?? deps.readSecret);
           return probed;

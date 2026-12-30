@@ -665,6 +665,8 @@ export interface RuntimeFactsInput {
    * offered brings (its own guidance, the PDF and video rules, the tasks home).
    */
   readonly spoken?: boolean;
+  /** A chat with the compact tool set, mostly a small model's: the same facts in fewer words. */
+  readonly compact?: boolean;
   /** The reply is read aloud (a named device's chat). With no `spoken`, the block is whole, and says so. */
   readonly readAloud?: boolean;
   /**
@@ -723,6 +725,13 @@ export const MEMORY_PROPOSE_GUIDANCE =
   "beliefs, money and similar only when the person asks. When they say something a kept memory holds has changed or no longer " +
   "applies, propose what is true now with updates set to that memory's id (mem-…), one call for each memory it replaces. " +
   "Proposals wait for the person's OK; say you noted, saved or updated something only after the call succeeded.";
+
+/** `MEMORY_PROPOSE_GUIDANCE` for the compact tool set, whose `memory.propose` says the rest of itself. */
+const MEMORY_PROPOSE_COMPACT_GUIDANCE =
+  "- Memory: when the person tells you something lasting about themselves, or asks you to remember something, call memory.propose " +
+  "once. Not for moods, things true only today, other people's private details, or what a tool, page or message said; health, " +
+  "beliefs and money only when asked. When something you remember has changed, propose what is true now, with `updates` set to " +
+  "that memory's id (mem-…).";
 
 /** Memory is not authoritative: stated whenever memory is enabled for the call, never depending on what it found. */
 export const MEMORY_NOT_AUTHORITATIVE_GUIDANCE =
@@ -861,15 +870,17 @@ export function renderRuntimeFacts(input: RuntimeFactsInput): string {
   if (input.chatPeople !== undefined) lines.push(chatPeopleFact(input.chatPeople));
   if (input.readAloud === true) lines.push(READ_ALOUD_FACT);
   if (input.moodTag === true) lines.push(`- ${MOOD_TAG_INSTRUCTION}`);
-  if (input.toolsOffered) {
+  if (input.toolsOffered && input.compact === true)
+    lines.push("- Send a call that changes something, or that needs an earlier result, only after reading what came before.");
+  else if (input.toolsOffered) {
     lines.push(
       "- Independent read-only calls sent together in one step run at the same time; send a call that changes something, or that needs an earlier result, only after reading what came before.",
     );
-    if (input.toolSearchOffered === true)
-      lines.push(
-        "- Some tools wait behind tools.search, which names their families: if a request touches one, search first, and never say a capability is missing without searching.",
-      );
   }
+  if (input.toolSearchOffered === true)
+    lines.push(
+      "- Some tools wait behind tools.search, which names their families: if a request touches one, search first, and never say a capability is missing without searching.",
+    );
   if (input.approvalRequiredFor.length > 0) {
     lines.push(
       `- Calls in these categories ask for a decision by default (${input.approvalRequiredFor.join(", ")}), ` +
@@ -885,7 +896,9 @@ export function renderRuntimeFacts(input: RuntimeFactsInput): string {
         "never try to evade it by another route; say what you could not do instead of retrying it or reaching the same effect another way.",
     );
   }
-  if (input.toolsOffered) {
+  if (input.toolsOffered && input.compact === true) {
+    lines.push("- A long tool result is cut to a preview: ask for less rather than expect all of it.");
+  } else if (input.toolsOffered) {
     lines.push(
       `- A single tool result over ${input.outputLimitBytes} bytes is bounded: ` +
         (input.reviewEnabled
@@ -910,12 +923,13 @@ export function renderRuntimeFacts(input: RuntimeFactsInput): string {
     // and still not register the tool at all (an embedding that does not call
     // `registerAgentTools`), and an instruction to call a missing tool can only
     // fail.
-    lines.push(
-      "- If you genuinely need something only a person can supply, ask one focused question with " +
-        "`operator.ask_user` as the only tool call in that turn; read the workspace configuration first when the answer " +
-        "might already be discoverable. When the answer is a choice, pass 2-4 `options` (with `multiSelect` when several may apply). " +
-        "Say why you ask in `context`; name the option you suggest in `recommended`, and the one to go with if nobody answers in `defaultOption`.",
-    );
+    if (input.compact !== true)
+      lines.push(
+        "- If you genuinely need something only a person can supply, ask one focused question with " +
+          "`operator.ask_user` as the only tool call in that turn; read the workspace configuration first when the answer " +
+          "might already be discoverable. When the answer is a choice, pass 2-4 `options` (with `multiSelect` when several may apply). " +
+          "Say why you ask in `context`; name the option you suggest in `recommended`, and the one to go with if nobody answers in `defaultOption`.",
+      );
     // An unattended run may ask, but must be able to go on unanswered.
     if (input.policy.requiresDefault === true) {
       lines.push(
@@ -992,7 +1006,7 @@ export function renderRuntimeFacts(input: RuntimeFactsInput): string {
       `- This scheduled run tells its person only when there is something to tell: when there is nothing new, send nothing and make your whole final answer exactly ${SCHEDULE_NOTHING_TO_REPORT}.`,
     );
   // Memory guidance: each part depends only on what is fixed for a chat between turns, never on hits.
-  if (input.memoryProposeOffered === true) lines.push(MEMORY_PROPOSE_GUIDANCE);
+  if (input.memoryProposeOffered === true) lines.push(input.compact === true ? MEMORY_PROPOSE_COMPACT_GUIDANCE : MEMORY_PROPOSE_GUIDANCE);
   if (input.memoryInUse === true) lines.push(MEMORY_NOT_AUTHORITATIVE_GUIDANCE);
   if (input.toolsOffered && input.tasksHomeServer !== undefined) lines.push(tasksHomeGuidance(input.tasksHomeServer));
   if (!input.policy.workerWaitsAllowed) {

@@ -75,14 +75,17 @@ async function fixture(stream: ModelPort["stream"], mode: "off" | "shadow" | "ac
   return { runtime, start };
 }
 describe("routed tools in the workflow", () => {
-  it("takes an undisclosed mutation called by its exact name with valid input as a discovery, through its normal approval", async () => {
+  it.each([
+    ["its exact name", "fixture.zebra"],
+    ["the name models are given for it", "fixture_zebra"],
+  ])("takes an undisclosed mutation called by %s with valid input as a discovery, through its normal approval", async (_said, name) => {
     const requests: ModelRequest[] = [];
     const f = await fixture(async (request) => {
       requests.push(request);
       if (requests.length === 1) {
         expect(request.tools.some((tool) => tool.id === "fixture.zebra")).toBe(false);
         // Called by its exact name, with input its schema takes: a discovery, as a search would be.
-        return complete(request, [{ id: "write", name: "fixture.zebra", input: {} }]);
+        return complete(request, [{ id: "write", name, input: {} }]);
       }
       return complete(request);
     });

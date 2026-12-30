@@ -13,8 +13,8 @@ import {
   isReadOnScreen,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { offeredForm } from "../../../tools/compact-form.js";
 import { TOOL_SEARCH_ID, toolRevision, toolSearchDescriptorFor } from "../../../tools/tool-routing.js";
-import { jsonSchemaOf } from "../../dispatch.js";
 import { threadIdOf, executionLeaseOf, assertLeaseCurrent } from "../../run-config.js";
 import { originSite, turnStepSite, type ModelCall, callView, targetAt, firstReady } from "./context.js";
 import { forceRollover } from "./fold.js";
@@ -57,6 +57,7 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
   // A tool the task may not use is not offered, rather than offered and then
   // refused: the model cannot waste a turn on it, and no approval round is
   // raised for it. The same filtered set the facts were built from.
+  const compact = await step.facts.compact();
   ctx.descriptors = offeredTools.map((definition) => {
     if (definition.id === TOOL_SEARCH_ID) return toolSearchDescriptorFor(definition);
     const modelName = options.tools.modelNameOf(definition.id);
@@ -66,8 +67,7 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
     return {
       id: definition.id,
       name: modelName,
-      description: definition.description,
-      inputJsonSchema: jsonSchemaOf(options.tools, definition.id),
+      ...offeredForm(options.tools, definition, compact),
     };
   });
 
@@ -189,7 +189,7 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
         ctx.descriptors = baseline.map((tool) => {
           const name = options.tools.modelNameOf(tool.id);
           if (name === undefined) throw new TaviError("INTERNAL", "Tool has no model name");
-          return { id: tool.id, name, description: tool.description, inputJsonSchema: jsonSchemaOf(options.tools, tool.id) };
+          return { id: tool.id, name, ...offeredForm(options.tools, tool, compact) };
         });
       }
       if (ctx.toolDisclosureRequired)

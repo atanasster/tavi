@@ -120,7 +120,7 @@ describe("suggestModels", () => {
       providers: "ollama",
       needs: "tools",
       optimize: "quality",
-      min_context: "65536",
+      min_context: "16384",
       max_memory_gb: "12",
       max_vram_gb: "12",
       max_disk_gb: "200",
@@ -355,11 +355,11 @@ describe("tavi models suggest", () => {
       expect(await main(["models", "suggest", "--data-dir", directory], { io: captured.io }), captured.stderr()).toBe(EXIT.ok);
       return resolver.calls.find((call) => call.url.pathname === "/v1/resolve")?.url.searchParams.get("min_context");
     };
-    expect(await minContext()).toBe("65536");
+    expect(await minContext()).toBe("16384");
 
     const set = capture();
-    expect(await main(["config", "set", "tools.profile", "compact", "--data-dir", directory], { io: set.io }), set.stderr()).toBe(EXIT.ok);
-    expect(await minContext()).toBe("16384");
+    expect(await main(["config", "set", "tools.profile", "full", "--data-dir", directory], { io: set.io }), set.stderr()).toBe(EXIT.ok);
+    expect(await minContext()).toBe("65536");
   });
 
   it("uses a key stored as the credential rhumb when RHUMB_KEY is unset", async () => {

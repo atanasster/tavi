@@ -48,6 +48,7 @@ import { AGENTS_WAIT_TOOL_ID, ASK_USER_TOOL_ID, handoffAllowed } from "../waits.
 import type { ChatMemoryState, DeviceSpeech } from "../options.js";
 import type { TaskRow } from "./core.js";
 import type { HookScope } from "./hooks.js";
+import { CHANNEL_REPLY_TOOL } from "./gate.js";
 
 /** The longest input schema an undisclosed call's refusal carries whole. */
 const DISCLOSURE_SCHEMA_MAX_CHARS = 2_000;
@@ -211,14 +212,18 @@ export function createOfferScope(scope: HookScope) {
     // A named device's chat can do what a typed one can, its everyday tools up front and the rest behind `tools.search`:
     // the whole list is tens of seconds of reading for a local model. It is held to its own list, or to `tools.voiceCore`,
     // where the person set one, to keep something out of the room, and, read aloud, on an owner whose every chat is.
+    const runsLocal = once(async () => (await options.runsLocal?.(invocation.workspaceId, taskId)) === true);
+    const chosenProfile = once(async () => await options.toolProfile?.(invocation.workspaceId, runsLocal));
     const toolProfile = once(async () => {
-      const profile = await options.toolProfile?.(invocation.workspaceId);
+      const profile = await chosenProfile();
       if (!(await deviceChat()) || (profile === "voice" && isReadAloud(invocation.turnDevice))) return profile;
       return (await deviceSpeech())?.voiceCore !== undefined || (await options.voiceCoreSet?.(invocation.workspaceId)) === true
         ? "voice"
         : "compact";
     });
     const attended = once(async () => isAttendedOrigin(await origin()) && (await policy()).mode === "attended");
+    // Whatever started the task: a message from a channel or a schedule's run is read by the same small model.
+    const compactSet = once(async () => (await toolProfile()) === "compact");
     const voiceCore = once(async () => {
       // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
       if ((await toolProfile()) !== "voice" || !((await deviceChat()) || (await attended()))) return undefined;
@@ -243,8 +248,11 @@ export function createOfferScope(scope: HookScope) {
       // The chat's memory mode starts from the step's own row: its parents are read afresh.
       chatMemory: once(async () => chatMemoryOf(taskId, invocation.chatMemoryMode, await task().catch(() => undefined))),
       layout: once(async () => await options.promptLayout?.(invocation.workspaceId)),
-      toolDeferral: once(async () => await options.toolDeferral?.(invocation.workspaceId, taskId)),
+      toolDeferral: once(async () => await options.toolDeferral?.(invocation.workspaceId, runsLocal)),
       toolProfile,
+      compactSet,
+      // Fewer words only where the profile itself says so: a device's chat on a larger model keeps the whole of them.
+      compact: once(async () => (await compactSet()) && (await chosenProfile()) === "compact"),
       deviceChat,
       deviceSpeech,
       forDevice,
@@ -318,21 +326,20 @@ export function createOfferScope(scope: HookScope) {
       memoryToolWithheld(memorySettings, toolId, chatMemory, origin) !== undefined;
   };
   /**
-   * Whether a task's built-in families wait behind `tools.search` (`ATTENDED_DEFERRED_FAMILIES`): an attended
-   * chat's under `models.promptLayout` `v2`, never an unattended task's or a worker's.
+   * Whether a task's built-in families wait behind `tools.search`: any task's with the compact tool set, and an
+   * attended chat's under `models.promptLayout` `v2` (`ATTENDED_DEFERRED_FAMILIES`).
    */
   const defersBuiltins = async (
     invocation: InvocationContext,
     taskId: string,
     facts: StepFacts = stepFactsOf(invocation, taskId),
   ): Promise<boolean> =>
-    isAttendedOrigin(await facts.origin()) &&
-    (await facts.policy()).mode === "attended" &&
-    ((await facts.toolProfile()) === "compact" ||
-      ((await facts.layout()) === "v2" &&
-        // `models.toolDeferral`: a local model keeps the whole list under `auto`, which it may search badly — unless
-        // the list it would keep is past what one request may carry, where only MCP tools can give way: then it defers.
-        ((await facts.toolDeferral()) !== false || builtinsPastModelLimit())));
+    (await facts.compactSet()) ||
+    ((await facts.attended()) &&
+      (await facts.layout()) === "v2" &&
+      // `models.toolDeferral`: a local model keeps the whole list under `auto`, which it may search badly — unless
+      // the list it would keep is past what one request may carry, where only MCP tools can give way: then it defers.
+      ((await facts.toolDeferral()) !== false || builtinsPastModelLimit()));
   /** `builtinsPastModelLimit`'s answer for the registry listing it was last computed from. */
   let pastLimitOf: { readonly listed: readonly ToolDefinition[]; readonly past: boolean } | undefined;
   /**
@@ -363,10 +370,22 @@ export function createOfferScope(scope: HookScope) {
     }
     // A spoken form of tools offered here in full is for a voice core only.
     const unspoken = tools.filter((tool) => tool.voiceOnly !== true);
-    // `tools.profile: "compact"` keeps only the small everyday core up front for attended chats
-    // (including local models), putting every other authorized tool behind `tools.search`.
-    if ((await facts.toolProfile()) === "compact" && (await facts.attended())) {
-      return deferForCompactProfile(unspoken, (await facts.deviceChat()) ? OWN_BODY_TOOLS : undefined);
+    // `tools.profile: "compact"` keeps only the small everyday core up front, putting every other authorized tool
+    // behind `tools.search`.
+    if (await facts.compactSet()) {
+      const narrowed = await facts.narrowed();
+      return deferForCompactProfile(
+        unspoken,
+        new Set([
+          ...((await facts.deviceChat()) ? OWN_BODY_TOOLS : []),
+          // The person on a channel reads only what this sends there: found first, a small model often answered nobody.
+          ...(invocation.messagingReplyTo === undefined ? [] : [CHANNEL_REPLY_TOOL]),
+          // A schedule that sends its result somewhere has this one way to do it.
+          ...(invocation.scheduleDelivery === undefined ? [] : ["messaging.send_to"]),
+          // An agent given tools of its own has them for this very work.
+          ...(narrowed === undefined ? [] : unspoken.filter((tool) => narrowed(tool.id)).map((tool) => tool.id)),
+        ]),
+      );
     }
     // On any surface — a channel's turn, a worker's, an unattended run's — a list whose tools that are not a server's
     // are past one request's limit defers the families too: only MCP tools give way when a list is fitted.
@@ -577,6 +596,10 @@ export interface StepFacts {
   readonly layout: () => Promise<PromptLayout | undefined>;
   readonly toolDeferral: () => Promise<boolean | undefined>;
   readonly toolProfile: () => Promise<import("@tavi/contracts").ToolProfile | undefined>;
+  /** Whether the step is offered the compact tool set, the rest of its tools behind `tools.search`: under `toolProfile` `compact`. */
+  readonly compactSet: () => Promise<boolean>;
+  /** Whether that set's tools and facts are also said in fewer words: where `tools.profile` chose it, not only a device's chat. */
+  readonly compact: () => Promise<boolean>;
   /** Whether the step is an attended chat's: an attended origin under an attended policy. */
   readonly attended: () => Promise<boolean>;
   /** Whether the task is a named device's own chat (`isDeviceChat`). */

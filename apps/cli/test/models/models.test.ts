@@ -29,7 +29,11 @@ beforeAll(async () => {
     // It reads the whole of what it is sent, unless it is `cut`, as a server with too little context does without a word.
     reply: ({ raw }) => ({
       says: "ok",
-      usage: { prompt_tokens: cut ? 2_051 : Math.ceil(raw.length / 4), completion_tokens: 1, total_tokens: 4 },
+      usage: {
+        prompt_tokens: Math.min(Math.ceil(raw.length / 4), cut ? 2_051 : Number.POSITIVE_INFINITY),
+        completion_tokens: 1,
+        total_tokens: 4,
+      },
     }),
   });
 }, 60_000);
@@ -303,7 +307,7 @@ describe("tavi models", () => {
       expect(await main(["models", "test", "box", "--model", "llama3", "--data-dir", directory], { io: tested.io })).toBe(EXIT.taskFailed);
       const result = JSON.parse(tested.stdout()) as { ok: boolean; message: string };
       expect(result).toMatchObject({ ok: false, failureCode: "context_too_small" });
-      expect(result.message).toContain("Raise it to 65,536");
+      expect(result.message).toContain("Raise it to 16,384");
       expect(result.message).toContain("OLLAMA_CONTEXT_LENGTH");
     } finally {
       cut = false;
@@ -718,7 +722,7 @@ describe("models test on an install whose provider drifted", () => {
 
 describe("a local server held to a chat's size", () => {
   /** A connection at `baseUrl`, tested through a server that answers `/api/ps` with `context` and refuses a request over `most` characters. */
-  const tested = async (baseUrl: string, server: { readonly context?: number; readonly most?: number }, toolProfile?: "compact") => {
+  const tested = async (baseUrl: string, server: { readonly context?: number; readonly most?: number }, toolProfile?: "full") => {
     const store = await SqliteStore.open({ databasePath: ":memory:", inMemory: true });
     const service = new ModelConfigService(store.asPort());
     await service.putConnection({
@@ -770,12 +774,12 @@ describe("a local server held to a chat's size", () => {
   });
 
   it("asks for the context the workspace's tools need", async () => {
-    expect((await tested(LOCAL, { context: 16_384 }, "compact")).result.ok).toBe(true);
-    expect((await tested(LOCAL, { context: 16_384 })).result).toMatchObject({ ok: false, failureCode: "context_too_small" });
+    expect((await tested(LOCAL, { context: 16_384 })).result.ok).toBe(true);
+    expect((await tested(LOCAL, { context: 16_384 }, "full")).result).toMatchObject({ ok: false, failureCode: "context_too_small" });
   });
 
   it("takes a refusal for length as a context too small, and leaves the model as it was", async () => {
-    const { result, asked, state } = await tested(LOCAL, { most: 60_000 });
+    const { result, asked, state } = await tested(LOCAL, { most: 60_000 }, "full");
     expect(result).toMatchObject({ ok: false, failureCode: "context_too_small" });
     expect(asked).toHaveLength(3);
     expect(state).toBe("available");

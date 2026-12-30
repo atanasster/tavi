@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { DEFAULT_WORKSPACE_ID, RHUMB_CREDENTIAL_REF, ToolProfileSchema, toolProfileOf, type ToolProfile } from "@tavi/contracts";
+import { DEFAULT_WORKSPACE_ID, RHUMB_CREDENTIAL_REF, ToolProfileSchema, toolProfileFor, type ToolProfile } from "@tavi/contracts";
 import { ModelConfigService } from "@tavi/runtime";
 import { prefixedId } from "@tavi/node-kit";
 import { EXIT, reportFailure, reportRefusal } from "../../cli/exit.js";
@@ -80,7 +80,7 @@ export async function modelsSuggestCommand(
           prefixedId("workspace-settings"),
           { timeoutMs: CONFIG_TIMEOUT_MS },
         );
-        // An unread setting leaves the suggestion at the full profile's context: the larger ask is the safe one.
+        // `auto`, or a setting that could not be read, is what a local model gets by itself.
         const profile = settings.ok
           ? ToolProfileSchema.safeParse(
               (settings.result as { readonly effective?: { readonly toolProfile?: unknown } }).effective?.toolProfile,
@@ -100,7 +100,7 @@ export async function modelsSuggestCommand(
           ),
         ),
       );
-      const toolProfile = toolProfileOf((await store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID)).settings);
+      const toolProfile = toolProfileFor((await store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID)).settings, true);
       return { connections, toolProfile };
     });
     return await print(connections, toolProfile);

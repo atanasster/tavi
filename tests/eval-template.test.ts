@@ -67,6 +67,10 @@ describe("a live eval's template data directory", () => {
       CREATE TABLE tavi_meta (key TEXT, value TEXT); INSERT INTO tavi_meta VALUES ('profile.format', 'tavi-1');
       CREATE TABLE tavi_schema_migrations (migration_id TEXT); INSERT INTO tavi_schema_migrations VALUES ('0001_baseline');
       CREATE VIRTUAL TABLE tavi_memory_fts USING fts5(body);
+      CREATE VIRTUAL TABLE tavi_task_history_fts USING fts5(body);
+      CREATE TABLE tavi_people (principal_id TEXT, is_primary INTEGER, state TEXT, password TEXT);
+      INSERT INTO tavi_people VALUES ('operator', 1, 'no-sign-in', NULL);
+      CREATE INDEX tavi_people_idx ON tavi_people (principal_id); ANALYZE;
       CREATE TABLE tavi_tool_rule_seeds (workspace_id TEXT, rule_id TEXT); INSERT INTO tavi_tool_rule_seeds VALUES ('default', 'seeded-reminders');
       CREATE TABLE tavi_tool_rules (workspace_id TEXT, rule_id TEXT, rule_json TEXT);
       INSERT INTO tavi_tool_rules VALUES ('default', 'seeded-reminders', '{"createdBy":"tavi"}');
@@ -104,6 +108,7 @@ describe("a live eval's template data directory", () => {
       INSERT INTO tavi_plugin_versions VALUES ('x'); INSERT INTO tavi_plugin_settings VALUES ('x');
       CREATE TABLE tavi_checkpoint_notes (id TEXT); INSERT INTO tavi_checkpoint_notes VALUES ('n');
       UPDATE tavi_onboarding SET provider_id = 'openrouter';
+      INSERT INTO tavi_people VALUES ('ana', 0, 'active', 'x');
     `);
     more.close();
     mkdirSync(join(template, "plugins", "x"));
@@ -121,6 +126,7 @@ describe("a live eval's template data directory", () => {
       "`memory` settings": 1,
       "`uiRoles` settings": 1,
       "onboarding progress": 1,
+      people: 1,
     });
     await expect(checkTemplate(template, scratch)).rejects.toThrow(/2 tool rules beyond the seeded ones.*1 `memory` settings/);
   });

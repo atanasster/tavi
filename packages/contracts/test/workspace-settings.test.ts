@@ -118,7 +118,7 @@ describe("the workspace-settings command", () => {
       effective: {
         timezone: "Europe/London",
         toolDeferral: "auto",
-        toolProfile: "full",
+        toolProfile: "auto",
         activitySummaries: true,
         browserNoThumbnailHosts: [...DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS],
         homeChat: true,

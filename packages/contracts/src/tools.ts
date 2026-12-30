@@ -53,6 +53,19 @@ export const ToolIdSchema = z
 /** How long a tool call may run when its definition names no `timeoutMs`: two minutes. */
 export const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
 
+/**
+ * How a chat with the compact tool set is offered a tool: in fewer words, and with the fields an everyday request needs.
+ * What a small model is not told it may still send: the call is checked against the tool's whole schema either way.
+ */
+export const CompactToolFormSchema = z.strictObject({
+  description: z.string().min(1).max(1_000).optional(),
+  /** A field's name, at any depth, to its shorter description; "" says nothing of it. */
+  fields: z.record(z.string().min(1).max(64), z.string().max(200)).optional(),
+  /** Optional fields left out, by name at any depth. */
+  omit: z.array(z.string().min(1).max(64)).max(16).optional(),
+});
+export type CompactToolForm = z.infer<typeof CompactToolFormSchema>;
+
 export const ToolDefinitionSchema = z.object({
   id: ToolIdSchema,
   version: z.string().min(1).max(32),
@@ -93,6 +106,8 @@ export const ToolDefinitionSchema = z.object({
    * reaches the system prompt.
    */
   promptGuidance: z.string().min(1).max(1_000).optional(),
+  /** The tool as a chat with the compact tool set is offered it. A built-in's declaration only. */
+  compact: CompactToolFormSchema.optional(),
   /**
    * Declares this tool's output untrusted: web pages, search results, a
    * browser's view, a remote API's body. A conversation holding such output is
