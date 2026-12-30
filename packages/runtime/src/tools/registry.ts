@@ -437,7 +437,7 @@ export class ToolRegistry implements ToolRegistryPort {
     } catch (error) {
       throw new TaviError("UNSUPPORTED", `Tool ${id} argument schema has no faithful model-facing JSON Schema: ${errorMessage(error)}`);
     }
-    return constAsEnum(objectRoot(id, converted)) as ToolJsonSchema;
+    return plainKeywords(objectRoot(id, converted)) as ToolJsonSchema;
   }
 }
 
@@ -448,20 +448,26 @@ const SCHEMA_MAPS: ReadonlySet<string> = new Set(["properties", "patternProperti
  * `schema` with every `const` written as a one-value `enum`: Gemini's function
  * schema has no `const` and providers drop it there, so a nested union's
  * discriminator (pdf.fill's source `kind`) reached the model as a bare string.
- * An enum says the same thing everywhere.
+ * An enum says the same thing everywhere. And every `oneOf` as an `anyOf`: Ollama
+ * reads the shapes of an `anyOf` alone, and hands a `oneOf` field's object back as
+ * text (a reminder's `when`), which the handler refuses.
  */
-function constAsEnum(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(constAsEnum);
+function plainKeywords(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(plainKeywords);
   if (schema === null || typeof schema !== "object") return schema;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
     if (key === "const") continue;
+    if (key === "oneOf" && !("anyOf" in schema)) {
+      out["anyOf"] = plainKeywords(value);
+      continue;
+    }
     // Values, not schemas: an enum's or a default's members are kept as they are.
     if (key === "enum" || key === "default" || key === "examples") out[key] = value;
     // A map of names to schemas: a field may be named `const` itself.
     else if (SCHEMA_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value))
-      out[key] = Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, child]) => [name, constAsEnum(child)]));
-    else out[key] = constAsEnum(value);
+      out[key] = Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, child]) => [name, plainKeywords(child)]));
+    else out[key] = plainKeywords(value);
   }
   if ("const" in (schema as Record<string, unknown>) && !("enum" in out)) out["enum"] = [(schema as Record<string, unknown>)["const"]];
   return out;
@@ -485,7 +491,7 @@ function givenJsonSchema(id: string, schema: ToolJsonSchema): ToolJsonSchema {
       `Tool ${id} JSON Schema has no object at its root, which providers require of a function's parameters`,
     );
   }
-  return constAsEnum(objectRoot(id, copied as Record<string, unknown>)) as ToolJsonSchema;
+  return plainKeywords(objectRoot(id, copied as Record<string, unknown>)) as ToolJsonSchema;
 }
 
 /**

@@ -403,6 +403,9 @@ describe("ToolRegistry", () => {
     expect(text).not.toContain('"const":"');
     expect(text).toContain('"enum":["file"]');
     expect(text).toContain('"enum":["person"]');
+    // Ollama hands an object chosen by a `oneOf` back as text.
+    expect(text).not.toContain('"oneOf"');
+    expect(registry.inputJsonSchemaOf("fixture.fill")?.["properties"]).toMatchObject({ source: { anyOf: [{}, {}] } });
     expect(registry.inputJsonSchemaOf("fixture.fill")?.["properties"]).toHaveProperty("const");
   });
 
