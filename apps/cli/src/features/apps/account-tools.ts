@@ -1,19 +1,51 @@
 import {
+  isHousehold,
   TaviError,
   isRefusedEarly,
   refusedEarly,
   type MessagingConnectionRecord,
   type TaskExecutionPolicy,
   type ToolHandler,
+  type ToolOfferContext,
 } from "@tavi/contracts";
 
 import { attended } from "../mcp/bridge.js";
 import { awaitConnect } from "./connect-waits.js";
 
 /**
- * What a channel account's tools share, whatever they reach (its mailbox, its calendar): how a call that meets
- * a lapsed sign-in waits for it or shows its Connect card, and how their registrations are refreshed in order.
+ * What a channel account's tools share, whatever they reach (its mailbox, its calendar): who may use them, how a
+ * call that meets a lapsed sign-in waits for it or shows its Connect card, and how their registrations are
+ * refreshed in order.
  */
+
+/** Whom an account may be used by, as the owner reads it at each offer and call. */
+export interface AccountReach {
+  /** Whether the account is Personal (only its operator's one-to-one chats). */
+  readonly personal: (connectionId: string) => Promise<boolean>;
+  readonly operatorOf: (workspaceId: string) => string | undefined;
+  /** Whether somebody besides the operator has an account in the household (`accountHolders`); nobody does with the hub off. */
+  readonly hasAccount: (workspaceId: string, principalId: string) => Promise<boolean>;
+}
+
+/** Who asks for an account's tools, and where: an offer's context, or a call's. */
+export type AccountAsker = Pick<ToolOfferContext, "workspaceId" | "principalId" | "memoryReach" | "operator">;
+
+/**
+ * Whether an account may be used by whoever asks. A Personal one: by its operator, and not in a chat whose memory is
+ * the chat's only. A shared one: by the operator and everyone with an account in the household. Somebody who only
+ * writes on a channel has none, and a device that answers as the household is nobody in particular: neither is let
+ * in here. An unknown asker is refused.
+ */
+export async function mayUseAccount(
+  reach: AccountReach,
+  connectionId: string,
+  { workspaceId, principalId, memoryReach, operator }: AccountAsker,
+): Promise<boolean> {
+  const own = operator ?? (principalId !== undefined && reach.operatorOf(workspaceId) === principalId);
+  if (own) return memoryReach !== "chat-only" || !(await reach.personal(connectionId));
+  if (principalId === undefined || isHousehold(principalId) || (await reach.personal(connectionId))) return false;
+  return await reach.hasAccount(workspaceId, principalId);
+}
 
 type Ask = NonNullable<Parameters<ToolHandler>[0]["ask"]>;
 

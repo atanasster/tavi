@@ -38,7 +38,7 @@ import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle }
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { forgetSessionPreferences, uiPreferencesCommand } from "../features/ui/preferences.js";
 import type { Door } from "../features/door/owner.js";
-import { accountsAreOn } from "../features/hub/mode.js";
+import { accountHolders, accountsAreOn } from "../features/hub/mode.js";
 import type { UnitJoiner } from "../features/join/owner.js";
 import type { Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
@@ -641,6 +641,9 @@ export async function serve(
     runtime.logger.warn("the artifact staging directory could not be cleared", { error: errorMessage(error) });
   }
 
+  // Everyone at home, whom a shared mailbox or calendar is for: read at each call, so an account taken away ends it.
+  const hasAccount = async (workspaceId: string, principalId: string): Promise<boolean> =>
+    (await accountHolders(runtime.store, runtime.store.asPort().repositories.people, workspaceId)).includes(principalId);
   // The mailbox channels' tools: each account's by its own opt-in, signed in through the broker.
   const mailboxTools: MailboxToolsHandle[] = [];
   for (const descriptor of channelDescriptors()) {
@@ -674,6 +677,7 @@ export async function serve(
         personal: async (connectionId) =>
           sharingOf(parseSharing(await runtime.store.getMeta(APPS_SHARING_SETTING)), connectionId, "personal") === "personal",
         operatorOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+        hasAccount,
         accessToken: (connection) => runtime.oauthBroker.accessToken(connection),
         log: (message, fields) => runtime.logger.error(message, fields),
       }),
@@ -695,6 +699,7 @@ export async function serve(
         personal: async (connectionId) =>
           sharingOf(parseSharing(await runtime.store.getMeta(APPS_SHARING_SETTING)), connectionId, "personal") === "personal",
         operatorOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+        hasAccount,
         accessToken: (connection) => runtime.oauthBroker.accessToken(connection),
         log: (message, fields) => runtime.logger.error(message, fields),
       }),

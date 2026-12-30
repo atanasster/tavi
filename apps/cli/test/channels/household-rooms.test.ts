@@ -155,6 +155,7 @@ beforeAll(async () => {
     mailbox: async () => ({ "gmail-1": "read" }),
     personal: async (id) => sharingOf(parseSharing(await runtime.store.getMeta(APPS_SHARING_SETTING)), id, "personal") === "personal",
     operatorOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+    hasAccount: async () => false,
     accessToken: async () => "token-1",
     fetch: fakeFetch(async () => new Response(JSON.stringify({ messages: [] }), { status: 200 })),
     apiBaseUrl: "https://gmail.test/v1/users/me",

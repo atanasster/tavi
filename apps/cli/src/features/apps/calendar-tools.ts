@@ -20,7 +20,7 @@ import type { ToolRegistration, ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
 import { cardWords } from "../approvals/card-words.js";
-import { guardedBy, serialRefresh, signInLapse } from "./account-tools.js";
+import { guardedBy, mayUseAccount, serialRefresh, signInLapse, type AccountAsker, type AccountReach } from "./account-tools.js";
 import { mailboxToolPrefix } from "./mailbox-catalog.js";
 
 /**
@@ -29,21 +29,19 @@ import { mailboxToolPrefix } from "./mailbox-catalog.js";
  * agent can tell its calendars apart. Reads run without asking. Every write is `external`: it can email the
  * people invited, and its approval card says whether it will. Deleting asks every time, once only.
  *
- * A calendar is its operator's: offered to them alone, and a Personal one not in a chat whose memory is the
- * chat's only — as a mailbox is. One shared with everyone at home is read, and only read, by a device that is
- * everybody's: "what is on today" is asked of the kitchen, and nobody is known there who could change it.
+ * A Personal calendar is its operator's: offered to them alone, and not in a chat whose memory is the chat's
+ * only — as a mailbox is. One shared with everyone at home is offered to each person with an account there
+ * (`mayUseAccount`), and is read, and only read, by a device that is everybody's: "what is on today" is asked of
+ * the kitchen, and nobody is known there who could change it.
  */
 
-export interface CalendarToolsOptions {
+export interface CalendarToolsOptions extends AccountReach {
   /** The channel whose accounts these are: its provider id names the tools, its label describes them. */
   readonly channel: { readonly providerId: string; readonly label: string; readonly kit: ChannelCalendarKit<typeof fetch> };
   /** Every workspace's connections of that channel. */
   readonly connections: () => Promise<readonly MessagingConnectionRecord[]>;
   /** The accounts whose calendar is on, by connection id. */
   readonly calendarOn: () => Promise<ReadonlySet<string>>;
-  /** Whether the account is Personal (only its operator's one-to-one chats). */
-  readonly personal: (connectionId: string) => Promise<boolean>;
-  readonly operatorOf: (workspaceId: string) => string | undefined;
   readonly accessToken: (connection: MessagingConnectionRecord) => Promise<string>;
   readonly fetch?: typeof fetch;
   readonly apiBaseUrl?: string;
@@ -219,16 +217,18 @@ export function registerCalendarTools(registry: ToolRegistry, options: CalendarT
   /** The account as it stands now, if this person may use its calendar here; asked live, so a stale registration offers nothing. */
   const live = async (
     connectionId: string,
-    { workspaceId, principalId, memoryReach, operator }: Pick<ToolOfferContext, "workspaceId" | "principalId" | "memoryReach" | "operator">,
+    asker: AccountAsker,
     does: "read" | "write",
   ): Promise<MessagingConnectionRecord | undefined> => {
-    const household = isHousehold(principalId) && does === "read";
-    if (!household && !(operator ?? (principalId !== undefined && options.operatorOf(workspaceId) === principalId))) return undefined;
     if (!(await options.calendarOn()).has(connectionId)) return undefined;
     const record = (await options.connections()).find((candidate) => candidate.connectionId === connectionId);
-    if (record === undefined || record.workspaceId !== workspaceId || !record.enabled || record.deletedAt !== undefined) return undefined;
-    if ((household || memoryReach === "chat-only") && (await options.personal(connectionId))) return undefined;
-    return record;
+    if (record === undefined || record.workspaceId !== asker.workspaceId || !record.enabled || record.deletedAt !== undefined)
+      return undefined;
+    const allowed =
+      isHousehold(asker.principalId) && does === "read"
+        ? !(await options.personal(connectionId))
+        : await mayUseAccount(options, connectionId, asker);
+    return allowed ? record : undefined;
   };
   const lapsed = signInLapse(
     { providerId, label },

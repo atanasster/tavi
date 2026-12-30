@@ -55,6 +55,7 @@ async function tools(on: Set<string>, options: { readonly personal?: boolean; re
     calendarOn: async () => on,
     personal: async () => options.personal ?? true,
     operatorOf: () => "operator",
+    hasAccount: async (_workspaceId, principalId) => principalId === "sam",
     accessToken: async () => "token-1",
     fetch,
     apiBaseUrl: API,
@@ -101,6 +102,22 @@ describe("the calendar opt-in", () => {
     const personal = await tools(new Set(["gmail-1"]));
     expect(await offeredIds(personal.registry, household)).toEqual([]);
     await expect(personal.call("gmail.gmail_1.list_events", range, "household")).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+  });
+
+  it("lets everyone with an account here use one that everyone at home shares, and nobody else", async () => {
+    const shared = await tools(new Set(["gmail-1"]), { personal: false });
+    const every = CALENDAR_TOOLS.map((tool) => `gmail.gmail_1.${tool.name}`).sort();
+    const sam = { principalId: "sam", operator: false };
+    expect(await offeredIds(shared.registry, sam)).toEqual(every);
+    expect(await offeredIds(shared.registry, { ...sam, memoryReach: "chat-only" })).toEqual(every);
+    expect(await shared.call("gmail.gmail_1.list_events", range, "sam")).toMatchObject({ account: "me@gmail.com" });
+    await expect(shared.call("gmail.gmail_1.delete_event", { calendarId: "primary", eventId: EVENT.id }, "sam")).resolves.toBeDefined();
+    // Somebody who only writes on a channel has no account here: "at home" is not said of them.
+    expect(await offeredIds(shared.registry, { principalId: "ana", operator: false })).toEqual([]);
+    await expect(shared.call("gmail.gmail_1.list_events", range, "ana")).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+    const personal = await tools(new Set(["gmail-1"]));
+    expect(await offeredIds(personal.registry, sam)).toEqual([]);
+    await expect(personal.call("gmail.gmail_1.list_events", range, "sam")).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
   });
 
   it("withdraws an account's tools when its calendar goes off", async () => {

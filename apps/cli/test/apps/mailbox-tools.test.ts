@@ -1,4 +1,5 @@
 import {
+  HOUSEHOLD_PRINCIPAL_ID,
   TaviError,
   WorkflowWaitSuspend,
   evaluateGate,
@@ -140,6 +141,7 @@ async function tools(
     mailbox: async () => access,
     personal: async () => options.personal ?? true,
     operatorOf: () => "operator",
+    hasAccount: async (_workspaceId, principalId) => principalId === "sam",
     accessToken: options.accessToken ?? (async () => "token-1"),
     fetch: api.fetch,
     apiBaseUrl: API,
@@ -157,7 +159,12 @@ const READ_TOOLS = ["gmail.gmail_1.draft", "gmail.gmail_1.label", "gmail.gmail_1
 
 const offeredIds = async (
   registry: ToolRegistry,
-  context: { readonly operator?: boolean; readonly memoryReach?: "chat-only"; readonly workspaceId?: string } = { operator: true },
+  context: {
+    readonly operator?: boolean;
+    readonly principalId?: string;
+    readonly memoryReach?: "chat-only";
+    readonly workspaceId?: string;
+  } = { operator: true },
 ) => (await registry.listOffered({ workspaceId: "default", ...context })).map((tool) => tool.id).filter((id) => id.startsWith("gmail."));
 
 describe("the mailbox opt-in", () => {
@@ -174,6 +181,27 @@ describe("the mailbox opt-in", () => {
     expect(
       await offeredIds((await tools({ "gmail-1": "read" }, { personal: false })).registry, { operator: true, memoryReach: "chat-only" }),
     ).toContain("gmail.gmail_1.read");
+  });
+
+  it("lets everyone with an account here use one that everyone at home shares, as far as it was opened, and nobody else", async () => {
+    const sam = { principalId: "sam", operator: false };
+    const as = (principalId: string) => ({ context: { workspaceId: "default", principalId, runId: "task-1", caller: "test" } });
+    const shared = await tools({ "gmail-1": "read" }, { personal: false });
+    expect(await offeredIds(shared.registry, sam)).toEqual(READ_TOOLS);
+    expect(await offeredIds(shared.registry, { ...sam, memoryReach: "chat-only" })).toEqual(READ_TOOLS);
+    expect(await shared.call("gmail.gmail_1.search", { query: "invoice" }, as("sam"))).toMatchObject({ account: "me@gmail.com" });
+    const sends = await tools({ "gmail-1": "send" }, { personal: false });
+    expect(await offeredIds(sends.registry, sam)).toContain("gmail.gmail_1.send_draft");
+    // Somebody who only writes on a channel has no account here, and a device in a shared room reads no mail.
+    for (const principalId of ["ana", HOUSEHOLD_PRINCIPAL_ID]) {
+      expect(await offeredIds(shared.registry, { principalId, operator: false })).toEqual([]);
+      await expect(shared.call("gmail.gmail_1.search", { query: "invoice" }, as(principalId))).rejects.toMatchObject({
+        code: "NOT_AUTHORIZED",
+      });
+    }
+    const personal = await tools({ "gmail-1": "send" });
+    expect(await offeredIds(personal.registry, sam)).toEqual([]);
+    await expect(personal.call("gmail.gmail_1.search", { query: "invoice" }, as("sam"))).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
   });
 
   it("has no send tool with only read and draft on, and withdraws an account's tools when its opt-in goes off", async () => {
@@ -652,6 +680,7 @@ describe("triage", () => {
       mailbox: async () => ({ "gmail-1": "read" }),
       personal: async () => true,
       operatorOf: () => "operator",
+      hasAccount: async () => false,
       accessToken: async () => "token-1",
       fetch: api.fetch,
       apiBaseUrl: API,

@@ -237,6 +237,11 @@ rules that hold for everybody. A member can remove their own; one that holds for
 everybody is an admin's to remove. A terminal on Tavi's computer sees and
 removes them all.
 
+A mail or calendar account set to **Everyone at home** is used with its owner's
+sign-in in the chats of everyone with an account here: they read all it holds, and
+decide for themselves on each change or send from it. Set to **Only you**, as it
+starts, it is in no chat but its owner's own.
+
 A member's agent has the tools an admin's has, except what reaches the computer
 Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
 `motion.*` and `sensors.*`, and what reads the home's devices and says who is

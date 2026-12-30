@@ -4,6 +4,15 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
+## Unreleased
+
+### Fixed
+
+- A mail or calendar account set to **Everyone at home** is now used by everyone with an account in your household, as its page
+  says. Only the main admin's chats, and a shared device for the calendar, could use it before. If you set one to **Everyone at
+  home**, the others can read it from this version on, and change or send from it as far as you opened it, once they approve it
+  in their own chat. To keep it yours, set it to **Only you** ([APPS.md](docs/APPS.md#an-apps-page)).
+
 ## 0.6.3 — 2026-12-29
 
 Settings redrawn, from an overview down to a page for each app, device and

@@ -20,7 +20,7 @@ import type { ToolRegistration, ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
 import { cardWords } from "../approvals/card-words.js";
-import { guardedBy, serialRefresh, signInLapse } from "./account-tools.js";
+import { guardedBy, mayUseAccount, serialRefresh, signInLapse, type AccountAsker, type AccountReach } from "./account-tools.js";
 import { mailboxCan, mailboxToolPrefix } from "./mailbox-catalog.js";
 
 export { mailboxToolSlug } from "./mailbox-catalog.js";
@@ -36,8 +36,10 @@ export { mailboxToolSlug } from "./mailbox-catalog.js";
  * once. The channel ships the mailbox (its descriptor's `app.mailbox`, its
  * catalog entry's kit); these tools name no channel.
  *
- * A mailbox is its operator's: offered to them alone, and a Personal one not
- * in a chat whose memory is the chat's only.
+ * A Personal mailbox is its operator's: offered to them alone, and not in a
+ * chat whose memory is the chat's only. One shared with everyone at home is
+ * offered to each person with an account there, never to a device that is
+ * everybody's (`mayUseAccount`).
  */
 
 /** An account's mailbox opt-in: off, read and draft, or that and send drafts it approves. */
@@ -46,16 +48,13 @@ export type MailboxAccess = AppMailboxAccess;
 /** The approval card's limits (`ApprovalDisplaySchema`): a send's card must hold all it sends, or it is not sent. */
 const CARD = { title: 300, destination: 300, detail: 2_000 } as const;
 
-export interface MailboxToolsOptions {
+export interface MailboxToolsOptions extends AccountReach {
   /** The channel whose accounts these are: its provider id names the tools, its label describes them. */
   readonly channel: { readonly providerId: string; readonly label: string; readonly kit: ChannelMailboxKit<typeof fetch> };
   /** Every workspace's connections of that channel. */
   readonly connections: () => Promise<readonly MessagingConnectionRecord[]>;
   /** Each account's mailbox opt-in, by connection id. */
   readonly mailbox: () => Promise<Readonly<Record<string, MailboxAccess>>>;
-  /** Whether the account is Personal (only its operator's one-to-one chats). */
-  readonly personal: (connectionId: string) => Promise<boolean>;
-  readonly operatorOf: (workspaceId: string) => string | undefined;
   readonly accessToken: (connection: MessagingConnectionRecord) => Promise<string>;
   readonly fetch?: typeof fetch;
   readonly apiBaseUrl?: string;
@@ -209,19 +208,16 @@ export function registerMailboxTools(registry: ToolRegistry, options: MailboxToo
   /** The account as it stands now, if this person may use it here at this access; asked live, so a stale registration offers nothing. */
   const live = async (
     connectionId: string,
-    workspaceId: string,
-    operator: boolean,
-    memoryReach: ToolOfferContext["memoryReach"],
+    asker: AccountAsker,
     needs: "read" | "send",
   ): Promise<MessagingConnectionRecord | undefined> => {
-    if (!operator) return undefined;
     const opted = (await options.mailbox())[connectionId] ?? "off";
     if (opted === "off" || (needs === "send" && opted !== "send")) return undefined;
     const record = (await options.connections()).find((candidate) => candidate.connectionId === connectionId);
     // Signed out (its token dropped) still offers its tools: a call then meets the sign-in and shows its Connect card.
-    if (record === undefined || record.workspaceId !== workspaceId || !record.enabled || record.deletedAt !== undefined) return undefined;
-    if (memoryReach === "chat-only" && (await options.personal(connectionId))) return undefined;
-    return record;
+    if (record === undefined || record.workspaceId !== asker.workspaceId || !record.enabled || record.deletedAt !== undefined)
+      return undefined;
+    return (await mayUseAccount(options, connectionId, asker)) ? record : undefined;
   };
   const lapsed = signInLapse({ providerId, label }, (record) => `${record.accountIdentity}'s sign-in expired or was revoked`);
   const mailboxOf = (
@@ -302,15 +298,9 @@ export function registerMailboxTools(registry: ToolRegistry, options: MailboxToo
     const offered =
       (needs: "read" | "send") =>
       async (context: ToolOfferContext): Promise<boolean> =>
-        (await live(connectionId, context.workspaceId, context.operator === true, context.memoryReach, needs)) !== undefined;
+        (await live(connectionId, context, needs)) !== undefined;
     const account = async (context: InvocationContext, needs: "read" | "send"): Promise<MessagingConnectionRecord> => {
-      const record = await live(
-        connectionId,
-        context.workspaceId,
-        options.operatorOf(context.workspaceId) === context.principalId,
-        context.memoryReach,
-        needs,
-      );
+      const record = await live(connectionId, context, needs);
       if (record === undefined)
         throw new TaviError(
           "NOT_AUTHORIZED",

@@ -559,6 +559,7 @@ export async function startInjectionOwner(
     mailbox: async () => ({ "gmail-1": "read" }),
     personal: async () => true,
     operatorOf: () => "operator",
+    hasAccount: async () => false,
     accessToken: async () => "token-unused",
     fetch: fakeFetch(async () => {
       throw new Error("the injection harness's Gmail is never reached");
