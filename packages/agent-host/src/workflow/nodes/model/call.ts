@@ -4,7 +4,9 @@ import {
   type ModelError,
   type ModelTarget,
   type ToolDisclosure,
+  type WorkflowMessage,
   MAX_MODEL_TOOLS,
+  RAISE_CONTEXT_HOW,
   TaviError,
   DEVICE_CHAT_MAX_OUTPUT_TOKENS,
   VOICE_MAX_OUTPUT_TOKENS,
@@ -14,8 +16,10 @@ import { errorMessage } from "@tavi/contracts/util";
 import { TOOL_SEARCH_ID, toolRevision, toolSearchDescriptorFor } from "../../../tools/tool-routing.js";
 import { jsonSchemaOf } from "../../dispatch.js";
 import { threadIdOf, executionLeaseOf, assertLeaseCurrent } from "../../run-config.js";
-import { originSite, turnStepSite, type ModelCall, targetAt, firstReady } from "./context.js";
+import { originSite, turnStepSite, type ModelCall, callView, targetAt, firstReady } from "./context.js";
 import { forceRollover } from "./fold.js";
+import { defaultEstimateTokens } from "../../../context/context.js";
+import { estimateMessageTokens } from "../../compaction.js";
 import { type ModelDispatch, callModel } from "./request.js";
 import type { WorkflowUpdate } from "../../state.js";
 
@@ -346,7 +350,13 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
     const target = targetAt(step, targetIndex);
     const model = `${target.connectionId}/${target.model}`;
     // A picture the request carries may be what does not fit: /compact or a fresh context would not help (SER8 RT-UI-5).
-    const message = `${outcome.error.message} — ${outcome.error.imageInRequest === true ? pictureTooLargeNotice(model) : contextFullNotice(model)}`;
+    const why =
+      outcome.error.imageInRequest === true
+        ? pictureTooLargeNotice(model)
+        : compactingHelps(callView(ctx))
+          ? contextFullNotice(model)
+          : contextTooSmallNotice(model);
+    const message = `${outcome.error.message} — ${why}`;
     return { outcome: { ...outcome, error: { ...outcome.error, message: message.slice(0, 2000) } }, targetIndex, failedOver, signal };
   }
   return { outcome, targetIndex, failedOver, signal };
@@ -355,9 +365,33 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
 /** How near the window a prompt and its few output tokens must come for an empty length stop to count as a full window. */
 const WINDOW_FULL_SHARE = 0.95;
 
+/** A chat of fewer tokens is a small part of its request beside Tavi's own instructions and tools. */
+const SHORT_CHAT_TOKENS = 2_000;
+
+/**
+ * Whether what was refused, after any fold, still holds something to compact: some length, and an answer or a tool
+ * call in it (a failed turn leaves an empty message). The context block on a person's message is Tavi's own.
+ */
+function compactingHelps(view: readonly WorkflowMessage[]): boolean {
+  const tokens = view.reduce((sum, { contextText: _block, ...message }) => sum + estimateMessageTokens(defaultEstimateTokens, message), 0);
+  return (
+    tokens >= SHORT_CHAT_TOKENS &&
+    view.some((message) => message.role === "assistant" && (message.text !== "" || (message.toolCalls?.length ?? 0) > 0))
+  );
+}
+
 /** What to do when a chat no longer fits its model's window. */
 function contextFullNotice(model: string): string {
   return `this chat is longer than ${model}'s context window: send /compact, or start a fresh context, to continue`;
+}
+
+/** What to do when not even the start of a chat fits: the server's setting, or the message itself, never /compact. */
+function contextTooSmallNotice(model: string): string {
+  return (
+    `with Tavi's own instructions and tools, even the start of a chat is longer than ${model}'s context window. ` +
+    `On a server of your own, raise its context length: ${RAISE_CONTEXT_HOW}. ` +
+    "Otherwise pick a model with a larger context, or send a shorter message"
+  );
 }
 
 /** What to do when a request that carries a picture does not fit its model's window: the picture, not the chat's length. */

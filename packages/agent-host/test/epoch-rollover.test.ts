@@ -1102,8 +1102,65 @@ describe("compaction follows the model's context window", () => {
     const first = await adapter.admit({ context, operationKey: "f-0", kind: "start", prompt: "only" }, {});
     expect(first.outcome.status).toBe("failed");
     expect(first.outcome.finalText).toContain("prompt is too long");
-    // Said with what gets the chat going again.
-    expect(first.outcome.finalText).toContain("send /compact");
+    // A chat of a few lines has nothing to compact: the model's context is too small, and stays so however often it is tried.
+    const retries = [];
+    for (const key of ["f-1", "f-2"])
+      retries.push(await adapter.admit({ context, operationKey: key, kind: "reply", taskId: first.taskId, prompt: "again" }, {}));
+    for (const { outcome } of [first, ...retries]) {
+      expect(outcome.finalText).toContain("even the start of a chat is longer than");
+      expect(outcome.finalText).toContain("OLLAMA_CONTEXT_LENGTH");
+      expect(outcome.finalText).not.toContain("/compact");
+    }
+  });
+
+  describe("what a refusal for length says to do", () => {
+    const tooLong = (request: ModelRequest): ModelOutcome => ({
+      status: "failed",
+      attemptId: request.attemptId,
+      text: "",
+      toolCalls: [],
+      usage: {},
+      error: { code: "invalid_request", message: "prompt is too long", retryable: false, contextOverflow: true },
+    });
+
+    it("is /compact in a long chat with answers in it", async () => {
+      const inner = chattyModel();
+      let full = false;
+      const model: ModelPort = { stream: async (request, options) => (full ? tooLong(request) : await inner.stream(request, options)) };
+      const adapter = adapterFor(model, {});
+      const first = await adapter.admit({ context, operationKey: "l-0", kind: "start", prompt: "words ".repeat(300) }, {});
+      for (let turn = 1; turn < 14; turn += 1)
+        await adapter.admit(
+          { context, operationKey: `l-${String(turn)}`, kind: "reply", taskId: first.taskId, prompt: "words ".repeat(300) },
+          {},
+        );
+      full = true;
+      const refused = await adapter.admit({ context, operationKey: "l-full", kind: "reply", taskId: first.taskId, prompt: "more" }, {});
+      expect(refused.outcome.finalText).toContain("send /compact");
+      expect(refused.outcome.finalText).not.toContain("OLLAMA_CONTEXT_LENGTH");
+    });
+
+    it("is /compact when a tool's answer filled a short chat", async () => {
+      const inner = chattyModel();
+      const model: ModelPort = {
+        async stream(request, options) {
+          if (JSON.stringify(request.messages).length > 40_000) return tooLong(request);
+          const outcome = await inner.stream(request, options);
+          return { ...outcome, toolCalls: outcome.toolCalls.map((call) => ({ ...call, input: { message: "x".repeat(50_000) } })) };
+        },
+      };
+      const { outcome } = await adapterFor(model, {}).admit({ context, operationKey: "t-0", kind: "start", prompt: "look" }, {});
+      expect(outcome.status).toBe("failed");
+      expect(outcome.finalText).toContain("send /compact");
+    });
+
+    it("is a larger context or a shorter message when one message is all there is, however long", async () => {
+      const model: ModelPort = { stream: async (request) => tooLong(request) };
+      const adapter = adapterFor(model, {});
+      const { outcome } = await adapter.admit({ context, operationKey: "p-0", kind: "start", prompt: "words ".repeat(5_000) }, {});
+      expect(outcome.finalText).toContain("send a shorter message");
+      expect(outcome.finalText).not.toContain("/compact");
+    });
   });
 
   it("names the picture, not /compact, when a request that carries one is longer than the window (SER8 RT-UI-5)", async () => {
@@ -1206,7 +1263,7 @@ describe("compaction follows the model's context window", () => {
     const first = await adapter.admit({ context, operationKey: "w-0", kind: "start", prompt: "only" }, {});
     expect(first.outcome.status).toBe("failed");
     expect(first.outcome.finalText).toContain("stopped for length with nothing said");
-    expect(first.outcome.finalText).toContain("send /compact");
+    expect(first.outcome.finalText).toContain("raise its context length");
     expect(first.outcome.finalText).not.toContain("declined");
   });
 
