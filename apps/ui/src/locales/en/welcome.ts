@@ -62,11 +62,17 @@ export const welcome = {
   "welcome.account.working": "Creating…",
 
   "welcome.reach.title": "Your household can reach Tavi",
-  "welcome.reach.open": "On another phone or computer at home, open one of these and sign in as {name}:",
+  "welcome.reach.open": "On another phone or computer at home, scan this or open an address, and sign in as {name}:",
+  "welcome.reach.openOnly": "On another phone or computer at home, open one of these and sign in as {name}:",
+  "welcome.reach.scan": "Point the phone's camera at the code. It carries the address that opens on the most devices.",
   "welcome.reach.none": "This computer is on no home network now. Its addresses open once it is on one.",
   "welcome.reach.closed": "They do not answer yet. The terminal Tavi runs in says why, and {command} shows when they do.",
   "welcome.reach.plain":
     "These pages are plain http: anyone who can watch your network's traffic can read them. Use them only on a network you trust.",
+
+  "addresses.byNumber": "By number: any device on your home network can open it. It may change when your router restarts.",
+  "addresses.byName": "By name: easier to type, but some phones and networks cannot find it.",
+  "addresses.byNameOnly": "Some phones and networks cannot find a name like this.",
 
   "password.show": "Show",
   "password.hint": {
@@ -150,18 +156,18 @@ export const welcome = {
   "welcome.home.ollamaListens":
     "Ollama listens only to its own computer at first. On that computer, turn on “Expose Ollama to the network” in its settings, or start it with {setting}.",
 
-
-  "welcome.signIn.notFinished": "The sign-in did not finish.",
-  "welcome.signIn.tooLong": "The sign-in took too long. Start it again.",
-  "welcome.signIn.finish": "Finish signing in in the tab that opened ({link} if none did); this page continues on its own.",
-  "welcome.signIn.open": "open {name}",
-
   "welcome.detected.env": "Use the {variable} found in the owner's environment",
   "welcome.detected.running": { one: "{name} is running with {count} model", other: "{name} is running with {count} models" },
   "welcome.detected.noTools": "{name} is running but has no model that can use tools: {command}",
   "welcome.detected.noToolsLoaded": "{name} is running but has no model that can use tools: load one that can, such as {command}",
   "welcome.detected.shellKeys":
     "Keys in your shell aren't visible to the service. Paste the key, or run {command} in a terminal to import it.",
+
+  "welcome.signIn.notFinished": "The sign-in did not finish.",
+  "welcome.signIn.tooLong": "The sign-in took too long. Start it again.",
+  "welcome.signIn.finish": "Finish signing in in the tab that opened ({link} if none did); this page continues on its own.",
+  "welcome.signIn.open": "open {name}",
+
   "welcome.key.paste": "Paste the key.",
   "welcome.key.waitingOpenRouter": "Waiting for OpenRouter…",
   "welcome.key.signInOpenRouter": "Sign in with OpenRouter",
@@ -209,18 +215,18 @@ export const welcome = {
     other: "List every tool in each chat: it picks the rarer ones more surely, and its first answer begins after about {count} seconds",
   },
   "welcome.roles.everyToolRefused": "The tool list was not changed.",
-  "welcome.about.loading": "Loading…",
-  "welcome.about.name": "Your name",
-  "welcome.about.zone": "Your time zone",
-  "welcome.about.hours": "Hours the heartbeat may check in",
-  "welcome.about.hoursHint": "Use HH:MM-HH:MM, such as 08:00-22:00.",
-  "welcome.about.yourName": "your name is {name}",
   "welcome.roles.failed": "Failed:",
   "welcome.roles.failedLine": "{model}: {reason}",
   "welcome.roles.itFailed": "it failed",
   "welcome.roles.defaultRefused": "The default model was not set.",
   "welcome.roles.fastRefused": "The fast model was not set.",
 
+  "welcome.about.loading": "Loading…",
+  "welcome.about.name": "Your name",
+  "welcome.about.zone": "Your time zone",
+  "welcome.about.hours": "Hours the heartbeat may check in",
+  "welcome.about.hoursHint": "Use HH:MM-HH:MM, such as 08:00-22:00.",
+  "welcome.about.yourName": "your name is {name}",
   "welcome.about.yourZone": "you're in {zone}",
   "welcome.about.remember": "Tavi will remember: {what}",
   "welcome.about.memoryPaused": "Memory is paused: these are kept in this workspace's settings only.",
@@ -316,15 +322,15 @@ export const welcome = {
   "welcome.voice.manual": "Tavi cannot install these itself here. Run these in a terminal, then check again:",
   "welcome.voice.checkAgain": "Check again",
 
+  "welcome.ideas.own": "Your first question",
+  "welcome.ideas.ask": "Ask",
+  "welcome.ideas.orOne": "Or start from one of these. You can change the words before you send them.",
   "welcome.ideas.newIdeas": "New ideas",
   "welcome.ideas.loading": "Finding what Tavi can do here…",
   "welcome.ideas.none": "No ideas yet: ask Tavi anything from the chat.",
   "welcome.ideas.newWith": "New with {app}",
   "welcome.ideas.uses": "Uses:",
   "welcome.ideas.usesAsking": "{capabilities} — asks before acting",
-  "welcome.ideas.own": "Your first question",
-  "welcome.ideas.ask": "Ask",
-  "welcome.ideas.orOne": "Or start from one of these. You can change the words before you send them.",
   "welcome.ideas.tryLabel": "Try it: {idea}",
   "welcome.ideas.try": "Try it",
   "welcome.ideas.missingSearch": `Missing: a web search provider. Tavi can open the pages it is given, but cannot search for them until you add one in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,

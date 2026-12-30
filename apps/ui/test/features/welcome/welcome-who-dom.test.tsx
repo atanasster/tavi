@@ -160,7 +160,8 @@ describe("who will use Tavi here", () => {
   });
 
   it("makes the household's first account, shows where it is reached, and loads the page again", async () => {
-    const { view, sent, loaded, heading, press, type, card } = await welcome(HUB);
+    // The owner may name either first: the code is of the number.
+    const { view, sent, loaded, heading, press, type, card } = await welcome(HUB, { open: ADDRESSES.toReversed() });
     await clickSettled(card("My household"));
     await press("Continue");
     expect(heading()).toBe("Create your account");
@@ -194,6 +195,7 @@ describe("who will use Tavi here", () => {
     expect(view.textContent).toContain("sign in as Ana");
     for (const address of ADDRESSES) expect(view.textContent).toContain(address);
     expect(view.textContent).not.toContain("do not answer yet");
+    expect(view.querySelector(".qr-code")?.getAttribute("aria-label")).toBe("QR code of http://192.168.1.20:8790");
     expect(view.textContent).not.toContain(PASSWORD);
     await press("Continue");
     expect(loaded).toEqual(["/welcome/model"]);
@@ -207,6 +209,9 @@ describe("who will use Tavi here", () => {
     await press("Create account");
     expect(sent).toEqual([{ action: "on", name: "Admin", password: PASSWORD }]);
     expect(view.textContent).toContain("do not answer yet");
+    // A code of what does not answer would only disappoint.
+    expect(view.querySelector(".qr-code")).toBeNull();
+    expect(view.textContent).not.toContain("scan this");
   });
 
   it("asks no second password of an admin who has one, and turns the hub off again", async () => {

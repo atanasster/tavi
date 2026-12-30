@@ -67,7 +67,7 @@ describe("Settings → Access", () => {
     const { steps, toggle } = await access({ open: [HOME] });
     expect(steps()).toEqual([
       expect.stringContaining("Always on"),
-      expect.stringMatching(/Home network.*192\.168\.1\.20:8790.*study\.local:8790 not open now.*microphone and the camera/u),
+      expect.stringMatching(/Home network.*192\.168\.1\.20:8790.*study\.local:8790not open now.*microphone and the camera/u),
       expect.stringMatching(/Tailscale.*Install Tailscale/u),
     ]);
     expect(toggle("Home network").getAttribute("aria-checked")).toBe("true");
@@ -87,6 +87,22 @@ describe("Settings → Access", () => {
     await clickSettled(button(view, "Show QR code"));
     expect(dialog().querySelector(".qr-code")?.getAttribute("aria-label")).toBe(`QR code of ${NAMED}`);
     expect(dialog().textContent).toContain("on your home network");
+  });
+
+  it("says which address is a number and which a name, and scans the number whatever comes first", async () => {
+    const { view, dialog, steps } = await access({ urls: [NAMED, HOME], open: [NAMED, HOME] });
+    expect(steps()[1]).toMatch(/192\.168\.1\.20:8790.*By number.*study\.local:8790.*By name/u);
+    await clickSettled(button(view, "Show QR code"));
+    expect(dialog().querySelector(".qr-code")?.getAttribute("aria-label")).toBe(`QR code of ${HOME}`);
+    // Alone, a number needs no explaining, and a name does.
+    expect((await access({ urls: [HOME], open: [HOME] })).steps()[1]).not.toContain("By number");
+    expect((await access({ urls: [NAMED], open: [NAMED] })).steps()[1]).toContain("cannot find a name like this");
+    // Of several numbers it is said once, and never of one that does not open.
+    const two = (await access({ urls: [HOME, "http://10.0.0.7:8790", NAMED], open: [HOME, "http://10.0.0.7:8790", NAMED] })).steps()[1];
+    expect(two?.split("By number")).toHaveLength(2);
+    const closed = (await access({ open: [NAMED] })).steps()[1];
+    expect(closed).toContain("not open now");
+    expect(closed).not.toContain("By number");
   });
 
   it("turns Tailscale on, with the password asked for when it is wanted, and off again once that is confirmed", async () => {

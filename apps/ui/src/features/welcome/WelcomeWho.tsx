@@ -10,7 +10,10 @@ import { FieldParts } from "../../ui/Field.js";
 import { Icon, type IconName } from "../../ui/Icon.js";
 import { NewPassword } from "../../ui/NewPassword.js";
 import { Failure, Notice } from "../../ui/Parts.js";
+import { QrCode } from "../../ui/QrCode.js";
 import { withParts } from "../../ui/with-parts.js";
+import { AddressList } from "../settings/AddressList.js";
+import { surestFirst } from "../settings/link-addresses.js";
 import { askHub } from "./hub-api.js";
 
 /**
@@ -327,6 +330,7 @@ function Account({
 function Reach({ on, title, onContinue }: { readonly on: HubStatus; readonly title: ReactNode; readonly onContinue: () => void }) {
   const t = useT();
   const urls = on.open.length > 0 ? on.open : on.urls;
+  const [surest] = surestFirst(on.open);
   return (
     <section className="welcome welcome-solo welcome-who" aria-labelledby="welcome-who">
       {title}
@@ -334,14 +338,16 @@ function Reach({ on, title, onContinue }: { readonly on: HubStatus; readonly tit
         <p className="welcome-body">{t("welcome.reach.none")}</p>
       ) : (
         <>
-          <p className="welcome-body">{t("welcome.reach.open", { name: on.admin.name })}</p>
-          <ul className="welcome-reach list-reset">
-            {urls.map((url) => (
-              <li key={url}>
-                <Command>{url}</Command>
-              </li>
-            ))}
-          </ul>
+          <p className="welcome-body">
+            {t(surest === undefined ? "welcome.reach.openOnly" : "welcome.reach.open", { name: on.admin.name })}
+          </p>
+          <div className="pairing-layout">
+            {surest === undefined ? null : <QrCode value={surest} label={t("settings.access.qrLabel", { url: surest })} />}
+            <div className="pairing-details">
+              <AddressList urls={urls} />
+              {surest === undefined ? null : <p className="hint">{t("welcome.reach.scan")}</p>}
+            </div>
+          </div>
           {on.open.length > 0 ? null : (
             <Notice role="status">{withParts(t("welcome.reach.closed"), { command: <Command>tavi hub status</Command> })}</Notice>
           )}

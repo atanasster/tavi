@@ -66,11 +66,17 @@ export const welcome = {
   "welcome.account.working": "Създавам…",
 
   "welcome.reach.title": "Семейството ти вече стига до Tavi",
-  "welcome.reach.open": "На друг телефон или компютър у дома отвори някой от тези адреси и влез като {name}:",
+  "welcome.reach.open": "На друг телефон или компютър у дома сканирай кода или отвори адрес и влез като {name}:",
+  "welcome.reach.openOnly": "На друг телефон или компютър у дома отвори някой от тези адреси и влез като {name}:",
+  "welcome.reach.scan": "Насочи камерата на телефона към кода. В него е адресът, който се отваря на най-много устройства.",
   "welcome.reach.none": "Този компютър в момента не е в домашна мрежа. Адресите му се отварят, щом влезе в такава.",
   "welcome.reach.closed": "Още не отговарят. Терминалът, в който работи Tavi, казва защо, а {command} показва кога ще отговарят.",
   "welcome.reach.plain":
     "Страниците са по обикновен http: който може да следи трафика в мрежата ти, може и да ги чете. Ползвай ги само в мрежа, на която имаш доверие.",
+
+  "addresses.byNumber": "С число: отваря се на всяко устройство в домашната ти мрежа. Може да се смени при рестарт на рутера.",
+  "addresses.byName": "С име: по-лесно се пише, но някои телефони и мрежи не го намират.",
+  "addresses.byNameOnly": "Някои телефони и мрежи не намират такова име.",
 
   "password.show": "Покажи",
   "password.hint": {
@@ -154,18 +160,18 @@ export const welcome = {
   "welcome.home.ollamaListens":
     "Отначало Ollama приема само своя компютър. На него включи „Expose Ollama to the network“ в настройките ѝ или я пусни с {setting}.",
 
-
-  "welcome.signIn.notFinished": "Входът не завърши.",
-  "welcome.signIn.tooLong": "Входът продължи твърде дълго. Започни отново.",
-  "welcome.signIn.finish": "Довърши входа в отворения раздел ({link}, ако не се е отворил); тази страница ще продължи сама.",
-  "welcome.signIn.open": "отвори {name}",
-
   "welcome.detected.env": "Ползвай {variable} от средата на Tavi",
   "welcome.detected.running": { one: "{name} работи с {count} модел", other: "{name} работи с {count} модела" },
   "welcome.detected.noTools": "{name} работи, но няма модел, който може да ползва инструменти: {command}",
   "welcome.detected.noToolsLoaded": "{name} работи, но няма модел, който може да ползва инструменти: зареди такъв, например {command}",
   "welcome.detected.shellKeys":
     "Услугата не вижда ключовете от терминала ти. Постави ключа или пусни {command} в терминал, за да го внесеш.",
+
+  "welcome.signIn.notFinished": "Входът не завърши.",
+  "welcome.signIn.tooLong": "Входът продължи твърде дълго. Започни отново.",
+  "welcome.signIn.finish": "Довърши входа в отворения раздел ({link}, ако не се е отворил); тази страница ще продължи сама.",
+  "welcome.signIn.open": "отвори {name}",
+
   "welcome.key.paste": "Постави ключа.",
   "welcome.key.waitingOpenRouter": "Чакам OpenRouter…",
   "welcome.key.signInOpenRouter": "Вход с OpenRouter",
@@ -214,18 +220,18 @@ export const welcome = {
       "Показвай всички инструменти във всеки чат: по-редките се избират по-сигурно, а първият отговор започва след около {count} секунди",
   },
   "welcome.roles.everyToolRefused": "Списъкът с инструменти не беше променен.",
-  "welcome.about.loading": "Зареждам…",
-  "welcome.about.name": "Името ти",
-  "welcome.about.zone": "Часовата ти зона",
-  "welcome.about.hours": "Часове, в които пулсът може да проверява",
-  "welcome.about.hoursHint": "Пиши ЧЧ:ММ-ЧЧ:ММ, например 08:00-22:00.",
-  "welcome.about.yourName": "името ти е {name}",
   "welcome.roles.failed": "Неуспех:",
   "welcome.roles.failedLine": "{model}: {reason}",
   "welcome.roles.itFailed": "не успя",
   "welcome.roles.defaultRefused": "Не успях да задам основния модел.",
   "welcome.roles.fastRefused": "Не успях да задам бързия модел.",
 
+  "welcome.about.loading": "Зареждам…",
+  "welcome.about.name": "Името ти",
+  "welcome.about.zone": "Часовата ти зона",
+  "welcome.about.hours": "Часове, в които пулсът може да проверява",
+  "welcome.about.hoursHint": "Пиши ЧЧ:ММ-ЧЧ:ММ, например 08:00-22:00.",
+  "welcome.about.yourName": "името ти е {name}",
   "welcome.about.yourZone": "часовата ти зона е {zone}",
   "welcome.about.remember": "Tavi ще запомни: {what}",
   "welcome.about.memoryPaused": "Паметта е на пауза: пазя ги само в настройките на това работно пространство.",
@@ -320,15 +326,15 @@ export const welcome = {
   "welcome.voice.manual": "Тук Tavi не може да ги инсталира сам. Пусни тези команди в терминал и провери пак:",
   "welcome.voice.checkAgain": "Провери пак",
 
+  "welcome.ideas.own": "Първият ти въпрос",
+  "welcome.ideas.ask": "Питай",
+  "welcome.ideas.orOne": "Или започни с едно от тези. Можеш да промениш думите, преди да ги изпратиш.",
   "welcome.ideas.newIdeas": "Нови идеи",
   "welcome.ideas.loading": "Търся какво може Tavi тук…",
   "welcome.ideas.none": "Още няма идеи: питай Tavi каквото искаш в чата.",
   "welcome.ideas.newWith": "Ново с {app}",
   "welcome.ideas.uses": "Ползва:",
   "welcome.ideas.usesAsking": "{capabilities} — пита, преди да действа",
-  "welcome.ideas.own": "Първият ти въпрос",
-  "welcome.ideas.ask": "Питай",
-  "welcome.ideas.orOne": "Или започни с едно от тези. Можеш да промениш думите, преди да ги изпратиш.",
   "welcome.ideas.tryLabel": "Пробвай: {idea}",
   "welcome.ideas.try": "Пробвай",
   "welcome.ideas.missingSearch": `Липсва: доставчик за търсене в мрежата. Tavi може да отваря страниците, които му дадеш, но не може да ги търси, докато не добавиш доставчик в ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.abilities", "nav.abilities.search")}.`,

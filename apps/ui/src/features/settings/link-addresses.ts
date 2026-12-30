@@ -28,8 +28,20 @@ const ASKED_OF_THE_NETWORK = /\.local$/u;
  * An https address before a plain one: it opens in more places, with the microphone and the camera. The household's own
  * first. A `.local` name comes last: it may open where this page is read and nowhere the link is sent.
  */
-const rankOf = (url: string): number =>
-  url.startsWith("https:") ? (reachOf(url) === "own" ? 0 : 1) : ASKED_OF_THE_NETWORK.test(new URL(url).hostname) ? 3 : 2;
+const rankOf = (url: string): number => (url.startsWith("https:") ? (reachOf(url) === "own" ? 0 : 1) : isByName(url) ? 3 : 2);
+
+/** `url` names its computer, and is found only where the network answers for such names. */
+export const isByName = (url: string): boolean => ASKED_OF_THE_NETWORK.test(new URL(url).hostname);
+
+/** `url` is a number on the home network. */
+export const isHomeNumber = (url: string): boolean => reachOf(url) === "home" && !isByName(url);
+
+/** By how many devices open it: the household's own https address, a number at home, Tailscale's, a name asked of the network. */
+const devicesRankOf = (url: string): number => (isByName(url) ? 3 : { own: 0, home: 1, tailscale: 2, here: 4 }[reachOf(url)]);
+
+/** Those that open on the most devices first: what a code that is scanned should carry. */
+export const surestFirst = (urls: readonly string[]): readonly string[] =>
+  urls.toSorted((one, other) => devicesRankOf(one) - devicesRankOf(other));
 
 /**
  * The addresses a link can carry, one for each place it opens: https first, then the page's own, since it works for

@@ -2,7 +2,7 @@
 import type { ChannelsPeopleAnswer, InviteForPerson, PeopleListResult, PeoplePayload, Person, SignIn } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { linkAddresses } from "../../../src/features/settings/link-addresses.js";
+import { linkAddresses, surestFirst } from "../../../src/features/settings/link-addresses.js";
 import { People } from "../../../src/features/settings/People.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { pick, selected } from "../../pick.js";
@@ -375,6 +375,8 @@ describe("the addresses a link can carry", () => {
     expect(linkAddresses(byName, [HOME, byName])).toEqual([{ reach: "home", url: HOME }]);
     expect(linkAddresses(byName, [HOME, TAILNET, byName]).map(({ url }) => url)).toEqual([HOME, TAILNET]);
     expect(linkAddresses(byName, [byName])).toEqual([{ reach: "home", url: byName }]);
+    // What is scanned at home is the number at home, whatever the owner named first.
+    expect(surestFirst([byName, serve, TAILNET, HOME, ownProxy])).toEqual([ownProxy, HOME, serve, TAILNET, byName]);
     // The computer's own address is no use to another device, unless there is no other.
     expect(linkAddresses("http://127.0.0.1:8787", [HOME])).toEqual([{ reach: "home", url: HOME }]);
     expect(linkAddresses("http://127.0.0.1:8787", [])).toEqual([{ reach: "here", url: "http://127.0.0.1:8787" }]);

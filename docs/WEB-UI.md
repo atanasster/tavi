@@ -198,7 +198,10 @@ channel. A desktop browser also offers to install Tavi at this computer's own
 address. With the hub off that app cannot open by itself, since each window there
 needs a link from `tavi ui`.
 
-**Show QR code** opens an address on a phone. An invite, a password link and a
+The home network has an address by number and one by name, such as
+`http://study.local:8790`. The name is easier to type, and some phones and networks
+cannot find it. **Show QR code** opens an address on a phone, the one by number
+where there is one. An invite, a password link and a
 pairing code carry the address that reaches furthest, and let you choose another.
 
 <a id="hardware"></a>

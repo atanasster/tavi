@@ -19,8 +19,10 @@ import { Switch } from "../../ui/Switch.js";
 import { withParts } from "../../ui/with-parts.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { askHub } from "../welcome/hub-api.js";
+import { AddressList } from "./AddressList.js";
 import { CommandDetails } from "./CommandDetails.js";
 import { useProven } from "./household-api.js";
+import { surestFirst } from "./link-addresses.js";
 
 /** What is open over the page. */
 type Open = { readonly what: "qr"; readonly url: string } | { readonly what: "home-off" } | { readonly what: "tailscale-off" };
@@ -244,17 +246,10 @@ function Addresses({
   readonly onQr: (url: string) => void;
 }) {
   const t = useT();
-  const first = urls.find((url) => open.includes(url));
+  const first = surestFirst(urls).find((url) => open.includes(url));
   return (
     <>
-      <ul className="access-addresses list-reset">
-        {urls.map((url) => (
-          <li key={url}>
-            <Command>{url}</Command>
-            {first === undefined || open.includes(url) ? null : <span className="meta-sm"> {t("settings.access.closed")}</span>}
-          </li>
-        ))}
-      </ul>
+      <AddressList urls={urls} closed={(url) => first !== undefined && !open.includes(url)} />
       {first === undefined ? (
         <>
           <Notice>{t(followed ? "settings.access.notOpened" : "settings.access.notServed")}</Notice>
