@@ -190,6 +190,12 @@ export function withWindowsPackages(lock) {
   };
 }
 
+/**
+ * npm writes a package's commands for the system it runs on, unless this says another. On Windows they are files beside
+ * a link's name, and npm installs a package again whose files are not there, from a tarball an archive does not have.
+ */
+const SHIMS_FOR = "__TESTING_BIN_LINKS_PLATFORM__";
+
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
 /** Builds the app folder for `target` from the release in `release`, in `scratch`. Returns its path. */
@@ -207,6 +213,7 @@ async function buildApp(release, manifest, target, runtime, sums, scratch) {
   );
   const lock = JSON.parse(readFileSync(join(release, RELEASE_LOCK_FILE), "utf8"));
   writeFileSync(join(app, "package-lock.json"), json(target.platform === "win32" ? withWindowsPackages(lock) : lock));
+  const windows = target.platform === "win32";
   const npm = (...packages) =>
     run(
       "npm",
@@ -215,20 +222,20 @@ async function buildApp(release, manifest, target, runtime, sums, scratch) {
         `--os=${target.platform}`,
         `--cpu=${target.arch}`,
         ...(target.platform === "linux" ? ["--libc=glibc"] : []),
-        // npm writes the commands of the system it runs on; Windows' are not links, and nothing there starts Tavi by one.
-        ...(target.platform === "win32" ? ["--no-bin-links"] : []),
         "--ignore-scripts",
         "--no-audit",
         "--no-fund",
         "--loglevel=error",
         ...packages,
       ],
-      { cwd: app, env: { ...process.env, npm_config_update_notifier: "false" } },
+      { cwd: app, env: { ...process.env, npm_config_update_notifier: "false", ...(windows ? { [SHIMS_FOR]: "win32" } : {}) } },
     );
   npm();
   // The engine of the browser tools, at the version their pack names. Its Chromium is not here.
   const playwright = packs.flatMap(({ external }) => external).find(({ name }) => name === "playwright");
   if (playwright !== undefined) npm(`playwright@${playwright.range}`);
+  if (windows && !existsSync(join(app, "node_modules", ".bin", "tavi.cmd")))
+    throw new Error(`npm wrote no commands for Windows (${SHIMS_FOR}): an install could not change its packs`);
   pruneForeignBinaries(join(app, "node_modules"), target);
   // Without its own system's build an archive installs and then does not start, and no runner tries every one.
   const addon = join("node_modules", "better-sqlite3", "prebuilds", `${target.platform}-${target.arch}.node`);
