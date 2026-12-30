@@ -36,6 +36,9 @@ const MAX_FILE_BYTES = 256 * 1024;
  */
 const SPEAK_TIMEOUT_MS = 10 * 60_000;
 const VERB = "Read text aloud into";
+/** A character that is not printed: a NUL, a line's end, an escape. */
+const UNPRINTED = /\p{Cc}/u;
+const UNPRINTED_ALL = /\p{Cc}/gu;
 /** How many characters the voices say in a second: both were measured at 18 to 19. */
 const CHARS_A_SECOND = 18;
 /** How much of the text's beginning a card shows. */
@@ -82,6 +85,9 @@ function utf8(bytes: Uint8Array): string | undefined {
 /** Why a call is refused for how it is written, before anything is read or said. */
 function refusedInput(input: AudioSpeakInput, output: string): TaviError | undefined {
   if ((input.text === undefined) === (input.path === undefined)) return keyedError("INVALID_INPUT", "error.speak.oneOf");
+  // Only a model writes such a name, and only a model reads this.
+  if (UNPRINTED.test(output))
+    return new TaviError("INVALID_INPUT", "the output's name holds a control character: name the file in plain characters");
   if (extname(output).toLowerCase() !== ".wav") return keyedError("INVALID_INPUT", "error.speak.notWav", { output });
   return undefined;
 }
@@ -137,7 +143,21 @@ export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOpti
     assess: (input, context): CallAssessment => {
       const parsed = AudioSpeakInputSchema.safeParse(input);
       const output = parsed.success ? outputOf(parsed.data) : `${FOLDER}/speech.wav`;
-      const place = { ...saver.assess(output, context, VERB), ruleAliases: ["fs.write"] };
+      // A name no file can have (a NUL in it) is refused below; the place is assessed without what cannot be looked up.
+      // One the computer will not even look up (too long a name) is refused with what it said.
+      let place: CallAssessment;
+      try {
+        place = { ...saver.assess(output.replace(UNPRINTED_ALL, ""), context, VERB), ruleAliases: ["fs.write"] };
+      } catch (error) {
+        const why = `the output cannot be a file's name here: ${errorMessage(error).split(",")[0] ?? ""}`;
+        return {
+          ...saver.assess(`${FOLDER}/speech.wav`, context, VERB),
+          ruleAliases: ["fs.write"],
+          risk: "high",
+          reasons: [why],
+          hardDeny: `audio.speak refused: ${why}`,
+        };
+      }
       // Nobody is asked to allow a call that would then be refused for how it is written.
       const refused = parsed.success ? refusedInput(parsed.data, output) : undefined;
       if (refused !== undefined && place.hardDeny === undefined)
@@ -171,8 +191,16 @@ export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOpti
       const output = outputOf(parsed);
       const refused = refusedInput(parsed, output);
       if (refused !== undefined) throw refused;
-      // Refused before anything is said: a name that is taken, or a place this chat may not write.
-      const place = saver.assess(output, context, VERB);
+      // Refused before anything is said: a name that is taken, a place this chat may not write, or no name at all.
+      let place: CallAssessment;
+      try {
+        place = saver.assess(output, context, VERB);
+      } catch (error) {
+        throw new TaviError(
+          "INVALID_INPUT",
+          `audio.speak refused: the output cannot be a file's name here: ${errorMessage(error).split(",")[0] ?? ""}`,
+        );
+      }
       if (place.hardDeny !== undefined) throw new TaviError("INVALID_INPUT", `audio.speak refused: ${place.reasons[0] ?? place.hardDeny}`);
 
       let written: string;

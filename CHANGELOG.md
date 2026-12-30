@@ -93,6 +93,7 @@ change behaviour or stored data.
 
 ### Fixed
 
+- `audio.speak`: a long stretch of text with no punctuation is said in breaths of a hundred characters, so the engine no longer runs out of its memory on it; a line of a hundred thousand tildes no longer takes five seconds to clean; and a file name with a control character in it, or too long to be one, is refused in words.
 - **Search finds a chat in capitals or not in every alphabet.** It did so for A to Z alone: "напомни" did not find "Напомни".
 - **A board says a word of another language as that word alone.** Where a Bulgarian answer held an English word, or the other way
   round, the voice also said the letters of a mark that espeak-ng puts around it ("en", "bg").

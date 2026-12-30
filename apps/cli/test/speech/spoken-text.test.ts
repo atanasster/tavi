@@ -86,6 +86,32 @@ describe("a text as a voice is to say it", () => {
     expect(piecesOf(" \n\n ", 10)).toEqual([]);
   });
 
+  it("cuts a stretch with no mark in it into breaths, between words, with no pause between them", () => {
+    // A voice makes such a stretch all at once: 2,000 characters of it took the engine past its memory.
+    const run = piecesOf(`${"word ".repeat(300).trim()}. Then a short one.`, 2_000);
+    // No stretch between two marks is longer than a breath.
+    expect(Math.max(...run.flatMap(({ text }) => text.split(/[.,;:!?]/u).map((stretch) => stretch.length)))).toBeLessThanOrEqual(100);
+    expect(run.length).toBeGreaterThanOrEqual(15);
+    expect(run.map(({ text }) => text).join(" ")).toBe(`${"word ".repeat(300).trim()}. Then a short one.`);
+    expect(run.map(({ pauseMs }) => pauseMs)).toEqual([...run.slice(1).map(() => 0), 600]);
+    // Text with marks is left as it was: commas and sentences are breaths already.
+    const marked = `${"One, two; three: four. ".repeat(80).trim()}`;
+    expect(piecesOf(marked, 2_000)).toEqual([{ text: marked, pauseMs: 600 }]);
+    // A word with no end is cut in itself.
+    expect(piecesOf("a".repeat(250), 2_000).map(({ text }) => text.length)).toEqual([100, 100, 50]);
+  });
+
+  it("cleans a text made to be slow in a moment", () => {
+    for (const unit of ["~", "[", "<!--", "*", "_", "`", "[a](", "#", "~~~\n", "<a "]) {
+      const started = Date.now();
+      spokenText(unit.repeat(Math.floor(100_000 / unit.length)));
+      expect(Date.now() - started, unit).toBeLessThan(1_500);
+    }
+    // A fence of tildes is still a fence.
+    expect(spokenText("Before.\n\n~~~\ncode\n~~~\n\nAfter.")).toBe("Before.\n\nAfter.");
+    expect(spokenText("Before.\n\n~~~~ js\ncode\n~~~~\n\nAfter.")).toBe("Before.\n\nAfter.");
+  });
+
   it("has no empty piece in it, whatever stands between its words", () => {
     const pieces = piecesOf(`One.${" ".repeat(500)}Two.\n\n${"x".repeat(45)}${" ".repeat(90)}y`, 40);
     expect(pieces.every(({ text }) => text !== "")).toBe(true);

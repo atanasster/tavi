@@ -11,8 +11,11 @@
 
 /** What a file begins with for a program: its front matter, which opens with a key. */
 const FRONT_MATTER = /^---\n(?=[A-Za-z_][\w-]*[ \t]*:)[\s\S]*?\n---(?:\n|$)/u;
-/** A fenced block of code, whole: nobody wants it read out. A line of code closed where it opened is no fence. */
-const FENCED = /^[ \t]{0,3}(?:(`{3,})[^`\n]*|(~{3,})[^\n]*)\n[\s\S]*?(?:^[ \t]{0,3}(?:\1|\2)[`~]*[ \t]*$|(?![\s\S]))/gmu;
+/**
+ * A fenced block of code, whole: nobody wants it read out. A line of code closed where it opened is no fence. A run of
+ * tildes is taken whole or not at all, so a long line of them is not tried at every length.
+ */
+const FENCED = /^[ \t]{0,3}(?:(`{3,})[^`\n]*|(~{3,})(?!~)[^\n]*)\n[\s\S]*?(?:^[ \t]{0,3}(?:\1|\2)[`~]*[ \t]*$|(?![\s\S]))/gmu;
 /** A comment of HTML, or a tag: a name, and attributes that are each given a value. "a <b and c>" is prose. */
 const HTML =
   /<!--[\s\S]{0,5000}?-->|<\/?[a-zA-Z][\w-]{0,30}(?:\s+[\w:-]{1,40}=(?:"[^"\n]{0,300}"|'[^'\n]{0,300}'|[^\s<>"']{1,300})){0,20}\s*\/?>/gu;
@@ -98,12 +101,43 @@ export interface SpokenPiece {
 const PARAGRAPH_PAUSE_MS = 600;
 const SENTENCE_PAUSE_MS = 250;
 
+/**
+ * The most that is said in one breath: a voice makes a stretch with no mark in it all at once, and what its engine
+ * holds grows with the longest it has made. Measured with both voices loaded (2026-12-30, Linux): 540 MB at a hundred
+ * characters, 746 MB at a hundred and fifty, and past the engine's 832 MB at two hundred; a text with its marks, 481 MB.
+ * A hundred characters with no mark are about six seconds of speech.
+ */
+const BREATH_MOST = 100;
+/** What ends a breath: the marks a voice pauses at. */
+const BREATH_MARK = /[.,;:!?…—–]/u;
+
+/** `part` cut so that no stretch without a mark is longer than a breath: between two words, or in a word with no end. */
+function breathsOf(part: string): string[] {
+  const breaths: string[] = [];
+  let start = 0;
+  let from = 0;
+  let space = -1;
+  for (let at = 0; at < part.length; at += 1) {
+    const char = part.charAt(at);
+    if (BREATH_MARK.test(char)) from = at + 1;
+    else if (char === " ") space = at;
+    if (at - from < BREATH_MOST) continue;
+    const cut = space > from ? space : at;
+    breaths.push(part.slice(start, cut).trim());
+    start = cut;
+    from = cut;
+  }
+  breaths.push(part.slice(start).trim());
+  return breaths.filter((breath) => breath !== "");
+}
+
 /** Where a sentence ends inside a paragraph: after its mark, before the space that follows. */
 const SENTENCES = /[^.!?…]+(?:[.!?…]+["'»”’)\]]*|$)\s*/gu;
 
 /**
  * `text` in pieces of at most `most` characters, each a paragraph where one fits, else whole sentences of it, else a
- * sentence cut between two words. Lines of one paragraph are joined: a line's end is no pause.
+ * sentence cut between two words. Lines of one paragraph are joined: a line's end is no pause. A stretch with no mark
+ * in it is cut into breaths, with no pause between them.
  */
 export function piecesOf(text: string, most: number): SpokenPiece[] {
   const pieces: SpokenPiece[] = [];
@@ -133,8 +167,11 @@ export function piecesOf(text: string, most: number): SpokenPiece[] {
       held = rest;
     }
     keep();
-    for (const [index, part] of parts.filter((one) => one !== "").entries())
-      pieces.push({ text: part, pauseMs: index === parts.length - 1 ? PARAGRAPH_PAUSE_MS : SENTENCE_PAUSE_MS });
+    for (const [index, part] of parts.filter((one) => one !== "").entries()) {
+      const after = index === parts.length - 1 ? PARAGRAPH_PAUSE_MS : SENTENCE_PAUSE_MS;
+      const breaths = breathsOf(part);
+      for (const [turn, breath] of breaths.entries()) pieces.push({ text: breath, pauseMs: turn === breaths.length - 1 ? after : 0 });
+    }
   }
   return pieces;
 }

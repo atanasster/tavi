@@ -219,6 +219,17 @@ describe("audio.speak", () => {
     expect((await rejection(call({ text: "Hello.", output: "hello.mp3" }))).message).toMatch(/hello\.mp3 does not end in \.wav/);
     // Refused at the gate too: nobody is asked to allow a call that cannot run.
     expect(assess({ text: "Hello.", output: "hello.mp3" }).hardDeny).toMatch(/audio\.speak refused: hello\.mp3 does not end in \.wav/);
+    // So is a name longer than a file's may be.
+    const long = `${"n".repeat(300)}.wav`;
+    expect(assess({ text: "Hello.", output: long }).hardDeny).toMatch(
+      /^audio\.speak refused: the output cannot be a file's name here: ENAMETOOLONG/,
+    );
+    await expect(call({ text: "Hello.", output: long })).rejects.toThrow(/cannot be a file's name here/);
+    // A name with a NUL or a line's end in it is refused in words, not by an error thrown from the look.
+    for (const output of ["a\u0000.wav", "a.wav\u0000.txt", "a\n.wav", "a.wav\n"]) {
+      expect(assess({ text: "Hello.", output }).hardDeny, JSON.stringify(output)).toMatch(/^audio\.speak refused: /);
+      await expect(call({ text: "Hello.", output })).rejects.toThrow(/control character|does not end in \.wav/);
+    }
     expect(assess({ text: "Hello.", path: "a.md" }).hardDeny).toMatch(/exactly one of text or path/);
     expect(assess({}).hardDeny).toMatch(/exactly one of text or path/);
     expect((await rejection(call({ text: "Hello.", output: join(other, "theirs.wav") }))).code).toBe("INVALID_INPUT");
