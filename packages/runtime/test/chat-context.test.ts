@@ -86,7 +86,7 @@ describe("a chat's instructions", () => {
     const { store, chatInstructions, start, next } = fixture();
     // Started with instructions: its first turn has them.
     expect(start("t1", "Be brief.").admission.instructionsRevision).toBe(1);
-    expect(chatInstructions.forAdmission("admission-t1")?.text).toBe("Be brief.");
+    expect(chatInstructions.forAdmission("admission-t1").own?.text).toBe("Be brief.");
     // The first turn suspends on an approval; the reader edits the instructions,
     // and a follow-up is queued behind the paused turn under the new revision.
     const suspend = (admissionId: string) =>
@@ -96,7 +96,7 @@ describe("a chat's instructions", () => {
     suspend("admission-t1");
     chatInstructions.record({ taskId: "t1", text: "Be thorough.", author: "operator:ui", expectedRevision: 1, now: AT });
     expect(next("t1", "reply-1", "reply").admission.instructionsRevision).toBe(2);
-    expect(chatInstructions.forAdmission("admission-reply-1")?.text).toBe("Be thorough.");
+    expect(chatInstructions.forAdmission("admission-reply-1").own?.text).toBe("Be thorough.");
     // The approval resumes the paused turn, under the revision that turn started with, not the queued prompt's…
     expect(next("t1", "approve-1", "approval").admission.instructionsRevision).toBe(1);
     // …and so does a later resume of the same turn.
@@ -116,7 +116,7 @@ describe("a chat's instructions", () => {
     expect(start("t1", "   ").admission.instructionsRevision).toBeUndefined();
     expect(chatInstructions.current("t1")).toBeUndefined();
     expect(next("t1", "reply-1", "reply").admission.instructionsRevision).toBeUndefined();
-    expect(chatInstructions.forAdmission("admission-reply-1")).toBeUndefined();
+    expect(chatInstructions.forAdmission("admission-reply-1").own).toBeUndefined();
     store.close();
   });
 });

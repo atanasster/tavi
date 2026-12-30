@@ -52,8 +52,8 @@ interface ChatInstructionsRepositoryPortDefinition {
   current(taskId: string): ChatInstructionsRevision | undefined;
   /** One revision, as a turn pinned it; absent when there is no such revision. */
   get(taskId: string, revision: number): ChatInstructionsRevision | undefined;
-  /** The revision an admission was made under; absent when the chat had none then. */
-  forAdmission(admissionId: string): ChatInstructionsRevision | undefined;
+  /** What an admission was made under, read at once: the chat's own revision, or that of the place the chat goes on in. */
+  forAdmission(admissionId: string): AdmittedInstructions;
   /** Revisions newest first, at most `limit` (bounded by `CHAT_INSTRUCTIONS_HISTORY_MAX`). */
   history(taskId: string, limit: number): readonly ChatInstructionsRevision[];
   /**
@@ -83,13 +83,17 @@ export interface HeldPlace extends PurposePlace {
 export const PlacePurposeRevisionSchema = ChatInstructionsRevisionSchema.omit({ taskId: true });
 export type PlacePurposeRevision = z.infer<typeof PlacePurposeRevisionSchema>;
 
+/** The words a turn was admitted under, each absent where nothing was said then. */
+export interface AdmittedInstructions {
+  readonly own?: ChatInstructionsRevision | undefined;
+  readonly place?: (PlacePurposeRevision & Pick<PurposePlace, "kind">) | undefined;
+}
+
 interface PlacePurposesRepositoryPortDefinition {
   /** The place whose purpose the turns of a chat begun or answered now run under; absent for a chat that keeps its own. */
   placeOf(taskId: string): HeldPlace | undefined;
   /** What the place is for now; absent when nobody ever said. */
   current(place: HeldPlace): PlacePurposeRevision | undefined;
-  /** What it was for when an admission was made; absent when nothing was said then. */
-  forAdmission(admissionId: string): (PlacePurposeRevision & Pick<PurposePlace, "kind">) | undefined;
   /** Revisions newest first, at most `limit` (bounded by `CHAT_INSTRUCTIONS_HISTORY_MAX`). */
   history(place: HeldPlace, limit: number): readonly PlacePurposeRevision[];
   /** Save a new revision, refused as a chat's instructions are. */

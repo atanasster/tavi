@@ -65,13 +65,6 @@ export class SqlitePlacePurposesRepository implements PlacePurposesRepositoryPor
     return row === undefined ? undefined : toRevision(row);
   }
 
-  forAdmission(admissionId: string): (PlacePurposeRevision & Pick<PurposePlace, "kind">) | undefined {
-    const row = this.#db()
-      .prepare("SELECT p.* FROM tavi_admissions a JOIN tavi_place_purposes p ON p.purpose_id = a.place_purpose_id WHERE a.admission_id = ?")
-      .get(admissionId) as Row | undefined;
-    return row === undefined ? undefined : { ...toRevision(row), kind: row.kind };
-  }
-
   history({ kind, id, principalId }: HeldPlace, limit: number): readonly PlacePurposeRevision[] {
     if (!Number.isInteger(limit) || limit < 1) throw new TaviError("INVALID_INPUT", "A history limit is a positive integer");
     const rows = this.#db()

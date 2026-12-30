@@ -679,7 +679,8 @@ describe("workflow: a chat's own instructions", () => {
       chatInstructions: {
         forAdmission: async (admissionId) => {
           asked.push(admissionId);
-          return { taskId: "t", revision: 3, text: "  Answer in French.  ", author: "operator:ui", recordedAt: "2026-01-01T00:00:00.000Z" };
+          const recordedAt = "2026-01-01T00:00:00.000Z";
+          return { own: { taskId: "t", revision: 3, text: "  Answer in French.  ", author: "operator:ui", recordedAt } };
         },
       },
     });
@@ -695,7 +696,7 @@ describe("workflow: a chat's own instructions", () => {
       { taskId: "t", revision: 2, text: "", author: "operator:ui", recordedAt: "2026-01-01T00:00:00.000Z" },
       undefined,
     ]) {
-      const { adapter, model } = build({ turns: [{ text: "ok" }], chatInstructions: { forAdmission: async () => revision } });
+      const { adapter, model } = build({ turns: [{ text: "ok" }], chatInstructions: { forAdmission: async () => ({ own: revision }) } });
       await adapter.invoke({ context, threadId: `thread-none-${String(revision?.revision)}`, messages: [userMessage] });
       expect(baseOf(model.calls[0]?.messages[0]?.text)).toBe("test system prompt");
     }

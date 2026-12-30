@@ -47,8 +47,7 @@ export async function resolveInstructions(step: ModelStep) {
   // the snapshot, and unlike the persona, an unreadable revision costs the
   // turn: running without instructions the reader set is a silent change in
   // behaviour, which a failed turn is not.
-  const chatInstructions = turn === undefined ? undefined : await options.chatInstructions?.forAdmission(turn);
-  const placePurpose = turn === undefined ? undefined : await options.placePurposes?.forAdmission(turn);
+  const admitted = turn === undefined ? undefined : await options.chatInstructions?.forAdmission(turn);
   // Base instructions first, then the persona, then what the chat's device is, what its place is for, then the chat's own: an agent
   // definition adds to the runtime's operating instructions rather than
   // replacing them, so a persona cannot accidentally drop the tool discipline
@@ -56,10 +55,10 @@ export async function resolveInstructions(step: ModelStep) {
   const instructionPrefix = composeAgentPrompt(
     promptSnapshot,
     agentDefinition,
-    chatInstructions,
+    admitted?.own,
     current.invocation.turnDevice,
     isHousehold(current.invocation.principalId),
-    placePurpose,
+    admitted?.place,
   );
   return { promptSnapshot, executionPolicy, instructionPrefix };
 }

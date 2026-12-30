@@ -363,7 +363,6 @@ export function composeWorkflow(composed: AskingContext) {
         // the turn was admitted under.
         chatInstructions: persistencePort.repositories.chatInstructions,
         // What its device or conversation is for, before them.
-        placePurposes: persistencePort.repositories.placePurposes,
         // The memories each chat's turns were given, for its panel's "Used here".
         memoryUse: persistencePort.repositories.memoryUse,
         // `v2`: which memories a chat's kept context blocks showed are forgotten, so those blocks are dropped.

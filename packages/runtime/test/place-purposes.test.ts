@@ -57,7 +57,7 @@ function fixture() {
         .run(JSON.stringify({ status: "waiting", finalText: "" }), admissionId),
     save: (place: HeldPlace, text: string, expectedRevision = 0) =>
       placePurposes.record({ ...place, text, author: BY, expectedRevision, now: at(59) }),
-    under: (admission: string) => placePurposes.forAdmission(`admission-${admission}`)?.text,
+    under: (admission: string) => chatInstructions.forAdmission(`admission-${admission}`).place?.text,
   };
 }
 const HALL = { kind: "device", id: "hall", principalId: "operator" } as const;

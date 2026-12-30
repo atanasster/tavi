@@ -23,7 +23,6 @@ import type {
   AgentCommunicationServicePort,
   AgentDefinitionRepositoryPort,
   ChatInstructionsRepositoryPort,
-  PlacePurposesRepositoryPort,
   TaskMemoryUseRepositoryPort,
   AgentMailboxRepositoryPort,
   ApprovalRepositoryPort,
@@ -581,14 +580,12 @@ export interface WorkflowAdapterOptions {
    */
   readonly agentDefinitions?: AgentDefinitionRepositoryPort;
   /**
-   * Each chat's own instructions. Optional:
+   * Each chat's own instructions, or what the device or the conversation it goes on in is for. Optional:
    * when omitted no chat layer is joined. Read per model call by the turn's
    * admission, so every call of a turn gets the revision it was admitted
    * under, however the chat's instructions change while it runs.
    */
   readonly chatInstructions?: Pick<ChatInstructionsRepositoryPort, "forAdmission">;
-  /** What the device or the conversation a chat goes on in is for, read as `chatInstructions` is. */
-  readonly placePurposes?: Pick<PlacePurposesRepositoryPort, "forAdmission">;
   /**
    * The task's agent mailbox — deliberately the
    * raw repository, not `agents`/`AgentCommunicationServicePort`. Context

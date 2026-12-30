@@ -489,13 +489,15 @@ describe("devices served by name", () => {
         credentials: { "any.key": { value: "fixture" } },
       });
       const device = await named(directory, "mini-tavi");
-      const { tasks, chatInstructions } = handle.runtime.store.asPort().repositories;
+      const { tasks, placePurposes } = handle.runtime.store.asPort().repositories;
       const chat = turnOf(await device.say("Tell me something", "u1"));
       await settled(handle, chat);
       await handle.runtime.taskRouting.choose?.({ workspaceId: "default", principalId: "operator" }, chat, chosen);
       await tasks.setMemoryMode({ taskId: chat, mode: "off", now: new Date().toISOString() });
-      await chatInstructions.record({
-        taskId: chat,
+      await placePurposes.record({
+        kind: "device",
+        id: "mini-tavi",
+        principalId: "operator",
         text: "Answer in one sentence.",
         author: "operator:ui",
         expectedRevision: 0,

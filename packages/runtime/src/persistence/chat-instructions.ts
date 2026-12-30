@@ -2,6 +2,7 @@ import {
   CHAT_INSTRUCTIONS_HISTORY_MAX,
   CHAT_INSTRUCTIONS_MAX,
   TaviError,
+  type AdmittedInstructions,
   type ChatInstructionsRevision,
   type RecordChatInstructionsInput,
 } from "@tavi/contracts";
@@ -88,13 +89,19 @@ export class SqliteChatInstructionsRepository implements ChatInstructionsReposit
     return row === undefined ? undefined : toRevision(row);
   }
 
-  forAdmission(admissionId: string): ChatInstructionsRevision | undefined {
-    const row = this.#db()
+  forAdmission(admissionId: string): AdmittedInstructions {
+    const db = this.#db();
+    const own = db
       .prepare(`SELECT c.* FROM tavi_admissions a
         JOIN tavi_chat_instructions c ON c.task_id = a.task_id AND c.revision = a.instructions_revision
         WHERE a.admission_id = ?`)
       .get(admissionId) as Row | undefined;
-    return row === undefined ? undefined : toRevision(row);
+    const place = db
+      .prepare(`SELECT p.kind, p.revision, p.text, p.author, p.recorded_at AS recordedAt FROM tavi_admissions a
+        JOIN tavi_place_purposes p ON p.purpose_id = a.place_purpose_id
+        WHERE a.admission_id = ?`)
+      .get(admissionId) as AdmittedInstructions["place"];
+    return { own: own === undefined ? undefined : toRevision(own), place };
   }
 
   history(taskId: string, limit: number): readonly ChatInstructionsRevision[] {
