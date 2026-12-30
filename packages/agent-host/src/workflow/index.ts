@@ -108,6 +108,7 @@ export {
   discoverTools,
   documentTools,
   inAttendedDeferredFamily,
+  mentionsAudio,
   mentionsReminder,
   shortlistTools,
   toolSearchDescriptorFor,

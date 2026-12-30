@@ -91,6 +91,7 @@ are marked `deferred` and wait behind `tools.search`:
 | Family | Waits |
 | :--- | :--- |
 | `routines.*`, `pdf.*`, `video.*`, `projects.*`, `reports.*`, `findings.*`, `plugins.*`, `schedules.*` | the whole family |
+| `audio.transcribe`, `audio.speak` | both |
 | `heartbeat.status`, `heartbeat.propose` | both |
 | `reminders.update`, `reminders.cancel`, `reminders.snooze` | creating and listing stay listed |
 | `todos.update`, `todos.remove` | adding, listing and ticking off stay listed |
@@ -101,7 +102,10 @@ are marked `deferred` and wait behind `tools.search`:
 could use, and one per MCP server waiting behind it, so the model knows what
 it may search for; the runtime facts tell it to search before saying a
 capability is missing. Some turns bring a family in without a search: a PDF or
-a video the conversation holds brings in its tools, and a turn that asks to be
+a video the conversation holds brings in its tools; a voice message, a sound
+file's path (`.wav`, `.mp3`, `.m4a` and the like) or a request to have a text read
+aloud or made into audio, in English or Bulgarian, brings in the two audio tools;
+and a turn that asks to be
 reminded or names a time brings in the reminder changes and `schedules.create`,
 `.list`, `.update` and `.pause`. A task's allowlist that names a deferred tool,
 by id or pattern (a heartbeat check's choices), gets it listed, since that task

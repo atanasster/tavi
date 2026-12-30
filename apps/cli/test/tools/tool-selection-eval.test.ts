@@ -3,7 +3,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DEVICES_CALL_TOOL_ID, DEVICES_READ_TOOL_ID, DEVICES_SET_TOOL_ID, DEFAULT_VOICE_CORE } from "@tavi/contracts";
-import { deferAttendedFamilies, discoverTools, documentTools, mentionsReminder, shortlistTools } from "@tavi/agent-host/workflow";
+import {
+  deferAttendedFamilies,
+  discoverTools,
+  documentTools,
+  mentionsAudio,
+  mentionsReminder,
+  shortlistTools,
+} from "@tavi/agent-host/workflow";
 import { temporaryDirectories } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -87,8 +94,10 @@ describe("the offline tool-selection eval", () => {
     const report = runSelectionEval(cases, {
       discover: (query) => discoverTools(query, tools, 8).map((tool) => tool.id),
       shortlist: (query) =>
-        // A reminder turn's words bring its deferred reminder tools in, as the model node does (`documentTools`).
-        shortlistTools(attended, query, [], documentTools(false, false, mentionsReminder([query]))).map((tool) => tool.id),
+        // A turn's words bring its deferred reminder or audio tools in, as the model node does (`documentTools`).
+        shortlistTools(attended, query, [], documentTools(false, false, mentionsReminder([query]), mentionsAudio([query]))).map(
+          (tool) => tool.id,
+        ),
     });
     expectAtLeastBaseline("default", report);
   });

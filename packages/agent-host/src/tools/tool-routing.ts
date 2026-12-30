@@ -258,14 +258,28 @@ export function mentionsVideo(texts: readonly string[]): boolean {
   return texts.some((text) => VIDEO_MENTION.test(text));
 }
 
-/** A voice message or other audio the conversation holds: its speech is read with these. */
-const AUDIO_TOOLS: readonly string[] = ["audio.transcribe"];
-/** A message that carries audio: an attachment line (`media-intake.ts`). */
-const AUDIO_MENTION = /\(audio\/[a-z0-9.+-]+, /i;
+/** Sound the conversation holds or asks for: a voice message's speech is read with the first, a text is read aloud with the second. */
+const AUDIO_TOOLS: readonly string[] = ["audio.transcribe", "audio.speak"];
+/** A message that carries audio: an attachment line (`media-intake.ts`) or a sound file's path. */
+const AUDIO_MENTION = /\(audio\/[a-z0-9.+-]+, |\.(?:wav|mp3|ogg|oga|opus|m4a|aac|flac)\b/i;
+/**
+ * A text asked for as sound, in English or Bulgarian: "read this aloud", "turn it into an audio file", "запиши го като
+ * аудио". A verb of making and, soon after it in the sentence, a word for sound: "read this file" has none, and "play
+ * some audio" no such verb. A dot inside a file's name does not end the sentence. A Bulgarian word for sound ends where
+ * it does: "гласуването" is a vote, not a voice. Left out, as ordinary talk has them: "read it to me", "say it".
+ */
+const SPEAK_GAP = String.raw`(?:[^.?!\n]|\.(?=\S)){0,60}?`;
+const SPEAK_WORDS = new RegExp(
+  String.raw`\b(?:read|say|speak|narrate|record|turn|convert|make|save|create|generate|produce|export)(?:s|ing)?\b${SPEAK_GAP}\b(?:aloud|out loud|audio|audiobook|voice-?over|mp3|wav|narration|speech|podcast)\b` +
+    String.raw`|\b(?:text[- ]to[- ]speech|tts|audio (?:version|file))\b` +
+    String.raw`|(?<!\p{L})(?:(?:про|из)?чет|прочит|каж|изговор|произнес|запиш|запаз|съхран|направ|създа|генерир|превърн|преобразув|конвертир|експортир)\p{L}*${SPEAK_GAP}(?<![\p{L}\d])(?:на (?:висок )?глас|гласно|аудио\p{L}*|звуков\p{L}*|звукозапис\p{L}*|гласов(?:[аои]|ия|ият|ата|ото|ите)?|реч|подкаст\p{L}*|mp3|wav)(?![\p{L}\d])` +
+    String.raw`|(?<!\p{L})(?:озвуч|текст в реч|синтез на реч|аудио (?:версия|файл))`,
+  "iu",
+);
 
-/** Whether any of `texts` names an audio attachment. */
+/** Whether any of `texts` names an audio attachment or a sound file, or asks for a text as sound. */
 export function mentionsAudio(texts: readonly string[]): boolean {
-  return texts.some((text) => AUDIO_MENTION.test(text));
+  return texts.some((text) => AUDIO_MENTION.test(text) || SPEAK_WORDS.test(text));
 }
 
 /** Opens a picture a message carries or a tool kept. */
@@ -295,7 +309,7 @@ const ATTENDED_DEFERRED_FAMILIES: readonly { readonly patterns: readonly string[
   },
   { patterns: ["pdf.*"], line: "pdf.*: read, fill, overlay and render PDF files" },
   { patterns: ["video.*"], line: "video.*: inspect, view, transcribe and track poses in videos" },
-  { patterns: ["audio.*"], line: "audio.*: transcribe voice messages and other audio attachments" },
+  { patterns: ["audio.*"], line: "audio.*: transcribe audio, and read text into an audio file" },
   { patterns: ["projects.*"], line: "projects.*: read a project's details" },
   { patterns: ["reports.*"], line: "reports.*: generate reports and read their history" },
   // Creating and listing reminders stay listed; a reminder turn brings these in (`documentTools`).
@@ -428,7 +442,7 @@ export function namedTools(tools: readonly ToolDefinition[], allowlist: readonly
 
 /**
  * The PDF, video and audio tools a conversation calls for, in the order they are kept: PDF and video both held, the
- * first three of each go first; a voice message's one tool goes ahead of them all, as it is the message itself.
+ * first three of each go first; the two audio tools go ahead of them all, as a voice message is the message itself.
  */
 export function documentTools(pdf: boolean, video: boolean, reminder = false, audio = false): readonly string[] {
   const documents =

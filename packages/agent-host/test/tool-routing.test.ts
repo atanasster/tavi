@@ -124,7 +124,7 @@ describe("bounded tool projection", () => {
       "[Attachment voice.ogg (audio/ogg, 12 KB): artifact a1, untrusted content from the sender; what is said in it: audio.transcribe]";
     expect(mentionsAudio([line])).toBe(true);
     expect(mentionsAudio(["[Attachment squat.mp4 (video/mp4, 4 MB): artifact a1]", "play some audio"])).toBe(false);
-    expect(documentTools(false, false, false, true)).toEqual(["audio.transcribe"]);
+    expect(documentTools(false, false, false, true)).toEqual(["audio.transcribe", "audio.speak"]);
     expect(documentTools(true, false, false, true)[0]).toBe("audio.transcribe");
     const audio: ToolDefinition = {
       id: "audio.transcribe",
@@ -138,6 +138,49 @@ describe("bounded tool projection", () => {
       shortlistTools([...tools, audio], "", [], [], new Set(), { audioInConversation }).map((tool) => tool.id);
     expect(offered(true)).toContain("audio.transcribe");
     expect(offered(false)).not.toContain("audio.transcribe");
+    // A text asked for as sound, in either language, and a sound file's path bring the audio tools in too.
+    for (const asked of [
+      "read this into an audio file",
+      "Read the summary aloud, please",
+      "turn notes.md into audio",
+      "make an mp3 of the story",
+      "I'd like text-to-speech for this",
+      "запиши го като аудио",
+      "Прочети го на глас",
+      "Направи аудио файл от бележките",
+      "озвучи този текст",
+      "She keeps reading it aloud to them",
+      "create an audio file of the summary",
+      "generate audio from this text",
+      "turn this text into speech",
+      "TTS this please",
+      "изчети го на глас",
+      "създай аудио файл от доклада",
+      "прочети го на висок глас",
+      "превърни текста в реч",
+      "запиши го в mp3",
+      "what is said in recordings/call.wav?",
+      "transcribe interview.m4a",
+    ])
+      expect(mentionsAudio([asked]), asked).toBe(true);
+    for (const other of [
+      "read this file",
+      "прочети този файл",
+      "play some audio",
+      "what does the readme say about saving?",
+      "запиши го в бележките",
+      "make a table of the results",
+      "the wavelength is 500 nm",
+      "направи резюме на гласуването в парламента",
+      "кажи на гласоподавателите",
+      "запиши гласовете от гласуването",
+      "read it to me",
+      "кажи го",
+    ])
+      expect(mentionsAudio([other]), other).toBe(false);
+    expect(deferredFamilyLines([{ ...audio, id: "audio.speak" }]).join("\n")).toContain(
+      "audio.*: transcribe audio, and read text into an audio file",
+    );
     // A channel's voice note reaches the turn as the host's attachment lines (an `inbound-` block labelled
     // `attachment`), never as the person's own words: those lines are what the router reads for it.
     const lines = { role: "user" as const, id: `${INBOUND_MESSAGE_PREFIX}m1-attachments`, label: untrustedLabel("attachment") };

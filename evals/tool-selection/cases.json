@@ -10,6 +10,7 @@
     { "id": "news", "query": "news about my project this week", "expected": ["news.search"] },
     { "id": "flights", "query": "find flights from Sofia to Lisbon in December", "expected": ["travel.flights_search"] },
     { "id": "pdf-read", "query": "read the text of this PDF invoice", "expected": ["pdf.read"] },
+    { "id": "speak-aloud", "query": "read these notes aloud into an audio file", "expected": ["audio.speak"] },
     { "id": "pdf-fill", "query": "fill in the form fields of this PDF application", "expected": ["pdf.fill", "pdf.fields"] },
     { "id": "pdf-render", "query": "make a PDF report from this summary", "expected": ["pdf.render", "reports.generate"] },
     { "id": "video-transcribe", "query": "transcribe what is said in this video", "expected": ["video.transcribe"] },
