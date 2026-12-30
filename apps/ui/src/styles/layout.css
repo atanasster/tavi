@@ -652,8 +652,8 @@ body.sidebar-resizing * {
   background: hsl(var(--primary));
 }
 
-/* The row's actions appear on hover or focus, in the place of what it says; on a touch screen there is no
-   hover, so a row that is current shows them as well. */
+/* The row's menu appears on hover or focus, in the place of what the row says; on a touch screen there is no hover, so it is
+   always there, beside it. */
 .session-actions {
   position: absolute;
   top: 0;
@@ -661,29 +661,43 @@ body.sidebar-resizing * {
   bottom: 0;
   display: flex;
   align-items: center;
-  gap: 0;
   opacity: 0;
   transition: opacity var(--duration-base);
 }
 
-.session-item:hover .session-actions,
-.session-item:focus-within .session-actions,
-.session-item.current .session-actions {
+:is(.session-item:hover, .session-item:focus-within, .session-item.current, .session-item:has([aria-expanded="true"])) .session-actions {
   opacity: 1;
 }
 
-:is(.session-item:hover, .session-item:focus-within, .session-item.current):has(.session-actions) .session {
-  padding-right: calc(3 * var(--control-height-xs) + var(--space-1-5));
+:is(.session-item:hover, .session-item:focus-within, .session-item.current, .session-item:has([aria-expanded="true"])):has(.row-menu)
+  .session {
+  padding-right: calc(var(--control-height-xs) + var(--space-2));
 }
 
-:is(.session-item:hover, .session-item:focus-within, .session-item.current):has(.session-actions)
-  :is(.session-note:not(.session-note-needs), .session-mark, .unread-dot) {
-  /* Out of sight alone: it is still part of what the row is called. */
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+@media (hover: none) {
+  .session-actions {
+    opacity: 1;
+  }
+
+  .session-item:has(.row-menu) .session {
+    padding-right: calc(var(--control-height-xs) + var(--space-2));
+  }
+
+  /* A finger held on a row opens the row's menu, not the browser's own of its link. */
+  .session {
+    -webkit-touch-callout: none;
+  }
+}
+
+/* A name as a field, where the name was. */
+.session-rename {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-0-5) var(--space-1);
+}
+
+.session-rename input {
+  width: 100%;
 }
 
 /* A whole section, or the archive, on a page of its own. */

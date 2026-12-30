@@ -1,4 +1,4 @@
-import { clickSettled } from "./dom.js";
+import { chooseFrom } from "./menu.js";
 
 /** Rows and groups of a settings page, by what each is called. */
 
@@ -35,7 +35,5 @@ export const choiceOf = (scope: ParentNode, name: string): Element | null => row
 
 /** Chooses `item` in the menu of the row called `name`. */
 export async function choose(scope: ParentNode, name: string, item: string): Promise<void> {
-  const row = rowIn(scope, name);
-  await clickSettled(row.querySelector('button[aria-haspopup="menu"]'));
-  await clickSettled([...row.querySelectorAll('[role="menuitem"]')].find((entry) => entry.textContent === item));
+  await chooseFrom(rowIn(scope, name).querySelector('button[aria-haspopup="menu"]'), item);
 }

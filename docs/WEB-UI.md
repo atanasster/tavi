@@ -415,13 +415,32 @@ reads **Working…** as soon as it is sent.
   or shown and devices stand by room or not, **All devices** and **Archived chats**. How you
   arranged and folded the list is kept for you by the owner, so it is the same on
   every screen.
-- Each chat can be pinned to the top or archived out of the list, and a device
-  pinned or hidden from it; the **Devices** page has the hidden ones, and your
+- **⋯** on a row is everything it can do, in a menu: a right click on the row opens it
+  too, and on a touch screen a finger held on it. At phone width it is a sheet at the
+  foot. Beside most entries stands the letter that chooses it while the menu is open.
+  The same menu is in the header of the open chat and on the sections' own pages. What
+  you may not do is left out:
+
+  | Row | What its menu has |
+  | :-- | :-- |
+  | A chat of yours | Pin, Rename, Mark as unread; Settings…, Share… (or People…, once shared), Start afresh; Archive, Delete chat… |
+  | A person or a group | Pin, Rename, Mark as unread; Settings…, Start afresh; Archive |
+  | A chat shared with you | Pin, Mark as unread; People…; Archive for me, Leave (unless it is shared with everyone at home) |
+  | A device, for an admin | Pin, Rename; Settings…, Properties, Who can use it…, Start afresh; Hide from the list, Open device page |
+  | A device, for a member | Pin; Properties; Hide from the list. For a device of their own, Settings… and Start afresh too |
+  | Automatic | Pin; See its runs, Change the schedule…; Archive |
+  | Home | Mark as unread; Settings…, Start afresh |
+
+  **Rename** puts a field in the place of the name: Enter saves it, Escape leaves it. A
+  chat given an empty name goes back to its own title, and a new name for a device is the
+  device's. **Start afresh** has the next message begin with nothing said before it given
+  to the model; the chat keeps all of it for you to read. While something runs or waits
+  for an answer there, it is refused.
+- Archiving a chat or hiding a device is done at once, with **Undo** for ten seconds. The
+  **Devices** page has the hidden ones, and your
   earlier chats with devices, those you removed or gave away too. A chat's unread dot clears once you have looked at
   it. These marks are kept by the owner, each person's their own, and stay on the
   place: a pinned device or conversation stays pinned when a new chat begins there.
-  Beside them, the bin deletes the chat for good, archived or not
-  ([below](#deleting-a-chat)).
 - While Tavi cannot be reached, the list stays as it was, and says that it
   may be old.
 - The **+** beside the list (**New side chat**, or **New chat** with Home off)
@@ -1044,7 +1063,7 @@ tavi tasks history <task-id> rewind --turn <n>
 
 ### Deleting a chat
 
-**Delete chat**, the bin beside **Archive** in the chats list and **Delete chat…** under the panel's **Memory**, erases a
+**Delete chat…** in the menu of a chat of yours, in the chats list or its header, and under the panel's **Memory**, erases a
 chat for good. It asks first, by the chat's name, and this cannot be undone.
 
 - **What goes:** everything said in it, its approvals and browser history, its notes and what it proposed that still

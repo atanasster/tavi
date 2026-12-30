@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseFrom, entryName, menuEntries, rowMenu } from "../../support/menu.js";
 import { initialRunState, type RunState } from "@tavi/client/browser";
 import { matchChoiceAnswer, type TaskListRow } from "@tavi/contracts";
 import axe from "axe-core";
@@ -1098,6 +1099,33 @@ describe("the shell", () => {
   });
 });
 
+describe("the menu in a chat's header", () => {
+  it("renames the chat in the place of its title, and lets the name be once another chat is open", async () => {
+    const runs = [
+      run("ui-1", "first", { taskId: "task-1", status: "completed" }),
+      run("ui-2", "second", { taskId: "task-2", status: "completed" }),
+    ];
+    const { store } = fakeStore({ connection: "ready", runs, directory: listed(runs) });
+    const page = await mount(<App store={store} client={silent} workspaceId="default" />);
+    const open = async (title: string) =>
+      await click([...page.querySelectorAll(".session")].find((link) => link.textContent?.includes(title)));
+    const header = () => page.querySelector<HTMLElement>(".task-header")!;
+    const menu = () => header().querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+    const field = () => header().querySelector<HTMLInputElement>(".session-rename input");
+    await open("first");
+    await chooseFrom(menu(), "Rename");
+    expect(field()?.value).toBe("first");
+    expect(document.activeElement).toBe(field());
+    await act(async () => void field()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(menu());
+    await chooseFrom(menu(), "Rename");
+    await open("second");
+    expect(field()).toBeNull();
+    expect(header().textContent).toContain("second");
+  });
+});
+
 describe("shell regressions", () => {
   it("keeps a draft when the approval chord bubbles from its textarea", async () => {
     const round = {
@@ -1283,7 +1311,8 @@ it("opens history rows, and keeps an archived chat that needs you in the list", 
     }),
   );
   expect(page.querySelector(".session")?.textContent).toContain("Old question");
-  expect(page.querySelector('[aria-label="Unpin Old question"]')).not.toBeNull();
+  await click(rowMenu(page, "Old question"));
+  expect(menuEntries().map(entryName)).toContain("Unpin");
 });
 
 it("marks a chat that came from a chat app with the app's name", async () => {
@@ -1372,8 +1401,8 @@ it("shows the pins and archive that come with the list, and marks a row in the s
   expect(titles().some((title) => title.includes("Asks still"))).toBe(true);
   expect(titles().some((title) => title.includes("Old task"))).toBe(false);
   expect(page.querySelectorAll('[aria-label="unread"]')).toHaveLength(1);
-  await click(page.querySelector('[aria-label="Pin Plain"]'));
-  await click(page.querySelector('[aria-label="Archive Plain"]'));
+  await chooseFrom(rowMenu(page, "Plain"), "Pin");
+  await chooseFrom(rowMenu(page, "Plain"), "Archive");
   expect(marked).toEqual([
     [["plain"], { pinned: true }],
     [["plain"], { archived: true }],

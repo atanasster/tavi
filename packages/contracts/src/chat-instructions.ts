@@ -81,6 +81,7 @@ export const CHAT_CONTEXT_ACTIONS = [
   "export",
   "forget",
   "compact",
+  "afresh",
   "rewind",
   "memory",
 ] as const;
@@ -131,6 +132,8 @@ export const ChatContextPayloadSchema = z.discriminatedUnion("action", [
     .refine((value) => (value.before === undefined) !== (value.epoch === undefined), {
       message: "forget takes either before or epoch, not both and not neither",
     }),
+  /** Start afresh: the chat's next message is given nothing of what was said before it, which stays there to read. */
+  z.strictObject({ action: z.literal("afresh"), ...chatContextTarget }),
   /**
    * Fresh context: the chat's next message starts a new epoch
    * whatever its length — everything before it folds into the epoch summary.
@@ -249,6 +252,9 @@ export type ChatContextForgetAnswer = z.infer<typeof ChatContextForgetAnswerSche
 
 /** `compact`: the chat's next message starts a fresh epoch. */
 export const ChatContextCompactAnswerSchema = z.strictObject({ taskId: IdSchema, freshContext: z.literal("next-message") });
+/** `afresh`'s answer. */
+export const ChatContextAfreshAnswerSchema = z.strictObject({ taskId: IdSchema, afresh: z.literal(true) });
+export type ChatContextAfreshAnswer = z.infer<typeof ChatContextAfreshAnswerSchema>;
 export type ChatContextCompactAnswer = z.infer<typeof ChatContextCompactAnswerSchema>;
 
 /** `rewind`: how many saved turns went, and the rewound message, for the reader to send again. */

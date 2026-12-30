@@ -188,41 +188,6 @@ a.schedule-title:hover {
   margin-bottom: 0;
 }
 
-/* A row's More menu: a short list under its button, at the row's right edge. */
-.row-menu {
-  position: relative;
-}
-
-.row-menu-list {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: var(--z-popover);
-  display: flex;
-  flex-direction: column;
-  min-width: var(--width-popover-min);
-  margin-top: var(--space-1);
-  padding: var(--space-1);
-}
-
-.row-menu-item {
-  align-self: stretch;
-  justify-content: flex-start;
-  min-height: var(--control-height);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  text-align: left;
-  font-size: var(--text-control);
-  outline: var(--outline-width) solid transparent;
-  outline-offset: calc(-1 * var(--outline-width));
-}
-
-.row-menu-danger,
-.row-menu-danger:hover,
-.row-menu-danger:focus-visible {
-  color: hsl(var(--destructive));
-}
-
 /* A delete waiting for its Undo, at the foot of the page, its bar running out with the wait. */
 .undo-toast {
   position: fixed;
@@ -437,11 +402,6 @@ a.schedule-title:hover {
     outline: var(--outline-width) dashed ButtonText;
     outline-offset: var(--space-px);
   }
-
-  .row-menu-item:hover,
-  .row-menu-item:focus-visible {
-    outline-color: Highlight;
-  }
 }
 
 .switch:disabled {
@@ -467,10 +427,6 @@ a.schedule-title:hover {
   /* On a phone a row's controls go under what it says, and each is a thumb's height. */
   .schedule-recurring {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .row-menu-item {
-    min-height: var(--size-touch);
   }
 
   /* The switch keeps its look; what a thumb can press around it is a touch target's size. */

@@ -46,6 +46,10 @@ export interface CanvasProps {
   readonly memoryToggle?: ReactNode;
   /** *Share*, or who else is in the chat, at the header's far end. */
   readonly shareChat?: ReactNode;
+  /** Everything else the chat can do, after it. */
+  readonly chatMenu?: ReactNode;
+  /** The chat's name as a field, in the place of its title, while it is renamed. */
+  readonly nameField?: ReactNode;
   /** The chat's taint chip: what it read that Tavi does not trust, and the remedy. */
   readonly taintChip?: ReactNode;
   readonly state: CanvasState;
@@ -246,6 +250,8 @@ export function Canvas({
   folderChip,
   memoryToggle,
   shareChat,
+  chatMenu,
+  nameField,
   taintChip,
   state,
   session,
@@ -465,7 +471,8 @@ export function Canvas({
         // One line: the title, its status (a dot on a phone, the word kept for a screen reader), what plugins say,
         // then the chat's tools at the far end as icons — what it read that Tavi does not trust, its files, its memory.
         <header className="task-header">
-          <h1 className="truncate">{session.title}</h1>
+          <h1 className={nameField === undefined ? "truncate" : "visually-hidden"}>{session.title}</h1>
+          {nameField}
           <span className={`badge badge-plain task-status status-${session.status}`}>
             <span className="status-dot" aria-hidden="true" />
             <span className="status-word">
@@ -509,12 +516,13 @@ export function Canvas({
               {pluginNotice.pluginId}: {pluginNotice.text}
             </span>
           )}
-          {taintChip === undefined && folderChip === undefined && memoryToggle === undefined && shareChat === undefined ? null : (
+          {[taintChip, folderChip, memoryToggle, shareChat, chatMenu].every((part) => part === undefined) ? null : (
             <span className="task-tools">
               {taintChip}
               {folderChip}
               {memoryToggle}
               {shareChat}
+              {chatMenu}
             </span>
           )}
         </header>

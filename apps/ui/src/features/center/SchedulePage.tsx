@@ -34,6 +34,7 @@ const FIRES_SHOWN = 30;
  */
 export function SchedulePage({
   scheduleId,
+  change = false,
   revision = 0,
   timeZone,
   onBack,
@@ -43,6 +44,8 @@ export function SchedulePage({
   changed,
 }: {
   readonly scheduleId: string;
+  /** Opened to be changed: its form opens with it. */
+  readonly change?: boolean;
   /** Moves when the feed reports a change: the schedule and its fires are read again. */
   readonly revision?: number;
   /** The workspace's zone, until the owner's answer names it. */
@@ -68,6 +71,11 @@ export function SchedulePage({
   };
   const zone = history.data?.timezone ?? shown.data?.timezone ?? timeZone;
   const actions = useScheduleActions(client, workspaceId, reload, onFollow, zone);
+  useEffect(() => {
+    if (change) actions.edit(scheduleId);
+    // Once, as it is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Arriving here puts focus on the schedule's name, as a routine's page does.
   useEffect(() => heading.current?.focus(), []);
 

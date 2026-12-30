@@ -14,7 +14,7 @@ import type { Sidebar } from "../chat/store/types.js";
 /** What stands where in the sidebar, worked out without a DOM: the owner says which chats a section begins with, and this puts them in place. */
 
 /** A chat's row, and the side chats opened from it beneath it. */
-interface ListedChat {
+export interface ListedChat {
   readonly kind: "chat";
   readonly key: string;
   readonly row: TaskListRow;
@@ -177,4 +177,13 @@ export function byRoom(items: readonly Listed[]): readonly { readonly room: stri
 export function devicesNamed(devices: readonly ListedDevice[], query: string): readonly ListedDevice[] {
   const wanted = query.toLocaleLowerCase();
   return devices.filter(({ device }) => [device.name, device.room ?? ""].some((words) => words.toLocaleLowerCase().includes(wanted)));
+}
+
+/** A chat as its row: that of the device that speaks in it now, or its own. */
+export function listedOf(row: TaskListRow, sidebar: Pick<Sidebar, "devices"> | undefined): Listed {
+  const { place } = row;
+  const device = place?.kind === "device" ? sidebar?.devices.find(({ id }) => id === place.id) : undefined;
+  return device === undefined
+    ? { kind: "chat", key: row.taskId, row, sides: [] }
+    : { kind: "device", key: `device:${device.id}`, device, row };
 }

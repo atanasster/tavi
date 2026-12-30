@@ -1,5 +1,5 @@
 import { imageBudgetOf, memorySeenCount, type TaskListRow } from "@tavi/contracts";
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 
 import { HeartbeatItemCard } from "../center/HeartbeatItem.js";
 import { HeartbeatOffer } from "../center/HeartbeatOffer.js";
@@ -20,6 +20,12 @@ import type { CanvasStore } from "../chat/store/types.js";
 import { TaintChip } from "../chat/TaintChip.js";
 import type { useChatModel } from "../chat/use-chat-model.js";
 import { IdeaChips } from "../ideas/IdeaChips.js";
+import { RowMenu } from "../sessions/RowMenu.js";
+import { RowName } from "../sessions/RowName.js";
+import { listedOf } from "../sessions/sidebar-layout.js";
+import type { RowActions } from "../sessions/SidebarRow.js";
+import { useRenaming } from "../sessions/use-renaming.js";
+import type { RowDeeds } from "../sessions/use-row-deeds.js";
 import { targetNotice } from "../settings/models-api.js";
 import type { usePageRoute } from "./route.js";
 import { settingsPage } from "./route.js";
@@ -88,6 +94,7 @@ export function ChatMain({
   toHome,
   memoryRow,
   chatRow,
+  rowDeeds,
   onLeft,
   memoryRevision,
   skillRevision = 0,
@@ -118,6 +125,8 @@ export function ChatMain({
   readonly memoryRow: NonNullable<ReturnType<CanvasStore["getSnapshot"]>["directory"]>["rows"][number] | undefined;
   /** The chat on screen as the chat list reads it: whose it is, and who else is in it. */
   readonly chatRow: TaskListRow | undefined;
+  /** What a row's menu does, which the header has too. */
+  readonly rowDeeds: RowDeeds;
   /** The reader left the chat on screen, which they can read no more. */
   readonly onLeft: (taskId: string) => void;
   /** The workspace's memory revision: a memory card reads again when it moves. */
@@ -162,6 +171,16 @@ export function ChatMain({
   const chatTaskId = current?.taskId;
   /** In a chat somebody else shared, what it is set up with is theirs to change: the owner refuses it here. */
   const mine = isOwnChat(chatRow, me);
+  const listed = chatRow === undefined ? undefined : listedOf(chatRow, state.directory?.sidebar);
+  const rowActions: RowActions = {
+    openChat: nav.openChat,
+    openDevice: nav.openDevice,
+    mark: (places, change) => void store.mark(places, change).then((saved) => (saved ? undefined : rowDeeds.say(t("sessions.notSaved")))),
+    deeds: rowDeeds,
+  };
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const { renaming, start: startRenaming, done: doneRenaming } = useRenaming(menuButton);
+  useResetOnChange([chatTaskId], () => doneRenaming(false));
   // A chat not started yet — a new chat, or Home before its first message — has no folder to change:
   // the folders picked on it are held here, and its first message starts it with them attached.
   const next = state.next ?? { kind: "new" as const };
@@ -249,6 +268,14 @@ export function ChatMain({
               onChanged={() => void store.loadSessions()}
               onLeft={() => onLeft(chatRow.taskId)}
             />
+          )
+        }
+        chatMenu={
+          listed === undefined ? undefined : <RowMenu item={listed} actions={rowActions} button={menuButton} onRename={startRenaming} />
+        }
+        nameField={
+          listed === undefined || !renaming ? undefined : (
+            <RowName key={listed.key} item={listed} onSave={(name) => rowDeeds.rename(listed, name)} onDone={doneRenaming} />
           )
         }
         modelPicker={

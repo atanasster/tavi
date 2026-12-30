@@ -41,6 +41,13 @@ it("marks the chat on screen as read once for each thing said in it, and no othe
   expect(mark).toHaveBeenLastCalledWith([trip.place], { read: true, upTo: later.updatedAt });
 });
 
+it("leaves a chat that was read already, and is marked unread by hand while it is open, as it is", async () => {
+  const trip = unread("trip");
+  const { mark, again } = await opened([{ ...trip, unread: undefined }], "trip");
+  await again([trip]);
+  expect(mark).not.toHaveBeenCalled();
+});
+
 it("marks nothing with no chat on screen, or one that was read", async () => {
   expect((await opened([unread("trip")], undefined)).mark).not.toHaveBeenCalled();
   expect((await opened([unread("trip", { unread: undefined })], "trip")).mark).not.toHaveBeenCalled();

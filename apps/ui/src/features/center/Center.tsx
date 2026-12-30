@@ -37,6 +37,7 @@ export function CenterPage({
   runId,
   reminderId,
   scheduleId,
+  change,
   reminders,
   sections,
   unseen,
@@ -65,6 +66,8 @@ export function CenterPage({
   readonly reminderId?: string | undefined;
   /** The plain schedule the address names, inside Schedule. */
   readonly scheduleId?: string | undefined;
+  /** That routine or schedule was opened to be changed, and which time: its form is open. */
+  readonly change?: number | undefined;
   /** Schedule's lists (no routine), a routine's page, or one of its runs. */
   readonly onOpenRoutine: (routineId: string | undefined, runId?: string) => void;
   /** A reminder's page inside Schedule. */
@@ -158,6 +161,7 @@ export function CenterPage({
             runId={runId}
             reminderId={reminderId}
             scheduleId={scheduleId}
+            change={change}
             reminders={reminders}
             onOpenRoutine={onOpenRoutine}
             onOpenReminder={onOpenReminder}

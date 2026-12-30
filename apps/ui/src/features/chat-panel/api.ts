@@ -1,5 +1,6 @@
 import {
   ArtifactsResultSchema,
+  ChatContextAfreshAnswerSchema,
   ChatContextAnswerSchema,
   ChatDeleteAnswerSchema,
   type ChatDeleteAnswer,
@@ -41,6 +42,11 @@ export function requestFreshContext(
   taskId: string,
 ): Promise<Outcome<ChatContextCompactAnswer>> {
   return read(client, "chat-context", { action: "compact", workspaceId, taskId }, ChatContextCompactAnswerSchema);
+}
+
+/** The chat's next message is given nothing of what was said before it, which stays there to read. */
+export function startAfresh(client: SettingsClient, workspaceId: string, taskId: string): Promise<Outcome<unknown>> {
+  return read(client, "chat-context", { action: "afresh", workspaceId, taskId }, ChatContextAfreshAnswerSchema);
 }
 
 /**

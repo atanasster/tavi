@@ -1,4 +1,4 @@
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useRef, useState, type ComponentProps } from "react";
 
 import type { TaskListRow } from "@tavi/contracts";
 
@@ -51,25 +51,30 @@ export function ShareChat({
         {shared ? <PeopleInitials row={row} home={home} /> : t("share.button")}
       </Button>
       {open ? (
-        <ViewBoundary resetKey="share" what="panel" onRetry={sharePanel.retry}>
-          <Suspense fallback={null}>
-            <sharePanel.Route
-              row={row}
-              home={home}
-              anchor={toggle}
-              onChanged={onChanged}
-              onLeft={onLeft}
-              onClose={(refocus) => {
-                setOpen(false);
-                if (refocus) toggle.current?.focus();
-              }}
-            />
-          </Suspense>
-        </ViewBoundary>
+        <ChatPeople
+          row={row}
+          home={home}
+          anchor={toggle}
+          onChanged={onChanged}
+          onLeft={onLeft}
+          onClose={(refocus) => {
+            setOpen(false);
+            if (refocus) toggle.current?.focus();
+          }}
+        />
       ) : null}
     </>
   );
 }
+
+/** Who is in a chat, beside the button that asked. */
+export const ChatPeople = (props: ComponentProps<typeof sharePanel.Route>) => (
+  <ViewBoundary resetKey="share" what="panel" onRetry={sharePanel.retry}>
+    <Suspense fallback={null}>
+      <sharePanel.Route {...props} />
+    </Suspense>
+  </ViewBoundary>
+);
 
 /** How many initials a chat shows before it counts the rest. */
 const INITIALS = 3;

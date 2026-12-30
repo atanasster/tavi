@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { entryName, menuEntries } from "../../support/menu.js";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -42,7 +43,9 @@ async function click(page: HTMLElement, text: string) {
 async function menu(page: HTMLElement, name: string, item: string) {
   await act(async () => page.querySelector<HTMLButtonElement>(`[aria-label="More actions for ${name}"]`)!.click());
   await act(async () =>
-    [...page.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((entry) => entry.textContent === item)!.click(),
+    menuEntries()
+      .find((entry) => entryName(entry) === item)!
+      .click(),
   );
 }
 /** Sets a control found some other way than by its `aria-label`. */

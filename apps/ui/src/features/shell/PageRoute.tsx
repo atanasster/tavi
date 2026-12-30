@@ -89,7 +89,7 @@ export function PageRoute({
   client,
   state,
   store,
-  onDelete,
+  rowDeeds,
   deleted,
 }: {
   readonly route: Exclude<ReturnType<typeof usePageRoute>["page"]["route"], "chat">;
@@ -136,8 +136,8 @@ export function PageRoute({
   readonly client: Parameters<typeof reloadAfterReset>[0] & SettingsClient;
   readonly state: CanvasState;
   readonly store: CanvasStore;
-  /** Asks whether to delete a chat for good, and the last one that was. */
-  readonly onDelete: Parameters<typeof ChatsPage>[0]["onDelete"];
+  /** What a row's menu does, and the last chat that was deleted. */
+  readonly rowDeeds: Parameters<typeof ChatsPage>[0]["deeds"];
   readonly deleted: string | undefined;
 }) {
   const t = useT();
@@ -169,7 +169,7 @@ export function PageRoute({
           store={store}
           onOpenChat={select}
           onOpenDevice={openDevice}
-          onDelete={onDelete}
+          deeds={rowDeeds}
           deleted={deleted}
         />
       ) : route === "device" && page.deviceId !== undefined ? (
@@ -231,6 +231,7 @@ export function PageRoute({
             runId={page.runId}
             reminderId={page.reminderId}
             scheduleId={page.scheduleId}
+            change={page.scheduleForm}
             reminders={offersReminders}
             sections={sections}
             unseen={unseen}
@@ -261,6 +262,7 @@ export function PageRoute({
                 runId={page.runId}
                 reminderId={page.reminderId}
                 scheduleId={page.scheduleId}
+                change={page.scheduleForm}
                 reminders={offersReminders}
                 onOpenRoutine={openRoutine}
                 onOpenReminder={openReminder}

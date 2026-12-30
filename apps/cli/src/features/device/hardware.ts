@@ -96,6 +96,8 @@ export interface HardwareDependencies {
     readonly accountsOn: () => Promise<boolean>;
     /** Whether a turn runs in the chat a device speaks in now. */
     readonly answersNow: (id: string) => Promise<boolean>;
+    /** Has the chat a device speaks in now go on as a new one would; undefined where nothing was said to it yet. */
+    readonly afresh: (id: string) => Promise<boolean | undefined>;
   };
   /** The tools there are, by id; none with no owner. */
   readonly tools: () => readonly string[];
@@ -454,6 +456,18 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       }
       case "rename":
         return await changed(registry.rename(payload.id, payload.name));
+      case "fresh": {
+        const { id } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        // A device that is somebody's own speaks in a chat of theirs.
+        const holder = deps.whose.holderOf(device);
+        if (!isHousehold(holder) && holder !== deps.by) return refuseKeyed("NOT_AUTHORIZED", "error.task.onlyItsPerson");
+        const begun = await deps.whose.afresh(id);
+        if (begun === undefined) return refuseKeyed("CONFLICT", "error.hardware.notSpokenTo", { name: device.name });
+        if (!begun) return refuseKeyed("CONFLICT", "error.chat.notAfresh");
+        return { ok: true, result: { device: await shown(device) } };
+      }
       case "area":
         return await changed(registry.place(payload.id, payload.area));
       case "about":

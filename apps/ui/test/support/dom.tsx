@@ -109,7 +109,13 @@ export async function rerender(node: ReactNode): Promise<void> {
 
 /** Clicks and dialogs of a mounted page: a button by its label or its words, and the dialog that is open. */
 export function pageOf(view: HTMLElement) {
-  const press = async (label: string) => await clickSettled(view.querySelector(`button[aria-label="${label}"]`) ?? button(view, label));
+  // A menu's entries are drawn at the page's end, outside the view.
+  const press = async (label: string) =>
+    await clickSettled(
+      view.querySelector(`button[aria-label="${label}"]`) ??
+        button(view, label) ??
+        [...document.querySelectorAll('[role="menuitem"]')].find((entry) => entry.textContent === label),
+    );
   const dialog = (): HTMLElement => {
     const open = [...view.querySelectorAll<HTMLElement>("dialog")].at(-1);
     if (open === undefined) throw new Error("no dialog is open");

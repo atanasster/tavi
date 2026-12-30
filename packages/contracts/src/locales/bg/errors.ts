@@ -191,6 +191,8 @@ export const errors = {
   "error.hardware.nobodyToGive": "Тук няма човек с такова име и собствен профил",
   "error.hardware.answering": "{name} в момента отговаря на някого. Опитай отново, след като приключи",
   "error.hardware.notShared": "{name} вече е на един човек, затова нищо не беше дадено на домакинството",
+  "error.hardware.notSpokenTo": "Още нищо не е казано на {name}, затова няма какво да започне наново",
+  "error.chat.notAfresh": "Нещо в този чат работи или чака отговор: изчакай го да свърши и тогава започни наново",
   "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
   "error.hardware.nothingWaits": `Нищо от {id} не чака одобрение: виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,

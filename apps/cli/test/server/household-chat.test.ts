@@ -12,6 +12,7 @@ import {
   type SignInEnterResult,
   type TodosListAnswer,
 } from "@tavi/contracts";
+import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,7 @@ import { z } from "zod";
 import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { connectTo, SAM, withSam } from "../support/household.js";
 import { PASSWORD } from "../support/hub-owner.js";
+import { fixturePromptPolicy } from "../support/prompt-policy.js";
 import { ADMIN, DEVICE, SCREEN, sharedHomeOf, WHERE } from "../support/shared-home.js";
 
 /** The chat of a device in a shared room: whose it is, who looks after it, and what becomes of it as the device changes hands. */
@@ -142,6 +144,63 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
     expect((await sidebar(sam)).devices).toEqual([]);
   });
 
+  it("begins afresh when an admin asks the device to, and not for a member", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { ana, sam } = await pagesOf(home);
+    const fresh = { action: "fresh", id: "kitchen", workspaceId: undefined };
+    expect(await ana("hardware", fresh)).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const { taskId } = await home.say("The password is heron");
+    await home.say("And how are things?");
+    expect(home.told.at(-1)).toContain("heron");
+    // The chat is not hers to set up, only its device is.
+    expect(await ana("chat-context", { action: "afresh", taskId })).toMatchObject({ ok: false });
+    expect(await sam("hardware", fresh)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await ana("hardware", fresh)).toMatchObject({ ok: true });
+    expect((await home.say("And how are they now?")).taskId).toBe(taskId);
+    expect(home.told.at(-1)).not.toContain("heron");
+    expect(JSON.stringify((await ana("tasks", { action: "transcript", taskId })).result)).toContain("heron");
+  });
+
+  it("does not begin afresh while something is still to be answered in it", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { taskId } = await home.say("Hello there, how are things?");
+    await home.repositories.tasks.admit({
+      workspaceId: "default",
+      principalId: HOUSEHOLD_PRINCIPAL_ID,
+      operationKey: "op-waits",
+      kind: "reply",
+      taskId,
+      intent: { prompt: "And the bins?" },
+      checkpointNamespace: "",
+      prompt: fixturePromptPolicy,
+      newTaskId: "unused",
+      newAdmissionId: "adm-waits",
+      newThreadId: "unused",
+      now: nowTimestamp(),
+    });
+    const { ana } = await pagesOf(home);
+    expect(await ana("hardware", { action: "fresh", id: "kitchen", workspaceId: undefined })).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+  });
+
+  it("does not begin afresh for an admin where the device is somebody else's own", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    await home.runtime.devices.belongs(DEVICE, SAM);
+    await home.say("The password is heron");
+    const { ana } = await pagesOf(home);
+    expect(await ana("hardware", { action: "fresh", id: "kitchen", workspaceId: undefined })).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED" },
+    });
+    await home.say("And how are things?");
+    expect(home.told.at(-1)).toContain("heron");
+  });
+
   it("is written in by an admin from the app, as the household's still", async () => {
     const home = await homeOf();
     await home.letIn();
@@ -156,7 +215,8 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
   });
 
   it("is a person's where the device is theirs, and that person's own list is added to", async () => {
-    const { letIn, repositories, runtime, say, told } = await homeOf();
+    const home = await homeOf();
+    const { letIn, repositories, runtime, say, told } = home;
     await letIn();
     await runtime.devices.belongs(DEVICE, SAM);
     const { taskId } = await say("Put milk on the list", MILK);
@@ -164,6 +224,11 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
     const { todos } = await repositories.reminders.listTodos({ workspaceId: "default", principalId: SAM, statuses: ["open"], limit: 10 });
     expect(todos.map(({ text }) => text)).toEqual(["milk"]);
     expect(told.join("\n")).not.toContain("shared by everybody at home");
+    // And it is theirs to begin afresh, as any chat of their own.
+    const { sam } = await pagesOf(home);
+    expect(await sam("chat-context", { action: "afresh", taskId })).toEqual({ ok: true, result: { taskId, afresh: true } });
+    expect((await say("What did I ask for?")).taskId).toBe(taskId);
+    expect(told.at(-1)).not.toContain("Put milk on the list");
   });
 
   it("is another once the device is somebody else's, and the one before stays whose it was", async () => {

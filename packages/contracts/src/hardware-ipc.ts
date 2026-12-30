@@ -49,6 +49,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   /** With no `id`, one made of its name. */
   z.strictObject({ action: z.literal("add"), id: said.optional(), name: said.optional() }),
   z.strictObject({ action: z.literal("rename"), id: said, name: said }),
+  /** The next thing said to it begins with nothing before it: its chat keeps what was said, and Tavi is not given it. */
+  z.strictObject({ action: z.literal("fresh"), id: said }),
   /** Where it stands; null when nobody says. */
   z.strictObject({ action: z.literal("area"), id: said, area: said.nullable() }),
   /**

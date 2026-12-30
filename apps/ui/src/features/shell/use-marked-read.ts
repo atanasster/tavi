@@ -8,10 +8,11 @@ export function useMarkedRead(store: CanvasStore, state: CanvasState, taskId: st
   const read = useRef<string>(undefined);
   const row = listedChat(state, taskId);
   useEffect(() => {
-    if (row?.place === undefined || row.unread !== true) return;
+    if (row?.place === undefined) return;
     const said = `${row.taskId}|${row.updatedAt}`;
-    if (read.current === said) return;
+    const isRead = read.current === said;
     read.current = said;
+    if (isRead || row.unread !== true) return;
     void store.mark([row.place], { read: true, upTo: row.updatedAt });
   }, [store, row]);
 }

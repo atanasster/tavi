@@ -2088,6 +2088,15 @@ const callsWithScreens = (runtime: TaviRuntime): Pick<DeviceCalls, "say" | "show
     }),
 });
 
+/** Has a chat go on as a new one would, as its person asked; false while something runs or waits there. */
+async function beginChatAfresh(runtime: TaviRuntime, taskId: string): Promise<boolean> {
+  const { workflow } = runtime;
+  if (workflow?.beginAfresh === undefined) throw new TaviError("UNSUPPORTED", "This owner cannot start a chat afresh");
+  const last = await runtime.store.asPort().repositories.tasks.latestAdmission(taskId);
+  // Nothing was said there yet: it is as new as it can be.
+  return last === undefined || (await workflow.beginAfresh({ taskId, after: last.admissionId }));
+}
+
 /** The chat that a device speaks in for whom it answers as now, if anything was said to it since that is so. */
 async function chatOfDevice(runtime: TaviRuntime, workspaceId: string, deviceId: string): Promise<string | undefined> {
   const device = servedDevices.get(runtime)?.get(deviceId);
@@ -5936,6 +5945,10 @@ async function dispatchCommand(
               const chat = await chatOfDevice(runtime, DEFAULT_WORKSPACE_ID, id);
               return chat !== undefined && (await repositories.executions.current(chat))?.state === "active";
             },
+            afresh: async (id) => {
+              const chat = await chatOfDevice(runtime, DEFAULT_WORKSPACE_ID, id);
+              return chat === undefined ? undefined : await beginChatAfresh(runtime, chat);
+            },
           },
           left: leftReminders({ repositories, holderOf: (id) => runtime.holders.of(id), now: () => runtime.clock.now() }),
           rules: rulesOf(runtime, state),
@@ -5997,6 +6010,7 @@ async function dispatchCommand(
           now: () => runtime.clock.now(),
           pruneCheckpoints: (threadId) => runtime.store.checkpoints.pruneThread({ threadId, keep: CHECKPOINTS_KEPT }),
           requestFreshContext: runtime.requestFreshContext,
+          beginAfresh: async (taskId) => await beginChatAfresh(runtime, taskId),
           epochSummary: async (threadId) => runtime.workflow?.checkpoints.latestEpochSummary?.(threadId),
           // A forget also takes the chat's fold archives and the memory it made.
           memory: runtime.memory,

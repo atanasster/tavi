@@ -5,4 +5,5 @@ export const ONE_PERSONS: HardwareDependencies["whose"] = {
   holderOf: () => "operator",
   accountsOn: async () => false,
   answersNow: async () => false,
+  afresh: async () => undefined,
 };

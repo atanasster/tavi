@@ -97,9 +97,9 @@ describe("the account button", () => {
     const menu = view.querySelector('[aria-haspopup="menu"]');
     expect(menu?.getAttribute("aria-label")).toBe("Account: Ana");
     await click(menu);
-    await click(button(view, "Your account"));
+    await click(button(document, "Your account"));
     await click(menu);
-    await click(button(view, "Sign out"));
+    await click(button(document, "Sign out"));
     expect(done).toEqual(["account", "out"]);
   });
 

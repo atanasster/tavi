@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { rowDeeds } from "../../support/menu.js";
 import { describe, expect, it } from "vitest";
 
 import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
@@ -31,7 +32,16 @@ describe("the sidebar in Bulgarian", () => {
     const store = { getSnapshot: () => state } as unknown as CanvasStore;
     const page = await mount(
       <InWorkspace client={{ request: () => new Promise<never>(() => undefined) }} workspaceId="default" timeZone="UTC">
-        <Sidebar state={state} store={store} onScreen={{}} onOpenChat={noop} onOpenDevice={noop} onChats={noop} onNew={noop} />
+        <Sidebar
+          state={state}
+          store={store}
+          onScreen={{}}
+          onOpenChat={noop}
+          onOpenDevice={noop}
+          onChats={noop}
+          deeds={rowDeeds()}
+          onNew={noop}
+        />
       </InWorkspace>,
     );
     expect([...page.querySelectorAll("h3")].map((heading) => heading.textContent)).toEqual([
@@ -43,7 +53,7 @@ describe("the sidebar in Bulgarian", () => {
     expect(page.textContent).toContain("1 чака теб");
     expect(page.textContent).toContain("Слаба батерия");
     expect(page.querySelector("input")?.getAttribute("placeholder")).toBe("Търси чатове и устройства…");
-    expect(page.querySelector('[aria-label="Закачи Book the room"]')).not.toBeNull();
+    expect(page.querySelector('[aria-label="Още действия за Book the room"]')).not.toBeNull();
     for (const word of ["Needs you", "People", "Devices", "Automatic", "Workspace", "Search"]) expect(page.textContent).not.toContain(word);
   });
 });

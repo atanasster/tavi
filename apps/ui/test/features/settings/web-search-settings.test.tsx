@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { entryName, menuEntries } from "../../support/menu.js";
 import type { SearchOrder, SearchProviderConfig } from "@tavi/contracts";
 import axe from "axe-core";
 import { describe, expect, it } from "vitest";
@@ -96,7 +97,7 @@ describe("Settings → Abilities → Web search", () => {
     expect(rowNames(groupOf(view, "Off"))).toEqual(["SearXNG (home)"]);
     // Alone, there is no order to change.
     await press("More for Brave Search");
-    expect([...view.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["Turn off", "Remove…"]);
+    expect(menuEntries().map(entryName)).toEqual(["Turn off", "Remove…"]);
     await press("Turn off");
     expect(sent).toEqual([{ action: "disable", providerId: "brave" }]);
     await press("Test: Brave Search");
@@ -121,7 +122,7 @@ describe("Settings → Abilities → Web search", () => {
     expect(details("Brave Search")).toContain("Key: search.brave");
     expect(details("acme")).toContain("From a plugin");
     await pageOf(view).press("More for acme");
-    expect([...view.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["Stop asking it"]);
+    expect(menuEntries().map(entryName)).toEqual(["Stop asking it"]);
     const result = await axe.run(view, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map(({ id }) => id)).toEqual([]);
   });

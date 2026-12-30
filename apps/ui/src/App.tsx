@@ -21,7 +21,9 @@ import { useChatModel } from "./features/chat/use-chat-model.js";
 import { useHomeChat, useOpenHome } from "./features/chat/use-home-chat.js";
 import { DeleteChat } from "./features/sessions/DeleteChat.js";
 import { CHATS_TITLES } from "./features/sessions/SidebarSection.js";
+import { RowOverlays } from "./features/sessions/RowOverlays.js";
 import { useChatDeletion } from "./features/sessions/use-chat-deletion.js";
+import { useRowDeeds } from "./features/sessions/use-row-deeds.js";
 import { useScrollToBrowserTool } from "./features/chat/use-scroll-to-browser-tool.js";
 import { NEED_TOAST_ID, useFaviconDot, useNeedNotifications } from "./features/needs/NeedNotify.js";
 import { usePluginSlots } from "./features/plugin-host/use-plugin-slots.js";
@@ -376,6 +378,21 @@ export function App({
     chatChanged();
     return undefined;
   };
+  const rows = useRowDeeds({
+    client,
+    workspaceId,
+    store,
+    nav,
+    onRemove: deletion.ask,
+    onLeft: (taskId) => {
+      if (taskId === current?.taskId) leaveChat(taskId);
+      else store.forget(taskId);
+      void store.loadSessions();
+    },
+    onRenamed: chatChanged,
+    onDevicePage: (id, part) => openSettings("hardware", part === undefined ? id : `${id}/${part}`),
+    onOpened: foldOnPhone,
+  });
   /** A new chat's instructions, drafted in the panel before its first message carries them. */
   const [draftInstructions, setDraftInstructions] = useState("");
   // The idea goes with its words, and they live in the chat's composer: leaving the chat drops the box, so the idea too.
@@ -593,7 +610,7 @@ export function App({
             foldOnPhone={foldOnPhone}
             newSession={newSession}
             newLabel={newLabel}
-            onDelete={deletion.ask}
+            rowDeeds={rows.deeds}
             newPrivateSession={newPrivateSession}
             openHome={openHome}
             newOwnSession={newOwnSession}
@@ -624,6 +641,7 @@ export function App({
                   toHome={toHome}
                   memoryRow={memoryRow}
                   chatRow={chatRow}
+                  rowDeeds={rows.deeds}
                   onLeft={leaveChat}
                   memoryRevision={feed.revisions.memory ?? 0}
                   skillRevision={feed.revisions.skill ?? 0}
@@ -677,7 +695,7 @@ export function App({
                   client={client}
                   state={state}
                   store={store}
-                  onDelete={deletion.ask}
+                  rowDeeds={rows.deeds}
                   deleted={deletion.deleted}
                 />
               )}
@@ -746,6 +764,7 @@ export function App({
             onClose={deletion.close}
           />
         )}
+        <RowOverlays shown={rows} state={state} />
         <ShellOverlays
           sheet={sheet}
           setSheet={setSheet}

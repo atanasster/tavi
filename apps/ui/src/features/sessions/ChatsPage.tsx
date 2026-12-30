@@ -1,4 +1,4 @@
-import type { TaskListFilters, TaskListRow } from "@tavi/contracts";
+import type { TaskListFilters } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { useEffect, useState } from "react";
 
@@ -16,6 +16,7 @@ import { deviceItems, devicesNamed, type Listed } from "./sidebar-layout.js";
 import type { RowActions, RowFrame } from "./SidebarRow.js";
 import { CHATS_TITLES, Rooms, Rows } from "./SidebarSection.js";
 import { useChatPages } from "./use-chat-pages.js";
+import type { RowDeeds } from "./use-row-deeds.js";
 
 /** What a page of the list asks the owner for: a section's chats, the archive, or what was said to devices, the earlier chats too. */
 function filtersOf(view: ChatsView, archived: boolean): TaskListFilters {
@@ -31,7 +32,7 @@ export function ChatsPage({
   store,
   onOpenChat,
   onOpenDevice,
-  onDelete,
+  deeds,
   deleted,
 }: {
   readonly view: ChatsView;
@@ -39,7 +40,7 @@ export function ChatsPage({
   readonly store: CanvasStore;
   readonly onOpenChat: (taskId: string) => void;
   readonly onOpenDevice: (deviceId: string) => void;
-  readonly onDelete: (row: TaskListRow) => void;
+  readonly deeds: RowDeeds;
   /** The chat last deleted from here: it is off the page at once. */
   readonly deleted: string | undefined;
 }) {
@@ -88,7 +89,7 @@ export function ChatsPage({
       list.marked(places, change);
       void store.mark(places, change).then((saved) => setError(saved ? undefined : t("sessions.notSaved")));
     },
-    onDelete,
+    deeds,
   };
   const frame: RowFrame = { actions, onScreen: {}, context };
   const wrong = error ?? refused ?? list.error;

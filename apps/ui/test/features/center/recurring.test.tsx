@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { entryName, menuEntries } from "../../support/menu.js";
 import {
   defaultHeartbeatConfig,
   HEARTBEAT_PRODUCTION_OPTIONS,
@@ -228,7 +229,7 @@ async function press(element: HTMLElement | null | undefined) {
 /** Opens the row `name`d's More menu and chooses `item`, without waiting on timers (a test may hold them). */
 async function choose(host: HTMLElement, name: string, item: string) {
   await press(byLabel(host, `More actions for ${name}`));
-  await press([...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((entry) => entry.textContent === item));
+  await press(menuEntries().find((entry) => entryName(entry) === item));
 }
 /** Focus leaves Undo, as when the person moves on. */
 const blur = () => act(async () => (document.activeElement as HTMLElement | null)?.blur());
@@ -289,9 +290,9 @@ describe("one row for every kind", () => {
     await settle();
     const menu = async (name: string) => {
       await press(byLabel(host, `More actions for ${name}`));
-      const items = [...host.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+      const items = menuEntries().map(entryName);
       await act(async () =>
-        host.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+        document.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
       );
       return items;
     };
@@ -312,7 +313,7 @@ describe("one row for every kind", () => {
       more.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     });
     expect(more.getAttribute("aria-expanded")).toBe("true");
-    const menu = host.querySelector<HTMLElement>('[role="menu"]')!;
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
     expect(menu.getAttribute("aria-label")).toBe("More actions for Brief");
     expect(more.getAttribute("aria-controls")).toBe(menu.id);
     expect(document.activeElement?.textContent).toBe("Edit");
@@ -325,7 +326,7 @@ describe("one row for every kind", () => {
     await key("ArrowDown");
     expect(document.activeElement?.textContent).toBe("Edit");
     await key("Escape");
-    expect(host.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(more);
   });

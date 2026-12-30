@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseEntry, entryName, menuEntries } from "../../support/menu.js";
 import { act } from "react";
 import { useState } from "react";
 import { expect, it } from "vitest";
@@ -785,6 +786,22 @@ const submitDialog = (page: HTMLElement) =>
 const labelled = <T extends Element>(page: HTMLElement, text: string, selector: string) =>
   [...page.querySelectorAll("dialog label")].find((label) => label.firstChild?.textContent?.trim() === text)?.querySelector<T>(selector);
 
+it("opens a routine with its form when it is asked to be changed", async () => {
+  const page = await mount(
+    <InWorkspace client={withSchedules(fixture().client)} workspaceId="team">
+      <Schedule
+        summary={undefined}
+        revision={0}
+        routineId="routine"
+        change={1}
+        onOpenRoutine={() => undefined}
+        onFollow={async () => undefined}
+      />
+    </InWorkspace>,
+  );
+  expect(labelled<HTMLInputElement>(page, "Name", "input")?.value).toBe("LLM news");
+});
+
 it("edits a routine's name, objective and triggers, sending only what changed", async () => {
   const f = fixture();
   const page = await schedule(f.client);
@@ -954,8 +971,8 @@ it("duplicates a routine from its row in Recurring: the create form filled from 
   ]);
   const more = row.querySelector<HTMLButtonElement>('[aria-label="More actions for LLM news"]')!;
   await act(async () => more.click());
-  expect([...page.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["Edit", "Duplicate", "Archive"]);
-  await click(page, "Duplicate");
+  expect(menuEntries().map(entryName)).toEqual(["Edit", "Duplicate", "Archive"]);
+  await chooseEntry("Duplicate");
   const dialog = page.querySelector("dialog")!;
   expect(dialog.querySelector(".modal-title, h2")?.textContent).toContain("Create routine");
   expect([...dialog.querySelectorAll<HTMLInputElement>("input")].find((input) => input.value === "LLM news (copy)")).toBeDefined();
@@ -988,7 +1005,7 @@ it("archives a routine from its row only once confirmed", async () => {
   const f = fixture();
   const page = await schedule(f.client);
   await act(async () => page.querySelector<HTMLButtonElement>('[aria-label="More actions for LLM news"]')!.click());
-  await click(page, "Archive");
+  await chooseEntry("Archive");
   expect(f.sent.some((input) => input["action"] === "archive")).toBe(false);
   const dialog = page.querySelector("dialog")!;
   await click(dialog, "Archive");

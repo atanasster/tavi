@@ -10,6 +10,7 @@ import { useChatDeletion } from "../../../src/features/sessions/use-chat-deletio
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
 import { delay } from "../../../src/lib/delay.js";
 import { button, clickSettled, mountSettled, unmountAll } from "../../support/dom.js";
+import { chooseFrom, entryName, menuEntries, rowDeeds, rowMenu } from "../../support/menu.js";
 import { listing, taskRow as row } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -57,7 +58,7 @@ function owner(memories?: readonly MemoryItem[] | "unread", answer: unknown = { 
 
 const dialog = () => document.querySelector('[role="dialog"], dialog') as HTMLElement;
 const box = () => dialog().querySelector('input[type="checkbox"]') as HTMLInputElement | null;
-const label = (title: string) => `[aria-label="Delete ${title}"]`;
+const askDelete = async (page: ParentNode, title: string) => await chooseFrom(rowMenu(page, title), "Delete chat…");
 
 /** The list with its delete, as the shell puts the two together. */
 function Listed({
@@ -92,7 +93,7 @@ function Listed({
         onOpenChat={() => undefined}
         onOpenDevice={() => undefined}
         onChats={() => undefined}
-        onDelete={deletion.ask}
+        deeds={rowDeeds({ remove: deletion.ask })}
       />
       {deletion.asked === undefined ? null : (
         <DeleteChat
@@ -137,13 +138,19 @@ describe("deleting a chat", () => {
       row("mine", "Mine", { principalId: "operator", members: ["p-sam"] }),
       row("sams", "Sam's", { principalId: "p-sam", members: ["operator"] }),
     ]);
-    expect(["Home", "Trip", "Mine", "Sam's"].map((title) => page.querySelector(label(title)) !== null)).toEqual([false, true, true, false]);
+    const offered: boolean[] = [];
+    for (const title of ["Home", "Trip", "Mine", "Sam's"]) {
+      await clickSettled(rowMenu(page, title));
+      offered.push(menuEntries().some((entry) => entryName(entry) === "Delete chat…"));
+      await clickSettled(rowMenu(page, title));
+    }
+    expect(offered).toEqual([false, true, true, false]);
   });
 
   it("says what goes and what stays, and forgets what the chat taught unless the box is cleared", async () => {
     const { client, deletes } = owner([learned("trains"), learned("note", "chat:trip")]);
     const { page, store, leave } = await listed(client, [row("trip", "Trip")]);
-    await clickSettled(page.querySelector(label("Trip")));
+    await askDelete(page, "Trip");
     expect(dialog().textContent).toContain("Delete “Trip”?");
     expect(dialog().textContent).toContain("This can't be undone.");
     expect(dialog().textContent).toContain("Published reports, schedules and reminders stay");
@@ -166,7 +173,7 @@ describe("deleting a chat", () => {
   it("leaves the open chat", async () => {
     const { client, deletes } = owner();
     const { page, leave } = await listed(client, [row("trip", "Trip", { principalId: "operator", members: ["p-sam"] })], "trip");
-    await clickSettled(page.querySelector(label("Trip")));
+    await askDelete(page, "Trip");
     expect(dialog().textContent).toContain("Everyone it is shared with loses it too.");
     expect(box()).toBeNull();
     await clickSettled(button(dialog(), "Delete chat"));
@@ -179,7 +186,7 @@ describe("deleting a chat", () => {
   it("asks about what the chat taught when how much that is could not be read", async () => {
     const { client, deletes } = owner("unread");
     const { page } = await listed(client, [row("trip", "Trip")]);
-    await clickSettled(page.querySelector(label("Trip")));
+    await askDelete(page, "Trip");
     expect(box()?.labels?.[0]?.textContent).toContain("Also forget what this chat taught");
     expect(box()?.checked).toBe(true);
     await clickSettled(box());
@@ -197,7 +204,7 @@ describe("deleting a chat", () => {
     });
     watcher.observe(region, { childList: true, characterData: true, subtree: true });
     for (const at of [0, 1]) {
-      await clickSettled(page.querySelectorAll(label("Untitled"))[at]);
+      await chooseFrom(page.querySelectorAll('[aria-label="More actions for Untitled"]')[at], "Delete chat…");
       await clickSettled(button(dialog(), "Delete chat"));
       expect(dialog()).toBeNull();
       await delay(40);
@@ -210,7 +217,7 @@ describe("deleting a chat", () => {
   it("names a memory provider that has yet to remove what the chat taught", async () => {
     const { client } = owner([learned("trains")], { ok: true, result: { taskId: "trip", memories: 1, memoryWaitsFor: ["mem0"] } });
     const { page, store } = await listed(client, [row("trip", "Trip")]);
-    await clickSettled(page.querySelector(label("Trip")));
+    await askDelete(page, "Trip");
     await clickSettled(button(dialog(), "Delete chat"));
     expect(store.forget).toHaveBeenCalledWith("trip");
     expect(dialog().textContent).toContain("Deleted Trip.");
@@ -223,7 +230,7 @@ describe("deleting a chat", () => {
     const refusal = { ok: false, error: { code: "CONFLICT", message: "still finishing", i18n: { key: "error.task.stillStopping" } } };
     const { client, deletes } = owner([], refusal);
     const { page, store, leave } = await listed(client, [row("trip", "Trip")], "trip");
-    await clickSettled(page.querySelector(label("Trip")));
+    await askDelete(page, "Trip");
     await clickSettled(button(dialog(), "Delete chat"));
     expect(dialog().textContent).toContain("so nothing was deleted. Try again in a moment");
     expect(button(dialog(), "Delete chat")?.disabled).toBe(false);

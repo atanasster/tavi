@@ -208,7 +208,7 @@ describe("a setting's row", () => {
     );
     await clickSettled(view.querySelector('[aria-label="Sign out Phone"]') as HTMLElement);
     await clickSettled(view.querySelector('[aria-label="More for Phone"]') as HTMLElement);
-    await clickSettled(view.querySelector('[role="menuitem"]') as HTMLElement);
+    await clickSettled(document.querySelector('[role="menuitem"]') as HTMLElement);
     expect(pressed).toEqual(["out", "forget"]);
     expect(view.textContent).toContain("Online");
   });

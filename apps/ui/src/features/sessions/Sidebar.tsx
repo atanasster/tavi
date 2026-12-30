@@ -25,6 +25,7 @@ import { deviceItems, devicesNamed, sidebarView, withFold, type Listed } from ".
 import type { OnScreen, RowActions, RowFrame } from "./SidebarRow.js";
 import { Rows, SidebarSection } from "./SidebarSection.js";
 import { useChatPages } from "./use-chat-pages.js";
+import type { RowDeeds } from "./use-row-deeds.js";
 
 /** How long typing in the search rests before what it found is said. */
 const SEARCH_SAID_AFTER_MS = 500;
@@ -43,7 +44,7 @@ export function Sidebar({
   onOpenChat,
   onOpenDevice,
   onChats,
-  onDelete,
+  deeds,
   onNew,
   newLabel,
   onNewOwn,
@@ -60,8 +61,7 @@ export function Sidebar({
   readonly onOpenDevice: (deviceId: string) => void;
   /** Opens a whole section, or the archive, on a page of its own. */
   readonly onChats: (view: ChatsView) => void;
-  /** Asks whether to delete a chat for good. */
-  readonly onDelete?: ((row: TaskListRow) => void) | undefined;
+  readonly deeds: RowDeeds;
   readonly onNew?: (() => void) | undefined;
   readonly newLabel?: string | undefined;
   /** *New chat* of its own, beside *New side chat* while Home is on. */
@@ -104,7 +104,7 @@ export function Sidebar({
       ),
     openDevice: onOpenDevice,
     mark: (places, change) => void save(store.mark(places, change)),
-    onDelete,
+    deeds,
   };
   const frame: RowFrame = { actions, onScreen, context };
   const searching = search.trim() !== "";

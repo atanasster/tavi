@@ -1,28 +1,30 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
-import type { SidebarChange, SidebarDevice, SidebarPlace, TaskListRow } from "@tavi/contracts";
+import type { SidebarChange, SidebarPlace, TaskListRow } from "@tavi/contracts";
 
 import { useT } from "../../lib/i18n.js";
 import { Avatar } from "../../ui/Avatar.js";
 import { Icon, type IconName } from "../../ui/Icon.js";
-import { IconButton } from "../../ui/IconButton.js";
 import { rowTitle } from "../center/model.js";
-import { isDeletable, othersIn, withEveryone } from "../chat/shared-chat.js";
+import { othersIn, withEveryone } from "../chat/shared-chat.js";
 import { AppLink } from "../shell/AppLink.js";
 import { namesOf, useAtHome, type AtHome } from "../shell/AtHome.js";
 import { useChannelNames } from "../shell/ChannelNames.js";
 import { devicePath, taskPath } from "../shell/route.js";
 import { usePerson } from "../shell/Workspace.js";
 import { chatNote, deviceNote, type NoteContext, type RowNote } from "./row-note.js";
-import type { Listed } from "./sidebar-layout.js";
+import { RowMenu, rowKeyOf } from "./RowMenu.js";
+import { RowName } from "./RowName.js";
+import type { Listed, ListedChat, ListedDevice } from "./sidebar-layout.js";
+import { useRenaming } from "./use-renaming.js";
+import type { RowDeeds } from "./use-row-deeds.js";
 
 /** What a row does, wherever it is listed. */
 export interface RowActions {
   readonly openChat: (taskId: string) => void;
   readonly openDevice: (deviceId: string) => void;
   readonly mark: (places: readonly SidebarPlace[], change: SidebarChange) => void;
-  /** Asks whether to delete a chat for good. */
-  readonly onDelete?: ((row: TaskListRow) => void) | undefined;
+  readonly deeds: RowDeeds;
 }
 
 /** What every row of a list is drawn from beside itself. */
@@ -53,20 +55,13 @@ export function SidebarRow({
   const row =
     item.kind === "device" ? (
       <DeviceRow
-        device={item.device}
-        row={item.row}
+        item={item}
         note={deviceNote(item.device, item.row, context)}
         actions={actions}
         current={item.row === undefined ? onScreen.deviceId === item.device.id : onScreen.taskId === item.row.taskId}
       />
     ) : (
-      <ChatRow
-        row={item.row}
-        note={chatNote(item.row, context)}
-        actions={actions}
-        current={onScreen.taskId === item.row.taskId}
-        side={side}
-      />
+      <ChatRow item={item} note={chatNote(item.row, context)} actions={actions} current={onScreen.taskId === item.row.taskId} side={side} />
     );
   return (
     <>
@@ -77,13 +72,13 @@ export function SidebarRow({
 }
 
 function ChatRow({
-  row,
+  item,
   note,
   actions,
   current,
   side,
 }: {
-  readonly row: TaskListRow;
+  readonly item: ListedChat;
   readonly note: RowNote;
   readonly actions: RowActions;
   readonly current: boolean;
@@ -92,6 +87,7 @@ function ChatRow({
   const t = useT();
   const me = usePerson();
   const home = useAtHome();
+  const { row } = item;
   const title = rowTitle(row);
   const isHome = row.section === "home";
   // The chat app it came from, by its descriptor's label: none for the front ends, a routine or a reminder.
@@ -99,7 +95,7 @@ function ChatRow({
   // Nobody else sees one's own Home, which is worth saying where others sign in too.
   const alone = isHome && home !== undefined && home.others.length > 0 && note.tone === undefined;
   return (
-    <li className={classes("session-item", side && "side-chat", current && "current")}>
+    <RowLine item={item} actions={actions} current={current} side={side}>
       <AppLink className="session" href={taskPath(row.taskId)} current={current} onFollow={() => actions.openChat(row.taskId)}>
         <ChatIcon row={row} title={title} me={me} home={home} />
         <span className={classes("session-title truncate", row.unread === true && "unread")} title={title}>
@@ -109,40 +105,25 @@ function ChatRow({
         <Note note={alone ? { text: t("share.onlyYou") } : note} />
         {row.unread === true ? <span className="unread-dot" role="img" aria-label={t("sessions.unread")} /> : null}
       </AppLink>
-      {isHome || row.place === undefined ? null : (
-        <RowButtons title={title} marks={row} place={row.place} mark={actions.mark}>
-          {actions.onDelete === undefined || !isDeletable(row, me) ? null : (
-            <IconButton
-              icon="trash"
-              size="sm"
-              className="button-xs"
-              label={t("sessions.delete.action")}
-              aria-label={t("sessions.delete.label", { title })}
-              onClick={() => actions.onDelete?.(row)}
-            />
-          )}
-        </RowButtons>
-      )}
-    </li>
+    </RowLine>
   );
 }
 
 function DeviceRow({
-  device,
-  row,
+  item,
   note,
   actions,
   current,
 }: {
-  readonly device: SidebarDevice;
-  readonly row: TaskListRow | undefined;
+  readonly item: ListedDevice;
   readonly note: RowNote | undefined;
   readonly actions: RowActions;
   readonly current: boolean;
 }) {
   const t = useT();
+  const { device, row } = item;
   return (
-    <li className={classes("session-item", current && "current")}>
+    <RowLine item={item} actions={actions} current={current}>
       <AppLink
         className="session"
         href={row === undefined ? devicePath(device.id) : taskPath(row.taskId)}
@@ -163,8 +144,7 @@ function DeviceRow({
         {device.mine === true ? <span className="session-mark">{t("sessions.device.mine")}</span> : null}
         {note === undefined ? null : <Note note={note} />}
       </AppLink>
-      <RowButtons title={device.name} marks={device} place={{ kind: "device", id: device.id }} mark={actions.mark} hides />
-    </li>
+    </RowLine>
   );
 }
 
@@ -172,52 +152,37 @@ const Note = ({ note: { text, tone } }: { readonly note: RowNote }) => (
   <span className={classes("session-note", tone !== undefined && `session-note-${tone}`)}>{text}</span>
 );
 
-/** Pin and archive, and what else a kind of row has. A device is hidden rather than archived: nothing of it is put away. */
-function RowButtons({
-  title,
-  marks,
-  place,
-  mark,
-  hides = false,
+/** A row's line: its link, or its name as a field while it is renamed, and its menu beside it. */
+function RowLine({
+  item,
+  actions,
+  current,
+  side = false,
   children,
 }: {
-  readonly title: string;
-  readonly marks: Pick<TaskListRow, "pinned" | "archived">;
-  readonly place: SidebarPlace;
-  readonly mark: RowActions["mark"];
-  readonly hides?: boolean;
-  readonly children?: ReactNode;
+  readonly item: Listed;
+  readonly actions: RowActions;
+  readonly current: boolean;
+  readonly side?: boolean;
+  /** The row's link. */
+  readonly children: ReactNode;
 }) {
-  const t = useT();
-  const { pinned = false, archived = false } = marks;
-  const away = hides
-    ? archived
-      ? (["eye", "sessions.show", "sessions.showLabel"] as const)
-      : (["eye-off", "sessions.hide", "sessions.hideLabel"] as const)
-    : archived
-      ? (["unarchive", "sessions.unarchive", "sessions.unarchiveLabel"] as const)
-      : (["archive", "sessions.archive", "sessions.archiveLabel"] as const);
-  const [icon, words, label] = away;
+  const line = useRef<HTMLLIElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const { renaming, start, done } = useRenaming(button);
   return (
-    <div className="actions session-actions">
-      <IconButton
-        icon={pinned ? "unpin" : "pin"}
-        size="sm"
-        className="button-xs"
-        label={t(pinned ? "sessions.unpin" : "sessions.pin")}
-        aria-label={t(pinned ? "sessions.unpinLabel" : "sessions.pinLabel", { title })}
-        onClick={() => mark([place], { pinned: !pinned })}
-      />
-      <IconButton
-        icon={icon}
-        size="sm"
-        className="button-xs"
-        label={t(words)}
-        aria-label={t(label, { title })}
-        onClick={() => mark([place], { archived: !archived })}
-      />
-      {children}
-    </div>
+    <li ref={line} data-row-key={rowKeyOf(item)} className={classes("session-item", side && "side-chat", current && "current")}>
+      {renaming ? (
+        <RowName item={item} onSave={(name) => actions.deeds.rename(item, name)} onDone={done} />
+      ) : (
+        <>
+          {children}
+          <div className="session-actions">
+            <RowMenu item={item} actions={actions} area={line} button={button} onRename={start} />
+          </div>
+        </>
+      )}
+    </li>
   );
 }
 

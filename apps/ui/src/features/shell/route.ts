@@ -211,6 +211,8 @@ export interface PageRoute {
   readonly reminderId?: string | undefined;
   /** The plain schedule the URL names, in the Center's Schedule section. */
   readonly scheduleId?: string | undefined;
+  /** That routine or schedule was opened to be changed, so its form is open, and which time that was asked for: the page's alone, never in the address. */
+  readonly scheduleForm?: number | undefined;
   /** The Command Center section the URL names, on the center route. */
   readonly section?: CenterSection | undefined;
   /** The chat panel's tab the URL names, beside the session it names. */
@@ -426,6 +428,7 @@ export const NO_SCHEDULE_PAGE = {
   runId: undefined,
   reminderId: undefined,
   scheduleId: undefined,
+  scheduleForm: undefined,
 } as const satisfies Partial<PageRoute>;
 
 /** The addresses of Apps: the list, an app's page, its connect sheet, its channel's rooms. */

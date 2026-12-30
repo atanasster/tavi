@@ -9,7 +9,7 @@ import { fireState, outcomeReason, outcomeSentence, pausedText, scheduleState } 
 import { Schedule as ChatSchedule } from "../../../src/features/chat-panel/Schedule.js";
 import type { Session } from "../../../src/features/shell/shell.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { button, mountSettled as mount, settle } from "../../support/dom.js";
+import { button, mountSettled as mount, rerender, settle } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 
 /**
@@ -107,6 +107,19 @@ const onPage = (client: SettingsClient, props: Partial<Parameters<typeof Schedul
 );
 
 describe("a schedule's page", () => {
+  it("opens with its form when it is asked to be changed, and again the next time it is asked", async () => {
+    const { client } = owner();
+    const form = () => document.querySelector("dialog");
+    await mount(onPage(client, { change: 1 }));
+    await settle();
+    expect(form()?.textContent).toContain("Morning brief");
+    await act(async () => button(form()!, "Cancel")?.click());
+    expect(form()).toBeNull();
+    await rerender(onPage(client, { change: 2 }));
+    await settle();
+    expect(form()?.textContent).toContain("Morning brief");
+  });
+
   it("shows its prompt, its policy and its fires in sentences, in the workspace zone, with each fire's task", async () => {
     const followed: string[] = [];
     const page = await mount(onPage(owner().client, { onFollow: async (taskId) => void followed.push(taskId) }));

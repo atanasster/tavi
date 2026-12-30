@@ -1,10 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 
-import type { TaskListRow } from "@tavi/contracts";
-
 import { CenterNav } from "../center/CenterNav.js";
 import type { CanvasStore } from "../chat/store/types.js";
 import { Sidebar } from "../sessions/Sidebar.js";
+import type { RowDeeds } from "../sessions/use-row-deeds.js";
 import type { SettingsWaiting } from "../settings/SettingsList.js";
 import type { OpenSettings } from "../settings/SettingsLink.js";
 import { SettingsNav } from "../settings/SettingsNav.js";
@@ -42,7 +41,7 @@ export function ShellSidebar({
   foldOnPhone,
   newSession,
   newLabel,
-  onDelete,
+  rowDeeds,
   newPrivateSession,
   newOwnSession,
   openHome,
@@ -77,8 +76,8 @@ export function ShellSidebar({
   readonly foldOnPhone: () => void;
   readonly newSession: ReturnType<typeof useChatNavigation>["newSession"];
   readonly newLabel: string;
-  /** Asks whether to delete a chat for good. */
-  readonly onDelete: (row: TaskListRow) => void;
+  /** What a row's menu does. */
+  readonly rowDeeds: RowDeeds;
   readonly newPrivateSession: ReturnType<typeof useChatNavigation>["newPrivateSession"];
   readonly openHome: ReturnType<typeof useChatNavigation>["openHome"];
   readonly newOwnSession: ReturnType<typeof useChatNavigation>["newOwnSession"];
@@ -133,7 +132,7 @@ export function ShellSidebar({
             openChats(view);
             foldOnPhone();
           }}
-          onDelete={onDelete}
+          deeds={rowDeeds}
           onNew={newSession}
           newLabel={newLabel}
           onNewPrivate={newPrivateSession}

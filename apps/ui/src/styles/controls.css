@@ -396,6 +396,86 @@ input[type="radio"] {
   overflow-wrap: break-word;
 }
 
+/* A menu behind a button: at the page's end, placed beside its button or where it was asked for. */
+.row-menu {
+  position: relative;
+}
+
+.row-menu-list {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  min-width: var(--width-popover-min);
+  max-height: calc(100dvh - var(--space-4));
+  padding: var(--space-1);
+  overflow-y: auto;
+  visibility: hidden;
+}
+
+.row-menu-list[data-ready] {
+  visibility: visible;
+}
+
+.row-menu-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.row-menu-group + .row-menu-group {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: var(--border-width) solid hsl(var(--border));
+}
+
+.row-menu-item {
+  align-self: stretch;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: var(--text-control);
+  outline: var(--outline-width) solid transparent;
+  outline-offset: calc(-1 * var(--outline-width));
+}
+
+.row-menu-letter {
+  margin-left: auto;
+  padding-left: var(--space-4);
+  color: hsl(var(--muted-foreground));
+  font-size: var(--text-xs);
+}
+
+/* On a phone: a sheet at the foot, each entry a finger's size, and nothing said of letters. */
+.row-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popover);
+  background: var(--overlay);
+}
+
+.row-menu-sheet {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 80dvh;
+  padding: var(--space-2) var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.row-menu-sheet .row-menu-letter {
+  display: none;
+}
+
+@media (--phone) {
+  .row-menu-item {
+    min-height: var(--size-touch);
+  }
+}
+
 /* The option keyboard focus is on (or a row menu's item under the pointer): the tint
    alone is too faint to find, so it is ringed too. */
 .select-option[data-highlighted],
@@ -404,6 +484,12 @@ input[type="radio"] {
   background: hsl(var(--accent));
   color: hsl(var(--accent-foreground));
   outline-color: hsl(var(--ring));
+}
+
+.row-menu-danger,
+.row-menu-danger:hover,
+.row-menu-danger:focus-visible {
+  color: hsl(var(--destructive));
 }
 
 /* A compact list: rows at the search field's own size, so a long list of names shows more of itself. */
@@ -905,7 +991,9 @@ summary.disclosure {
     outline-offset: var(--focus-offset);
   }
 
-  .select-option[data-highlighted] {
+  .select-option[data-highlighted],
+  .row-menu-item:hover,
+  .row-menu-item:focus-visible {
     outline-color: Highlight;
   }
 }

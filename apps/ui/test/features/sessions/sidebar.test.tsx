@@ -7,6 +7,7 @@ import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/
 import { Sidebar } from "../../../src/features/sessions/Sidebar.js";
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
 import { button, clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
+import { chooseFrom, rowDeeds, rowMenu } from "../../support/menu.js";
 import { listing, taskRow as row } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -39,6 +40,7 @@ async function listed(
   };
   const mark = vi.fn(async () => true);
   const to = { openChat: vi.fn(), openDevice: vi.fn(), chats: vi.fn() };
+  const deeds = rowDeeds();
   let layout: SidebarLayout = {};
   function Listed() {
     const [state, setState] = useState<CanvasState>({
@@ -65,6 +67,7 @@ async function listed(
         onOpenChat={to.openChat}
         onOpenDevice={to.openDevice}
         onChats={to.chats}
+        deeds={deeds}
         {...props}
       />
     );
@@ -80,7 +83,7 @@ async function listed(
     await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
     await settle();
   };
-  return { page, asked, mark, to, titles, search, layout: () => layout };
+  return { page, asked, mark, to, deeds, titles, search, layout: () => layout };
 }
 const headings = (page: HTMLElement) => [...page.querySelectorAll("h3")].map((node) => node.textContent);
 const menuItem = (words: string) => button(document.body, words) as HTMLElement;
@@ -214,10 +217,10 @@ describe("the sidebar", () => {
   it("says that a pin was not saved, until one is", async () => {
     const { page, mark } = await listed([row("trip", "Trip")]);
     mark.mockResolvedValueOnce(false);
-    await clickSettled(page.querySelector('[aria-label="Pin Trip"]'));
+    await chooseFrom(rowMenu(page, "Trip"), "Pin");
     expect(mark).toHaveBeenCalledWith([{ kind: "chat", id: "trip" }], { pinned: true });
     expect(page.textContent).toContain("That could not be saved.");
-    await clickSettled(page.querySelector('[aria-label="Pin Trip"]'));
+    await chooseFrom(rowMenu(page, "Trip"), "Pin");
     expect(page.textContent).not.toContain("That could not be saved.");
   });
 });

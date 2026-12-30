@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { rowDeeds } from "../../support/menu.js";
 import { initialRunState, type RunState } from "@tavi/client/browser";
 import { EVERYONE_AT_HOME, type TaskListRow } from "@tavi/contracts";
 import type { ReactNode } from "react";
@@ -351,6 +352,7 @@ describe("shared chats in the sidebar", () => {
           onOpenChat={noop}
           onOpenDevice={noop}
           onChats={noop}
+          deeds={rowDeeds()}
           onNew={noop}
           onCollapse={noop}
         />,

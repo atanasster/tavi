@@ -473,6 +473,8 @@ async function changeHardware(
             holderOf: (device) => holderOfDevice(device, home),
             accountsOn: async () => home.accountsOn,
             answersNow: async () => false,
+            // With no owner nothing holds the chat, so none is begun afresh here.
+            afresh: async () => undefined,
           },
           now: nowTimestamp,
           by: home.mainPerson,

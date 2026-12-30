@@ -208,6 +208,15 @@ describe("a control's text is the size of the text it sits in", () => {
     expect(stylesheet("controls.css")).toMatch(/:where\(input:not[^{]*\{[^}]*font-size: var\(--text-control\);/);
   });
 
+  it("marks the option and the menu's entry that the keyboard is on, with a tint and a ring", () => {
+    const marked =
+      /\n\.select-option\[data-highlighted\],\n\.row-menu-item:hover,\n\.row-menu-item:focus-visible \{([^}]*)\}/.exec(
+        stylesheet("controls.css"),
+      )?.[1] ?? "";
+    expect(marked).toContain("background: hsl(var(--accent));");
+    expect(marked).toContain("outline-color: hsl(var(--ring));");
+  });
+
   it("makes a field exactly as tall as the button beside it", () => {
     expect(stylesheet("tokens.css")).toContain("--field-height: var(--control-height);");
   });

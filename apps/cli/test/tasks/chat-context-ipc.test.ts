@@ -352,6 +352,20 @@ describe("chat-context on a live owner", () => {
     });
   });
 
+  it("begins no chat afresh with no model to run it, nor one that is not there", async () => {
+    const { handle, client } = await owner();
+    await chat(handle, "t1");
+    for (const [taskId, code] of [
+      ["t1", "UNSUPPORTED"],
+      ["nope", "NOT_FOUND"],
+    ]) {
+      expect(await client.request("chat-context", { action: "afresh", taskId }, `afresh-${taskId}`)).toMatchObject({
+        ok: false,
+        error: { code },
+      });
+    }
+  });
+
   it("refuses instructions for an agent's task, which runs under its agent's, and names its chat", async () => {
     const { handle, client } = await owner();
     await chat(handle, "t1");
@@ -371,6 +385,10 @@ describe("chat-context on a live owner", () => {
     expect(await client.request("chat-context", { action: "compact", taskId: "w1" }, "compact-worker")).toMatchObject({
       ok: false,
       error: { code: "INVALID_INPUT", message: expect.stringContaining("in its chat, t1") },
+    });
+    expect(await client.request("chat-context", { action: "afresh", taskId: "w1" }, "afresh-worker")).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: expect.stringContaining("start its chat afresh, t1") },
     });
     for (const action of ["set", "reset"] as const) {
       const refused = await client.request(

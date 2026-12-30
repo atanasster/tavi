@@ -187,6 +187,7 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "chat-context export": ({ approving }) => [{ taskId: approving }],
   "chat-context forget": ({ approving }) => [{ taskId: approving, epoch: 1 }],
   "chat-context compact": ({ approving }) => [{ taskId: approving }],
+  "chat-context afresh": ({ approving }) => [{ taskId: approving }],
   "chat-context rewind": ({ approving }) => [{ taskId: approving, seq: 1, prompt: "browse" }],
   "chat-context memory": ({ approving }) => [{ taskId: approving, mode: "off" }],
   "chats list": HOUSEHOLD,

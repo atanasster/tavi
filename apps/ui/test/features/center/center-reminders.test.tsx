@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { entryName, menuEntries } from "../../support/menu.js";
 import type { AgendaAnswer, CenterSummaryAnswer, ReminderFire, ReminderFireView, ReminderView } from "@tavi/contracts";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -392,7 +393,9 @@ describe("reminders in Recurring, Later and Done / missed", () => {
     try {
       await act(async () => button(page, "More actions for Take your pills")?.click());
       await act(async () =>
-        [...page.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => item.textContent === "Delete")?.click(),
+        menuEntries()
+          .find((item) => entryName(item) === "Delete")
+          ?.click(),
       );
       expect(asked.some((item) => item.payload["action"] === "cancel")).toBe(false);
       expect(page.querySelector(".undo-toast")?.textContent).toContain("Take your pills deleted.");

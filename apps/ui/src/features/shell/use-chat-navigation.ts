@@ -103,10 +103,11 @@ export function useChatNavigation({
   followRef.current = follow;
   const openChat = useCallback((taskId: string): void => void followRef.current(taskId), []);
   /** A task another route names, opened in the chat with its panel on `tab`. */
-  const followWithPanel = async (taskId: string, where: "activity" | "memory"): Promise<void> => {
+  const followWithPanel = async (taskId: string, where: "activity" | "memory" | "setup"): Promise<void> => {
     await store.openTask(taskId);
     // The chat's memory is a section of its panel's Setup.
-    const spot: PanelSpot = where === "memory" ? { tab: "setup", section: "memory" } : { tab: "activity" };
+    const spot: PanelSpot =
+      where === "activity" ? { tab: "activity" } : { tab: "setup", section: where === "memory" ? "memory" : "instructions" };
     setPanel({ open: true, ...spot });
     navigate((current) => ({ ...current, route: "chat", taskId, panel: spot.tab }));
   };
@@ -140,15 +141,30 @@ export function useChatNavigation({
   const openChats = (chats: ChatsView): void => navigate((current) => ({ ...current, route: "chats", chats }));
   /** The page of a device that has no chat to open. */
   const openDevice = (deviceId: string): void => navigate((current) => ({ ...current, route: "device", deviceId }));
-  /** Schedule's lists (no routine), a routine's page, or one of its runs. */
-  const openRoutine = (routineId: string | undefined, runId?: string): void =>
-    navigate((current) => ({ ...current, route: "center", section: "schedule", ...NO_SCHEDULE_PAGE, routineId, runId }));
+  /** How often a form of Schedule was asked for: each time is another, so the page it is on opens it again. */
+  const formsAsked = useRef(0);
+  const formOf = (change: boolean | undefined): number | undefined => (change === true ? ++formsAsked.current : undefined);
+  /** Schedule's lists (no routine), a routine's page with its form open or not, or one of its runs. */
+  const openRoutine = (routineId: string | undefined, runId?: string, change?: boolean): void => {
+    const form = formOf(change);
+    navigate((current) => ({
+      ...current,
+      route: "center",
+      section: "schedule",
+      ...NO_SCHEDULE_PAGE,
+      routineId,
+      runId,
+      scheduleForm: form,
+    }));
+  };
   /** A reminder's page inside Schedule. */
   const openReminder = (reminderId: string): void =>
     navigate((current) => ({ ...current, route: "center", section: "schedule", ...NO_SCHEDULE_PAGE, reminderId }));
-  /** A plain schedule's page inside Schedule. */
-  const openSchedule = (scheduleId: string): void =>
-    navigate((current) => ({ ...current, route: "center", section: "schedule", ...NO_SCHEDULE_PAGE, scheduleId }));
+  /** A plain schedule's page inside Schedule, with its form open or not. */
+  const openSchedule = (scheduleId: string, change?: boolean): void => {
+    const form = formOf(change);
+    navigate((current) => ({ ...current, route: "center", section: "schedule", ...NO_SCHEDULE_PAGE, scheduleId, scheduleForm: form }));
+  };
   /** An idea's prompt, put in a new chat's composer by *Try it* and never sent by it; keyed so the same idea twice lands twice. */
   const [composerSeed, setComposerSeed] = useState<{ readonly text: string; readonly key: number }>();
   const tryIdeaPrompt = (prompt: string, ideaId: string | undefined): void => {

@@ -71,6 +71,7 @@ export function Schedule({
   runId,
   reminderId,
   scheduleId,
+  change,
   reminders: offersReminders = false,
   heartbeat = false,
   onOpenRoutine,
@@ -91,6 +92,8 @@ export function Schedule({
   readonly reminderId?: string | undefined;
   /** The plain schedule the address names: its page instead of the lists. */
   readonly scheduleId?: string | undefined;
+  /** That routine or schedule was opened to be changed, and which time: its form is open. */
+  readonly change?: number | undefined;
   /** Whether the owner offers `reminders`; without it the section is routines and schedules alone. */
   readonly reminders?: boolean | undefined;
   /** Whether the owner offers the heartbeat: Recurring then has its row. */
@@ -198,8 +201,9 @@ export function Schedule({
     return (
       <section className="center-section routines" aria-label={t("center.schedule.title")}>
         <RoutineOverview
-          key={routineId}
+          key={`${routineId}:${change ?? ""}`}
           routineId={routineId}
+          change={change !== undefined}
           revision={heard}
           runId={runId}
           onOpenRun={(next) => onOpenRoutine(routineId, next)}
@@ -217,8 +221,9 @@ export function Schedule({
       return <Deleting undoDelete={undoDelete} rowKey={`schedule:${scheduleId}`} what="schedule" onBack={() => onOpenRoutine(undefined)} />;
     return (
       <SchedulePage
-        key={scheduleId}
+        key={`${scheduleId}:${change ?? ""}`}
         scheduleId={scheduleId}
+        change={change !== undefined}
         revision={heard}
         timeZone={timeZone}
         onBack={() => onOpenRoutine(undefined)}

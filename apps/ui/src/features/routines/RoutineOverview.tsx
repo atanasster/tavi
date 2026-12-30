@@ -78,6 +78,7 @@ const CONFIRM: Readonly<Record<Confirmable, { readonly title: UiKey; readonly me
  */
 export function RoutineOverview({
   routineId,
+  change = false,
   revision = 0,
   runId: openRun,
   onOpenRun,
@@ -87,6 +88,8 @@ export function RoutineOverview({
   timeZone,
 }: {
   readonly routineId: string;
+  /** Opened to be changed: its form is open as it is shown. */
+  readonly change?: boolean;
   /** Moves when the feed reports a routine change: the page is read again. */
   readonly revision?: number;
   /** The run the address names: shown as its own page instead of the routine's. */
@@ -118,7 +121,7 @@ export function RoutineOverview({
     [revision],
   );
   const [olderRuns, setOlderRuns] = useState<readonly RunSummary[]>([]);
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState(change);
   const [confirm, setConfirm] = useState<Confirmable>();
   // Revisions load themselves; a refresh remounts them so they are read again too.
   const [refreshes, setRefreshes] = useState(0);

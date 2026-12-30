@@ -3,11 +3,13 @@ import type { SidebarDevice, TaskListRow } from "@tavi/contracts";
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { focusRowMenu } from "../../../src/features/center/RecurringRow.js";
 import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { ChatsPage } from "../../../src/features/sessions/ChatsPage.js";
 import { DevicePage } from "../../../src/features/sessions/DevicePage.js";
 import type { ChatsView } from "../../../src/features/shell/route.js";
 import { button, clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
+import { chooseFrom, entryName, menuEntries, rowDeeds, rowMenu } from "../../support/menu.js";
 import { listing, taskRow as row } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -34,7 +36,6 @@ async function page(view: ChatsView, pages: Readonly<Record<string, readonly Tas
   const state: CanvasState = { connection: "ready", runs: [], directory: listing([], { devices: [...devices] }) };
   const mark = vi.fn(async () => true);
   const store = { mark, openTask: async () => undefined } as unknown as CanvasStore;
-  const onDelete = vi.fn();
   let gone: (taskId: string) => void = () => undefined;
   function Page() {
     const [deleted, setDeleted] = useState<string>();
@@ -46,7 +47,7 @@ async function page(view: ChatsView, pages: Readonly<Record<string, readonly Tas
         store={store}
         onOpenChat={() => undefined}
         onOpenDevice={() => undefined}
-        onDelete={onDelete}
+        deeds={rowDeeds()}
         deleted={deleted}
       />
     );
@@ -57,7 +58,7 @@ async function page(view: ChatsView, pages: Readonly<Record<string, readonly Tas
     </InWorkspace>,
   );
   const titles = () => [...host.querySelectorAll(".session-title")].map((node) => node.textContent);
-  return { host, asked, mark, titles, onDelete, deleted: async (id: string) => await act(async () => gone(id)) };
+  return { host, asked, mark, titles, deleted: async (id: string) => await act(async () => gone(id)) };
 }
 const placed = (id: string, extra: Partial<TaskListRow> = {}) => row(id, id, { place: { kind: "chat", id }, ...extra });
 
@@ -69,11 +70,23 @@ describe("a section on its own page", () => {
     await clickSettled(button(host, "Load older chats"));
     expect(titles()).toEqual(["a", "b", "c"]);
     expect(button(host, "Load older chats") ?? null).toBeNull();
-    await clickSettled(host.querySelector('[aria-label="Archive c"]'));
+    await chooseFrom(rowMenu(host, "c"), "Archive");
     expect(mark).toHaveBeenCalledWith([{ kind: "chat", id: "c" }], { archived: true });
     expect(titles()).toEqual(["a", "b"]);
     await deleted("a");
     expect(titles()).toEqual(["b"]);
+  });
+
+  it("gives focus back to the row on this page, where the list beside it has the same", async () => {
+    const { host } = await page("mine", { "": [placed("a")] });
+    const beside = document.createElement("div");
+    beside.dataset["rowKey"] = "row:chat:a";
+    beside.innerHTML = '<button aria-haspopup="menu"></button>';
+    document.body.prepend(beside);
+    focusRowMenu("row:chat:a", host);
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    expect(document.activeElement).toBe(rowMenu(host, "a"));
+    beside.remove();
   });
 
   it("asks for the archived ones, and for a search", async () => {
@@ -98,7 +111,8 @@ describe("a section on its own page", () => {
     expect(asked[0]).toMatchObject({ section: "devices", archived: "any" });
     expect(titles()).toEqual(["Lamp", "Old lamp", "Left behind"]);
     expect(host.textContent).toContain("Earlier chats with devices");
-    expect(host.querySelector('[aria-label="Show Old lamp in the list"]')).not.toBeNull();
+    await clickSettled(rowMenu(host, "Old lamp"));
+    expect(menuEntries().map(entryName)).toContain("Show in the list");
   });
 
   it("holds the archive of every kind, hidden devices among it", async () => {

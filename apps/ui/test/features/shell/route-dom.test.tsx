@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseFrom, rowMenu } from "../../support/menu.js";
 import { initialRunState, type RunState } from "@tavi/client/browser";
 import { act } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -620,7 +621,7 @@ describe("the page's address in the shell", () => {
     };
     const page = await mount(<App store={store} client={owner} workspaceId="default" navigation={address.navigation} />);
     expect(page.querySelector("main")?.textContent).toContain("the old one");
-    await click(page.querySelector('[aria-label="Delete the old one"]'));
+    await chooseFrom(rowMenu(page, "the old one"), "Delete chat…");
     const dialog = document.querySelector('[role="dialog"], dialog') as HTMLElement;
     await click([...dialog.querySelectorAll("button")].find((one) => one.textContent === "Delete chat"));
     await act(async () => await flush(3, 0));

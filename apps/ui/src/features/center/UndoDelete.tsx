@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { errorMessage } from "@tavi/contracts/util";
 
 import type { ActionTone } from "../../hooks/use-action.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
+import { ToastBody } from "../../ui/ToastBody.js";
 import { focusRowMenu } from "./RecurringRow.js";
 
 /** How long a delete waits for its Undo before the owner is asked. */
@@ -250,7 +251,7 @@ export function UndoToast({ undo, delayMs = UNDO_DELETE_MS }: { readonly undo: U
   return (
     <div className="undo-toast-region" role="status">
       {undo.held === undefined ? null : (
-        <ToastBody key={undo.held.key} undo={undo} hadFocus={hadFocus} given={given}>
+        <ToastBody key={undo.held.key} wait={undo} hadFocus={hadFocus} given={given}>
           <span className="undo-toast-text">{t("center.undoDelete.deleted", { name: undo.held.name })}</span>
           <Button
             ref={button}
@@ -264,61 +265,6 @@ export function UndoToast({ undo, delayMs = UNDO_DELETE_MS }: { readonly undo: U
           <span className="need-undo-bar" aria-hidden="true" style={{ animationDuration: `${delayMs}ms` }} />
         </ToastBody>
       )}
-    </div>
-  );
-}
-
-/**
- * The toast itself: it holds the wait while the person gives it focus or the pointer (not the focus it was given as
- * it opened), and records, as it closes, whether it had focus.
- */
-function ToastBody({
-  undo,
-  hadFocus,
-  given,
-  children,
-}: {
-  readonly undo: UndoDelete;
-  readonly hadFocus: { current: boolean };
-  /** Set while the toast moves focus to Undo itself. */
-  readonly given: { readonly current: boolean };
-  readonly children: ReactNode;
-}) {
-  const body = useRef<HTMLDivElement>(null);
-  const focused = useRef(false);
-  const hovered = useRef(false);
-  // Runs before the toast leaves the page, while focus is still in it; a wait it held goes on.
-  useLayoutEffect(
-    () => () => {
-      hadFocus.current = body.current?.contains(document.activeElement) === true;
-      undo.resume();
-    },
-    [hadFocus, undo.resume],
-  );
-  return (
-    <div
-      ref={body}
-      className={undo.paused ? "undo-toast undo-toast-paused" : "undo-toast"}
-      onFocus={(event) => {
-        if (given.current || event.currentTarget.contains(event.relatedTarget)) return;
-        focused.current = true;
-        undo.pause();
-      }}
-      onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget) || !focused.current) return;
-        focused.current = false;
-        if (!hovered.current) undo.resume();
-      }}
-      onPointerEnter={() => {
-        hovered.current = true;
-        undo.pause();
-      }}
-      onPointerLeave={() => {
-        hovered.current = false;
-        if (!focused.current) undo.resume();
-      }}
-    >
-      {children}
     </div>
   );
 }

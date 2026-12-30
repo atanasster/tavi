@@ -2,6 +2,7 @@ import {
   isPlumbingOrigin,
   CHAT_INSTRUCTIONS_HISTORY_MAX,
   ChatContextAnswerSchema,
+  ChatContextAfreshAnswerSchema,
   ChatContextCompactAnswerSchema,
   ChatContextRewindAnswerSchema,
   ChatContextExportAnswerSchema,
@@ -13,6 +14,7 @@ import {
   TASK_TITLE_MAX,
   TaviError,
   type ChatContextAnswer,
+  type ChatContextAfreshAnswer,
   type ChatContextCompactAnswer,
   type ChatContextRewindAnswer,
   type ChatContextExportAnswer,
@@ -25,6 +27,7 @@ import {
   type MemoryRecord,
   type MemoryServicePort,
   type PersistencePort,
+  keyedError,
 } from "@tavi/contracts";
 
 import { pendingRoundRefusal, refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
@@ -45,6 +48,8 @@ export interface ChatContextDependencies {
   readonly dropRetainedEvents?: (taskId: string, before?: string) => void;
   /** Fresh context: the chat's next message starts a new epoch. Absent, `compact` is refused. */
   readonly requestFreshContext?: (taskId: string) => Promise<void>;
+  /** Has a chat go on as a new one would; false while something runs or waits there. Absent, `afresh` is refused. */
+  readonly beginAfresh?: (taskId: string) => Promise<boolean>;
   /**
    * The chat's own folder and its size, which `forget`
    * names since it never touches files; absent, or failing, the answer has
@@ -298,6 +303,7 @@ export async function chatContextCommand(
     | ChatContextHistoryAnswer
     | ChatContextExportAnswer
     | ChatContextForgetAnswer
+    | ChatContextAfreshAnswer
     | ChatContextCompactAnswer
     | ChatContextRewindAnswer
   >
@@ -426,6 +432,14 @@ export async function chatContextCommand(
         if (deps.requestFreshContext === undefined) throw new TaviError("UNSUPPORTED", "This owner cannot start a fresh context");
         await deps.requestFreshContext(payload.taskId);
         return { ok: true, result: ChatContextCompactAnswerSchema.parse({ taskId: payload.taskId, freshContext: "next-message" }) };
+      }
+      case "afresh": {
+        const chat = await chatOfDelegated(deps, payload.taskId);
+        if (chat !== undefined)
+          throw new TaviError("INVALID_INPUT", `Task ${payload.taskId} is an agent's task; start its chat afresh, ${chat}`);
+        if (deps.beginAfresh === undefined) throw new TaviError("UNSUPPORTED", "This owner cannot start a chat afresh");
+        if (!(await deps.beginAfresh(payload.taskId))) throw keyedError("CONFLICT", "error.chat.notAfresh");
+        return { ok: true, result: ChatContextAfreshAnswerSchema.parse({ taskId: payload.taskId, afresh: true }) };
       }
       case "rewind": {
         // A worker is no chat: what it was asked is its chat's to take back.
