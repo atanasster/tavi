@@ -764,6 +764,35 @@ body.sidebar-resizing * {
   margin-bottom: var(--space-3);
 }
 
+/* What is done with the rows ticked, in reach while a long list scrolls beneath it. */
+.tick-bar {
+  position: sticky;
+  top: calc(-1 * var(--space-6));
+  z-index: var(--z-raised);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) 0;
+  background: hsl(var(--background));
+}
+
+.delete-progress {
+  width: 100%;
+}
+
+/* A row past the screen is not laid out until it comes near: a list may hold thousands. */
+.chats-page .session-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--control-height);
+}
+
+/* What such a row draws past its edge is cut off, a focus ring too. */
+.chats-page .session-item :focus-visible {
+  outline-offset: calc(-1 * var(--outline-width));
+}
+
 .chats-page-part {
   margin: var(--space-4) 0 var(--space-2);
   font-size: var(--text-base);

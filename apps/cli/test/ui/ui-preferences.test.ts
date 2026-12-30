@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HOUSEHOLD_PRINCIPAL_ID, type SidebarChange, type SidebarPlace } from "@tavi/contracts";
+import { HOUSEHOLD_PRINCIPAL_ID, SIDEBAR_MARK_LIMIT, type SidebarChange, type SidebarPlace } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatViewer } from "../../src/features/tasks/access.js";
 import { takeOverFormerMarks, uiPreferencesCommand } from "../../src/features/ui/preferences.js";
@@ -75,6 +75,26 @@ describe("ui-preferences", () => {
     expect(await pinned("operator")).toEqual(["trip"]);
     expect(await pinned("p-sam")).toEqual([]);
     expect(await mark(viewer("operator"), [place("gone")])).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  });
+
+  it("marks as many at once as a page may name, asking the store for one after another", async () => {
+    const { chat, mark, repositories } = await opened();
+    const ids = Array.from({ length: SIDEBAR_MARK_LIMIT }, (_, n) => `c${String(n)}`);
+    for (const id of ids) await chat(id);
+    const { sidebar } = repositories;
+    const { chatIn } = sidebar;
+    let [now, most] = [0, 0];
+    vi.spyOn(sidebar, "chatIn").mockImplementation(async (...asked) => {
+      most = Math.max(most, (now += 1));
+      return await chatIn.apply(sidebar, asked).finally(() => (now -= 1));
+    });
+    const marked = await mark(
+      viewer("operator"),
+      ids.map((id) => place(id)),
+      { archived: true },
+    );
+    expect(marked).toEqual({ ok: true, result: { marked: SIDEBAR_MARK_LIMIT } });
+    expect(most).toBe(1);
   });
 
   it("answers somebody else's chat as it answers none", async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { SidebarDevice, TaskListRow } from "@tavi/contracts";
+import type { SidebarChange, SidebarDevice, SidebarPlace, TaskListRow } from "@tavi/contracts";
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,13 +18,27 @@ afterEach(unmountAll);
 const LAMP: SidebarDevice = { id: "lamp", name: "Lamp", room: "Hall", connected: true, reading: { value: 21.4, unit: "°C" } };
 
 /** One page of the list, whose owner answers `pages` by the cursor asked for. */
-async function page(view: ChatsView, pages: Readonly<Record<string, readonly TaskListRow[]>>, devices: readonly SidebarDevice[] = []) {
+async function page(
+  view: ChatsView,
+  pages: Readonly<Record<string, readonly TaskListRow[]>>,
+  devices: readonly SidebarDevice[] = [],
+  /** What deleting each chat, or reading the page of each cursor, is refused with; those it does not name are answered. */
+  refusals: Readonly<Record<string, string>> = {},
+) {
   const asked: Record<string, unknown>[] = [];
   const client = {
     request: async (_command: string, payload: unknown) => {
       const input = payload as Record<string, unknown>;
       asked.push(input);
+      if (input["action"] === "delete") {
+        const message = refusals[input["taskId"] as string];
+        return message === undefined
+          ? { ok: true, result: { taskId: input["taskId"], memories: 0 } as never }
+          : { ok: false, error: { code: "CONFLICT", message } };
+      }
       const at = (input["cursor"] as string | undefined) ?? "";
+      const refused = refusals[`page ${at}`];
+      if (refused !== undefined) return { ok: false, error: { code: "CONFLICT", message: refused } };
       const next = Object.keys(pages)[Object.keys(pages).indexOf(at) + 1];
       return {
         ok: true,
@@ -32,13 +46,19 @@ async function page(view: ChatsView, pages: Readonly<Record<string, readonly Tas
       } as never;
     },
   };
-  const state: CanvasState = { connection: "ready", runs: [], directory: listing([], { devices: [...devices] }) };
-  const mark = vi.fn(async () => true);
-  const store = { mark, openTask: async () => undefined } as unknown as CanvasStore;
+  const fresh = (): CanvasState => ({ connection: "ready", runs: [], directory: listing([], { devices: [...devices] }) });
+  const mark = vi.fn(async (places: readonly SidebarPlace[], _change: SidebarChange) => places.length);
+  const arrange = vi.fn(async () => true);
+  const said = vi.fn();
+  const onDeleted = vi.fn();
+  const store = { mark, arrange, openTask: async () => undefined } as unknown as CanvasStore;
   let gone: (taskId: string) => void = () => undefined;
+  let refresh: (state: CanvasState) => void = () => undefined;
   function Page() {
     const [deleted, setDeleted] = useState<string>();
     gone = setDeleted;
+    const [state, setState] = useState(fresh);
+    refresh = setState;
     return (
       <ChatsPage
         view={view}
@@ -46,8 +66,9 @@ async function page(view: ChatsView, pages: Readonly<Record<string, readonly Tas
         store={store}
         onOpenChat={() => undefined}
         onOpenDevice={() => undefined}
-        deeds={rowDeeds()}
+        deeds={{ ...rowDeeds(), say: said }}
         deleted={deleted}
+        onDeleted={onDeleted}
       />
     );
   }
@@ -57,9 +78,178 @@ async function page(view: ChatsView, pages: Readonly<Record<string, readonly Tas
     </InWorkspace>,
   );
   const titles = () => [...host.querySelectorAll(".session-title")].map((node) => node.textContent);
-  return { host, asked, mark, titles, deleted: async (id: string) => await act(async () => gone(id)) };
+  return {
+    host,
+    asked,
+    mark,
+    arrange,
+    said,
+    onDeleted,
+    titles,
+    deleted: async (id: string) => await act(async () => gone(id)),
+    /** The sidebar's list was read again. */ moved: async () => {
+      await act(async () => refresh(fresh()));
+      await settle();
+    },
+  };
 }
 const placed = (id: string, extra: Partial<TaskListRow> = {}) => row(id, id, { place: { kind: "chat", id }, ...extra });
+
+const boxes = (host: ParentNode) => [...host.querySelectorAll<HTMLInputElement>('.session-item input[type="checkbox"]')];
+const dialog = () => document.querySelector("dialog") as HTMLElement;
+
+describe("several rows of a page at once", () => {
+  const mine = (id: string, extra: Partial<TaskListRow> = {}) => placed(id, { section: "mine", principalId: "operator", ...extra });
+
+  it("are ticked in the place of their links and menus, and archived together, with one way back", async () => {
+    const { host, mark, said, titles } = await page("mine", { "": [mine("a", { pinned: true }), mine("b"), mine("c")] });
+    expect(boxes(host)).toHaveLength(0);
+    await clickSettled(button(host, "Select"));
+    expect(host.querySelectorAll("a.session, .row-menu")).toHaveLength(0);
+    expect(button(host, "Archive")?.disabled).toBe(true);
+    for (const box of boxes(host).slice(0, 2)) await clickSettled(box);
+    expect(host.textContent).toContain("2 selected");
+    await clickSettled(button(host, "Archive"));
+    const both = ["a", "b"].map((id) => ({ kind: "chat", id }));
+    expect(mark.mock.calls).toEqual([[both, { archived: true }]]);
+    expect(titles()).toEqual(["c"]);
+    expect(host.textContent).toContain("0 selected");
+    const [text, back] = said.mock.calls[0] as [string, { undo: () => void }];
+    expect(text).toBe("Archived 2.");
+    await act(async () => back.undo());
+    // One that was pinned is pinned again.
+    expect(mark.mock.calls.slice(1)).toEqual([
+      [both, { archived: false }],
+      [[both[0]], { pinned: true }],
+    ]);
+    await clickSettled(button(host, "Select all shown"));
+    await clickSettled(button(host, "Mark as unread"));
+    expect(mark.mock.calls.at(-1)?.[1]).toEqual({ read: false });
+    await clickSettled(button(host, "Done"));
+    expect(boxes(host)).toHaveLength(0);
+  });
+
+  it("are not said to be archived once that was refused", async () => {
+    const { host, mark, said } = await page("mine", { "": [mine("a")] });
+    mark.mockResolvedValue(0);
+    await clickSettled(button(host, "Select"));
+    await clickSettled(boxes(host)[0]);
+    await clickSettled(button(host, "Archive"));
+    expect(said.mock.calls.map(([text]) => text as string)).toEqual(["Archived 1.", "That could not be saved. Try again."]);
+  });
+
+  it("say how many were archived where the owner took some, bring those back, and list the rest again", async () => {
+    const { host, mark, said, titles, asked } = await page("mine", { "": [mine("a"), mine("b", { pinned: true }), mine("c")] });
+    mark.mockResolvedValueOnce(2);
+    await clickSettled(button(host, "Select"));
+    await clickSettled(button(host, "Select all shown"));
+    await clickSettled(button(host, "Archive"));
+    await settle();
+    const [text, back] = said.mock.calls.at(-1) as [string, { undo: () => void }];
+    expect(text).toBe("Only 2 could be saved. Try again for the rest.");
+    expect(asked).toHaveLength(2);
+    expect(titles()).toEqual(["a", "b", "c"]);
+    await act(async () => back.undo());
+    expect(mark.mock.calls.slice(1)).toEqual([
+      [["a", "b"].map((id) => ({ kind: "chat", id })), { archived: false }],
+      [[{ kind: "chat", id: "b" }], { pinned: true }],
+    ]);
+  });
+
+  it("stay off the page while their mark is being saved, though the list is read meanwhile", async () => {
+    const { host, mark, titles, moved, asked } = await page("mine", { "": [mine("a"), mine("b")] });
+    let kept = (_count: number): void => undefined;
+    mark.mockReturnValueOnce(
+      new Promise((resolve) => {
+        kept = resolve;
+      }),
+    );
+    await clickSettled(button(host, "Select"));
+    await clickSettled(boxes(host)[0]);
+    await clickSettled(button(host, "Archive"));
+    await moved();
+    expect(asked).toHaveLength(2);
+    expect(titles()).toEqual(["b"]);
+    await act(async () => kept(1));
+    expect(titles()).toEqual(["b"]);
+  });
+
+  it("leave the keyboard on what comes next, at every step", async () => {
+    const { host } = await page("mine", { "": [mine("a"), mine("b")] }, [], { b: "It is answering now." });
+    const bar = () => host.querySelector(".tick-bar");
+    // As a browser does, a press moves focus to what was pressed.
+    const press = async (pressed: HTMLElement | undefined) => {
+      act(() => pressed?.focus());
+      await clickSettled(pressed);
+    };
+    await press(button(host, "Select"));
+    expect(document.activeElement).toBe(bar());
+    await press(boxes(host)[0]);
+    await press(button(host, "Mark as read"));
+    expect(document.activeElement).toBe(bar());
+    await press(button(host, "Select all shown"));
+    await press(button(host, "Delete…"));
+    const status = dialog().querySelector('[role="status"]');
+    expect(status?.textContent).toBe("");
+    act(() => button(dialog(), "Delete 2 chats")?.click());
+    expect(document.activeElement).toBe(button(dialog(), "Stop"));
+    await settle();
+    expect(document.activeElement).toBe(button(dialog(), "Close"));
+    // The same region all along, so what comes into it is read.
+    expect(dialog().querySelector('[role="status"]')).toBe(status);
+    expect(status?.textContent).toBe("Deleted 1 chat.1 could not be deleted:");
+    await press(button(dialog(), "Close"));
+    expect(document.activeElement).toBe(bar());
+    await press(button(host, "Done"));
+    expect(document.activeElement).toBe(button(host, "Select"));
+  });
+
+  it("offers no read mark for what was said to a device", async () => {
+    const { host } = await page("devices", { "": [placed("Left behind", { section: "devices", deviceId: "gone" })] });
+    await clickSettled(button(host, "Select"));
+    await clickSettled(button(host, "Select all shown"));
+    expect(button(host, "Mark as unread")?.disabled).toBe(true);
+    expect(button(host, "Archive")?.disabled).toBe(false);
+  });
+
+  it("are deleted one by one, where they may be, and what was refused is said by name", async () => {
+    const rows = [mine("a"), mine("b"), mine("c"), mine("hers", { principalId: "maya", members: ["operator"], section: "shared" })];
+    const { host, asked, titles, onDeleted } = await page("mine", { "": rows }, [], { b: "It is answering now." });
+    await clickSettled(button(host, "Select"));
+    await clickSettled(button(host, "Select all shown"));
+    await clickSettled(button(host, "Delete…"));
+    expect(dialog().textContent).toContain("Delete 3 chats?");
+    expect(dialog().textContent).toContain("1 more that you selected stays");
+    await clickSettled(dialog().querySelector('input[type="checkbox"]'));
+    await clickSettled(button(dialog(), "Delete 3 chats"));
+    await settle();
+    expect(asked.filter(({ action }) => action === "delete").map(({ taskId, keepMemory }) => [taskId, keepMemory])).toEqual([
+      ["a", true],
+      ["b", true],
+      ["c", true],
+    ]);
+    expect(onDeleted.mock.calls).toEqual([["a"], ["c"]]);
+    expect(dialog().textContent).toContain("Deleted 2 chats.");
+    expect(dialog().textContent).toContain("b: It is answering now.");
+    await clickSettled(button(dialog(), "Close"));
+    expect(dialog()).toBeNull();
+    expect(titles()).toEqual(["b", "hers"]);
+  });
+
+  it("stop being deleted when that is asked, and the rest stay", async () => {
+    const { host, asked, said } = await page("mine", { "": [mine("a"), mine("b"), mine("c")] });
+    await clickSettled(button(host, "Select"));
+    await clickSettled(button(host, "Select all shown"));
+    await clickSettled(button(host, "Delete…"));
+    // Asked before the first is over: it is, and no other begins.
+    act(() => button(dialog(), "Delete 3 chats")?.click());
+    act(() => button(dialog(), "Stop")?.click());
+    await settle();
+    expect(asked.filter(({ action }) => action === "delete")).toHaveLength(1);
+    expect(dialog()).toBeNull();
+    expect(said).toHaveBeenCalledWith("Deleted 1 chat.");
+  });
+});
 
 describe("a section on its own page", () => {
   it("lists its chats a page at a time, and drops one that is archived or deleted", async () => {
@@ -74,6 +264,61 @@ describe("a section on its own page", () => {
     expect(titles()).toEqual(["a", "b"]);
     await deleted("a");
     expect(titles()).toEqual(["b"]);
+  });
+
+  it("reads its next page as the foot of the list comes near, and leaves it to the button once one is refused", async () => {
+    const seen: (() => void)[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(near: (entries: readonly { isIntersecting: boolean }[]) => void) {
+          seen.push(() => near([{ isIntersecting: true }]));
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const refusals: Record<string, string> = {};
+      const pages = { "": [placed("a")], two: [placed("b")], three: [placed("c")], four: [placed("d")] };
+      const { host, asked, titles } = await page("mine", pages, [], refusals);
+      expect(titles()).toEqual(["a"]);
+      for (const wanted of [
+        ["a", "b"],
+        ["a", "b", "c"],
+      ]) {
+        await act(async () => seen.at(-1)?.());
+        await settle();
+        expect(titles()).toEqual(wanted);
+      }
+      expect(asked.map(({ cursor }) => cursor)).toEqual([undefined, "two", "three"]);
+      refusals["page four"] = "The owner is busy.";
+      await act(async () => seen.at(-1)?.());
+      await settle();
+      expect(host.textContent).toContain("The owner is busy.");
+      const watched = seen.length;
+      await act(async () => seen.at(-1)?.());
+      expect(seen).toHaveLength(watched);
+      expect(asked).toHaveLength(4);
+      delete refusals["page four"];
+      await clickSettled(button(host, "Load older chats"));
+      expect(asked.at(-1)).toMatchObject({ cursor: "four" });
+      expect(titles()).toEqual(["a", "b", "c", "d"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("folds one room of many devices", async () => {
+    const devices = Array.from(
+      { length: 13 },
+      (_, at): SidebarDevice => ({ id: `d${at}`, name: `D${at}`, room: at === 0 ? "Attic" : "Hall", connected: true }),
+    );
+    const { host, arrange } = await page("devices", { "": [] }, devices);
+    const fold = [...host.querySelectorAll<HTMLElement>(".group-room button")].find((one) => one.textContent?.startsWith("Attic"));
+    expect(fold?.getAttribute("aria-expanded")).toBe("true");
+    await clickSettled(fold);
+    expect(arrange).toHaveBeenCalledWith({ foldedRooms: ["Attic"] });
   });
 
   it("gives focus back to the row on this page, where the list beside it has the same", async () => {

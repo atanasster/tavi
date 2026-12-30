@@ -50,8 +50,9 @@ export async function uiPreferencesCommand(
     return taskId !== undefined && chatAccess(viewer, await tasks.get(taskId)) !== undefined;
   };
   // A page that was open while a chat was deleted still names it: the others are marked all the same.
-  const there = await Promise.all(input.places.map(isListed));
-  const places = input.places.filter((_, index) => there[index]);
+  const places: SidebarPlace[] = [];
+  // One after another: a page of ticked rows, all looked up at once, is more than the store takes.
+  for (const place of input.places) if (await isListed(place)) places.push(place);
   // One answer for what is not there and for what is somebody else's.
   if (places.length === 0) return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.places[0]?.id ?? "" });
   await sidebar.mark(whose, places, input.change, now());

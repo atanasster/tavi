@@ -76,7 +76,7 @@ function fakeStore(initial: CanvasState) {
     replyToNotice: () => undefined,
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
-    mark: async () => true,
+    mark: async (places) => places.length,
     arrange: async () => true,
     forget: () => undefined,
     openTask: async (taskId) => void opened.push(taskId),
@@ -1534,7 +1534,7 @@ it("shows the pins and archive that come with the list, and marks a row in the s
     ...fake.store,
     mark: async (chosen, change) => {
       marked.push([chosen.map(({ id }) => id), change]);
-      return true;
+      return chosen.length;
     },
   };
   const page = await mount(<App store={store} client={silent} workspaceId="default" />);
@@ -1549,6 +1549,41 @@ it("shows the pins and archive that come with the list, and marks a row in the s
     [["plain"], { pinned: true }],
     [["plain"], { archived: true }],
   ]);
+});
+
+it("deletes all the chats ticked on a section's page, the one last open among them, and stays on it", async () => {
+  window.history.replaceState(null, "", "/chats/mine");
+  const rows = ["one", "open", "last"].map((id) =>
+    taskRow(id, id, { place: { kind: "chat", id }, section: "mine", principalId: "operator" }),
+  );
+  const fake = fakeStore({
+    connection: "ready",
+    runs: [run("live", "open", { taskId: "open", status: "completed" })],
+    directory: listing(rows),
+  });
+  const gone: unknown[] = [];
+  const client: SettingsClient = {
+    request: async (_command, payload) => {
+      const asked = payload as Record<string, unknown>;
+      if (asked["action"] === "delete") {
+        gone.push(asked["taskId"]);
+        return { ok: true, result: { taskId: asked["taskId"], memories: 0 } as never };
+      }
+      if (asked["action"] === "list") return { ok: true, result: { action: "list", rows, truncated: false } as never };
+      return { ok: false, error: { code: "INVALID_INPUT", message: "not in this test" } } as never;
+    },
+  };
+  const page = await mount(<App store={fake.store} client={client} workspaceId="default" navigation={window} />);
+  await flush();
+  const main = page.querySelector("main") as HTMLElement;
+  await click(button(main, "Select"));
+  await click(button(main, "Select all shown"));
+  await click(button(main, "Delete…"));
+  await click(button(document.querySelector("dialog") as HTMLElement, "Delete 3 chats"));
+  await flush();
+  expect(gone).toEqual(["one", "open", "last"]);
+  expect(window.location.pathname).toBe("/chats/mine");
+  window.history.replaceState(null, "", "/");
 });
 
 it("says the chats list is empty only once the owner answered with nothing, never beside a refusal", async () => {

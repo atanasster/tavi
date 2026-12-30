@@ -234,7 +234,8 @@ export function App({
     start();
     foldOnPhone();
   };
-  const deletion = useChatDeletion(store, current?.taskId, leaveChat);
+  // A list on its own page stays, whichever of its chats is deleted: the rest of several ticked there are yet to go.
+  const deletion = useChatDeletion(store, route === "chats" ? undefined : current?.taskId, leaveChat);
   const atHome = useAtHomeValue({
     client,
     me: me === undefined ? undefined : principal,
@@ -720,6 +721,7 @@ export function App({
                   store={store}
                   rowDeeds={rows.deeds}
                   deleted={deletion.deleted}
+                  onDeleted={deletion.onDeleted}
                 />
               )}
             </ViewBoundary>

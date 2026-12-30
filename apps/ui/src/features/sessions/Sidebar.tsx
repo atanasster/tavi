@@ -22,7 +22,7 @@ import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { ArrangeList } from "./ArrangeList.js";
 import { sessionFilters } from "./sessions.js";
-import { deviceItems, devicesNamed, sidebarView, withFold, type Listed } from "./sidebar-layout.js";
+import { deviceItems, devicesNamed, sidebarView, withFold, withRoomFold, type Listed } from "./sidebar-layout.js";
 import type { OnScreen, RowActions, RowFrame } from "./SidebarRow.js";
 import { Rows, SidebarSection } from "./SidebarSection.js";
 import { useChatPages } from "./use-chat-pages.js";
@@ -87,8 +87,8 @@ export function Sidebar({
     if (needs === 0) setOnlyNeeds(false);
   }, [needs]);
 
-  const save = async (saving: Promise<boolean>): Promise<void> => setError((await saving) ? undefined : t("sessions.notSaved"));
-  const arrange = (layout: SidebarLayout): void => void save(store.arrange(layout));
+  const keep = (saved: boolean): void => setError(saved ? undefined : t("sessions.notSaved"));
+  const arrange = (layout: SidebarLayout): void => void store.arrange(layout).then(keep);
   const actions: RowActions = {
     openChat: (taskId) =>
       void store.openTask(taskId).then(
@@ -96,7 +96,11 @@ export function Sidebar({
         (failure: unknown) => setError(errorMessage(failure)),
       ),
     openDevice: onOpenDevice,
-    mark: (places, change) => void save(store.mark(places, change)),
+    mark: async (places, change) => {
+      const saved = await store.mark(places, change);
+      keep(saved === places.length);
+      return saved;
+    },
     deeds,
   };
   const frame: RowFrame = { actions, onScreen, context };
@@ -185,9 +189,19 @@ export function Sidebar({
             <SidebarSection
               key={one.section}
               view={one}
-              rooms={one.section === "devices" && sidebar?.layout.byRoom !== false && one.items.some(({ kind }) => kind === "device")}
               frame={frame}
               onFold={onlyNeeds || sidebar === undefined ? undefined : () => arrange(withFold(sidebar.layout, one.section))}
+              onFoldRoom={(room) =>
+                sidebar === undefined
+                  ? undefined
+                  : arrange(
+                      withRoomFold(
+                        sidebar.layout,
+                        room,
+                        sidebar.devices.map((device) => device.room),
+                      ),
+                    )
+              }
               onAll={() => onChats(one.section)}
             />
           ))}
@@ -254,10 +268,7 @@ function Found({
   }, [settled, count, query]);
   useAnnounce(said);
   const wrong = refused ?? found.error;
-  const mark: RowActions["mark"] = (places, change) => {
-    found.marked(places, change);
-    frame.actions.mark(places, change);
-  };
+  const mark: RowActions["mark"] = (places, change) => found.marked(places, change, frame.actions.mark(places, change));
   return (
     <>
       {wrong === undefined ? null : <Failure alert={false}>{wrong}</Failure>}

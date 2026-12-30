@@ -102,6 +102,12 @@ describe("a device in a shared room, in a browser", () => {
     // The list marks the option a moment after the key.
     await page.locator("[data-highlighted]", { hasText: "Everyone at home" }).waitFor();
     await page.keyboard.press("Enter");
+    // What Sam wrote for it would go with that, and only Sam reads it: it is asked first.
+    await page.getByText("If they wrote what it is for, that is deleted").waitFor();
+    expect(await faults(page)).toEqual([]);
+    expect(holder()).toBe(SAM);
+    await page.getByRole("button", { name: "Change", exact: true }).focus();
+    await page.keyboard.press("Enter");
     await waitFor(() => holder() === HOUSEHOLD_PRINCIPAL_ID);
     await page.getByText("Admins can read what is said to it").waitFor();
   }, 90_000);

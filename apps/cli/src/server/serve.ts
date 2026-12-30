@@ -349,7 +349,18 @@ import {
 import { type EmbodimentEvent, embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
-import { isPipeEndpoint, newPipeEndpoint, ownedHere, prefixedId, privacyProblem, protectPipe, sha256Hex, sleep } from "@tavi/node-kit";
+import {
+  isPipeEndpoint,
+  newPipeEndpoint,
+  ownedHere,
+  prefixedId,
+  privacyProblem,
+  protectPipe,
+  serialLock,
+  type SerialLock,
+  sha256Hex,
+  sleep,
+} from "@tavi/node-kit";
 import {
   type IpcConnection,
   type RunEventSubscription,
@@ -1821,6 +1832,8 @@ const namedHushOf = new WeakMap<ServedDevice, Set<() => void>>();
 
 /** Who is told of the devices that another may reach, of each owner: read again when a person lets it something, or no more. */
 const peersToldOf = new WeakMap<TaviRuntime, Set<() => Promise<void>>>();
+/** One device's others are read after another's: any change is told to all, and all at once are more than the store takes. */
+const peersInTurn = new WeakMap<TaviRuntime, SerialLock>();
 const peersMayDiffer = (runtime: TaviRuntime): void => peersToldOf.get(runtime)?.forEach((again) => void again());
 
 /** What each owner remembers of the home's readings. */
@@ -1992,19 +2005,24 @@ function watchNamedDevice(
     releases.push(settingsOf(runtime).watch(deviceId, (ask) => connection.sendEvent(subscriptionId, { ...envelope(), ...ask })));
     const told = peersToldOf.get(runtime) ?? new Set();
     peersToldOf.set(runtime, told);
+    const inTurn = peersInTurn.get(runtime) ?? serialLock();
+    peersInTurn.set(runtime, inTurn);
     releases.push(
       watchTold(
         async () =>
-          await peersOf(
-            {
-              registry: devices,
-              repositories: runtime.store.asPort().repositories,
-              look: async (id) => {
-                const other = devices.get(id);
-                return other === undefined ? undefined : await look(other);
-              },
-            },
-            deviceId,
+          await inTurn(
+            async () =>
+              await peersOf(
+                {
+                  registry: devices,
+                  repositories: runtime.store.asPort().repositories,
+                  look: async (id) => {
+                    const other = devices.get(id);
+                    return other === undefined ? undefined : await look(other);
+                  },
+                },
+                deviceId,
+              ),
           ),
         (again) => {
           told.add(again);

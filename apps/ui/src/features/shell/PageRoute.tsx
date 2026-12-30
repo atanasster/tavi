@@ -94,6 +94,7 @@ export function PageRoute({
   viewed,
   onView,
   deleted,
+  onDeleted,
 }: {
   readonly route: Exclude<ReturnType<typeof usePageRoute>["page"]["route"], "chat">;
   readonly page: ReturnType<typeof usePageRoute>["page"];
@@ -145,6 +146,7 @@ export function PageRoute({
   readonly viewed: DeviceViewed | undefined;
   readonly onView: (viewed: DeviceViewed) => void;
   readonly deleted: string | undefined;
+  readonly onDeleted: (taskId: string) => void;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -177,6 +179,7 @@ export function PageRoute({
           onOpenDevice={openDevice}
           deeds={rowDeeds}
           deleted={deleted}
+          onDeleted={onDeleted}
         />
       ) : route === "device" && page.deviceId !== undefined ? (
         <DevicePage

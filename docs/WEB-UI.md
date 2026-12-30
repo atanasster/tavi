@@ -390,8 +390,7 @@ The list is Home, what you pinned, and then five sections: **My chats**, **Peopl
 are in with others at home), **Devices**, and **Automatic** (the chats of
 schedules, reminders, routines and `tavi run`). An empty section is not
 shown. Each has its name and how many it holds, shows its first rows, and ends in
-**See all**, which opens the section on a page of its own (`/chats/mine`) with
-a search and the older chats a page at a time.
+**See all**, which opens the section [on a page of its own](#a-section-on-its-own-page).
 
 A row is a picture of what it is, its name, and one thing at the right: **Needs
 you**, **Working…**, **Failed** until you have opened it, or when it was last
@@ -417,7 +416,7 @@ reads **Working…** as soon as it is sent.
 - The button beside the search has **Arrange the list…**, where sections are moved, hidden
   or shown and devices stand by room or not, **All devices** and **Archived chats**. How you
   arranged and folded the list is kept for you by the owner, so it is the same on
-  every screen.
+  every screen. With more than 12 devices you can fold each room on its own: press its name, which also says how many are in it.
 - **⋯** on a row is everything it can do, in a menu: a right click on the row opens it
   too, and on a touch screen a finger held on it. At phone width it is a sheet at the
   foot. Beside most entries stands the letter that chooses it while the menu is open.
@@ -467,6 +466,17 @@ reads **Working…** as soon as it is sent.
   opens it, whichever route you were on.
 - A worker is never listed as a chat: the chat that delegated to it carries its
   need, and reads **Needs you**, Home too.
+
+#### A section on its own page
+
+**See all** opens a section whole (`/chats/mine`), with a search of its own. Older chats are read 50 at a time as you
+scroll towards the foot, or with **Load older chats** there. **Archived** shows those you put away instead.
+
+**Select** puts a box before each row, to do one thing with many: **Archive** or **Unarchive** (with **Undo**), **Mark as
+read**, **Mark as unread**, and **Delete…**. **Select all shown** takes every row on the page, not those a folded room
+holds or that are still to be read. Deleting asks once and says how many of them are not yours to delete; those stay. It
+then deletes one chat after another and shows how far it is. **Stop** ends it after the one it is at, and in the end you
+are told which could not be deleted, and why.
 
 The header, the panel and the chats list all use the owner's name for a chat:
 your rename, its generated title, or **Home** for your Home.

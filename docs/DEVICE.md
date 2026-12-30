@@ -208,7 +208,7 @@ What needs a person, the wake word, talking over the reply, an approval's button
 
 ## Devices by name
 
-The device profile is for a board that runs Tavi itself, and has one device. An ordinary Tavi can serve up to 16 small devices by name instead, such as a speaker in the kitchen that only hears and speaks, each in a chat of its own. [Put small devices around your home](use-cases/run-and-maintain/put-small-devices-around-your-home.md) is the short way through it:
+The device profile is for a board that runs Tavi itself, and has one device. An ordinary Tavi can serve up to 64 small devices by name instead, such as a speaker in the kitchen that only hears and speaks, each in a chat of its own. [Put small devices around your home](use-cases/run-and-maintain/put-small-devices-around-your-home.md) is the short way through it:
 
 ```bash
 tavi device add kitchen --name "Kitchen"

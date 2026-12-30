@@ -317,8 +317,8 @@ export interface TaskMemory {
 
 export interface CanvasStore {
   loadSessions(): Promise<void>;
-  /** Pins, archives or marks these places as read. Answers whether the owner took it. */
-  mark(places: readonly SidebarPlace[], change: SidebarChange): Promise<boolean>;
+  /** Pins, archives or marks these places as read, after any mark set before. Answers how many the owner took, from the first on. */
+  mark(places: readonly SidebarPlace[], change: SidebarChange): Promise<number>;
   /** Keeps how the reader has the sidebar laid out, whole. Answers whether the owner took it. */
   arrange(layout: SidebarLayout): Promise<boolean>;
   openTask(taskId: string): Promise<void>;

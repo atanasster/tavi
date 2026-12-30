@@ -10,12 +10,13 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  byRoom,
+  roomsOf,
   devicesNamed,
   deviceItems,
   shownCount,
   sidebarView,
   withFold,
+  withRoomFold,
   withHidden,
   withMove,
   type Listed,
@@ -147,12 +148,35 @@ describe("devices in the sidebar", () => {
   it("stand by room, and are found by name or room", () => {
     const devices = [device("a", { room: "Kitchen" }), device("b"), device("c", { room: "Kitchen" }), device("Hall lamp")];
     const items = deviceItems(listing([], { devices }).sidebar!, []);
-    expect(byRoom(items).map((one) => [one.room, names(one.items)])).toEqual([
+    expect(roomsOf(items).map((one) => [one.room, names(one.items)])).toEqual([
       ["Kitchen", ["device:a", "device:c"]],
       [undefined, ["device:b", "device:Hall lamp"]],
     ]);
     expect(names(devicesNamed(items, "kitch"))).toEqual(["device:a", "device:c"]);
     expect(names(devicesNamed(items, "LAMP"))).toEqual(["device:Hall lamp"]);
+  });
+
+  it("fold a room at a time once there are more than twelve, and show there only what waits", () => {
+    const layout: SidebarLayout = { foldedRooms: ["Room 0"] };
+    const some = (count: number) => Array.from({ length: count }, (_, at) => device(`d${at}`, at === 1 ? {} : { room: `Room ${at % 3}` }));
+    const roomsIn = (count: number) => {
+      const { sidebar, rows } = listing([spoken("asks", "d3", { needs: ["question"] })], { devices: some(count), layout });
+      return sidebarView(sidebar!, rows).sections.find(({ section }) => section === "devices");
+    };
+    const few = roomsIn(12);
+    expect(few?.rooms?.map(({ room, folded }) => [room, folded])).toEqual([
+      ["Room 0", undefined],
+      [undefined, undefined],
+      ["Room 2", undefined],
+    ]);
+    const many = roomsIn(13);
+    expect(many?.rooms?.map(({ room, folded, total, items }) => [room, folded, total, names(items)])).toEqual([
+      ["Room 0", true, 5, ["device:d3"]],
+      [undefined, undefined, 1, ["device:d1"]],
+      ["Room 2", false, 4, ["device:d2", "device:d5", "device:d8", "device:d11"]],
+      ["Room 1", false, 3, ["device:d4", "device:d7"]],
+    ]);
+    expect(many?.total).toBe(13);
   });
 });
 
@@ -164,5 +188,9 @@ describe("arranging the sidebar", () => {
     expect(withHidden(withHidden(layout, "shared"), "shared")).toEqual({ byRoom: false, hidden: [] });
     expect(withFold(layout, "mine")).toEqual({ byRoom: false, folded: ["automatic", "mine"] });
     expect(withFold(layout, "automatic")).toEqual({ byRoom: false, folded: [] });
+    const folded = withRoomFold({ ...layout, foldedRooms: ["Shed"] }, "Hall", ["Hall", undefined, "Attic"]);
+    // A room that is gone leaves no fold behind.
+    expect(folded).toEqual({ byRoom: false, foldedRooms: ["Hall"] });
+    expect(withRoomFold(folded, "Hall", ["Hall"])).toEqual({ byRoom: false, foldedRooms: [] });
   });
 });

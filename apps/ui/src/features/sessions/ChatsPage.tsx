@@ -1,10 +1,11 @@
 import type { TaskListFilters } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useSearchQuery } from "../../hooks/page.js";
 import { MINUTE_TICK_MS, useNow } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
+import { Button } from "../../ui/Button.js";
 import { Failure, FilterChip, LoadMore, PageHead, Pending, SearchField } from "../../ui/Parts.js";
 import type { CanvasState, CanvasStore } from "../chat/store/types.js";
 import { useAtHome } from "../shell/AtHome.js";
@@ -12,10 +13,12 @@ import type { ChatsView } from "../shell/route.js";
 import { usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { directoryRows } from "../shell/shell.js";
 import { sessionFilters } from "./sessions.js";
-import { deviceItems, devicesNamed, type Listed } from "./sidebar-layout.js";
-import type { RowActions, RowFrame } from "./SidebarRow.js";
+import { deviceItems, devicesNamed, roomsOf, withRoomFold, type Listed } from "./sidebar-layout.js";
+import type { RowActions, RowFrame, Ticks } from "./SidebarRow.js";
 import { CHATS_TITLES, Rooms, Rows } from "./SidebarSection.js";
+import { TickBar } from "./TickBar.js";
 import { useChatPages } from "./use-chat-pages.js";
+import { useLoadAtFoot } from "./use-load-at-foot.js";
 import type { RowDeeds } from "./use-row-deeds.js";
 
 /** What a page of the list asks the owner for: a section's chats, the archive, or what was said to devices, the earlier chats too. */
@@ -34,6 +37,7 @@ export function ChatsPage({
   onOpenDevice,
   deeds,
   deleted,
+  onDeleted,
 }: {
   readonly view: ChatsView;
   readonly state: CanvasState;
@@ -43,6 +47,8 @@ export function ChatsPage({
   readonly deeds: RowDeeds;
   /** The chat last deleted from here: it is off the page at once. */
   readonly deleted: string | undefined;
+  /** One of several is gone. */
+  readonly onDeleted: (taskId: string) => void;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -63,6 +69,7 @@ export function ChatsPage({
   useEffect(() => {
     if (deleted !== undefined) list.without(deleted);
   }, [deleted]);
+  const foot = useLoadAtFoot(list.error === undefined && !list.busy ? list.more : undefined, list.rows?.length);
   const rows = directoryRows(state, workspaceId, usePerson());
   const devices =
     sidebar === undefined || (view !== "devices" && view !== "archived")
@@ -78,6 +85,21 @@ export function ChatsPage({
       (view === "devices" || (row.archived === true) === isShownArchived || row.needs.length > 0),
   );
   const items = chats.map((row): Listed => ({ kind: "chat", key: row.taskId, row, sides: [] }));
+  const layout = sidebar?.layout ?? {};
+  // A search looks into every room.
+  const rooms = view === "devices" && layout.byRoom !== false ? roomsOf(devices, query === "" ? layout : undefined) : undefined;
+  // What a folded room holds is not on the page, so it is not ticked with the rest.
+  const all = [...(rooms?.flatMap((room) => room.items) ?? devices), ...items];
+  /** The rows ticked, while several are picked at once. */
+  const [ticked, setTicked] = useState<ReadonlySet<string>>();
+  const start = useRef<HTMLButtonElement>(null);
+  /** Done was pressed and is gone: what begins the picking again is where it was. */
+  const isDone = useRef(false);
+  useEffect(() => {
+    if (ticked === undefined && isDone.current) start.current?.focus();
+    isDone.current = false;
+  }, [ticked]);
+  const isTicked = (item: Listed): boolean => ticked?.has(item.key) === true;
   const actions: RowActions = {
     openChat: (taskId) =>
       void store.openTask(taskId).then(
@@ -85,13 +107,22 @@ export function ChatsPage({
         (failure: unknown) => setError(errorMessage(failure)),
       ),
     openDevice: onOpenDevice,
-    mark: (places, change) => {
-      list.marked(places, change);
-      void store.mark(places, change).then((saved) => setError(saved ? undefined : t("sessions.notSaved")));
+    mark: async (places, change) => {
+      const saved = await list.marked(places, change, store.mark(places, change));
+      // In the place of what was said to be done.
+      if (saved === 0) deeds.say(t("sessions.notSaved"));
+      return saved;
     },
     deeds,
   };
-  const frame: RowFrame = { actions, onScreen: {}, context };
+  const ticks: Ticks | undefined =
+    ticked === undefined
+      ? undefined
+      : {
+          has: isTicked,
+          toggle: ({ key }) => setTicked(new Set(ticked.has(key) ? [...ticked].filter((one) => one !== key) : [...ticked, key])),
+        };
+  const frame: RowFrame = { actions, onScreen: {}, context, ticks };
   const wrong = error ?? refused ?? list.error;
   return (
     <section className="chats-page" aria-labelledby="chats-title">
@@ -108,10 +139,45 @@ export function ChatsPage({
             {t("sessions.archived")}
           </FilterChip>
         )}
+        {ticked !== undefined || all.length === 0 ? null : (
+          <Button ref={start} size="sm" variant="ghost" onClick={() => setTicked(new Set())}>
+            {t("sessions.many.start")}
+          </Button>
+        )}
       </div>
+      {ticked === undefined ? null : (
+        <TickBar
+          items={all}
+          ticked={all.filter(isTicked)}
+          actions={actions}
+          onTick={(picked) => setTicked(new Set(picked.map(({ key }) => key)))}
+          onDeleted={(taskId) => {
+            list.without(taskId);
+            onDeleted(taskId);
+          }}
+          onDone={() => {
+            isDone.current = true;
+            setTicked(undefined);
+          }}
+        />
+      )}
       {wrong === undefined ? null : <Failure alert={false}>{wrong}</Failure>}
-      {devices.length === 0 ? null : view === "devices" && sidebar?.layout.byRoom !== false ? (
-        <Rooms items={devices} frame={frame} />
+      {devices.length === 0 ? null : rooms !== undefined ? (
+        <Rooms
+          rooms={rooms}
+          frame={frame}
+          onFold={(room) =>
+            void store
+              .arrange(
+                withRoomFold(
+                  layout,
+                  room,
+                  devices.map(({ device }) => device.room),
+                ),
+              )
+              .then((saved) => setError(saved ? undefined : t("sessions.notSaved")))
+          }
+        />
       ) : (
         <Rows items={devices} frame={frame} />
       )}
@@ -134,7 +200,11 @@ export function ChatsPage({
           )}
         </p>
       ) : null}
-      {list.more === undefined ? null : <LoadMore busy={list.busy} onLoad={list.more} label={t("sessions.loadOlder")} />}
+      {list.more === undefined ? null : (
+        <div ref={foot}>
+          <LoadMore busy={list.busy} onLoad={list.more} label={t("sessions.loadOlder")} />
+        </div>
+      )}
     </section>
   );
 }

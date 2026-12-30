@@ -1,9 +1,9 @@
 import { canonicalJson } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { waitFor } from "@tavi/test-support";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { homeWith, programOf } from "../support/device-calls.js";
+import { homeWith, programOf, running } from "../support/device-calls.js";
 import { passesOn } from "../support/passing-chats.js";
 
 const BOX = {
@@ -105,6 +105,29 @@ describe("the devices that a device may reach", () => {
     await home.runtime.devices.remove("rover");
     await now([]);
     expect(JSON.stringify(told())).not.toMatch(/Rover|Hall|operator/u);
+  });
+
+  it("are read for one device after another, however many there are to tell", async () => {
+    const home = await homeWith("kitchen", "Kitchen", HALL, () => ({}));
+    const ids = ["kitchen", "hall", "attic", "cellar", "porch"];
+    for (const id of ids.slice(1)) await home.adds(id, id, HALL);
+    const { permits } = home.repositories;
+    const { list } = permits;
+    let [now, most] = [0, 0];
+    const asked = new Set<string>();
+    const read = vi.spyOn(permits, "list").mockImplementation(async (holder) => {
+      if (holder === undefined) return await list.call(permits);
+      asked.add(holder.id);
+      most = Math.max(most, (now += 1));
+      return await list.call(permits, holder).finally(() => (now -= 1));
+    });
+    running.push(() => read.mockRestore());
+    await Promise.all(ids.map(async (id) => await programOf(home.directory, id)));
+    await waitFor(() => asked.size === ids.length);
+    asked.clear();
+    await home.runtime.devices.rename("hall", "The hall");
+    await waitFor(() => asked.size === ids.length && now === 0);
+    expect(most).toBe(1);
   });
 
   it("are told as a person always allows its chat one on a card", async () => {

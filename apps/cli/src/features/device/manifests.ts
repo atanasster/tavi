@@ -294,10 +294,15 @@ export function watchTold<Told>(
   let last: string | undefined;
   let stopped = false;
   let told = Promise.resolve();
-  /** One after another, each as it then is: a change that came meanwhile is told with it. */
+  let waiting = false;
+  /** One after another, each as it then is: changes that come before the next one reads are told with it. */
   const tell = (): Promise<void> => {
+    if (waiting) return told;
+    waiting = true;
     told = told
       .then(async () => {
+        waiting = false;
+        if (stopped) return;
         const now = await read();
         if (now === undefined) return;
         const words = JSON.stringify(now);

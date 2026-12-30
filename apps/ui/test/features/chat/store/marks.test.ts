@@ -1,4 +1,4 @@
-import type { SidebarDevice, SidebarPlace, TaskListRow } from "@tavi/contracts";
+import { SIDEBAR_MARK_LIMIT, type SidebarDevice, type SidebarPlace, type TaskListRow } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { createCanvasStore } from "../../../../src/features/chat/store/store.js";
@@ -15,14 +15,18 @@ const place = (id: string, kind: SidebarPlace["kind"] = "chat"): SidebarPlace =>
 
 /** An owner that lists `rows` and a lamp, and answers a mark or a layout as `answers` says. */
 async function opened(rows: readonly TaskListRow[]) {
-  const owner = { rows, answers: true };
+  const owner: { rows: readonly TaskListRow[]; answers: boolean; refusesAfter?: number; held?: Promise<void> } = { rows, answers: true };
   const asked: Record<string, unknown>[] = [];
   const client = {
     request: async (command: string, payload: unknown) => {
       const input = payload as Record<string, unknown>;
       asked.push({ command, ...input });
-      if (command === "ui-preferences")
-        return owner.answers ? { ok: true, result: { marked: 1 } } : { ok: false, error: { code: "NOT_FOUND", message: "gone" } };
+      if (command === "ui-preferences") {
+        await owner.held;
+        return owner.answers && asked.filter((one) => one["command"] === command).length <= (owner.refusesAfter ?? Infinity)
+          ? { ok: true, result: { marked: 1 } }
+          : { ok: false, error: { code: "NOT_FOUND", message: "gone" } };
+      }
       return { ok: true, result: sidebarAnswer(owner.rows, { devices: [LAMP] }) };
     },
     onState: () => () => undefined,
@@ -44,7 +48,7 @@ describe("a mark set on this page", () => {
     expect(row("trip")).not.toHaveProperty("archived");
     expect(row("trip")).not.toHaveProperty("unread");
     expect(row("other")).toMatchObject(listed("other"));
-    expect(await saved).toBe(true);
+    expect(await saved).toBe(1);
     expect(marks()).toEqual([
       {
         command: "ui-preferences",
@@ -54,6 +58,14 @@ describe("a mark set on this page", () => {
         change: { pinned: true, read: true, upTo: "2026-09-20T00:00:00.000Z" },
       },
     ]);
+    store.dispose();
+  });
+
+  it("asks for as many places at a time as the owner takes", async () => {
+    const { store, marks } = await opened([listed("trip")]);
+    const many = Array.from({ length: SIDEBAR_MARK_LIMIT + 1 }, (_, n) => place(`c${String(n)}`));
+    expect(await store.mark(many, { archived: true })).toBe(many.length);
+    expect(marks().map(({ places }) => (places as unknown[]).length)).toEqual([SIDEBAR_MARK_LIMIT, 1]);
     store.dispose();
   });
 
@@ -69,8 +81,34 @@ describe("a mark set on this page", () => {
   it("is taken back when the owner refuses it", async () => {
     const { store, owner, row } = await opened([listed("trip")]);
     owner.answers = false;
-    expect(await store.mark([place("trip")], { pinned: true })).toBe(false);
+    expect(await store.mark([place("trip")], { pinned: true })).toBe(0);
     expect(row("trip")).not.toHaveProperty("pinned");
+    store.dispose();
+  });
+
+  it("says how many were kept where the owner refuses halfway", async () => {
+    const { store, owner, marks } = await opened([listed("trip")]);
+    const many = Array.from({ length: SIDEBAR_MARK_LIMIT + 1 }, (_, at) => place(`c${at}`));
+    owner.refusesAfter = 1;
+    expect(await store.mark(many, { archived: true })).toBe(SIDEBAR_MARK_LIMIT);
+    expect(marks()).toHaveLength(2);
+    store.dispose();
+  });
+
+  it("waits for the one set before it, and the list is read once the last is kept", async () => {
+    const { store, asked, marks, owner } = await opened([listed("trip")]);
+    let answer = (): void => undefined;
+    owner.held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const before = asked.length;
+    const both = [store.mark([place("trip")], { archived: true }), store.mark([place("trip")], { archived: false })];
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(marks().map(({ change }) => change)).toEqual([{ archived: true }]);
+    answer();
+    await Promise.all(both);
+    expect(asked.slice(before).map(({ command, change }) => change ?? command)).toEqual([{ archived: true }, { archived: false }, "tasks"]);
     store.dispose();
   });
 });

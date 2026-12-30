@@ -179,7 +179,11 @@ export function ChatMain({
   const rowActions: RowActions = {
     openChat: nav.openChat,
     openDevice: nav.openDevice,
-    mark: (places, change) => void store.mark(places, change).then((saved) => (saved ? undefined : rowDeeds.say(t("sessions.notSaved")))),
+    mark: async (places, change) => {
+      const saved = await store.mark(places, change);
+      if (saved === 0) rowDeeds.say(t("sessions.notSaved"));
+      return saved;
+    },
     deeds: rowDeeds,
   };
   const menuButton = useRef<HTMLButtonElement>(null);

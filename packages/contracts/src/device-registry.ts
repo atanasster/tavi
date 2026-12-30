@@ -20,7 +20,7 @@ import { VoiceCoreSchema } from "./voice-core.js";
  */
 
 /** The most devices one owner serves: each holds a socket and up to three connections. */
-export const DEVICES_MAX = 16;
+export const DEVICES_MAX = 64;
 
 export const DEVICE_HANDLE_MAX = 24;
 /** What a device is reached by, made from its id when it is added; `tavi device rename` leaves it. A hyphen becomes an underscore in a tool's id, so it holds none of its own. */

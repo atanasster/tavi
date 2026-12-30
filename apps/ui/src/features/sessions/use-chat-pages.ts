@@ -22,6 +22,9 @@ export function useChatPages(filters: TaskListFilters | undefined, moved: unknow
   const wanted = useRef(0);
   const asked = useRef<string>(undefined);
   const { busy, load } = useOlderPage(wanted);
+  /** The marks being saved: a page read meanwhile may not have them yet. */
+  const saving = useRef(new Set<(row: TaskListRow) => TaskListRow>());
+  const [again, setAgain] = useState(0);
   const page = async (cursor?: string) => {
     const answer = await read(
       client,
@@ -29,7 +32,9 @@ export function useChatPages(filters: TaskListFilters | undefined, moved: unknow
       { ...filters, action: "list", workspaceId, ...(cursor === undefined ? {} : { cursor }) },
       TaskListResultSchema,
     );
-    return answer.ok ? { ok: true as const, value: { items: answer.value.rows, nextCursor: answer.value.nextCursor } } : answer;
+    if (!answer.ok) return answer;
+    const items = answer.value.rows.map((row) => [...saving.current].reduce((now, marked) => marked(now), row));
+    return { ok: true as const, value: { items, nextCursor: answer.value.nextCursor } };
   };
   useEffect(() => {
     if (asked.current !== key) wanted.current += 1;
@@ -50,7 +55,7 @@ export function useChatPages(filters: TaskListFilters | undefined, moved: unknow
     };
     // The filters are read through their key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, workspaceId, key, moved]);
+  }, [client, workspaceId, key, moved, again]);
   const pages = held?.key === key ? held?.pages : undefined;
   const change = (to: (rows: readonly TaskListRow[]) => readonly TaskListRow[]): void =>
     setHeld((before) => (before === undefined ? before : { ...before, pages: { ...before.pages, items: to(before.pages.items) } }));
@@ -72,9 +77,22 @@ export function useChatPages(filters: TaskListFilters | undefined, moved: unknow
                 ),
               setError,
             ),
-    /** Shows a mark on the rows held at once; the older pages are not read again for it. */
-    marked: (places: readonly SidebarPlace[], what: SidebarChange) =>
-      change((rows) => rows.map((row) => (isAmong(places, row.place) ? markedRow(row, what) : row))),
+    /**
+     * Shows a mark on the rows held at once; the older pages are not read again for it. Once `kept` says that not all of
+     * it was, the list is read from its start.
+     */
+    marked: async (places: readonly SidebarPlace[], what: SidebarChange, kept: Promise<number>): Promise<number> => {
+      const marked = (row: TaskListRow): TaskListRow => (isAmong(places, row.place) ? markedRow(row, what) : row);
+      saving.current.add(marked);
+      change((rows) => rows.map(marked));
+      const count = await kept;
+      saving.current.delete(marked);
+      if (count < places.length) {
+        setHeld(undefined);
+        setAgain((times) => times + 1);
+      }
+      return count;
+    },
     without: (taskId: string) => change((rows) => rows.filter((row) => row.taskId !== taskId)),
   };
 }

@@ -10,7 +10,7 @@ import { focusRowMenu } from "../center/RecurringRow.js";
 import { rowTitle } from "../center/model.js";
 import { useAtHome } from "../shell/AtHome.js";
 import { useAdmin, usePerson } from "../shell/Workspace.js";
-import { rowActs, type RowAct } from "./row-acts.js";
+import { rowActs, type RowAct, type RowReader } from "./row-acts.js";
 import type { Listed } from "./sidebar-layout.js";
 import type { RowActions } from "./SidebarRow.js";
 
@@ -43,11 +43,17 @@ const ACTS: Readonly<Record<RowAct, { readonly words: UiKey; readonly icon: Icon
 export const listedName = (item: Listed): string => (item.kind === "device" ? item.device.name : rowTitle(item.row));
 
 /** The place a row's marks are on. */
-const placeOf = (item: Listed): SidebarPlace | undefined =>
+export const placeOf = (item: Listed): SidebarPlace | undefined =>
   item.kind === "device" ? { kind: "device", id: item.device.id } : item.row.place;
 
 /** The key that finds a row on the page again, once Undo has brought it back. */
 export const rowKeyOf = (item: Listed): string => `row:${placeOf(item)?.kind ?? "task"}:${placeOf(item)?.id ?? item.key}`;
+
+/** Who reads the list, as far as it says what they may do with a row. */
+export function useRowReader(): RowReader {
+  const home = useAtHome();
+  return { me: usePerson(), admin: useAdmin(), others: home !== undefined && home.others.length > 0 };
+}
 
 /** Everything a row can do, behind one button: the same on the list, on a section's own page and in the chat's header. */
 export function RowMenu({
@@ -67,15 +73,13 @@ export function RowMenu({
   readonly onRename: () => void;
 }) {
   const t = useT();
-  const me = usePerson();
-  const admin = useAdmin();
-  const home = useAtHome();
+  const reader = useRowReader();
   const { mark, deeds } = actions;
   const title = listedName(item);
   const place = placeOf(item);
   const marks = item.kind === "device" ? item.device : item.row;
   const set = (change: Parameters<RowActions["mark"]>[1]): void => {
-    if (place !== undefined) mark([place], change);
+    if (place !== undefined) void mark([place], change);
   };
   /** Where the row was when something was done to it: the page's main part has rows that the list beside it has too. */
   const within = (): Element | null => area?.current?.closest("#main") ?? null;
@@ -119,7 +123,7 @@ export function RowMenu({
     leave: () => chat !== undefined && deeds.leave(chat),
     delete: () => chat !== undefined && deeds.remove(chat),
   };
-  const groups = rowActs(item, { me, admin, others: home !== undefined && home.others.length > 0 }).map((group) =>
+  const groups = rowActs(item, reader).map((group) =>
     group.map((act): MenuItem => {
       const { words, icon, letter, danger } = ACTS[act];
       return {

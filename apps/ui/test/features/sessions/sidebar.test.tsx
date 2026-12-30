@@ -38,7 +38,7 @@ async function listed(
       return { ok: true, result: { action: "list", rows: found, truncated: false } } as never;
     },
   };
-  const mark = vi.fn(async () => true);
+  const mark = vi.fn(async () => 1);
   const to = { openChat: vi.fn(), openDevice: vi.fn(), chats: vi.fn() };
   const deeds = rowDeeds();
   let layout: SidebarLayout = {};
@@ -217,7 +217,7 @@ describe("the sidebar", () => {
 
   it("says that a pin was not saved, until one is", async () => {
     const { page, mark } = await listed([row("trip", "Trip")]);
-    mark.mockResolvedValueOnce(false);
+    mark.mockResolvedValueOnce(0);
     await chooseFrom(rowMenu(page, "Trip"), "Pin");
     expect(mark).toHaveBeenCalledWith([{ kind: "chat", id: "trip" }], { pinned: true });
     expect(page.textContent).toContain("That could not be saved.");

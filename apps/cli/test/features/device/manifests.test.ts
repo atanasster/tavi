@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ONE_PERSONS } from "../../support/whose.js";
 import { hardwareCommand } from "../../../src/features/device/hardware.js";
 import { noticeWaitingManifests } from "../../../src/features/device/manifest-notice.js";
-import { manifestReviews, standingOf, takeManifest, watchName } from "../../../src/features/device/manifests.js";
+import { manifestReviews, standingOf, takeManifest, watchName, watchTold } from "../../../src/features/device/manifests.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
 import type { DeviceRegistry } from "../../../src/features/device/registry.js";
 import { nowTimestamp } from "@tavi/contracts/util";
@@ -234,6 +234,33 @@ describe("a device's manifest", () => {
       await ask({ action: "area", id: "hall", area: null });
       expect(heard).toHaveLength(3);
     });
+  });
+
+  it("is told of many changes at once with what they come to", async () => {
+    let [value, reads] = [0, 0];
+    let changed = async (): Promise<void> => undefined;
+    const told: number[] = [];
+    const stop = watchTold(
+      async () => {
+        reads += 1;
+        return value;
+      },
+      (again) => {
+        changed = again;
+        return () => undefined;
+      },
+      (now) => void told.push(now),
+      unread,
+    );
+    await waitFor(() => told.length === 1);
+    for (value = 1; value < 50; value += 1) void changed();
+    await changed();
+    expect(told).toEqual([0, 50]);
+    expect(reads).toBe(2);
+    void changed();
+    stop();
+    await changed();
+    expect(reads).toBe(2);
   });
 
   it("names the buttons a yes may come from: those meant for it, of an approved board on a cable", async () => {

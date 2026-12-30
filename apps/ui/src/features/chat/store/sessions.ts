@@ -4,6 +4,7 @@ import { isOwnChat, listedChat } from "../shared-chat.js";
 import { conversationOfRecorded, turnEnded } from "@tavi/client/browser";
 import {
   isHousehold,
+  SIDEBAR_MARK_LIMIT,
   TASK_LIST_DEFAULT_LIMIT,
   type SidebarChange,
   type SidebarDevice,
@@ -266,8 +267,20 @@ export function installSessions(ctx: StoreContext): void {
   const dropRead = (): void => {
     listGeneration += 1;
   };
+  /** The marks on their way. Each waits for the one before it: undoing one would else overtake it. */
+  let marking: Promise<unknown> = Promise.resolve();
+  const sendMarks = async (places: readonly SidebarPlace[], change: SidebarChange): Promise<number> => {
+    for (let at = 0; at < places.length; at += SIDEBAR_MARK_LIMIT) {
+      const some = places.slice(at, at + SIDEBAR_MARK_LIMIT);
+      const answer = await client
+        .request("ui-preferences", { action: "mark", workspaceId: options.workspaceId, places: some, change })
+        .catch(() => undefined);
+      if (answer?.ok !== true) return at;
+    }
+    return places.length;
+  };
   const mark: CanvasStore["mark"] = async (places, change) => {
-    if (places.length === 0) return true;
+    if (places.length === 0) return 0;
     const shown = ctx.state.directory;
     // Shown at once; the list read after it is what holds, whether it was let or not.
     if (shown !== undefined) {
@@ -295,11 +308,12 @@ export function installSessions(ctx: StoreContext): void {
         },
       });
     }
-    const answer = await client
-      .request("ui-preferences", { action: "mark", workspaceId: options.workspaceId, places, change })
-      .catch(() => undefined);
-    if (!ctx.disposed) await loadSessions();
-    return answer?.ok === true;
+    const sent = marking.then(() => sendMarks(places, change));
+    marking = sent;
+    const saved = await sent;
+    // One set meanwhile is not on the owner's list yet: the list is read once that one is.
+    if (!ctx.disposed && marking === sent) await loadSessions();
+    return saved;
   };
   const arrange: CanvasStore["arrange"] = async (layout) => {
     const shown = ctx.state.directory;

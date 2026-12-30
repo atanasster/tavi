@@ -29,11 +29,24 @@ export interface ListedDevice {
 }
 export type Listed = ListedChat | ListedDevice;
 
+/** Devices of one room, as they are listed. */
+export interface RoomView {
+  /** Undefined for the devices that stand in none. */
+  readonly room: string | undefined;
+  /** Undefined where it does not fold: there are few devices, or it is no room. */
+  readonly folded?: boolean | undefined;
+  /** What is shown of it: folded, only what needs the reader. */
+  readonly items: readonly Listed[];
+  readonly total: number;
+}
+
 export interface SectionView {
   readonly section: SidebarSection;
   readonly folded: boolean;
   /** What is shown of it: folded, only what needs the reader. */
   readonly items: readonly Listed[];
+  /** Its items under the rooms they stand in, where it is listed so. */
+  readonly rooms?: readonly RoomView[] | undefined;
   /** How many it has, shown or not. */
   readonly total: number;
 }
@@ -60,6 +73,11 @@ const toggled = <T>(list: readonly T[], one: T): T[] => (list.includes(one) ? li
 export const withFold = (layout: SidebarLayout, section: SidebarSection): SidebarLayout => ({
   ...layout,
   folded: toggled(foldedSections(layout), section),
+});
+/** `room` folded, or unfolded; `rooms` are those there are, and a fold of any other is dropped. */
+export const withRoomFold = (layout: SidebarLayout, room: string, rooms: readonly (string | undefined)[]): SidebarLayout => ({
+  ...layout,
+  foldedRooms: toggled(layout.foldedRooms ?? [], room).filter((one) => rooms.includes(one)),
 });
 export const withHidden = (layout: SidebarLayout, section: SidebarSection): SidebarLayout => ({
   ...layout,
@@ -147,6 +165,11 @@ export function sidebarView(sidebar: Sidebar, rows: readonly TaskListRow[], { on
       const { all, total } = itemsOf(section);
       const isFolded = !onlyNeeds && folded.includes(section);
       const waiting = all.filter(needsReader);
+      if (section === "devices" && layout.byRoom !== false && all.some(({ kind }) => kind === "device")) {
+        const rooms = onlyNeeds || isFolded ? roomsOf(waiting) : firstRooms(roomsOf(all, layout), SIDEBAR_FIRST.devices);
+        const items = rooms.flatMap((room) => room.items);
+        return { section, folded: isFolded, items, rooms, total: onlyNeeds ? items.length : total };
+      }
       const items = onlyNeeds || isFolded ? waiting : section === "devices" ? firstOf(all, SIDEBAR_FIRST.devices) : all;
       return { section, folded: isFolded, items, total: onlyNeeds ? items.length : total };
     })
@@ -164,14 +187,38 @@ const firstOf = (items: readonly Listed[], count: number): readonly Listed[] =>
 export const shownCount = (items: readonly Listed[]): number =>
   items.reduce((count, item) => count + 1 + (item.kind === "chat" ? shownCount(item.sides) : 0), 0);
 
-/** Devices by the rooms they stand in, in the order they came; those with none under no name. */
-export function byRoom(items: readonly Listed[]): readonly { readonly room: string | undefined; readonly items: readonly Listed[] }[] {
+/** Past so many devices, each room folds by itself. */
+const ROOMS_FOLD_PAST = 12;
+
+/**
+ * Devices by the rooms they stand in, in the order they came; those with none under no name. With a `layout` the rooms
+ * its reader folded show only what needs them, once there are enough devices for rooms to fold.
+ */
+export function roomsOf(items: readonly Listed[], layout?: SidebarLayout): readonly RoomView[] {
   const rooms = new Map<string | undefined, Listed[]>();
   for (const item of items) {
     const room = item.kind === "device" ? item.device.room : undefined;
     rooms.set(room, [...(rooms.get(room) ?? []), item]);
   }
-  return [...rooms].map(([room, inRoom]) => ({ room, items: inRoom }));
+  const folds = layout !== undefined && items.filter(({ kind }) => kind === "device").length > ROOMS_FOLD_PAST;
+  return [...rooms].map(([room, inRoom]): RoomView => {
+    const total = inRoom.length;
+    if (!folds || room === undefined) return { room, items: inRoom, total };
+    const folded = layout.foldedRooms?.includes(room) === true;
+    return { room, folded, items: folded ? inRoom.filter(needsReader) : inRoom, total };
+  });
+}
+
+/** The first rooms, for `count` rows: a folded room is one. What needs the reader is there in any room. */
+function firstRooms(rooms: readonly RoomView[], count: number): readonly RoomView[] {
+  let left = count;
+  return rooms.flatMap((room): readonly RoomView[] => {
+    const fits = Math.max(left, 0);
+    left -= room.folded === true ? 1 : room.items.length;
+    if (room.folded === true && fits > 0) return [room];
+    const items = firstOf(room.items, fits);
+    return items.length === 0 ? [] : [{ ...room, items }];
+  });
 }
 
 /** Devices whose name or room has `query` in it. */
