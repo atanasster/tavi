@@ -62,6 +62,17 @@ const SPEAKER = {
   ],
 };
 
+/** A reader in a car: it is heard only while the car stands near the home. */
+const CAR = {
+  manifest: 1,
+  device: { model: "car-reader", title: "Car reader" },
+  capabilities: { power: { source: "battery" }, reach: { mode: "comes" } },
+  readings: [
+    { id: "car.fuel", quantity: "fuelPct", unit: "%", min: 0, max: 100 },
+    { id: "car.battery", quantity: "batteryV", unit: "V" },
+  ],
+};
+
 /** A probe on a battery: whether water is under it, a door is open and somebody is in the room. */
 const PROBE = {
   manifest: 1,
@@ -215,6 +226,12 @@ export const MANIFEST_VECTORS = [
   { name: "a leak under the id of a reading", value: { ...LEAST, readings: [COACH.readings[0]], events: [{ id: "air.temp", kind: "safety.water" }] }, valid: false, rule: "manifest.state" },
   { name: "a door under the id of a part's reading", value: { ...LEAST, events: [{ id: "light", kind: "contact.door" }], parts: [{ id: "a", readings: [COACH.readings[3]] }] }, valid: false, rule: "manifest.state" },
   { name: "a press under the id of a reading, which is no sensor's state", value: { ...LEAST, readings: [COACH.readings[0]], events: [{ id: "air.temp", kind: "button.pressed" }] }, valid: true },
+  { name: "a car's reader, which comes and goes", value: CAR, valid: true },
+  { name: "a way to be reached that there is not", value: { ...LEAST, capabilities: { reach: { mode: "seldom" } } }, valid: false },
+  { name: "a leak sensor on what comes and goes", value: { ...CAR, events: [{ id: "boot", kind: "safety.water" }] }, valid: false, rule: "manifest.comes" },
+  { name: "a smoke alarm in a part of what comes and goes", value: { ...CAR, parts: [{ id: "a", events: [{ id: "alarm", kind: "safety.smoke" }] }] }, valid: false, rule: "manifest.comes" },
+  { name: "a carbon monoxide alarm beside a part that comes and goes", value: { ...LEAST, events: [{ id: "alarm", kind: "safety.co" }], parts: [{ id: "a", capabilities: { reach: { mode: "comes" } } }] }, valid: false, rule: "manifest.comes" },
+  { name: "a door and a seat on what comes and goes", value: { ...CAR, events: [{ id: "boot", kind: "contact.door" }, { id: "seat", kind: "presence.room" }] }, valid: true },
   { name: "a move that says it only reads", value: lines({ annotations: { readOnlyHint: true } }), valid: false, rule: "manifest.tool.read-only" },
 ].map((vector) => ({ ...vector, schema: "DeviceManifest" }));
 

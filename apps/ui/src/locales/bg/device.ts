@@ -67,6 +67,7 @@ export const device = {
   "device.moves.head": "главата си",
   "device.moves.base": "себе си из стаята",
   "device.moves.arm": "ръката си",
+  "device.can.comes": "Идва и си отива",
   "device.sleeps.every": "Събужда се на всеки {time}",
   "device.is.model": "Модел",
   "device.is.maker": "Производител",

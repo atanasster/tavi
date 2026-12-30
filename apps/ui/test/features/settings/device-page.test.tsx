@@ -91,6 +91,56 @@ describe("Settings → Home devices, a device's page", () => {
     ]);
   });
 
+  it("tells the last of a board that comes and goes as that of then, and that of one that stays as too old", async () => {
+    const said = (board: string, value: number, more: object = {}) => ({
+      board,
+      ...more,
+      readings: [{ quantity: "temperatureC", value, at: AT, stale: true }],
+    });
+    const reports = [said("reader", 21.5, { comes: true }), said("garage", 9)];
+    const { view } = await hardware({ at: "car", devices: [device("car", "Car", { reports, comes: {}, connected: true })] });
+    expect(says(view, "Temperature, on reader", "Now")[1]).toMatch(/It may have changed since$/u);
+    expect(says(view, "Temperature, on garage", "Now")[1]).toMatch(/too long ago to go by$/u);
+  });
+
+  it("says since when one that comes and goes is away, with its last figures, and takes when to tell of it", async () => {
+    const report = { board: null, comes: true as const, readings: [{ quantity: "temperatureC", value: 21.5, at: AT, stale: true }] };
+    const car = device("car", "Car", {
+      reports: [report],
+      manifests: [{ ...listed, board: null }],
+      connected: false,
+      comes: { awaySince: AT },
+    });
+    const { view, asked } = await hardware({ at: "car", devices: [car] });
+    expect(view.querySelector(".settings-head")?.textContent).toMatch(/Away since [^·]+$/u);
+    expect(says(view, "Temperature", "Now")).toEqual(["21.5\u00a0°C", expect.stringMatching(/^As of .+\. It may have changed since$/u)]);
+    const GROUP = "When it is away";
+    const days = combo(view, "Tell me when it stays away", GROUP);
+    expect(days?.textContent).toContain("After 14 days");
+    expect(rowOf(view, "Tell me when it stays away", GROUP).textContent).toContain("Your heartbeat tells you, if your chats may read");
+    await pick(days, "never");
+    await clickSettled(rowOf(view, "Keep what it last measured", GROUP).querySelector('[role="switch"]'));
+    expect(asked).toEqual([
+      { action: "away", id: "car", missedAfterDays: null },
+      { action: "away", id: "car", keepsSaid: false },
+    ]);
+    unmountAll();
+    // One set in the terminal to days that are not offered shows them.
+    const odd = await hardware({ at: "car", devices: [{ ...car, connected: true, comes: {}, missedAfterDays: 21 }] });
+    expect(combo(odd.view, "Tell me when it stays away", GROUP)?.textContent).toContain("After 21 days");
+    expect(odd.view.textContent).not.toContain("Away since");
+    unmountAll();
+    // With a heartbeat that is off nobody is told, whatever is set: then the page says so, and where it is turned on.
+    const untold = { ...car, comes: { untold: true as const } };
+    const about = async (one: typeof car) => (await hardware({ at: "car", devices: [one] })).view.textContent;
+    expect(await about(untold)).toContain("You are not told now. Your heartbeat tells you, and it is off");
+    expect(await about(untold)).toContain("turn that on in Center → Heartbeat.");
+    unmountAll();
+    expect(await about({ ...untold, missedAfterDays: null })).not.toContain("You are not told now");
+    unmountAll();
+    expect((await hardware({ at: "hall" })).view.textContent).not.toContain(GROUP);
+  });
+
   it("is named as it is typed, and keeps what was refused", async () => {
     const { view, asked, press } = await hardware({ at: "hall" });
     await fill(view.querySelector('input[name="name"]'), "Оранжерия");

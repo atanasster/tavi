@@ -704,7 +704,8 @@
                   "type": "string",
                   "enum": [
                     "always",
-                    "sleeps"
+                    "sleeps",
+                    "comes"
                   ]
                 },
                 "wakes": {
@@ -1917,7 +1918,8 @@
                         "type": "string",
                         "enum": [
                           "always",
-                          "sleeps"
+                          "sleeps",
+                          "comes"
                         ]
                       },
                       "wakes": {
@@ -2465,6 +2467,10 @@
         {
           "rule": "manifest.state",
           "text": "An event whose kind is a sensor's state (contact.door, contact.window, safety.water, safety.smoke, safety.co, presence.room) has an id that no reading of the manifest has, its parts included."
+        },
+        {
+          "rule": "manifest.comes",
+          "text": "A manifest whose reach, or that of a part of it, has the mode comes has no event of the kinds safety.water, safety.smoke and safety.co."
         }
       ]
     },

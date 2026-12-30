@@ -25,6 +25,7 @@ export const sessions = {
   "sessions.note.failed": "Неуспешно",
   "sessions.note.away": "Няма го",
   "sessions.note.awayFor": "Няма го от {time}",
+  "sessions.note.awaySince": "Няма го от {time}",
   "sessions.note.waits.pending": "За одобрение",
   "sessions.note.waits.changed": "Нова версия",
   "sessions.note.batteryLow": "Слаба батерия",

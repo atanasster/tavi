@@ -3,12 +3,14 @@ import { join } from "node:path";
 
 import {
   canonicalJson,
+  defaultHeartbeatConfig,
   DEVICE_PARTS_MAX,
   IPC_PASSWORD_NEEDED,
   type HardwareAsking,
   type HardwareList,
   type HardwarePayload,
   type HardwareShown,
+  type HeartbeatConfig,
   type JoinUnit,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
@@ -505,6 +507,67 @@ describe("the devices of a home, from a page", () => {
       await registry.add("Kitchen", "Old one");
       expect(await add("Kitchen")).toMatchObject({ result: { device: { id: "kitchen-2" } } });
       expect(await add()).toMatchObject(refusedWith("hardware.badName", "INVALID_INPUT"));
+    });
+  });
+
+  it("say since when one that comes and goes is away, when its person is told, and whether what it said is kept", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry, repositories) => {
+      const text = canonicalJson({ manifest: 1, device: { model: "car-reader" }, capabilities: { reach: { mode: "comes" } } });
+      const digest = sha256Hex(text);
+      const AT = "2026-12-30T08:10:00.000Z";
+      let isHere = true;
+      const deps: HardwareDependencies = {
+        ...HOUSE,
+        registry,
+        dataDirectory: directory,
+        repositories,
+        hasSidecar: () => isHere,
+        reports: async () => [{ board: null, readings: [{ quantity: "fuelPct", id: "car.fuel", value: 41, at: AT, stale: true }] }],
+      };
+      const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
+      const device = (more: object) => ({ ok: true, result: { device: more } });
+      for (const id of ["car", "hall"]) await registry.add(id);
+      const away: HardwarePayload = { action: "away", id: "car", missedAfterDays: 30 };
+      expect(await ask({ ...away, id: "attic" })).toMatchObject(refusedWith("hardware.unknown", "NOT_FOUND"));
+      // What waits for a person is not in force.
+      await registry.describe("car", null, text);
+      expect(await ask(away)).toMatchObject(refusedWith("hardware.staysHere", "CONFLICT"));
+      const shown = (await ask({ action: "show", id: "car" })) as { result: HardwareShown };
+      expect(shown.result.reviews).toMatchObject([{ state: "pending", declares: { comes: true } }]);
+      expect(shown.result.device).not.toHaveProperty("comes");
+
+      // Unticked with the approval, nothing is kept from the first; and it is on where nobody said.
+      expect(await ask({ action: "approve", id: "car", digest, keepsSaid: false })).toMatchObject(
+        device({ keepsSaid: false, missedAfterDays: 14, comes: {} }),
+      );
+      isHere = false;
+      // Only the heartbeat says that it is missed: off, as it is until somebody turns it on, nobody is told.
+      expect(await ask(away)).toMatchObject(device({ keepsSaid: false, missedAfterDays: 30, comes: { awaySince: AT, untold: true } }));
+      const { heartbeats } = repositories;
+      const beats = async (more: Partial<HeartbeatConfig>, expectedRevision: number) =>
+        await heartbeats.save({
+          ...{ workspaceId: "default", principalId: "operator", author: "test", now: nowTimestamp() },
+          config: { ...defaultHeartbeatConfig(), ...more },
+          expectedRevision,
+        });
+      await beats({ enabled: true }, 0);
+      expect((await ask(away)) as object).toHaveProperty("result.device.comes", { awaySince: AT });
+      await beats({ enabled: true, disabledSources: ["devices"] }, 1);
+      expect(await ask(away)).toMatchObject(device({ comes: { untold: true } }));
+      expect(await ask({ action: "away", id: "car", missedAfterDays: null, keepsSaid: true })).toMatchObject(
+        device({ keepsSaid: true, missedAfterDays: null }),
+      );
+      expect(await ask({ ...away, id: "hall" })).toMatchObject(refusedWith("hardware.staysHere", "CONFLICT"));
+
+      const id = "a".repeat(32);
+      const unit = { id, kind: "bench", store: "open" } as const;
+      await registry.awaits({ client: "car", board: "esp32-c6", unit, tokenSha256: sha256Hex(id) });
+      await registry.describeUnit(id, sha256Hex(text), text);
+      const cameAt = (await registry.units())[0]?.cameAt ?? "";
+      expect(await ask({ action: "accept", unit: id, cameAt, digest, name: "Van", keepsSaid: false })).toMatchObject(
+        device({ name: "Van", keepsSaid: false }),
+      );
     });
   });
 

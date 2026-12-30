@@ -619,6 +619,20 @@ describe("connecting to the device endpoint", () => {
   });
 });
 
+describe("tavi device away", () => {
+  it("takes after how many days its person is told, or never, and whether what it said is kept", () => {
+    const away = (...argv: string[]) => parseArgs(["device", "away", ...argv]).device;
+    expect(away("car")).toEqual({ action: "away", deviceId: "car" });
+    expect(away("car", "30")).toEqual({ action: "away", deviceId: "car", missedAfterDays: 30 });
+    expect(away("car", "never", "--keep", "off")).toEqual({ action: "away", deviceId: "car", missedAfterDays: null, keepsSaid: false });
+    for (const days of ["0", "366", "a week"]) expect(() => away("car", days)).toThrow(/takes 1 to 365 days, or never/);
+    expect(() => away("car", "--keep", "maybe")).toThrow(/--keep takes on or off/);
+    expect(() => away()).toThrow(/needs the device's id/);
+    expect(parseArgs(["device", "approve", "car", "--keep", "off"]).device).toMatchObject({ keepsSaid: false });
+    expect(parseArgs(["device", "accept", "0a0a", "--keep", "on"]).device).toMatchObject({ keepsSaid: true });
+  });
+});
+
 describe("the command line of a unit that waits", () => {
   it("names it by enough of its id, and says where it goes one way", () => {
     expect(() => parseArgs(["device", "accept", "0a0"])).toThrow(/at least the first four characters/);

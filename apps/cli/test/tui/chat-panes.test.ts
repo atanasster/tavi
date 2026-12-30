@@ -630,6 +630,18 @@ describe("chatsPane", () => {
     ]);
   });
 
+  it("says of a device that comes and goes when it was last here, and not that it is not connected", () => {
+    const since = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    const devices = [
+      { id: "car", name: "Car", connected: false, away: { since, comes: true } },
+      { id: "van", name: "Van", connected: false, away: { comes: true } },
+      { id: "lamp", name: "Lamp", connected: false, away: { since } },
+    ] as const;
+    expect(pane(sidebarOf([], { devices: [...devices] }))).toEqual(
+      expect.arrayContaining(["    -  last here 3h ago  Car", "    -  away              Van", "    -  not connected     Lamp"]),
+    );
+  });
+
   it("keeps the reader's own order, and lists what waits though its section is folded", () => {
     const rows = [
       { taskId: "task-m" },

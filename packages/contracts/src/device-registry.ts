@@ -37,6 +37,11 @@ export const DeviceAreaSchema = NamedDeviceNameSchema;
 
 /** The longest sentence a person says of a device. */
 export const DEVICE_ABOUT_MAX = 240;
+/** After how many days without a word of a device that comes and goes its person is told, unless they say otherwise. */
+export const DEVICE_MISSED_DAYS = 14;
+export const DEVICE_MISSED_DAYS_MAX = 365;
+export const DeviceMissedDaysSchema = z.number().int().min(1).max(DEVICE_MISSED_DAYS_MAX);
+
 /** What a device is, in a person's words: kept beside its maker's sentence. */
 export const DeviceAboutSchema = shownText(DEVICE_ABOUT_MAX);
 
@@ -118,6 +123,10 @@ export const DeviceRecordSchema = z.strictObject({
    * Whom it answers as follows from this and from who has an account (`holderOfDevice`).
    */
   belongsTo: IdSchema.nullable(),
+  /** What it last said is kept through a restart, if it is one that comes and goes (`DeviceLastValueSchema`). */
+  keepsSaid: z.boolean(),
+  /** Its person is told once it was away for longer than so many days, if it is one that comes and goes; null for never. */
+  missedAfterDays: DeviceMissedDaysSchema.nullable(),
   addedAt: z.string(),
   parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
   /** Of its boards, and of itself when it brings its own sidecar. */
@@ -130,7 +139,19 @@ export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 export type DeviceChange = Partial<
   Pick<
     DeviceRecord,
-    "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore" | "shows" | "showsAsked" | "belongsTo"
+    | "handle"
+    | "name"
+    | "area"
+    | "about"
+    | "approves"
+    | "language"
+    | "voice"
+    | "voiceCore"
+    | "shows"
+    | "showsAsked"
+    | "belongsTo"
+    | "keepsSaid"
+    | "missedAfterDays"
   >
 >;
 

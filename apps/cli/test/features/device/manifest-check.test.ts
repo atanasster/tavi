@@ -87,6 +87,17 @@ describe("tavi device check-manifest", () => {
     expect(manifestReportText(check(COACH))).not.toContain("not heard");
   });
 
+  it("says of a device that comes and goes how it is told of, and refuses an alarm sensor on one", () => {
+    const capabilities = { reach: { mode: "comes" } };
+    expect(manifestReportText(check({ ...COACH, capabilities }))).toContain("\n  comes and goes: its last values are told with their time");
+    expect(manifestReportText(check(COACH))).not.toContain("comes and goes");
+    for (const kind of ["safety.water", "safety.smoke", "safety.co"]) {
+      const leaves = manifestReportText(check({ ...COACH, capabilities, events: [{ id: "alarm", kind }] }));
+      expect(leaves).toContain("a device that comes and goes has no leak, smoke or carbon monoxide sensor");
+      expect(leaves).toContain("It does not conform.");
+    }
+  });
+
   it("prints a text of the longest there is whole", () => {
     const about = "😀".repeat(240);
     expect(manifestReportText(check({ ...COACH, about }))).toContain(`"${about}"`);

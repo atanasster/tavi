@@ -64,6 +64,22 @@ describe("how a device is", () => {
     expect(standingNow(device([board("ear", 3 * HOUR)], {}, sleeps), LISTENED).away).toEqual({ heardMs: NOW - 3 * HOUR });
   });
 
+  it("is away as soon as any other where it comes and goes, and that is no fault of it", () => {
+    const comes = {
+      capabilities: { reach: { mode: "comes" } },
+      readings: [{ id: "f", quantity: "fuelPct", unit: "%", everyS: { min: 60, max: 3_600 } }],
+    };
+    expect(standingNow(device([board("ear", 3 * MINUTE)], {}, comes), LISTENED)).toEqual({
+      connected: false,
+      away: { heardMs: NOW - 3 * MINUTE, comes: true },
+    });
+    expect(standingNow(device([], {}, comes), LISTENED)).toEqual({ connected: false });
+    // With a board that should be there it is away as any device is.
+    const two = device([board("ear", 3 * HOUR), board("eye", 2 * HOUR)], {}, comes);
+    const mixed = { ...two, approved: new Map([...two.approved, ["eye", { manifest: 1, device: { model: "one" } } as DeviceManifest]]) };
+    expect(standingNow(mixed, LISTENED).away).toEqual({ heardMs: NOW - 2 * HOUR });
+  });
+
   it("is not said to be away before anybody could have heard it, nor one that never came", () => {
     const gone = device([board("ear", 2 * HOUR)]);
     expect(standingNow(gone, { ...LISTENED, heardSinceMs: NOW - MINUTE })).toEqual({ connected: false });

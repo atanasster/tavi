@@ -38,6 +38,7 @@ describe("the registry of devices", () => {
       shows: ["doors", "co2"],
       showsAsked: ["presence"],
     });
+    await devices.change("Hall_1", { keepsSaid: false, missedAfterDays: null });
     expect(await devices.list()).toEqual([
       {
         id: "Hall_1",
@@ -47,6 +48,8 @@ describe("the registry of devices", () => {
         about: "Watches the coats.",
         approves: true,
         belongsTo: null,
+        keepsSaid: false,
+        missedAfterDays: null,
         language: "bg",
         voice: "ivan",
         voiceCore: ["reminders.list"],
@@ -65,6 +68,8 @@ describe("the registry of devices", () => {
         about: null,
         approves: false,
         belongsTo: null,
+        keepsSaid: true,
+        missedAfterDays: 14,
         language: null,
         voice: null,
         voiceCore: null,

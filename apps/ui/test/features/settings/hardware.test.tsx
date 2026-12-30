@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { pick } from "../../pick.js";
 import { AT, declares, device, DIGEST, ear, GREENHOUSE, HALL, hardware, listed, pending } from "../../support/hardware.js";
-import { button, clickSettled, fill, settle } from "../../support/dom.js";
+import { button, clickSettled, fill, settle, unmountAll } from "../../support/dom.js";
 
 const scanned = vi.hoisted(() => vi.fn<(photo: Blob) => Promise<string | undefined>>());
 vi.mock("../../../src/features/settings/scan-label.js", () => ({ scanLabel: scanned }));
@@ -84,6 +84,81 @@ describe("Settings → Home devices", () => {
       expect(said).toContain(words);
     await press("Approve");
     expect(asked).toEqual([{ action: "approve", id: "greenhouse", digest: DIGEST, board: "ear" }]);
+  });
+
+  it("asks whether the last of one that comes and goes is kept, on at first, and says so with the approval", async () => {
+    const review = { ...pending, declares: { ...declares, comes: true as const } };
+    const { view, asked, press } = await hardware({ at: "greenhouse", review });
+    const keeps = () => view.querySelector('.hardware-review [role="switch"]');
+    expect(view.querySelector(".hardware-review")?.textContent).toContain("Tavi keeps the last value of each of its readings");
+    expect(keeps()?.getAttribute("aria-checked")).toBe("true");
+    await clickSettled(keeps());
+    await press("Approve");
+    expect(asked).toEqual([{ action: "approve", id: "greenhouse", digest: DIGEST, board: "ear", keepsSaid: false }]);
+    // Let in as a board of a device whose person wants nothing kept, it begins as that is.
+    const waiting = [{ ...WAITING, review: { ...review, board: null } }];
+    const unit = await hardware({ devices: [{ ...GREENHOUSE, keepsSaid: false }], waiting });
+    expect(unit.view.querySelector('form [role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+    const what = [...unit.view.querySelectorAll("label")].find((one) => one.textContent === "What it is to be");
+    await pick(document.getElementById(what?.htmlFor ?? ""), "greenhouse");
+    expect(unit.view.querySelector('form [role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+    await clickSettled(unit.view.querySelector('form [role="switch"]'));
+    await unit.press("Let it in");
+    expect(unit.asked.at(-1)).toMatchObject({ action: "accept", into: "greenhouse", keepsSaid: true });
+  });
+
+  it("approves without a word on what is kept where the person says none, and goes by the last word they said", async () => {
+    const comes = { ...declares, comes: true as const };
+    const reviews = ["reader", "tracker"].map((board, at) => ({
+      ...{ ...pending, state: "changed" as const, declares: comes, board },
+      digest: String(at + 1).repeat(64),
+    }));
+    const car = device("car", "Car", { manifests: [{ ...listed, state: "changed" }], comes: {} });
+    const opened = async () => {
+      unmountAll();
+      const page = await hardware({ at: "car", devices: [car], review: reviews });
+      const on = (at: number) => page.view.querySelectorAll('.hardware-review [role="switch"]')[at];
+      const approve = async (at: number) =>
+        await clickSettled(
+          [...page.view.querySelectorAll(".hardware-review button")].filter((one) => one.textContent === "Approve")[at] ?? null,
+        );
+      const away = [...page.view.querySelectorAll('[role="switch"]')].find((one) => one.closest(".hardware-review") === null);
+      return { ...page, on, approve, away };
+    };
+    const kept = (one: Element | undefined) => one?.getAttribute("aria-checked");
+
+    // Off under "When it is away", then approved: it stays off.
+    const elsewhere = await opened();
+    await clickSettled(elsewhere.away ?? null);
+    expect(kept(elsewhere.on(0))).toBe("false");
+    await elsewhere.approve(0);
+    expect(elsewhere.asked).toEqual([
+      { action: "away", id: "car", keepsSaid: false },
+      { action: "approve", id: "car", digest: reviews[0]?.digest, board: "reader" },
+    ]);
+
+    // Off at the first of two boards: the second is approved with that, also where its own switch was touched before.
+    const boards = await opened();
+    await clickSettled(boards.on(1) ?? null);
+    await clickSettled(boards.on(1) ?? null);
+    await clickSettled(boards.on(0) ?? null);
+    await boards.approve(0);
+    expect(kept(boards.on(1))).toBe("false");
+    await boards.approve(1);
+    expect(boards.asked).toEqual([
+      { action: "approve", id: "car", digest: reviews[0]?.digest, board: "reader", keepsSaid: false },
+      { action: "approve", id: "car", digest: reviews[1]?.digest, board: "tracker" },
+    ]);
+  });
+
+  it("lists one that comes and goes with its last figures and since when it is away", async () => {
+    const report = { board: null, comes: true as const, readings: [{ quantity: "temperatureC", value: 21.5, at: AT, stale: true }] };
+    const stays = { board: "garage", readings: [{ quantity: "temperatureC", value: 9, at: AT, stale: true }] };
+    const car = device("car", "Car", { reports: [stays, report], connected: false, manifests: [{ ...listed, state: "approved" }] });
+    const line = async (one: typeof car) => (await hardware({ devices: [one] })).view.querySelector("a .setting-help")?.textContent;
+    expect(await line({ ...car, comes: { awaySince: AT } })).toMatch(/^21\.5\s°C · Away since /u);
+    unmountAll();
+    expect(await line(car)).toMatch(/^last heard /u);
   });
 
   it("shows what changed, and approves a marked one only once its texts were read", async () => {

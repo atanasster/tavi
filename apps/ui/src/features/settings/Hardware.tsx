@@ -36,7 +36,7 @@ import { AskingUnits } from "./AskingUnits.js";
 import { BoardCode } from "./BoardCode.js";
 import { DevicePage, type DeviceDeeds } from "./DevicePage.js";
 import { FindUnits } from "./FindUnits.js";
-import { lastHeard, mainReadings, presenceOf } from "./hardware-now.js";
+import { awaySinceWords, lastHeard, mainReadings, presenceOf } from "./hardware-now.js";
 import { HomeReadings } from "./HomeReadings.js";
 import { useProven } from "./household-api.js";
 import { ServerName } from "./ServerName.js";
@@ -206,7 +206,7 @@ export function Hardware({
     return opened;
   };
 
-  const accept = async (unit: HardwareUnit, { placing, marked }: LetIn): Promise<string | undefined> => {
+  const accept = async (unit: HardwareUnit, { placing, marked, keepsSaid }: LetIn): Promise<string | undefined> => {
     const { id, cameAt, review } = unit;
     const { name, area, about } = placing.as === "device" ? placing.words : { name: "", area: "", about: "" };
     const whose = placing.as === "device" ? placing.whose : undefined;
@@ -216,6 +216,7 @@ export function Hardware({
       cameAt,
       ...(review?.declares === undefined ? {} : { digest: review.digest }),
       ...(marked ? { marked: true } : {}),
+      ...(keepsSaid === undefined ? {} : { keepsSaid }),
       ...(placing.as === "board"
         ? { into: placing.into, ...("board" in placing ? { board: placing.board } : { replaces: placing.replaces }) }
         : {
@@ -277,9 +278,15 @@ export function Hardware({
     takeOut: (its, { part, cable, unitId }) =>
       setOpen({ what: "forget", device: its, board: part, cable: cable !== null, unit: unitId !== null }),
     remove: (its) => setOpen({ what: "remove", device: its }),
-    approve: ({ id, name }, { digest, board }, marked) =>
-      void change({ action: "approve", id, digest, ...(board === null ? {} : { board }), ...(marked ? { marked: true } : {}) }, () =>
-        translateNow("settings.hardware.approved", { name: board ?? name }),
+    approve: ({ id, name }, { digest, board }, { marked, keepsSaid }) =>
+      void change(
+        {
+          ...{ action: "approve", id, digest },
+          ...(board === null ? {} : { board }),
+          ...(marked ? { marked: true } : {}),
+          ...(keepsSaid === undefined ? {} : { keepsSaid }),
+        },
+        () => translateNow("settings.hardware.approved", { name: board ?? name }),
       ),
   };
   const first = data?.devices[0];
@@ -551,11 +558,16 @@ function DeviceLink({ device, onOpen }: { readonly device: ServedDeviceInfo; rea
   const { id, name, area, reports } = device;
   const how = presenceOf(device);
   const heard = lastHeard(device);
+  const isOut = awaySinceWords(t, timeZone, device.comes);
   const help = [
     ...(area === null ? [] : [area]),
     // One on a battery sleeps between what it measures, which counts for a while.
-    ...mainReadings(t, locale, reports),
-    ...(how === "online" || heard === undefined ? [] : [t("settings.hardware.lastHeard", { when: when(heard, timeZone) })]),
+    ...mainReadings(t, locale, reports, isOut !== undefined),
+    ...(isOut !== undefined
+      ? [isOut]
+      : how === "online" || heard === undefined
+        ? []
+        : [t("settings.hardware.lastHeard", { when: when(heard, timeZone) })]),
   ].join(" · ");
   return (
     <SettingsLink

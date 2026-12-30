@@ -11,6 +11,7 @@
     "manifest.corrected": "A reading's correctedBy names one of the manifest's settings, an integer or a number whose unit is the reading's.",
     "manifest.refreshed": "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input.",
     "manifest.state": "An event whose kind is a sensor's state (contact.door, contact.window, safety.water, safety.smoke, safety.co, presence.room) has an id that no reading of the manifest has, its parts included.",
+    "manifest.comes": "A manifest whose reach, or that of a part of it, has the mode comes has no event of the kinds safety.water, safety.smoke and safety.co.",
     "manifest.tool.read-only": "A tool whose readOnlyHint is true is of class read."
   },
   "cases": [
@@ -3675,6 +3676,215 @@
           {
             "id": "air.temp",
             "kind": "button.pressed"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a car's reader, which comes and goes",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "car-reader",
+          "title": "Car reader"
+        },
+        "capabilities": {
+          "power": {
+            "source": "battery"
+          },
+          "reach": {
+            "mode": "comes"
+          }
+        },
+        "readings": [
+          {
+            "id": "car.fuel",
+            "quantity": "fuelPct",
+            "unit": "%",
+            "min": 0,
+            "max": 100
+          },
+          {
+            "id": "car.battery",
+            "quantity": "batteryV",
+            "unit": "V"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a way to be reached that there is not",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "capabilities": {
+          "reach": {
+            "mode": "seldom"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "a leak sensor on what comes and goes",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "car-reader",
+          "title": "Car reader"
+        },
+        "capabilities": {
+          "power": {
+            "source": "battery"
+          },
+          "reach": {
+            "mode": "comes"
+          }
+        },
+        "readings": [
+          {
+            "id": "car.fuel",
+            "quantity": "fuelPct",
+            "unit": "%",
+            "min": 0,
+            "max": 100
+          },
+          {
+            "id": "car.battery",
+            "quantity": "batteryV",
+            "unit": "V"
+          }
+        ],
+        "events": [
+          {
+            "id": "boot",
+            "kind": "safety.water"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.comes"
+    },
+    {
+      "name": "a smoke alarm in a part of what comes and goes",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "car-reader",
+          "title": "Car reader"
+        },
+        "capabilities": {
+          "power": {
+            "source": "battery"
+          },
+          "reach": {
+            "mode": "comes"
+          }
+        },
+        "readings": [
+          {
+            "id": "car.fuel",
+            "quantity": "fuelPct",
+            "unit": "%",
+            "min": 0,
+            "max": 100
+          },
+          {
+            "id": "car.battery",
+            "quantity": "batteryV",
+            "unit": "V"
+          }
+        ],
+        "parts": [
+          {
+            "id": "a",
+            "events": [
+              {
+                "id": "alarm",
+                "kind": "safety.smoke"
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.comes"
+    },
+    {
+      "name": "a carbon monoxide alarm beside a part that comes and goes",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "events": [
+          {
+            "id": "alarm",
+            "kind": "safety.co"
+          }
+        ],
+        "parts": [
+          {
+            "id": "a",
+            "capabilities": {
+              "reach": {
+                "mode": "comes"
+              }
+            }
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.comes"
+    },
+    {
+      "name": "a door and a seat on what comes and goes",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "car-reader",
+          "title": "Car reader"
+        },
+        "capabilities": {
+          "power": {
+            "source": "battery"
+          },
+          "reach": {
+            "mode": "comes"
+          }
+        },
+        "readings": [
+          {
+            "id": "car.fuel",
+            "quantity": "fuelPct",
+            "unit": "%",
+            "min": 0,
+            "max": 100
+          },
+          {
+            "id": "car.battery",
+            "quantity": "batteryV",
+            "unit": "V"
+          }
+        ],
+        "events": [
+          {
+            "id": "boot",
+            "kind": "contact.door"
+          },
+          {
+            "id": "seat",
+            "kind": "presence.room"
           }
         ]
       },

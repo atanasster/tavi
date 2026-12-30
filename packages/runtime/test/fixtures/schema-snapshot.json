@@ -170,6 +170,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_last_1",
+      "tbl_name": "tavi_device_last",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_device_manifests_1",
       "tbl_name": "tavi_device_manifests",
       "sql": null
@@ -2246,6 +2252,12 @@
     },
     {
       "type": "table",
+      "name": "tavi_device_last",
+      "tbl_name": "tavi_device_last",
+      "sql": "CREATE TABLE tavi_device_last (\n  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part       TEXT NOT NULL,\n  kind       TEXT NOT NULL,\n  name       TEXT NOT NULL,\n  quantity   TEXT,\n  unit       TEXT,\n  value      REAL NOT NULL,\n  at         TEXT NOT NULL,\n  PRIMARY KEY (device_id, part, kind, name)\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_device_manifests",
       "tbl_name": "tavi_device_manifests",
       "sql": "CREATE TABLE tavi_device_manifests (\n  device_id        TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part             TEXT NOT NULL DEFAULT '',\n  approved_digest  TEXT,\n  approved_text    TEXT,\n  approved_at      TEXT,\n  waiting_digest   TEXT,\n  waiting_text     TEXT,\n  waiting_at       TEXT,\n  PRIMARY KEY (device_id, part),\n  CHECK (approved_digest IS NOT NULL OR waiting_digest IS NOT NULL)\n)"
@@ -2284,7 +2296,7 @@
       "type": "table",
       "name": "tavi_devices",
       "tbl_name": "tavi_devices",
-      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT, shows TEXT NOT NULL DEFAULT '[]', shows_asked TEXT NOT NULL DEFAULT '[]', belongs_to TEXT)"
+      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT, shows TEXT NOT NULL DEFAULT '[]', shows_asked TEXT NOT NULL DEFAULT '[]', belongs_to TEXT, keeps_said INTEGER NOT NULL DEFAULT 1, missed_after_days INTEGER DEFAULT 14)"
     },
     {
       "type": "table",
@@ -3783,6 +3795,10 @@
       },
       {
         "migration_id": "0064_place_purposes",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0065_device_last",
         "applied_at": "<timestamp>"
       }
     ]

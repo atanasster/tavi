@@ -1327,6 +1327,27 @@ END`);
       }
     },
   },
+  {
+    // The last value of each reading of a device that comes and goes, and when it was so. `part`: the board that measured it,
+    // '' for a device that is one thing. `quantity`, `unit`: what a reading of the maker's own was then, NULL of a room's.
+    // `missed_after_days`: NULL for never.
+    id: "0065_device_last",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_device_last (
+  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  part       TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  quantity   TEXT,
+  unit       TEXT,
+  value      REAL NOT NULL,
+  at         TEXT NOT NULL,
+  PRIMARY KEY (device_id, part, kind, name)
+)`);
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN keeps_said INTEGER NOT NULL DEFAULT 1");
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN missed_after_days INTEGER DEFAULT 14");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1658,6 +1679,7 @@ export const APPLICATION_TABLES = [
   "tavi_chat_permits",
   "tavi_device_rules",
   "tavi_device_settings",
+  "tavi_device_last",
   "tavi_home_clock",
   "tavi_home_series",
   "tavi_home_stretches",

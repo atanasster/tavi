@@ -219,6 +219,11 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     text: `An event whose kind is a sensor's state (${DEVICE_STATE_KINDS.join(", ")}) has an id that no reading of the manifest has, its parts included.`,
     message: MANIFEST_RULES.state,
   },
+  {
+    rule: "manifest.comes",
+    text: "A manifest whose reach, or that of a part of it, has the mode comes has no event of the kinds safety.water, safety.smoke and safety.co.",
+    message: MANIFEST_RULES.comes,
+  },
   { rule: "manifest.tool.read-only", text: "A tool whose readOnlyHint is true is of class read.", message: MANIFEST_RULES.readOnly },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
   { rule: "display.text.sizes-order", text: "Text sizes are smallest first, each once.", message: "sizes are smallest first, each once" },

@@ -12,6 +12,7 @@ import {
   pendingRoundFromAdmission,
   TODO_ALLOW_RULE_ID,
   DISPLAY_MAX_SINKS,
+  localDateTime,
   type ClientEvent,
   type DeviceSettingsResult,
   type DeviceUtteranceResult,
@@ -28,6 +29,7 @@ import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
+import { OWNER_TIME } from "../../src/features/device/device-time.js";
 import { devicePhrasesIn } from "../../src/features/device/fillers.js";
 import { LISTED_DEVICES_FILE, namedDeviceFolder } from "../../src/features/device/named.js";
 import type { PriceReader } from "../../src/features/prices/finnhub.js";
@@ -887,6 +889,83 @@ describe("devices served by name", () => {
     expect(after).toBeDefined();
     expect(offered(after)).not.toContain("devices.read");
     expect(JSON.stringify(after)).not.toContain("greenhouse reads");
+  });
+
+  it("tells what one that comes and goes last measured a day after it left, and its person once it is missed", async () => {
+    const directory = directories.create();
+    const text = canonicalJson({
+      manifest: 1,
+      device: { model: "car-reader" },
+      capabilities: { reach: { mode: "comes" } },
+      readings: [{ id: "car.fuel", quantity: "fuelPct", unit: "%" }],
+    });
+    await withDevices(directory, async (registry) => {
+      await registry.add("car", "Car", "operator");
+      await registry.describe("car", null, text);
+      await registry.approve("car", null, sha256Hex(text));
+      await registry.away("car", { missedAfterDays: 3 });
+    });
+    running.push(() => OWNER_TIME.reset());
+    const before = await start(directory);
+    const car = await named(directory, "car");
+    const says = async (sidecar: Attached, eventId: string, value: number) => {
+      const reading = { action: "sensor", kind: "device.reading", eventId, data: { reading: "car.fuel", value } };
+      expect(await sidecar.request("device", reading as never, eventId)).toMatchObject({ ok: true });
+    };
+    const heardAt = OWNER_TIME.now();
+    // As a sidecar does from its start: its owner knows by that when it goes.
+    await car.request("device", { action: "watch", camera: false } as never, "watch");
+    await says(car, "r1", 41);
+    const { deviceLast } = before.runtime.store.asPort().repositories;
+    expect(await deviceLast.list("car")).toEqual([]);
+    await car.close();
+    // Written as it leaves, and not only as the owner stops: that may be a loss of power.
+    await waitFor(async () => (await deviceLast.list("car")).length === 1, 10_000);
+    await before.shutdown("restart");
+
+    const DAY = 86_400_000;
+    OWNER_TIME.advance(DAY);
+    const { model, requests } = recording(
+      createFixtureModel({ turns: [{ toolCall: { id: "c1", name: "devices.read", input: { device: "Car" } } }, { text: "41 percent." }] }),
+    );
+    const handle = await start(directory, model);
+    const source = handle.runtime.heartbeat.signals.list().find(({ id }) => id === "devices")?.source;
+    const told = async () => {
+      const now = handle.runtime.clock.now();
+      const asks = { workspaceId: "default", principalId: "operator", now, timezone: "UTC", signal: AbortSignal.timeout(5_000) };
+      const answer = (await source?.collect(asks)) ?? [];
+      return ("signals" in answer ? answer.signals : answer).map(({ key, hash, title }) => ({ key, hash, title }));
+    };
+    const admitted = await handle.runtime.workflow?.admit({
+      context: { workspaceId: "default", principalId: "operator", caller: "ipc", runId: "pending-admission" },
+      kind: "start",
+      executionPolicy: ATTENDED_TASK_POLICY,
+      origin: "ipc",
+      operationKey: "fuel",
+      prompt: "How much fuel is in the car?",
+    });
+    await settled(handle, admitted?.taskId ?? "");
+    const answered = JSON.stringify(requests.findLast(({ runId }) => runId === admitted?.taskId)?.messages).replaceAll("\\", "");
+    const { year, month, day, hour, minute } = localDateTime(new Date(heardAt), Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const two = (part: number) => String(part).padStart(2, "0");
+    expect(answered).toContain('"value":41');
+    expect(answered).toContain(`"asOf":"${String(year)}-${two(month)}-${two(day)} ${two(hour)}:${two(minute)}"`);
+    expect(answered).toContain("may have changed since");
+    expect(await told()).toEqual([]);
+    OWNER_TIME.advance(1.5 * DAY);
+    expect(await told()).toEqual([]);
+    OWNER_TIME.advance(DAY);
+    const missed = [{ key: "device:missed:car", hash: "missed", title: expect.stringContaining("longer than its person set") as string }];
+    expect(await told()).toEqual(missed);
+    // The same thing at each look is told once.
+    OWNER_TIME.advance(5 * DAY);
+    expect(await told()).toEqual(missed);
+    const again = await named(directory, "car");
+    await says(again, "r2", 80);
+    expect(await told()).toEqual([]);
+    await again.close();
+    OWNER_TIME.advance(DAY);
+    expect(await told()).toEqual([]);
   });
 
   it("leaves the instructions and the tools of every chat as they were while a device comes and goes", async () => {

@@ -46,6 +46,8 @@ const record = (id: string, name: string, more: Partial<DeviceRecord> = {}): Dev
   voiceCore: null,
   shows: [],
   showsAsked: [],
+  keepsSaid: true,
+  missedAfterDays: 14,
   addedAt: AT,
   parts: [],
   manifests: [],
@@ -87,6 +89,46 @@ const greenhouse = (last: readonly LastReport[], more: Partial<WatchedDevice> = 
 const reachedWith = (watched: WatchedDevice, ...can: Permit[]): ReachedDevice => ({ ...watched, can });
 
 describe("what a chat reads of a device", () => {
+  it("has the last figure of one that comes and goes with the time it was so, and of no other", () => {
+    const readings = [
+      { id: "car.fuel", quantity: "fuelPct", unit: "%" },
+      { id: "car.battery", quantity: "batteryV", unit: "V" },
+      { id: "cabin", quantity: "temperatureC", unit: "Cel" },
+    ];
+    const car = (mode: string): ReachedDevice => {
+      const capabilities = { reach: { mode }, power: { source: "battery" } };
+      const manifest = { manifest: 1, device: { model: "car-reader" }, capabilities, readings } as unknown as DeviceManifest;
+      const last = [
+        said("greenhouse", "device.reading", { reading: "car.fuel", value: 41.27 }, 14 * HOUR),
+        said("greenhouse", "env.reading", { quantity: "temperatureC", value: 21 }, 60_000),
+        said("greenhouse", "power.battery", { pct: 62 }, 14 * HOUR),
+      ];
+      return reachedWith(greenhouse(last, { connected: false, approved: new Map([[null, manifest]]) }), "see", "read");
+    };
+    const then = { heard: "14 h ago", status: "asOf" };
+    expect(readDevice(car("comes"), undefined, (ageMs) => `${String(ageMs / HOUR)} hours before noon`)).toEqual({
+      device: "greenhouse",
+      name: "Greenhouse",
+      area: "Garden",
+      connected: false,
+      comesAndGoes: true,
+      readings: [
+        { reading: "car.fuel", quantity: "fuelPct", value: 41.27, unit: "%", asOf: "14 hours before noon", ...then },
+        { reading: "car.battery", quantity: "batteryV", status: "unavailable" },
+        { reading: "cabin", quantity: "temperatureC", value: 21, unit: "°C", ageS: 60, heard: "1 min ago", status: "ok" },
+      ],
+      battery: [{ pct: 62, asOf: "14 hours before noon", ...then }],
+      note: expect.stringMatching(/stale or unavailable.*asOf was so at that time and may have changed since/) as string,
+    });
+    // Without a clock of the reader's, it is as long ago as it is.
+    expect(readDevice(car("comes"), "car.fuel")).toMatchObject({ readings: [{ asOf: "14 h ago" }] });
+    for (const mode of ["always", "sleeps"]) {
+      const read = readDevice(car(mode));
+      expect(read).toMatchObject({ readings: [{ status: "stale", lastHeard: "14 h ago" }, {}, {}], battery: [{ status: "stale" }] });
+      expect(JSON.stringify(read)).not.toMatch(/41\.2|asOf|comesAndGoes/);
+    }
+  });
+
   it("is each figure with its unit and how old it is, and what was never heard", () => {
     const now = [said("greenhouse", "env.reading", { quantity: "temperatureC", value: 24.4321 }, 90_000)];
     expect(readDevice(reachedWith(greenhouse(now), "see", "read"))).toEqual({

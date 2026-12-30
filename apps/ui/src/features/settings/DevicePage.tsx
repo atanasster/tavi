@@ -20,6 +20,7 @@ import { useGiving } from "../device/use-giving.js";
 import { DevicePurpose } from "../device/DevicePurpose.js";
 import { usePerson, useTimeZone } from "../shell/Workspace.js";
 import { DeviceAbout } from "./DeviceAbout.js";
+import { DeviceAway } from "./DeviceAway.js";
 import { DeviceChats } from "./DeviceChats.js";
 import { DeviceWhoseNotices } from "./DeviceWhose.js";
 import { DeviceEveryday } from "./DeviceEveryday.js";
@@ -32,8 +33,8 @@ import { DeviceSettings } from "./DeviceSettings.js";
 import { DeviceTools } from "./DeviceTools.js";
 import { DeviceVoice } from "./DeviceVoice.js";
 import { DeviceWatchGroup, useDeviceWatches } from "./DeviceWatches.js";
-import { lastHeard, presenceOf } from "./hardware-now.js";
-import { ApproveReview } from "./HardwareReview.js";
+import { awaySinceWords, lastHeard, presenceOf } from "./hardware-now.js";
+import { ApproveReview, type Approving } from "./HardwareReview.js";
 import { SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import type { AskHardware } from "./units.js";
 import { saidKey, useDeviceHome } from "./use-device-home.js";
@@ -46,7 +47,7 @@ export interface DeviceDeeds {
   readonly letIn: (device: ServedDeviceInfo, replaces?: string) => void;
   readonly takeOut: (device: ServedDeviceInfo, part: ServedDeviceInfo["parts"][number]) => void;
   readonly remove: (device: ServedDeviceInfo) => void;
-  readonly approve: (device: ServedDeviceInfo, review: HardwareManifestReview, marked: boolean) => void;
+  readonly approve: (device: ServedDeviceInfo, review: HardwareManifestReview, how: Approving) => void;
 }
 
 interface Props {
@@ -73,10 +74,12 @@ export function DevicePage(props: Props) {
   const { id, name } = device;
   const heard = lastHeard(device);
   const how = presenceOf(device);
-  const words = [
-    t(`settings.hardware.${how}`),
-    ...(heard === undefined ? [] : [t("settings.hardware.lastHeard", { when: when(heard, timeZone) })]),
-  ].join(" · ");
+  const words =
+    awaySinceWords(t, timeZone, device.comes) ??
+    [
+      t(`settings.hardware.${how}`),
+      ...(heard === undefined ? [] : [t("settings.hardware.lastHeard", { when: when(heard, timeZone) })]),
+    ].join(" · ");
   return part === undefined ? (
     <>
       <SettingsUp to={["hardware"]} label={t("settings.hardware.title")} onOpen={onOpen} />
@@ -142,8 +145,9 @@ function Main(props: Props) {
           key={`${review.board ?? ""}:${review.digest}`}
           review={review}
           nameOf={nameOf}
+          keepsSaid={device.keepsSaid}
           busy={busy}
-          onApprove={(marked) => deeds.approve(device, review, marked)}
+          onApprove={(how) => deeds.approve(device, review, how)}
         />
       ))}
       {device.manifests.length === 0 ? <Notice>{t("settings.hardware.saidNothing")}</Notice> : null}
@@ -170,6 +174,9 @@ function Main(props: Props) {
         stand={async (area) => await change({ action: "area", id, area })}
         changeHome={inHome.change}
       />
+      {device.comes === undefined ? null : (
+        <DeviceAway device={device} save={async (next) => await change({ action: "away", id, ...next })} />
+      )}
       {watched.watches.map((one) => (
         <DeviceWatchGroup
           key={`${one.board ?? ""}/${one.id}`}

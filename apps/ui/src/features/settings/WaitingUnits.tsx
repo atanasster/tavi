@@ -24,7 +24,7 @@ import { useTimeZone } from "../shell/Workspace.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
 import { DeviceWhoseField } from "./DeviceWhose.js";
 import { pluggedWords } from "./hardware-now.js";
-import { HardwareReview } from "./HardwareReview.js";
+import { HardwareReview, KeepsField, type Approving } from "./HardwareReview.js";
 import { unitFacts } from "./units.js";
 
 /** What a unit is to be: a device by itself, or a board of one there is, maybe in the place of another board. */
@@ -33,10 +33,8 @@ type UnitPlacing =
   | { readonly as: "board"; readonly into: string; readonly replaces: string }
   | { readonly as: "board"; readonly into: string; readonly board: string };
 
-export interface LetIn {
+export interface LetIn extends Approving {
   readonly placing: UnitPlacing;
-  /** The person saw the texts that are marked. */
-  readonly marked: boolean;
 }
 
 /** What a person can do about one that waits; each answers the reason when it could not be done. */
@@ -133,10 +131,13 @@ export function UnitLetIn({ unit, devices, takers, accept, decline, describe }: 
   const asksWhose = takers?.accountsOn === true;
   const [boardNamed, setBoardNamed] = useState<string>();
   const [read, setRead] = useState(false);
+  /** Whether what it said last is kept, once the person said so: until then it stays as the device has it, and is on for a new one. */
+  const [keeps, setKeeps] = useState<boolean>();
   const [turning, setTurning] = useState(false);
   const [notTurned, setNotTurned] = useState<string>();
   const marked = review?.texts.some((text) => text.marked) === true;
   const home = devices.find((device) => device.id === into);
+  const asksKeeps = review?.declares?.comes === true;
   const words: DeviceWords = {
     ...rest,
     name:
@@ -156,7 +157,7 @@ export function UnitLetIn({ unit, devices, takers, accept, decline, describe }: 
   const allowed = (!marked || read) && called !== "";
   const { saving, failure, submit } = useFormSubmit(
     allowed && !turning,
-    async () => await accept(unit, { placing, marked }),
+    async () => await accept(unit, { placing, marked, ...(asksKeeps && keeps !== undefined ? { keepsSaid: keeps } : {}) }),
     () => undefined,
   );
   const turnAway = async (): Promise<void> => {
@@ -230,6 +231,7 @@ export function UnitLetIn({ unit, devices, takers, accept, decline, describe }: 
             <input name="board" value={board} autoComplete="off" onChange={(event) => setBoardNamed(event.target.value)} />
           </Field>
         ) : null}
+        {asksKeeps ? <KeepsField on={keeps ?? home?.keepsSaid ?? true} onChange={setKeeps} /> : null}
         <Failure message={failure ?? notTurned} />
         <div className="actions">
           <Button variant="primary" type="submit" disabled={saving || turning || !allowed}>

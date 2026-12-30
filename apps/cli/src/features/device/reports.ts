@@ -1,4 +1,4 @@
-import { manifestBodies, type DeviceManifest, type DeviceManifestClaim, type HardwareReport } from "@tavi/contracts";
+import { comesAndGoes, manifestBodies, type DeviceManifest, type DeviceManifestClaim, type HardwareReport } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { manifestFlags, untrustedLine } from "@tavi/runtime";
 
@@ -77,6 +77,7 @@ export function deviceReports(
     return [
       {
         board,
+        ...(comesAndGoes(manifest) ? { comes: true as const } : {}),
         readings: (last?.readings ?? []).flatMap(({ saidMs, ...one }) => {
           const its = one.id === undefined ? undefined : declared.get(one.id);
           if (its?.isOrder === true) return [];

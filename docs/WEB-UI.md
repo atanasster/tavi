@@ -270,6 +270,9 @@ you. The line opens the device's own page, which has an address of its own (`/se
   [DEVICE.md](DEVICE.md#in-a-household)), its **Room** (one there is or a new one, and each reading in its own where the device has
   two of one kind), its volume and its brightness. Each is saved as you change it. A place that is no room, as "By the window", stays
   when you choose a room, and has a line of its own.
+- **When it is away**, for a device that [comes and goes](DEVICE.md#a-device-that-comes-and-goes), such as one in a car: after how many
+  days away your [heartbeat](HEARTBEAT.md) tells you of it, or never, with a word where that is off, and whether what it last measured is kept. The page says since when it is away, and shows
+  its last figures as those of that time. The switch is beside **Approve** as well, on at first.
 - **Each door, window, leak, smoke or carbon monoxide sensor** has a group of its own, with its room and a name you
   give it ("Under the sink"). A sensor of whether somebody is there has a room.
 - **Screen**, for a device that has one: for each kind of reading in your home, whether its screen shows it always,

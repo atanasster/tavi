@@ -116,31 +116,64 @@ export function HardwareReview({
   );
 }
 
+/** Asks whether what a device that comes and goes measured last is kept for while it is away. */
+export function KeepsField({ on, onChange }: { readonly on: boolean; readonly onChange: (on: boolean) => void }) {
+  const t = useT();
+  return <SwitchField label={t("settings.hardware.keeps")} hint={t("settings.hardware.keepsAsk")} on={on} onToggle={() => onChange(!on)} />;
+}
+
+/** What a person says with their approval. */
+export interface Approving {
+  /** They saw the texts that are marked. */
+  readonly marked: boolean;
+  /** Whether what it said last is kept, where they said so here; without it that stays as it is. */
+  readonly keepsSaid?: boolean;
+}
+
 /** What a device or one board of it says it is, for a person to approve. */
 export function ApproveReview({
   review,
   nameOf,
+  keepsSaid,
   busy,
   onApprove,
 }: {
   readonly review: HardwareManifestReview;
   readonly nameOf: (id: string) => string;
+  /** What the device said last is kept now. */
+  readonly keepsSaid: boolean;
   readonly busy: boolean;
-  readonly onApprove: (marked: boolean) => void;
+  readonly onApprove: (how: Approving) => void;
 }) {
   const t = useT();
   const [read, setRead] = useState(false);
+  /** What the person said here of keeping. What was said of the device elsewhere since then is the later word. */
+  const [chosen, setChosen] = useState<boolean>();
+  const [keptBefore, setKeptBefore] = useState(keepsSaid);
+  if (keptBefore !== keepsSaid) {
+    setKeptBefore(keepsSaid);
+    setChosen(undefined);
+  }
   const { state, declares, texts } = review;
   const marked = texts.some((text) => text.marked);
   return (
     <HardwareReview review={review} nameOf={nameOf} read={read} onRead={setRead}>
       {state === "approved" || declares === undefined ? null : (
-        <div className="actions">
-          <Button variant="primary" disabled={busy || (marked && !read)} onClick={() => onApprove(marked)}>
-            {t("settings.hardware.approve")}
-          </Button>
-          <span className="muted">{t(state === "changed" ? "settings.hardware.approveChanged" : "settings.hardware.approvePending")}</span>
-        </div>
+        <>
+          {declares.comes === true ? <KeepsField on={chosen ?? keepsSaid} onChange={setChosen} /> : null}
+          <div className="actions">
+            <Button
+              variant="primary"
+              disabled={busy || (marked && !read)}
+              onClick={() => onApprove({ marked, ...(declares.comes === true && chosen !== undefined ? { keepsSaid: chosen } : {}) })}
+            >
+              {t("settings.hardware.approve")}
+            </Button>
+            <span className="muted">
+              {t(state === "changed" ? "settings.hardware.approveChanged" : "settings.hardware.approvePending")}
+            </span>
+          </div>
+        </>
       )}
     </HardwareReview>
   );

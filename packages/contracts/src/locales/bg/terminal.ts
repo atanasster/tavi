@@ -223,6 +223,8 @@ export const terminal = {
   "tui.pane.chats.needs": "Чакат теб",
   "tui.pane.chats.device.connected": "свързано",
   "tui.pane.chats.device.notConnected": "не е свързано",
+  "tui.pane.chats.device.away": "не е тук",
+  "tui.pane.chats.device.awaySince": "последно тук {ago}",
   "tui.pane.chats.device.pending": "за одобрение",
   "tui.pane.chats.device.changed": "нова версия",
   "tui.pane.chats.more": "      {mark} още {count}: `tavi tasks` показва всички чатове",

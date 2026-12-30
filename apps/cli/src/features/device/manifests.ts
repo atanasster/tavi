@@ -1,4 +1,5 @@
 import {
+  comesAndGoes,
   keyedError,
   manifestBodies,
   TaviError,
@@ -195,6 +196,7 @@ function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["decla
     settings: settingsIn(manifest).map(({ setting }) => setting.id),
     buttons: bodies.flatMap(({ capabilities }) => buttonIds(capabilities)),
     confirms: bodies.flatMap(({ capabilities }) => confirmButtons(capabilities)),
+    ...(comesAndGoes(manifest) ? { comes: true } : {}),
   };
 }
 

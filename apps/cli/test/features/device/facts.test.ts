@@ -76,7 +76,13 @@ async function facts(
     isClosed = false,
     waiting = [],
     reports = [],
-  }: { isClosed?: boolean; waiting?: ServedDeviceInfo["manifests"]; reports?: ServedDeviceInfo["reports"] } = {},
+    comes,
+  }: {
+    isClosed?: boolean;
+    waiting?: ServedDeviceInfo["manifests"];
+    reports?: ServedDeviceInfo["reports"];
+    comes?: ServedDeviceInfo["comes"];
+  } = {},
 ): Promise<DeviceFacts> {
   const parts: Board[] = Object.keys(approved).flatMap((part) => (part === "" ? [] : [{ part, addedAt: AT }]));
   const device = { id: "hall", name: "Hall", area: "Hallway", addedAt: AT, parts, manifests: [] } as unknown as DeviceRecord;
@@ -88,7 +94,7 @@ async function facts(
           Object.entries(approved).map(([part, said]) => ({ part: part === "" ? null : part, approved: said, waiting: null })),
       },
       shown: async () =>
-        ({ ...device, reports, manifests: waiting, connected: true, folder: "/secret/folder" }) as unknown as ServedDeviceInfo,
+        ({ ...device, reports, comes, manifests: waiting, connected: true, folder: "/secret/folder" }) as unknown as ServedDeviceInfo,
       watches: async () => [{ board: null, id: "door", is: "door" }],
     },
     device,
@@ -165,6 +171,15 @@ describe("the facts of a device", () => {
       "power: battery",
       "sleeps, wakes every 900 s",
     ]);
+  });
+
+  it("are of one that comes and goes that it does, and since when it is away", async () => {
+    const car = text({ model: "car-reader" }, { capabilities: { reach: { mode: "comes" } } });
+    const { can, now } = await facts({ "": car }, { comes: { awaySince: AT } });
+    expect(can).toEqual({ comes: true });
+    expect(now?.awaySince).toBe(AT);
+    expect((await facts({ "": car }, { comes: {} })).now).not.toHaveProperty("awaySince");
+    expect(factsLines(await facts({ "": car }))).toContain("comes and goes: that it is away is no fault");
   });
 
   it("are of one with a screen how it is drawn on and touched", async () => {

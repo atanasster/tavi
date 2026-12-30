@@ -87,7 +87,14 @@ import { createHomeScreens, type HomeScreens } from "../features/device/home-scr
 import { HOME_TOOL_ID, opensPageOf, registerHomeTool } from "../features/device/home-tool.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
-import { deviceSignalsSource, sourceOf, type AskedDevice, type Listened, type WatchedDevice } from "../features/device/last-heard.js";
+import {
+  DEVICE_SIGNALS_SOURCE,
+  deviceSignalsSource,
+  sourceOf,
+  type AskedDevice,
+  type Listened,
+  type WatchedDevice,
+} from "../features/device/last-heard.js";
 import { deviceReach } from "../features/device/reach.js";
 import type { DeviceCalls } from "../features/device/calls.js";
 import { deviceChats } from "../features/device/device-chats.js";
@@ -102,6 +109,7 @@ import { doesFor } from "../features/device/does.js";
 import { deviceMovers, type Movers } from "../features/device/movers.js";
 import { controllerSocket } from "../features/door/motion-tunnel.js";
 import { letConfigureAlways, registerDeviceSetTool } from "../features/device/set-tool.js";
+import { lastValues, type LastValues } from "../features/device/last-values.js";
 import { deviceSettings, type DeviceSettings } from "../features/device/settings.js";
 import {
   deviceChatOf,
@@ -182,7 +190,7 @@ import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boa
 import type { HomePartDependencies } from "../features/device/home-part.js";
 import { statesNow, type StateNow } from "../features/sensor/states.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
-import type { SensorWeights } from "@tavi/sensors";
+import type { LastReport, SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
 import { derivedSpeechTrack, speechTrackOf } from "../features/device/speech-track.js";
@@ -1039,8 +1047,12 @@ export async function serve(
     });
     const rate = createCallRate();
     registerDeviceSetTool(runtime.tools, { reach, rate, settings: settingsOf(runtime) });
-    registerReachTools(runtime.tools, reach, runtime.writableChats, async (context, of) =>
-      runtime.tools.has(HOME_TOOL_ID) ? await opensPageOf(homeScreensOf(runtime), context, of) : undefined,
+    registerReachTools(
+      runtime.tools,
+      reach,
+      runtime.writableChats,
+      async (context, of) => (runtime.tools.has(HOME_TOOL_ID) ? await opensPageOf(homeScreensOf(runtime), context, of) : undefined),
+      async ({ workspaceId }) => ({ now: new Date(runtime.clock.now()), timeZone: await deviceReader(runtime).zoneOf(workspaceId) }),
     );
     registerDeviceCallTool(runtime.tools, {
       reach,
@@ -1075,7 +1087,7 @@ export async function serve(
     };
     // They are looked after on any owner: none of them can say that it has gone quiet.
     runtime.heartbeat.signals.install(
-      "devices",
+      DEVICE_SIGNALS_SOURCE,
       deviceSignalsSource(async (whose) => {
         if (whose.workspaceId !== state.target.workspaceId) return undefined;
         const watched = (await reach.devices(whose)).filter(({ can }) => can.includes("read"));
@@ -1409,6 +1421,8 @@ export async function serve(
         osProbesOf(runtime)?.stop();
         deviceQoses.get(runtime)?.stop();
         clearInterval(heldRescoring.get(runtime));
+        // How old its figures are is told by the owner's clock, so before that is put back.
+        await withDeadline(lastValuesOwned.get(runtime)?.stop() ?? Promise.resolve(), remaining());
         // The stepped time is the process's: the next owner in it starts from real time. The folder keeps the step.
         if (simulatedClockFolders.has(runtime)) OWNER_TIME.reset();
         stopSensorSources(runtime);
@@ -1742,14 +1756,35 @@ function forgetBoardsGone(runtime: TaviRuntime): () => void {
 const statesOn = (runtime: TaviRuntime, id: string, approved: AskedDevice["approved"]): readonly StateNow[] =>
   statesNow(id, { approved }, namedHomes.get(runtime), loadedSensorHub(runtime)?.home, Date.now());
 
+/** What the sources of device `id` last said since the owner started. */
+function saidInMemory(runtime: TaviRuntime, id: string): readonly LastReport[] {
+  const served = servedDevices.get(runtime)?.get(id);
+  return (served === undefined ? undefined : loadedSensorHub(served))?.world.last() ?? [];
+}
+
+/** What each owner keeps of the devices that come and go. */
+const lastValuesOwned = new WeakMap<TaviRuntime, LastValues>();
+function lastValuesOf(runtime: TaviRuntime): LastValues {
+  const made =
+    lastValuesOwned.get(runtime) ??
+    lastValues({
+      registry: runtime.devices,
+      kept: runtime.store.asPort().repositories.deviceLast,
+      heard: (id) => saidInMemory(runtime, id),
+      now: () => runtime.clock.now(),
+      warn: (message, fields) => runtime.logger.warn(message, fields),
+    });
+  lastValuesOwned.set(runtime, made);
+  return made;
+}
+
 /** `device` as it is asked after: what it last said, and what is approved of it. */
 async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<AskedDevice> {
-  const served = servedDevices.get(runtime)?.get(device.id);
-  const hub = served === undefined ? undefined : loadedSensorHub(served);
+  const approved = await approvedOf(runtime.devices, device);
   return {
     device,
-    last: hub?.world.last() ?? [],
-    approved: await approvedOf(runtime.devices, device),
+    last: await lastValuesOf(runtime).withKept({ device, last: saidInMemory(runtime, device.id), approved }),
+    approved,
     catalogs: runtime.deviceCatalogs.of(device.id),
   };
 }
@@ -1789,6 +1824,7 @@ async function openNamedDevices(
 ): Promise<NamedEndpoints> {
   const { devices, logger } = runtime;
   forgetBoardsGone(runtime);
+  lastValuesOf(runtime);
   clearHeldAnew(runtime);
   return await openNamedEndpoints(
     devices,
@@ -4682,7 +4718,14 @@ async function doorOf(runtime: TaviRuntime, state: DispatchState): Promise<Door>
         set: async (key, value) => await runtime.store.setMeta(key, value, runtime.clock.now()),
       },
       secrets: createDoorSecretStore(runtime.dataDirectory),
-      devices: runtime.devices,
+      devices: {
+        ...runtime.devices,
+        // The door keeps the device's own connection for a while, for a board that comes back: this says at once that one went.
+        wasHere: async (id, part) => {
+          lastValuesOf(runtime).went(id);
+          await runtime.devices.wasHere(id, part);
+        },
+      },
       asks: async (unit) => await (await joinerOf(runtime, state)).asks(unit),
       reveals: async (said) => (await joinerOf(runtime, state)).reveals(said),
       folderOf: (id) => namedDeviceFolder(runtime.dataDirectory, id),
@@ -6616,6 +6659,7 @@ async function dispatchCommand(
                 connection.onClose(() => {
                   if (watchedOn.get(named) !== connection) return;
                   letGoOfSources(named, []);
+                  lastValuesOf(runtime).went(named.id);
                   void homeBoardsOf(runtime).connected(named.id, []);
                 });
                 const watch = watchNamedDevice(
@@ -6715,7 +6759,8 @@ async function dispatchCommand(
         const arrives = value.action === "display" || value.action === "watch";
         const heard = arrives ? connection.onClose(() => (isGone = true)) : undefined;
         let answer = arrives ? await takenInTurn(runtime)(answers).finally(heard) : await answers();
-        if (value.action === "sensor" && answer.ok && wasTaken(answer.result as DeviceSensorResult))
+        if (value.action === "sensor" && answer.ok && wasTaken(answer.result as DeviceSensorResult)) {
+          lastValuesOf(runtime).said(named.id);
           void homeBoardsOf(runtime)
             .reported(named.id, named.record()?.parts.length === 0 ? null : (value.source ?? null), {
               ...value,
@@ -6724,6 +6769,7 @@ async function dispatchCommand(
               cameMs,
             })
             .then((alarmBegins) => alarmBegins && alarmSoundedOn(runtime, workspaceId));
+        }
         if (value.action === "applied" && answer.ok) void homeBoardsOf(runtime).set(named.id, value.part ?? null);
         if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
         let device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
@@ -6736,6 +6782,7 @@ async function dispatchCommand(
         }
         const here = value.capabilities?.manifests?.map(({ part }) => part) ?? [];
         letGoOfSources(named, here);
+        lastValuesOf(runtime).went(named.id);
         void homeBoardsOf(runtime).connected(named.id, here);
         const settings = answer.result as DeviceSettingsResult;
         if (device === undefined) return { ok: true, result: settings };

@@ -72,6 +72,7 @@ export type SidebarRepositoryPort = WorkerRepository<Public.SidebarRepositoryPor
 export type DeviceRuleRepositoryPort = WorkerRepository<Public.DeviceRuleRepositoryPort>;
 export type HomeHistoryRepositoryPort = WorkerRepository<Public.HomeHistoryRepositoryPort>;
 export type DeviceSettingRepositoryPort = WorkerRepository<Public.DeviceSettingRepositoryPort>;
+export type DeviceLastRepositoryPort = WorkerRepository<Public.DeviceLastRepositoryPort>;
 export type NeedDeliveryRepositoryPort = WorkerRepository<Public.NeedDeliveryRepositoryPort>;
 export type ChannelRoomRepositoryPort = WorkerRepository<Public.ChannelRoomRepositoryPort>;
 export type ChannelPurgeRepositoryPort = WorkerRepository<Public.ChannelPurgeRepositoryPort>;

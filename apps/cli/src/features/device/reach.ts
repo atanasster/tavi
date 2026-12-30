@@ -1,4 +1,5 @@
 import {
+  comesAndGoes,
   isRoomQuantity,
   DEFAULT_WORKSPACE_ID,
   deviceKey,
@@ -169,13 +170,23 @@ const same = (one: string, other: string): boolean => one.toLowerCase() === othe
 export const isAsked = ({ quantity, ids }: { readonly quantity: string; readonly ids: readonly string[] }, only?: string): boolean =>
   only === undefined || [quantity, ...ids].some((name) => same(name, only));
 
-/** What a device last said, for a model: what is too old to go by has no figure, so that none is told as if it held now. */
-export function readDevice(reached: ReachedDevice, only?: string): Record<string, unknown> | undefined {
+/**
+ * What a device last said, for a model: what is too old to go by has no figure, so that none is told as if it held now. Only
+ * of a board that comes and goes is the last figure given all the same, with `asOf`, when that was: `when` says it of what is
+ * so old, and else it is how long ago.
+ */
+export function readDevice(
+  reached: ReachedDevice,
+  only?: string,
+  when: (ageMs: number) => string = agoOf,
+): Record<string, unknown> | undefined {
   const { device, can, approved } = reached;
   const lasts = lastOfBoards(reached);
   const several = device.parts.length > 1;
   const onBoard = (board: string | null) => (several && board !== null ? { board } : {});
   const age = (ageMs: number) => ({ ageS: Math.round(ageMs / 1_000), heard: agoOf(ageMs) });
+  const comes = (board: string | null): boolean => comesAndGoes(approved.get(board));
+  const then = (ageMs: number) => ({ asOf: when(ageMs), heard: agoOf(ageMs), status: "asOf" });
   const wants = (...names: readonly string[]): boolean => only === undefined || names.some((name) => same(name, only));
 
   const readings = (can.includes("read") ? declaredBy(reached) : [])
@@ -183,6 +194,7 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
     .map(({ board, quantity, ids, last }) => {
       const what = { ...onBoard(board), reading: ids.join(", "), quantity };
       if (last === undefined) return { ...what, status: "unavailable" };
+      if (last.stale && comes(board)) return { ...what, ...figureOf(last), ...then(last.ageMs) };
       if (last.stale) return { ...what, status: "stale", lastHeard: agoOf(last.ageMs) };
       return { ...what, ...figureOf(last), ...age(last.ageMs), status: "ok" };
     });
@@ -193,6 +205,7 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
     const pct = well?.batteryPct ?? last?.pct;
     if (pct === undefined) return runsOnBattery(approved.get(board)) ? [{ ...onBoard(board), status: "unavailable" }] : [];
     const ageMs = well?.batteryPct === undefined ? (last?.ageMs ?? 0) : 0;
+    if (ageMs > QUIET_AFTER_MS && comes(board)) return [{ ...onBoard(board), pct: Math.round(pct), ...then(ageMs) }];
     if (ageMs > QUIET_AFTER_MS) return [{ ...onBoard(board), status: "stale", lastHeard: agoOf(ageMs) }];
     const charging = well?.batteryPct === undefined ? last?.charging : well.charging;
     return [{ ...onBoard(board), pct: Math.round(pct), ...definedOnly({ charging }), status: "ok" }];
@@ -256,23 +269,31 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
   const found = [...readings, ...battery, ...doors, ...alarms, ...presence];
   const isKnown = found.length > alarms.length || settings.length > 0 || alarmSensors.some((one) => wantsState(one, "alarms"));
   if (only !== undefined && !isKnown) return undefined;
-  const old = found.some(({ status }) => status !== "ok");
+  const notes = [
+    ...(found.some(({ status }) => status !== "ok" && status !== "asOf")
+      ? [
+          "What is stale or unavailable is not known now: say so, and when it was last heard. Give no figure for it, nor one from before, and do not say that it is closed or that there is no alarm.",
+        ]
+      : []),
+    ...(found.some(({ status }) => status === "asOf")
+      ? [
+          "What has the status asOf was so at that time and may have changed since: give its figure with that time, and do not say that it is so now. The device comes and goes, and that it is away is no fault.",
+        ]
+      : []),
+  ];
   return {
     device: device.handle,
     name: device.name,
     ...(device.area === null ? {} : { area: device.area }),
     ...(can.includes("read") ? { connected: boardsOf(reached).some((board) => isHere(reached, board)) } : {}),
+    ...(can.includes("read") && boardsOf(reached).some(comes) ? { comesAndGoes: true } : {}),
     readings,
     ...(battery.length === 0 ? {} : { battery }),
     ...(doors.length === 0 ? {} : { doors }),
     ...(alarms.length === 0 ? {} : { alarms }),
     ...(presence.length === 0 ? {} : { presence }),
     ...(settings.length === 0 ? {} : { settings }),
-    ...(old
-      ? {
-          note: "What is stale or unavailable is not known now: say so, and when it was last heard. Give no figure for it, nor one from before, and do not say that it is closed or that there is no alarm.",
-        }
-      : {}),
+    ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
   };
 }
 

@@ -29,6 +29,8 @@ const record = (id: string): DeviceRecord => ({
   voiceCore: null,
   shows: [],
   showsAsked: [],
+  keepsSaid: true,
+  missedAfterDays: 14,
   buttons: [],
   parts: [],
   manifests: [],

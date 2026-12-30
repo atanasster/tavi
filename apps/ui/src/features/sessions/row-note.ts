@@ -75,7 +75,9 @@ export function deviceNote(
       text:
         away.since === undefined
           ? translateNow("sessions.note.away")
-          : translateNow("sessions.note.awayFor", { time: agoShort(away.since, context.now) }),
+          : away.comes === true
+            ? translateNow("sessions.note.awaySince", { time: shortWhen(away.since, context.timeZone, context.now) })
+            : translateNow("sessions.note.awayFor", { time: agoShort(away.since, context.now) }),
     };
   if (batteryLow === true) return { text: translateNow("sessions.note.batteryLow") };
   if (reading !== undefined) return { text: readingText(reading) };

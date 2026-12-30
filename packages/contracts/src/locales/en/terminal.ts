@@ -228,6 +228,8 @@ export const terminal = {
   "tui.pane.chats.needs": "Needs you",
   "tui.pane.chats.device.connected": "connected",
   "tui.pane.chats.device.notConnected": "not connected",
+  "tui.pane.chats.device.away": "away",
+  "tui.pane.chats.device.awaySince": "last here {ago}",
   "tui.pane.chats.device.pending": "to approve",
   "tui.pane.chats.device.changed": "new version",
   "tui.pane.chats.more": "      {mark} {count} more: `tavi tasks` lists every chat",

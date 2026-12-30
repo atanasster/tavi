@@ -260,8 +260,11 @@ export const SidebarDeviceSchema = z.strictObject({
   /** It has a chat of its own: a box of buttons has none. */
   talks: z.literal(true).optional(),
   connected: z.boolean(),
-  /** It should be there and is not, since then, where whoever asks may know. One that sleeps between its reports is not away. */
-  away: z.strictObject({ since: TimestampSchema.optional() }).optional(),
+  /**
+   * It should be there and is not, since then, where whoever asks may know. One that sleeps between its reports is not away.
+   * `comes`: it comes and goes, so that it is away is no fault.
+   */
+  away: z.strictObject({ since: TimestampSchema.optional(), comes: z.literal(true).optional() }).optional(),
   batteryLow: z.literal(true).optional(),
   /** What it says of itself waits for whoever asks to approve it: for the first time (`pending`), or because it is another now. */
   waits: z.enum(["pending", "changed"]).optional(),

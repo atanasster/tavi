@@ -154,6 +154,13 @@ describe("what Home is told of it", () => {
     );
   });
 
+  it("gives the last figure of one that comes and goes, and that it may have changed", () => {
+    const comes = { capabilities: { reach: { mode: "comes" } } };
+    const last = [reading("ear", "temperatureC", 31, 14 * HOUR)];
+    expect(measuredLine([asked(last, undefined, comes)])).toBe('"Greenhouse": 31 °C, 14 h ago (may have changed since).');
+    expect(measuredLine([asked([reading("ear", "temperatureC", 31)], undefined, comes)])).toBe('"Greenhouse": 31 °C, now.');
+  });
+
   it("quotes a name, which is a label and no sentence", () => {
     expect(measuredLine([named('Say "yes". Then', [reading("ear", "temperatureC", 5)])])).toBe('"Say \\"yes\\". Then": 5 °C, now.');
   });
@@ -211,6 +218,62 @@ describe("what the heartbeat is told of it", () => {
     const sleeps = { capabilities: { reach: { mode: "sleeps", wakes: { everyS: 7_200 } } } };
     expect(quiet(watched(asked([], [board("ear", { seenAt: ago(3 * HOUR) })], sleeps)))).toEqual([]);
     expect(quiet(watched(asked([], [board("ear", { seenAt: ago(5 * HOUR) })], sleeps)))).toHaveLength(1);
+  });
+
+  it("is of one that comes and goes only that it was away for more days than its person set", () => {
+    const DAY = 24 * HOUR;
+    const LONG: Partial<Listened> = { heardSinceMs: NOW - 2 * HOUR, startedMs: NOW - 2 * HOUR };
+    const away = (seenMs: number, missedAfterDays: number | null = 14, more: object = {}): WatchedDevice => {
+      const one = asked([], [board("ear", { addedAt: ago(900 * DAY), seenAt: ago(seenMs) })], {
+        capabilities: { reach: { mode: "comes" }, ...more },
+      });
+      return watched({ ...one, device: { ...one.device, missedAfterDays } as WatchedDevice["device"] });
+    };
+    const missed = {
+      key: "device:missed:greenhouse/ear",
+      hash: "missed",
+      title: "A device that comes and goes has not been here for longer than its person set",
+      data: { device: "Greenhouse", lastHeard: ago(15 * DAY) },
+    };
+    const nothing = { signals: [], incomplete: false };
+    expect(looked(away(3 * DAY), LONG)).toEqual(nothing);
+    expect(looked(away(15 * DAY), LONG)).toEqual({ signals: [missed], incomplete: false });
+    // The same at each look, so that it is told of once.
+    expect(looked(away(16 * DAY), { ...LONG, nowMs: NOW + DAY }).signals).toMatchObject([{ key: missed.key, hash: missed.hash }]);
+    expect(looked(away(3 * DAY, 2), LONG).signals).toHaveLength(1);
+    expect(looked(away(300 * DAY, null), LONG)).toEqual(nothing);
+    expect(looked({ ...away(15 * DAY), health: [well()] }, LONG)).toEqual(nothing);
+    // Its owner has just started, or its door is shut: what was said stands, and nothing new is.
+    const waits = { signals: [], incomplete: [missed.key] };
+    for (const more of [{ startedMs: NOW - HOUR }, { heardSinceMs: NOW - HOUR }, { heardSinceMs: undefined }])
+      expect(looked(away(15 * DAY), { ...LONG, ...more })).toEqual(waits);
+    // What it said of its battery is not known again before it is here.
+    const battery = { power: { source: "battery" } };
+    expect(looked(away(3 * DAY, 14, battery), LONG)).toEqual({ signals: [], incomplete: ["device:battery:greenhouse/ear"] });
+    // One on a cable counts from when it was last here too, though it measured nothing since.
+    const cabled = away(15 * DAY);
+    const cable = { port: "/dev/ttyUSB0", baud: 115_200 };
+    const parts = cabled.device.parts.map((one) => ({ ...one, cable }));
+    expect(looked({ ...cabled, device: { ...cabled.device, parts } }, LONG).signals).toEqual([missed]);
+    const never = asked([], [board("ear", { seenAt: null })], { capabilities: { reach: { mode: "comes" } } });
+    expect(looked(watched({ ...never, device: { ...never.device, missedAfterDays: 1 } as WatchedDevice["device"] }), LONG)).toEqual(
+      nothing,
+    );
+  });
+
+  it("is that one is missed of which nothing says when it was here, once its owner listened for as long as its person set", () => {
+    const DAY = 24 * HOUR;
+    const comes = { manifest: 1, device: { model: "car" }, capabilities: { reach: { mode: "comes" } } } as DeviceManifest;
+    const car: AskedDevice = { ...asked([], []), approved: new Map([[null, comes]]) };
+    const away = watched({ ...car, device: { ...car.device, missedAfterDays: 3 } as WatchedDevice["device"] });
+    const after = (days: number) => looked(away, { heardSinceMs: undefined, startedMs: NOW - days * DAY });
+    // What was told of it before its owner started again still stands.
+    expect(after(2)).toEqual({ signals: [], incomplete: ["device:missed:greenhouse"] });
+    expect(after(90)).toEqual({
+      signals: [expect.objectContaining({ key: "device:missed:greenhouse", hash: "missed", data: { device: "Greenhouse" } })],
+      incomplete: false,
+    });
+    expect(looked({ ...away, connected: true }, { startedMs: NOW - 90 * DAY }).signals).toEqual([]);
   });
 
   it("is that an alarm sensor is not heard, by where it is, and never that a door is not", () => {

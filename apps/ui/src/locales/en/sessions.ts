@@ -21,6 +21,7 @@ export const sessions = {
   "sessions.note.failed": "Failed",
   "sessions.note.away": "Away",
   "sessions.note.awayFor": "Away {time}",
+  "sessions.note.awaySince": "Away since {time}",
   "sessions.note.waits.pending": "To approve",
   "sessions.note.waits.changed": "New version",
   "sessions.note.batteryLow": "Battery low",

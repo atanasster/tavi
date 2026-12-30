@@ -430,6 +430,7 @@ export function chatsPane(
   workspaceId: string,
   reader: { readonly homeOn: boolean; readonly followed?: string },
   t: CoreT = coreEnglish,
+  now: number = Date.now(),
 ): string[] {
   const byId = new Map(rows.map((row) => [row.taskId, row]));
   const waits = (row: TaskListRow | undefined): boolean => (row?.needs.length ?? 0) > 0;
@@ -451,7 +452,11 @@ export function chatsPane(
     const own = chatOf(one);
     if (own !== undefined && waits(own)) return own.status;
     if (one.waits !== undefined) return t(`tui.pane.chats.device.${one.waits}`);
-    return t(one.connected ? "tui.pane.chats.device.connected" : "tui.pane.chats.device.notConnected");
+    if (one.connected) return t("tui.pane.chats.device.connected");
+    if (one.away?.comes !== true) return t("tui.pane.chats.device.notConnected");
+    return one.away.since === undefined
+      ? t("tui.pane.chats.device.away")
+      : t("tui.pane.chats.device.awaySince", { ago: relative(one.away.since, now, t) });
   };
   const device = (one: SidebarDevice): PaneRow => ({
     taskId: chatOf(one)?.taskId ?? "-",

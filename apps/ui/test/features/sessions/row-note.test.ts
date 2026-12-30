@@ -62,6 +62,13 @@ describe("the one thing said of a device", () => {
     expect(deviceNote(device({ away: {} }), undefined, context)?.text).toBe("Away");
   });
 
+  it("is since when one that comes and goes is away, and not for how long it is missed", () => {
+    const away = (since: string) => deviceNote(device({ away: { since, comes: true } }), undefined, context)?.text;
+    expect(away("2026-12-29T08:10:00.000Z")).toMatch(/^Away since 0?8:10/u);
+    expect(away("2026-12-28T08:10:00.000Z")).toBe("Away since Mon");
+    expect(deviceNote(device({ away: { comes: true } }), undefined, context)?.text).toBe("Away");
+  });
+
   it("writes a reading with one decimal at most", () => {
     expect([readingText({ value: 48, unit: "%" }), readingText({ value: 2.45 })]).toEqual(["48 %", "2.5"]);
   });

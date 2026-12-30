@@ -103,6 +103,20 @@ describe("a device's properties", () => {
     expect(page.textContent?.replaceAll("\u00a0", " ")).toContain("-40 °C to 85 °C · at least every 15 minutes");
   });
 
+  it("are of one that comes and goes since when it is away, and its last figures as those of then", async () => {
+    const now = {
+      ...SENSOR.now,
+      reports: (SENSOR.now?.reports ?? []).map((one) => ({ ...one, comes: true as const })),
+      watches: [],
+      awaySince: AT,
+    };
+    const page = await properties({ ...SENSOR, connected: false, can: { comes: true }, now });
+    expect(rows(page)["Connection"]).toMatch(/^Away since /u);
+    expect(rows(page)["Comes and goes"]).toBe("Yes");
+    expect(page.textContent).toContain("It may have changed since");
+    expect(page.textContent).not.toContain("too long ago to go by");
+  });
+
   it("are of a screen its size and shape, and of several boards each by its name", async () => {
     const page = await properties(
       facts({

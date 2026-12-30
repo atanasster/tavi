@@ -64,6 +64,7 @@ export const device = {
   "device.moves.head": "its head",
   "device.moves.base": "around the room",
   "device.moves.arm": "its arm",
+  "device.can.comes": "Comes and goes",
   "device.sleeps.every": "Wakes every {time}",
   "device.is.model": "Model",
   "device.is.maker": "Maker",

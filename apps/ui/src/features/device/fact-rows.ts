@@ -119,6 +119,7 @@ export function canRows(t: Translate, locale: Locale, { can, boards }: Pick<Devi
           ? t("device.yes")
           : t("device.sleeps.every", { time: figureWords(locale, sleeps.everyS, "s") }),
     ),
+    ...row("comes", t("device.can.comes"), can.comes === undefined ? undefined : t("device.yes")),
   ];
 }
 

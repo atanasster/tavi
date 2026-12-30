@@ -343,6 +343,7 @@ export function describedForModel(
                 buttons: inputs?.map(({ id }) => id),
                 power: power?.source,
                 sleeps: reach?.mode === "sleeps" ? true : undefined,
+                comesAndGoes: reach?.mode === "comes" ? true : undefined,
                 measures: readings?.map(({ id, quantity, unit, min, max }) => ({
                   id,
                   quantity,

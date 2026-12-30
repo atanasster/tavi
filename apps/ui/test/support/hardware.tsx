@@ -69,6 +69,8 @@ export const device = (id: string, name: string, over: Partial<ServedDeviceInfo>
   voiceCore: null,
   shows: [],
   showsAsked: [],
+  keepsSaid: true,
+  missedAfterDays: 14,
   addedAt: AT,
   parts: [],
   manifests: [],
@@ -140,7 +142,8 @@ export async function hardware({
   add,
 }: {
   devices?: ServedDeviceInfo[];
-  review?: HardwareManifestReview;
+  /** What it says of itself, or what each of its boards does. */
+  review?: HardwareManifestReview | readonly HardwareManifestReview[];
   door?: HardwareList["door"];
   /** Why the door's program does not run once it is turned on. */
   unkept?: HardwareDoor["unkept"];
@@ -210,7 +213,7 @@ export async function hardware({
         ok: true,
         result: {
           device: one,
-          reviews: one.manifests.length === 0 ? [] : [review],
+          reviews: one.manifests.length === 0 ? [] : [review].flat(),
           voices,
           tools,
           permits,
@@ -319,6 +322,10 @@ export async function hardware({
         result: { device: one, ...settings, ...(payload.shows === null ? { correction: 0 } : { correction: -2.7, measured: 21.34 }) },
       };
     if (payload.action === "listen") return { ok: true, result: { port: payload.cable.port, until: soon() } };
+    if ((payload.action === "away" || payload.action === "approve") && payload.keepsSaid !== undefined) {
+      const { keepsSaid } = payload;
+      state.devices = state.devices.map((each) => (each.id === payload.id ? { ...each, keepsSaid } : each));
+    }
     return { ok: true, result: { device: one } };
   };
   const where: { now?: string | undefined } = {};

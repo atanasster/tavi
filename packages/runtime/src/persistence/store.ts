@@ -54,6 +54,7 @@ import { SqliteDeviceRegistry } from "./store/device-registry.js";
 import { SqliteChatReachRepository } from "./store/chat-reach.js";
 import { SqliteDeviceRuleRepository } from "./store/device-rules.js";
 import { SqliteSidebarRepository } from "./store/sidebar.js";
+import { SqliteDeviceLastRepository } from "./store/device-last.js";
 import { SqliteDeviceSettingRepository } from "./store/device-settings.js";
 import { SqliteHomeHistoryRepository } from "./store/home-history.js";
 import { SqlitePermitRepository } from "./store/permits.js";
@@ -800,6 +801,10 @@ export class SqliteStore {
           (work) => this.transactionImmediate(work),
         ),
         deviceSettings: new SqliteDeviceSettingRepository(() => this.handle),
+        deviceLast: new SqliteDeviceLastRepository(
+          () => this.handle,
+          (work) => this.transactionImmediate(work),
+        ),
         homeHistory: new SqliteHomeHistoryRepository(
           () => this.handle,
           (work) => this.transactionImmediate(work),

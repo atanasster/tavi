@@ -58,6 +58,11 @@ change behaviour or stored data.
   ([Device](docs/DEVICE.md#what-a-device-is-for)).
 - **A device shows what it is** beside its chat: what it can do, what it measures now, its battery, its firmware, its room and whose it
   is, with the ways to change them. Members of a household see that its shared devices are there, and not what is said to them.
+- **A device may come and go**, such as a reader in a car: its manifest says `"reach": { "mode": "comes" }`. A chat gets its last
+  figure with the time it was so, also after Tavi restarts, and its being away is no fault anywhere. Your heartbeat, where it is on,
+  tells you once when it stays away for more than 14 days, or as many as you set on its page or with `tavi device away`, which also
+  turns off keeping those last figures. A leak, smoke or CO sensor may not be on such a device. Tavi 0.6.4 and before refuse such a manifest
+  ([Device](docs/DEVICE.md#a-device-that-comes-and-goes)).
 - **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
   Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
   Models are offered once each has been tried on a computer of that size: the first is Qwen 3.5 9B, on a Mac with an Apple

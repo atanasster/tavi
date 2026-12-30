@@ -294,7 +294,15 @@ never a name or other text; it sends them only its token or password and
 what it subscribes to.
 
 What a board of your home's devices measures, and its last button press, is
-kept in the owner's memory, never on disk. The last figures of each device, with
+kept in the owner's memory, never on disk, but for a device that
+[comes and goes](DEVICE.md#a-device-that-comes-and-goes), such as one in a car. Of
+that one the last value of each reading you approved, its unit, and when it was so, is kept
+in the database, one row a reading that the next value replaces, so that it can be told while the device is
+away; never whether somebody was there. When such a device was last in use says
+when its person was out: whoever's chats may read the device learn it. The approval
+says so and has a switch for it, on at first. **Keep what it last measured** on the
+device's page, or `tavi device away <id> --keep off`, keeps no more and deletes what
+is kept, and removing the device, or that board of it, deletes it too. The last figures of each device, with
 its name and place, are part of what Home sends the model you chose; whether
 somebody is there is not, and is not shown. When a device goes quiet or its battery
 is nearly empty, the heartbeat gives its model, or a heartbeat plugin you allowed to

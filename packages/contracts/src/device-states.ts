@@ -57,9 +57,9 @@ export interface StateSilence {
   /** So long after its device went away; absent for a device that sleeps between two words, whose going away says nothing. */
   readonly awayMs?: number;
 }
-/** What of a manifest says whether its device sleeps, and how often it wakes. */
+/** What of a manifest says whether its device sleeps, and how often it wakes, or comes and goes. */
 export interface DeviceReach {
-  readonly mode: "always" | "sleeps";
+  readonly mode: "always" | "sleeps" | "comes";
   readonly wakes?: { readonly everyS: number } | undefined;
 }
 export function stateSilence(reach: DeviceReach | undefined): StateSilence {

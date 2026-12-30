@@ -14,7 +14,7 @@ import {
   ManifestPartIdSchema,
 } from "./link-manifest.js";
 import { MotionLimitsSchema } from "./motion-protocol.js";
-import { isDeviceStateKind } from "./device-states.js";
+import { alarmOfState, isDeviceStateKind } from "./device-states.js";
 import { ENV_QUANTITIES } from "./sensor-kinds.js";
 import { shownText } from "./shown-text.js";
 import { isRecord } from "./util.js";
@@ -83,6 +83,9 @@ export const MANIFEST_CHANNELS = ["speech", "screen", "text", "none"] as const;
 /** What a device does when its server goes quiet, for a body and for a task alike. */
 export const MANIFEST_ON_QUIET = ["continue", "pause", "stop", "return"] as const;
 
+/** When a device can be reached: at any time, when it wakes, or while it is here. */
+export const DEVICE_REACH_MODES = ["always", "sleeps", "comes"] as const;
+
 /** What a device can do, one object a feature. A device lists what it uses, not all its parts could do. */
 export const ManifestCapabilitiesSchema = z.object({
   hears: z
@@ -147,9 +150,12 @@ export const ManifestCapabilitiesSchema = z.object({
   /** Lights that say what the device is doing; `confirm`: one of them says a person's yes is waited for. */
   lights: z.strictObject({ confirm: z.boolean() }).optional(),
   power: z.strictObject({ source: z.enum(["battery", "mains", "usb"]), gauge: z.boolean().optional() }).optional(),
-  /** Whether it can be reached at any time, and for one that sleeps, how often it wakes. */
+  /**
+   * Whether it can be reached at any time, sleeps, and then how often it wakes, or comes and goes, as what is in a car
+   * does: its being away is then no news, and what it last measured is told with the time it was so.
+   */
   reach: z
-    .strictObject({ mode: z.enum(["always", "sleeps"]), wakes: z.strictObject({ everyS: seconds(MANIFEST_TASK_MAX_S) }).optional() })
+    .strictObject({ mode: z.enum(DEVICE_REACH_MODES), wakes: z.strictObject({ everyS: seconds(MANIFEST_TASK_MAX_S) }).optional() })
     .optional(),
 });
 
@@ -546,6 +552,17 @@ const findStateOfReading = (manifest: Shape): Path | undefined => {
   );
 };
 
+/** An alarm sensor on a device that comes and goes: while it is away nobody would hear it, and nobody would be told so. */
+const findAlarmThatLeaves = (manifest: Shape): Path | undefined =>
+  bodiesOf(manifest).some(({ body }) => body.capabilities?.reach?.mode === "comes")
+    ? inBodies(manifest, ({ events }) =>
+        under(
+          ["events"],
+          firstIn(events, ({ kind }) => (isDeviceStateKind(kind) && alarmOfState(kind) !== undefined ? ["kind"] : undefined)),
+        ),
+      )
+    : undefined;
+
 /** The rules a manifest's schema cannot say, by the message each is refused with. */
 export const MANIFEST_RULES = {
   unique: "ids, names and values are unique within their list, and a reading's, an event's and a tool's across the parts too",
@@ -557,6 +574,7 @@ export const MANIFEST_RULES = {
   corrected: "correctedBy names one of the manifest's settings, a number in the reading's unit",
   refreshed: "refreshedBy names one of the manifest's tools, which only reads and requires nothing",
   state: "a sensor that says a state has an id that none of the manifest's readings has",
+  comes: "a device that comes and goes has no leak, smoke or carbon monoxide sensor",
 } as const;
 /** Where each rule is broken, for a report to say. */
 const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Path | undefined>> = {
@@ -569,6 +587,7 @@ const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Pa
   corrected: findNoCorrection,
   refreshed: findNoRefresh,
   state: findStateOfReading,
+  comes: findAlarmThatLeaves,
 };
 
 const ManifestShapeSchema = z.strictObject({
@@ -610,7 +629,8 @@ export const DeviceManifestSchema = ManifestShapeSchema.refine(held("unique"), M
   .refine(held("every"), MANIFEST_RULES.every)
   .refine(held("corrected"), MANIFEST_RULES.corrected)
   .refine(held("refreshed"), MANIFEST_RULES.refreshed)
-  .refine(held("state"), MANIFEST_RULES.state);
+  .refine(held("state"), MANIFEST_RULES.state)
+  .refine(held("comes"), MANIFEST_RULES.comes);
 export type DeviceManifest = z.infer<typeof DeviceManifestSchema>;
 
 /** Whether a reading's quantity is one the server already keeps for a room. */
@@ -804,3 +824,7 @@ export function readDeviceManifest(bytes: Uint8Array): ReadDeviceManifest {
 
 /** A manifest and each of its parts: the bodies that declare something. */
 export const manifestBodies = (manifest: DeviceManifest) => [manifest, ...(manifest.parts ?? [])];
+
+/** Whether it says that the device, or a part of it, comes and goes: that it is away is then no fault of its. */
+export const comesAndGoes = (manifest: DeviceManifest | undefined): boolean =>
+  manifest !== undefined && manifestBodies(manifest).some(({ capabilities }) => capabilities?.reach?.mode === "comes");

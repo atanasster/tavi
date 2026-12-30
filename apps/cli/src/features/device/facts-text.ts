@@ -47,6 +47,7 @@ function canLines(can: DeviceCan): readonly string[] {
     ),
     ...said("power", can.power),
     ...(can.sleeps === undefined ? [] : [`sleeps${can.sleeps.everyS === undefined ? "" : `, wakes every ${String(can.sleeps.everyS)} s`}`]),
+    ...(can.comes === undefined ? [] : ["comes and goes: that it is away is no fault"]),
   ];
 }
 

@@ -1,4 +1,5 @@
 import {
+  comesAndGoes,
   type DeviceManifest,
   MANIFEST_MAX_BYTES,
   MANIFEST_MAX_DEPTH,
@@ -125,6 +126,11 @@ export function manifestReportText(report: ManifestReport): string {
       settingsIn(manifest).map(({ setting }) => setting.id),
     )}`,
     ...(parts ?? []).map((part) => `  part ${part.id}: ${offers(part)}`),
+    ...(comesAndGoes(manifest)
+      ? [
+          `  comes and goes: its last values are told with their time while it is away, and its being away is no fault. A Tavi up to 0.6.4 refuses this manifest whole`,
+        ]
+      : []),
     ...stateLines(manifest),
     `  ${String(report.bytes)} of ${String(MANIFEST_MAX_BYTES)} bytes, digest ${report.digest ?? ""}`,
     ...report.flags.map((flag) => `  marked for the person who approves it, as it reads like an instruction or hides characters: ${flag}`),

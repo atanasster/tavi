@@ -31,5 +31,23 @@ describe("what a device last measured", () => {
         stale: false,
       },
     ]);
+    expect(report).not.toHaveProperty("comes");
+  });
+
+  it("says of each board by itself whether it comes and goes", () => {
+    const parts = ["reader", "garage"].map((part) => ({ part }));
+    const last = parts.map(({ part }) => ({
+      ...{ source: `device:fern/${part}`, kind: "device.reading", data: { reading: "deep", value: 12 } },
+      ...{ ageMs: 86_400_000, holds: false },
+    }));
+    const approved = new Map([
+      ["reader", { ...manifest, capabilities: { reach: { mode: "comes" } } } as DeviceManifest],
+      ["garage", manifest],
+    ]);
+    const reports = deviceReports({ device: { ...device, parts } as unknown as DeviceRecord, last, approved }, [], [], NOW);
+    expect(reports.map(({ board, comes }) => [board, comes])).toEqual([
+      ["reader", true],
+      ["garage", undefined],
+    ]);
   });
 });

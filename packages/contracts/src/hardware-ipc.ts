@@ -9,7 +9,7 @@ import { SETTING_LEVELS, SettingValueSchema, ShownDeviceSettingSchema } from "./
 import { HOME_STATE_KINDS } from "./device-states.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
-import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
+import { BoardCableSchema, DeviceMissedDaysSchema, DeviceRecordSchema } from "./device-registry.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
 import {
   DeviceShowsSchema,
@@ -217,6 +217,16 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     name: said.refine(isPageName, "a name has a letter in it").nullable(),
   }),
   z.strictObject({ action: z.literal("remove-page"), id: said, page: DevicePageIdSchema }),
+  /**
+   * Of a device that comes and goes: after how many days without a word its person is told, null for never, and whether what
+   * it last said is kept while it is away. What is kept already goes with that. What is not named stays.
+   */
+  z.strictObject({
+    action: z.literal("away"),
+    id: said,
+    missedAfterDays: DeviceMissedDaysSchema.nullable().optional(),
+    keepsSaid: z.boolean().optional(),
+  }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
   /** Serves it no longer. While an alarm of its sounds, only with `sounding`: whoever asks was told of that. */
@@ -250,7 +260,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("describe"), id: said, board: said, text: z.string().max(MANIFEST_MAX_BYTES) }),
   /**
    * Puts a manifest that waits in force: the board's, or the device's own. `digest` is the one the person was shown, so
-   * one that came since is not approved unseen; `marked` says they saw what in it reads like an instruction.
+   * one that came since is not approved unseen; `marked` says they saw what in it reads like an instruction. `keepsSaid`: as
+   * `away` takes it, of one that says it comes and goes.
    */
   z.strictObject({
     action: z.literal("approve"),
@@ -258,6 +269,7 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     board: said.optional(),
     digest: ManifestDigestSchema,
     marked: z.literal(true).optional(),
+    keepsSaid: z.boolean().optional(),
     password: AskedAgainSchema,
   }),
   /** What one unit joins this household with, for whoever hands it over. */
@@ -304,7 +316,7 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
    * Makes a unit that waits a board of the device `into`, in the place of `replaces` when that is named; or else a device by
    * itself, with an id made of its name, or of what its maker calls it. `cameAt` and `digest` are of the unit as the person was
    * shown it: one that joined again since is not let in unseen, and the description they saw is approved with it. `sounding` as
-   * for `forget`, where it takes a place under another name than that board had.
+   * for `forget`, where it takes a place under another name than that board had, and `keepsSaid` as for `approve`.
    */
   z.strictObject({
     action: z.literal("accept"),
@@ -322,6 +334,7 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     board: said.optional(),
     digest: ManifestDigestSchema.optional(),
     marked: z.literal(true).optional(),
+    keepsSaid: z.boolean().optional(),
     sounding: z.literal(true).optional(),
     password: AskedAgainSchema,
   }),
@@ -352,6 +365,8 @@ const manifest = {
       buttons: z.array(z.string()).readonly(),
       /** Its buttons that may say yes to a card, once it is approved and while the board is on this computer's cable. */
       confirms: z.array(z.string()).readonly(),
+      /** It comes and goes: what it last said is kept while it is away, unless its person says otherwise. */
+      comes: z.literal(true).optional(),
     })
     .optional(),
 };
@@ -389,6 +404,8 @@ export const HARDWARE_NOTICED_KINDS = [
 export const HardwareReportSchema = z.strictObject({
   /** Null for a device that is one thing. */
   board: LinkNameSchema.nullable(),
+  /** It comes and goes: a `stale` reading of it is what was so before it left. */
+  comes: z.literal(true).optional(),
   /**
    * The last of each reading it was let report, with when it was taken; `stale` once it is too old to go by. One that its
    * manifest gives a name of its own has that `id` and the `unit` it says, and what its maker calls it as `title`. `saidAt`
@@ -453,6 +470,11 @@ export const ServedDeviceSchema = DeviceRecordSchema.extend({
   answers: z.boolean(),
   /** A board of it, or its sidecar, is connected now. */
   connected: z.boolean(),
+  /**
+   * It comes and goes, by a description that is in force; `awaySince`: when it was last here, while it is away. `untold`: the
+   * heartbeat of who asks does not tell them that it is missed, since that is off, or does not look at the devices.
+   */
+  comes: z.strictObject({ awaySince: z.string().optional(), untold: z.literal(true).optional() }).optional(),
 });
 export type ServedDeviceInfo = z.infer<typeof ServedDeviceSchema>;
 

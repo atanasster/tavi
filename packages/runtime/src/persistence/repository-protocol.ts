@@ -472,6 +472,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
   deviceRules: ["list", "add", "remove"],
   sidebar: ["layout", "setLayout", "mark", "chatIn", "takeOver"],
   deviceSettings: ["list", "put"],
+  deviceLast: ["list", "put"],
   homeHistory: ["keep", "add", "stretches"],
   needDeliveries: [
     "record",

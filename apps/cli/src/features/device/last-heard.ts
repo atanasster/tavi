@@ -1,5 +1,6 @@
 import {
   BATTERY_LOW_PCT,
+  comesAndGoes,
   HARDWARE_NOTICED_KINDS,
   makersFigure,
   manifestBodies,
@@ -185,7 +186,7 @@ export const agoOf = (ms: number): string => (ms < MINUTE_MS ? "now" : `${length
 
 /**
  * One device in the line: at most `most` of its quantities and `figuresMax` figures, how old the oldest of them is, and none
- * too old to go by.
+ * too old to go by, but of a board that comes and goes, whose last figures are told as those of then.
  */
 function measuredBy(asked: AskedDevice, most: number, figuresMax: number): string | undefined {
   const { name, area } = asked.device;
@@ -197,7 +198,8 @@ function measuredBy(asked: AskedDevice, most: number, figuresMax: number): strin
   const latest = newest(readings);
   if (latest === undefined) return undefined;
   const who = `${JSON.stringify(name)}${area === null ? "" : ` in ${JSON.stringify(area)}`}`;
-  const fresh = readings.filter(({ stale }) => !stale).toSorted((one, other) => placeIn(one) - placeIn(other));
+  const isOfThen = ({ board, stale }: (typeof readings)[number]): boolean => stale && comesAndGoes(asked.approved.get(board));
+  const fresh = readings.filter((one) => !one.stale || isOfThen(one)).toSorted((one, other) => placeIn(one) - placeIn(other));
   if (fresh.length === 0) return `${who}: nothing for ${lengthOf(latest.ageMs)}`;
   const quantities = [...new Set(fresh.map(({ quantity }) => quantity))].slice(0, most);
   const all = fresh.filter(({ quantity }) => quantities.includes(quantity));
@@ -215,7 +217,7 @@ function measuredBy(asked: AskedDevice, most: number, figuresMax: number): strin
   });
   if (all.length > shown.length) figures.push(`${String(all.length - shown.length)} more`);
   const age = Math.max(...shown.map(({ ageMs }) => ageMs));
-  return `${who}: ${figures.join(", ")}, ${agoOf(age)}`;
+  return `${who}: ${figures.join(", ")}, ${agoOf(age)}${shown.some(isOfThen) ? " (may have changed since)" : ""}`;
 }
 
 /**
@@ -310,14 +312,17 @@ function boardsNow(watched: WatchedDevice, nowMs: number): readonly BoardNow[] {
     const saidMs = board === undefined ? undefined : watched.heardAt?.(board.part);
     // What was said under its name before it came was another board's.
     const wellMs = saidMs !== undefined && board !== undefined && saidMs >= Date.parse(board.addedAt) ? saidMs : 0;
+    const manifest = approved.get(part);
+    // How long one that comes and goes is away counts from when it was last here, by whatever way it comes, and measured or not.
+    const isSeen = dials || (comesAndGoes(manifest) && seenMs !== undefined);
     return {
       part,
-      manifest: approved.get(part),
+      manifest,
       dials,
       isHere: board === undefined ? connected : well !== undefined,
       read,
       battery: well?.batteryPct === undefined ? last?.battery : { pct: well.batteryPct, charging: well.charging, ageMs: 0 },
-      heardMs: dials ? (seenMs === undefined ? undefined : Math.max(seenMs, readMs ?? 0, wellMs)) : readMs,
+      heardMs: isSeen ? (seenMs === undefined ? undefined : Math.max(seenMs, readMs ?? 0, wellMs)) : readMs,
     };
   });
 }
@@ -333,10 +338,33 @@ function silenceOf(
   { nowMs, heardSinceMs }: Listened,
   leastMs: number,
 ): { readonly is: "quiet"; readonly heardMs: number } | { readonly is: "unjudged" | "expected" } {
-  const waitsMs = Math.max(leastMs, 2 * wakesEveryMs(manifest), read === undefined ? 0 : 2 * longestWaitMs(manifest, read));
+  // How often one that comes and goes measures says nothing of how long it stays away.
+  const waitsMs = comesAndGoes(manifest)
+    ? leastMs
+    : Math.max(leastMs, 2 * wakesEveryMs(manifest), read === undefined ? 0 : 2 * longestWaitMs(manifest, read));
   if (heardMs === undefined || nowMs - heardMs <= waitsMs) return { is: "expected" };
   const wasListening = part === null || (heardSinceMs !== undefined && nowMs - heardSinceMs > waitsMs);
   return wasListening ? { is: "quiet", heardMs } : { is: "unjudged" };
+}
+
+/**
+ * Whether a board that comes and goes, and is not here, was away for longer than its person lets it be before they are told.
+ * `unjudged` while nobody could have heard it for long enough to know: its owner has just started, or its door is shut. Of
+ * one that nothing says when it was here, that is as long as its person set: it was not here since the owner began to listen.
+ */
+function missedOf(
+  { part, dials, heardMs }: BoardNow,
+  { nowMs, heardSinceMs, startedMs }: Listened,
+  afterDays: number | null,
+): "missed" | "unjudged" | "expected" {
+  if (afterDays === null) return "expected";
+  // One that dials in and was never here is not missed yet.
+  if (heardMs === undefined && dials) return "expected";
+  const longestMs = afterDays * DAY_MS;
+  if (heardMs !== undefined && nowMs - heardMs <= longestMs) return "expected";
+  const listensMs = part === null ? startedMs : heardSinceMs === undefined ? undefined : Math.max(heardSinceMs, startedMs);
+  const leastMs = heardMs === undefined ? longestMs : QUIET_AFTER_MS;
+  return listensMs !== undefined && nowMs - listensMs > leastMs ? "missed" : "unjudged";
 }
 
 /** How long a device that should be there is gone before a page says so: long enough to start again. */
@@ -345,8 +373,8 @@ export const AWAY_AFTER_MS = 2 * MINUTE_MS;
 /** How a device is, as one line of a list says it. */
 export interface DeviceStanding {
   readonly connected: boolean;
-  /** It should be there and is not; when it was last heard, where that is known. */
-  readonly away?: { readonly heardMs?: number };
+  /** It should be there and is not; when it was last heard, where that is known. `comes`: it comes and goes, and no fault is in it. */
+  readonly away?: { readonly heardMs?: number; readonly comes?: true };
   readonly batteryLow?: true;
   /** The first thing it measures that is new enough to go by, those of a room before its maker's own. */
   readonly reading?: ReturnType<typeof figureOf>;
@@ -360,20 +388,25 @@ export function standingNow(watched: WatchedDevice, listened: Listened): DeviceS
     .flatMap(({ readings }) => readings)
     .filter(({ stale }) => !stale)
     .toSorted((one, other) => placeIn(one) - placeIn(other));
-  const heard = boards.flatMap((board) => {
+  const quiet = boards.flatMap((board) => {
     const silence = silenceOf(board, listened, AWAY_AFTER_MS);
-    return silence.is === "quiet" ? [silence.heardMs] : [];
+    return silence.is === "quiet" ? [{ heardMs: silence.heardMs, comes: comesAndGoes(board.manifest) }] : [];
   });
+  const away = {
+    ...(quiet.length === 0 ? {} : { heardMs: Math.max(...quiet.map(({ heardMs }) => heardMs)) }),
+    ...(quiet.length > 0 && quiet.every(({ comes }) => comes) ? { comes: true as const } : {}),
+  };
   const [whole] = boards;
   // One that is one thing says by its own sidecar that it is here: once a person approved what it is, it should be.
   const neverCame =
     whole?.part === null &&
     whole.manifest !== undefined &&
+    !comesAndGoes(whole.manifest) &&
     whole.heardMs === undefined &&
     listened.nowMs - listened.startedMs > Math.max(AWAY_AFTER_MS, 2 * wakesEveryMs(whole.manifest));
   return {
     connected,
-    ...(connected || (heard.length === 0 && !neverCame) ? {} : { away: heard.length === 0 ? {} : { heardMs: Math.max(...heard) } }),
+    ...(connected || (quiet.length === 0 && !neverCame) ? {} : { away }),
     ...(boards.some(({ battery }) => battery !== undefined && isLow(battery)) ? { batteryLow: true as const } : {}),
     ...(reading === undefined ? {} : { reading: figureOf(reading) }),
   };
@@ -422,9 +455,10 @@ function unheardSignals({ device, states = [] }: WatchedDevice, { nowMs, heardSi
 /**
  * What the heartbeat should hear of the devices at `nowMs`: an alarm sensor that is not heard; a board that has not connected for an hour, or two of the
  * waits it said it sleeps for; one that measured, has stopped and is no longer connected; and a battery nearly empty.
+ * One that comes and goes is never quiet: it is told of once it was away for more days than its person set.
  * Each is one signal while it lasts. None is quiet for a time when nobody was listening. While one that is away cannot
  * be judged, by that or because the owner has just started, what was said of the devices still stands (`incomplete`); and
- * while it is only an alarm sensor that nobody could hear yet, what was said of that one.
+ * while it is only an alarm sensor that nobody could hear yet, or a device that comes and goes, what was said of that one.
  */
 export function deviceSignals(
   devices: readonly WatchedDevice[],
@@ -454,6 +488,20 @@ export function deviceSignals(
         });
       }
       if (isHere) return signals;
+      if (comesAndGoes(manifest)) {
+        const missed = missedOf(board, listened, device.missedAfterDays);
+        if (missed === "missed")
+          signals.push({
+            key: `device:missed:${key}`,
+            hash: "missed",
+            title: "A device that comes and goes has not been here for longer than its person set",
+            data: { ...named, ...(board.heardMs === undefined ? {} : { lastHeard: minuteOf(board.heardMs) }) },
+          });
+        if (missed === "unjudged") unjudged.push(`device:missed:${key}`);
+        // Its battery is not known again before it is here again.
+        if (battery === undefined && runsOnBattery(manifest)) unjudged.push(`device:battery:${key}`);
+        return signals;
+      }
       const silence = silenceOf(board, listened, QUIET_AFTER_MS);
       if (silence.is === "quiet")
         signals.push({
@@ -473,13 +521,17 @@ export function deviceSignals(
   return { signals: found, incomplete: incomplete || (unjudged.length > 0 && unjudged) };
 }
 
+/** What the heartbeat calls the source of what it hears of the devices, which a person may turn off. */
+export const DEVICE_SIGNALS_SOURCE = "devices";
+
 /** The signals (`deviceSignals`) of the devices one person may read; a device's name in them is a label, untrusted as a page's text is. */
 export function deviceSignalsSource(
   look: (whose: { readonly workspaceId: string; readonly principalId: string }) => Promise<Parameters<typeof deviceSignals> | undefined>,
 ): HeartbeatSignalSource {
   return {
-    id: "devices",
-    offer: "A device in your home that has gone quiet or whose battery is running out, or an alarm sensor of one that is not heard",
+    id: DEVICE_SIGNALS_SOURCE,
+    offer:
+      "A device in your home that has gone quiet or whose battery is running out, one that comes and goes and was away for too long, or an alarm sensor of one that is not heard",
     async collect({ workspaceId, principalId, now }): Promise<readonly HeartbeatSignal[] | HeartbeatSignalBatch> {
       const seen = await look({ workspaceId, principalId });
       if (seen === undefined) return [];

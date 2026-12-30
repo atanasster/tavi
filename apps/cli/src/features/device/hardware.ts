@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import {
   CHAT_INSTRUCTIONS_HISTORY_MAX,
+  comesAndGoes,
   DEFAULT_WORKSPACE_ID,
   DEVICE_SOCKET_FILE,
   deviceKey,
@@ -45,10 +46,12 @@ import type { UnitJoiner } from "../join/owner.js";
 import { soundingOf, type StateNow } from "../sensor/states.js";
 import { actorOf, isPage, type Caller } from "../people/caller.js";
 import type { ChatViewer } from "../tasks/access.js";
+import { approvedOf } from "./declared.js";
 import { factsOf } from "./facts.js";
 import { giveDevice } from "./holder.js";
 import type { HomePart } from "./home-part.js";
 import type { HomeWatches } from "./home-watches.js";
+import { DEVICE_SIGNALS_SOURCE } from "./last-heard.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
 import type { PagesOwner } from "./pages.js";
@@ -95,7 +98,7 @@ export interface HardwareDependencies {
   readonly ticket: Door["ticket"] | undefined;
   /** Joins units that are on the home network; undefined as `pair` is. */
   readonly joiner: UnitJoiner | undefined;
-  readonly repositories: PermitRepositories & Pick<PersistencePort["repositories"], "placePurposes">;
+  readonly repositories: PermitRepositories & Pick<PersistencePort["repositories"], "placePurposes" | "heartbeats">;
   /** What was set at a device by whoever had it before the household did. */
   readonly left?: LeftReminders;
   /** Whom the devices answer as. */
@@ -171,16 +174,41 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     // By this a page tells it from any other refusal, and asks once more with their names.
     return { ok: false, error: { ...error, details: { sounding: sensors } } };
   };
+  /** Whether the heartbeat of who asks tells them of the devices: nothing else says that one is missed. */
+  const isTold = async (): Promise<boolean> => {
+    const config = deps.by === undefined ? undefined : (await deps.repositories.heartbeats.get(DEFAULT_WORKSPACE_ID, deps.by))?.config;
+    return config?.enabled === true && !config.disabledSources.includes(DEVICE_SIGNALS_SOURCE);
+  };
+  /** Whether what is in force says that `device` comes and goes, and since when it is away as far as an owner that serves it knows. */
+  const comesNow = async (
+    device: DeviceRecord,
+    { answers, connected, reports }: Pick<ServedDeviceInfo, "answers" | "connected" | "reports">,
+  ): Promise<ServedDeviceInfo["comes"]> => {
+    const approved = await approvedOf(registry, device);
+    if (![...approved.values()].some(comesAndGoes)) return undefined;
+    const here = [
+      ...device.parts.flatMap(({ part, seenAt }) => (seenAt !== null && comesAndGoes(approved.get(part)) ? [seenAt] : [])),
+      ...reports.flatMap(({ board, readings }) => (comesAndGoes(approved.get(board)) ? readings.map(({ at }) => at) : [])),
+    ].toSorted();
+    return definedOnly({
+      awaySince: answers && !connected ? here.at(-1) : undefined,
+      untold: (await isTold()) ? undefined : (true as const),
+    });
+  };
   const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => {
     const reports = await deps.reports(device);
+    const now = {
+      answers: await deps.answers(device.id),
+      // Only a board that is connected tells how it is.
+      connected: device.parts.length === 0 ? deps.hasSidecar(device.id) : reports.some(({ health }) => health !== undefined),
+    };
     return {
       ...device,
       manifests: await manifestsOf(registry, device),
       reports,
       folder: namedDeviceFolder(deps.dataDirectory, device.id),
-      answers: await deps.answers(device.id),
-      // Only a board that is connected tells how it is.
-      connected: device.parts.length === 0 ? deps.hasSidecar(device.id) : reports.some(({ health }) => health !== undefined),
+      ...now,
+      ...definedOnly({ comes: await comesNow(device, { ...now, reports }) }),
     };
   };
   const { ownOnly, admin } = deps.sees;
@@ -315,17 +343,22 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     if (refused !== undefined) return refused;
     const belongs = asked.belongs === undefined || into !== undefined ? undefined : await meant(asked.belongs);
     const place = { cameAt: unit.cameAt, board, replaces, approves: digest };
-    if (into !== undefined) return { ok: true, result: { device: await shown(await registry.accept(unit.id, { ...place, into })), board } };
+    /** What was said of keeping as it was let in: with an older caller nothing was, and it stays as it is. */
+    const keptAs = async (device: DeviceRecord): Promise<DeviceRecord> =>
+      asked.keepsSaid === undefined ? device : await registry.away(device.id, { keepsSaid: asked.keepsSaid });
+    if (into !== undefined)
+      return { ok: true, result: { device: await shown(await keptAs(await registry.accept(unit.id, { ...place, into }))), board } };
     const name =
       asked.name ??
       freeDeviceName(
         makersDeviceName(readable, unit.client),
         registry.list().map((device) => device.name),
       );
-    const device = await registry.accept(unit.id, {
+    const accepted = await registry.accept(unit.id, {
       ...place,
       into: { id: idOf(asked.id, name), name, area: asked.area, about: asked.about, by: deps.by },
     });
+    const device = await keptAs(accepted);
     const given = belongs === undefined ? await sharedFromTheStart(device) : await registry.belongs(device.id, belongs);
     return { ok: true, result: { device: await shown(given), board } };
   };
@@ -599,6 +632,14 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const { id, button, say, lang = null, on = "hold" } = payload;
         return await changed(say === null ? registry.askNothing(id, button) : registry.ask(id, { button, say, lang, on }));
       }
+      case "away": {
+        const { id, missedAfterDays, keepsSaid } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        if (![...(await approvedOf(registry, device)).values()].some(comesAndGoes))
+          return refuseKeyed("CONFLICT", "error.hardware.staysHere", { id });
+        return await changed(registry.away(id, definedOnly({ missedAfterDays, keepsSaid })));
+      }
       case "approvals":
         return await changed(registry.setApprovals(payload.id, payload.on));
       case "remove":
@@ -638,7 +679,11 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (review.declares === undefined) return refuseKeyed("CONFLICT", "error.hardware.unreadable", { id: which });
         if (review.texts.some(({ marked }) => marked) && payload.marked !== true)
           return refuseKeyed("CONFLICT", "error.hardware.marked", { id, which });
-        return (await deps.unproven(payload.password)) ?? (await changed(registry.approve(id, board, digest)));
+        const refused = await deps.unproven(payload.password);
+        if (refused !== undefined) return refused;
+        // Before it is in force: nothing is kept of one whose person said so with their approval.
+        if (payload.keepsSaid !== undefined) await registry.away(id, { keepsSaid: payload.keepsSaid });
+        return await changed(registry.approve(id, board, digest));
       }
       case "pair": {
         const device = registry.get(payload.id);

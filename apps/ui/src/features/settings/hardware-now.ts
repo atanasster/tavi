@@ -85,12 +85,15 @@ function readingWords(t: Translate, locale: Locale, { id, quantity, title, unit,
     : `${readingName(locale, { board: null, id, quantity, title }, named)} ${figureWords(locale, value, unit)}`;
 }
 
-/** The few readings that say most of a device, for its line in a list: the first of those that are not too old to go by. */
-export const mainReadings = (t: Translate, locale: Locale, reports: readonly HardwareReport[]): readonly string[] =>
+/**
+ * The few readings that say most of a device, for its line in a list: the first of those that are not too old to go by. While
+ * it `isOut`, the last of a board that comes and goes are said all the same, beside since when it is away.
+ */
+export const mainReadings = (t: Translate, locale: Locale, reports: readonly HardwareReport[], isOut = false): readonly string[] =>
   reports
     .flatMap((report) => {
       const all = withIds(report);
-      return all.filter(({ stale }) => !stale).map((one) => readingWords(t, locale, one, all));
+      return all.filter(({ stale }) => !stale || (isOut && report.comes === true)).map((one) => readingWords(t, locale, one, all));
     })
     .slice(0, 2);
 
@@ -117,7 +120,8 @@ export function nowRows(
   /** Measured too long ago to go by. */
   readonly isOld?: boolean;
 }[] {
-  const { noticed = [], pressed, lists = [], health } = report;
+  // What one that comes and goes measured before it left is told as what was so then.
+  const { comes = false, noticed = [], pressed, lists = [], health } = report;
   const all = withIds(report);
   const named = namedOf(all);
   const charge = chargeOf(report);
@@ -127,8 +131,10 @@ export function nowRows(
       key: `reading ${id}`,
       label: readingName(locale, { board: null, id, quantity, title }, named),
       value: figureWords(locale, Math.round(value * 100) / 100, unit ?? UNITS[quantity]),
-      help: t(stale ? "settings.hardware.measuredLong" : "settings.hardware.measuredAt", { when: when(at, timeZone) }),
-      isOld: stale,
+      help: t(!stale ? "settings.hardware.measuredAt" : comes ? "settings.hardware.measuredThen" : "settings.hardware.measuredLong", {
+        when: when(at, timeZone),
+      }),
+      isOld: stale && !comes,
     })),
     ...noticed.map((one) => ({
       key: `noticed ${one.kind}`,
@@ -182,6 +188,13 @@ export const lastHeard = ({ parts, reports }: Pick<ServedDeviceInfo, "parts" | "
   ]
     .toSorted()
     .at(-1);
+
+/** Since when a device that comes and goes is away, in words; undefined of any other, and while it is here. */
+export const awaySinceWords = (
+  t: Translate,
+  timeZone: string | undefined,
+  { awaySince }: { readonly awaySince?: string | undefined } = {},
+): string | undefined => (awaySince === undefined ? undefined : t("settings.hardware.awaySince", { when: when(awaySince, timeZone) }));
 
 /** Whether a device is connected now; `new` while nothing of it ever was. */
 export function presenceOf(device: ServedDeviceInfo): "online" | "away" | "new" {

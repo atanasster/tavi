@@ -197,6 +197,7 @@ export const errors = {
   "error.hardware.nobodyToGive": "Nobody with an account here has that name",
   "error.hardware.answering": "{name} is answering somebody now, or waits for an answer in its chat. Try again once that is over",
   "error.hardware.notShared": "{name} is one person's now, so nothing was given to the household",
+  "error.hardware.staysHere": "{id} does not say that it comes and goes, so its being away is told as that of any device",
   "error.hardware.notSpokenTo": "Nothing was said to {name} yet, so there is nothing to start afresh",
   "error.chat.notAfresh": "Something in this chat runs or waits for an answer: let it end, then start afresh",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",

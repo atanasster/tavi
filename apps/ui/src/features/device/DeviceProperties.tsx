@@ -6,6 +6,7 @@ import { Notice } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ValueRow } from "../../ui/SettingRow.js";
 import { DeviceNow } from "../settings/DeviceNow.js";
+import { awaySinceWords } from "../settings/hardware-now.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { canRows, hardwareGroups, type FactRow } from "./fact-rows.js";
 
@@ -76,7 +77,10 @@ const Rows = ({ rows }: { readonly rows: readonly FactRow[] }) =>
 function FactsNow({ facts: { connected, closed, now, can }, isAway }: { readonly facts: DeviceFacts; readonly isAway: boolean }) {
   const t = useT();
   const power = can.power?.map((source) => t(`device.power.${source}`)).join(", ");
-  const connection = isAway ? undefined : t(connected ? "sessions.device.connected" : "sessions.device.notConnected");
+  const timeZone = useTimeZone();
+  const connection = isAway
+    ? undefined
+    : (awaySinceWords(t, timeZone, now) ?? t(connected ? "sessions.device.connected" : "sessions.device.notConnected"));
   if (now !== undefined)
     return (
       <DeviceNow reports={now.reports} watches={now.watches} isAway={isAway} power={power} connection={connection} isSignalElsewhere />

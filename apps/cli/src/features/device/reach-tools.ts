@@ -1,4 +1,12 @@
-import { DEVICES_READ_TOOL_ID, manifestBodies, TaviError, zodIssues, type InvocationContext, type ToolOfferContext } from "@tavi/contracts";
+import {
+  DEVICES_READ_TOOL_ID,
+  localDateTime,
+  manifestBodies,
+  TaviError,
+  zodIssues,
+  type InvocationContext,
+  type ToolOfferContext,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder, type ToolRegistration, type ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
@@ -72,6 +80,13 @@ const settingForModel = (one: StandingSetting, approved: ReachedDevice["approved
   };
 };
 
+/** `2026-03-01 18:40`, in that zone. */
+function localMinute(at: Date, timeZone: string): string {
+  const { year, month, day, hour, minute } = localDateTime(at, timeZone);
+  const two = (part: number): string => String(part).padStart(2, "0");
+  return `${String(year)}-${two(month)}-${two(day)} ${two(hour)}:${two(minute)}`;
+}
+
 /** What a reading that was asked for alone leaves unsaid: a small model otherwise makes up figures for the others. */
 const notRead = (names: readonly string[]) => ({
   readings: names,
@@ -93,6 +108,11 @@ export function registerReachTools(
     context: InvocationContext,
     of: { readonly deviceId: string; readonly name: string; readonly quantity?: string },
   ) => Promise<string | undefined> = async () => undefined,
+  /** The time now, and the zone in which this call's chat is told a time. */
+  clockOf: (context: InvocationContext) => Promise<{ readonly now: Date; readonly timeZone: string }> = async () => ({
+    now: new Date(),
+    timeZone: "UTC",
+  }),
 ): void {
   /** The devices this call's chat reaches, and the one it is the chat of. */
   const reached = async (context: InvocationContext) => {
@@ -122,7 +142,7 @@ export function registerReachTools(
     ...common,
     id: DEVICES_READ_TOOL_ID,
     description:
-      "Read what one of the home's devices last measured, with its unit and how long ago, and open the page of it on this device's screen, where it has one: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, whether a door or a window of its is open, whether its leak, smoke or carbon monoxide sensor sounds, whether it senses somebody there, and what it is set to (how loud, how bright), as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now.",
+      "Read what one of the home's devices last measured, with its unit and how long ago, and open the page of it on this device's screen, where it has one: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, whether a door or a window of its is open, whether its leak, smoke or carbon monoxide sensor sounds, whether it senses somebody there, and what it is set to (how loud, how bright), as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now. One marked asOf is the last of a device that comes and goes: say its time with it.",
     voiceFiller: "checking",
     inputSchema: ReadSchema,
     offered: offered((one) => readable(one).length > 0 || readableSettings(one).length > 0),
@@ -144,7 +164,8 @@ export function registerReachTools(
           "NOT_FOUND",
           `${found.device.handle} has nothing that this chat may read${found.can.includes("read") ? "" : NOT_LET}`,
         );
-      const read = readDevice(found, reading);
+      const { now, timeZone } = await clockOf(context);
+      const read = readDevice(found, reading, (ageMs) => localMinute(new Date(now.getTime() - ageMs), timeZone));
       if (read !== undefined) {
         const measured = found.can.includes("read") ? declaredBy(found).filter((one) => isAsked(one, reading)) : [];
         const [first] = measured;

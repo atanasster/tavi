@@ -114,6 +114,7 @@ export * from "./permits.js";
 export * from "./chat-reach.js";
 export * from "./device-rules.js";
 export * from "./device-settings.js";
+export * from "./device-last.js";
 export * from "./link.js";
 export * from "./link-manifest.js";
 export * from "./link-handshake.js";

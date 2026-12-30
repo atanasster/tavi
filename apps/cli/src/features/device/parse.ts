@@ -17,6 +17,8 @@ import {
   gatewayOf,
   HOME_SHOWS,
   type HomeShow,
+  DEVICE_MISSED_DAYS,
+  DEVICE_MISSED_DAYS_MAX,
   DEVICE_PAGE_ID_MAX,
   isPageName,
 } from "@tavi/contracts";
@@ -66,6 +68,7 @@ const DEVICE_ACTIONS = [
   "rule",
   "setting",
   "approvals",
+  "away",
   "plug",
   "describe",
   "replace",
@@ -93,6 +96,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   pair: ["the device's id"],
   rename: ["the device's id", "its new name"],
   approvals: ["the device's id", "on or off"],
+  away: ["the device's id"],
   show: ["the device's id"],
   approve: ["the device's id"],
   area: ["the device's id"],
@@ -125,6 +129,7 @@ const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, readonly string[] | undefin
   belongs: ["household, or a person"],
   button: ["what it asks"],
   setting: ["the setting", "its value"],
+  away: ["after how many days"],
 };
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
@@ -295,6 +300,14 @@ Actions:
                              the device's chat, as if you had typed it, once
                              it is held for 0.3 s and let go; with no question
                              it asks nothing. Such a press approves nothing
+  away <id> [<days>|never] [--keep on|off]
+                             For a device that comes and goes, such as one in a
+                             car: after how many days away your heartbeat tells
+                             you, 1 to ${String(DEVICE_MISSED_DAYS_MAX)}, once until it was here again, or never.
+                             It is ${String(DEVICE_MISSED_DAYS)} until you say. The heartbeat has to be on
+                             (tavi heartbeat on). --keep off keeps nothing of
+                             what it said once tavi serve stops, and deletes
+                             what is kept. With neither, says how they are
   permit <id> [--to <who> --can see,read,operate,look,presence,configure|none]
                              Say what the chats of an admin (their name), or the
                              chat of another device (its name or id), may be told
@@ -410,6 +423,10 @@ Options:
   --lang <en|bg>             (button) The language of the question
   --tap                      (button) A press shorter than a second asks it,
                              and not one held
+  --keep <on|off>            (approve, accept, away) Whether the last value of
+                             each reading of a device that comes and goes is
+                             kept, so that it is known while it is away
+                             (default: on)
   --marked                   (approve, accept) You have looked at the texts that read
                              like an instruction or hide characters
   --group <name>             (setup) The sidecar's group, given the folder
@@ -583,6 +600,10 @@ export interface DeviceCliOptions {
   readonly sounding?: true;
   /** (approve, accept) The person saw the texts that are marked. */
   readonly marked?: true;
+  /** (away) After how many days away its person is told; null for never. */
+  readonly missedAfterDays?: number | null;
+  /** (approve, accept, away) Whether what it said last is kept. */
+  readonly keepsSaid?: boolean;
   /** (approvals) Whether that device may approve on its screen. */
   readonly deviceApprovals?: boolean;
   readonly deviceDirectory?: string;
@@ -809,7 +830,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     pair: ["--format", "--data-dir"],
     rename: ["--format", "--data-dir"],
     show: ["--format", "--data-dir"],
-    approve: ["--digest", "--format", "--data-dir"],
+    approve: ["--digest", "--keep", "--format", "--data-dir"],
+    away: ["--keep", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
     purpose: ["--format", "--data-dir"],
@@ -830,7 +852,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     ticket: ["--board", "--format", "--data-dir"],
     join: ["--cable", "--baud", "--network", "--format", "--data-dir"],
     waiting: ["--format", "--data-dir"],
-    accept: ["--name", "--area", "--about", "--belongs", "--into", "--board", "--replace", "--digest", "--format", "--data-dir"],
+    accept: ["--name", "--area", "--about", "--belongs", "--into", "--board", "--replace", "--digest", "--keep", "--format", "--data-dir"],
     decline: ["--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
   };
@@ -1106,6 +1128,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         digest: digestStart(flags.get("--digest")),
         marked: switches.has("--marked") ? (true as const) : undefined,
         sounding: switches.has("--sounding") ? (true as const) : undefined,
+        missedAfterDays: action === "away" ? missedAfter(positionals[1]) : undefined,
+        keepsSaid: keptSaid(flags.get("--keep")),
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         manifestFile: action === "check-manifest" ? positionals[0] : action === "describe" ? positionals[waits ? 1 : 2] : undefined,
@@ -1149,6 +1173,22 @@ function questionLanguage(value: string | undefined): Locale | undefined {
   const known = SUPPORTED_LOCALES.find((locale) => locale === value);
   if (value !== undefined && known === undefined) throw new UsageError(`--lang takes one of ${SUPPORTED_LOCALES.join(", ")}`, DEVICE_USAGE);
   return known;
+}
+
+/** After how many days away a person is told: null for never, undefined where it was not said. */
+function missedAfter(value: string | undefined): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === "never") return null;
+  return integerFlag(
+    value,
+    { min: 1, max: DEVICE_MISSED_DAYS_MAX },
+    `device away takes 1 to ${String(DEVICE_MISSED_DAYS_MAX)} days, or never`,
+    DEVICE_USAGE,
+  );
+}
+function keptSaid(value: string | undefined): boolean | undefined {
+  if (value !== undefined && value !== "on" && value !== "off") throw new UsageError("--keep takes on or off", DEVICE_USAGE);
+  return value === undefined ? undefined : value === "on";
 }
 
 /** The start of a digest, enough of it to name one manifest. */

@@ -83,6 +83,7 @@ function canOf(all: readonly Read[]): DeviceCan {
     ),
     power: once(of("power").map(({ source }) => source)),
     sleeps: sleeps === undefined ? undefined : definedOnly({ everyS: sleeps.wakes?.everyS }),
+    comes: of("reach").some(({ mode }) => mode === "comes") ? (true as const) : undefined,
   });
 }
 
@@ -132,6 +133,7 @@ export async function factsOf({ registry, shown, watches }: FactsSources, device
     now: {
       reports: served.reports.map(({ names: _names, ...report }) => report),
       watches: (await watches?.()) ?? [],
+      ...definedOnly({ awaySince: served.comes?.awaySince }),
     },
     waits: served.manifests.flatMap(({ board, state, declares }) =>
       state === "approved" ? [] : [{ board, state, ...definedOnly({ firmware: declares?.device.firmware }) }],

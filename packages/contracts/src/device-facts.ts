@@ -53,6 +53,8 @@ export const DeviceCanSchema = z.strictObject({
   power: z.array(capability.power.unwrap().shape.source).optional(),
   /** It sleeps, and wakes as often as this where it says so. */
   sleeps: z.strictObject({ everyS: z.number().int().positive().optional() }).optional(),
+  /** It comes and goes: that it is away is no fault. */
+  comes: z.literal(true).optional(),
 });
 export type DeviceCan = z.infer<typeof DeviceCanSchema>;
 
@@ -84,6 +86,8 @@ export const DeviceFactsSchema = z.strictObject({
     .strictObject({
       reports: z.array(HardwareReportSchema.omit({ names: true })).readonly(),
       watches: z.array(DeviceWatchSchema).readonly(),
+      /** When one that comes and goes was last here, while it is away. */
+      awaySince: z.string().optional(),
     })
     .optional(),
   /** What it says of itself that nobody has approved yet: `changed` while something approved is in force. */

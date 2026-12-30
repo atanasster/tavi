@@ -57,7 +57,12 @@ export async function sidebarDevices(
         connected,
         ...(away === undefined
           ? {}
-          : { away: isClosed || away.heardMs === undefined ? {} : { since: new Date(away.heardMs).toISOString() } }),
+          : {
+              away: {
+                ...(isClosed || away.heardMs === undefined ? {} : { since: new Date(away.heardMs).toISOString() }),
+                ...(away.comes === undefined ? {} : { comes: away.comes }),
+              },
+            }),
         ...(isClosed || batteryLow === undefined ? {} : { batteryLow }),
         ...(isClosed || reading === undefined ? {} : { reading }),
         // An admin alone can approve it.
