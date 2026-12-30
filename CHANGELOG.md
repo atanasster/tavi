@@ -4,7 +4,11 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
-## Unreleased
+## 0.6.4 — 2026-12-30
+
+An app shared with everyone at home is used by everyone at home, as its page
+says. If the people you live with have accounts on your Tavi, look at who may
+use your MCP servers as you update.
 
 ### Fixed
 
