@@ -95,6 +95,7 @@
         "<root>/tainted/data/runtime",
         "<root>/tainted/data/sandbox-ca",
         "<root>/tainted/data/sandbox-home",
+        "<root>/tainted/data/service",
         "<root>/tainted/data/tavi.sqlite",
         "<root>/tainted/data/ui",
         "<root>/tainted/data/web-providers.json",
@@ -573,6 +574,10 @@
         },
         {
           "path": "<root>/tainted/data/sandbox-home",
+          "literal": true
+        },
+        {
+          "path": "<root>/tainted/data/service",
           "literal": true
         },
         {

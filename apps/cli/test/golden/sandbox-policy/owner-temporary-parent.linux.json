@@ -208,6 +208,7 @@
         "<root>/owner-temporary-parent/tmp/data/runtime",
         "<root>/owner-temporary-parent/tmp/data/sandbox-ca",
         "<root>/owner-temporary-parent/tmp/data/sandbox-home",
+        "<root>/owner-temporary-parent/tmp/data/service",
         "<root>/owner-temporary-parent/tmp/data/tavi.sqlite",
         "<root>/owner-temporary-parent/tmp/data/ui",
         "<root>/owner-temporary-parent/tmp/data/web-providers.json",
@@ -1027,6 +1028,10 @@
         },
         {
           "path": "<root>/owner-temporary-parent/tmp/data/sandbox-home",
+          "literal": true
+        },
+        {
+          "path": "<root>/owner-temporary-parent/tmp/data/service",
           "literal": true
         },
         {

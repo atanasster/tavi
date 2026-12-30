@@ -96,6 +96,7 @@
         "<root>/rw-attachment/data/runtime",
         "<root>/rw-attachment/data/sandbox-ca",
         "<root>/rw-attachment/data/sandbox-home",
+        "<root>/rw-attachment/data/service",
         "<root>/rw-attachment/data/tavi.sqlite",
         "<root>/rw-attachment/data/ui",
         "<root>/rw-attachment/data/web-providers.json",
@@ -637,6 +638,10 @@
         },
         {
           "path": "<root>/rw-attachment/data/sandbox-home",
+          "literal": true
+        },
+        {
+          "path": "<root>/rw-attachment/data/service",
           "literal": true
         },
         {
