@@ -100,7 +100,8 @@ import type {
 import type { IdeasHost, IdeasProviderRegistry } from "@tavi/agent-host/ideas-host";
 import type { OnboardingProviderRegistry } from "@tavi/agent-host/onboarding-host";
 import type { OnboardingTurnRecorder } from "../features/onboard/verification.js";
-import type { OnboardingVerifyGate } from "../features/onboard/owner.js";
+import type { OnboardingVerifyGate } from "../features/onboard/status.js";
+import type { LocalModelSetup } from "../features/onboard/local-model.js";
 import type { OpenRouterSignIns } from "../features/onboard/openrouter.js";
 import type { RoomInvitations } from "../features/channels/group-pairing.js";
 import type { MemoryProviderRegistry } from "../features/memory/providers.js";
@@ -886,6 +887,8 @@ export interface TaviRuntime {
     readonly verifyGate: OnboardingVerifyGate;
     /** The canvas's OpenRouter sign-ins, owned in the OAuth callback router. */
     readonly signIns: OpenRouterSignIns;
+    /** The one job that gives this computer a model of its own, made when it is first asked for. */
+    readonly localModel: () => Promise<LocalModelSetup>;
     /** The canvas's ChatGPT sign-ins, each on a loopback of its own. */
     readonly chatGptSignIns: ChatGptSignIns;
     /** The ChatGPT sign-in kept now, whose account a new one renews. */

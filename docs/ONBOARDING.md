@@ -32,6 +32,17 @@ tavi config set tasks.home mcp:todoist
 
 Nothing is copied between the two lists ([AUTOMATION.md](AUTOMATION.md#to-dos)). `tavi setup tasks` asks again; **Settings → Abilities → Your to-do list** and `tavi config set tasks.home` change it any time.
 
+### A model at home
+
+A model of your own keeps every chat at home. Two choices in the model step lead to one:
+
+- **A model on this computer** (in [the browser](#in-the-browser)). Tavi reads this computer's memory, graphics chip and free disk, and names the model that fits it, its size and its licence. If Ollama is missing, **Install Ollama** runs Ollama's own installer, and only when you press it; on Linux Tavi shows the command instead, since the installer asks for your password. The download shows how much came and how long is left. It goes on by itself after the network drops, and also if you close the page; **Stop** keeps what came. A model is offered only once it has been tried with Tavi on a computer of that size, so none may be offered yet for yours. A Raspberry Pi, or a computer with no usable graphics chip, is told why none is, and led to the next choice.
+- **A model on another computer at home.** Type its name or address (`studio.local`, `192.168.1.20`), or let Tavi look for it: it asks the addresses of your home network for an Ollama, LM Studio or llama.cpp server, once, when you ask. Only addresses of a home network are ever asked. That server must listen to other computers: in Ollama's settings, **Expose Ollama to the network**.
+
+An Ollama gives a model little context unless told otherwise, too little for a chat. When the check finds that, Tavi makes a copy of the model with room for one (`tavi-qwen3.5:9b-32k`) and uses the copy. The two share one file, so the copy takes no space, and your own model stays as it was.
+
+The check also says how long a new chat's first answer takes to begin: "about 6 seconds". Later answers begin sooner. On a computer quick enough, a checkbox offers to list every tool up front ([`tools.profile`](CONFIGURATION.md#workspace-settings)).
+
 ### Headless setup
 
 `tavi setup --non-interactive` asks nothing: each flag sets its step, and a step without its flags is left as it is. The key comes only from a file (`--key-file`) or standard input (`--key-stdin`), never from an argument.
@@ -43,7 +54,7 @@ tavi setup --non-interactive --preset ollama --model qwen2.5-coder:32b
 ```
 
 - `--preset ollama` needs no key, and its connection is marked local-only.
-- `--preset custom --base-url <url>` takes any OpenAI-compatible endpoint. A local one (a loopback address, or `--local-only`) needs no key; `--first-byte-timeout <s>` gives a slow one longer for its first word.
+- `--preset custom --base-url <url>` takes any OpenAI-compatible endpoint; an Ollama on another computer is `http://<its address>:11434/v1` with `--local-only`. A local one (a loopback address, or `--local-only`) needs no key; `--first-byte-timeout <s>` gives a slow one longer for its first word.
 - `--preset anthropic` speaks Anthropic's own Messages API, with prompt caching ([CONFIGURATION.md](CONFIGURATION.md)).
 
 A required step left open exits `3` and names the flag it needs; `--json` answers with the exit, the missing flag, what comes next and the checklist. `--channel-secret <channel>:<field>=<path>` (repeatable: `--channel-secret telegram:token=bot.token`) adds that channel on a running owner, with each field read from its file, and leaves pairing to `tavi channels link <channel>` (or `tavi channels pair <channel>`). With no owner running, a channel step exits `4`: a channel lives in the owner.
@@ -63,7 +74,7 @@ Every step but the model can be skipped. A skipped step stays on the checklist a
 
 Welcome's steps:
 
-- **The model**, as in the terminal. A key is sent once and never shown again. A local server (found running, or a local preset chosen) says what its connection is before you verify: local-only, so none of its chats' work goes to a cloud model, and a call waits up to 600 s for its first words, as the model may load first. A preset's note shows its commands as code, and after a model passed, **Verify** becomes **Test again**.
+- **The model**, as in the terminal. A key is sent once and never shown again. A local server (found running, or a local preset chosen) says what its connection is before you verify: local-only, so none of its chats' work goes to a cloud model, and a call waits up to 600 s for its first words, as the model may load first. **A model on this computer** and **A model on another computer at home** are [a model at home](#a-model-at-home). A preset's note shows its commands as code, and after a model passed, **Verify** becomes **Test again**.
 - **About you**: your name and time zone, saved in this workspace's settings and, while memory is on, as two preferences you can see and forget. You can untick that.
 - **Apps**: Gmail or Google Calendar, each card saying what it may read and that anything that changes or sends something asks first.
 - **Where do you keep tasks?**: **Use Tavi's list** (nothing to set up), **Use** a task app already connected, or **Connect** Todoist, which opens the same connect sheet the Apps page does and adds Todoist as you sign in; once you have, Todoist becomes `tasks.home` (review its tools when the sheet asks). As in the terminal, choosing Tavi's own list clears a task app saved before.

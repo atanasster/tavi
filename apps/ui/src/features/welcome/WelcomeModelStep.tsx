@@ -24,6 +24,7 @@ import {
   connectKey,
   detectProviders,
   loadStatus,
+  setEveryTool,
   setRole,
   signInStatus,
   startChatGptSignIn,
@@ -31,6 +32,7 @@ import {
   bindMeaningSearch,
   verifyTarget,
 } from "./onboarding-api.js";
+import { HomeModelPanel, LocalModelPanel } from "./WelcomeLocalModel.js";
 import { type StepProps, useFocusOnEnter, Working } from "./WelcomeStepParts.js";
 import { withCodeSpans, withParts } from "../../ui/with-parts.js";
 import { Failure, Notice } from "../../ui/Parts.js";
@@ -54,6 +56,13 @@ const CHATGPT_TILE: ModelProviderPreset = {
   localOnly: false,
   docsUrl: "https://developers.openai.com/siwc",
 };
+/** A model at home, on this computer or another: each has a panel of its own, and is held as any local server is. */
+const HOME = { kind: "openai-compatible", baseUrl: "", requiresKey: false, localOnly: true, docsUrl: "https://ollama.com" } as const;
+const HERE_TILE: ModelProviderPreset = { ...HOME, id: "here", name: "Ollama" };
+const HOME_TILE: ModelProviderPreset = { ...HOME, id: "home", name: "Ollama" };
+/** A first answer with every tool listed that begins within this is worth the wait: any longer, and it is not offered. */
+const EVERY_TOOL_SECONDS = 10;
+
 export function ModelStep(props: StepProps) {
   const { client, workspaceId } = props;
   const t = useT();
@@ -112,6 +121,21 @@ export function ModelStep(props: StepProps) {
       )}
       {chosen === undefined ? (
         <>
+          <ul className="provider-grid list-reset" aria-label={t("welcome.home.title")}>
+            {(
+              [
+                [HERE_TILE, "welcome.home.here", "welcome.home.hereMeta"],
+                [HOME_TILE, "welcome.home.other", "welcome.home.otherMeta"],
+              ] as const
+            ).map(([tile, name, meta]) => (
+              <li key={tile.id}>
+                <Button className="provider-tile" onClick={() => setChosen(tile)}>
+                  <span className="provider-tile-name">{t(name)}</span>
+                  <span className="provider-tile-meta">{t(meta)}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
           <ul className="provider-grid list-reset" aria-label={t("welcome.model.providers")}>
             {tiles.map((candidate) => (
               <li key={candidate.id}>
@@ -155,6 +179,10 @@ export function ModelStep(props: StepProps) {
             </Button>
           )}
         </>
+      ) : chosen.id === HERE_TILE.id ? (
+        <LocalModelPanel {...props} onBack={() => setChosen(undefined)} onConnected={connected} onHome={() => setChosen(HOME_TILE)} />
+      ) : chosen.id === HOME_TILE.id ? (
+        <HomeModelPanel {...props} onBack={() => setChosen(undefined)} onConnected={connected} />
       ) : chosen.id === CHATGPT_TILE.id ? (
         <ChatGptSignIn {...props} onBack={() => setChosen(undefined)} onSignedIn={(answer) => connected(answer)} onProblem={setProblem} />
       ) : (
@@ -446,7 +474,10 @@ function RolePicker(
   const mainId = useId();
   const fastId = useId();
   // An embedding model answers no chat: it is offered for meaning search instead.
-  const models = props.connection.models.filter((model) => !isEmbeddingModel(model));
+  const listed = props.connection.models.filter((model) => !isEmbeddingModel(model));
+  // The model a download just made may be newer than the server's list.
+  const suggested = props.connection.suggested?.main;
+  const models = suggested === undefined || listed.includes(suggested) ? listed : [suggested, ...listed];
   // Offered on a local server only: a remote connection's embedding is set in Settings, after its disclosure.
   const embedding = props.preset.localOnly ? props.connection.models.find((model) => makesEmbeddings(model)) : undefined;
   const [meaning, setMeaning] = useState(embedding !== undefined);
@@ -455,6 +486,7 @@ function RolePicker(
   const [working, setWorking] = useState<string>();
   const [results, setResults] = useState<readonly OnboardingVerifyResult[]>();
   const [problem, setProblem] = useState<string>();
+  const [everyTool, setEvery] = useState(false);
   const verify = async (): Promise<void> => {
     setProblem(undefined);
     setResults(undefined);
@@ -469,18 +501,18 @@ function RolePicker(
     if (mainResult !== undefined) done.push(mainResult);
     // Made the default once it passed (a failed verify changes nothing configured).
     if (mainResult?.ok === true) {
-      const set = await setRole(props.client, props.workspaceId, "main", props.connection.connectionId, main);
+      const set = await setRole(props.client, props.workspaceId, "main", props.connection.connectionId, mainResult.model);
       if (!set.ok) {
         // It answered, but it is not the default: nothing to continue with.
         setWorking(undefined);
-        return setProblem(t("welcome.roles.notDefault", { model: main, message: set.message }));
+        return setProblem(t("welcome.roles.notDefault", { model: mainResult.model, message: set.message }));
       }
       if (fast !== "" && fast !== main) {
         const fastVerified = await verifyTarget(props.client, props.workspaceId, "fast", props.connection.connectionId, fast);
         const fastResult = fastVerified.ok ? fastVerified.value.results[0] : undefined;
         if (!fastVerified.ok) setProblem(t("welcome.roles.fastNotChecked", { message: fastVerified.message }));
         if (fastResult?.ok === true) {
-          const setFast = await setRole(props.client, props.workspaceId, "fast", props.connection.connectionId, fast);
+          const setFast = await setRole(props.client, props.workspaceId, "fast", props.connection.connectionId, fastResult.model);
           done.push(
             setFast.ok ? fastResult : { ...fastResult, ok: false, advice: t("welcome.roles.fastNotSet", { message: setFast.message }) },
           );
@@ -579,6 +611,38 @@ function RolePicker(
           {result.ok && result.advice !== undefined ? ` — ${result.advice}` : ""}
         </p>
       ))}
+      {mainResult?.ok === true && mainResult.sized !== undefined ? (
+        <p>
+          {t("welcome.roles.sized", {
+            from: mainResult.sized.from,
+            model: mainResult.model,
+            context: `${String(Math.floor(mainResult.sized.context / 1_024))}K`,
+          })}
+        </p>
+      ) : null}
+      {mainResult?.ok === true && mainResult.wait !== undefined ? (
+        <p>{t("welcome.roles.wait", { count: Math.round(mainResult.wait.firstSeconds) })}</p>
+      ) : null}
+      {mainResult?.ok === true && (mainResult.wait?.everyToolSeconds ?? Infinity) <= EVERY_TOOL_SECONDS ? (
+        <p>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={everyTool}
+              onChange={(event) => {
+                const every = event.target.checked;
+                setEvery(every);
+                void setEveryTool(props.client, props.workspaceId, every).then((saved) => {
+                  if (saved.ok) return;
+                  setEvery(!every);
+                  setProblem(saved.message);
+                });
+              }}
+            />{" "}
+            {t("welcome.roles.everyTool", { count: Math.round(mainResult.wait?.everyToolSeconds ?? 0) })}
+          </label>
+        </p>
+      ) : null}
       {problem === undefined ? null : <Failure>{problem}</Failure>}
     </div>
   );

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "model": "qwen3.5:4b",
+      "name": "Qwen 3.5 4B",
+      "licence": "Apache-2.0",
+      "downloadBytes": 4000000000,
+      "context": 16384,
+      "sharedGb": 8,
+      "cardGb": 6,
+      "tried": null
+    },
+    {
+      "model": "qwen3.5:9b",
+      "name": "Qwen 3.5 9B",
+      "licence": "Apache-2.0",
+      "downloadBytes": 7600000000,
+      "context": 32768,
+      "sharedGb": 16,
+      "cardGb": 8,
+      "tried": null
+    },
+    {
+      "model": "gemma4:26b",
+      "name": "Gemma 4 26B",
+      "licence": "Apache-2.0",
+      "downloadBytes": 19000000000,
+      "context": 32768,
+      "sharedGb": 32,
+      "cardGb": 20,
+      "tried": null
+    },
+    {
+      "model": "qwen3.6:35b-a3b",
+      "name": "Qwen 3.6 35B",
+      "licence": "Apache-2.0",
+      "downloadBytes": 23000000000,
+      "context": 65536,
+      "sharedGb": 48,
+      "cardGb": 32,
+      "tried": null
+    }
+  ]
+}

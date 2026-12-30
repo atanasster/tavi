@@ -1,4 +1,4 @@
-import { TaviError, type ModelConnection } from "@tavi/contracts";
+import { TURN_SIZES, TaviError, type ModelConnection } from "@tavi/contracts";
 import { MAX_DISCOVERY_BYTES, discoverModels, hashDraft, loadedContextOf, testConnection } from "@tavi/runtime";
 
 import { describe, expect, it } from "vitest";
@@ -479,6 +479,42 @@ describe("connection testing", () => {
       expect((await testedOn({ counts: false, says: 32_768 })).asked).toHaveLength(3);
       const refused = await testedOn({ counts: false, holds: 16_384, refuses: true });
       expect(refused.result.failureCode).toBe("context_too_small");
+    });
+
+    it("says how long a new chat's first answer takes to begin, from a sample it timed", async () => {
+      /** A computer that reads 1,000 characters a second, whose first request also loads the model. */
+      const timed = async (says: number | undefined, profile: "full" | "compact" = "compact") => {
+        let calls = 0;
+        return await testConnection({
+          connection,
+          modelId: "llama3",
+          turn: { profile, contextLength: async () => says },
+          generate: async ({ prompt, tools }) => {
+            calls += 1;
+            const chars = prompt.length + JSON.stringify(tools).length;
+            return {
+              text: "ok",
+              toolCallNames: [],
+              streamed: true,
+              promptTokens: Math.round(chars / 4),
+              firstOutputMs: calls === 1 ? 30_000 : chars,
+            };
+          },
+        });
+      };
+      const { toolChars, textChars } = TURN_SIZES.compact;
+      const expected = toolChars + textChars;
+      const enough = (await timed(16_384)).wait;
+      expect(enough?.firstMs).toBeGreaterThan(expected * 0.85);
+      expect(enough?.firstMs).toBeLessThan(expected * 1.15);
+      // Every tool only where the context would hold them.
+      expect(enough?.everyToolMs).toBeUndefined();
+      const roomy = (await timed(65_536)).wait;
+      expect(roomy?.everyToolMs).toBeGreaterThan(100_000);
+      expect((await timed(65_536, "full")).wait?.everyToolMs).toBeUndefined();
+      expect((await timed(undefined)).wait?.firstMs).toBeGreaterThan(expected * 0.85);
+      // Nothing is said of a wait nobody timed.
+      expect((await testedOn({ says: 16_384, profile: "compact" })).result.wait).toBeUndefined();
     });
 
     it("says it was the longer request that ran out of time, when the model had answered a short one", async () => {

@@ -36,6 +36,14 @@ change behaviour or stored data.
 
 - The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.
 - Setup and `tavi models test` no longer call a model on this computer ready when its server gives it too little context for a chat:
+- **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
+  Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
+  Models are offered once each has been tried on a computer of that size. *A model on another computer at home* finds an
+  Ollama, LM Studio or llama.cpp server on your network, or takes its address; `tavi onboard` has it too.
+- A model on an Ollama that gives it too little context for a chat gets a copy with enough, made by setup. The copy takes no space,
+  and your own model stays as it is.
+- The model check says how long a new chat's first answer takes to begin. Where it is quick enough, setup offers to list every
+  tool up front.
   Ollama as it installs passed, and the first message then failed. They ask the server how much it gives, measure what a
   chat's first request takes of it, and say where to raise it.
 - A chat whose first message is longer than the model's context no longer says to `/compact` it, which frees nothing there. It says

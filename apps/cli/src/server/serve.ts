@@ -436,7 +436,7 @@ import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/s
 import { freeBytesAt } from "../shared/disk.js";
 import { refusalFrom, refuseKeyed, type IpcRefusal } from "../shared/ipc-decisions.js";
 import type { CliIo } from "../cli/io.js";
-import { onboardingCommand, type OnboardingCommandDependencies } from "../features/onboard/owner.js";
+import type { OnboardingCommandDependencies } from "../features/onboard/status.js";
 import { ownerOnboardingDependencies } from "../features/onboard/owner-dependencies.js";
 import { calendarKitOf, channelDescriptorOf, channelDescriptors, channelGrantsOf, mailboxKitOf } from "../features/channels/catalog.js";
 
@@ -5846,14 +5846,19 @@ async function dispatchCommand(
       // Onboarding: the operator's status, flow and marks; it writes only its own tables.
       // A connection or key it added is read like one `models` or `credentials` added, once the call is done.
       let wrote = false;
+      let answered = false;
       try {
+        const { onboardingCommand } = await import("../features/onboard/owner.js");
         return await onboardingCommand(
           onboardingDependencies(runtime, state, await ownerTarget(), caller, () => {
             wrote = true;
+            // A download or a sign-in connects its model long after its command was answered.
+            if (answered) void refreshProvidersAfterWrite();
           }),
           value,
         );
       } finally {
+        answered = true;
         if (wrote) await refreshProvidersAfterWrite();
       }
     },

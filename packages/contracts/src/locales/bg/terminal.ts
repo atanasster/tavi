@@ -1293,6 +1293,13 @@ export const terminal = {
   "cli.onboard.ask.localNoKey": "работи на този компютър, без ключ",
   "cli.onboard.ask.billed": "плащаш според ползването с твоя ключ",
   "cli.onboard.ask.anotherProvider": "Друг доставчик…",
+  "cli.onboard.ask.home": "Модел на друг компютър вкъщи",
+  "cli.onboard.ask.homeHint": "безплатно и поверително; за Raspberry Pi или компютър със слаб графичен чип",
+  "cli.onboard.ask.homeAddress": "Името или адресът му, например 192.168.1.20 (Enter, за да го потърся в мрежата ти)",
+  "cli.onboard.ask.homeServer": { one: "{address}, с {n} модел", other: "{address}, с {n} модела" },
+  "cli.onboard.say.homeLooking": "Търся в домашната мрежа…",
+  "cli.onboard.say.homeNone":
+    "Никой сървър с модели не отговори в тази мрежа. На другия компютър включи „Expose Ollama to the network“ в настройките на Ollama или я пусни с OLLAMA_HOST=0.0.0.0.",
   "cli.onboard.ask.chatGpt": "ChatGPT (предварителна версия)",
   "cli.onboard.ask.chatGptHint": "влизаш с профила си; ползва лимита на плана ти в ChatGPT",
   "cli.onboard.ask.provider": "Кой доставчик на модели?",

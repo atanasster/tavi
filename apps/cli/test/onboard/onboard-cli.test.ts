@@ -15,6 +15,7 @@ import { verifyMissingFlag } from "../../src/features/onboard/flow.js";
 import type { CliIo } from "../../src/cli/io.js";
 import type { OwnerModelTarget } from "../../src/features/run/owner.js";
 import { serve } from "../../src/server/serve.js";
+import { startOllamaStub } from "../support/ollama-stub.js";
 import { startOnboardingStub } from "../support/onboarding-stub.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 import { addDevices } from "../support/named-devices.js";
@@ -103,6 +104,29 @@ describe("end to end", () => {
     const turn = await tavi(["run", "hello", "--data-dir", directory]);
     expect(turn.exit, turn.out + turn.err).toBe(0);
     expect(turn.out).toContain("Hello from the stub.");
+  });
+
+  it("needs no key for a custom endpoint on this computer, and gives an Ollama's model room for a chat", async () => {
+    const ollama = await startOllamaStub({ models: ["qwen3.5:4b"] });
+    cleanups.push(() => ollama.close());
+    const directory = directories.create("tavi-onboard-");
+    const headless = ["setup", "--non-interactive", "--preset", "custom", "--base-url", `${ollama.origin}/v1`, "--model", "qwen3.5:4b"];
+    const setup = await tavi([...headless, "--json", "--data-dir", directory]);
+    expect(setup.exit, setup.out + setup.err).toBe(0);
+    const roles = await tavi(["models", "roles", "--data-dir", directory]);
+    expect(roles.out).toContain("tavi-qwen3.5:4b-16k");
+  });
+
+  it("uses a model on another computer at home, by its address", async () => {
+    const ollama = await startOllamaStub({ models: ["qwen3.5:4b"] });
+    cleanups.push(() => ollama.close());
+    const directory = directories.create("tavi-onboard-");
+    // The choice after "Another provider…", the address, then the model suggested.
+    const run = await tavi(["onboard", "--data-dir", directory], [...FIRST, "6", ollama.origin, "1", ...REST]);
+    expect(run.exit, run.out + run.err).toBe(0);
+    expect(run.out).toContain("✓ Inference ready: tavi-qwen3.5:4b-16k");
+    expect(run.out).toContain("qwen3.5:4b had too little room for a chat");
+    expect(run.out).toMatch(/first answer of a new chat begins after about \d+ second/u);
   });
 
   it("refuses --base-url with a preset whose endpoint is fixed, and custom without one", async () => {
@@ -318,7 +342,8 @@ describe("tavi setup --non-interactive on a model that does not pass", () => {
   it("names the flag that would change a failed verify, by where the server is and why it failed", () => {
     expect(verifyMissingFlag(true, "timeout")).toBe("--first-byte-timeout");
     expect(verifyMissingFlag(true, "model_unavailable")).toBe("--model");
-    expect(verifyMissingFlag(true, "auth")).toBe("--model");
+    // One of your own that does want a key.
+    expect(verifyMissingFlag(true, "auth")).toBe("--key-file");
     expect(verifyMissingFlag(false, "model_unavailable")).toBe("--model");
     expect(verifyMissingFlag(false, "auth")).toBe("--key-file");
     expect(verifyMissingFlag(false, undefined)).toBe("--key-file");
@@ -384,6 +409,10 @@ describe("tavi setup --non-interactive on a model that does not pass", () => {
     expect(listed.map((connection) => connection.connectionId)).toEqual(["custom"]);
     expect(listed[0]).toMatchObject({ localOnly: true, streamFirstByteSeconds: 600 });
     expect((await tavi(["setup", "--local-only", "--data-dir", directory])).exit).toBe(2);
+    // Held local or not, a provider on the internet needs its key.
+    const cloud = await tavi(["setup", "--non-interactive", "--preset", "openai", "--local-only", "--json", "--data-dir", directory]);
+    expect(cloud.exit).toBe(3);
+    expect(`${cloud.out}${cloud.err}`).toContain("--key-file");
     // A fixed local preset whose server is not running names another preset: its address is no flag.
     const down = await tavi([
       "setup",

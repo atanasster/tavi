@@ -4,6 +4,11 @@ export const setup = {
   "onboard.say.checkingModel": "Checking {model} with one short request…",
   "onboard.say.mainReady": "Inference ready: {model}",
   "onboard.say.fastReady": "Fast model ready: {model}",
+  "onboard.say.sized": "{from} had too little room for a chat, so Tavi uses its own copy with {context}; {from} is as it was.",
+  "onboard.say.wait": {
+    one: "The first answer of a new chat begins after about {n} second; the next ones come sooner.",
+    other: "The first answer of a new chat begins after about {n} seconds; the next ones come sooner.",
+  },
   "onboard.say.withAdvice": "{line} — {advice}",
   "onboard.say.mainFailed": "The model {model} failed: {why}",
   "onboard.say.fastFailed": "The fast model {model} failed: {why}",

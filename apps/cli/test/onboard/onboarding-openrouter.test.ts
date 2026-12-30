@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../../src/main.js";
 import type { CliIo } from "../../src/cli/io.js";
 import { OAuthCallbackRouter } from "../../src/features/oauth/core.js";
-import { onboardingCommand, type OnboardingCommandDependencies } from "../../src/features/onboard/owner.js";
+import { onboardingCommand } from "../../src/features/onboard/owner.js";
+import type { OnboardingCommandDependencies } from "../../src/features/onboard/status.js";
 import {
   OpenRouterSignIns,
   signInWithOpenRouterHere,

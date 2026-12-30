@@ -1,7 +1,8 @@
 import { AsyncWork, PluginHost, type ShutdownReport } from "@tavi/runtime";
 import { forgetMemoryTaught, countMemoryTaught } from "../features/tasks/history-owner.js";
 import { SHIPPED_TOOL_RULES, TaviError, flagAllowRules, type PluginView } from "@tavi/contracts";
-import { createVerifyGate } from "../features/onboard/owner.js";
+import type { LocalModelSetup } from "../features/onboard/local-model.js";
+import { createVerifyGate } from "../features/onboard/status.js";
 import { errorMessage } from "@tavi/contracts/util";
 import { forgetHeartbeatHistory } from "../features/heartbeat/owner.js";
 import { openChats } from "../features/chats/reach.js";
@@ -207,6 +208,11 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     buildId: options.buildId ?? BUILD_ID,
     ...(options.shutdownDeadlineMs === undefined ? {} : { shutdownDeadlineMs: options.shutdownDeadlineMs }),
   });
+  let localModel: Promise<LocalModelSetup> | undefined;
+  const localModelOf = (): Promise<LocalModelSetup> =>
+    (localModel ??= import("../features/onboard/local-model.js").then(({ createLocalModelSetup }) =>
+      createLocalModelSetup({ fetch: globalThis.fetch }),
+    ));
   let startup: Promise<void> = Promise.resolve();
   let closing: Promise<ShutdownReport> | undefined;
   let persistenceFailure: Error | undefined;
@@ -232,6 +238,8 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     routineRuns.stop();
     routineEvaluation.stop();
     routineDelivery.stop();
+    // Ollama keeps what it has of a model: the next owner's download goes on from there.
+    void localModel?.then((setup) => setup.close());
     closing = (async () => {
       // Shutdown waits for startup to settle, not to succeed: startup reports its own failure.
       await startup.catch(() => {});
@@ -549,6 +557,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       turns: onboardingTurns,
       verifyGate: createVerifyGate(),
       signIns: onboardingSignIns,
+      localModel: localModelOf,
       chatGptSignIns,
       keptChatGpt,
     },

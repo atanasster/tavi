@@ -18,7 +18,8 @@ import { wslVersion } from "@tavi/node-kit";
 import { temporaryDirectories, partialFake } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createVerifyGate, onboardingCommand, type OnboardingCommandDependencies } from "../../src/features/onboard/owner.js";
+import { onboardingCommand } from "../../src/features/onboard/owner.js";
+import { createVerifyGate, type OnboardingCommandDependencies } from "../../src/features/onboard/status.js";
 import { liveOnboardingFacts, serviceState, unitNamesDataDirectory, type OnboardingFactSources } from "../../src/features/onboard/facts.js";
 import { onboardingTurnRecorder } from "../../src/features/onboard/verification.js";
 import { ownerServiceHost } from "../../src/features/onboard/owner-dependencies.js";

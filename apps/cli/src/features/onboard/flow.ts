@@ -1,17 +1,19 @@
 import { CLOUD_PROVIDERS, rhumbKeyOf, rhumbProviderOf } from "../models/rhumb-client.js";
 import {
-  CONNECTION_TEST_CLIENT_MS,
+  ONBOARDING_VERIFY_CLIENT_MS,
   keyPageOf,
   LOCAL_NO_KEY_CREDENTIAL,
   MODEL_PROVIDER_PRESETS,
   TaviError,
   WEB_SEARCH_KINDS,
   fastModelFailureIn,
+  isLocalEndpoint,
   onboardingStepDetail,
   normaliseBaseUrl,
   onboardingEnvPreset,
   type ChannelDescriptor,
   type ModelProviderPreset,
+  type HomeServersAnswer,
   type OnboardingConnectAnswer,
   type OnboardingDetectAnswer,
   type OnboardingEnvVariable,
@@ -241,7 +243,7 @@ async function chooseProvider(
   flowStep: OnboardingFlowStep | undefined,
   detected: OnboardingDetectAnswer,
   chatGptOffered: boolean,
-): Promise<ModelChoice | "chatgpt"> {
+): Promise<ModelChoice | "chatgpt" | "home"> {
   const t = wordsOf(deps);
   const options: ChoiceOption[] = [];
   for (const variable of detected.env) {
@@ -276,8 +278,9 @@ async function chooseProvider(
     });
   }
   options.push({ value: "more", label: t("cli.onboard.ask.anotherProvider") });
+  // After the providers, so the numbers above stay.
+  options.push({ value: "home", label: t("cli.onboard.ask.home"), hint: t("cli.onboard.ask.homeHint") });
   // Sign in with ChatGPT, a preview: offered when the owner (or this process, offline) offers it, as the canvas is.
-  // Last, so the numbers above stay.
   if (chatGptOffered && deps.signInWithChatGpt !== undefined)
     options.push({ value: "chatgpt", label: t("cli.onboard.ask.chatGpt"), hint: t("cli.onboard.ask.chatGptHint") });
   const recommended = flowStep?.recommended;
@@ -294,7 +297,7 @@ async function chooseProvider(
     return { preset: preset(onboardingEnvPreset(variable)) as ModelProviderPreset, variable };
   }
   if (picked.startsWith("local:")) return { preset: preset(picked.slice(6)) as ModelProviderPreset };
-  if (picked === "chatgpt") return "chatgpt";
+  if (picked === "chatgpt" || picked === "home") return picked;
   if (picked !== "more") return { preset: preset(picked) as ModelProviderPreset };
   const other = await deps.prompter.choose({
     label: t("cli.onboard.ask.whichOne"),
@@ -362,6 +365,9 @@ async function keyFor(deps: OnboardDependencies, choice: ModelChoice, headless: 
       return key.trim();
     }
     if (headless.keyStdin === true) return (await deps.readStdin()).trim();
+    // Your own server, here or on your network, seldom asks for one; one that does refuses, and the error says so.
+    if (choice.preset.baseUrl === "" && (headless.localOnly === true || isLocalEndpoint(choice.baseUrl ?? "")))
+      return LOCAL_NO_KEY_CREDENTIAL;
     throw new StepOpen(`${choice.preset.name} needs a key: pass --key-file <path> or --key-stdin`, "--key-file");
   }
   // OpenRouter mints a key on sign-in: the tile's first action, with pasting a key beside it.
@@ -458,11 +464,11 @@ async function verified(
 ): Promise<OnboardingVerifyAnswer["results"][number] | undefined> {
   const payload = { action: "verify", workspaceId, role, target: { connectionId, model } } as const;
   try {
-    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, CONNECTION_TEST_CLIENT_MS)).results[0];
+    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, ONBOARDING_VERIFY_CLIENT_MS)).results[0];
   } catch (error) {
     if (!(error instanceof TaviError) || error.details?.["code"] !== "RATE_LIMITED") throw error;
     await (deps.sleep ?? sleep)(5_000);
-    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, CONNECTION_TEST_CLIENT_MS)).results[0];
+    return (await deps.transport.request<OnboardingVerifyAnswer>("onboarding", payload, ONBOARDING_VERIFY_CLIENT_MS)).results[0];
   }
 }
 
@@ -493,6 +499,12 @@ async function proveRoles(
     if (result.ok) {
       const line = t(result.role === "main" ? "onboard.say.mainReady" : "onboard.say.fastReady", { model: result.model });
       say(`${GLYPHS.done} ${result.advice === undefined ? line : t("onboard.say.withAdvice", { line, advice: result.advice })}`);
+      if (result.sized !== undefined)
+        say(`  ${t("onboard.say.sized", { from: result.sized.from, context: `${String(Math.floor(result.sized.context / 1_024))}K` })}`);
+      if (result.role === "main" && result.wait !== undefined) {
+        const seconds = Math.round(result.wait.firstSeconds);
+        say(`  ${t("onboard.say.wait", { n: String(seconds), count: seconds })}`);
+      }
     } else
       say(
         `${GLYPHS.failed} ${t(result.role === "main" ? "onboard.say.mainFailed" : "onboard.say.fastFailed", {
@@ -502,14 +514,20 @@ async function proveRoles(
       );
   }
   if (main?.ok === true || !working) {
-    await deps.transport.request("models", { action: "set-default", workspaceId: run.workspaceId, connectionId, model: roles.main });
-    if (fast?.ok === true && roles.fast !== undefined)
+    // The one that passed: it may be a copy the test made with room for a chat.
+    await deps.transport.request("models", {
+      action: "set-default",
+      workspaceId: run.workspaceId,
+      connectionId,
+      model: main?.ok === true ? main.model : roles.main,
+    });
+    if (fast?.ok === true)
       await deps.transport.request("models", {
         action: "set-role",
         workspaceId: run.workspaceId,
         role: "fast",
         connectionId,
-        model: roles.fast,
+        model: fast.model,
       });
   }
   return { main, fast };
@@ -545,6 +563,43 @@ async function chatGptModelStep(deps: OnboardDependencies, run: OnboardRun, curr
   if (main?.ok !== true && working) say(t("onboard.say.previousDefault"));
 }
 
+/**
+ * The model step with a server on another computer at home: its address typed, or looked for on the home's network when
+ * it is left empty. The owner connects it as it does for the page, held local and with no key.
+ */
+async function homeModelStep(deps: OnboardDependencies, run: OnboardRun, current: OnboardingStatus): Promise<void> {
+  const say = (text: string) => deps.prompter.say(text);
+  const t = wordsOf(deps);
+  const { workspaceId } = run;
+  let address = (await deps.prompter.text({ label: t("cli.onboard.ask.homeAddress") })).trim();
+  let answer: OnboardingConnectAnswer;
+  try {
+    if (address === "") {
+      say(t("cli.onboard.say.homeLooking"));
+      const { servers } = await deps.transport.request<HomeServersAnswer>("onboarding", { action: "home-servers", workspaceId }, 60_000);
+      const usable = servers.filter((server) => server.models > 0);
+      if (usable.length === 0) return say(`${GLYPHS.failed} ${t("cli.onboard.say.homeNone")}`);
+      address = await deps.prompter.choose({
+        label: t("cli.onboard.ask.whichOne"),
+        options: usable.map((server) => ({
+          value: server.address,
+          label: t("cli.onboard.ask.homeServer", { address: new URL(server.address).host, n: String(server.models), count: server.models }),
+        })),
+      });
+    }
+    answer = await deps.transport.request<OnboardingConnectAnswer>("onboarding", { action: "connect-home", workspaceId, address }, 60_000);
+  } catch (error) {
+    if (error instanceof OnboardCancelled) throw error;
+    say(`${GLYPHS.failed} ${errorTextIn(error, t)}`);
+    return;
+  }
+  // Ranked as any local server's models are.
+  const roles = await pickModels(deps, "ollama", answer.models, undefined);
+  const working = current.steps.find((step) => step.kind === "model")?.state === "done";
+  const { main } = await proveRoles(deps, run, answer.connectionId, roles, working);
+  if (main?.ok !== true && working) say(t("onboard.say.previousDefault"));
+}
+
 /** A model set up but not checked yet (`tavi models add`): one short request, if the person wants it, and its result. */
 async function checkModel(deps: OnboardDependencies, workspaceId: string, step: OnboardingStatus["steps"][number]): Promise<void> {
   const name = step.detail.split(" · ").slice(0, 2).join(" · ");
@@ -552,7 +607,7 @@ async function checkModel(deps: OnboardDependencies, workspaceId: string, step: 
   if (!(await deps.prompter.confirm({ label: t("cli.onboard.ask.checkModel", { name }), default: true }))) return;
   deps.prompter.say(t("cli.onboard.say.checking"));
   const answer = await deps.transport
-    .request<OnboardingVerifyAnswer>("onboarding", { action: "verify", workspaceId, role: "main" }, CONNECTION_TEST_CLIENT_MS)
+    .request<OnboardingVerifyAnswer>("onboarding", { action: "verify", workspaceId, role: "main" }, ONBOARDING_VERIFY_CLIENT_MS)
     .catch((error: unknown) => error);
   const result =
     answer instanceof Error || answer === null || typeof answer !== "object" ? undefined : (answer as OnboardingVerifyAnswer).results[0];
@@ -605,6 +660,7 @@ async function modelStep(
     });
     const chosen = await chooseProvider(deps, flowStep, detected, current.chatGptSignIn === true);
     if (chosen === "chatgpt") return await chatGptModelStep(deps, run, current);
+    if (chosen === "home") return await homeModelStep(deps, run, current);
     choice = chosen;
   }
   const baseUrl = choice.baseUrl ?? choice.preset.baseUrl;
@@ -1072,10 +1128,10 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
 
 /**
  * The flag a headless run names after a failed verify, the one that would change the outcome: a local server (a local
- * preset, or one held local by `--local-only`) takes no key, so its timeout or its model; a cloud provider its model
+ * preset, or one held local by `--local-only`) seldom takes a key, so its timeout or its model, unless it refused; a cloud provider its model
  * when the model is the matter, else its key.
  */
 export function verifyMissingFlag(localServer: boolean, errorCode: string | undefined): string {
-  if (localServer) return errorCode === "timeout" ? "--first-byte-timeout" : "--model";
+  if (localServer) return errorCode === "timeout" ? "--first-byte-timeout" : errorCode === "auth" ? "--key-file" : "--model";
   return errorCode === "model_unavailable" ? "--model" : "--key-file";
 }

@@ -525,6 +525,8 @@ export async function testAndRecord(
           let streamed = false;
           // Unique per attempt: an owner is long-lived and may run tests concurrently.
           const attempt = randomUUID();
+          let firstOutputMs: number | undefined;
+          const sent = Date.now();
           const outcome = await adapter.stream(
             {
               connectionId: connection.connectionId,
@@ -543,6 +545,7 @@ export async function testAndRecord(
               signal: input.signal,
               onEvent: (event) => {
                 if (event.type === "text.delta") streamed = true;
+                if (event.type !== "model.result") firstOutputMs ??= Date.now() - sent;
               },
             },
           );
@@ -557,6 +560,8 @@ export async function testAndRecord(
             text: outcome.text,
             toolCallNames: outcome.toolCalls.map((call) => call.name),
             streamed,
+            // A model that only thought has written nothing to time: its whole answer is as near as can be said.
+            firstOutputMs: firstOutputMs ?? Date.now() - sent,
             ...(outcome.usage.inputTokens === undefined ? {} : { promptTokens: outcome.usage.inputTokens }),
           };
         },

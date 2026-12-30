@@ -6,8 +6,8 @@ import {
   ONBOARDING_ENV_KEYS,
   normaliseBaseUrl,
   presetOf,
-  type CredentialsPayload,
-  type ModelsPayload,
+  type HomeServersAnswer,
+  type LocalModelStatus,
   type OnboardingConnectAnswer,
   type OnboardingDetectAnswer,
   type OnboardingSignInAnswer,
@@ -15,18 +15,12 @@ import {
   type OnboardingVerifyAnswer,
   type OnboardingVerifyResult,
   type OnboardingVerifyRole,
-  type AsyncPersistenceRepositories,
-  type IdeaCapability,
-  type OnboardingFlow,
   type OnboardingFlowAnswer,
   type OnboardingPayload,
   type OnboardingProviderAnswer,
   type OnboardingReachedAnswer,
   type OnboardingResetAnswer,
-  type OnboardingServiceHost,
   type OnboardingStatus,
-  type OnboardingStepKind,
-  type OnboardingSurface,
   classifyVerifyFailure,
   LASTING_VERIFY_CODES,
   lifecycleByModel,
@@ -35,28 +29,20 @@ import {
   verifyAdvice,
   textRef,
   TextRefSchema,
+  CONTEXT_TOO_SMALL,
+  TURN_SIZES,
 } from "@tavi/contracts";
-import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { errorMessage } from "@tavi/contracts/util";
-import {
-  BUILTIN_ONBOARDING_PROVIDER_ID,
-  deriveStatus,
-  placesOn,
-  hostFallbackFlow,
-  resolveFlow,
-  type FlowContext,
-  type OnboardingLiveFacts,
-  type OnboardingProviderRegistry,
-  type ResolvedFlow,
-} from "@tavi/agent-host/onboarding-host";
-
+import { BUILTIN_ONBOARDING_PROVIDER_ID, type OnboardingLiveFacts } from "@tavi/agent-host/onboarding-host";
 import { refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
 import { detect, localServerRuns } from "./detect.js";
-import type { OpenRouterSignIns } from "./openrouter.js";
-import { CHATGPT_ENDPOINTS, chatGptCredentialOf, type ChatGptCredential, type ChatGptSignIns } from "./chatgpt.js";
+import { findHomeServers, homeServerAt } from "./home-servers.js";
+import { ollamaAnswers, ollamaMostContext, ollamaOriginOf, sizedCopy } from "./ollama.js";
+import { CHATGPT_ENDPOINTS, chatGptCredentialOf } from "./chatgpt.js";
 import { CHATGPT_PREVIEW_VARIABLE } from "./previews.js";
 import { DEFAULT_TEST_TIMEOUT_MS } from "@tavi/runtime";
+import { flowFor, flowInUse, flowKinds, localeFor, onboardingStatus, recordsOf, type OnboardingCommandDependencies } from "./status.js";
 
 /**
  * `onboarding`: status, the flow to walk
@@ -65,74 +51,6 @@ import { DEFAULT_TEST_TIMEOUT_MS } from "@tavi/runtime";
  * writes only onboarding's tables. The owner dispatches it; the CLI runs it
  * offline over the store with the same dependencies.
  */
-
-export interface OnboardingCommandDependencies {
-  readonly repositories: Pick<AsyncPersistenceRepositories, "onboarding">;
-  readonly principalOf: (workspaceId: string) => string | undefined;
-  readonly providers: OnboardingProviderRegistry;
-  /** Every family's live facts for a workspace (`liveOnboardingFacts`). */
-  readonly facts: (workspaceId: string) => Promise<OnboardingLiveFacts>;
-  /** What Tavi can do in the workspace now: the Ideas census, read, never built here (invariant 15). */
-  readonly census: (workspaceId: string) => Promise<readonly IdeaCapability[]>;
-  /** The channel kinds and connectable app ids available now, for `featured`. */
-  readonly channelKinds: () => readonly string[];
-  readonly appIds: (workspaceId: string) => Promise<readonly string[]>;
-  readonly now: () => Date;
-  /** The workspace's language: the host's own flow and a plugin's flow are asked in it. Absent: English. */
-  readonly locale?: (workspaceId: string) => Promise<Locale>;
-  /** Through the `tavi ui` bridge: `reset` and `provider` are the terminal's. */
-  readonly fromBridge?: boolean;
-  /** Detection in the process the flow runs in: its own environment and a fetch for the loopback probes. */
-  readonly detection?: {
-    readonly env: Readonly<Record<string, string | undefined>>;
-    readonly fetch: typeof globalThis.fetch;
-    readonly service?: boolean;
-  };
-  /** The `credentials` and `models` commands, as a client would send them: every write goes through them (invariant 4). */
-  readonly config?: {
-    credentials(payload: CredentialsPayload): Promise<IpcAnswer<unknown>>;
-    models(payload: ModelsPayload): Promise<IpcAnswer<unknown>>;
-  };
-  /** A connection and model as verify checks them, for a verify of a target that is not a role yet. */
-  readonly target?: (connectionId: string, model: string) => Promise<NonNullable<OnboardingLiveFacts["model"]["main"]> | undefined>;
-  /** Where this owner runs, for the keep-running step's command (SER8 UI-12); absent offline. */
-  readonly serviceHost?: () => OnboardingServiceHost;
-  /** One verify in flight per workspace and role, none again within 5 s; one gate per owner. */
-  readonly verifyGate?: OnboardingVerifyGate;
-  /** The owner's OpenRouter sign-ins, in its callback router; absent, `sign-in` is refused. */
-  readonly signIns?: OpenRouterSignIns;
-  /**
-   * Sign in with ChatGPT: the owner's loopback sign-ins for the canvas,
-   * and whether the credential store is encrypted at rest — a sign-in's token
-   * record is kept only then. Absent, ChatGPT is not offered here.
-   */
-  readonly chatGpt?: {
-    readonly signIns?: ChatGptSignIns;
-    readonly encrypted: () => boolean;
-    readonly kept?: () => Promise<ChatGptCredential | undefined>;
-  };
-}
-
-/** How soon a verify of the same workspace and role may run again: each one spends a real completion. */
-const VERIFY_REPEAT_MS = 5_000;
-
-export interface OnboardingVerifyGate {
-  /** A release when the verify may run, or undefined when one runs or ran within `VERIFY_REPEAT_MS`. */
-  begin(key: string, now: number): (() => void) | undefined;
-}
-
-export function createVerifyGate(): OnboardingVerifyGate {
-  const running = new Set<string>();
-  const started = new Map<string, number>();
-  return {
-    begin: (key, now) => {
-      if (running.has(key) || now - (started.get(key) ?? Number.NEGATIVE_INFINITY) < VERIFY_REPEAT_MS) return undefined;
-      running.add(key);
-      started.set(key, now);
-      return () => running.delete(key);
-    },
-  };
-}
 
 export type OnboardingAnswer = IpcAnswer<
   | OnboardingStatus
@@ -145,155 +63,9 @@ export type OnboardingAnswer = IpcAnswer<
   | OnboardingSignInAnswer
   | OnboardingSignInStatusAnswer
   | OnboardingReachedAnswer
+  | LocalModelStatus
+  | HomeServersAnswer
 >;
-
-/** The host's own flow's prompts, in `locale`: what an ideas step without its own falls back to, whichever provider's flow it is. */
-const fallbackPrompts = (locale: Locale): FlowContext["fallbackPrompts"] =>
-  hostFallbackFlow(coreIn(locale)).steps.find((step) => step.kind === "ideas")?.prompts ?? [];
-
-/** The workspace's language, English when the owner cannot say. */
-const localeFor = async (deps: OnboardingCommandDependencies, workspaceId: string): Promise<Locale> =>
-  (await deps.locale?.(workspaceId).catch(() => undefined)) ?? DEFAULT_LOCALE;
-
-/** Onboarding's own rows for a workspace: read once per answer. */
-interface OnboardingRecords {
-  readonly install: Awaited<ReturnType<OnboardingCommandDependencies["repositories"]["onboarding"]["install"]>>;
-  readonly marks: Awaited<ReturnType<OnboardingCommandDependencies["repositories"]["onboarding"]["steps"]>>;
-  readonly verifications: Awaited<ReturnType<OnboardingCommandDependencies["repositories"]["onboarding"]["verifications"]>>;
-}
-
-async function recordsOf(deps: OnboardingCommandDependencies, workspaceId: string): Promise<OnboardingRecords> {
-  const [install, marks, verifications] = await Promise.all([
-    deps.repositories.onboarding.install(),
-    deps.repositories.onboarding.steps(workspaceId),
-    deps.repositories.onboarding.verifications(workspaceId),
-  ]);
-  return { install, marks, verifications };
-}
-
-/** The flow that answers: the selected one when installed, else the built-in, else none (null). */
-function flowInUse(deps: OnboardingCommandDependencies, selected: string | null): string | null {
-  const wanted = selected ?? BUILTIN_ONBOARDING_PROVIDER_ID;
-  if (deps.providers.get(wanted) !== undefined) return wanted;
-  return deps.providers.get(BUILTIN_ONBOARDING_PROVIDER_ID) === undefined ? null : BUILTIN_ONBOARDING_PROVIDER_ID;
-}
-
-function statusOf(
-  deps: OnboardingCommandDependencies,
-  workspaceId: string,
-  facts: OnboardingLiveFacts,
-  records: OnboardingRecords,
-  flow: OnboardingFlow,
-  surface: OnboardingSurface,
-  flowFallback?: string,
-): OnboardingStatus {
-  return deriveStatus({
-    ...facts,
-    ...records,
-    workspaceId,
-    // With the built-in flow disabled and no plugin's installed, status still answers.
-    providerId: flowInUse(deps, records.install.providerId),
-    order: flowKinds(flow),
-    places: placesOn(flow, surface),
-    ...(flowFallback === undefined ? {} : { flowFallback }),
-    flow: { version: flow.version, kinds: flowKinds(flow) },
-  });
-}
-
-/** Every step kind the flow has, whatever the surface walks. */
-const flowKinds = (flow: OnboardingFlow): readonly OnboardingStepKind[] => [...new Set(flow.steps.map((step) => step.kind))];
-
-async function flowFor(
-  deps: OnboardingCommandDependencies,
-  workspaceId: string,
-  surface: OnboardingSurface,
-  facts: OnboardingLiveFacts,
-  records: OnboardingRecords,
-  detected?: OnboardingDetectAnswer,
-): Promise<ResolvedFlow> {
-  const [census, apps, locale] = await Promise.all([
-    deps.census(workspaceId).catch(() => []),
-    deps.appIds(workspaceId).catch(() => []),
-    localeFor(deps, workspaceId),
-  ]);
-  // The status a provider sees is the host's, in the host fallback's order: it chooses an order of its own.
-  const status = statusOf(deps, workspaceId, facts, records, hostFallbackFlow(), surface);
-  const context: FlowContext = {
-    surface,
-    modelOpen: status.steps.find((step) => step.kind === "model")?.state !== "done",
-    presets: MODEL_PROVIDER_PRESETS.map((preset) => preset.id),
-    channels: deps.channelKinds(),
-    apps,
-    // Only the flow a person walks probes local servers; a status read never waits on them.
-    ollamaReady: detected?.local.some((server) => server.preset === "ollama" && server.toolCapableModels > 0) === true,
-    fallbackPrompts: fallbackPrompts(locale),
-    census,
-  };
-  // Preset ids only, never a value: a running local server, or a preset whose key is set.
-  const presetsDetected =
-    detected === undefined
-      ? []
-      : [
-          ...new Set([
-            ...detected.local.filter((server) => server.models > 0).map((server) => server.preset),
-            ...Object.entries(ONBOARDING_ENV_KEYS)
-              .filter(([, names]) => names.some((name) => (detected.env as readonly string[]).includes(name)))
-              .map(([preset]) => preset),
-          ]),
-        ];
-  return await resolveFlow(
-    deps.providers,
-    records.install.providerId,
-    { surface, status, census, presets: context.presets, channels: context.channels, apps, detected: presetsDetected, locale },
-    context,
-  );
-}
-
-/**
- * The resolved flow a status read orders by, kept a few seconds per registry,
- * workspace and surface (CORE-14): Home and the canvas read status often, and a
- * slow plugin flow must not hold every read for its deadline. A change to the
- * facts or records a flow is shown resolves it again; a walk always resolves afresh.
- */
-const STATUS_FLOW_TTL_MS = 15_000;
-interface KeptFlow {
-  readonly at: number;
-  readonly seen: string;
-  readonly resolved: ResolvedFlow;
-}
-const statusFlows = new WeakMap<object, Map<string, KeptFlow>>();
-
-/** The status in the order the flow walks on `surface` (the web's when not named). */
-
-export async function onboardingStatus(
-  deps: OnboardingCommandDependencies,
-  workspaceId: string,
-  surface: OnboardingSurface = "web",
-): Promise<OnboardingStatus> {
-  const [facts, records] = await Promise.all([deps.facts(workspaceId), recordsOf(deps, workspaceId)]);
-  const cache = statusFlows.get(deps.providers) ?? new Map<string, KeptFlow>();
-  statusFlows.set(deps.providers, cache);
-  const key = `${workspaceId}\u0000${surface}`;
-  // The language too: a flow resolved in one says its fallback in it.
-  const seen = JSON.stringify([facts, records, await localeFor(deps, workspaceId)]);
-  const now = deps.now().getTime();
-  const kept = cache.get(key);
-  const resolved =
-    kept !== undefined && kept.seen === seen && now - kept.at < STATUS_FLOW_TTL_MS
-      ? kept.resolved
-      : await flowFor(deps, workspaceId, surface, facts, records);
-  if (resolved !== kept?.resolved) cache.set(key, { at: now, seen, resolved });
-  // Every step the flow has, on every surface, so each counts the same; one done elsewhere says where.
-  const status = statusOf(deps, workspaceId, facts, records, resolved.flow, surface, resolved.fallback);
-  // The funnel is this machine's own record, beside what live state says.
-  const funnel = await deps.repositories.onboarding.funnel(workspaceId);
-  const offered = {
-    ...status,
-    ...(deps.chatGpt === undefined ? {} : { chatGptSignIn: true }),
-    ...(deps.serviceHost === undefined ? {} : { serviceHost: deps.serviceHost() }),
-  };
-  return Object.keys(funnel).length === 0 ? offered : { ...offered, funnel };
-}
 
 export async function onboardingCommand(deps: OnboardingCommandDependencies, payload: OnboardingPayload): Promise<OnboardingAnswer> {
   if (payload.action === "provider") {
@@ -485,6 +257,47 @@ export async function onboardingCommand(deps: OnboardingCommandDependencies, pay
       if (deps.signIns === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noSignIn");
       return { ok: true, result: deps.signIns.status(payload.state) satisfies OnboardingSignInStatusAnswer };
     }
+    case "local-status": {
+      if (deps.localModel === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noLocalModel");
+      const status = await (await deps.localModel()).status({ look: payload.look === true });
+      const made = status.job?.connection?.connectionId;
+      if (made === undefined || deps.config === undefined) return { ok: true, result: status };
+      // Taken out in Settings since: the model is offered again, to be connected anew.
+      const held = resultOf<readonly { readonly connectionId: string }[]>(await deps.config.models({ action: "list" }));
+      if (held.some(({ connectionId }) => connectionId === made)) return { ok: true, result: status };
+      const { job: _job, ...rest } = status;
+      return { ok: true, result: rest };
+    }
+    case "local-install": {
+      const local = await deps.localModel?.();
+      if (local === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noLocalModel");
+      const before = await local.status();
+      if (before.ollama === "missing" && before.installer?.automatic !== true)
+        return refuseKeyed("UNSUPPORTED", "onboard.refuse.installOllama", { command: before.installer?.command ?? "https://ollama.com" });
+      return { ok: true, result: await local.install() };
+    }
+    case "local-download": {
+      const [local, config] = [await deps.localModel?.(), deps.config];
+      if (local === undefined || config === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noLocalModel");
+      if ((await local.status()).offer?.model !== payload.model)
+        return refuseKeyed("INVALID_INPUT", "onboard.refuse.notOffered", { model: payload.model });
+      const ollama = MODEL_PROVIDER_PRESETS.find((candidate) => candidate.id === "ollama");
+      if (ollama === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noLocalModel");
+      return {
+        ok: true,
+        result: await local.download(payload.model, async () =>
+          resultOf<OnboardingConnectAnswer>(await storeProviderKey(deps, config, workspaceId, ollama, LOCAL_NO_KEY_CREDENTIAL)),
+        ),
+      };
+    }
+    case "local-stop":
+      if (deps.localModel === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noLocalModel");
+      return { ok: true, result: await (await deps.localModel()).stop() };
+    case "home-servers":
+      if (deps.detection === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noDetection");
+      return { ok: true, result: { servers: await findHomeServers({ fetch: deps.detection.fetch }) } };
+    case "connect-home":
+      return await connectHome(deps, workspaceId, payload.address);
     case "verify":
       return await verify(deps, workspaceId, payload.role, payload.target);
   }
@@ -554,6 +367,44 @@ async function connectDetected(
     value = LOCAL_NO_KEY_CREDENTIAL;
   }
   return await storeProviderKey(deps, config, workspaceId, preset, value);
+}
+
+/** Why an address at home could not be used, by the error's code. */
+const HOME_REFUSALS = {
+  INVALID_INPUT: "onboard.refuse.notAnAddress",
+  NOT_FOUND: "onboard.refuse.noSuchComputer",
+  NOT_AUTHORIZED: "onboard.refuse.notAtHome",
+  UNAVAILABLE: "onboard.refuse.nothingAnswers",
+} as const;
+
+/** Use a model server on another computer at home: looked at once at its address, then connected as a local one, with no key. */
+async function connectHome(deps: OnboardingCommandDependencies, workspaceId: string, address: string): Promise<OnboardingAnswer> {
+  const { config, detection } = deps;
+  if (config === undefined || detection === undefined) return refuseKeyed("UNSUPPORTED", "onboard.refuse.noConnect");
+  let server: Awaited<ReturnType<typeof homeServerAt>>;
+  try {
+    server = await homeServerAt({ fetch: detection.fetch }, address);
+  } catch (error) {
+    const { code } = TaviError.from(error);
+    if (code in HOME_REFUSALS)
+      return refuseKeyed(code, HOME_REFUSALS[code as keyof typeof HOME_REFUSALS], { address: address.slice(0, 200) });
+    throw error;
+  }
+  const preset = MODEL_PROVIDER_PRESETS.find((candidate) => candidate.id === server.preset);
+  const { hostname } = new URL(server.address);
+  return await storeProviderKey(
+    deps,
+    config,
+    workspaceId,
+    {
+      id: server.preset,
+      name: `${preset === undefined || preset.baseUrl === "" ? "Model server" : preset.name} (${hostname})`,
+      baseUrl: `${server.address}/v1`,
+      // None of a chat's words leave the home: it is held as this computer's own server is.
+      localOnly: true,
+    },
+    LOCAL_NO_KEY_CREDENTIAL,
+  );
 }
 
 /**
@@ -659,6 +510,33 @@ async function storeProviderKey(
   }
 }
 
+/**
+ * Tavi's own copy of an Ollama model with room for a chat, when the model could have it: Ollama gives most models far
+ * less than they can hold. Undefined where the server is no Ollama, the model holds no more, or it could not be made.
+ */
+async function roomierCopy(
+  deps: OnboardingCommandDependencies,
+  config: NonNullable<OnboardingCommandDependencies["config"]>,
+  workspaceId: string,
+  target: NonNullable<OnboardingLiveFacts["model"]["main"]>,
+): Promise<{ readonly model: string; readonly context: number } | undefined> {
+  const fetch = deps.detection?.fetch;
+  if (fetch === undefined || target.baseUrl === "") return undefined;
+  const origin = ollamaOriginOf(target.baseUrl);
+  if (!(await ollamaAnswers(fetch, origin))) return undefined;
+  const context = TURN_SIZES[(await deps.localToolProfile?.(workspaceId)) ?? "compact"].enough;
+  if (((await ollamaMostContext(fetch, target.model, origin)) ?? context) < context) return undefined;
+  try {
+    const model = await sizedCopy(fetch, target.model, context, { origin });
+    // The connection's list learns of it, so Settings offers it by name; without it the model works all the same.
+    await config.models({ action: "discover", connectionId: target.connectionId }).catch(() => undefined);
+    return { model, context };
+  } catch {
+    // The advice says how the person gives it room.
+    return undefined;
+  }
+}
+
 /** Verify one role: `models test` on its live target, recorded against the target's credential revision. */
 async function verifyRole(
   deps: OnboardingCommandDependencies,
@@ -666,6 +544,8 @@ async function verifyRole(
   workspaceId: string,
   role: OnboardingVerifyRole,
   target: NonNullable<OnboardingLiveFacts["model"]["main"]>,
+  /** The model is only being chosen, so a copy of it may be answered in its place. */
+  choosing = false,
 ): Promise<OnboardingVerifyResult> {
   const base = { role, connectionId: target.connectionId, model: target.model } as const;
   if (target.providedBy !== undefined)
@@ -687,6 +567,7 @@ async function verifyRole(
     readonly failureCode?: string;
     readonly message?: string;
     readonly timeoutMs?: number;
+    readonly wait?: { readonly firstMs: number; readonly everyToolMs?: number };
   };
   // The wait the test itself had: a local server's first-byte timeout, not a fixed 20 s (SER8 AI-1).
   const context = {
@@ -716,6 +597,14 @@ async function verifyRole(
       ...base,
       ok: true,
       toolsOk,
+      ...(tested.wait === undefined
+        ? {}
+        : {
+            wait: {
+              firstSeconds: secondsOf(tested.wait.firstMs),
+              ...(tested.wait.everyToolMs === undefined ? {} : { everyToolSeconds: secondsOf(tested.wait.everyToolMs) }),
+            },
+          }),
       ...(toolsOk ? {} : { advice: verifyAdvice("no-tools", {}, coreIn(await localeFor(deps, workspaceId))) }),
     };
   }
@@ -723,6 +612,13 @@ async function verifyRole(
     ...(tested.failureCode === undefined ? {} : { modelCode: tested.failureCode }),
     ...(tested.message === undefined ? {} : { message: tested.message }),
   });
+  if (code === CONTEXT_TOO_SMALL && choosing) {
+    const roomier = await roomierCopy(deps, config, workspaceId, target);
+    if (roomier !== undefined) {
+      const again = await verifyRole(deps, config, workspaceId, role, { ...target, model: roomier.model });
+      return { ...again, sized: { from: target.model, context: roomier.context } };
+    }
+  }
   // Only a lasting refusal marks the model failed; a timeout or a busy provider says nothing of it (invariant 17).
   if ((LASTING_VERIFY_CODES as readonly string[]).includes(code) && tested.transient !== true) await record(false, { errorCode: code });
   // The funnel counts every failed verify, transient ones too, by its code.
@@ -730,6 +626,9 @@ async function verifyRole(
   // The advice is a person's to read: in the workspace's language.
   return { ...base, ok: false, errorCode: code, advice: verifyAdvice(code, context, coreIn(await localeFor(deps, workspaceId))) };
 }
+
+/** Whole seconds a person can wait by: never none. */
+const secondsOf = (ms: number): number => Math.max(1, Math.round(ms / 1_000));
 
 /** `verify`: `main`, then `fast` when it is another target. It never changes the configured target (invariant 3). */
 async function verify(
@@ -770,7 +669,7 @@ async function verify(
   const results: OnboardingVerifyResult[] = [];
   try {
     for (const [role, target] of targets)
-      results.push(await verifyRole(deps, config, workspaceId, role, target as NonNullable<typeof target>));
+      results.push(await verifyRole(deps, config, workspaceId, role, target as NonNullable<typeof target>, named !== undefined));
   } finally {
     for (const release of releases) release();
   }

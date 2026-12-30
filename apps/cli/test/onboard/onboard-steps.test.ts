@@ -114,6 +114,80 @@ const context = (transport: OnboardTransport, prompterLines: readonly string[], 
 /** Who uses Tavi was said before, so it is not asked. */
 const WHO_ANSWERED = { "hub:status": { mode: "solo", chosen: true } };
 
+describe("the model step by a model on another computer at home", () => {
+  const owned = (servers: readonly unknown[]) => {
+    let verified = false;
+    return scripted({
+      ...WHO_ANSWERED,
+      "onboarding:flow": {
+        providerId: "tavi.onboarding",
+        flow: {
+          abi: ONBOARDING_ABI,
+          version: 1,
+          title: "Welcome",
+          steps: [{ id: "model", kind: "model", title: "Model", body: "Pick one.", optional: false }],
+          done: { title: "Done", body: "Done." },
+        },
+      },
+      "onboarding:status": () => ({
+        workspaceId: "default",
+        providerId: "tavi.onboarding",
+        steps: [{ kind: "model", state: verified ? "done" : "todo", detail: "" }],
+        complete: verified,
+        firstRun: true,
+        open: verified ? [] : ["model"],
+      }),
+      "models:list": [],
+      "onboarding:home-servers": { servers },
+      "onboarding:connect-home": { connectionId: "ollama", models: ["qwen3.5:4b"] },
+      "onboarding:verify": (payload: Record<string, unknown>) => {
+        verified = true;
+        return { results: [{ role: "main", ...(payload["target"] as object), ok: true, toolsOk: true }] };
+      },
+    });
+  };
+  const walk = async (owner: ReturnType<typeof scripted>, answers: readonly string[]) => {
+    const { prompter: lines, written } = prompter(answers);
+    await runOnboard(
+      {
+        transport: owner.transport,
+        prompter: lines,
+        env: {},
+        fetch: async () => {
+          throw new TypeError("offline");
+        },
+        readFile: async () => "",
+        readStdin: async () => "",
+        system: system(),
+      },
+      { mode: "onboard", workspaceId: "default", only: ["model"] },
+    );
+    return written();
+  };
+
+  it("looks for one when no address is typed, and connects the one picked", async () => {
+    const owner = owned([
+      { address: "http://192.168.1.20:11434", preset: "ollama", models: 2 },
+      { address: "http://192.168.1.9:1234", preset: "lmstudio", models: 0 },
+    ]);
+    const written = await walk(owner, ["6", "", "1", "", "n"]);
+    expect(written).toContain("192.168.1.20:11434");
+    // One with nothing on it is not offered.
+    expect(written).not.toContain("192.168.1.9");
+    expect(owner.sent.find((entry) => entry.payload["action"] === "connect-home")?.payload).toMatchObject({
+      address: "http://192.168.1.20:11434",
+    });
+    expect(owner.sent.find((entry) => entry.payload["action"] === "set-default")?.payload).toMatchObject({ model: "qwen3.5:4b" });
+  });
+
+  it("says that none was found, and connects nothing", async () => {
+    const owner = owned([]);
+    await walk(owner, ["6", ""]);
+    expect(owner.actions()).toContain("onboarding:home-servers");
+    expect(owner.actions()).not.toContain("onboarding:connect-home");
+  });
+});
+
 describe("the model step by Sign in with ChatGPT", () => {
   const flow = {
     providerId: "tavi.onboarding",
@@ -147,12 +221,13 @@ describe("the model step by Sign in with ChatGPT", () => {
           : open,
       "models:list": [],
       "onboarding:connect-signed-in": { connectionId: "chatgpt", models: ["gpt-6.1-sol", "gpt-6.1-mini"] },
-      "onboarding:verify": () => {
+      "onboarding:verify": (payload: Record<string, unknown>) => {
         verified = true;
-        return { results: [{ role: "main", connectionId: "chatgpt", model: "gpt-6.1-sol", ok: true, toolsOk: true }] };
+        const target = payload["target"] as { readonly connectionId: string; readonly model: string };
+        return { results: [{ role: "main", ...target, ok: true, toolsOk: true }] };
       },
     });
-    const { prompter: lines, written } = prompter(["6", "", "n"]);
+    const { prompter: lines, written } = prompter(["7", "", "n"]);
     const outcome = await runOnboard(
       {
         transport: owner.transport,
@@ -211,7 +286,7 @@ describe("the model step by Sign in with ChatGPT", () => {
 
   it("says why when the sign-in fails, and leaves the model step open", async () => {
     const owner = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": open, "models:list": [] });
-    const { prompter: lines, written } = prompter(["6"]);
+    const { prompter: lines, written } = prompter(["7"]);
     await runOnboard(
       {
         transport: owner.transport,

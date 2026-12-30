@@ -11,7 +11,7 @@ import { BUILTIN_CHANNELS, BUILTIN_PLUGINS, PDF_ENGINE_PLUGIN_ID, VIDEO_ENGINE_P
 import { storedLifecycleReport } from "../models/lifecycle-sync.js";
 import { homeVisionOf, visionReport } from "../device/home-vision.js";
 import { modelTargetsInUse, targetSourcesOf } from "../models/targets-in-use.js";
-import { onboardingStatus } from "../onboard/owner.js";
+import { onboardingStatus } from "../onboard/status.js";
 import { ownerOnboardingDependencies } from "../onboard/owner-dependencies.js";
 import { createHash } from "node:crypto";
 import { createReadStream, readdirSync, statSync, type Dirent } from "node:fs";

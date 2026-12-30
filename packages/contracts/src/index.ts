@@ -119,6 +119,7 @@ export * from "./link-manifest.js";
 export * from "./link-handshake.js";
 export * from "./units.js";
 export * from "./local-endpoint.js";
+export * from "./local-models.js";
 export * from "./memory-capture-span.js";
 export * from "./projects.js";
 export * from "./reports.js";

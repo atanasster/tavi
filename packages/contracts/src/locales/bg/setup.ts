@@ -8,6 +8,11 @@ export const setup = {
   "onboard.say.checkingModel": "Проверявам {model} с една кратка заявка…",
   "onboard.say.mainReady": "Моделът е готов: {model}",
   "onboard.say.fastReady": "Бързият модел е готов: {model}",
+  "onboard.say.sized": "{from} нямаше достатъчно място за чат, затова Tavi ползва свое копие с {context}; {from} си остава какъвто беше.",
+  "onboard.say.wait": {
+    one: "Първият отговор в нов чат започва след около {n} секунда; следващите идват по-бързо.",
+    other: "Първият отговор в нов чат започва след около {n} секунди; следващите идват по-бързо.",
+  },
   "onboard.say.withAdvice": "{line} — {advice}",
   "onboard.say.mainFailed": "Моделът {model} не отговори: {why}",
   "onboard.say.fastFailed": "Бързият модел {model} не отговори: {why}",

@@ -1,4 +1,4 @@
-import { localeOf, type ConnectableApp, type OnboardingServiceHost } from "@tavi/contracts";
+import { localeOf, toolProfileFor, type ConnectableApp, type OnboardingServiceHost } from "@tavi/contracts";
 
 import { appsOwnerCommand } from "../../server/config-commands.js";
 import { operatorActor } from "../people/caller.js";
@@ -6,7 +6,7 @@ import { channelDescriptors } from "../channels/catalog.js";
 import { VIDEO_ENGINE_PLUGIN_ID } from "../plugins/catalog.js";
 import { EARLIER_CHAT_KINDS } from "../tasks/notices.js";
 import type { TaviRuntime } from "../../runtime/types.js";
-import type { OnboardingCommandDependencies } from "./owner.js";
+import type { OnboardingCommandDependencies } from "./status.js";
 import { liveOnboardingFacts, onboardingModelTarget, serviceState, type OnboardingFactSources } from "./facts.js";
 import { credentialsEncrypted } from "../credentials/store.js";
 import { chatGptPreviewEnabled } from "./previews.js";
@@ -101,6 +101,9 @@ export function ownerOnboardingDependencies(
     fromBridge: extras.fromBridge === true,
     // The owner's own environment: a service's holds only TAVI_SERVICE.
     detection: { env: process.env, fetch: globalThis.fetch, service: process.env["TAVI_SERVICE"] === "1" },
+    localModel: runtime.onboarding.localModel,
+    localToolProfile: async (workspaceId) =>
+      runtime.memoryProfile.toolProfileOverride ?? toolProfileFor((await repositories.workspaceSettings.get(workspaceId)).settings, true),
     ...(extras.config === undefined ? {} : { config: extras.config }),
     serviceHost: () => ownerServiceHost(runtime.dataDirectory),
     verifyGate: runtime.onboarding.verifyGate,

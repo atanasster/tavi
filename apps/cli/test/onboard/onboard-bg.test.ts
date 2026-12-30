@@ -12,7 +12,8 @@ import { WSL1_UNSUPPORTED, WSL_KEEP_RUNNING } from "@tavi/node-kit";
 import { partialFake } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
-import { onboardingCommand, type OnboardingCommandDependencies } from "../../src/features/onboard/owner.js";
+import { onboardingCommand } from "../../src/features/onboard/owner.js";
+import type { OnboardingCommandDependencies } from "../../src/features/onboard/status.js";
 import type { Prompter } from "../../src/features/onboard/prompter.js";
 import {
   channelsStep,

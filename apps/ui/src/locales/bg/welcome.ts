@@ -110,6 +110,56 @@ export const welcome = {
   "welcome.detected.noToolsLoaded": "{name} работи, но няма модел, който може да ползва инструменти: зареди такъв, например {command}",
   "welcome.detected.shellKeys":
     "Услугата не вижда ключовете от терминала ти. Постави ключа или пусни {command} в терминал, за да го внесеш.",
+  "welcome.home.title": "Модели вкъщи",
+  "welcome.home.here": "Модел на този компютър",
+  "welcome.home.hereMeta": "Безплатно, и данните остават при теб. Tavi избира подходящ и го изтегля, когато кажеш",
+  "welcome.home.other": "Модел на друг компютър вкъщи",
+  "welcome.home.otherMeta": "Безплатно, и данните остават при теб. За Raspberry Pi или компютър със слаб графичен чип",
+  "welcome.home.gigabytes": "{size} GB",
+  "welcome.home.looking": "Гледам какво може да работи на този компютър…",
+  "welcome.home.offer":
+    "{name} е подходящ за този компютър. Изтеглянето е около {size}, с лиценз {licence}, а Tavi му дава място за {context} токена.",
+  "welcome.home.offerHere": "{name} е подходящ за този компютър и вече е тук. Tavi му дава място за {context} токена.",
+  "welcome.home.installOffer":
+    "Работи с Ollama, безплатна програма, която още я няма на този компютър. Tavi може да пусне инсталатора на Ollama от ollama.com, изтегляне от около {size}.",
+  "welcome.home.installByHand":
+    "Работи с Ollama, безплатна програма, която още я няма на този компютър. Инсталаторът ѝ иска паролата ти, затова го пусни в терминал и се върни: {command}",
+  "welcome.home.install": "Инсталирай Ollama",
+  "welcome.home.checkAgain": "Провери отново",
+  "welcome.home.download": "Изтегли {name}",
+  "welcome.home.resume": "Продължи изтеглянето",
+  "welcome.home.use": "Ползвай {name}",
+  "welcome.home.stop": "Спри",
+  "welcome.home.installing": "Инсталирам Ollama…",
+  "welcome.home.starting": "Пускам Ollama…",
+  "welcome.home.downloading": "Изтеглям {name}…",
+  "welcome.home.waiting": "Изтеглянето прекъсна. Tavi ще го продължи веднага щом може…",
+  "welcome.home.sizing": "Давам на {name} място за разговор…",
+  "welcome.home.progress": "Каква част от модела е тук",
+  "welcome.home.received": "{received} от {total}.",
+  "welcome.home.leftSoon": "Остава по-малко от минута.",
+  "welcome.home.leftMinutes": { one: "Остава около {count} минута.", other: "Остават около {count} минути." },
+  "welcome.home.leftHours": "Остават около {hours} часа.",
+  "welcome.home.goesOn": "Можеш да затвориш тази страница: Tavi продължава, а изтегленото се пази.",
+  "welcome.home.failed": "Не стана: {reason}",
+  "welcome.home.none.raspberryPi": "Tavi работи добре на Raspberry Pi, но модел на него е твърде бавен за разговор.",
+  "welcome.home.none.noGraphics": "Tavi не намери тук графичен чип, на който модел да работи достатъчно бързо за разговор.",
+  "welcome.home.none.memory": "Паметта на този компютър не стига за модел, който се справя с работата в един чат.",
+  "welcome.home.none.disk": "Дискът е твърде пълен за модел: трябват {size} GB свободни.",
+  "welcome.home.none.untried":
+    "На този компютър може да работи модел, но още никой не е пробван на подобен, затова Tavi не предлага. Модел, който изтеглиш сам в Ollama, ще свърши работа: Tavi го намира, когато се върнеш тук.",
+  "welcome.home.none.instead": "Ползвай модел на друг компютър вкъщи или облачен модел от списъка.",
+  "welcome.home.otherLead": "Tavi работи тук и пита другия компютър за отговорите си. Нищо от чата не излиза от дома ти.",
+  "welcome.home.address": "Име или адрес на другия компютър",
+  "welcome.home.addressHint": "Например studio.local или 192.168.1.20",
+  "welcome.home.look": "Потърси го",
+  "welcome.home.searching": "Търся в домашната мрежа…",
+  "welcome.home.foundNone": "Никой сървър с модели не отговори в тази мрежа. Провери дали е включен и дали приема други компютри.",
+  "welcome.home.found": "Намерени вкъщи",
+  "welcome.home.server": { one: "{address}, с {count} модел", other: "{address}, с {count} модела" },
+  "welcome.home.ollamaListens":
+    "Отначало Ollama приема само своя компютър. На него включи „Expose Ollama to the network“ в настройките ѝ или я пусни с {setting}.",
+
 
   "welcome.signIn.notFinished": "Входът не завърши.",
   "welcome.signIn.tooLong": "Входът продължи твърде дълго. Започни отново.",
@@ -158,6 +208,18 @@ export const welcome = {
   "welcome.roles.defaultRefused": "Не успях да задам основния модел.",
   "welcome.roles.fastRefused": "Не успях да задам бързия модел.",
 
+  "welcome.roles.sized":
+    "{from} нямаше достатъчно място за чат, затова Tavi ползва свое копие, {model}, с {context}. То не заема повече място на диска, а {from} си остава какъвто беше.",
+  "welcome.roles.wait": {
+    one: "Първият отговор в нов чат започва след около {count} секунда; следващите идват по-бързо.",
+    other: "Първият отговор в нов чат започва след около {count} секунди; следващите идват по-бързо.",
+  },
+  "welcome.roles.everyTool": {
+    one: "Показвай всички инструменти във всеки чат: по-редките се избират по-сигурно, а първият отговор започва след около {count} секунда",
+    other:
+      "Показвай всички инструменти във всеки чат: по-редките се избират по-сигурно, а първият отговор започва след около {count} секунди",
+  },
+  "welcome.roles.everyToolRefused": "Списъкът с инструменти не беше променен.",
   "welcome.about.loading": "Зареждам…",
   "welcome.about.name": "Името ти",
   "welcome.about.zone": "Часовата ти зона",

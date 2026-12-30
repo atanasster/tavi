@@ -22,6 +22,8 @@ the features listed below, and only when you use them.
 | What | Hosts | When |
 | --- | --- | --- |
 | Model calls | the model connections you add (OpenAI, Anthropic, Google, OpenRouter, any OpenAI-compatible endpoint, or a local Ollama, LM Studio or llama.cpp server) | each model call a chat, run, routine or background job makes |
+| A model on this computer | `raw.githubusercontent.com` (Tavi's list of models that fit a computer), `ollama.com` and the hosts Ollama itself downloads from | only when you choose **A model on this computer** in setup: the list is read, and the installer and the model are fetched after you press their buttons; what your computer is stays on it |
+| A model on another computer at home | the addresses of your own home network, on the three ports Ollama, LM Studio and llama.cpp use | only when you press **Look for it**, or type an address: each is asked which models it has, and nothing on the internet is asked |
 | Model routing | `api.typesafe.ai` (the Jev router) | only if you turn routing on; it is off by default |
 | Sign-in | `openrouter.ai` and, with the ChatGPT sign-in preview, `auth.openai.com` (`tavi onboard`); `accounts.google.com`, `oauth2.googleapis.com` and `openidconnect.googleapis.com` (a Google account, signed in with your own Google client: who signed in, and only the access you turned on); each MCP server's own sign-in host | when you sign in |
 | Web search and fetch | the search providers you configure (Brave, Tavily, Serper and others), and any page the agent fetches or opens in the browser | when the agent searches, fetches or browses |

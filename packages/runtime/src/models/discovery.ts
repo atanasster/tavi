@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   type ModelCatalogEntry,
   ModelCatalogEntrySchema,
@@ -321,8 +323,18 @@ export interface ConnectionTestResult {
   readonly providerRequestId?: string;
   /** Safe failure summary; never a credential or a raw request dump. */
   readonly message?: string;
+  /** On a server whose speed is its computer's: how long a chat's first answer takes to begin, as this test measured it. */
+  readonly wait?: TurnWait;
   /** How long the test waited, on a failure: a timeout's advice names it (a local server's first-byte wait, not 20 s). */
   readonly timeoutMs?: number;
+}
+
+/** How long until a new chat's first answer begins, in milliseconds. */
+export interface TurnWait {
+  /** With the tools a chat is offered now. */
+  readonly firstMs: number;
+  /** With every tool listed, where the server's context would hold them. */
+  readonly everyToolMs?: number;
 }
 
 export const DEFAULT_TEST_TIMEOUT_MS = 20_000;
@@ -372,6 +384,8 @@ interface GeneratedProbe {
   readonly streamed: boolean;
   /** The tokens the server says it read of the request; absent when it does not say. */
   readonly promptTokens?: number;
+  /** From the request to the first thing the model wrote, its thinking included; absent when it was not timed. */
+  readonly firstOutputMs?: number;
 }
 
 /** A tool a connection test offers. */
@@ -393,10 +407,14 @@ export interface ProbeTool {
  * characters of text, and of tools of the same make as Tavi's. As much of a tool here is words, and as much its
  * schema's rules, which some models' templates drop: gpt-oss reads 8.4 characters a token of either, and 3.4 of
  * either written out as JSON.
+ *
+ * Each begins with a word of its own: a server keeps what it has read, and one it read before would be timed as if
+ * reading took no time.
  */
 export function turnSizedProbe(profile: ToolProfile, share = 1): { readonly prompt: string; readonly tools: readonly ProbeTool[] } {
   const toolChars = TURN_SIZES[profile].toolChars * share;
   const textChars = TURN_SIZES[profile].textChars * share;
+  const fresh = randomUUID().slice(0, 8);
   const text = "This line stands in for the instructions a chat begins with. ";
   const properties = Object.fromEntries(
     ["title", "text", "when", "where", "limit"].map((name) => [
@@ -413,9 +431,9 @@ export function turnSizedProbe(profile: ToolProfile, share = 1): { readonly prom
   const sample = (index: number): ProbeTool => ({
     id: `probe.sample_${String(index)}`,
     name: `probe_sample_${String(index)}`,
-    description: "Stands in for a tool a chat is offered, so that this test is the size of a real request. Never call it. "
+    description: `${index === 1 ? `${fresh}: ` : ""}${"Stands in for a tool a chat is offered, so that this test is the size of a real request. Never call it. "
       .repeat(3)
-      .trim(),
+      .trim()}`,
     inputJsonSchema: {
       $schema: "https://json-schema.org/draft/2020-12/schema",
       type: "object",
@@ -426,7 +444,7 @@ export function turnSizedProbe(profile: ToolProfile, share = 1): { readonly prom
   });
   const tools: ProbeTool[] = [];
   for (let chars = 0; chars < toolChars; chars += toolCharsOf([tools.at(-1) as ProbeTool])) tools.push(sample(tools.length + 1));
-  return { prompt: `${text.repeat(Math.ceil(textChars / text.length))}\nReply with the single word: ok`, tools };
+  return { prompt: `${fresh}: ${text.repeat(Math.ceil(textChars / text.length))}\nReply with the single word: ok`, tools };
 }
 
 /** The characters of `tools` as they are sent, each a function's JSON. */
@@ -462,6 +480,7 @@ function contextTooSmall(profile: ToolProfile, contextLength: number | undefined
  */
 export async function testConnection(options: ConnectionTestOptions): Promise<ConnectionTestResult> {
   let answeredShort = false;
+  let wait: TurnWait | undefined;
   const probe = async (signal: AbortSignal): Promise<ObservedCapability[]> => {
     const short: ProbeRequest = {
       // One synthetic call with a 512-token output limit: enough room for a
@@ -476,15 +495,16 @@ export async function testConnection(options: ConnectionTestOptions): Promise<Co
     if (generated.streamed) capabilities.push("streaming");
     if (generated.toolCallNames.length > 0) capabilities.push("tools");
     if (options.turn !== undefined)
-      await holdsTurn(options.turn, async (request) => await options.generate({ ...request, signal }), {
+      wait = await holdsTurn(options.turn, async (request) => await options.generate({ ...request, signal }), {
         request: short,
-        promptTokens: generated.promptTokens,
+        generated,
       });
     return capabilities;
   };
-  return await probeConnection(options, probe, () =>
+  const result = await probeConnection(options, probe, () =>
     answeredShort ? "The model answered a short request, but to a longer one it gave no answer" : "The model gave no answer",
   );
+  return result.ok && wait !== undefined ? { ...result, wait } : result;
 }
 
 type ProbeRequest = Omit<Parameters<ConnectionTestOptions["generate"]>[0], "signal">;
@@ -500,44 +520,64 @@ const SAMPLE_CHARS = 5_000;
  * sample of such a request says how many tokens the whole would be, and nobody waits minutes for a slow computer to
  * read it all. Only a server that does not say its context is sent the whole: it refuses it, or says it read less
  * than all of it, as Ollama does of a request it cut without a word.
+ *
+ * The same sample, when it is timed, says how long the whole takes to read: what a person waits for before the first
+ * word of a new chat. Later answers are quicker, since the server keeps what it has read.
  */
 async function holdsTurn(
   turn: NonNullable<ConnectionTestOptions["turn"]>,
   generate: (request: ProbeRequest) => Promise<GeneratedProbe>,
-  short: { readonly request: ProbeRequest; readonly promptTokens: number | undefined },
-): Promise<void> {
+  { request: shortRequest, generated: short }: { readonly request: ProbeRequest; readonly generated: GeneratedProbe },
+): Promise<TurnWait | undefined> {
   const { profile } = turn;
   const contextLength = await turn.contextLength();
   const { tooSmall, enough, toolChars, textChars } = TURN_SIZES[profile];
-  if (contextLength !== undefined && contextLength >= enough) return;
-  if (contextLength !== undefined && contextLength <= tooSmall) throw contextTooSmall(profile, contextLength);
-  const read = async (share: number) => {
+  const share = Math.min(1, SAMPLE_CHARS / (toolChars + textChars));
+  const waitOf = ({ chars, generated }: { readonly chars: number; readonly generated: GeneratedProbe }): TurnWait | undefined => {
+    if (generated.firstOutputMs === undefined) return undefined;
+    const forTurn = (size: { readonly toolChars: number; readonly textChars: number }): number =>
+      Math.round(((size.toolChars + size.textChars) / chars) * (generated.firstOutputMs ?? 0));
+    return {
+      firstMs: forTurn(TURN_SIZES[profile]),
+      ...(profile === "compact" && (contextLength ?? 0) >= TURN_SIZES.full.enough ? { everyToolMs: forTurn(TURN_SIZES.full) } : {}),
+    };
+  };
+  if (contextLength !== undefined && contextLength >= enough) {
+    if (short.firstOutputMs === undefined) return undefined;
+    // It holds a turn: a sample that fails now only leaves the wait unsaid.
     const request: ProbeRequest = { ...turnSizedProbe(profile, share), maxOutputTokens: 16 };
+    const generated = await generate(request).catch(() => undefined);
+    return generated === undefined ? undefined : waitOf({ chars: requestChars(request), generated });
+  }
+  if (contextLength !== undefined && contextLength <= tooSmall) throw contextTooSmall(profile, contextLength);
+  const read = async (of: number) => {
+    const request: ProbeRequest = { ...turnSizedProbe(profile, of), maxOutputTokens: 16 };
     try {
-      return { chars: requestChars(request), promptTokens: (await generate(request)).promptTokens };
+      return { chars: requestChars(request), generated: await generate(request) };
     } catch (error) {
       if (TaviError.from(error).details?.["code"] === CONTEXT_TOO_SMALL) throw contextTooSmall(profile, contextLength);
       throw error;
     }
   };
-  const sample = await read(Math.min(1, SAMPLE_CHARS / (toolChars + textChars)));
+  const sample = await read(share);
   // Against the short request, so that what the template puts before any request is not counted as the sample's.
-  const shortChars = requestChars(short.request);
-  const moreTokens = (sample.promptTokens ?? 0) - (short.promptTokens ?? 0);
+  const shortChars = requestChars(shortRequest);
+  const moreTokens = (sample.generated.promptTokens ?? 0) - (short.promptTokens ?? 0);
   const tokensFor = (chars: number): number | undefined =>
-    sample.promptTokens === undefined || short.promptTokens === undefined || moreTokens <= 0
+    sample.generated.promptTokens === undefined || short.promptTokens === undefined || moreTokens <= 0
       ? undefined
       : short.promptTokens + ((chars - shortChars) * moreTokens) / (sample.chars - shortChars);
   const expected = tokensFor(toolChars + textChars);
   if (contextLength !== undefined && expected !== undefined) {
     if (expected + TURN_REPLY_TOKENS > contextLength) throw contextTooSmall(profile, contextLength);
-    return;
+    return waitOf(sample);
   }
   const whole = await read(1);
   const wholeTokens = tokensFor(whole.chars);
   // A fifth less than the sample foretells is more than the two differ by, and less than any cut leaves.
-  if (whole.promptTokens !== undefined && wholeTokens !== undefined && whole.promptTokens < wholeTokens * 0.8)
-    throw contextTooSmall(profile, contextLength);
+  const wholeRead = whole.generated.promptTokens;
+  if (wholeRead !== undefined && wholeTokens !== undefined && wholeRead < wholeTokens * 0.8) throw contextTooSmall(profile, contextLength);
+  return waitOf(whole);
 }
 
 export interface EmbeddingTestOptions {

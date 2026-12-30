@@ -1267,6 +1267,13 @@ export const terminal = {
   "cli.onboard.ask.localNoKey": "runs on this computer, no key",
   "cli.onboard.ask.billed": "billed per use with your key",
   "cli.onboard.ask.anotherProvider": "Another provider…",
+  "cli.onboard.ask.home": "A model on another computer at home",
+  "cli.onboard.ask.homeHint": "free and private; for a Raspberry Pi, or a computer with a small graphics chip",
+  "cli.onboard.ask.homeAddress": "Its name or address, such as 192.168.1.20 (Enter to look for it on your network)",
+  "cli.onboard.ask.homeServer": { one: "{address}, with {n} model", other: "{address}, with {n} models" },
+  "cli.onboard.say.homeLooking": "Looking on your home network…",
+  "cli.onboard.say.homeNone":
+    "No model server answered on this network. On that computer, turn on “Expose Ollama to the network” in Ollama's settings, or start it with OLLAMA_HOST=0.0.0.0.",
   "cli.onboard.ask.chatGpt": "ChatGPT (preview)",
   "cli.onboard.ask.chatGptHint": "sign in; uses your ChatGPT plan's allowance",
   "cli.onboard.ask.provider": "Which model provider?",

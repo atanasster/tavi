@@ -379,6 +379,8 @@ export const MAX_EMBED_TEXTS = 64;
 export const CONNECTION_TEST_MAX_MS = 300_000;
 /** How long a client waits on an owner's connection test: the test's longest, and room to answer. */
 export const CONNECTION_TEST_CLIENT_MS = CONNECTION_TEST_MAX_MS + 30_000;
+/** How long a client waits on setup's check of a model: a test, a copy of the model with more room (two minutes at most), and the copy's own test. */
+export const ONBOARDING_VERIFY_CLIENT_MS = 2 * CONNECTION_TEST_MAX_MS + 150_000;
 /** The most characters of one embedded text: a memory record's title and body, or a turn's query (≤ 1,200), with room to spare. */
 export const MAX_EMBED_TEXT_CHARS = 8_000;
 /** The most dimensions an embedding vector may have; 1,536 and 3,072 are the common sizes. */

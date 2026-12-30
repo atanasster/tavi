@@ -1,6 +1,9 @@
 import {
   CONNECTION_TEST_CLIENT_MS,
+  ONBOARDING_VERIFY_CLIENT_MS,
   HeartbeatGetAnswerSchema,
+  HomeServersAnswerSchema,
+  LocalModelStatusSchema,
   MemoryListAnswerSchema,
   OnboardingConnectAnswerSchema,
   OnboardingDetectAnswerSchema,
@@ -10,6 +13,8 @@ import {
   OnboardingSignInStatusAnswerSchema,
   OnboardingStatusSchema,
   OnboardingVerifyAnswerSchema,
+  type HomeServersAnswer,
+  type LocalModelStatus,
   type OnboardingConnectAnswer,
   type OnboardingDetectAnswer,
   type OnboardingEnvVariable,
@@ -80,6 +85,19 @@ export const connectKey = (
     60_000,
   );
 
+export type LocalModelAsk =
+  | { readonly action: "local-status"; readonly look?: true }
+  | { readonly action: "local-install" | "local-stop" }
+  | { readonly action: "local-download"; readonly model: string };
+/** A model on this computer: how it stands, and the owner's one job that brings it; each answers at once. */
+export const localModel = (client: SettingsClient, workspaceId: string, what: LocalModelAsk): Promise<Outcome<LocalModelStatus>> =>
+  onboarding(client, { ...what, workspaceId }, LocalModelStatusSchema, 30_000);
+/** Look for model servers on the home's own network: some seconds, as every address of it is asked. */
+export const homeServers = (client: SettingsClient, workspaceId: string): Promise<Outcome<HomeServersAnswer>> =>
+  onboarding(client, { action: "home-servers", workspaceId }, HomeServersAnswerSchema, 60_000);
+export const connectHome = (client: SettingsClient, workspaceId: string, address: string): Promise<Outcome<OnboardingConnectAnswer>> =>
+  onboarding(client, { action: "connect-home", workspaceId, address }, OnboardingConnectAnswerSchema, 60_000);
+
 export const startSignIn = (
   client: SettingsClient,
   workspaceId: string,
@@ -100,12 +118,12 @@ export const verifyTarget = (
   connectionId: string,
   model: string,
 ): Promise<Outcome<OnboardingVerifyAnswer>> =>
-  // As long as the owner's test may wait: a local server's first-byte timeout, up to five minutes (SER8 AI-1).
+  // As long as the owner's tests may wait: a local server's first-byte timeout, up to five minutes each (SER8 AI-1).
   onboarding(
     client,
     { action: "verify", workspaceId, role, target: { connectionId, model } },
     OnboardingVerifyAnswerSchema,
-    CONNECTION_TEST_CLIENT_MS,
+    ONBOARDING_VERIFY_CLIENT_MS,
   );
 
 /** The funnel's "reached": Welcome showed the step. Nothing waits on it. */
@@ -150,6 +168,15 @@ export async function setRole(
         { refused: translateNow("welcome.roles.fastRefused") },
       );
 }
+
+/** Whether a chat on a model at home lists every tool: `tools.profile`, back to its default where not. */
+export const setEveryTool = (client: SettingsClient, workspaceId: string, every: boolean): Promise<Outcome<unknown>> =>
+  ask(
+    client,
+    "workspace-settings",
+    { action: "set", workspaceId, key: "toolProfile", value: every ? "full" : "auto" },
+    { refused: translateNow("welcome.roles.everyToolRefused") },
+  );
 
 /** Why Welcome's meaning-search offer stopped, for its message: the model's test, the role, or memory's setting. */
 export type MeaningSearchStop = "test" | "role" | "retrieval";

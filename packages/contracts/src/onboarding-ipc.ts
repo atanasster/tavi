@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { IdSchema } from "./ids.js";
+import { ComputerSchema, NO_LOCAL_MODEL_REASONS, OllamaModelSchema } from "./local-models.js";
 import {
   OnboardingEnvVariableSchema,
   OnboardingFlowSchema,
@@ -87,6 +88,21 @@ export const OnboardingPayloadSchema = z.discriminatedUnion("action", [
       .regex(/^[A-Za-z0-9_-]+$/u),
   }),
   /**
+   * A model on this computer: what the computer is, the model that fits it and how its download stands. `look`: the
+   * offer is being opened, so the computer is read again, and the list of models once an hour.
+   */
+  z.strictObject({ action: z.literal("local-status"), ...scope, look: z.literal(true).optional() }),
+  /** The person said yes: run Ollama's own installer, or start the Ollama that is installed. */
+  z.strictObject({ action: z.literal("local-install"), ...scope }),
+  /** Download the model offered, give it room for a chat and connect it. Names the model the person was shown. */
+  z.strictObject({ action: z.literal("local-download"), ...scope, model: OllamaModelSchema }),
+  /** Stop either; what was downloaded is kept. */
+  z.strictObject({ action: z.literal("local-stop"), ...scope }),
+  /** Look for model servers on the home's own network: one explicit ask, never made by itself. */
+  z.strictObject({ action: z.literal("home-servers"), ...scope }),
+  /** Use the model server at an address at home, as a person writes it. */
+  z.strictObject({ action: z.literal("connect-home"), ...scope, address: z.string().trim().min(1).max(300) }),
+  /**
    * Absent `role`: `main`, then `fast` when it is a different target. With
    * `target`, that connection and model are tested for `role` before they
    * become it, so a change is proven before it replaces what works.
@@ -167,6 +183,61 @@ export const OnboardingConnectAnswerSchema = z.object({
 });
 export type OnboardingConnectAnswer = z.infer<typeof OnboardingConnectAnswerSchema>;
 
+/** How a model on this computer stands: what fits, whether Ollama is here, and the one job that changes it. */
+export const LocalModelStatusSchema = z.object({
+  computer: ComputerSchema,
+  /** `stopped`: installed, and not answering. */
+  ollama: z.enum(["running", "stopped", "missing"]),
+  offer: z
+    .object({
+      model: OllamaModelSchema,
+      name: z.string().max(60),
+      licence: z.string().max(60),
+      downloadBytes: z.number().int().positive(),
+      context: z.number().int().positive(),
+      /** Ollama has it already. */
+      here: z.boolean(),
+    })
+    .optional(),
+  /** Why none is offered. */
+  none: z.object({ reason: z.enum(NO_LOCAL_MODEL_REASONS), needsGb: z.number().positive().optional() }).optional(),
+  installer: z
+    .object({
+      command: z.string().max(300),
+      /** Tavi runs it once the person says yes; elsewhere it asks for a password, which only a terminal can. */
+      automatic: z.boolean(),
+      downloadBytes: z.number().int().positive(),
+    })
+    .optional(),
+  job: z
+    .object({
+      state: z.enum(["running", "done", "failed", "stopped"]),
+      phase: z.enum(["install", "start", "download", "size"]),
+      /** The download broke off, and is tried again by itself. */
+      waiting: z.literal(true).optional(),
+      received: z.number().int().nonnegative().optional(),
+      total: z.number().int().nonnegative().optional(),
+      secondsLeft: z.number().int().nonnegative().optional(),
+      /** Why it failed, in English, as the program that failed said it. */
+      message: z.string().max(300).optional(),
+      /** Done: the connection made, with the model to use suggested. */
+      connection: OnboardingConnectAnswerSchema.optional(),
+    })
+    .optional(),
+});
+export type LocalModelStatus = z.infer<typeof LocalModelStatusSchema>;
+
+/** A model server on another computer at home. */
+export const HomeServerSchema = z.object({
+  address: z.string().url().max(300),
+  /** Which kind it is by its port, or `custom`. */
+  preset: PresetIdSchema,
+  models: z.number().int().nonnegative(),
+});
+export type HomeServer = z.infer<typeof HomeServerSchema>;
+export const HomeServersAnswerSchema = z.object({ servers: z.array(HomeServerSchema).max(20).readonly() });
+export type HomeServersAnswer = z.infer<typeof HomeServersAnswerSchema>;
+
 export const OnboardingVerifyResultSchema = z.object({
   role: OnboardingVerifyRoleSchema,
   connectionId: IdSchema,
@@ -176,6 +247,13 @@ export const OnboardingVerifyResultSchema = z.object({
   errorCode: z.string().min(1).max(64).optional(),
   /** Plain advice for a failure or a model that did not call the tool. */
   advice: z.string().max(400).optional(),
+  /**
+   * The model had too little room for a chat, so the test made and passed with a copy of it that has enough: `model` is
+   * that copy, and this the model named, with the copy's context in tokens.
+   */
+  sized: z.object({ from: z.string().min(1).max(256), context: z.number().int().positive() }).optional(),
+  /** On a model at home: seconds until a new chat's first answer begins, and with every tool listed where that would fit. */
+  wait: z.object({ firstSeconds: z.number().positive(), everyToolSeconds: z.number().positive().optional() }).optional(),
 });
 export type OnboardingVerifyResult = z.infer<typeof OnboardingVerifyResultSchema>;
 export const OnboardingVerifyAnswerSchema = z.object({

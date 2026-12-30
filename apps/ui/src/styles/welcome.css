@@ -336,7 +336,8 @@
   margin-top: var(--space-3);
 }
 /* The voice step: what is here, ticked, then its one button or the commands that do it by hand. */
-.welcome-voice {
+.welcome-voice,
+.welcome-local {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

@@ -1,4 +1,4 @@
-import type { OnboardingStatus, OnboardingVerifyAnswer } from "@tavi/contracts";
+import type { OnboardingConnectAnswer, OnboardingStatus, OnboardingVerifyAnswer } from "@tavi/contracts";
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { temporaryDirectories } from "@tavi/test-support";
@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { OwnerModelTarget } from "../../src/features/run/owner.js";
 import { findLiveOwner, serve } from "../../src/server/serve.js";
+import { startOllamaStub } from "../support/ollama-stub.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 
 /**
@@ -37,7 +38,11 @@ async function stub(mode: StubMode): Promise<string> {
           }
         : {
             calls: [{ id: "call_1", name: "probe_noop" }],
-            usage: { prompt_tokens: mode.current === "cut" ? 2_051 : Math.ceil(raw.length / 4), completion_tokens: 1, total_tokens: 4 },
+            usage: {
+              prompt_tokens: mode.current === "cut" && raw.length / 4 > 2_048 ? 1_027 : Math.ceil(raw.length / 4),
+              completion_tokens: 1,
+              total_tokens: 4,
+            },
           },
   });
   cleanups.push(() => started.close());
@@ -97,7 +102,9 @@ describe("onboarding verify on a running owner", () => {
     const verified = await client.request("onboarding", { action: "verify" }, "verify-1");
     expect(verified.ok, JSON.stringify(verified.error)).toBe(true);
     const answer = verified.result as OnboardingVerifyAnswer;
-    expect(answer.results).toEqual([{ role: "main", connectionId: "stub", model: "m1", ok: true, toolsOk: true }]);
+    expect(answer.results).toEqual([
+      { role: "main", connectionId: "stub", model: "m1", ok: true, toolsOk: true, wait: { firstSeconds: expect.any(Number) } },
+    ]);
     expect(answer.status.steps.find((step) => step.kind === "model")).toMatchObject({ state: "done", detail: "stub · m1 · verified" });
     expect(answer.status).toMatchObject({ complete: true, firstRun: false });
     // `tavi doctor` says it too, step by step.
@@ -113,7 +120,7 @@ describe("onboarding verify on a running owner", () => {
   });
 
   it("does not call a local server ready that has too little context for a chat, and says how to raise it", async () => {
-    // Ollama as it installs: 4,096 tokens, of which it kept 2,051 of the prompt and answered all the same.
+    // A server started with 2,048 tokens, which kept 1,027 of the prompt and answered all the same.
     const baseUrl = await stub({ current: "cut" });
     const client = await owner();
     await client.request("credentials", { action: "set", reference: "stub", value: "sk-test-not-real" }, "key");
@@ -126,6 +133,56 @@ describe("onboarding verify on a running owner", () => {
     const step = answer.status.steps.find((entry) => entry.kind === "model");
     expect(step).toMatchObject({ state: "todo" });
     expect(step?.detail).toContain("Then check again.");
+  });
+
+  it("gives a model on a stock Ollama room for a chat with a copy of its own, and says the wait", async () => {
+    const ollama = await startOllamaStub({ models: ["qwen3.5:4b"] });
+    cleanups.push(() => ollama.close());
+    const client = await owner();
+    const connected = await client.request(
+      "onboarding",
+      { action: "connect-home", address: ollama.origin.slice("http://".length) },
+      "home",
+    );
+    expect(connected.ok, JSON.stringify(connected.error)).toBe(true);
+    const { connectionId, models } = connected.result as OnboardingConnectAnswer;
+    expect(models).toEqual(["qwen3.5:4b"]);
+    const target = { connectionId, model: "qwen3.5:4b" };
+    const [result] = (
+      (await client.request("onboarding", { action: "verify", role: "main", target }, "verify")).result as OnboardingVerifyAnswer
+    ).results;
+    expect(result).toMatchObject({
+      ok: true,
+      toolsOk: true,
+      model: "tavi-qwen3.5:4b-16k",
+      sized: { from: "qwen3.5:4b", context: 16_384 },
+      wait: { firstSeconds: expect.any(Number) },
+    });
+    // The person's model is as it was.
+    expect([...ollama.models]).toEqual([
+      ["qwen3.5:4b", 4_096],
+      ["tavi-qwen3.5:4b-16k", 16_384],
+    ]);
+    // An address that is not at home is never asked.
+    const away = await client.request("onboarding", { action: "connect-home", address: "http://8.8.8.8:11434" }, "away");
+    expect(away.error?.message).toContain("not on your home network");
+  });
+
+  it("makes no copy of a model that can hold no more, and says what to do", async () => {
+    const ollama = await startOllamaStub({ models: ["small:1b"] });
+    cleanups.push(() => ollama.close());
+    ollama.mostContext = 8_192;
+    const client = await owner();
+    const address = ollama.origin.slice("http://".length);
+    const { connectionId } = (await client.request("onboarding", { action: "connect-home", address }, "home"))
+      .result as OnboardingConnectAnswer;
+    const target = { connectionId, model: "small:1b" };
+    const [result] = (
+      (await client.request("onboarding", { action: "verify", role: "main", target }, "verify")).result as OnboardingVerifyAnswer
+    ).results;
+    expect(result).toMatchObject({ ok: false, errorCode: "context_too_small", model: "small:1b" });
+    expect(result?.advice).toContain("too little context");
+    expect([...ollama.models.keys()]).toEqual(["small:1b"]);
   });
 
   it("gives the advice for a refused key and leaves the default target where it was", async () => {
