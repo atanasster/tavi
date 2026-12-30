@@ -11,7 +11,7 @@ import { useFreshReminders, useReminderNotifications, useUnseenReminders } from 
 import { CHAT_CONTEXT_FEATURE, loadArchive, renameChat, requestFreshContext } from "./features/chat-panel/api.js";
 import { useChatSummary } from "./features/chat-panel/badges.js";
 import { CHAT_PANEL_BOUNDS, loadChatPanel } from "./features/chat-panel/ChatPanel.js";
-import { downloadFolderFile } from "./features/chat-panel/folder-api.js";
+import { downloadFolderFile, readShownFile } from "./features/chat-panel/folder-api.js";
 import { turnVersion } from "./features/chat-panel/load.js";
 import { isChatPanelTab, type ChatPanelTab, type SetupSection } from "./features/chat-panel/tabs.js";
 import { useInstructionsChanged } from "./features/chat-panel/use-instructions-changed.js";
@@ -269,6 +269,14 @@ export function App({
       currentTaskId === undefined
         ? t("app.shell.openChatToDownload")
         : await downloadFolderFile(client, workspaceId, currentTaskId, undefined, path),
+    [client, workspaceId, currentTaskId, t],
+  );
+  // A clip a chat read aloud, played on its card or saved from it: the file at the path its result shows.
+  const readClip = useCallback(
+    async (path: string) =>
+      currentTaskId === undefined
+        ? { ok: false as const, message: t("app.shell.openChatToPlay") }
+        : await readShownFile(client, workspaceId, currentTaskId, path),
     [client, workspaceId, currentTaskId, t],
   );
   // A chat's connect card: *Continue* is the person's message in the chat on screen.
@@ -577,6 +585,7 @@ export function App({
       connectCards={connectCards}
       readPreview={readPreview}
       downloadFilled={downloadFilled}
+      readFolderFile={readClip}
     >
       <div className={route === "chat" && panel.open ? "canvas with-chat-panel" : setup ? "canvas canvas-setup" : "canvas"}>
         {/* A phone's list of chats is over the page: there is nothing to skip to. */}

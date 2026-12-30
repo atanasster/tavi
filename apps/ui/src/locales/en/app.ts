@@ -1,6 +1,7 @@
 /** The words of App.tsx, main.tsx and features/startup, in English. */
 export const app = {
   "app.shell.openChatToDownload": "Open the chat this form was filled in to download it.",
+  "app.shell.openChatToPlay": "Open the chat this was read aloud in to play it.",
   "app.tab.setup": "Setup",
   "app.skip.content": "Skip to content",
   "app.skip.notification": "Jump to notification",

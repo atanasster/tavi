@@ -91,4 +91,8 @@ export const transcript = {
   "transcript.fill.required": "Задължително, още празно: {fields}",
   "transcript.fill.downloading": "Изтеглям…",
   "transcript.fill.download": "Изтегли",
+  "transcript.speak.play": "Пусни",
+  "transcript.speak.loading": "Зареждам…",
+  "transcript.speak.length": "{seconds} сек",
+  "transcript.speak.player": "Пусни {path}",
 } as const satisfies CatalogFor<typeof en>;

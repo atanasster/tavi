@@ -7,6 +7,7 @@ import { CenterHeartbeatSlotContext, type CenterHeartbeatSlot } from "../plugin-
 import { PluginFramesCoveredContext } from "../plugin-host/PluginFrame.js";
 import { TakeoverContext, type TakeoverActions } from "../takeover/context.js";
 import { FillDownloadContext, PreviewImageContext } from "../transcript/FillReview.js";
+import { FolderFileContext } from "../transcript/SpokenClip.js";
 import { OpenChatContext } from "../transcript/ToolCards.js";
 import { AtHomeProvider, type AtHome } from "./AtHome.js";
 import { ChannelNamesProvider } from "./ChannelNames.js";
@@ -29,6 +30,7 @@ export function AppProviders({
   connectCards,
   readPreview,
   downloadFilled,
+  readFolderFile,
   children,
 }: {
   readonly client: SettingsClient;
@@ -48,6 +50,8 @@ export function AppProviders({
   readonly connectCards: ConnectCardPage;
   readonly readPreview: NonNullable<ContextType<typeof PreviewImageContext>>;
   readonly downloadFilled: (path: string) => Promise<string | undefined>;
+  /** A file of the chat on screen's folder, read to be played. */
+  readonly readFolderFile: NonNullable<ContextType<typeof FolderFileContext>>;
   readonly children: ReactNode;
 }) {
   return (
@@ -68,7 +72,9 @@ export function AppProviders({
                   <ConnectCardContext.Provider value={connectCards}>
                     <PreviewImageContext.Provider value={readPreview}>
                       <FillDownloadContext.Provider value={downloadFilled}>
-                        <AtHomeProvider value={atHome}>{children}</AtHomeProvider>
+                        <FolderFileContext.Provider value={readFolderFile}>
+                          <AtHomeProvider value={atHome}>{children}</AtHomeProvider>
+                        </FolderFileContext.Provider>
                       </FillDownloadContext.Provider>
                     </PreviewImageContext.Provider>
                   </ConnectCardContext.Provider>

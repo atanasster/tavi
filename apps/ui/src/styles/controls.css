@@ -1003,3 +1003,11 @@ summary.disclosure {
     outline-color: Highlight;
   }
 }
+
+/* A clip read aloud, on its call's card: the player takes the card's width. */
+.spoken-clip-player {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  margin-top: var(--space-2);
+}

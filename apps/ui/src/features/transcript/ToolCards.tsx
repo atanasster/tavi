@@ -17,6 +17,7 @@ import { clip } from "@tavi/contracts/util";
 import { AppLink } from "../shell/AppLink.js";
 import { ConnectCard, connectAskOf, type ConnectAsk } from "../apps/ConnectCard.js";
 import { FillReview, PdfPage, pdfPagesOf } from "./FillReview.js";
+import { SpokenClip, spokenClipAsked, spokenClipOf } from "./SpokenClip.js";
 import { VideoFrames } from "./VideoFrames.js";
 import { formatDuration } from "../../lib/time.js";
 import { reduceModelName } from "../../lib/model-name.js";
@@ -155,6 +156,16 @@ function VideoCard({ card }: { readonly card: ToolCard }) {
   );
 }
 
+/** A text read aloud: the clip to play, beside the payloads. */
+function SpokenCard({ card }: { readonly card: ToolCard }) {
+  return (
+    <>
+      {card.status === "completed" ? <SpokenClip output={card.output} /> : null}
+      <Payloads card={card} />
+    </>
+  );
+}
+
 /** The chats a past-chat search cited, each a link to that chat by its title. */
 function PastChatLinks({
   found,
@@ -190,6 +201,11 @@ function PastChatLinks({
  * it did and links each chat it found, its query as the headline.
  */
 const TOOL_ID_RENDERERS: Record<string, ToolRenderer> = {
+  // A text read aloud: the file it made heads the card, or the one it was asked for until there is a result.
+  "audio.speak": {
+    headline: (card) => spokenClipOf(card.output)?.path ?? spokenClipAsked(card.input),
+    body: (card) => <SpokenCard card={card} />,
+  },
   "pdf.fill": { headline: (card) => toolCallHeadline(card.toolName, card.input), body: (card) => <PdfPages card={card} /> },
   "pdf.overlay": { headline: (card) => toolCallHeadline(card.toolName, card.input), body: (card) => <PdfPages card={card} /> },
   "pdf.render": { headline: (card) => toolCallHeadline(card.toolName, card.input), body: (card) => <PdfPages card={card} /> },

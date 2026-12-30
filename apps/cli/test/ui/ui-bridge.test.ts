@@ -309,6 +309,8 @@ describe("tavi ui: the listener", () => {
     expect(page.body).toContain("<title>canvas</title>");
     expect(page.headers["content-security-policy"]).toContain("script-src 'self'");
     expect(page.headers["content-security-policy"]).toContain(`connect-src 'self' ws://127.0.0.1:${bridge.port}`);
+    // Sound is played from what the page itself holds, never from an address.
+    expect(String(page.headers["content-security-policy"]).split("; ")).toContain("media-src blob:");
     // A fresh style nonce each time the page is served, named in its CSP and in the page; no inline style otherwise.
     const nonceOf = (served: { body: string; headers: Record<string, unknown> }) => {
       const named = /style-src 'self' 'nonce-([A-Za-z0-9+/=]+)'/.exec(String(served.headers["content-security-policy"]))?.[1];

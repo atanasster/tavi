@@ -84,4 +84,8 @@ export const transcript = {
   "transcript.fill.required": "Required, still blank: {fields}",
   "transcript.fill.downloading": "Downloading…",
   "transcript.fill.download": "Download",
+  "transcript.speak.play": "Play",
+  "transcript.speak.loading": "Loading…",
+  "transcript.speak.length": "{seconds} s",
+  "transcript.speak.player": "Play {path}",
 } as const;

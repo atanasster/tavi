@@ -429,6 +429,8 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       "script-src 'self'",
       styleNonce === undefined ? "style-src 'self'" : `style-src 'self' 'nonce-${styleNonce}'`,
       "img-src 'self' data:",
+      // A clip the page read from a chat's folder and plays from memory: no address of the network's.
+      "media-src blob:",
       "font-src 'self'",
       "manifest-src 'self'",
       `connect-src 'self' ${pageOrigin.replace(/^http/u, "ws")}`,

@@ -5,6 +5,7 @@ import type { app as en } from "../en/app.js";
 /** The words of App.tsx, main.tsx and features/startup, in Bulgarian. */
 export const app = {
   "app.shell.openChatToDownload": "Отвори чата, в който е попълнен формулярът, за да го изтеглиш.",
+  "app.shell.openChatToPlay": "Отвори чата, в който това беше прочетено на глас, за да го пуснеш.",
   "app.tab.setup": "Първи стъпки",
   "app.skip.content": "Към съдържанието",
   "app.skip.notification": "Към известието",

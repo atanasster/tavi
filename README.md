@@ -78,7 +78,7 @@ fresh install, with the model's waits sped up.
 - **Use the web**: search, read pages, or drive a real browser you can take over.
 - **Read** documents, photos, video and voice messages, on your own computer.
 - **Read text aloud** into an audio file, in English and Bulgarian, with voices
-  that run on your own computer.
+  that run on your own computer; the web chat plays the clip where it was made.
 - **Connect your apps**: calendar, mail, Todoist, Linear, Notion and any
   [MCP](docs/MCP.md) server.
 - **For everyone at home**: each person has their own chats and memory, and some

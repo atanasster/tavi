@@ -42,6 +42,7 @@ change behaviour or stored data.
 
 ### Added
 
+- The web chat plays a clip a chat read aloud: the `audio.speak` line's card has **Play**, which fetches the file from the chat's folder and plays it in the page, and **Download**. The page may play sound from what it holds itself and from no address (`media-src blob:`).
 - A chat reads text aloud into an audio file: `audio.speak` takes a text, or a text or Markdown file of the chat's folder, and saves a WAV file there, in English or Bulgarian, with Tavi's own voices on your computer. It needs the speech add-on, the voices (`tavi setup speech --voices --yes`) and espeak-ng, and says which of them is missing ([TOOLS-AND-SKILLS](docs/TOOLS-AND-SKILLS.md#the-tool-catalogue)).
 - `tavi setup speech --voices` fetches the two voices alone, 127 MB in place of 800, and leaves whatever hears the boards as it
   is ([CLI](docs/CLI.md#tavi-setup-speech)).

@@ -189,3 +189,21 @@ export async function downloadFolderFile(
   saveFile(file.value.bytes, "application/octet-stream", file.value.name);
   return undefined;
 }
+
+/**
+ * A file by the path a tool's result shows it at: relative to the chat's working folder, or `<label>/<rest>` in a
+ * folder attached under that label. The working folder is tried first; why it was not found there is the answer when
+ * no attached folder has it either, and an attached folder's own refusal of a file it has is the answer in its place.
+ */
+export async function readShownFile(
+  client: SettingsClient,
+  workspaceId: string,
+  taskId: string,
+  shown: string,
+): Promise<Outcome<{ readonly name: string; readonly bytes: Uint8Array<ArrayBuffer> }>> {
+  const inPrimary = await readFolderFile(client, workspaceId, taskId, undefined, shown);
+  const cut = shown.indexOf("/");
+  if (inPrimary.ok || cut <= 0 || cut === shown.length - 1) return inPrimary;
+  const attached = await readFolderFile(client, workspaceId, taskId, `attachment:${shown.slice(0, cut)}`, shown.slice(cut + 1));
+  return attached.ok || attached.code !== "NOT_FOUND" ? attached : inPrimary;
+}

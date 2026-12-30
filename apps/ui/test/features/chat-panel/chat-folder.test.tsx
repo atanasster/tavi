@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Canvas } from "../../../src/features/chat/Canvas.js";
 import { ChatFolder, DraftFolderChip, type DraftFolder } from "../../../src/features/chat-panel/Folder.js";
-import { readFolderFile } from "../../../src/features/chat-panel/folder-api.js";
+import { readFolderFile, readShownFile } from "../../../src/features/chat-panel/folder-api.js";
 import { NoticeCards } from "../../../src/features/chat/Notices.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { CanvasRun } from "../../../src/features/chat/store/types.js";
@@ -482,6 +482,64 @@ describe("a folder download", () => {
     const client: SettingsClient = { request: async () => ({ ok: false, error: { code: "CONFLICT", message: "file changed" } }) };
     const file = await readFolderFile(client, "default", "t1", undefined, "dir/a.txt");
     expect(!file.ok && file.message).toBe("a.txt changed while it was downloaded. Download it again.");
+  });
+});
+
+describe("a file by the path a tool's result shows", () => {
+  /** An owner with `notes/a.wav` in the folder attached as `notes`, and what else `answers` says of a root and path. */
+  const attached = (answers: (root: unknown, path: unknown) => { code: string; message: string } | undefined = () => undefined) => {
+    const asked: [unknown, unknown][] = [];
+    const bytes = new Uint8Array([1, 2, 3]);
+    const client: SettingsClient = {
+      request: async (_command, payload) => {
+        const { root, path } = payload as Record<string, unknown>;
+        asked.push([root, path]);
+        const refused = answers(root, path);
+        if (refused !== undefined) return { ok: false, error: refused };
+        if (root !== "attachment:notes" || path !== "a.wav")
+          return { ok: false, error: { code: "NOT_FOUND", message: `no ${String(path)}` } };
+        return {
+          ok: true,
+          result: {
+            taskId: "t1",
+            name: "a.wav",
+            hash: createHash("sha256").update(bytes).digest("hex"),
+            totalBytes: 3,
+            offset: 0,
+            base64: Buffer.from(bytes).toString("base64"),
+            nextOffset: null,
+          },
+        };
+      },
+    };
+    return { client, asked };
+  };
+
+  it("is read from the working folder, then from the attached folder its first part names", async () => {
+    const { client, asked } = attached();
+    const file = await readShownFile(client, "default", "t1", "notes/a.wav");
+    expect(file.ok && [...file.value.bytes]).toEqual([1, 2, 3]);
+    expect(asked).toEqual([
+      [undefined, "notes/a.wav"],
+      ["attachment:notes", "a.wav"],
+    ]);
+  });
+
+  it("answers the working folder's refusal when no attached folder has it, and asks no folder for a bare name", async () => {
+    const { client, asked } = attached();
+    const missing = await readShownFile(client, "default", "t1", "other/b.wav");
+    expect(!missing.ok && missing.message).toContain("no other/b.wav");
+    asked.length = 0;
+    for (const bare of ["a.wav", "/a.wav", "notes/"]) expect((await readShownFile(client, "default", "t1", bare)).ok).toBe(false);
+    expect(asked.map(([root]) => root)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("answers an attached folder's own refusal of a file it has", async () => {
+    const { client } = attached((root) =>
+      root === "attachment:notes" ? { code: "INVALID_INPUT", message: "too large to read here" } : undefined,
+    );
+    const file = await readShownFile(client, "default", "t1", "notes/a.wav");
+    expect(!file.ok && file.message).toBe("too large to read here");
   });
 });
 
