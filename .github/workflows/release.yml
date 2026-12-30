@@ -87,7 +87,28 @@ jobs:
         run: |
           mkdir -m 700 "$RUNNER_TEMP/tavi-data"
           TAVI_DATA_DIR="$RUNNER_TEMP/tavi-data" "$HOME/.local/bin/tavi" --version | grep -F "$VERSION"
-      - name: Install with install.ps1
+      # As the README says it, `irm … | iex` in Windows PowerShell 5.1: run from a file, or by pwsh, a script can work
+      # that shows a person an error first. This shell stops at the first error, so any fails the step.
+      - name: Install with install.ps1, as the README says
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          TAVI_SKIP_CHROMIUM: "1"
+          TAVI_NO_PROMPT: "1"
+          TAVI_RELEASE_BASE: http://127.0.0.1:8123
+        run: |
+          $server = Start-Process python -ArgumentList "-m http.server 8123 --bind 127.0.0.1 --directory release" -PassThru -NoNewWindow
+          try {
+            for ($i = 0; $i -lt 40; $i++) {
+              try { Invoke-WebRequest -UseBasicParsing "$env:TAVI_RELEASE_BASE/SHA256SUMS" | Out-Null; break } catch { Start-Sleep -Milliseconds 500 }
+            }
+            irm "$env:TAVI_RELEASE_BASE/install.ps1" | iex
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\tavi\bin\tavi.cmd")) { throw "install.ps1 installed nothing" }
+      # From a folder (docs/WINDOWS.md) and by PowerShell 7; it replaces the install before.
+      - name: Install again with install.ps1, by pwsh from a folder
         if: runner.os == 'Windows'
         shell: pwsh
         env:

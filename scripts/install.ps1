@@ -1,4 +1,4 @@
-﻿# Installs a prebuilt Tavi from a GitHub Release on Windows 11 (x64 or ARM64),
+# Installs a prebuilt Tavi from a GitHub Release on Windows 11 (x64 or ARM64),
 # for people who are not building it from source:
 #
 #   irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
@@ -562,7 +562,7 @@ note(`packs: ${packs.map((pack) => pack.id).join(", ")}`);
         Fail "the installed packages have no tavi executable; the Tavi installed before, if any, is unchanged"
       }
 
-      # Browser tools (Playwright + Chromium) — never fatal
+      # Browser tools (Playwright + Chromium): never fatal
       $packIds = @(Get-Content -LiteralPath (Join-Path $work "packs.txt"))
       if ($packIds -contains "browser") {
         $rawPw = Get-Content -LiteralPath (Join-Path $work "playwright.txt") -Raw

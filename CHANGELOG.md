@@ -8,6 +8,7 @@ change behaviour or stored data.
 
 ### Fixed
 
+- The one-line install on Windows (`irm … | iex`) no longer shows an error before it starts in Windows PowerShell 5.1.
 - An app's account set to **Everyone at home** is now used by everyone with an account in your household, as its page says: mail,
   calendars and MCP servers. Only the main admin's chats could use one before, a shared device could read a calendar, and an MCP
   server needed **People on channels too**.
