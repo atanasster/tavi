@@ -606,6 +606,35 @@ describe("the canvas store", () => {
     expect(fake.runs).toEqual([]);
   });
 
+  it("draws no turn of a device's chat that nobody has talked in, and what the device answered at once", async () => {
+    const task = { workspaceId: "default", creationOperationKey: "device:kitchen:1", principalId: "operator", status: "completed" };
+    const opened = async (entries: readonly object[]) => {
+      const { client } = fakeClient((command, payload) => {
+        if (command !== "tasks") return { ok: true, result: {} };
+        const isSaved = (payload as { action?: string }).action === "transcript";
+        return { ok: true, result: isSaved ? { entries } : { found: true, task, admissions: [] } };
+      });
+      const store = createCanvasStore(client, { ...options, mintKey: () => "kitchen-1" });
+      await store.openTask("kitchen-task");
+      return store;
+    };
+    const quiet = await opened([]);
+    await vi.waitFor(() => expect(quiet.getSnapshot().runs).toMatchObject([{ noTurn: true, run: { status: "completed" } }]));
+    quiet.dispose();
+    const answer = "It's 7:13 PM.";
+    const turn = {
+      admissionKind: "reply",
+      prompt: "what time is it",
+      items: [{ kind: "text", text: answer }],
+      outcome: { status: "completed", finalText: answer },
+      purpose: "intent",
+    };
+    const asked = await opened([{ taskId: "kitchen-task", seq: 1, turn, createdAt: "2026-10-19T11:45:01.000Z" }]);
+    await vi.waitFor(() => expect(asked.getSnapshot().runs).toMatchObject([{ prompt: "what time is it" }]));
+    expect(asked.getSnapshot().runs[0]).not.toHaveProperty("noTurn");
+    asked.dispose();
+  });
+
   it("never takes the household's Home, which an admin may read, for the page's own", async () => {
     let key = 0;
     const own = { ...options, mintKey: () => `household-${(key += 1)}` };

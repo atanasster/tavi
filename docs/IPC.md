@@ -290,7 +290,7 @@ The filters:
 | `taskIds` | keeps those chats, at most 50: one missing from the answer is not there for whoever asks, or not a row of a list |
 | `principalId` | keeps one person's tasks only |
 | `channelKinds` | keeps tasks whose `channel` (below) is one of those kinds; a task with no channel matches none |
-| `query` | matches the prompt, the last answer, the title and the summary, case-insensitively |
+| `query` | matches the prompt, the last answer, the title, the summary, what a conversation is called, and the name of anybody other than the reader who is in the chat, case-insensitively |
 
 What a row carries:
 - `chatKind` and `parentChatId` when it has them. A schedule's, reminder's or routine's fire is recorded `chatKind: "run"`, as `tavi run` is.
@@ -307,7 +307,7 @@ What a row carries:
 `tasks` with `action: "sidebar"` (`{ workspaceId? }`) answers what the web page's sidebar and `/chats` draw, in one request:
 - `rows`: every chat named in it, each once, as `list` has them but without `lastText` and `chatNotes`.
 - `home`: the reader's own Home, whatever was archived; `pinned`: their pinned chats, newest first, at most 40 (any more stay in their sections).
-- `sections`: for each of `mine`, `people`, `shared` and `automatic`, `first` (the task ids it begins with), `total`, `needs` and `unread`. One of `pinned` is counted in none, nor is an archived chat, unless it needs the reader.
+- `sections`: for each of `mine`, `people`, `shared` and `automatic`, `first` (the task ids it begins with; a conversation's chats from before a `/new` only while they wait or are unread), `total`, `needs` and `unread`. One of `pinned` is counted in none, nor is an archived chat, unless it needs the reader.
 - `needs`: the chats that need the reader (at most 40, archived ones too), and `needsTotal`, how many there are. `archived`: how many chats are.
 - `devices` (none but in the workspace that devices are served in): every device the reader may see, connected or not, with its `name`, `room`, whether it is `mine`, its marks, and what it last told Tavi: `away`, `batteryLow` and its first `reading`. For an admin `waits` says that what it declares waits for a yes: `pending` where nothing of a board was approved yet, `changed` where newer firmware says something else. `closed` is one whose chat only admins read; its chat is then not named to anybody else.
 - `layout`: how the reader arranged it (`ui-preferences`, `layout`): `order`, `folded`, `hidden`, `byRoom`, `foldedRooms`, and `told` once they were told that the list is sorted by who is in the chats. `resorted` is true for a reader who has chats from before it was.

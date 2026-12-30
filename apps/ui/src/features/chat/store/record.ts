@@ -9,6 +9,7 @@ import {
 } from "@tavi/client/browser";
 import {
   type ApprovalsListResult,
+  isDeviceChat,
   MEMORY_USED_READS,
   MEMORY_USED_RETRY_MS,
   type TranscriptEntry as SavedTurn,
@@ -366,8 +367,16 @@ export function installRecord(ctx: StoreContext): void {
             notice: said("chat.store.earlierGone"),
           });
         });
-      // A Home a schedule started has no turn to show yet, only its notices.
-      if (document.task?.chatKind === "home" && (document.admissions ?? []).length === 0) {
+      const { chatKind, creationOperationKey = null } = document.task ?? {};
+      const isUnasked = (document.admissions ?? []).length === 0;
+      // What a device answered at once is in the saved history alone.
+      const kept =
+        isUnasked && chatKind === undefined && isDeviceChat({ creationOperationKey })
+          ? await loadTranscriptPage(client, options.workspaceId, taskId)
+          : undefined;
+      if (ctx.disposed) return;
+      // A Home a schedule started has no turn to show yet, only its notices; nor a device's chat that nobody has talked in.
+      if (isUnasked && (chatKind === "home" || (kept?.ok === true && kept.value.entries.length === 0))) {
         settle((run) => ({
           ...run,
           noTurn: true,

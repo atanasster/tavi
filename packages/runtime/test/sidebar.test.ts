@@ -206,6 +206,46 @@ describe("the list, by its marks", () => {
   });
 });
 
+describe("the sidebar's first rows", () => {
+  it("have a conversation once, however often it began anew, and its earlier chats on the section's page", () => {
+    const { store, repositories, sidebar, add, ask, listed, converse } = opened();
+    const PERSON = "+359888123456";
+    for (const [at, id] of ["one", "two", "three", "now"].entries()) {
+      if (at > 0) repositories.messagingConversations.reset("telegram-default", PERSON, later(at * 10));
+      add(id, at * 10 + 1, { origin: "messaging", principalId: "p-sam" });
+      converse(id, PERSON);
+    }
+    const people = () => store.sidebarChats("default").chats.sections.people;
+    expect(people()).toMatchObject({ first: ["now"], total: 4 });
+    expect(listed({ section: "people", onePerPlace: true }).map(({ taskId }) => taskId)).toEqual(["now", "three", "two", "one"]);
+    // One that waits, or that somebody marked for later, is there like any other.
+    sidebar.mark(ADMIN, [chat("two")], { read: false }, later(50));
+    ask("one", 51);
+    expect(people()?.first.toSorted()).toEqual(["now", "one", "two"]);
+  });
+});
+
+describe("a search", () => {
+  it("finds the chats that somebody of that name is in, and none for the reader's own name", () => {
+    const { store, repositories, add, listed } = opened();
+    const person = { workspaceId: "default", role: "member", state: "active", now: later(0) } as const;
+    store.handle.prepare("UPDATE tavi_people SET name = 'Ana', name_key = 'ana' WHERE principal_id = 'operator'").run();
+    repositories.people.add({ ...person, principalId: "p-maria", name: "Мария" });
+    repositories.people.add({ ...person, principalId: "p-sam", name: "Sam" });
+    add("trip", 1);
+    add("alone", 2);
+    add("sams", 3, { principalId: "p-sam" });
+    repositories.tasks.addMember({ taskId: "trip", principalId: "p-sam", addedBy: "operator", addedAt: later(4) });
+    const found = (query: string, reader?: string) => listed({ query }, reader).map(({ taskId }) => taskId);
+    repositories.tasks.addMember({ taskId: "alone", principalId: "p-maria", addedBy: "operator", addedAt: later(5) });
+    expect(found("sam", "operator")).toEqual(["trip"]);
+    expect(found("мария", "operator")).toEqual(["alone"]);
+    expect(found("\u200b", "operator")).toEqual([]);
+    expect(found("ana", "operator")).toEqual([]);
+    expect(found("ana", "p-sam")).toEqual(["trip"]);
+  });
+});
+
 describe("how the sidebar is laid out", () => {
   it("is each person's own, and as it comes until they say", () => {
     const { sidebar } = opened();

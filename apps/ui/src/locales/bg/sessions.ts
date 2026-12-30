@@ -93,6 +93,9 @@ export const sessions = {
   "sessions.delete.alsoForget": "Забрави и това, което този чат добави в паметта",
   "sessions.delete.close": "Затвори",
   "sessions.delete.done": "Изтрих {title}.",
+  "sessions.order.label": "Подредба",
+  "sessions.order.updated": "Първо с последна активност",
+  "sessions.order.created": "Първо най-новите чатове",
   "sessions.many.start": "Избери",
   "sessions.many.label": "Какво да стане с избраните",
   "sessions.many.count": { one: "{count} избран", other: "{count} избрани" },
@@ -101,6 +104,8 @@ export const sessions = {
   "sessions.many.delete": "Изтрий…",
   "sessions.many.done": "Готово",
   "sessions.many.archived": { one: "Архивиран: {count}.", other: "Архивирани: {count}." },
+  "sessions.many.pinned": { one: "Закачен: {count}.", other: "Закачени: {count}." },
+  "sessions.many.unpinned": { one: "Откачен: {count}.", other: "Откачени: {count}." },
   "sessions.many.partly": {
     one: "Запази се само {count}. Опитай отново за останалите.",
     other: "Запазиха се само {count}. Опитай отново за останалите.",

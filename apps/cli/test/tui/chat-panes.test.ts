@@ -669,6 +669,20 @@ describe("chatsPane", () => {
     ]);
   });
 
+  it("lists a device that waits to be approved though devices are folded, hidden or it is", () => {
+    const hall = { id: "hall", name: "Hall", connected: true, waits: "pending" } as const;
+    const lamp = { id: "lamp", name: "Lamp", connected: true, waits: "changed", archived: true } as const;
+    const quiet = { id: "attic", name: "Attic", connected: true } as const;
+    const devices = [hall, lamp, quiet];
+    const waiting = ["    -  to approve   Hall", "    -  new version  Lamp"];
+    expect(pane(sidebarOf([], { devices, layout: { folded: ["devices"] } })).slice(1, -1)).toEqual([
+      "  Devices 3",
+      ...waiting,
+      "      … 1 more: `tavi tasks` lists every chat",
+    ]);
+    expect(pane(sidebarOf([], { devices, layout: { hidden: ["devices"] } })).slice(1, -1)).toEqual(["  Needs you", ...waiting]);
+  });
+
   it("marks a private chat in /chats, and names no chat of a device only admins read", () => {
     const closed = { taskId: "task-d", section: "devices", place: { kind: "device", id: "hall" } } as const;
     const lines = pane(

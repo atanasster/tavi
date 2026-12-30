@@ -3,8 +3,11 @@ import { sha256Hex } from "@tavi/node-kit";
 import { waitFor } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
+import { connectToDevice } from "../../src/features/device/endpoint-client.js";
+import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { homeWith, programOf, running } from "../support/device-calls.js";
 import { passesOn } from "../support/passing-chats.js";
+import { SCREEN } from "../support/shared-home.js";
 
 const BOX = {
   manifest: 1,
@@ -128,6 +131,63 @@ describe("the devices that a device may reach", () => {
     await home.runtime.devices.rename("hall", "The hall");
     await waitFor(() => asked.size === ids.length && now === 0);
     expect(most).toBe(1);
+  });
+
+  it("are taken in one after another, however many come back at once", async () => {
+    const shows = { ...HALL, capabilities: { ...HALL.capabilities, shows: SCREEN } };
+    const home = await homeWith("kitchen", "Kitchen", shows, () => ({}));
+    const ids = ["kitchen", "hall", "attic", "cellar", "porch"];
+    for (const id of ids.slice(1)) await home.adds(id, id, shows);
+    const { devices } = home.runtime;
+    const { manifests } = devices;
+    let [now, most] = [0, 0];
+    const read = vi.spyOn(devices, "manifests").mockImplementation(async (id) => {
+      most = Math.max(most, (now += 1));
+      return await manifests(id).finally(() => (now -= 1));
+    });
+    running.push(() => read.mockRestore());
+    const screens = await Promise.all(ids.map(async (id) => await connectToDevice(namedDeviceFolder(home.directory, id), "display")));
+    for (const screen of screens) running.push(() => screen.close());
+    const answers = await Promise.all(
+      screens.map(async (screen) => await screen.request("device", { action: "display", capabilities: SCREEN }, "display")),
+    );
+    expect(answers.map(({ ok }) => ok)).toEqual(ids.map(() => true));
+    expect(read).toHaveBeenCalled();
+    expect(most).toBe(1);
+  });
+
+  it("watch nothing once they left while they waited to be taken in", async () => {
+    const home = await homeWith("kitchen", "Kitchen", { ...HALL, capabilities: { ...HALL.capabilities, shows: SCREEN } }, () => ({}));
+    for (const id of ["hall", "attic"]) await home.adds(id, id, HALL);
+    const { devices, deviceCards } = home.runtime;
+    const { manifests } = devices;
+    const { promise: held, resolve: letGo } = Promise.withResolvers<void>();
+    const read = vi.spyOn(devices, "manifests").mockImplementation(async (id) => {
+      if (id === "kitchen") await held;
+      return await manifests(id);
+    });
+    running.push(() => read.mockRestore());
+    const [first, leaving, last] = await Promise.all([
+      connectToDevice(namedDeviceFolder(home.directory, "kitchen"), "display"),
+      connectToDevice(namedDeviceFolder(home.directory, "hall")),
+      connectToDevice(namedDeviceFolder(home.directory, "attic")),
+    ]);
+    running.push(
+      () => first.close(),
+      () => last.close(),
+    );
+    const shown = first.request("device", { action: "display", capabilities: SCREEN }, "display");
+    await waitFor(() => read.mock.calls.some(([id]) => id === "kitchen"));
+    const watched = leaving.request("device", { action: "watch" }, "watch").catch(() => undefined);
+    await vi.waitFor(async () => expect((await last.request("device", { action: "status" } as never, "asks")).ok).toBeDefined());
+    await leaving.close();
+    const waits = last.request("device", { action: "watch" }, "watch");
+    letGo();
+    expect((await shown).ok).toBe(true);
+    expect((await waits).ok).toBe(true);
+    await watched;
+    expect(deviceCards.watched("attic")).toBe(true);
+    expect(deviceCards.watched("hall")).toBe(false);
   });
 
   it("are told as a person always allows its chat one on a card", async () => {

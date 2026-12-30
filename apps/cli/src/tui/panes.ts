@@ -446,14 +446,19 @@ export function chatsPane(
   const named = (ids: readonly string[]): readonly TaskListRow[] => ids.flatMap((id) => byId.get(id) ?? []);
   const speaksIn = new Map(rows.flatMap((row) => (row.place?.kind === "device" ? [[row.place.id, row] as const] : [])));
   const chatOf = (device: SidebarDevice): TaskListRow | undefined => (device.closed === true ? undefined : speaksIn.get(device.id));
+  const asks = (one: SidebarDevice): boolean => one.waits !== undefined || waits(chatOf(one));
+  const stateOf = (one: SidebarDevice): string => {
+    const own = chatOf(one);
+    if (own !== undefined && waits(own)) return own.status;
+    if (one.waits !== undefined) return t(`tui.pane.chats.device.${one.waits}`);
+    return t(one.connected ? "tui.pane.chats.device.connected" : "tui.pane.chats.device.notConnected");
+  };
   const device = (one: SidebarDevice): PaneRow => ({
     taskId: chatOf(one)?.taskId ?? "-",
-    status: waits(chatOf(one))
-      ? (chatOf(one)?.status ?? "")
-      : t(one.connected ? "tui.pane.chats.device.connected" : "tui.pane.chats.device.notConnected"),
+    status: stateOf(one),
     title: one.room === undefined ? one.name : `${one.name}, ${one.room}`,
   });
-  const listed = devices.filter((one) => one.archived !== true || waits(chatOf(one)));
+  const listed = devices.filter((one) => one.archived !== true || asks(one));
   const folded = foldedSections(layout);
   const parts: { readonly heading?: string; readonly rows: readonly PaneRow[]; readonly more: number }[] = [
     { rows: named(home === undefined ? [] : [home]).map(chat), more: 0 },
@@ -471,14 +476,20 @@ export function chatsPane(
         const chats = rows.filter(
           (row) => row.section === section && !pinned.includes(row.taskId) && (waits(row) || (!isFolded && first.includes(row.taskId))),
         );
-        const shown = section === "devices" ? own.filter((one) => !isFolded || waits(chatOf(one))).map(device) : chats.map(chat);
+        const shown = section === "devices" ? own.filter((one) => !isFolded || asks(one)).map(device) : chats.map(chat);
         const total = section === "devices" ? own.length : Math.max(sections[section].total, shown.length);
         return { heading: `${t(SECTION_HEADINGS[section])} ${total}`, rows: shown, more: total - shown.length };
       }),
   ];
   // One in a hidden section, or said to a device that is gone, is in no part above.
   const above = new Set(parts.flatMap((part) => part.rows).map(({ taskId }) => taskId));
-  parts.push({ heading: t("tui.pane.chats.needs"), rows: named(needs.filter((id) => !above.has(id))).map(chat), more: 0 });
+  const unlisted = layout.hidden?.includes("devices") === true ? listed.filter((one) => one.pinned !== true && asks(one)) : [];
+  for (const one of unlisted) above.add(chatOf(one)?.taskId ?? "-");
+  parts.push({
+    heading: t("tui.pane.chats.needs"),
+    rows: [...named(needs.filter((id) => !above.has(id))).map(chat), ...unlisted.map(device)],
+    more: 0,
+  });
   const all = parts.flatMap((part) => part.rows);
   // Ids and statuses are as wide as the widest listed, so the titles after them line up.
   const idWidth = Math.max(0, ...all.map(({ taskId }) => stringWidth(taskId)));

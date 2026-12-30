@@ -1834,6 +1834,16 @@ const namedHushOf = new WeakMap<ServedDevice, Set<() => void>>();
 const peersToldOf = new WeakMap<TaviRuntime, Set<() => Promise<void>>>();
 /** One device's others are read after another's: any change is told to all, and all at once are more than the store takes. */
 const peersInTurn = new WeakMap<TaviRuntime, SerialLock>();
+/**
+ * The connections of named devices are taken in one after another: every device of a home is back at the same moment once
+ * the owner has started again, and what each is looked up by would be more than the database takes at once.
+ */
+const arrivalsInTurn = new WeakMap<TaviRuntime, SerialLock>();
+function takenInTurn(runtime: TaviRuntime): SerialLock {
+  const lock = arrivalsInTurn.get(runtime) ?? serialLock();
+  arrivalsInTurn.set(runtime, lock);
+  return lock;
+}
 const peersMayDiffer = (runtime: TaviRuntime): void => peersToldOf.get(runtime)?.forEach((again) => void again());
 
 /** What each owner remembers of the home's readings. */
@@ -6558,6 +6568,7 @@ async function dispatchCommand(
           return JSON.stringify([language, voice]);
         };
         let asked = spokenAs();
+        let isGone = false;
         const answers = async () =>
           await deviceCommand(
             namedDeviceDependencies(deps, named, {
@@ -6590,6 +6601,8 @@ async function dispatchCommand(
                 return await deps.stopTurn(home);
               },
               watchCamera: (withCamera, cameras) => {
+                // It left while it waited its turn: nothing would let go of what it watches.
+                if (isGone) throw new TaviError("UNAVAILABLE", "this connection is closed");
                 watchedOn.set(named, connection);
                 connection.onClose(() => {
                   if (watchedOn.get(named) !== connection) return;
@@ -6690,7 +6703,9 @@ async function dispatchCommand(
             value,
           );
         const cameMs = monotonicMs();
-        let answer = await answers();
+        const arrives = value.action === "display" || value.action === "watch";
+        const heard = arrives ? connection.onClose(() => (isGone = true)) : undefined;
+        let answer = arrives ? await takenInTurn(runtime)(answers).finally(heard) : await answers();
         if (value.action === "sensor" && answer.ok && wasTaken(answer.result as DeviceSensorResult))
           void homeBoardsOf(runtime)
             .reported(named.id, named.record()?.parts.length === 0 ? null : (value.source ?? null), {

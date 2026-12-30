@@ -568,6 +568,9 @@ export function Canvas({
             </Empty>
           </div>
         ) : null}
+        {row?.deviceId !== undefined && runs?.every((run) => run.noTurn === true) === true ? (
+          <Empty>{t("sessions.device.quiet")}</Empty>
+        ) : null}
         {session === undefined ? ideaChips?.(fillComposer, !composerEmpty) : null}
         {earlierTask !== undefined && onLoadEarlier !== undefined ? (
           <p className="earlier">

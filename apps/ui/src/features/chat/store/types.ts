@@ -66,7 +66,7 @@ export interface CanvasRun {
   readonly continues?: string;
   /** A turn replayed after the page was reloaded: its prompt is not on the task's stream, so it has none here. */
   readonly restored?: boolean;
-  /** A chat with no turn yet (a Home a schedule started): there is nothing of it to draw. */
+  /** A chat with no turn yet (a Home a schedule started, a device nobody has talked to): there is nothing of it to draw. */
   readonly noTurn?: boolean;
   /** Answered at once by a device, with no turn run (`purpose: "intent"`): it is in the chat's saved history and on no stream. */
   readonly quick?: true;

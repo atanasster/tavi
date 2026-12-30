@@ -89,6 +89,9 @@ export const sessions = {
   "sessions.delete.alsoForget": "Also forget what this chat taught",
   "sessions.delete.close": "Close",
   "sessions.delete.done": "Deleted {title}.",
+  "sessions.order.label": "Order",
+  "sessions.order.updated": "Latest activity first",
+  "sessions.order.created": "Newest chat first",
   "sessions.many.start": "Select",
   "sessions.many.label": "What to do with the selected ones",
   "sessions.many.count": { one: "{count} selected", other: "{count} selected" },
@@ -97,6 +100,8 @@ export const sessions = {
   "sessions.many.delete": "Delete…",
   "sessions.many.done": "Done",
   "sessions.many.archived": { one: "Archived {count}.", other: "Archived {count}." },
+  "sessions.many.pinned": { one: "Pinned {count}.", other: "Pinned {count}." },
+  "sessions.many.unpinned": { one: "Unpinned {count}.", other: "Unpinned {count}." },
   "sessions.many.partly": {
     one: "Only {count} could be saved. Try again for the rest.",
     other: "Only {count} could be saved. Try again for the rest.",

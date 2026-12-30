@@ -62,6 +62,14 @@ export function TickBar({
     void markAll(readable, change);
     untick();
   };
+  const listed = ticked.filter((item) => !isAway(item) && placeOf(item) !== undefined);
+  const pinnedAlready = listed.filter((item) => marksOf(item).pinned === true);
+  const pin = (pinned: boolean): void => {
+    const which = placesOf(pinned ? listed.filter((item) => marksOf(item).pinned !== true) : pinnedAlready);
+    void markAll(which, { pinned });
+    untick();
+    deeds.say(t(pinned ? "sessions.many.pinned" : "sessions.many.unpinned", { count: which.length }));
+  };
   const archive = (archived: boolean): void => {
     const moved = ticked.filter((item) => isAway(item) !== archived && placeOf(item) !== undefined);
     const which = placesOf(moved);
@@ -84,6 +92,16 @@ export function TickBar({
       <Button size="sm" variant="ghost" onClick={() => onTick(count === items.length ? [] : items)}>
         {t(count === items.length && count > 0 ? "sessions.many.none" : "sessions.many.all")}
       </Button>
+      {listed.length > pinnedAlready.length || count === 0 ? (
+        <Button size="sm" disabled={count === 0} onClick={() => pin(true)}>
+          {t("sessions.pin")}
+        </Button>
+      ) : null}
+      {pinnedAlready.length === 0 ? null : (
+        <Button size="sm" onClick={() => pin(false)}>
+          {t("sessions.unpin")}
+        </Button>
+      )}
       {count > away.length || count === 0 ? (
         <Button size="sm" disabled={places.length === 0} onClick={() => archive(true)}>
           {t("sessions.archive")}

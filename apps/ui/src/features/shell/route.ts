@@ -472,10 +472,10 @@ export interface PageNavigation {
 }
 
 /** Where the reader is going: the page itself, or the change from the current one. */
-export type RouteChange = PageRoute | ((page: PageRoute) => PageRoute);
+type RouteChange = PageRoute | ((page: PageRoute) => PageRoute);
 
 /** One navigation's options: `replace` swaps the current entry rather than adding one. */
-export interface RouteOptions {
+interface RouteOptions {
   readonly replace?: boolean;
 }
 

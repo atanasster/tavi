@@ -254,7 +254,9 @@ Actions:
   area <id> [<place>]        Say where a device stands; with no place, that it
                              stands nowhere in particular
   about <id> [<sentence>]    Say what a device is in your own words, kept beside
-                             its maker's sentence; with none, it is taken away
+                             its maker's sentence; with none, it is taken away.
+                             Other chats read it to know what the device is; how
+                             it answers is its purpose, below
   purpose <id> [<text>]      What a device is for and how it answers, which is
                              read with everything said to it from the next thing
                              on. With none, says it; with "", clears it

@@ -60,8 +60,11 @@ message begins it. A prompt with nothing else to continue goes to Home.
   start one). `tavi chat --attach <side chat>` shows that first prompt above
   its answer.
 - `/home` goes back to Home.
-- `/chats` lists the workspace's recent chats (your Home first) and
-  `/open <task-id>` continues one.
+- `/chats` lists your chats and devices as the web page's sidebar has them: Home,
+  what is pinned, then each section by its name. `/open <task-id>` continues a chat.
+  A device says whether it is connected. **to approve** and **new version** mark one
+  that says what it is and waits for an admin's yes: `tavi device show <id>` prints it,
+  with the command that approves it.
 - With Home on, `/new` does what `/side` does.
 
 A long chat is compacted by itself as it grows. `/compact` asks for **fresh
@@ -194,7 +197,7 @@ field at a time.
 | Ctrl-C | Quit: exit `0`, or `130` if a run is still going (it continues; `tavi chat --attach <task-id>` follows it again) |
 | `/side [topic]` | Start a side chat of the chat shown (an ordinary chat when none is), which begins from it; the topic, when given, is its first prompt |
 | `/home` | Back to your Home (Home on) |
-| `/chats` | The workspace's recent chats, your Home first, with their task ids |
+| `/chats` | Your chats and devices, by section, with their task ids |
 | `/open <task-id>` | Follow that chat from its beginning and continue it |
 | `/compact` | Fresh context: the chat's next message starts a new epoch, its earlier turns summarized and archived |
 | `/taint` | What the chat shown read that Tavi does not trust (the status line's ⚠ chip), what that changes, and the remedy: a fresh chat |

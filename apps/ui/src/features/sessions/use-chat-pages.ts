@@ -7,7 +7,6 @@ import { isAmong, markedRow } from "../chat/store/sessions.js";
 import { useWorkspace } from "../shell/Workspace.js";
 
 const keyOf = (row: TaskListRow): string => row.taskId;
-const dateOf = (row: TaskListRow): string => row.updatedAt;
 
 /**
  * The chats `filters` finds, a page at a time: a search, or all of one section. Read again as `moved` changes, which the
@@ -16,6 +15,8 @@ const dateOf = (row: TaskListRow): string => row.updatedAt;
 export function useChatPages(filters: TaskListFilters | undefined, moved: unknown) {
   const { client, workspaceId } = useWorkspace();
   const key = filters === undefined ? undefined : JSON.stringify(filters);
+  /** What the pages are in the order of. */
+  const dateOf = (row: TaskListRow): string => (filters?.order === "created" ? row.createdAt : row.updatedAt);
   const [held, setHeld] = useState<{ readonly key: string; readonly pages: Paged<TaskListRow> }>();
   const [error, setError] = useState<string>();
   /** Which list is wanted: an answer for one before it is dropped. */

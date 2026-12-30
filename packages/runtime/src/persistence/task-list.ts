@@ -35,6 +35,7 @@ import {
   type TaskListFilters,
   type TaskListResult,
   type TaskPromptsFilters,
+  personNameKey,
   type TaskPromptsResult,
 } from "@tavi/contracts";
 import { clip } from "@tavi/contracts/util";
@@ -272,7 +273,13 @@ export function queryTaskList(db: Database, input: TaskListFilters, viewer: Task
   const query = filters.query;
   if (query) {
     const searched = ["prompt", "final_text", "title", "title_override", "summary", "conversation"];
-    add(`(${searched.map((column) => `instr(lower(COALESCE(${column}, '')), lower(?)) > 0`).join(" OR ")})`, ...searched.map(() => query));
+    const found = searched.map((column) => `instr(lower(COALESCE(${column}, '')), lower(?)) > 0`);
+    const name = personNameKey(query);
+    add(
+      `(${[...found, ...(name === "" ? [] : [WITH_SOMEBODY_CALLED_SQL])].join(" OR ")})`,
+      ...searched.map(() => query),
+      ...(name === "" ? [] : [name]),
+    );
   }
   if (inbox) {
     const columns = { approval: "approval", review: "review", question: "question", handoff: "handoff", connect: "connect_need" } as const;
@@ -346,6 +353,12 @@ function conditions(): Conditions {
   };
 }
 const whereOf = ({ sql }: Pick<Conditions, "sql">): string => (sql.length === 0 ? "" : `WHERE ${sql.join(" AND ")}`);
+
+/** Whether somebody other than who asks, whose name has the words searched for, is in the chat: whose it is, or a member of it. */
+const WITH_SOMEBODY_CALLED_SQL = `EXISTS (SELECT 1 FROM tavi_people p WHERE p.workspace_id = listed.workspace_id
+    AND p.principal_id <> (SELECT id FROM viewer) AND instr(p.name_key, ?) > 0
+    AND (p.principal_id = listed.principal_id
+      OR p.principal_id IN (SELECT m.principal_id FROM tavi_chat_members m WHERE m.task_id = COALESCE(listed.root_task_id, listed.task_id))))`;
 
 /** Plumbing — a heartbeat tick, an idea's prepared step — is never a row of the list, whatever the filters (principle 9). */
 const IS_LISTED_SQL = `COALESCE(origin, '') NOT IN (${PLUMBING_ORIGINS_SQL})`;
@@ -586,8 +599,8 @@ export function querySidebar(db: Database, workspaceId: string, viewer: TaskList
   // Every chat, though a sidebar shows few: a home has some thousands at most, and each section is counted whole.
   const all = db
     .prepare(`${listedCte({ whole: true })}
-  SELECT task_id AS taskId, place, section, pinned, archived, unread, waits, nth FROM (
-    SELECT task_id, place, section, pinned, archived, unread, updated_at, ${WAITS_SQL} AS waits,
+  SELECT task_id AS taskId, place, section, pinned, archived, unread, ended, waits, nth FROM (
+    SELECT task_id, place, section, pinned, archived, unread, ended, updated_at, ${WAITS_SQL} AS waits,
       row_number() OVER (PARTITION BY place ORDER BY ${WAITS_SQL} DESC, updated_at DESC, task_id DESC) AS nth
     FROM listed ${whereOf(wanted)}
   ) WHERE nth = 1 OR waits ORDER BY updated_at DESC, task_id DESC`)
@@ -598,6 +611,7 @@ export function querySidebar(db: Database, workspaceId: string, viewer: TaskList
     readonly pinned: number;
     readonly archived: number;
     readonly unread: number;
+    readonly ended: number;
     readonly waits: number;
     readonly nth: number;
   }[];
@@ -615,7 +629,11 @@ export function querySidebar(db: Database, workspaceId: string, viewer: TaskList
   const sectionOf = (section: SidebarChatSection): SidebarSectionList => {
     const rows = chats.filter((row) => row.section === section && !above.has(row.taskId));
     return {
-      first: rows.slice(0, SIDEBAR_FIRST[section]).map(({ taskId }) => taskId),
+      // A conversation is there once: its chats from before a /new are on the section's page, unless one was marked itself.
+      first: rows
+        .filter(({ ended, waits, unread }) => ended === 0 || waits === 1 || unread === 1)
+        .slice(0, SIDEBAR_FIRST[section])
+        .map(({ taskId }) => taskId),
       total: rows.length,
       needs: rows.filter(({ waits }) => waits === 1).length,
       unread: rows.filter(({ unread }) => unread === 1).length,

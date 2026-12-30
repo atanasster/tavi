@@ -18,6 +18,7 @@ import { deviceReports } from "../../../src/features/device/reports.js";
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
 import { NO_PORTS, withDevices } from "../../support/named-devices.js";
+import { SCREEN } from "../../support/shared-home.js";
 import { ONE_PERSONS } from "../../support/whose.js";
 
 /** What a device is, can do and is like now, and who is told what of it (`hardware` `facts`). */
@@ -164,6 +165,30 @@ describe("the facts of a device", () => {
       "power: battery",
       "sleeps, wakes every 900 s",
     ]);
+  });
+
+  it("are of one with a screen how it is drawn on and touched", async () => {
+    const answer = await facts({ "": text({}, { capabilities: { shows: SCREEN } }) });
+    expect(answer.can.shows).toEqual([{ width: 1280, height: 720, shape: "rect", touch: true }]);
+  });
+
+  it("say of a reading that it is too old to go by, once two of its waking times have passed", async () => {
+    const at = async (ageMs: number) => {
+      const reports = deviceReports(
+        {
+          device: { id: "hall", handle: "hall", name: "Hall", area: null, parts: [] },
+          last: [{ source: "device:hall", kind: "device.reading", data: { reading: "air", value: 21 }, ageMs, holds: false }],
+          approved: new Map([[null, DeviceManifestSchema.parse(JSON.parse(SENSOR))]]),
+          catalogs: new Map() as CatalogsOf,
+        },
+        [],
+        [],
+        AT,
+      );
+      return (await facts({ "": SENSOR }, { reports })).now?.reports[0]?.readings;
+    };
+    expect(await at(1_800_000)).toMatchObject([{ id: "air", value: 21, stale: false }]);
+    expect(await at(1_800_001)).toMatchObject([{ id: "air", value: 21, stale: true }]);
   });
 
   it("are of one of several boards what each is, and what they can do together", async () => {

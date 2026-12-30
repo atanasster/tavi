@@ -1,4 +1,4 @@
-import type { TaskListFilters } from "@tavi/contracts";
+import { TASK_LIST_ORDERS, type TaskListFilters } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { useEffect, useRef, useState } from "react";
 
@@ -7,6 +7,7 @@ import { MINUTE_TICK_MS, useNow } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
 import { Failure, FilterChip, LoadMore, PageHead, Pending, SearchField } from "../../ui/Parts.js";
+import { Select } from "../../ui/Select.js";
 import type { CanvasState, CanvasStore } from "../chat/store/types.js";
 import { useAtHome } from "../shell/AtHome.js";
 import type { ChatsView } from "../shell/route.js";
@@ -55,9 +56,10 @@ export function ChatsPage({
   const context = { now: useNow(MINUTE_TICK_MS), timeZone: useTimeZone(), home: useAtHome() };
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
+  const [order, setOrder] = useState<(typeof TASK_LIST_ORDERS)[number]>("updated");
   const [error, setError] = useState<string>();
   const query = useSearchQuery(search);
-  let filters = filtersOf(view, archived);
+  let filters: TaskListFilters = { ...filtersOf(view, archived), order };
   let refused: string | undefined;
   try {
     filters = { ...filters, ...sessionFilters(query) };
@@ -139,6 +141,17 @@ export function ChatsPage({
             {t("sessions.archived")}
           </FilterChip>
         )}
+        <Select
+          aria-label={t("sessions.order.label")}
+          value={order}
+          onChange={({ target }) => setOrder(TASK_LIST_ORDERS.find((one) => one === target.value) ?? "updated")}
+        >
+          {TASK_LIST_ORDERS.map((one) => (
+            <option key={one} value={one}>
+              {t(`sessions.order.${one}`)}
+            </option>
+          ))}
+        </Select>
         {ticked !== undefined || all.length === 0 ? null : (
           <Button ref={start} size="sm" variant="ghost" onClick={() => setTicked(new Set())}>
             {t("sessions.many.start")}

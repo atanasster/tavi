@@ -7,6 +7,7 @@ import { focusRowMenu } from "../../../src/features/center/RecurringRow.js";
 import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { ChatsPage } from "../../../src/features/sessions/ChatsPage.js";
 import type { ChatsView } from "../../../src/features/shell/route.js";
+import { pick } from "../../pick.js";
 import { button, clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
 import { chooseFrom, entryName, menuEntries, rowDeeds, rowMenu } from "../../support/menu.js";
 import { listing, taskRow as row } from "../../support/rows.js";
@@ -127,6 +128,20 @@ describe("several rows of a page at once", () => {
     expect(mark.mock.calls.at(-1)?.[1]).toEqual({ read: false });
     await clickSettled(button(host, "Done"));
     expect(boxes(host)).toHaveLength(0);
+  });
+
+  it("are pinned together, those that are not yet, and unpinned", async () => {
+    const { host, mark, said } = await page("mine", { "": [mine("a", { pinned: true }), mine("b"), mine("c")] });
+    await clickSettled(button(host, "Select"));
+    expect(button(host, "Pin")?.disabled).toBe(true);
+    await clickSettled(button(host, "Select all shown"));
+    await clickSettled(button(host, "Pin"));
+    expect(mark.mock.calls).toEqual([[["b", "c"].map((id) => ({ kind: "chat", id })), { pinned: true }]]);
+    expect(said.mock.calls.at(-1)?.[0]).toBe("Pinned 2.");
+    await clickSettled(button(host, "Select all shown"));
+    expect(button(host, "Pin")).toBeUndefined();
+    await clickSettled(button(host, "Unpin"));
+    expect(mark.mock.calls.at(-1)).toEqual([["a", "b", "c"].map((id) => ({ kind: "chat", id })), { pinned: false }]);
   });
 
   it("are not said to be archived once that was refused", async () => {
@@ -331,6 +346,30 @@ describe("a section on its own page", () => {
     await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
     expect(document.activeElement).toBe(rowMenu(host, "a"));
     beside.remove();
+  });
+
+  it("is in the order chosen, from its first page on", async () => {
+    const { host, asked } = await page("mine", { "": [placed("a", { section: "mine" })] });
+    expect(asked.at(-1)).toMatchObject({ section: "mine", order: "updated" });
+    await pick(host.querySelector('[aria-label="Order"]'), "created");
+    await settle();
+    expect(asked.at(-1)).toMatchObject({ section: "mine", order: "created" });
+    expect(asked.at(-1)).not.toHaveProperty("cursor");
+  });
+
+  it("keeps an old chat that was written in today, as the newest are read again", async () => {
+    const begun = (id: string, day: number, updatedAt: string) =>
+      placed(id, { section: "mine", createdAt: `2026-10-0${day}T08:00:00Z`, updatedAt });
+    const { host, titles, moved } = await page("mine", {
+      "": [begun("new", 5, "2026-10-05T09:00:00Z")],
+      two: [begun("old", 1, "2026-10-06T09:00:00Z")],
+    });
+    await pick(host.querySelector('[aria-label="Order"]'), "created");
+    await settle();
+    await clickSettled(button(host, "Load older chats"));
+    expect(titles()).toEqual(["new", "old"]);
+    await moved();
+    expect(titles()).toEqual(["new", "old"]);
   });
 
   it("asks for the archived ones, and for a search", async () => {

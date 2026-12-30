@@ -21,6 +21,7 @@ import {
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { serialLock } from "@tavi/node-kit";
 import { z } from "zod";
 
 import { cutToLength } from "./display-fit.js";
@@ -421,10 +422,12 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     tellPages(deviceId, go);
   };
 
+  /** Many screens come at the same moment, once the owner has started again. */
+  const inTurn = serialLock();
   /** Looks up who is told: they may have chosen another language since. What was told in the one before is told again. */
   const knowPerson = async (deviceId: string, watch: Watching): Promise<void> => {
     try {
-      const person = await deps.personOf(watch.workspaceId, deviceId);
+      const person = await inTurn(async () => await deps.personOf(watch.workspaceId, deviceId));
       const same = watch.person?.locale === person.locale && watch.person.fahrenheit === person.fahrenheit;
       watch.person = person;
       if (same || watch.seen === undefined || watching.get(deviceId)?.includes(watch) !== true || watch.glass.holds() === undefined) return;

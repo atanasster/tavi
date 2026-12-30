@@ -12,6 +12,7 @@ import { replyFacts } from "../../../src/features/chat/reply-facts.js";
 import { sessionsOf, sessionStats, shellState } from "../../../src/features/shell/shell.js";
 import type { CanvasRun, CanvasState } from "../../../src/features/chat/store/types.js";
 import { WorkspaceProvider } from "../../../src/features/shell/Workspace.js";
+import { listing, taskRow } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
 
 /** The chat and run view, rendered from states the reducer produces. */
@@ -449,6 +450,9 @@ describe("the canvas", () => {
     expect(render({ connection: "ready", runs: [run("ui-1", "", done, { restored: true, noTurn: true })] })).not.toContain(
       "no prompt shown",
     );
+    const device = listing([taskRow("task-1", "Kitchen", { deviceId: "kitchen" })]);
+    const unused = run("ui-1", "", done, { restored: true, noTurn: true });
+    expect(render({ connection: "ready", directory: device, runs: [unused] })).toContain("Nobody has talked to this device here.");
     expect(replayed).not.toContain("reloaded");
     expect(replayed).not.toContain("Earlier in chat task-1");
     expect(replayed).not.toContain('class="prompt"');
