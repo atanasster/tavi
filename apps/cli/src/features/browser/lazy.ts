@@ -36,6 +36,9 @@ export type BrowserChromium = Pick<
   | "PLAYWRIGHT_MISSING_MESSAGE"
 >;
 
+/** How far the browser's download is. */
+export type { ChromiumProgress } from "@tavi/plugin-browser/chromium";
+
 /** The browser's light `chromium` module; undefined when the `browser` pack is not installed. */
 export async function loadBrowserChromium(): Promise<BrowserChromium | undefined> {
   return await optionalImport<BrowserChromium>(

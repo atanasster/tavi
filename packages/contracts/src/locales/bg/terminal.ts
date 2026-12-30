@@ -554,7 +554,7 @@ export const terminal = {
   "cli.start.runsNow": "Tavi работи, докато излезеш от компютъра или го рестартираш.",
   "cli.start.runsByHand": "Tavi вече работеше, пуснат на ръка с `tavi serve`. Спри го там и изпълни пак `tavi start`, за да работи сам.",
   "cli.start.opened": "Страницата му е отворена в браузъра: {origin}",
-  "cli.start.openThis": "Отвори тази връзка в браузър на този компютър. Тя те вписва, веднъж, до 10 минути:",
+  "cli.start.openThis": "Отвори тази връзка в браузър на този компютър. Тя те вписва, веднъж, до 10 минути:",
   "cli.start.overSsh": "От друг компютър първо изпълни там това, с името, което даде на ssh, и отвори връзката на него: {command}",
   "cli.start.howToStop": "`tavi start` отваря пак страницата; `tavi stop` спира Tavi.",
   "cli.start.howToKeep": "С `tavi start --login` се пуска, когато влезеш в компютъра; `tavi stop` го спира.",

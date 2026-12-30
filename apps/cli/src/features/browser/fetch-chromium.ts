@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 
 import { TaviError, keyedError, keyedRefusedEarly } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
-import type { ChromiumProgress } from "@tavi/plugin-browser/chromium";
+import type { ChromiumProgress } from "./lazy.js";
 
 /**
  * The browser, downloaded when a chat first opens one. An install comes without it, since many never use it and it is

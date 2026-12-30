@@ -90,7 +90,10 @@ describe("loading Playwright on first use", () => {
       directory.endsWith("chromium_headless_shell-1260") ? ["chrome-linux"] : ["chrome-headless-shell"];
     const missing = await chromiumMissingLibraries(executable, { platform: "linux", ldd, list });
     expect(missing).toEqual(["libnspr4.so", "libnss3.so"]);
-    expect(missingLibrariesMessage(missing)).toContain("sudo npx playwright install-deps chromium");
+    expect(missingLibrariesMessage(missing, ["/home/ana/.tavi/node/bin/node", "/home/ana/my apps/cli.js"])).toContain(
+      "`sudo /home/ana/.tavi/node/bin/node '/home/ana/my apps/cli.js' install-deps chromium`",
+    );
+    expect(missingLibrariesMessage(missing)).toContain(`sudo ${process.execPath} `);
     // Only Linux is asked.
     expect(await chromiumMissingLibraries(executable, { platform: "darwin", ldd })).toEqual([]);
     // ldd that cannot run says nothing.

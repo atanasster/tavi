@@ -186,9 +186,21 @@ export function confinedLaunchError(
   return `${libraries.length === 0 ? "" : `${missingLibrariesMessage(libraries)}. `}Chromium would not start confined: ${failures.map((failure) => `${failure.mode}: ${failure.error}`).join("; ")}`;
 }
 
-/** What a person runs when Chromium's system libraries are missing. */
-export function missingLibrariesMessage(libraries: readonly string[]): string {
-  return `Chromium cannot start: this machine lacks the system libraries it needs (${libraries.join(", ")}). Install them as root from where tavi is installed: \`sudo npx playwright install-deps chromium\` (on Debian or Ubuntu it runs apt for you)`;
+/** A path as one word of a shell. */
+const shellWord = (path: string): string => (/^[\w@%+=:,./-]+$/u.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`);
+
+/** Playwright's own command, where this Tavi has it. */
+const playwrightCli = (specifier = "playwright"): string => join(dirname(fileURLToPath(import.meta.resolve(specifier))), "cli.js");
+
+/**
+ * What a person runs when Chromium's system libraries are missing: with the Node.js Tavi runs on, by its path, since an
+ * installed Tavi brings its own and the computer may have no `npx`, or root may not find it.
+ */
+export function missingLibrariesMessage(
+  libraries: readonly string[],
+  [node, cli]: readonly [string, string] = [process.execPath, playwrightCli()],
+): string {
+  return `Chromium cannot start: this machine lacks the system libraries it needs (${libraries.join(", ")}). Install them as root: \`sudo ${shellWord(node)} ${shellWord(cli)} install-deps chromium\` (on Debian or Ubuntu it runs apt for you)`;
 }
 
 /**
@@ -309,7 +321,7 @@ export function installFailure(output: string): string | undefined {
  */
 export async function installChromium(
   onProgress: (progress: ChromiumProgress) => void = () => undefined,
-  cli: string = join(dirname(fileURLToPath(import.meta.resolve("playwright"))), "cli.js"),
+  cli: string = playwrightCli(),
 ): Promise<void> {
   await new Promise<void>((settle, reject) => {
     const child = spawn(process.execPath, [cli, "install", "chromium"], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });

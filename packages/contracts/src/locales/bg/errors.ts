@@ -244,7 +244,7 @@ export const errors = {
   "error.plugin.notInstalled": "{pluginId} не е инсталиран. Инсталирай го с: tavi plugins install {pluginId}",
   "error.plugin.notHere": "{pluginId} работи само на {platforms}, не и на този компютър.",
   "error.browser.noRoom": "Браузърът не можа да се изтегли: нужни са {megabytes} MB свободно място.",
-  "error.browser.notDownloaded": "Браузърът не можа да се изтегли: {reason}. Tavi ще опита пак след 10 минути.",
+  "error.browser.notDownloaded": "Браузърът не можа да се изтегли: {reason}. Tavi ще опита пак след 10 минути.",
   "error.browser.stillDownloading": "Браузърът още се изтегля, само този път ({percent}% от тази част). Опитай пак след минута.",
   "error.plugin.authoringNotInstalled":
     "Инструментите за създаване на плъгини не са инсталирани. Инсталирай ги с: tavi plugins install authoring",

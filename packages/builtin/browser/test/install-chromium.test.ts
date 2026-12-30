@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { temporaryDirectories } from "@tavi/test-support";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
@@ -13,8 +13,9 @@ import {
   type ChromiumProgress,
 } from "../src/chromium.js";
 
-const folder = mkdtempSync(join(tmpdir(), "tavi-chromium-"));
-afterAll(() => rmSync(folder, { recursive: true, force: true }));
+const directories = temporaryDirectories({ prefix: "tavi-chromium-" });
+const folder = directories.create();
+afterAll(() => directories.cleanup());
 
 /** A stand-in for Playwright's `cli.js`. */
 function cli(name: string, source: string): string {
