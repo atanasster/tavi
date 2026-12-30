@@ -44,7 +44,10 @@ fail() {
 
 case "$(uname -s)" in
 Darwin | Linux) ;;
-*) fail "this installer runs on macOS, Linux or WSL2; on Windows, install from source (docs/WINDOWS.md)" ;;
+MINGW* | MSYS* | CYGWIN*)
+  fail "on Windows, run this in PowerShell instead: irm https://github.com/$REPOSITORY/releases/latest/download/install.ps1 | iex"
+  ;;
+*) fail "this installer runs on macOS, Linux or WSL2" ;;
 esac
 
 # Node and npm, at the version every package's engines field asks for.

@@ -14,6 +14,8 @@ change behaviour or stored data.
   chat's first request takes of it, and say where to raise it.
 - `tavi models set-default` and `set-role` no longer warn that `tavi-2b` is missing when Ollama lists it as `tavi-2b:latest`. The
   model is saved as Ollama lists it, so its context and its role are checked too.
+- `install.sh`, run in a Windows shell such as Git Bash, names the PowerShell command that installs Tavi there, instead of sending
+  people to build it from source.
 - A chat or run that failed is no longer sent to a model for a summary. After a first message that a local model had no room for,
   that summary kept the processor busy for minutes. A failed one's notice now says its code, and Activity no longer shows an
   earlier turn's summary under it.

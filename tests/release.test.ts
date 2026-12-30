@@ -1140,6 +1140,23 @@ describe("the prebuilt installer", () => {
       });
       return { status: result.status, output: `${result.stdout}${result.stderr}`, home };
     };
+
+    it("sends a Windows shell to the README's PowerShell command, and tells any other system what is supported", () => {
+      const command = readFileSync(join(repositoryRoot, "README.md"), "utf8")
+        .split("\n")
+        .find((line) => line.startsWith("irm ") && line.endsWith("/install.ps1 | iex"));
+      if (command === undefined) throw new Error("the README has no PowerShell install command");
+      const bin = temporaryDirectory("tavi-uname-");
+      const refusalOn = (system: string) => {
+        writeFileSync(join(bin, "uname"), `#!/bin/sh\necho ${system}\n`, { mode: 0o755 });
+        const { status, output } = install(bin, { PATH: `${bin}${delimiter}${process.env["PATH"] ?? ""}` });
+        expect(status).toBe(1);
+        return output;
+      };
+      for (const shell of ["MINGW64_NT-10.0-26100", "MSYS_NT-10.0-26100", "CYGWIN_NT-10.0-26100"])
+        expect(refusalOn(shell)).toContain(command);
+      expect(refusalOn("FreeBSD")).toContain("macOS, Linux or WSL2");
+    });
     /** The marker an install leaves in its app folder. */
     const markerOf = (home: string): Record<string, unknown> =>
       JSON.parse(readFileSync(join(home, "tavi", "app", ".tavi-install.json"), "utf8")) as Record<string, unknown>;
