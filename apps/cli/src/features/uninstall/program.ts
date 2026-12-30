@@ -113,7 +113,7 @@ function isEmpty(folder: string): boolean {
 }
 
 /** The files `install.sh` adds a line to, one a shell. */
-export function shellFiles({ home, env }: Pick<ProgramSystem, "home" | "env">): readonly string[] {
+function shellFiles({ home, env }: Pick<ProgramSystem, "home" | "env">): readonly string[] {
   // Empty is unset, as it is to the installer.
   return [
     join(env["ZDOTDIR"] || home, ".zshrc"),

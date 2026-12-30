@@ -44,7 +44,7 @@ export interface OwnerAnswer {
 }
 
 /** One that is there and does not answer, as while it starts: `why` is what the attempt met. */
-export interface OwnerSilent {
+interface OwnerSilent {
   readonly why: string;
 }
 

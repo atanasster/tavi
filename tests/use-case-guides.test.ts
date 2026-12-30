@@ -56,7 +56,7 @@ describe.each(guides.map((guide) => [name(guide), guide] as const))("%s", (_, gu
     }
   });
 
-  it("shows each step's picture at the path its walk writes, with alt text and a dark twin for a terminal", () => {
+  it("shows each step's picture at the path its walk writes, with alt text, and a dark twin for a terminal and every <picture>", () => {
     for (const step of guide.steps) {
       const image = step.images[0];
       if (image === undefined) continue;
@@ -65,8 +65,8 @@ describe.each(guides.map((guide) => [name(guide), guide] as const))("%s", (_, gu
       const expected = stepImagePath(guide, step, kind);
       expect(fromRoot(join(dirname(guide.file), image.src)), step.title).toBe(expected);
       expect(existsSync(join(root, expected)), `${expected} exists`).toBe(true);
-      if (kind === "svg") {
-        const dark = expected.replace(/\.svg$/, "-dark.svg");
+      if (kind === "svg" || image.dark !== undefined) {
+        const dark = expected.replace(/\.(svg|webp)$/, "-dark.$1");
         expect(image.dark === undefined ? undefined : fromRoot(join(dirname(guide.file), image.dark)), step.title).toBe(dark);
         expect(existsSync(join(root, dark)), `${dark} exists`).toBe(true);
       }

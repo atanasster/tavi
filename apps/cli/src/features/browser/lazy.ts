@@ -37,7 +37,7 @@ export type BrowserChromium = Pick<
 >;
 
 /** How far the browser's download is. */
-export type { ChromiumProgress } from "@tavi/plugin-browser/chromium";
+export type ChromiumProgress = import("@tavi/plugin-browser/chromium").ChromiumProgress;
 
 /** The browser's light `chromium` module; undefined when the `browser` pack is not installed. */
 export async function loadBrowserChromium(): Promise<BrowserChromium | undefined> {

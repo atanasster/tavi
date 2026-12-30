@@ -33,7 +33,10 @@ The installer ends by starting Tavi. It asks whether Tavi is to start by itself 
 `tavi start` opens the page again, whenever you want it. On a computer with no browser of its own, such as a server or a Raspberry Pi, it prints a link instead.
 
 <!-- cover -->
-![Welcome in the browser: who will use Tavi here, just me or my household, above Continue](../../assets/use-cases/get-started/install/02-open-the-page.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/install/02-open-the-page-dark.webp">
+  <img src="../../assets/use-cases/get-started/install/02-open-the-page.webp" alt="Welcome in the browser: who will use Tavi here, just me or my household, above Continue">
+</picture>
 
 ## 3. Check the sandbox
 

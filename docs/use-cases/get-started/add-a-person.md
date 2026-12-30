@@ -19,19 +19,28 @@ If you chose **My household** when you set Tavi up, go to the next step. If you 
 Open **Settings → People**. Beside **Someone who lives here**, choose **Invite…**. Type their name, leave **Member** chosen, and choose **Make the link**. A QR code appears for their phone to scan, and **Copy link** sends it another way. It is shown only now, and works once, for seven days. If it is lost, **New link** beside their name makes another.
 
 <!-- cover -->
-![Sam's invite: the QR code, Copy link, and the day it ends](../../assets/use-cases/get-started/add-a-person/02-make-their-invite.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-a-person/02-make-their-invite-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-a-person/02-make-their-invite.webp" alt="Sam's invite: the QR code, Copy link, and the day it ends">
+</picture>
 
 ## 3. Let them join
 
 They scan the code and choose a password of their own, then **Join**. In the Tavi Home app the same code works from **Scan the code**. You never see their password, and an admin cannot read their chats.
 
-![The invite open on a phone: the name Sam, Choose a password, and Join](../../assets/use-cases/get-started/add-a-person/03-let-them-join.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-a-person/03-let-them-join-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-a-person/03-let-them-join.webp" alt="The invite open on a phone: the name Sam, Choose a password, and Join">
+</picture>
 
 ## 4. See who is at home
 
 Back on your screen, **Settings → People** lists them as a **Member**. From their row you can make them an admin, send a link for a new password, or remove them.
 
-![Settings, People: Alex the main admin, and Sam, a member](../../assets/use-cases/get-started/add-a-person/04-see-who-is-at-home.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-a-person/04-see-who-is-at-home-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-a-person/04-see-who-is-at-home.webp" alt="Settings, People: Alex the main admin, and Sam, a member">
+</picture>
 
 ## What Tavi will and won't do
 

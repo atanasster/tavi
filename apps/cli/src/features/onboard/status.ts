@@ -139,7 +139,7 @@ export function flowInUse(deps: OnboardingCommandDependencies, selected: string 
   return deps.providers.get(BUILTIN_ONBOARDING_PROVIDER_ID) === undefined ? null : BUILTIN_ONBOARDING_PROVIDER_ID;
 }
 
-export function statusOf(
+function statusOf(
   deps: OnboardingCommandDependencies,
   workspaceId: string,
   facts: OnboardingLiveFacts,

@@ -30,7 +30,7 @@ export interface OllamaStub {
 }
 
 /** What an Ollama as it installs gives a model on most computers. */
-export const STOCK_CONTEXT = 4_096;
+const STOCK_CONTEXT = 4_096;
 
 export async function startOllamaStub(options: { readonly models?: readonly string[]; readonly size?: number } = {}): Promise<OllamaStub> {
   const size = options.size ?? 1_000;

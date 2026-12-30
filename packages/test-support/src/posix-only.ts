@@ -46,6 +46,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     reason: "a motion controller at the door is served on a unix socket; on Windows the door serves none",
   },
   {
+    file: "apps/cli/test/onboard/local-model.test.ts",
+    reason: "Ollama's installer is a shell's pipe on macOS and Linux, stopped as a process group; on Windows it is one program",
+  },
+  {
     file: "packages/speech/test/speech.test.ts",
     reason: "speech for the home's boards runs on macOS and Linux only; its stand-in phonemiser is a shell script",
   },

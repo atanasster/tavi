@@ -47,7 +47,7 @@ export interface LocalModelSetupOptions {
 }
 
 /** Connects the workspace to the Ollama here, once its model is ready. */
-export type ConnectOllama = () => Promise<OnboardingConnectAnswer>;
+type ConnectOllama = () => Promise<OnboardingConnectAnswer>;
 
 export interface LocalModelSetup {
   /** `look`: read the computer again, as the offer is opened; the list is read again once it is an hour old. */

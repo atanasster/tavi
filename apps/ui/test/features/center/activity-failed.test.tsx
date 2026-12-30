@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import type { CenterSummaryAnswer, TaskListRow } from "@tavi/contracts";
-import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Activity } from "../../../src/features/center/Activity.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { mount, unmountAll } from "../../support/dom.js";
+import { mount, settle, unmountAll } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,9 +52,7 @@ describe("a failed task in Activity", () => {
         <Activity summary={SUMMARY} revision={0} onOpen={async () => undefined} />
       </InWorkspace>,
     );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await settle();
     const [flights, mail] = [...page.querySelectorAll(".center-row")];
     expect(flights?.querySelector(".center-row-title")?.textContent).toBe("Book the flights");
     expect(flights?.querySelector(".center-row-text")).toBeNull();

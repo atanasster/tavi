@@ -88,7 +88,7 @@ export interface StepSystem {
 const TASK_ACTIONS: readonly string[] = ["/Create", "/Run", "/End", "/Delete", "/Query"];
 
 /** Has this account's own units run with nobody signed in. */
-export const ENABLE_LINGER: readonly string[] = ["--no-ask-password", "enable-linger"];
+const ENABLE_LINGER: readonly string[] = ["--no-ask-password", "enable-linger"];
 
 /** A user-scope service command for the service step: `launchctl`, `systemctl --user` or `schtasks`, never through a shell, never `sudo`. */
 export async function userScopeRunner(

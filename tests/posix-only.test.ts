@@ -28,7 +28,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 16: a board on a cable at the door (a POSIX terminal device, which the door does not read on Windows).
 // 17: speech for the boards at the door (its pack is for macOS and Linux).
 // 19: a motion controller at the door (its socket is a Unix one; the door serves none on Windows).
-const MAX_POSIX_ONLY = 19;
+// 20: Ollama's installer stopped with all it started (a shell's pipe in a process group, which Windows does not have).
+const MAX_POSIX_ONLY = 20;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

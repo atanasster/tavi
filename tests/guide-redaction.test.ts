@@ -77,4 +77,11 @@ describe("what the guide pictures show for a private path", () => {
     expect(redact("cd '/Users/jo/tavi-demo'", swaps)).toBe("cd ~/'tavi-demo'");
     expect(redact("data: /Users/jo/tavi-demo/x", swaps)).toBe("data: ~/tavi-demo/x");
   });
+
+  it("keeps the project's own address, whoever runs the walk", async () => {
+    const { redact } = await import("./guides/support/walk.js");
+    const swaps = [["atanasster", "you"]] as const;
+    expect(redact("Docs https://github.com/atanasster/tavi#readme", swaps)).toBe("Docs https://github.com/atanasster/tavi#readme");
+    expect(redact("-rw-r--r-- atanasster staff", swaps)).toBe("-rw-r--r-- you staff");
+  });
 });

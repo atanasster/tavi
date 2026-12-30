@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 import { LOCAL_MODEL_TABLE, LocalModelStatusSchema, type Computer, type LocalModelStatus } from "@tavi/contracts";
+import { needsPosix } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LOCAL_MODEL_LIST_URL, createLocalModelSetup, type LocalModelSetupOptions } from "../../src/features/onboard/local-model.js";
@@ -297,7 +298,7 @@ describe("Ollama's own program", () => {
     expect(program).toMatchObject({ automatic, command });
   });
 
-  it.skipIf(process.platform === "win32")("ends with all that its installer started when that is stopped", async () => {
+  it.skipIf(needsPosix(import.meta.url))("ends with all that its installer started when that is stopped", async () => {
     const stop = new AbortController();
     const ran = run("/bin/sh", ["-c", 'sleep 61.25 | sh -c "echo began; cat"'], stop.signal);
     const left = (): string => spawnSync("pgrep", ["-f", "sleep 61.25"], { encoding: "utf8" }).stdout.trim();

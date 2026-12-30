@@ -37,6 +37,7 @@ walkGuide("get-started/add-a-device", {
       const page = await walk.open("/settings/hardware");
       await page.getByRole("button", { name: "Turn on home devices", exact: true }).waitFor();
       await walk.shot();
+      walk.unwalked("a board with a label: the walk's stand-in joins with a code from the page");
       walk.unwalked("pressing it: that starts a service of the account that runs the walk, so the walk runs the same program itself");
       // At this computer alone: a walk opens nothing on the network it runs in.
       expect(walk.tavi("door", "on", "--listen", "127.0.0.1", "--port", String(PORT))).toContain("The door is on");
@@ -74,6 +75,7 @@ walkGuide("get-started/add-a-device", {
       await approve.waitFor({ state: "detached" });
     },
     "see-what-it-says": async (walk) => {
+      walk.unwalked("asking in a chat: this walk has no model");
       board?.send({ type: "health", uptime: 12, rssi: -61, batteryPct: 80 });
       board?.send({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 21.5 } });
       await waitFor(() => walk.tavi("device", "show", "greenhouse").includes("21.5"));

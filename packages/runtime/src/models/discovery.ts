@@ -330,7 +330,7 @@ export interface ConnectionTestResult {
 }
 
 /** How long until a new chat's first answer begins, in milliseconds. */
-export interface TurnWait {
+interface TurnWait {
   /** With the tools a chat is offered now. */
   readonly firstMs: number;
   /** With every tool listed, where the server's context would hold them. */

@@ -42,7 +42,7 @@ async function freeBytes(path: string): Promise<number | undefined> {
   }
 }
 
-export const THIS_COMPUTER: ComputerReader = {
+const THIS_COMPUTER: ComputerReader = {
   platform: process.platform,
   arch: process.arch,
   totalMemory: totalmem,

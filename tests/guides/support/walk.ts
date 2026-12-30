@@ -57,7 +57,8 @@ export interface WalkContext {
   /**
    * The step's picture of the canvas: the whole page, or `target` cropped with padding; `mask` hides the model's own
    * words from the change check. A whole page with an answer below the fold (**Jump to latest** showing), or with
-   * `frame: "answer"`, is first scrolled to the latest answer: whole above the composer, or from its start.
+   * `frame: "answer"`, is first scrolled to the latest answer: whole above the composer, or from its start. Where the
+   * guide shows a dark twin beside it (`<picture>`), the same view is taken in the dark too.
    */
   shot(target?: Locator, options?: ShotOptions): Promise<void>;
   /** The step's picture of a terminal: what the command printed. Returns its lines as text. */
@@ -179,10 +180,14 @@ const walkFolderShown = (_match: string, name: string, code?: string, cut?: stri
  * names the same folder when typed, not `'~/tavi-demo/desktop'`, which makes a folder called `~`.
  */
 export function redact(text: string, pairs: readonly (readonly [string, string])[]): string {
-  return pairs
-    .reduce((out, [from, to]) => out.split(from).join(to), text)
-    .replace(new RegExp(WALK_FOLDER, "g"), walkFolderShown)
-    .replace(/'~(\/|')/g, (_match, after: string) => (after === "/" ? "~/'" : "~"));
+  return (
+    pairs
+      .reduce((out, [from, to]) => out.split(from).join(to), text)
+      // The project's own address is public, and holds the name of an account that may run the walk.
+      .replaceAll("github.com/you/tavi", "github.com/atanasster/tavi")
+      .replace(new RegExp(WALK_FOLDER, "g"), walkFolderShown)
+      .replace(/'~(\/|')/g, (_match, after: string) => (after === "/" ? "~/'" : "~"))
+  );
 }
 
 /** What a platform serves a person's face from: hidden in every picture. */
@@ -234,6 +239,7 @@ async function redactPage(page: Page, pairs: readonly (readonly [string, string]
       const swap = (text: string) =>
         list
           .reduce((out, [from, to]) => out.split(from).join(to), text)
+          .replaceAll("github.com/you/tavi", "github.com/atanasster/tavi")
           .replace(new RegExp(folder, "g"), shown)
           .replace(/'~(\/|')/g, (_match, after: string) => (after === "/" ? "~/'" : "~"));
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -542,6 +548,17 @@ export function walkGuide(path: string, options: WalkOptions): void {
               if (at !== null) masks.push({ x: at.x - (clip?.x ?? 0), y: at.y - (clip?.y ?? 0), width: at.width, height: at.height });
             }
           }
+          const twin = step.images[0]?.dark === undefined ? undefined : image.file.replace(/\.webp$/, "-dark.webp");
+          let dark: Buffer | undefined;
+          if (twin !== undefined && (update || !existsSync(twin))) {
+            await opened.emulateMedia({ colorScheme: "dark" });
+            await opened.waitForTimeout(900);
+            ({ png: dark } = await take());
+            expect(personalLeft(await pageText(opened)), `${step.title}: the dark picture shows something personal`).toEqual([]);
+            await opened.emulateMedia({ colorScheme: "light" });
+            // Its colours move over: the checks below would measure one on its way.
+            await opened.waitForTimeout(600);
+          }
           const exists = existsSync(image.file);
           // A cover stands for the page in every index: a run that stumbled does not, however it ended.
           if (step.images[0]?.src === guide.cover?.src && (update || !exists)) {
@@ -550,9 +567,17 @@ export function walkGuide(path: string, options: WalkOptions): void {
           // The checks come after the picture: their other widths and themes would close an open list or menu first.
           findings.push(...(await probePage(opened, step.title)));
           pictured = true;
-          if (exists && !update) return;
-          const { webp, changed } = await encode(browser as Browser, png, exists ? readFileSync(image.file) : undefined, masks);
-          pending.push({ file: image.file, data: webp, changed });
+          for (const [file, taken] of [
+            [image.file, png],
+            [twin, dark],
+          ] as const) {
+            if (file === undefined || taken === undefined) continue;
+            const kept = existsSync(file);
+            // A twin that was missing is written with a fresh light one: the two always show one run.
+            if (kept && !update && dark === undefined) continue;
+            const { webp, changed } = await encode(browser as Browser, taken, kept ? readFileSync(file) : undefined, masks);
+            pending.push({ file, data: webp, changed });
+          }
         },
         async terminal(spec) {
           const step = current as GuideStep;

@@ -10,8 +10,8 @@
     **Before you start** (each prerequisite, linked to the guide that sets it up).
   - Four to nine steps, `## N. Imperative title`, one to three sentences each, the canvas's own
     labels in bold, then exactly one picture: a canvas shot
-    `![what is on screen](../../assets/use-cases/<folder>/<slug>/NN-<step-key>.webp)`, or a
-    terminal shot as a <picture> with its -dark.svg twin. The step key is the title in lower
+    `![what is on screen](../../assets/use-cases/<folder>/<slug>/NN-<step-key>.webp)`
+    (in a <picture> with its -dark.webp where it is to have both themes), or a terminal shot as a <picture> with its -dark.svg twin. The step key is the title in lower
     case, hyphenated. Put <!-- cover --> above the picture the folder index should show.
   - "What Tavi will and won't do": the safety a reader will notice, in two or three sentences.
   - "Related": two to four neighbouring guides, then the reference doc.

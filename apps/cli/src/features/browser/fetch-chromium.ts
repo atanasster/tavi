@@ -24,13 +24,13 @@ const RETRY_MS = 10 * 60_000;
 const LINE_MS = 1_000;
 
 /** Whose call waits. */
-export interface ChromiumWaiter {
+interface ChromiumWaiter {
   readonly taskId: string;
   readonly workspaceId: string;
   readonly principalId?: string | undefined;
 }
 
-export type ChromiumLine = (progress: ChromiumProgress | undefined) => void;
+type ChromiumLine = (progress: ChromiumProgress | undefined) => void;
 
 export interface ChromiumFetcherOptions {
   /** Whether a browser is here, whole. */

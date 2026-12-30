@@ -61,7 +61,8 @@ change behaviour or stored data.
   too once it is on. It works through the same launchd, systemd or Task Scheduler service as `tavi setup service`, and
   leaves one that you wrote or changed yourself as it is.
 - `tavi` alone says five things to begin with; the whole list is `tavi help`.
-- `tavi hub` and `tavi door` name `tavi start` where nothing answers yet: it runs the page and the door too. Two new guides:
+- `tavi hub` and `tavi door` name `tavi start` where nothing answers yet: it runs the page and the door too. Three new guides:
+  [use a model on another computer at home](docs/use-cases/get-started/use-a-model-at-home.md),
   [add a person](docs/use-cases/get-started/add-a-person.md) and [add a device](docs/use-cases/get-started/add-a-device.md).
 - `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
   PATH line. Your data stays unless you say `--delete-data`.

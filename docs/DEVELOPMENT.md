@@ -1145,8 +1145,9 @@ The task-shaped guides under [docs/use-cases/](use-cases/README.md) are
 executable: each page has a walk, `tests/guides/<folder>/<slug>.guide.test.ts`,
 that does its steps in the page's order on a throwaway owner and canvas
 (`scripts/docs/session.mjs`, shared with `capture-ui.mjs`), checks what each
-step says you will see, and takes the step's picture: a WebP of the canvas, or
-an SVG of what a terminal command printed, light and dark. Walks are left out
+step says you will see, and takes the step's picture: a WebP of the canvas
+(and its `-dark.webp` twin where the page shows both in a `<picture>`), or an
+SVG of what a terminal command printed, light and dark. Walks are left out
 of `pnpm test` and run on purpose, after `pnpm run build`:
 
 ```bash

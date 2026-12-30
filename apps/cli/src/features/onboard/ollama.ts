@@ -12,7 +12,7 @@ import { readJsonBody } from "../../shared/json-body.js";
  * bundles no copy of it; where it is missing, its own installer runs once the person has said yes.
  */
 
-export const OLLAMA_ORIGIN = "http://127.0.0.1:11434";
+const OLLAMA_ORIGIN = "http://127.0.0.1:11434";
 /** An answer from this computer; one from another at home may take a little longer. */
 const ANSWER_MS = 1_500;
 /** A copy with another context is a small file: seconds, on a busy computer too. */
