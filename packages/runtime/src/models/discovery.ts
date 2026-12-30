@@ -366,7 +366,7 @@ export interface ConnectionTestOptions {
 }
 
 /** What a test's generation observed. */
-export interface GeneratedProbe {
+interface GeneratedProbe {
   readonly text: string;
   readonly toolCallNames: readonly string[];
   readonly streamed: boolean;
