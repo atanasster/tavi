@@ -8,6 +8,17 @@ change behaviour or stored data.
 
 ### Changed
 
+- **The list beside the chat is new.** Your own chats, people who write to Tavi, shared chats, devices and what runs by itself each
+  have a part of their own, by who is in them instead of by how the last turn ended. What needs you is one line on top and a
+  mark on its row. **Arrange the list…** moves or hides a part, and shows devices by room; each part has a page with everything
+  in it, which loads as you scroll and archives, marks or deletes many rows at once ([Web UI](docs/WEB-UI.md)).
+- Pins, the archive, unread marks and how the list is arranged are each person's own, and the same on every screen they use. What a
+  browser or an earlier version kept is taken over once.
+- **New** is one button, with a menu: a chat, a chat with a purpose, a private chat, a side chat of the one on screen, a device. **New chat**
+  now always begins a chat of its own.
+- On a phone the list has the whole page and folds when you choose something, and Back closes what covers the chat.
+- `/chats` in the terminal shows the same parts as the web page.
+- An owner serves up to 64 devices at once, where it was 16.
 - **A chat on a local model starts sooner and fits a 16K context.** `tools.profile` has a new default, `auto`: on a local model a
   chat lists about ten everyday tools, in fewer words, and finds the rest with `tools.search`, and so does a turn that a channel,
   a schedule or an agent starts; on any other model it is as before. Its first request is about a tenth of what it was.
@@ -25,6 +36,15 @@ change behaviour or stored data.
 
 ### Added
 
+- **A menu on every row of the list**: pin, rename, share, mark as unread, archive (with **Undo**), start afresh, and its settings.
+- **A chat has a purpose**: how Tavi should answer in it, with a name and an icon, set as you begin it or later in its **Setup**
+  ([guide](docs/use-cases/chat/give-a-chat-a-purpose.md)). It replaces the chat's instructions, and keeps what you wrote there. A person's
+  or a room's chat keeps its purpose, name and icon when it goes on in a new chat.
+- **A device has a purpose too**, read with everything that is said to it: on its page, beside its chat, or with
+  `tavi device purpose kitchen "Answer in one or two sentences."`. It is left out when the device goes to somebody else, unless you keep it
+  ([Device](docs/DEVICE.md#what-a-device-is-for)).
+- **A device shows what it is** beside its chat: what it can do, what it measures now, its battery, its firmware, its room and whose it
+  is, with the ways to change them. Members of a household see that its shared devices are there, and not what is said to them.
 - **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
   Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
   Models are offered once each has been tried on a computer of that size. *A model on another computer at home* finds an

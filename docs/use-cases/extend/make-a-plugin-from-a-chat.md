@@ -16,7 +16,7 @@ Start a chat in your plugins folder and say what the tool should do: `tavi run -
 
 ## 2. Read each file before you approve it
 
-Open the chat on the canvas; it is at the top of the chats list. Each file is a card: open **Details** to read the whole file before you choose **Allow once**. Read the code with care: once you install and enable it, it runs inside Tavi.
+Open the chat on the canvas; it stands under **Automatic** in the chats list, marked **Needs you**. Each file is a card: open **Details** to read the whole file before you choose **Allow once**. Read the code with care: once you install and enable it, it runs inside Tavi.
 
 ![The approval card to write acme-words/tavi-plugin.json, fs.write, with Details open on the manifest's first lines: its id acme.words, version 0.1.0 and entry index.mjs, above Allow once, Allow for this chat, Always allow and Deny…](../../assets/use-cases/extend/make-a-plugin-from-a-chat/02-read-each-file-before-you-approve-it.webp)
 

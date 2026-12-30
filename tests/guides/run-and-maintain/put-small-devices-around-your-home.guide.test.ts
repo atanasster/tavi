@@ -3,12 +3,13 @@ import { afterAll, expect } from "vitest";
 
 import { boardAt } from "../support/device.js";
 import { waiting } from "../support/rooms.js";
+import { showChats } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 /** What the walk's stand-in for the kitchen's board says it is: a speaker with a thermometer, a button and a volume. */
 const KITCHEN = {
   manifest: 1,
-  device: { model: "kitchen-speaker", maker: "Example" },
+  device: { model: "kitchen-speaker", maker: "Example", firmware: "1.4.0" },
   capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, inputs: [{ id: "stop", kind: "button" }] },
   readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
   settings: [{ id: "volume", title: "Volume", type: "integer", min: 0, max: 100, unit: "%", default: 60, level: "preference" }],
@@ -71,6 +72,31 @@ walkGuide("run-and-maintain/put-small-devices-around-your-home", {
       walk.unwalked(
         "asking a board with a screen for the weather or a price: it needs such a board; what its pages do is held by the server's own tests",
       );
+    },
+    "say-how-it-should-answer": async (walk) => {
+      const page = await walk.open("/");
+      await showChats(page);
+      await page.getByRole("button", { name: "More actions for Kitchen" }).click();
+      await page.getByRole("menuitem", { name: "Settings…" }).click();
+      const purpose = page.getByRole("textbox", { name: "Purpose" });
+      await purpose.fill("This device is in the kitchen. Answer in one or two sentences.");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await waitFor(() => walk.tavi("device", "purpose", "kitchen").includes("one or two sentences"));
+      await purpose.evaluate((field) => field.closest(".chat-panel-body")?.scrollTo(0, 0));
+      await walk.shot();
+    },
+    "see-what-it-can-do-and-how-it-is": async (walk) => {
+      const page = await walk.page();
+      await page
+        .getByRole("tab", { name: "Properties" })
+        .or(page.getByRole("button", { name: "Properties", exact: true }))
+        .first()
+        .click();
+      await page.getByText("21.5", { exact: false }).first().waitFor();
+      // Tall enough for its firmware, the last of what it says.
+      await page.setViewportSize({ width: 1280, height: 960 });
+      await page.getByText("1.4.0").first().waitFor();
+      await walk.shot();
     },
   },
 });

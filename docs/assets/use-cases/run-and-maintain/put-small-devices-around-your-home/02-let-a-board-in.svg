@@ -4,7 +4,7 @@
 <text x="440" y="23" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="#52605a">tavi device pair kitchen</text>
 <line x1="0" y1="36" x2="880" y2="36" stroke="#d9e0dc"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-<text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">the code 354908 lets one board into kitchen, until 20:50</tspan></text>
+<text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">the code 559780 lets one board into kitchen, until 09:25</tspan></text>
 <text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">  the board dials wss://127.0.0.1:9451/link</tspan></text>
 <text x="20" y="108.0" xml:space="preserve"><tspan fill="#132620">  it trusts the certificate `tavi door root` prints, and no other</tspan></text>
 </g>

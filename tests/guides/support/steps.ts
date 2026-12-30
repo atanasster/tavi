@@ -283,7 +283,10 @@ export async function showChats(page: Page): Promise<void> {
 }
 
 /** What **New**, above the chats, begins. */
-export async function beginChat(page: Page, entry: "New chat" | "Side chat of this one" | "Private chat" = "New chat"): Promise<void> {
+export async function beginChat(
+  page: Page,
+  entry: "New chat" | "New chat with a purpose…" | "Side chat of this one" | "Private chat" = "New chat",
+): Promise<void> {
   await page.getByRole("button", { name: "New", exact: true }).first().click();
   await page.getByRole("menuitem", { name: entry, exact: true }).click();
 }

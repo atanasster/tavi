@@ -396,6 +396,8 @@ schedules, reminders, routines and `tavi run`). An empty section is not
 shown. Each has its name and how many it holds, shows its first rows, and ends in
 **See all**, which opens the section [on a page of its own](#a-section-on-its-own-page).
 
+<img src="assets/use-cases/chat/give-a-chat-a-purpose/03-open-the-menu-on-its-row.webp" alt="The chats list with Home and a chat under My chats, and the menu of the chat's row open: Pin, Rename, Mark as unread, Settings and Archive" width="900">
+
 A row is a picture of what it is, its name, and one thing at the right: **Needs
 you**, **Working…**, **Failed** until you have opened it, or when it was last
 touched. A square is a chat with Tavi, a circle is people, and a device has a dot
@@ -421,7 +423,7 @@ reads **Working…** as soon as it is sent.
 - **Your chats are now sorted by who is in them.** stands on top for whoever had chats before the list was sorted so,
   until they press **Got it**, on every screen of theirs.
 - **Search** covers every chat, archived or not, by its name, its summary, its first
-  words and its last answer, and devices by name and room; what it finds stands in
+  words, its last answer and the name of anybody else in it, and devices by name and room; what it finds stands in
   place of the list. It takes `status:` and `origin:` as well
   (`status:failed, origin:schedule`).
 - The button beside the search has **Arrange the list…**, where sections are moved, hidden
@@ -481,9 +483,10 @@ reads **Working…** as soon as it is sent.
 #### A section on its own page
 
 **See all** opens a section whole (`/chats/mine`), with a search of its own. Older chats are read 50 at a time as you
-scroll towards the foot, or with **Load older chats** there. **Archived** shows those you put away instead.
+scroll towards the foot, or with **Load older chats** there. They come **Latest activity first**, or **Newest chat first**.
+**Archived** shows those you put away instead.
 
-**Select** puts a box before each row, to do one thing with many: **Archive** or **Unarchive** (with **Undo**), **Mark as
+**Select** puts a box before each row, to do one thing with many: **Pin** or **Unpin**, **Archive** or **Unarchive** (with **Undo**), **Mark as
 read**, **Mark as unread**, and **Delete…**. **Select all shown** takes every row on the page, not those a folded room
 holds or that are still to be read. Deleting asks once and says how many of them are not yours to delete; those stay. It
 then deletes one chat after another and shows how far it is. **Stop** ends it after the one it is at, and in the end you
@@ -756,6 +759,8 @@ or a box of buttons on Properties, until you choose the other.
   been running, and since when it is in your home, for each of its boards.
 - **What waits for you**, a new device's description or one that new firmware changed, is above both, with **Look at
   it…**.
+
+<img src="assets/use-cases/run-and-maintain/put-small-devices-around-your-home/08-see-what-it-can-do-and-how-it-is.webp" alt="A device's Properties beside its chat: connected, the temperature it measured last, what it can do, and its model, maker and firmware" width="900">
 
 These are an admin's, and yours for a device that is yours. Of the household's a member sees the
 properties, and of **Now** only whether it is connected and what it runs on.

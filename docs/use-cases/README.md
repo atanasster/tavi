@@ -5,7 +5,7 @@
 Short, illustrated guides, one task each, in the order the product asks for things. Every step shows the real screen, taken from Tavi itself by the guide's own walk (`pnpm test:guides`). For the reference behind each guide, follow its **Related** links.
 
 - [Get started](get-started/README.md) — Install Tavi, connect a model and meet each way of talking to it. (8)
-- [Chat](chat/README.md) — Home, side chats, approvals and everything a conversation can do. (12)
+- [Chat](chat/README.md) — Home, side chats, approvals and everything a conversation can do. (13)
 - [Memory and skills](memory-and-skills/README.md) — What Tavi remembers about you, and the procedures it learns. (11)
 - [Files and code](files-and-code/README.md) — Working folders, file changes and the sandbox. (8)
 - [Web and browser](web-and-browser/README.md) — Search, research and the agent's own browser. (11)

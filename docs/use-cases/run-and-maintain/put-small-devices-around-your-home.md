@@ -65,6 +65,18 @@ A board with a screen that has pages keeps what you ask it for: say "What's the 
 <!-- cover -->
 ![Settings → Home devices, the kitchen: the temperature it last measured, its name, room and volume, then its voice, who can use it and its rules](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)
 
+## 7. Say how it should answer
+
+Every device stands in the chats list too, under **Devices**. Open the menu of the kitchen's row and choose **Settings…**, and write its **Purpose**: "This device is in the kitchen. Answer in one or two sentences." It is read with everything said to the kitchen from then on. In the terminal it is `tavi device purpose kitchen`, with the text after it.
+
+![The kitchen opened from the chats list on Settings: its name, its room and its purpose, one or two sentences at a time](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/07-say-how-it-should-answer.webp)
+
+## 8. See what it can do and how it is
+
+Choose **Properties** beside **Settings**. **Now** says whether it is connected and what it measured last, **What it can do** has what its maker says it hears, says, measures and notices, and **Hardware** has its model, its maker and its firmware.
+
+![The kitchen's Properties: connected, the temperature it measured last, what it can do, and its hardware with model, maker and firmware](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/08-see-what-it-can-do-and-how-it-is.webp)
+
 ## What Tavi will and won't do
 
 Nothing listens for boards until you turn the door on, and then only on your home network, over an encrypted connection to boards you let in. What a board says of itself is its maker's word: Tavi uses none of it before you approve it, and lets it answer nothing that waits for you, unless you turn that on for a device with a screen, for your own reminders and to-dos (`tavi device approvals <id> on`). A look through a camera has a permission of its own, whether somebody is there is told to no chat until you permit it, and an arm's moves are asked about each time. A setting that switches a microphone or a camera, or that keeps somebody safe, can be changed only at the board itself.

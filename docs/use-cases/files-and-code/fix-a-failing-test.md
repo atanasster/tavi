@@ -16,7 +16,7 @@ Start a chat in the project and say what to do: `tavi run --folder ~/code/calc "
 
 ## 2. Let it run the tests
 
-Open the chat in `tavi ui` (it is at the top of the chats list). The card says **Run `node --test` in the sandbox**. Choose **Allow for this chat**, so the same test command can run again in this chat without asking. It runs in the project folder, with no network and none of your keys.
+Open the chat in `tavi ui` (under **Automatic** in the chats list, marked **Needs you**). The card says **Run `node --test` in the sandbox**. Choose **Allow for this chat**, so the same test command can run again in this chat without asking. It runs in the project folder, with no network and none of your keys.
 
 ![The approval card: Run node --test in the sandbox, sandbox.run, medium risk, with Allow once, Allow for this chat, Always allow and Deny](../../assets/use-cases/files-and-code/fix-a-failing-test/02-let-it-run-the-tests.webp)
 
