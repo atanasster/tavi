@@ -3,10 +3,10 @@ import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { bytesOf, encodeFrame, FrameReader, problemOf, samplesOf, type SpeechAnswer, type SpeechRequest } from "./frames.js";
-import { createEars, createVoices, type EngineLike, type SpeechSetup } from "./engine.js";
+import { createEars, createVoices, hasEars, type EngineLike, type SpeechSetup } from "./engine.js";
 
 /**
- * The speech add-on's child: one process that keeps the recogniser and the voices loaded, and answers frames on its
+ * The speech add-on's child: one process that keeps the recogniser, when it was given one, and the voices loaded, and answers frames on its
  * standard output for those on its standard input until that closes. It runs confined: it reads this package, its
  * engine, Node, the models and the phonemiser, writes nothing and reaches no network. Its one argument is the setup as
  * JSON. What it hears and says is in memory only, and never in what it logs.
@@ -16,6 +16,11 @@ import { createEars, createVoices, type EngineLike, type SpeechSetup } from "./e
 const PHONEMES_WITHIN_MS = 5_000;
 /** The most it may answer for one. */
 const PHONEMES_MAX_BYTES = 256 * 1024;
+/**
+ * What the phonemiser writes where a text goes into another language and back, "(en)" and "(bg)": every sign of it is
+ * in a voice's table, so a voice would say it.
+ */
+const LANGUAGE_MARKS = /\([a-z]{2,3}(?:-[a-z0-9]{1,8}){0,3}\)/gu;
 
 const setup = JSON.parse(process.argv[2] ?? "{}") as SpeechSetup & { readonly engine?: string };
 
@@ -45,7 +50,7 @@ async function phonemesOf(clause: string, voice: string): Promise<string> {
     });
     child.once("close", (code, signal) => {
       if (code !== 0) return reject(new Error(`espeak-ng ended with ${signal ?? String(code)}`));
-      const lines = Buffer.concat(parts).toString("utf8").split("\n");
+      const lines = Buffer.concat(parts).toString("utf8").replace(LANGUAGE_MARKS, "").split("\n");
       const phonemes = lines.map((line) => line.trim()).filter((line) => line !== "");
       if (phonemes.length === 0) reject(new Error("espeak-ng gave no phonemes"));
       else resolve(phonemes.join(" "));
@@ -60,7 +65,7 @@ async function main(): Promise<void> {
   const name = setup.engine ?? "sherpa-onnx-node";
   const loaded = (await import(isAbsolute(name) ? pathToFileURL(name).href : name)) as EngineLike & { readonly default?: EngineLike };
   const engine = loaded.default ?? loaded;
-  const ears = await createEars(engine, setup);
+  const ears = hasEars(setup) ? await createEars(engine, setup) : undefined;
   const voices = createVoices(engine, setup, phonemesOf);
 
   const dropped = new Set<number>();
@@ -90,6 +95,7 @@ async function main(): Promise<void> {
   const hear = lane(
     () => hears.shift(),
     async ({ id, sound }) => {
+      if (ears === undefined) throw new Error("this engine was given no recogniser: it speaks and does not hear");
       const { text, lang, voicedMs } = await ears.hear(sound);
       if (!dropped.has(id))
         answer({ t: "heard", id, text, ...(lang === undefined ? {} : { lang }), ...(voicedMs === undefined ? {} : { voicedMs }) });
@@ -100,11 +106,11 @@ async function main(): Promise<void> {
       const now = says.findIndex(({ ahead }) => ahead !== true);
       return says.splice(Math.max(0, now), 1)[0];
     },
-    async ({ id, lang, voice, text }) => {
-      for await (const { samples, chars, last } of voices.say(text, lang, voice)) {
+    async ({ id, lang, voice, text, rate: asked }) => {
+      for await (const { samples, chars, last, rate } of voices.say(text, lang, voice, asked === "voice")) {
         // Between two clauses: what nobody waits for is not made to its end.
         if (dropped.has(id)) return;
-        answer({ t: "clause", id, chars, last }, bytesOf(samples));
+        answer({ t: "clause", id, chars, last, ...(rate === undefined ? {} : { rate }) }, bytesOf(samples));
       }
     },
   );

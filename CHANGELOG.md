@@ -81,6 +81,8 @@ change behaviour or stored data.
 
 ### Fixed
 
+- **A board says a word of another language as that word alone.** Where a Bulgarian answer held an English word, or the other way
+  round, the voice also said the letters of a mark that espeak-ng puts around it ("en", "bg").
 - **A reminder can be made by a model on Ollama.** Ollama hands a value that has several shapes back as text when a tool describes
   them with `oneOf`, so the time of a reminder was refused each time. Tools now describe such values with `anyOf`.
 - "Remind me on Friday" is one reminder. In a chat on a local model it could become one for every Friday, or an appointment told the

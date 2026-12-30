@@ -3,14 +3,18 @@
  * JSON message and the sound that goes with it. Shared by both ends, and imports nothing.
  *
  * A frame is the length of the message in bytes (4, little-endian), the length of the sound (4), the message as UTF-8
- * JSON, and the sound: 16-bit little-endian samples of one channel at `SPEECH_RATE`.
+ * JSON, and the sound: 16-bit little-endian samples of one channel, at `SPEECH_RATE` unless its message names another
+ * rate.
  */
 
-/** The rate every sound here has, as a board's microphone and speaker do. */
+/** The rate a sound here has when its message names none, as a board's microphone and speaker do. */
 export const SPEECH_RATE = 16_000;
 /** The longest message, in bytes: a sentence and its frame, with room to spare. */
 const MAX_MESSAGE_BYTES = 64 * 1024;
-/** The longest sound, in bytes: about four minutes, more than the longest turn or clause makes. */
+/**
+ * The longest sound, in bytes: about four minutes at `SPEECH_RATE`, more than the longest turn or clause makes; at a voice's
+ * own rate, less by as much as that rate is higher, and a clause past it is refused.
+ */
 export const MAX_SOUND_BYTES = 8 * 1024 * 1024;
 /** The longest text said at once, in characters. */
 export const MAX_SAY_CHARS = 2_000;
@@ -22,7 +26,11 @@ export type SpeechLanguage = "bg" | "en";
 export type SpeechRequest =
   /** The sound of one turn, whole: answered by `heard`. */
   | { readonly t: "hear"; readonly id: number }
-  /** Answered by one `clause` or more, the last marked. `voice`: one of its own name that speaks `lang`, else the language's. `ahead`: made before it is needed, after whatever is wanted now. */
+  /**
+   * Answered by one `clause` or more, the last marked. `voice`: one of its own name that speaks `lang`, else the language's.
+   * `ahead`: made before it is needed, after whatever is wanted now. `rate`: the sound as the voice makes it, at the rate
+   * it was trained for, which each clause then names; without it, at `SPEECH_RATE`.
+   */
   | {
       readonly t: "say";
       readonly id: number;
@@ -30,18 +38,19 @@ export type SpeechRequest =
       readonly voice?: string;
       readonly text: string;
       readonly ahead?: true;
+      readonly rate?: "voice";
     }
   /** Nobody waits for this one any more: nothing is answered. */
   | { readonly t: "drop"; readonly id: number };
 
 /** From the child. */
 export type SpeechAnswer =
-  /** It hears now. Sent once, first; its voices load when they are first asked for. */
+  /** It hears now, or has loaded all it has when it was given no recogniser. Sent once, first; its voices load when they are first asked for. */
   | { readonly t: "ready" }
   /** The words of a turn, empty when nobody spoke, and what they are written in, when they have a letter. */
   | { readonly t: "heard"; readonly id: number; readonly text: string; readonly lang?: SpeechLanguage; readonly voicedMs?: number }
-  /** The sound of one clause, and how much of the text was said when it ends, in UTF-16 units. */
-  | { readonly t: "clause"; readonly id: number; readonly chars: number; readonly last: boolean }
+  /** The sound of one clause, and how much of the text was said when it ends, in UTF-16 units. `rate`: its samples' rate, when the voice's own was asked for. */
+  | { readonly t: "clause"; readonly id: number; readonly chars: number; readonly last: boolean; readonly rate?: number }
   /** It could not do what `id` asked, and why; it goes on. */
   | { readonly t: "refused"; readonly id: number; readonly message: string }
   /** It cannot start: what is missing. It ends after this. */

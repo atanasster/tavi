@@ -110,6 +110,36 @@ describe.skipIf(needsPosix(import.meta.url))("speech for the home's boards", () 
     expect(lengths).toEqual(["bg-ivan:да.", "bg-old:да.", "bg-old:да.", "en-us:ONE"].map((said) => 100 * said.length));
   });
 
+  it("says nothing of the marks the phonemiser leaves where a text changes language", async () => {
+    const { speaks } = speech();
+    const lengths: number[] = [];
+    await speaks.say("mixed", "bg", ({ samples }) => lengths.push(samples.length)).done;
+    expect(lengths).toEqual([100 * "bg-old:ONETWO THREE".length]);
+  });
+
+  it("speaks with no recogniser, at the voice's own rate when asked, and refuses to hear", async () => {
+    const full = speech();
+    const { recogniser: _recogniser, detector: _detector, ...voicesOnly } = full.setup;
+    const { speaks, states } = speech({ setup: voicesOnly });
+    const said: SaidSound[] = [];
+    await speaks.say("one, two", "en", (one) => said.push(one), { ownRate: true }).done;
+    // A tone of 200 samples for each phoneme at the voice's 32 kHz, none taken out.
+    expect(said.map(({ samples, rate, last }) => [samples.length, rate, last])).toEqual([
+      [200 * "en-us:ONE,".length, 32_000, false],
+      [200 * "en-us:TWO".length, 32_000, true],
+    ]);
+    expect(said[0]?.samples[1]).toBe(16_384);
+    // Asked as a board asks, it answers as to a board.
+    await speaks.say("one", "en", (one) => said.push(one)).done;
+    expect([said.at(-1)?.samples.length, said.at(-1)?.rate]).toEqual([100 * "en-us:ONE".length, undefined]);
+    await expect(speaks.hear(sound(0.5))).rejects.toThrow("given no recogniser");
+    expect([speaks.ready(), states]).toEqual([true, [true]]);
+    // One named without the other is said, and nothing is started.
+    expect(speechLaunch({ ...voicesOnly, detector: full.setup.detector ?? "" }, fixture("fake-engine.mjs"))).toEqual({
+      missing: "a recogniser and a voice detector go together: one was named without the other",
+    });
+  });
+
   it("is sent nothing more of what it dropped", async () => {
     const { speaks } = speech();
     const said: string[] = [];
@@ -224,8 +254,9 @@ describe.skipIf(needsPosix(import.meta.url))("speech for the home's boards", () 
     const { setup } = speech();
     const elsewhere = realpathSync(temp.create());
     writeFileSync(join(elsewhere, "real"), "");
-    symlinkSync(join(elsewhere, "real"), `${setup.detector}-link`);
-    const linked = speechLaunch({ ...setup, detector: `${setup.detector}-link` }, fixture("fake-engine.mjs"));
+    const detector = setup.detector ?? "";
+    symlinkSync(join(elsewhere, "real"), `${detector}-link`);
+    const linked = speechLaunch({ ...setup, detector: `${detector}-link` }, fixture("fake-engine.mjs"));
     if ("missing" in linked) return expect.fail(linked.missing);
     expect(JSON.parse(linked.argv[2] ?? "")).toMatchObject({ detector: join(elsewhere, "real") });
     expect(linked.readRoots).toContain(join(elsewhere, "real"));

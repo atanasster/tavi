@@ -1,5 +1,5 @@
 import { SPEECH_RATE, type SpeechLanguage } from "./frames.js";
-import { floatsOf, resampled } from "./sound.js";
+import { floatsOf, resampled, wholeSamples } from "./sound.js";
 import { clausesOf, languageOf } from "./text.js";
 
 /** The recogniser and the voices, over sherpa-onnx's Node binding: the same models, set the same way, as a device that has its own speech. */
@@ -16,7 +16,8 @@ export interface VoiceFiles {
 }
 
 export interface SpeechSetup {
-  readonly recogniser: {
+  /** What it hears with, and `detector` with it: an engine given neither speaks and does not hear. */
+  readonly recogniser?: {
     readonly encoder: string;
     /** What the encoder opens beside itself, for one that is in two files. */
     readonly weights?: string;
@@ -25,7 +26,7 @@ export interface SpeechSetup {
     readonly tokens: string;
   };
   /** The voice detector's model. */
-  readonly detector: string;
+  readonly detector?: string;
   readonly voices: Partial<Record<SpeechLanguage, VoiceFiles>>;
   /** Voices beside those, each by a name of its own. */
   readonly moreVoices?: Readonly<Record<string, VoiceFiles & { readonly lang: SpeechLanguage }>>;
@@ -82,7 +83,17 @@ export interface Ears {
   hear(sound: Int16Array): Promise<EarsHeard>;
 }
 
-export async function createEars(engine: EngineLike, setup: SpeechSetup): Promise<Ears> {
+/** What an engine hears with: both, or it has no ears. */
+export type EarsSetup = Pick<SpeechSetup, "threads"> & {
+  readonly recogniser: NonNullable<SpeechSetup["recogniser"]>;
+  readonly detector: string;
+};
+
+/** Whether `setup` names what an engine hears with. */
+export const hasEars = (setup: SpeechSetup): setup is SpeechSetup & EarsSetup =>
+  setup.recogniser !== undefined && setup.detector !== undefined;
+
+export async function createEars(engine: EngineLike, setup: EarsSetup): Promise<Ears> {
   const { encoder, decoder, joiner, tokens } = setup.recogniser;
   const detector = new engine.Vad(
     {
@@ -155,14 +166,19 @@ interface SaidClause {
   /** How much of the text was said once it has sounded, in UTF-16 units. */
   readonly chars: number;
   readonly last: boolean;
+  /** The samples' rate, when it is the voice's own. */
+  readonly rate?: number;
 }
 
 /** The phonemiser's own names for the languages, as most voices were trained on. */
 const PHONEMES_OF: Readonly<Record<SpeechLanguage, string>> = { bg: "bg", en: "en-us" };
 
 export interface Voices {
-  /** `text` said, a clause at a time, each as soon as it is made: by the voice called `voice` when it speaks `lang`, else by the language's own. */
-  say(text: string, lang: SpeechLanguage, voice?: string): AsyncGenerator<SaidClause>;
+  /**
+   * `text` said, a clause at a time, each as soon as it is made: by the voice called `voice` when it speaks `lang`, else by
+   * the language's own. `ownRate`: at the rate the voice makes, which each clause names, in place of the boards'.
+   */
+  say(text: string, lang: SpeechLanguage, voice?: string, ownRate?: boolean): AsyncGenerator<SaidClause>;
 }
 
 /** The voices, each loaded the first time it speaks: a home that speaks one language never holds the other's. */
@@ -201,7 +217,7 @@ export function createVoices(
     return await voice;
   };
   return {
-    async *say(text, lang, name) {
+    async *say(text, lang, name, ownRate = false) {
       const clauses = clausesOf(text);
       if (clauses.length === 0) throw new Error("there is nothing to say in it");
       const files = filesOf(lang, name);
@@ -215,7 +231,9 @@ export function createVoices(
           generationConfig: { sid: 0, speed: 1, phonemeCodepoints: [Array.from(phonemes, (sign) => sign.codePointAt(0) ?? 0)] },
         });
         const last = index === clauses.length - 1;
-        yield { samples: resampled(samples, voice.sampleRate), chars: last ? text.length : clause.end, last };
+        const chars = last ? text.length : clause.end;
+        if (ownRate) yield { samples: wholeSamples(samples), chars, last, rate: voice.sampleRate };
+        else yield { samples: resampled(samples, voice.sampleRate), chars, last };
       }
     },
   };

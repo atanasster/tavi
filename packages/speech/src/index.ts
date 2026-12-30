@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { killLadder, requireJob, signalGroup, type Watchdog, watchRss } from "@tavi/child-kit";
 import { z } from "zod";
 
-import type { EarsHeard, SpeechSetup, VoiceFiles } from "./engine.js";
+import { hasEars, type EarsHeard, type SpeechSetup, type VoiceFiles } from "./engine.js";
 import {
   bytesOf,
   encodeFrame,
@@ -71,6 +71,12 @@ const TIMING: SpeechTiming = { startMs: 60_000, answerMs: 30_000, backoffMs: 500
 
 /** The most it may hold. The recogniser and two voices stay under two gigabytes, and each voice more is about a tenth of one. */
 export const SPEECH_RSS_KB = 3 * 1024 * 1024;
+/**
+ * The most one with no recogniser may hold, by how many voices it may load: 454 MB was measured for one voice saying ten
+ * minutes (2026-12-30, macOS and Linux), and each voice more is about 150 MB. Never more than one that hears.
+ */
+export const voicesRssKb = ({ voices, moreVoices = {} }: SpeechSetup): number =>
+  Math.min(SPEECH_RSS_KB, (512 + 160 * (Object.keys(voices).length + Object.keys(moreVoices).length)) * 1024);
 /** How often that is looked at: all day long, so not as often as of a child with one task. */
 const RSS_EVERY_MS = 5_000;
 
@@ -79,6 +85,8 @@ export interface SaidSound {
   /** How much of the text was said once this has sounded, in UTF-16 units. */
   readonly chars: number;
   readonly last: boolean;
+  /** The samples' rate, when the voice's own was asked for; `SPEECH_RATE` when it is not named. */
+  readonly rate?: number;
 }
 
 export interface Saying {
@@ -89,19 +97,20 @@ export interface Saying {
 }
 
 export interface Speech {
-  /** Whether it hears now. */
+  /** Whether it can be asked now: it hears, or has loaded all it has when it was given no recogniser. */
   readonly ready: () => boolean;
-  /** The words of one turn's sound; waits for the models to load. */
+  /** The words of one turn's sound; waits for the models to load. Refused by one that was given no recogniser. */
   readonly hear: (sound: Int16Array) => Promise<EarsHeard>;
   /**
    * Makes `text` into sound, clause by clause. `ahead` when it is not to be said yet: whatever is comes before it. `voice`: the
-   * one of that name, when there is one that speaks `lang`.
+   * one of that name, when there is one that speaks `lang`. `ownRate`: the sound at the rate the voice was trained for,
+   * which each clause names, in place of `SPEECH_RATE`.
    */
   readonly say: (
     text: string,
     lang: SpeechLanguage,
     onSound: (sound: SaidSound) => void,
-    options?: { readonly ahead?: boolean; readonly voice?: string | undefined },
+    options?: { readonly ahead?: boolean; readonly voice?: string | undefined; readonly ownRate?: boolean },
   ) => Saying;
   readonly close: () => Promise<void>;
 }
@@ -115,7 +124,13 @@ const AnswerSchema = z.discriminatedUnion("t", [
     lang: z.enum(["bg", "en"]).optional(),
     voicedMs: z.number().int().min(0).optional(),
   }),
-  z.object({ t: z.literal("clause"), id: z.number().int(), chars: z.number().int().min(0), last: z.boolean() }),
+  z.object({
+    t: z.literal("clause"),
+    id: z.number().int(),
+    chars: z.number().int().min(0),
+    last: z.boolean(),
+    rate: z.number().int().min(8_000).max(48_000).optional(),
+  }),
   z.object({ t: z.literal("refused"), id: z.number().int(), message: z.string().max(4_000) }),
   z.object({ t: z.literal("failed"), message: z.string().max(4_000) }),
 ]);
@@ -157,17 +172,23 @@ export function speechLaunch(setup: SpeechSetup, engine?: string): SpeechLaunch 
     files.push(path);
     return path;
   };
-  const { recogniser, voices, moreVoices = {}, phonemiser } = setup;
+  const { recogniser, detector, voices, moreVoices = {}, phonemiser } = setup;
+  if ((recogniser === undefined) !== (detector === undefined))
+    return { missing: "a recogniser and a voice detector go together: one was named without the other" };
   const voice = <Voice extends VoiceFiles>(of: Voice): Voice => ({ ...of, model: real(of.model), tokens: real(of.tokens) });
   const resolved: SpeechSetup = {
-    recogniser: {
-      encoder: real(recogniser.encoder),
-      ...(recogniser.weights === undefined ? {} : { weights: real(recogniser.weights) }),
-      decoder: real(recogniser.decoder),
-      joiner: real(recogniser.joiner),
-      tokens: real(recogniser.tokens),
-    },
-    detector: real(setup.detector),
+    ...(recogniser === undefined
+      ? {}
+      : {
+          recogniser: {
+            encoder: real(recogniser.encoder),
+            ...(recogniser.weights === undefined ? {} : { weights: real(recogniser.weights) }),
+            decoder: real(recogniser.decoder),
+            joiner: real(recogniser.joiner),
+            tokens: real(recogniser.tokens),
+          },
+        }),
+    ...(detector === undefined ? {} : { detector: real(detector) }),
     voices: {
       ...(voices.bg === undefined ? {} : { bg: voice(voices.bg) }),
       ...(voices.en === undefined ? {} : { en: voice(voices.en) }),
@@ -369,7 +390,7 @@ export function openSpeech(options: SpeechOptions): Speech {
     if (started.pid !== undefined)
       watchdog = watchRss(
         started.pid,
-        SPEECH_RSS_KB,
+        hasEars(setup) ? SPEECH_RSS_KB : voicesRssKb(setup),
         (kb) => end(`it held ${String(Math.round(kb / 1_024))} MB, more than it may`),
         undefined,
         RSS_EVERY_MS,
@@ -407,7 +428,7 @@ export function openSpeech(options: SpeechOptions): Speech {
           lost: (why) => reject(new Error(why)),
         });
       }),
-    say: (text, lang, onSound, { ahead = false, voice } = {}) => {
+    say: (text, lang, onSound, { ahead = false, voice, ownRate = false } = {}) => {
       const id = nextId();
       let settle: { readonly resolve: () => void; readonly reject: (error: Error) => void } | undefined;
       const done = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
@@ -416,7 +437,15 @@ export function openSpeech(options: SpeechOptions): Speech {
         return { done, drop: () => undefined };
       }
       ask({
-        request: { t: "say", id, lang, text, ...(voice === undefined ? {} : { voice }), ...(ahead ? { ahead: true as const } : {}) },
+        request: {
+          t: "say",
+          id,
+          lang,
+          text,
+          ...(voice === undefined ? {} : { voice }),
+          ...(ahead ? { ahead: true as const } : {}),
+          ...(ownRate ? { rate: "voice" as const } : {}),
+        },
         answered: (answer, sound) => {
           if (answer.t === "refused") {
             forget(id);
@@ -424,7 +453,12 @@ export function openSpeech(options: SpeechOptions): Speech {
           } else if (answer.t !== "clause") end("it answered another question");
           else {
             if (answer.last) forget(id);
-            onSound({ samples: samplesOf(sound), chars: Math.min(answer.chars, text.length), last: answer.last });
+            onSound({
+              samples: samplesOf(sound),
+              chars: Math.min(answer.chars, text.length),
+              last: answer.last,
+              ...(answer.rate === undefined ? {} : { rate: answer.rate }),
+            });
             if (answer.last) settle?.resolve();
           }
         },
