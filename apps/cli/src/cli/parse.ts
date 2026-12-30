@@ -64,6 +64,7 @@ import {
   type TaskInstructionsOptions,
 } from "../features/tasks/parse.js";
 import { parseStart, parseStop, type StartCommandOptions, type StopCommandOptions } from "../features/start/parse.js";
+import { parseUninstall, type UninstallCommandOptions } from "../features/uninstall/parse.js";
 import { parseUi, type UiCommandParsed } from "../features/ui/parse.js";
 import { parseServe, type ServeCommandOptions } from "../server/parse.js";
 import { type ChatCommandOptions, parseChat } from "../tui/parse.js";
@@ -156,6 +157,7 @@ export interface ParsedCommand {
     | "ui"
     | "start"
     | "stop"
+    | "uninstall"
     | "backup"
     | "export"
     | "restore"
@@ -173,6 +175,7 @@ export interface ParsedCommand {
   readonly ui?: UiCommandParsed;
   readonly start?: StartCommandOptions;
   readonly stop?: StopCommandOptions;
+  readonly uninstall?: UninstallCommandOptions;
   readonly router?: RouterCommandOptions;
   readonly models?: ModelsCommandOptions;
   readonly memory?: MemoryCommandOptions;
@@ -229,7 +232,7 @@ export interface ParsedCommand {
 }
 
 /** Commands that are only interactive: they have no JSON form, and `--format json` is refused saying so. */
-const NO_JSON_COMMANDS: ReadonlySet<string> = new Set(["chat", "ui", "serve", "remote", "start", "stop"]);
+const NO_JSON_COMMANDS: ReadonlySet<string> = new Set(["chat", "ui", "serve", "remote", "start", "stop", "uninstall"]);
 
 /** `--format <value>` / `--format=<value>` in `argv`: its value, whether it was given more than once, and `argv` without it. */
 function takeFormat(argv: readonly string[]): { readonly value?: string; readonly repeated: boolean; readonly rest: readonly string[] } {
@@ -358,6 +361,7 @@ function parseCommand(command: string | undefined, rest: readonly string[]): Par
   if (command === "ui") return parseUi(rest);
   if (command === "start") return parseStart(rest);
   if (command === "stop") return parseStop(rest);
+  if (command === "uninstall") return parseUninstall(rest);
   if (command === "serve") return parseServe(rest);
   if (command === "backup" || command === "export" || command === "restore") return parseMaintenance(command, rest);
   if (command === "reset") return parseReset(rest);

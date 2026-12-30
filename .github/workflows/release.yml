@@ -168,6 +168,29 @@ jobs:
             throw "Unexpected sandbox check output on $($env:MATRIX_OS): $checkOut"
           }
           exit 0
+      - name: Uninstall it, which keeps the data
+        if: runner.os != 'Windows'
+        run: |
+          export TAVI_DATA_DIR="$RUNNER_TEMP/tavi-data"
+          "$HOME/.local/bin/tavi" uninstall --yes
+          test ! -e "$HOME/.tavi" && test ! -e "$HOME/.local/bin/tavi" && test -d "$TAVI_DATA_DIR"
+          if grep -s "added by Tavi" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.zshrc"; then exit 1; fi
+      # Its program goes after the command has ended, and what else is on the user PATH stays as it was written.
+      - name: Uninstall it, which keeps the data (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:TAVI_DATA_DIR = Join-Path $env:RUNNER_TEMP "tavi-data"
+          $tavi = "$env:LOCALAPPDATA\Programs\tavi"
+          $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment", $true)
+          $key.SetValue("Path", "%USERPROFILE%\mine;$tavi\bin;C:\other", "ExpandString")
+          & "$tavi\bin\tavi.cmd" uninstall --yes
+          if ($LASTEXITCODE -ne 0) { throw "uninstall answered $LASTEXITCODE" }
+          for ($i = 0; $i -lt 120 -and (Test-Path $tavi); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $tavi) { throw "left: $((Get-ChildItem $tavi -Force).Name)" }
+          $path = $key.GetValue("Path", "", "DoNotExpandEnvironmentNames")
+          if ($path -ne "%USERPROFILE%\mine;C:\other") { throw "the user PATH is now $path" }
+          if (-not (Test-Path $env:TAVI_DATA_DIR)) { throw "the data is gone" }
 
   publish:
     if: github.ref_type == 'tag'

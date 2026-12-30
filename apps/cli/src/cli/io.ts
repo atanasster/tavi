@@ -16,7 +16,8 @@ export const DEFAULT_IO: CliIo = {
   isTty: process.stdin.isTTY === true && process.stdout.isTTY === true,
   stdoutTty: process.stdout.isTTY === true,
   get columns() {
-    return process.stdout.columns;
+    // A terminal that nobody sized says 0.
+    return process.stdout.columns || undefined;
   },
 };
 

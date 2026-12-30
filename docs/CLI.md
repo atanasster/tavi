@@ -85,6 +85,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi export`](#tavi-export)
   - [`tavi restore`](#tavi-restore)
   - [`tavi reset`](#tavi-reset)
+  - [`tavi uninstall`](#tavi-uninstall)
 - [Operational Workflows & Guides](#operational-workflows--guides)
   - [1. Configuring a Model Once, then Chatting](#1-configuring-a-model-once-then-chatting)
   - [2. Deploying a Persistent Daemon with Messaging](#2-deploying-a-persistent-daemon-with-messaging)
@@ -132,7 +133,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
 | `tavi memory` / `skills` | Memory and skills (`tavi memory proposals`, `approve`, `reject` review what the agent proposed; `tavi memory config` pauses memory, turns suggestions or the digest off, tidy-up suggestions on, and sets its limits; [MEMORY.md](MEMORY.md)) |
-| `tavi doctor` / `logs` / `prune` / `backup` / `export` / `restore` / `reset` | Operations |
+| `tavi doctor` / `logs` / `prune` / `backup` / `export` / `restore` / `reset` / `uninstall` | Operations |
 
 ## Common flags
 
@@ -4300,6 +4301,43 @@ index of its own outside the directory: the reset cannot reach it, and
 says so, naming each such provider any workspace selects (`memoryProviders` in
 JSON, from the owner's answer too; offline, every workspace's stored settings
 are read) — clearing that index is the plugin's.
+
+---
+
+### `tavi uninstall`
+
+Removes a Tavi that the installer put on this computer, and keeps your data.
+
+```bash
+tavi uninstall [--yes] [--delete-data] [--data-dir <path>]
+```
+
+It lists what goes, asks, and then:
+
+1. stops Tavi, and takes out the services of this data directory that run this
+   install (launchd, systemd `--user`, Task Scheduler), whoever wrote their files;
+2. removes the browser that Tavi downloaded, unless another Playwright on the
+   computer uses it;
+3. removes the `tavi` command and the PATH line or entry the installer added, which
+   stays where other programs share the folder;
+4. removes the program: `app`, `app.old`, `node`, `tavi` and what the installer
+   keeps in `cache`, in the install's folder, and the folder when nothing else is
+   in it. On Windows this, the command and the `PATH` entry go a moment after the
+   command ends.
+
+What this account may not remove, such as a link that root made, is named at the
+end, and the exit is `4`.
+
+#### Options
+- `--yes`: Do not ask. Without a terminal nothing is removed unless it is given (exit `2`).
+- `--delete-data`: Delete your data too, as [`tavi reset`](#tavi-reset) does. It cannot be brought back; `tavi backup` makes a copy first.
+- `--data-dir <path>`: The data directory whose services are taken out.
+
+The program stays, and the exit is `4`, while something else runs from it: an
+owner started by hand, or a service on another data directory, which it names.
+So it does where an administrator installed Tavi as a system service (it prints
+the commands that remove it), and for a Tavi that runs from its source code, was
+installed with a package manager, or has no installer's mark.
 
 ---
 

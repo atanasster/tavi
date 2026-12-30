@@ -23,6 +23,7 @@ import { ownerWords, pageIn } from "../../shared/terminal-words.js";
 import { isUiAt, leaveUiLink } from "../../shared/ui-links.js";
 import { GLYPHS } from "../../tui/theme.js";
 import { ONBOARD_EXIT } from "../onboard/flow.js";
+import { unitRunsFrom } from "../onboard/facts.js";
 import { createTerminalPrompter, OnboardCancelled, type Prompter } from "../onboard/prompter.js";
 import { defaultStepSystem, serviceLogCommand, taskWaitsForSignIn, userScopeRunner, type StepSystem } from "../onboard/steps.js";
 import { wslKeepRunningHint } from "../sandbox/wsl-keep-running.js";
@@ -50,7 +51,7 @@ export interface OwnerSilent {
 /** `outdated`: it is of a version that this one cannot talk to. */
 export type OwnerSays = "outdated" | OwnerSilent | OwnerAnswer;
 
-const isAnswer = (owner: OwnerSays | undefined): owner is OwnerAnswer => typeof owner === "object" && "words" in owner;
+export const isAnswer = (owner: OwnerSays | undefined): owner is OwnerAnswer => typeof owner === "object" && "words" in owner;
 const isSilent = (owner: OwnerSays | undefined): owner is OwnerSilent => typeof owner === "object" && "why" in owner;
 
 /** What `tavi start` reads and does beside the service manager, injectable for tests. */
@@ -186,8 +187,16 @@ export async function startCommand(
   return EXIT.ok;
 }
 
-/** `tavi stop`: what `tavi start` started ends now, and with `--no-login` for good. */
-export async function stopCommand(options: ResolvedDataDirectory<StopCommandOptions>, io: CliIo, hooks: StartHooks = {}): Promise<number> {
+/**
+ * `tavi stop`: what `tavi start` started ends now, and with `--no-login` for good. With `uninstalling`, every service that runs the program in that folder is taken out too, whoever wrote
+ * its file, since the program it starts is about to be gone; and only what went wrong is said.
+ */
+export async function stopCommand(
+  options: ResolvedDataDirectory<StopCommandOptions>,
+  io: CliIo,
+  hooks: StartHooks = {},
+  uninstalling?: string,
+): Promise<number> {
   const { dataDirectory, forget } = options;
   const system = hooks.system ?? defaultStepSystem(dataDirectory, userScopeRunner);
   const elsewhere = await (hooks.remoteOwner ?? (async () => await remoteOwner(dataDirectory)))();
@@ -214,8 +223,11 @@ export async function stopCommand(options: ResolvedDataDirectory<StopCommandOpti
     const there = await partAt(manager, system, part);
     // One of its name that is another data directory's is not this one's to stop.
     if (there === undefined || (await partTaken(manager, system, part))?.ours === false) continue;
+    const programGoes = uninstalling !== undefined && unitRunsFrom(there.text, uninstalling);
+    // Another install's, on the same data: it goes on.
+    if (uninstalling !== undefined && !programGoes) continue;
     // One that no login starts has nothing to wait there for.
-    if ((forget || !there.atLogin) && isWritten(manager, system, part, there, record)) {
+    if (programGoes || ((forget || !there.atLogin) && isWritten(manager, system, part, there, record))) {
       const failed = await takeDown(manager, system, part, there);
       if (failed !== undefined) return fail(couldNot(failed, t));
     } else {
@@ -228,6 +240,7 @@ export async function stopCommand(options: ResolvedDataDirectory<StopCommandOpti
   if (forget && record.atLogin() !== undefined) record.keep({ atLogin: false });
   const after = await waitFor(system, before === undefined ? 0 : 15_000, ownerSays, (one) => one === undefined);
   if (after !== undefined) return fail(t("cli.stop.stillRuns"));
+  if (uninstalling !== undefined) return EXIT.ok;
   if (stopped === 0 && before === undefined) say(t("cli.stop.notRunning"));
   else say(`${GLYPHS.done} ${t(comesBack ? (forget ? "cli.stop.nowOnly" : "cli.stop.untilLogin") : "cli.stop.stopped")}`);
   return kept.length === 0 ? EXIT.ok : fail(kept.map((path) => t("cli.stop.kept", { path })).join("\n"));
@@ -359,12 +372,13 @@ async function portFree(port: number): Promise<boolean> {
   });
 }
 
-async function remoteOwner(dataDirectory: string): Promise<string | undefined> {
+export async function remoteOwner(dataDirectory: string): Promise<string | undefined> {
   const { readRemoteMirror } = await import("@tavi/runtime/owner-attach");
   return readRemoteMirror(dataDirectory)?.target;
 }
 
-async function askOwner(dataDirectory: string): Promise<OwnerSays | undefined> {
+/** What a running owner says; undefined where none is. */
+export async function askOwner(dataDirectory: string): Promise<OwnerSays | undefined> {
   let client: Awaited<ReturnType<typeof connectLiveOwner>>;
   try {
     client = await connectLiveOwner(dataDirectory, []);

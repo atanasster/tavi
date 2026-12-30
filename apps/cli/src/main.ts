@@ -647,6 +647,14 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return await stopCommand(resolveCommand(parsed.stop), io);
     }
+    case "uninstall": {
+      const { uninstallCommand } = await import("./features/uninstall/client.js");
+      if (parsed.uninstall === undefined) {
+        io.stderr("uninstall requires options\n");
+        return EXIT.usage;
+      }
+      return await uninstallCommand(resolveCommand(parsed.uninstall), io);
+    }
     case "abort": {
       const { abortTask } = await import("./features/run/client.js");
       if (parsed.abort === undefined) {

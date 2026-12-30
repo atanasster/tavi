@@ -16,6 +16,8 @@ change behaviour or stored data.
   too once it is on. It works through the same launchd, systemd or Task Scheduler service as `tavi setup service`, and
   leaves one that you wrote or changed yourself as it is.
 - `tavi` alone says five things to begin with; the whole list is `tavi help`.
+- `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
+  PATH line. Your data stays unless you say `--delete-data`.
 - An install no longer downloads the browser (about 300 MB): the first chat that opens a page does, once, after its question says
   so, and shows how far it is. An upgrade that has one still renews it, and so does `TAVI_PACKS=browser`.
 - `install.ps1` says that Tavi is running and stops before it changes anything, where Windows could not replace it.

@@ -26,6 +26,7 @@ import { HUB_USAGE } from "../features/hub/parse.js";
 import { PEOPLE_USAGE } from "../features/people/parse.js";
 import { REMOTE_USAGE } from "../features/remote/parse.js";
 import { START_USAGE, STOP_USAGE } from "../features/start/parse.js";
+import { UNINSTALL_USAGE } from "../features/uninstall/parse.js";
 import { SKILLS_USAGE } from "../features/skills/parse.js";
 import { SYSTEM_PROMPT_USAGE } from "../features/system-prompt/parse.js";
 import { CANCEL_USAGE, RECOVER_USAGE } from "../features/tasks/parse.js";
@@ -101,14 +102,13 @@ Usage:
   tavi export --out <dir>       Write every application table to NDJSON
   tavi restore --from <dir>     Restore a snapshot into the data directory
   tavi reset --yes              Delete all data, as if tavi had just been installed
+  tavi uninstall [options]      Remove Tavi from this computer, and keep your data
   tavi recover <task-id>        Free a task stuck on a process that died
   tavi cancel <task-id>         Cancel a task for good
   tavi abort <task-id>          Stop a task's running turn (it can be resumed)
   tavi doctor                   Check what is set up and what works
   tavi --version                Print the version`;
 
-/** The index alone — what a failed invocation needs, not the whole manual. */
-export function formatCommandIndex(): string {
 /** What `tavi` alone says: where to begin, and where the rest is. */
 export const FIRST_LINES = `Tavi, an assistant that runs on your own computer
 
@@ -119,6 +119,8 @@ export const FIRST_LINES = `Tavi, an assistant that runs on your own computer
   Docs          https://github.com/atanasster/tavi#readme
 `;
 
+/** The index alone — what a failed invocation needs, not the whole manual. */
+export function formatCommandIndex(): string {
   return COMMAND_INDEX;
 }
 
@@ -161,6 +163,7 @@ ${BACKUP_USAGE}
 ${EXPORT_USAGE}
 ${RESTORE_USAGE}
 ${RESET_USAGE}
+${UNINSTALL_USAGE}
 ${CANCEL_USAGE}
 ${ABORT_USAGE}
 ${RECOVER_USAGE}

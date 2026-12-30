@@ -573,6 +573,34 @@ export const terminal = {
   "cli.start.olderByHand": "Работи по-стар Tavi, пуснат на ръка. Натисни Ctrl-C в терминала, в който работи, и изпълни пак `tavi start`.",
   "cli.start.portTaken": "Друга програма ползва порт {port}. Избери порт за страницата на Tavi с `tavi start --port <n>`.",
   "cli.start.signInThere": "Страницата му е на {origin}. Влез там или я отвори с вписване чрез `tavi ui`.",
+  "cli.uninstall.goes": "Това премахва Tavi от този компютър, заедно с браузъра му и услугите, които го пускат:\n{files}",
+  "cli.uninstall.dataStays": "Данните ти остават: {path}",
+  "cli.uninstall.dataGoes": "Данните ти също се изтриват и не могат да се върнат: {path}",
+  "cli.uninstall.sandbox":
+    "Копието на bwrap за изолираната среда е на root и остава. Това го премахва, сега или след като Tavi го няма:\n{command}",
+  "cli.uninstall.ask": "Да премахна ли Tavi?",
+  "cli.uninstall.askWithData": "Да премахна ли Tavi и да изтрия ли данните ти?",
+  "cli.uninstall.needsYes": "Нищо не е премахнато. За да го премахнеш без въпрос: `tavi uninstall --yes`",
+  "cli.uninstall.nothing": "Нищо не е премахнато.",
+  "cli.uninstall.system": "Администратор е инсталирал Tavi като услуга. Първо изпълни това, после пак `tavi uninstall`:\n{command}",
+  "cli.uninstall.source":
+    "Този Tavi работи от изходния си код в {path}. `tavi stop --no-login` го спира окончателно; после изтрий тази папка.",
+  "cli.uninstall.unmarked":
+    "Нищо не показва, че инсталаторът е сложил Tavi в {path}, затова нищо не е премахнато. Пусни инсталатора още веднъж, после `tavi uninstall`.",
+  "cli.uninstall.elsewhere":
+    "{path} пази връзката на този компютър към Tavi на {target}, а не данните на Tavi тук. Посочи данните на този компютър, обикновено: tavi uninstall --data-dir {own}",
+  "cli.uninstall.others":
+    "Този Tavi работи и с други данни, чрез тези услуги. Първо ги махни с `tavi uninstall --data-dir` и данните, които всяка сочи, или на ръка:\n{files}",
+  "cli.uninstall.running":
+    "Нещо друго още работи от този Tavi (процес {pids}), затова програмата не е премахната. Спри го, после пак изпълни `tavi uninstall`.",
+  "cli.uninstall.dataInside":
+    "Данните ти са в папката на програмата и ще изчезнат с нея: {path}. Първо ги премести или добави --delete-data.",
+  "cli.uninstall.left": "Tavi е премахнат, без това, което този потребител не може да махне:\n{files}",
+  "cli.uninstall.package":
+    "Този Tavi е инсталиран с мениджър на пакети. `tavi stop --no-login` го спира окончателно; после го премахни, например с: npm uninstall -g @tavi/cli",
+  "cli.uninstall.shells": "Редът, който слагаше `tavi` в PATH, е махнат от {files}.",
+  "cli.uninstall.done": "Tavi е премахнат. Данните ти още са в {path}, където следваща инсталация ще ги намери.",
+  "cli.uninstall.doneWithData": "Tavi е премахнат и данните ти са изтрити.",
   "cli.stop.elsewhere": "Този компютър ползва Tavi на {target}. Спри го там.",
   "cli.stop.nowOnly": "Tavi е спрян, докато влезеш пак в компютъра.",
   "cli.stop.kept":

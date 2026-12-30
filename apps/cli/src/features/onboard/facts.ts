@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 import {
   memoryScopeKey,
@@ -264,17 +264,18 @@ export async function readServiceUnit(path: string): Promise<string | undefined>
   return bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.toString("utf16le", 2) : bytes.toString("utf8");
 }
 
+/** A unit's text as it was before it was put in XML, which a launchd unit and a Windows task are. */
+const plainUnit = (text: string): string =>
+  text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&amp;", "&");
+
+/** Whether a unit runs a program that is in `folder`. */
+export const unitRunsFrom = (text: string, folder: string): boolean => plainUnit(text).includes(`${folder}${sep}`);
+
 /** Whether a rendered unit starts `serve` on `dataDirectory`: `--data-dir` and the directory, as `renderServiceUnit` writes them. */
 export function unitNamesDataDirectory(text: string, dataDirectory: string): boolean {
   if (!text.includes("--data-dir")) return false;
   const named = dataDirectory.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  // A launchd unit and a Windows task are XML.
-  const plain = text
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
+  const plain = plainUnit(text);
   return (
     plain.includes(`<string>${dataDirectory}</string>`) || new RegExp(`--data-dir"?[= ](?:"${named}"|${named})(\\s|$)`, "mu").test(plain)
   );

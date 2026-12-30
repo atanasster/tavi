@@ -21,6 +21,7 @@ const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
   serve: true,
   start: true,
   stop: true,
+  uninstall: true,
   doctor: true,
   tasks: true,
   plugins: true,
@@ -91,7 +92,6 @@ const NOT_A_BARE_COMMAND_LINE: Readonly<Partial<Record<ParsedCommand["command"],
 };
 
 describe("the command index", () => {
-  it("has a `tavi <command>` line for every command the parser dispatches", () => {
   it("is not what `tavi` alone prints: that is five lines, of commands that there are", () => {
     expect(FIRST_LINES).toMatchInlineSnapshot(`
       "Tavi, an assistant that runs on your own computer
@@ -108,6 +108,7 @@ describe("the command index", () => {
     for (const [, command = ""] of FIRST_LINES.matchAll(/^ {2}tavi (\w+)/gmu)) expect(Object.keys(PARSED_COMMANDS)).toContain(command);
   });
 
+  it("has a `tavi <command>` line for every command the parser dispatches", () => {
     const undocumented = Object.keys(PARSED_COMMANDS).filter(
       (command) => NOT_A_BARE_COMMAND_LINE[command as ParsedCommand["command"]] === undefined && !COMMAND_INDEX.includes(`tavi ${command}`),
     );

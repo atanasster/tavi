@@ -988,24 +988,30 @@ export interface ListingLookup {
   readonly self: number;
 }
 
-/** The positions of `serve` as a whole argument in `args`. */
-function serveAt(args: string): number[] {
-  return [...args.matchAll(/(?<=^|\s)serve(?=\s|$)/g)].map((match) => match.index);
+/** The positions of one of `commands` as a whole argument in `args`. */
+function commandAt(args: string, commands: readonly string[]): number[] {
+  return [...args.matchAll(/(?<=^|\s)[a-z]+(?=\s|$)/g)].filter(([word]) => commands.includes(word)).map((match) => match.index);
 }
 
 /**
  * The `tavi serve` processes in `listing` (`ps -axww -o pid=,args=`) running from `root` (a real path): a `serve`
  * argument after a path that is, or links to, a file inside it. Arguments are matched in the whole command line, not
- * split, so a path with spaces counts; a relative path is read from the process's own working directory. Pure.
+ * split, so a path with spaces counts; a relative path is read from the process's own working directory. `commands`
+ * finds others that keep running than `serve`. Pure.
  */
-export function ownersInListing(listing: string, root: string, lookup: ListingLookup): readonly number[] {
+export function ownersInListing(
+  listing: string,
+  root: string,
+  lookup: ListingLookup,
+  commands: readonly string[] = ["serve"],
+): readonly number[] {
   const owners: number[] = [];
   for (const line of listing.split("\n")) {
     const match = /^\s*(\d+)\s+(.*?)\s*$/.exec(line);
     if (match === null) continue;
     const pid = Number(match[1]);
     const args = match[2] ?? "";
-    const serves = serveAt(args);
+    const serves = commandAt(args, commands);
     if (pid === lookup.self || serves.length === 0) continue;
     const lastServe = Math.max(...serves);
     // Where an argument may start (the line's start, or after a space) and where it may end (a space, or the end).
@@ -1076,7 +1082,7 @@ function cwdOf(pid: number): string | undefined {
 }
 
 /**
- * The `tavi serve` processes running from `app`, read with `ps` on macOS/Linux or CIM on Windows.
+ * The `tavi serve` processes (or `commands`) running from `app`, read with `ps` on macOS/Linux or CIM on Windows.
  * When processes cannot be listed it is a refusal: an owner nobody saw would be swapped under.
  */
 export async function servingFrom(
@@ -1095,6 +1101,7 @@ export async function servingFrom(
           process.cwd(),
         )
       : collect("ps", ["-axww", "-o", "pid=,args="], "/"),
+  commands: readonly string[] = ["serve"],
 ): Promise<readonly OwnerProcess[]> {
   const listing = await ps();
   if (listing.code !== 0)
@@ -1112,7 +1119,7 @@ export async function servingFrom(
       return undefined;
     }
   };
-  return ownersInListing(listing.output, root, { realpath, cwdOf, self: process.pid }).map((pid) => ({
+  return ownersInListing(listing.output, root, { realpath, cwdOf, self: process.pid }, commands).map((pid) => ({
     pid,
     serviceManaged: isServiceManaged(environmentOf(pid)),
   }));

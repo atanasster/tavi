@@ -83,20 +83,26 @@ function shellWord(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+/** What `--remove` runs as root: it undoes the setup, with or without a Tavi on this computer. */
+export const REMOVE_SCRIPT = [
+  "set -eu",
+  `if [ -f ${PROFILE} ]; then apparmor_parser -R ${PROFILE} 2>/dev/null || true; rm -f ${PROFILE}; fi`,
+  `rm -f ${APT_HOOK} ${REFRESH_SCRIPT} ${SOURCE_RECORD} ${TAVI_BWRAP}`,
+  "rmdir /opt/tavi/libexec /opt/tavi 2>/dev/null || true",
+  "if command -v semanage >/dev/null 2>&1; then semanage fcontext -d /opt/tavi/libexec/bwrap 2>/dev/null || true; fi",
+].join("\n");
+
 /** The setup block for this host: only what it needs; idempotent; `--remove` undoes it. */
 export function setupPlan(facts: HostFacts, options: SetupOptions): SetupPlan {
   if (facts.platform !== "linux")
     return { needed: false, steps: [`${facts.platform} needs no setup: the sandbox is Seatbelt, part of the system`], script: "" };
   const group = shellWord(options.group);
   if (options.remove === true) {
-    const script = [
-      "set -eu",
-      `if [ -f ${PROFILE} ]; then apparmor_parser -R ${PROFILE} 2>/dev/null || true; rm -f ${PROFILE}; fi`,
-      `rm -f ${APT_HOOK} ${REFRESH_SCRIPT} ${SOURCE_RECORD} ${TAVI_BWRAP}`,
-      "rmdir /opt/tavi/libexec /opt/tavi 2>/dev/null || true",
-      "if command -v semanage >/dev/null 2>&1; then semanage fcontext -d /opt/tavi/libexec/bwrap 2>/dev/null || true; fi",
-    ].join("\n");
-    return { needed: true, steps: [`remove ${PROFILE}, ${TAVI_BWRAP} and its record, and the apt hook if there is one`], script };
+    return {
+      needed: true,
+      steps: [`remove ${PROFILE}, ${TAVI_BWRAP} and its record, and the apt hook if there is one`],
+      script: REMOVE_SCRIPT,
+    };
   }
   const steps: string[] = [];
   const lines = ["set -eu"];

@@ -566,6 +566,33 @@ export const terminal = {
     "An older Tavi is running, started by hand. Press Ctrl-C in the terminal it runs in, then run `tavi start` again.",
   "cli.start.portTaken": "Another program has port {port}. Choose one for Tavi's page with `tavi start --port <n>`.",
   "cli.start.signInThere": "Its page is at {origin}. Sign in there, or open it signed in with `tavi ui`.",
+  /** `tavi uninstall`: what goes, what stays, and the question before it. */
+  "cli.uninstall.goes": "This removes Tavi from this computer, with its browser and the services that start it:\n{files}",
+  "cli.uninstall.dataStays": "Your data stays: {path}",
+  "cli.uninstall.dataGoes": "Your data is deleted too, and cannot be brought back: {path}",
+  "cli.uninstall.sandbox": "The sandbox's copy of bwrap belongs to root and stays. This removes it, now or once Tavi is gone:\n{command}",
+  "cli.uninstall.ask": "Remove Tavi?",
+  "cli.uninstall.askWithData": "Remove Tavi and delete your data?",
+  "cli.uninstall.needsYes": "Nothing was removed. To remove it without being asked: `tavi uninstall --yes`",
+  "cli.uninstall.nothing": "Nothing was removed.",
+  "cli.uninstall.system": "An administrator installed Tavi as a service. Run this first, then `tavi uninstall` again:\n{command}",
+  "cli.uninstall.source":
+    "This Tavi runs from its source code in {path}. `tavi stop --no-login` stops it for good; then delete that folder.",
+  "cli.uninstall.unmarked":
+    "Nothing says that the installer put the Tavi in {path} there, so nothing was removed. Run the installer once more, then `tavi uninstall`.",
+  "cli.uninstall.elsewhere":
+    "{path} holds this computer's link to the Tavi on {target}, not a Tavi's own data. Name this computer's own, which is usually: tavi uninstall --data-dir {own}",
+  "cli.uninstall.others":
+    "This Tavi runs on other data too, as these services. Take them out first, with `tavi uninstall --data-dir` and the data that each names, or by hand:\n{files}",
+  "cli.uninstall.running":
+    "Something else still runs from this Tavi (process {pids}), so the program was not removed. Stop it, then run `tavi uninstall` again.",
+  "cli.uninstall.dataInside": "Your data is inside the program's folder and would go with it: {path}. Move it first, or say --delete-data.",
+  "cli.uninstall.left": "Tavi is removed, except what this account could not take away:\n{files}",
+  "cli.uninstall.package":
+    "This Tavi was installed with a package manager. `tavi stop --no-login` stops it for good; then remove it, such as with: npm uninstall -g @tavi/cli",
+  "cli.uninstall.shells": "The line that put `tavi` on your PATH was taken out of {files}.",
+  "cli.uninstall.done": "Tavi is removed. Your data is still in {path}, where a later install finds it.",
+  "cli.uninstall.doneWithData": "Tavi is removed, and your data is deleted.",
   "cli.stop.elsewhere": "This computer uses the Tavi on {target}. Stop it there.",
   "cli.stop.nowOnly": "Tavi is stopped, until you log in again.",
   "cli.stop.kept":

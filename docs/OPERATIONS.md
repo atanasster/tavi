@@ -657,6 +657,13 @@ one.
 
 A release whose migrations ran is refused by the one before it, so going back
 is the app and, when the newer release migrated the database, that copy:
+### Removing Tavi
+
+`tavi uninstall` removes the program, its services, its command and its PATH
+line, and keeps the data directory, where a later install finds everything
+again. `--delete-data` deletes that too
+([CLI.md](CLI.md#tavi-uninstall)).
+
 
 1. Stop `tavi serve` (`systemctl stop <unit>`, or `launchctl bootout`).
 2. Put the install before back: run the installer again with `TAVI_ROLLBACK=1`

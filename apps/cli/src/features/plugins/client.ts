@@ -630,7 +630,7 @@ function packRequestOf(options: PluginsCommandOptions): PackRequest | undefined 
 }
 
 /** The exit a pack refusal maps to. */
-const PACK_EXITS: Readonly<Record<PackError["exit"] | "ok", number>> = {
+export const PACK_EXITS: Readonly<Record<PackError["exit"] | "ok", number>> = {
   ok: EXIT.ok,
   usage: EXIT.usage,
   failed: EXIT.taskFailed,
