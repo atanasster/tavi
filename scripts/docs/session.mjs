@@ -147,6 +147,8 @@ function freePort() {
  * added after it would leave tavi on the default (real) data dir. */
 export function withDataDir(rest, dataDir) {
   const end = rest.indexOf("--");
+  // `tavi` alone is a command of its own.
+  if (rest.length === 0) return [];
   return end === -1 ? [...rest, "--data-dir", dataDir] : [...rest.slice(0, end), "--data-dir", dataDir, ...rest.slice(end)];
 }
 

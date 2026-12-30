@@ -3,11 +3,11 @@
 Move to a new build of Tavi without losing anything: stop it, take a snapshot, install, and start it again, then decide whether your chats follow the new build's instructions. About ten minutes.
 
 > **Uses:** snapshots (`tavi backup --out <folder>`, `tavi restore --from <folder>`) · the health report (`tavi doctor`) · the instructions every chat starts from (`tavi system-prompt show`, `set`, `reset`)
-> **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](../get-started/install.md)) · Tavi running in the background ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
+> **Before you start:** Tavi installed ([Install Tavi with one command](../get-started/install.md)) · Tavi running in the background ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Stop Tavi
 
-Press Ctrl-C where `tavi serve` runs, or stop its service: `launchctl bootout gui/$(id -u)/dev.tavi.serve` on macOS, `systemctl --user stop dev.tavi.serve` on Linux, or `schtasks /End /TN dev.tavi.serve` on Windows. Killing the process isn't enough, because the service starts it again. Let it finish its running turns, then check with `tavi doctor --format text`: it says no owner is running.
+Run `tavi stop`. If you run `tavi serve` yourself, press Ctrl-C there, or stop the service you made: `launchctl bootout gui/$(id -u)/dev.tavi.serve` on macOS, `systemctl --user stop dev.tavi.serve` on Linux, or `schtasks /End /TN dev.tavi.serve` on Windows. Killing the process isn't enough, because the service starts it again. Let it finish its running turns, then check with `tavi doctor --format text`: it says no owner is running.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/upgrade/01-stop-tavi-dark.svg">
@@ -25,7 +25,19 @@ Run `tavi backup --out <folder>`, with a new folder outside Tavi's data director
 
 ## 3. Install the new build
 
-In your copy of Tavi, run `git pull`, then `pnpm install` and `pnpm run build`. Then `tavi --version` prints the new version and the commit it was built from.
+Run the installer's command again. On macOS, Linux or WSL2:
+
+```bash
+curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
+```
+
+On Windows 11, in PowerShell:
+
+```powershell
+irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
+```
+
+If you build Tavi from source, run `git pull` in your copy instead, then `pnpm install` and `pnpm run build`. Then `tavi --version` prints the new version and the commit it was built from.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/upgrade/03-install-the-new-build-dark.svg">
@@ -34,7 +46,7 @@ In your copy of Tavi, run `git pull`, then `pnpm install` and `pnpm run build`. 
 
 ## 4. Start Tavi again
 
-Start `tavi serve` again (or its service). It applies the new build's database changes as it opens your data, and `tavi doctor --format text` lists them on its **Migrations** line. Then restart `tavi ui`, reload its open tabs, and restart any `tavi chat`: a client from the old build stops at the first event with "restart the service" or a closed connection, and the message it sent may already have run, so check it before you send it again.
+Run `tavi start` (or `tavi serve`, or your own service). It applies the new build's database changes as it opens your data, and `tavi doctor --format text` lists them on its **Migrations** line. Then restart `tavi ui`, reload its open tabs, and restart any `tavi chat`: a client from the old build stops at the first event with "restart the service" or a closed connection, and the message it sent may already have run, so check it before you send it again.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/upgrade/04-start-tavi-again-dark.svg">
@@ -61,7 +73,17 @@ To keep the instructions you have, whatever a later build ships, save them in a 
 
 ## 7. Roll back with your snapshot
 
-If the new build doesn't suit you, stop Tavi, go back to the older build (`git checkout <commit>`, then `pnpm install` and `pnpm run build`), and run `tavi restore --from <folder>` with the snapshot from step 2. The database you had is moved aside, not deleted, and anything written since the snapshot is set aside with it.
+If the new build doesn't suit you, stop Tavi and go back to the install before, which the installer kept. Nothing is downloaded but the installer itself:
+
+```bash
+curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | TAVI_ROLLBACK=1 sh
+```
+
+```powershell
+$env:TAVI_ROLLBACK='1'; irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex; $env:TAVI_ROLLBACK=''
+```
+
+From source it is `git checkout <commit>`, then `pnpm install` and `pnpm run build`. Then run `tavi restore --from <folder>` with the snapshot from step 2. The database you had is moved aside, not deleted, and anything written since the snapshot is set aside with it.
 
 <!-- cover -->
 <picture>

@@ -5,7 +5,7 @@ Reminders, schedules and phone channels only work while Tavi runs. **Run `tavi s
 The steps below are for running it in a terminal, and for a service of your own. About five minutes.
 
 > **Uses:** `tavi start` and `tavi stop` · the owner (`tavi serve`) · service units (`tavi service unit`) · setup's **Keep Tavi running** step (`tavi setup service`)
-> **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](install.md)) · a model connected ([Connect your first model](first-model.md))
+> **Before you start:** Tavi installed ([Install Tavi with one command](install.md)) · a model connected ([Connect your first model](first-model.md))
 
 ## 1. Start Tavi in a terminal
 
@@ -69,6 +69,6 @@ Setup writes a unit only as your user and only where it says, never over a unit 
 
 ## Related
 
-- [Install Tavi and put it on your PATH](install.md)
+- [Install Tavi with one command](install.md)
 - [Finish setup with the onboarding checklist](setup-checklist.md)
 - Reference: [OPERATIONS.md](../../OPERATIONS.md#running-the-owner), [CLI.md](../../CLI.md#tavi-service)

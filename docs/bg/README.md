@@ -14,7 +14,10 @@ Tavi говори български: уеб интерфейсът, терми�
 
 ## Инсталиране
 
-Трябват ти macOS, Linux или Windows 11 (или WSL2) и Node.js `24.15.0` или по-нов.
+Работи на macOS, Linux (и Raspberry Pi) и Windows 11 (или WSL2). Tavi носи своя Node.js.
+На Linux командите искат и bubblewrap, socat и ripgrep от мениджъра на пакети. На
+Windows инсталаторът предлага Visual C++ Redistributable на Microsoft, ако го няма, и
+за това е нужен администратор.
 
 На **macOS, Linux или WSL2** инсталирай последната версия с един ред:
 
@@ -28,19 +31,24 @@ curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.s
 irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
 ```
 
-Инсталаторът проверява всеки пакет, слага Tavi в `~/.tavi/app` (`%LOCALAPPDATA%\Programs\tavi\app` на Windows) и добавя
-командата `tavi` в `~/.local/bin` (`%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd` на Windows). Пусни го отново, когато искаш да обновиш;
-данните ти остават непокътнати. Подробности има в [README](../../README.md#quick-install) и [Tavi на Windows](../WINDOWS.md).
+Инсталаторът проверява това, което тегли, слага Tavi в `~/.tavi/app` (`%LOCALAPPDATA%\Programs\tavi\app` на Windows) и добавя
+командата `tavi` в `~/.local/bin` (`%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd` на Windows). Накрая пуска Tavi и отваря страницата му в браузъра.
+
+За да обновиш: `tavi stop`, пак командата за инсталиране, после `tavi start`. Данните ти остават
+непокътнати. Подробности има в [OPERATIONS](../OPERATIONS.md#the-installer) и [Tavi на Windows](../WINDOWS.md).
 
 ## Първи стъпки
 
 ```bash
-tavi onboard     # избираш език и модел; другите стъпки не са задължителни
-tavi serve       # сървърът на Tavi; остави го да работи
-tavi ui          # отваря уеб интерфейса в браузъра (или tavi chat в терминала)
+tavi start       # пуска Tavi на заден план и отваря страницата му в браузъра
+tavi chat        # същият Tavi, в терминала
+tavi stop        # спира го
 ```
 
-Първият въпрос на `tavi onboard` е на какъв език да ти говори Tavi. Избери
+Страницата първо пита кой ще ползва Tavi: само ти или цялото семейство. После
+избираш модел. Ако браузърът ти е на български, и страницата е на български;
+иначе смени езика от менюто в нея. Същите стъпки в терминала са `tavi onboard`,
+чийто първи въпрос е на какъв език да ти говори Tavi. Избери
 „Български“ (Enter оставя английски) и всичко след това е на български. После
 избираш модел: Tavi намира ключ в средата ти или локална Ollama, а може и да те
 впише в OpenRouter. Останалите стъпки (Telegram, гласови съобщения, търсене в
@@ -156,15 +164,15 @@ tavi channels add telegram --secret-file token=<файл-с-токена>
 
 ## Tavi да работи постоянно
 
-`tavi serve` трябва да работи, за да идват напомнянията и съобщенията от
-Telegram. За да тръгва сам при влизане в компютъра, направи го услуга:
+Tavi трябва да работи, за да идват напомнянията и съобщенията от
+Telegram. За да тръгва сам при всяко влизане в компютъра:
 
 ```bash
-tavi service unit --kind launchd --out ~/Library/LaunchAgents/dev.tavi.serve.plist        # macOS
-tavi service unit --kind systemd --scope user --out ~/.config/systemd/user/tavi.service   # Linux
+tavi start --login
 ```
 
-Как се включва услугата е описано в [OPERATIONS](../OPERATIONS.md).
+`tavi stop --no-login` го спира за постоянно. Как се прави своя услуга, например на сървър, е
+описано в [OPERATIONS](../OPERATIONS.md).
 
 ## Данните ти
 

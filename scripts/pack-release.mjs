@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 
+import { INSTALL_POSIX, INSTALL_WINDOWS } from "./install-command.mjs";
 import { packManifest, tarballFacts, tarEntries } from "./pack-manifest.mjs";
 import { readManifest, releasePackageDirectories } from "../tests/support/dependency-rules.ts";
 
@@ -267,16 +268,16 @@ async function main() {
     "macOS, Linux or WSL2:",
     "",
     "```bash",
-    "curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh",
+    INSTALL_POSIX,
     "```",
     "",
     "Windows 11 (x64 or ARM64):",
     "",
     "```powershell",
-    "irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex",
+    INSTALL_WINDOWS,
     "```",
     "",
-    "Then `tavi setup`. Nothing has to be there before: Tavi brings its own Node.js. Both installers verify every file against `SHA256SUMS`.",
+    "A first install ends by starting Tavi and opening its page; later, that is `tavi start`. Nothing has to be there before: Tavi brings its own Node.js. Both installers verify every file against `SHA256SUMS`.",
   ].join("\n");
   writeFileSync(join(out, "RELEASE_NOTES.md"), `${install}\n\n${notes}\n`);
 

@@ -1,62 +1,47 @@
-# Install Tavi and put it on your PATH
+# Install Tavi with one command
 
-Get Tavi from its repository, build it, and make `tavi` a command you can run from any folder. About ten minutes, most of it the build.
+One line in a terminal puts Tavi on your computer, starts it and opens its page. A few minutes, most of it the download.
 
-> **Uses:** the prebuilt installer (`install.sh` / `install.ps1`) or repository build (`pnpm`) · the `tavi` command · the sandbox check (`tavi sandbox check`)
-> **Before you start:** macOS, Linux, Windows 11, or WSL2 (see [Tavi on Windows](../../WINDOWS.md)) · Node.js 24.15.0 or later ([nodejs.org](https://nodejs.org)), Git and pnpm (`corepack enable`) if building from source
+> **Uses:** the installer (`install.sh` / `install.ps1`) · `tavi start` · the sandbox check (`tavi sandbox check`)
+> **Before you start:** macOS, Linux (a Raspberry Pi with a 64-bit system too), Windows 11, or WSL2 · about 1 GB of free disk, and 1.5 GB more for the browser if chats are to open web pages · Tavi brings its own Node.js; on Linux, commands also need bubblewrap, socat and ripgrep (step 3)
 
-## 1. Clone and build
+## 1. Run the installer
 
-Tavi runs from a clone of its repository. Clone it, install its packages and build it (on WSL2, from your Linux home folder, `cd ~`, not from a Windows drive under `/mnt`):
-
-```bash
-git clone https://github.com/atanasster/tavi.git
-cd tavi
-pnpm install
-pnpm run build
-```
-
-When the build is done, `node scripts/tavi.mjs --version` prints the version and the commit your checkout is at.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/install/01-clone-and-build-dark.svg">
-  <img src="../../assets/use-cases/get-started/install/01-clone-and-build.svg" alt="The version Tavi prints: tavi, its version number and the commit, in brackets">
-</picture>
-
-## 2. Put tavi on your PATH
-
-From the repository's folder, add an alias to your shell's startup file, then open a new terminal. On macOS, whose shell is zsh:
+On macOS, Linux or WSL2, in a terminal:
 
 ```bash
-echo "alias tavi=\"node $(pwd)/scripts/tavi.mjs\"" >> ~/.zshrc
+curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
 ```
 
-On Linux and WSL2, whose shell is usually bash:
-
-```bash
-echo "alias tavi=\"node $(pwd)/scripts/tavi.mjs\"" >> ~/.bashrc
-```
-
-On Windows 11 in PowerShell, add a function to your `$PROFILE` (create it first if needed with `New-Item -Force -Path $PROFILE`):
+On Windows 11, in PowerShell:
 
 ```powershell
-Add-Content $PROFILE "function tavi { node `"$((Get-Location).Path)\scripts\tavi.mjs`" @args }"
+irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
 ```
 
-`tavi` now works from any folder: `tavi onboard status` lists what is left to set up, and on a new install that is everything, the model first.
+It checks what it downloads, keeps everything in one folder (`~/.tavi`, or `%LOCALAPPDATA%\Programs\tavi` on Windows) and says which file it adds a line to so that new terminals find `tavi`. It needs no administrator, except on a Windows without Microsoft's Visual C++ Redistributable, which it offers to install. In a new terminal, `tavi` alone says where to begin.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/install/02-put-tavi-on-your-path-dark.svg">
-  <img src="../../assets/use-cases/get-started/install/02-put-tavi-on-your-path.svg" alt="tavi onboard status on a new install: every step open, and the model is not set up yet: run tavi onboard">
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/install/01-run-the-installer-dark.svg">
+  <img src="../../assets/use-cases/get-started/install/01-run-the-installer.svg" alt="What tavi alone prints: tavi start, tavi chat, tavi doctor and tavi help, one line each">
 </picture>
+
+## 2. Open the page
+
+The installer ends by starting Tavi. It asks whether Tavi is to start by itself whenever you log in (Enter says yes: reminders and your home's devices need it running), then opens the page in your browser, already signed in. The page first asks who will use Tavi here: you alone, or your household, with an account for each person. Then it asks which model Tavi thinks with. [Connect your first model](first-model.md) goes through the choices.
+
+`tavi start` opens the page again, whenever you want it. On a computer with no browser of its own, such as a server or a Raspberry Pi, it prints a link instead.
+
+<!-- cover -->
+![Welcome in the browser: who will use Tavi here, just me or my household, above Continue](../../assets/use-cases/get-started/install/02-open-the-page.webp)
 
 ## 3. Check the sandbox
 
 Run `tavi sandbox check`. Shell commands, local MCP servers and PDF processing run in a sandbox, and this checks it works on this computer. On macOS it is built in, and every check says **ok**.
 
-**On Linux** the sandbox needs bubblewrap, socat and ripgrep from your package manager. `tavi sandbox check` names what is missing, and `tavi sandbox setup` prints the one-time root step some distributions need. Tavi keeps its data in `~/.local/share/tavi` on Linux, and in `~/Library/Application Support/tavi` on macOS.
+**On Linux** the sandbox needs bubblewrap, socat and ripgrep from your package manager. `tavi sandbox check` names what is missing, and `tavi sandbox setup` prints the one-time root step some distributions need.
 
-**On Windows 11** (24H2 build 26100.9278+, 25H2 26200.9278+, or 26H2 26300.9550+), the sandbox uses Microsoft's MXC BaseContainer in your interactive desktop session. Run `tavi sandbox check` from a normal PowerShell or Command Prompt window (not an SSH session). Tavi keeps its data in `%LOCALAPPDATA%\tavi`.
+**On Windows 11** (24H2 build 26100.9278+, 25H2 26200.9278+, or 26H2 26300.9550+), the sandbox uses Microsoft's MXC BaseContainer in your interactive desktop session. Run `tavi sandbox check` from a normal PowerShell or Command Prompt window (not an SSH session).
 
 **On WSL2** it is the Linux sandbox, with the same packages. Your Windows drives under `/mnt` are closed to it; [the sandbox page](../../SANDBOX.md#wsl2) says what else differs.
 
@@ -65,40 +50,30 @@ Run `tavi sandbox check`. Shell commands, local MCP servers and PDF processing r
   <img src="../../assets/use-cases/get-started/install/03-check-the-sandbox.svg" alt="tavi sandbox check: the full sandbox, seatbelt on macOS, and six checks that each say ok">
 </picture>
 
-## 4. Start Tavi and open the chat
+## 4. Talk to it in the terminal, if you like
 
-Run `tavi serve` in one terminal and leave it running: it is the owner, the background process every other command talks to. In a second terminal run `tavi chat`. With no model yet it offers to set one up: press Enter to run `tavi onboard`.
+In any terminal, `tavi chat` is the same Tavi: the same chats, memory and settings. With no model yet it offers to set one up here: press Enter to run `tavi onboard`.
 
-<!-- cover -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/install/04-start-tavi-and-open-the-chat-dark.svg">
-  <img src="../../assets/use-cases/get-started/install/04-start-tavi-and-open-the-chat.svg" alt="tavi chat with no model set up: Run tavi onboard now (about 2 minutes)? Y/n">
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/install/04-talk-to-it-in-the-terminal-if-you-like-dark.svg">
+  <img src="../../assets/use-cases/get-started/install/04-talk-to-it-in-the-terminal-if-you-like.svg" alt="tavi chat with no model set up: Run tavi onboard now (about 2 minutes)? Y/n">
 </picture>
 
-## A prebuilt release instead
+## Stop, update or remove it
 
-To skip the build, install a release with its installer. It needs no Node.js, pnpm or Git: the release brings its own Node.js.
+- `tavi stop` stops Tavi until you log in again, and `tavi stop --no-login` for good.
+- To update: `tavi stop`, the installer's command again, then `tavi start`. Your data is not touched, and [Upgrade Tavi and its shipped instructions](../run-and-maintain/upgrade.md) says how to go back.
+- `tavi uninstall` removes the program and keeps your data. `tavi uninstall --delete-data` deletes that too.
 
-On macOS, Linux or WSL2:
-
-```bash
-curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
-```
-
-On Windows 11 (PowerShell):
-
-```powershell
-irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
-```
-
-It installs every pack into `~/.tavi/app` (`%LOCALAPPDATA%\Programs\tavi\app` on Windows) and puts `tavi` on your PATH (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`) in every new terminal. The first install then starts Tavi and opens its page. On a small device, set `TAVI_INSTALL_PROFILE=device` for Tavi's core alone, and add the packs you need with `TAVI_PACKS`, such as `TAVI_PACKS=pdf,telegram`; each comes with the packs it needs. Running it again updates every pack it installed and keeps the same packs: `TAVI_PACKS` adds to them, and `TAVI_INSTALL_PROFILE` starts again from a profile. The [README](../../../README.md#quick-install) lists its other settings.
+A small device can have Tavi's core alone ([Install only what a device needs](../run-and-maintain/install-only-what-a-device-needs.md)), and [the installer's settings](../../OPERATIONS.md#the-installer) are all listed in one place. To work on Tavi itself, [build it from source](../../../CONTRIBUTING.md#set-up).
 
 ## What Tavi will and won't do
 
-Nothing is installed outside the folder you cloned and your shell's startup file: there is no global package and no `sudo`. Before `tavi serve`, `tavi chat`, `tavi ui`, `tavi onboard` and `tavi setup`, `scripts/tavi.mjs` rebuilds whatever changed in your checkout since the last build (`TAVI_NO_REBUILD=1` skips that check). Tavi's data stays in its own data directory on this computer.
+It keeps to your own account: no `sudo`, and nothing outside its folder but the `tavi` command, that one line in your shell's file (on Windows, one entry in your `PATH`), the file that starts it when you log in and, once a chat opens a web page, a browser of about 300 MB in your account's cache folder. `tavi uninstall` removes them all. Your data stays on this computer, in a folder of its own: `~/Library/Application Support/tavi` on macOS, `~/.local/share/tavi` on Linux, `%LOCALAPPDATA%\tavi` on Windows.
 
 ## Related
 
 - [Connect your first model, OpenAI-compatible or Anthropic](first-model.md)
 - [Have your first conversation in the terminal](first-chat.md)
-- Reference: [README.md](../../../README.md#quick-install), [OPERATIONS.md](../../OPERATIONS.md#the-data-directory), [SANDBOX.md](../../SANDBOX.md)
+- [Keep Tavi running in the background](keep-tavi-running.md)
+- Reference: [README.md](../../../README.md#quick-install), [OPERATIONS.md](../../OPERATIONS.md#the-data-directory), [WINDOWS.md](../../WINDOWS.md), [SANDBOX.md](../../SANDBOX.md)

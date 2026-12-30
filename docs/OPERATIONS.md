@@ -33,6 +33,7 @@ tavi reset --yes                               # delete all data, as if tavi had
 - [Export](#export)
 - [Restore](#restore)
 - [Starting over](#starting-over)
+- [The installer](#the-installer): what it does, and its settings.
 - [Upgrading](#upgrading)
 - [Architecture](#architecture)
 
@@ -602,6 +603,65 @@ anything else in the data directory (your `video/` analyser setup, for one) is
 left and named. A chat's folder a toolchain left read-only is deleted too; one
 that still cannot be stops the reset before the database, naming it, so running
 it again finishes.
+
+## The installer
+
+The command is in the [README](../README.md#quick-install); this is what it
+does and what can be set.
+
+The release's archive for your system (macOS, Linux with glibc, or Windows 11,
+each on x64 or ARM64; about 130 MB) brings a Node.js of its own. What else a
+system needs is in the [README](../README.md#requirements). Both installers check it against the release's
+`SHA256SUMS`, unpack it into one private tree (`~/.tavi/app` on macOS/Linux,
+`%LOCALAPPDATA%\Programs\tavi\app` on Windows), and put `tavi` on your `PATH`
+(`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`). The
+browser for the browser tools (about 300 MB) is downloaded when a chat first
+opens a page. Releases are checked by HTTPS
+plus the release's own `SHA256SUMS` and are not yet signed, so the check
+catches a damaged or mismatched download but not a release altered at its
+source. By default it installs every pack. On a small device,
+`TAVI_INSTALL_PROFILE=device` installs Tavi's core alone, and
+`TAVI_PACKS=pdf,telegram` adds packs (each with the packs it needs; core is
+always there):
+
+```bash
+curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | TAVI_INSTALL_PROFILE=device TAVI_PACKS=pdf sh
+```
+
+On a first install, `TAVI_PACKS` alone installs core and the packs listed; a
+pack the release does not have is refused, with the list of the ones it has.
+To update, `tavi stop`, run the installer again, then `tavi start`: it keeps the packs
+`~/.tavi/app/.tavi-install.json` lists and updates them all together;
+`TAVI_PACKS` adds to them, and `TAVI_INSTALL_PROFILE` starts again from a
+profile. (`TAVI_PROFILE`, the device preset `tavi serve` reads, does not
+choose packs.) An install from before packs is updated as a full one, every
+pack kept; to slim it, see [Upgrading to
+packs](#upgrading-to-packs-and-slimming-an-install). Your data directory is
+not touched. `TAVI_VERSION=0.6.3` picks a release, `TAVI_HOME` and
+`TAVI_BIN_DIR` move the install (two installs side by side each need their
+own), and `TAVI_SKIP_CHROMIUM=1` never downloads Chromium with the install,
+and with npm leaves Playwright out too (as does an install without the
+`browser` pack). On Linux, `tavi doctor` names any system library Chromium
+lacks (a stock WSL Ubuntu has none of `libnss3`); `sudo ~/.tavi/node/bin/node
+~/.tavi/app/node_modules/playwright/cli.js install-deps chromium` installs
+them, or `sudo npx playwright install-deps chromium` in an install made with
+npm ([BROWSER](BROWSER.md)). The install before an upgrade
+is kept, and `TAVI_ROLLBACK=1` goes back to it, downloading nothing ([Going
+back](#going-back-to-the-release-before)). An install that is interrupted
+(Ctrl-C, a closed terminal or SSH session) cleans up after itself, and the
+next run takes over a lock an installer killed outright left behind; a marker
+that cannot be read is repaired by `TAVI_PACKS`. An install carries no other
+operating system's binaries, and the installer has new terminals find `tavi`
+where no `PATH` has it yet, after saying so (`TAVI_NO_PATH=1` leaves `PATH`
+alone). On a terminal a first install ends by starting Tavi (`TAVI_NO_START=1`
+does not).
+
+`TAVI_USE_NODE=1` installs with npm on your own Node.js `>= 24.15.0` instead,
+at the third-party versions the release's `tavi-lock.json` pins and without
+running any package's install script. So does an upgrade of an install made
+that way (`TAVI_USE_NODE=0` moves it to the archive), and a system with no
+archive, such as Alpine or a 32-bit one. Packs you choose are installed with
+the archive's own npm.
 
 ## Upgrading
 

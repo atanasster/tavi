@@ -6,6 +6,10 @@ change behaviour or stored data.
 
 ## Unreleased
 
+### Changed
+
+- **The README starts with the one command that installs Tavi.** Six lines say what happens next, and the list of all it does moved to [docs/FEATURES.md](docs/FEATURES.md). The install guide, the Bulgarian page, the Windows page and the upgrade guide describe the installer and `tavi start` in place of a build from source, and a test holds every page to the same command.
+
 ### Added
 
 - The install command needs nothing on the computer before it: a release has an archive for macOS, Linux and Windows, on x64

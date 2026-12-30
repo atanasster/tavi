@@ -8,7 +8,6 @@
 <p align="center">
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-e9a62b">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-1f6b55"></a>
-  <img alt="Node.js 24.15 or later" src="https://img.shields.io/badge/node-%E2%89%A5%2024.15-1f6b55">
   <img alt="macOS, Linux and Windows 11" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows%2011-1f6b55">
   <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-e9a62b">
 </p>
@@ -19,6 +18,40 @@ Tavi is an open-source personal AI agent that runs on your own computer. You
 talk to it in a terminal, in a browser, or from your phone over Telegram, email
 and Discord, and it is the same agent everywhere: one memory, one set of
 permissions, one list of things waiting on you.
+
+## Quick install
+
+On **macOS, Linux, a Raspberry Pi or WSL2**:
+
+```bash
+curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
+```
+
+On **Windows 11**, in PowerShell:
+
+```powershell
+irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
+```
+
+1. It brings its own Node.js and keeps itself in one folder. On Linux, commands
+   also need bubblewrap, socat and ripgrep from your package manager. On
+   Windows it offers Microsoft's Visual C++ Redistributable where that is
+   missing, which asks for an administrator.
+2. It starts Tavi and opens its page in your browser, already signed in.
+3. The page asks who will use Tavi, then which model it thinks with: one on your
+   own computer, such as with [Ollama](https://ollama.com), or a provider you
+   have a key for.
+4. Then you talk to it: there, or with `tavi chat` in a new terminal.
+5. `tavi start` opens the page again and `tavi stop` stops Tavi. To update:
+   `tavi stop`, the installer's command again, then `tavi start`.
+6. `tavi uninstall` removes it and keeps your data, unless you say otherwise.
+
+More: [install step by step](docs/use-cases/get-started/install.md),
+[the installer's settings](docs/OPERATIONS.md#the-installer),
+[Windows](docs/WINDOWS.md), [servers and scripts](docs/ONBOARDING.md), and
+[building from source](CONTRIBUTING.md#set-up).
+
+## What it is
 
 It does the work as well as the talking. Tavi reads and edits files, runs
 commands, browses the web, reads PDFs and videos, uses your calendar and task
@@ -39,52 +72,23 @@ fresh install, with the model's waits sped up.
 
 ## What Tavi does
 
-- **Chat where you are.** A terminal UI (`tavi chat`), a web canvas
-  (`tavi ui`), one-shot commands for scripts (`tavi run`), and Telegram, Gmail,
-  Mailgun email and Discord for when you are away from your desk.
-- **Work with your files and code.** Each chat has its own folder, or attaches
-  one of yours. Tavi edits files with a diff you approve and runs builds and
-  tests in a sandbox. The list beside the chat keeps your own chats, people, shared chats, devices and
-  what runs by itself apart, and puts what needs you on top. A device there shows what it can do, what it
-  measures and its firmware. A menu on each row renames, pins, shares,
-  archives or starts it afresh. Give a chat a name, an icon and a purpose, and Tavi keeps to it there.
-  A chat you are done with is archived, or deleted for good with its files and what it
-  taught ([Web UI](docs/WEB-UI.md#deleting-a-chat)), there or with `tavi tasks delete`.
-- **Use the web.** Search, fetch pages, or drive a real browser, by sight where
-  a page needs it (a screenshot only when an action changed the page;
-  `browser.visionMarks` chooses whether it carries ref badges). When a site
-  needs a sign-in or a CAPTCHA, you take over the page and hand it back.
-- **Read documents, photos, video and voice.** PDFs, scanned pages (English, and Bulgarian in a `bg` workspace) and forms;
-  video frames, transcripts and movement, and voice messages you send from a
-  channel or attach in the web chat, all processed locally; and the photos you attach or send from a
-  channel, which the chat's model looks at (the web chat shrinks a phone's photo before it is uploaded, and its camera button takes one). A device's camera and your Mac's screen can read text and codes too, locally.
-- **Connect your apps.** Google Calendar and Gmail, Todoist, Linear, Notion and
-  any [MCP](docs/MCP.md) server, each with tools you review before a chat can
-  use them. Settings → Apps has them beside your channels, each with a page of its own ([Apps](docs/APPS.md)).
-- **At home, on every device** ([the guide](docs/FAMILY-HUB.md)). `tavi hub on` opens the web canvas to the
-  computers, phones and tablets of your home network, where you sign in with a
-  name and a password ([CLI](docs/CLI.md#tavi-hub)), and `tavi hub tailscale on` adds an HTTPS address that works away from home and lets a phone keep Tavi on its home screen and use its microphone and camera (or put [a reverse proxy of your own](docs/CLI.md#behind-a-reverse-proxy) in front). Add another device by scanning a QR code, see your devices, and sign one
-  out from another. Settings → Access shows where Tavi can be opened from, and turns Tailscale on. Settings → People invites each person of the home with a link or
-  a QR code ([Web UI](docs/WEB-UI.md#people)), and they choose their own password,
-  name, language and time zone. Somebody you allowed on a messaging channel can be invited too, and keeps the chats and memory they have. Share a chat with some of them or with everyone ([Web UI](docs/WEB-UI.md#sharing-a-chat)): each message carries its sender's name, and nobody's private memory is used there. Everyone approves what their own chats ask, and what somebody you take out left is erased after 30 days. It is off until you turn it on, at setup or later. `tavi service unit --ui` keeps
-  the page up after a restart of the computer ([OPERATIONS](docs/OPERATIONS.md#running-the-owner)). `tavi door on` opens a listener for the home's own small boards and sensors ([how to put some around your home](docs/use-cases/run-and-maintain/put-small-devices-around-your-home.md)), and `tavi device pair` lets one in with a code; a board with an id of its own is found on your network, or on a cable, and joined with the setup code on its label, then waits until you say what it is to be (Settings → Home devices, or `tavi device join`, `waiting` and `accept`, [DEVICE](docs/DEVICE.md#a-unit-that-joins-with-a-ticket)), can be given another network, or a new code for a lost label, over a cable, is told to erase what your home gave it when you remove it, gets its old place back when it joins again after a reset, finds Tavi again when its address changes, and takes a new certificate with no new set-up (`tavi door renew`), while one without Wi-Fi, such as an Arduino Uno, is plugged into the computer itself on macOS or Linux, says who it is once you have Tavi look at its port, and waits for you too (Settings → Home devices, or `tavi device plug`, [DEVICE](docs/DEVICE.md#a-board-on-a-cable)); a board on your network can carry the lines of others plugged into it ([DEVICE](docs/DEVICE.md#a-board-plugged-into-another-board)), the frames of a paired screen ([DEVICE](docs/DEVICE.md#a-screen-a-board-carries)), and the lines of a motion controller once it passed your check (`tavi device check-controller`, [DEVICE](docs/DEVICE.md#a-controller-a-board-carries)); what a board says it is waits for you to approve it (Settings → Home devices, or `tavi device show` and `approve`), and then its own chat is told what it is and it may report the air and light, whatever else it measures (soil moisture, a weight), whether somebody is there, its buttons and its battery: Home answers "How warm is it?" with what the device last measured, so does any other chat of yours, or another device's, that you let read it (Settings → Home devices, or `tavi device permit`, [DEVICE](docs/DEVICE.md#which-chats-may-read-a-device)), and each can have a device say something aloud where it stands, show a few words on its screen, look through its camera or do what it can of itself, once you said yes ([DEVICE](docs/DEVICE.md#having-a-device-say-show-look-or-do-something)), its head is pointed by name once that was said there, its arm moved only while somebody is there, and anybody there stops it ([DEVICE](docs/DEVICE.md#having-a-device-move)), how loud or bright one is you say in a chat, on its page or with `tavi device setting`, and one that was asleep has it once it wakes ([DEVICE](docs/DEVICE.md#what-a-device-is-set-to)), and the heartbeat says when one goes quiet or its battery is nearly empty ([DEVICE](docs/DEVICE.md#what-a-named-device-senses)); words typed on a board that has keys go to its device's chat, and the reply comes back to that board as text; one with a small screen shows the time, your reminders and what waits for your yes ([DEVICE](docs/DEVICE.md#words-typed-on-a-board)); ask a board with a camera what it sees, and it takes one picture for a local model to look at ([DEVICE](docs/DEVICE.md#what-a-named-device-sees)); hold the button of a board with a microphone and say it, in English or Bulgarian, once speech is set up on Tavi's computer (`tavi setup speech`), and it is heard there and nowhere else ([DEVICE](docs/DEVICE.md#talking-to-a-board)); one with a speaker says the reply aloud, until you press a button, and rings your timers ([DEVICE](docs/DEVICE.md#what-a-board-says-aloud)); each device has one chat for good, which starts fresh after a quiet spell and keeps what was said ([DEVICE](docs/DEVICE.md#devices-by-name)), and can have a language, a voice and tools of its own (`tavi device speech`, [DEVICE](docs/DEVICE.md#how-it-speaks)).
-- **Let your chats write to each other.** Give a chat a short name, and another of yours can
-  leave it a message, or ask it something and quote its answer: you are asked first, unless you let that chat do it ([CLI](docs/CLI.md#tavi-chats)). A device in another room
-  can be asked too, and says its answer aloud there ([Device](docs/DEVICE.md#a-devices-chat-and-the-others)). In a home where several people have accounts it
-  answers as the household, from nobody's own memory, reminders or private accounts, unless you give it to one person ([Device](docs/DEVICE.md#in-a-household)). Its buttons and sensors can stop or start something at another with no agent asked, by rules that you make or that its maker suggests ([Device](docs/DEVICE.md#what-a-device-sets-off-by-itself)).
-- **Work without you.** Reminders, schedules, multi-agent research routines
-  that publish cited reports, and a heartbeat that checks on things and tells
-  you only what needs you.
-- **Remember, with your say.** Tavi proposes memories and skills; nothing is
-  kept until you approve it, and every answer can show what it drew on.
-- **Start from an idea.** 65 ready-to-run everyday templates across 19 areas,
-  from meal plans to job searches.
-- **Languages.** English or Bulgarian: the canvas, the terminal, chat apps, the
-  agent's replies and plugins follow the language you choose, and in a household
-  each person may choose their own ([LANGUAGES](docs/LANGUAGES.md), [Use Tavi in Bulgarian](docs/use-cases/run-and-maintain/use-tavi-in-bulgarian.md)).
+- **Chat where you are**: a browser, a terminal, Telegram, Gmail or Discord.
+- **Work with your files and code**, with a diff you approve and a sandbox.
+- **Use the web**: search, read pages, or drive a real browser you can take over.
+- **Read** documents, photos, video and voice messages, on your own computer.
+- **Connect your apps**: calendar, mail, Todoist, Linear, Notion and any
+  [MCP](docs/MCP.md) server.
+- **For everyone at home**: each person has their own chats and memory, and some
+  can be shared ([FAMILY-HUB](docs/FAMILY-HUB.md)).
+- **On your own devices**: small boards that listen, speak, show, sense and move,
+  in any room ([DEVICE](docs/DEVICE.md)).
+- **Work without you**: reminders, schedules, research that cites its sources, and
+  a check that tells you only what needs you.
+- **Remember, with your say**: nothing is kept until you approve it.
+- **In English or Bulgarian**, each person their own.
 
-The [how-to guides](docs/use-cases/README.md) show each of these one task at a
-time, with the real screens.
+[Everything it does](docs/FEATURES.md) is one long list, and the
+[how-to guides](docs/use-cases/README.md) show each task with the real screens.
 
 ## Why Tavi
 
@@ -172,99 +176,6 @@ ask ([MEMORY](docs/MEMORY.md)).
 reference and the how-to guides are all checked on every run. The full picture
 is in [ARCHITECTURE](docs/ARCHITECTURE.md).
 
-## Quick install
-
-On **macOS, Linux or WSL2**, install the latest release:
-
-```bash
-curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | sh
-```
-
-On **Windows 11** (24H2 build 26100.9278+, 25H2 26200.9278+, or 26H2 26300.9550+, x64 or ARM64) in PowerShell:
-
-```powershell
-irm https://github.com/atanasster/tavi/releases/latest/download/install.ps1 | iex
-```
-
-Nothing has to be there before: the release's archive for your system (macOS,
-Linux with glibc, or Windows 11, each on x64 or ARM64; about 130 MB) brings a
-Node.js of its own. Both installers check it against the release's
-`SHA256SUMS`, unpack it into one private tree (`~/.tavi/app` on macOS/Linux,
-`%LOCALAPPDATA%\Programs\tavi\app` on Windows), and put `tavi` on your `PATH` (`~/.local/bin/tavi` or `%LOCALAPPDATA%\Programs\tavi\bin\tavi.cmd`), with Playwright and
-Chromium for the browser tools. Releases are checked by HTTPS plus the
-release's own `SHA256SUMS` and are not yet signed, so the check catches a
-damaged or mismatched download but not a release altered at its source. By
-default it installs every pack. On a small device, `TAVI_INSTALL_PROFILE=device` installs Tavi's core alone, and
-`TAVI_PACKS=pdf,telegram` adds packs (each with the packs it needs; core is
-always there):
-
-```bash
-curl -fsSL https://github.com/atanasster/tavi/releases/latest/download/install.sh | TAVI_INSTALL_PROFILE=device TAVI_PACKS=pdf sh
-```
-
-On a first install, `TAVI_PACKS` alone installs core and the packs listed; a
-pack the release does not have is refused, with the list of the ones it has.
-Run the installer again to update: it keeps the packs
-`~/.tavi/app/.tavi-install.json` lists and updates them all together;
-`TAVI_PACKS` adds to them, and `TAVI_INSTALL_PROFILE` starts again from a
-profile. (`TAVI_PROFILE`, the device preset `tavi serve` reads, does not choose
-packs.) An install from before packs is updated as a full one, every pack
-kept; to slim it, see
-[Upgrading to packs](docs/OPERATIONS.md#upgrading-to-packs-and-slimming-an-install).
-Your data directory is not touched. `TAVI_VERSION=0.6.3` picks a
-release, `TAVI_HOME` and `TAVI_BIN_DIR` move the install (two installs side by
-side each need their own), and `TAVI_SKIP_CHROMIUM=1` never downloads
-Chromium with the install, and with npm leaves Playwright out too (as does an install without the `browser` pack). On Linux, `tavi doctor` names
-any system library Chromium lacks (a stock WSL Ubuntu has none of `libnss3`), with
-`sudo npx playwright install-deps chromium` ([BROWSER](docs/BROWSER.md)). The install
-before an upgrade is kept, and `TAVI_ROLLBACK=1` goes back to it, downloading
-nothing ([Going back](docs/OPERATIONS.md#going-back-to-the-release-before)).
-An install that is interrupted (Ctrl-C, a closed terminal or SSH session) cleans
-up after itself, and the next run takes over a lock an installer killed outright
-left behind; a marker that cannot be read is repaired by `TAVI_PACKS`. An install
-carries no other operating system's binaries, and the installer has new terminals
-find `tavi` where no `PATH` has it yet, after saying so (`TAVI_NO_PATH=1` leaves
-`PATH` alone). On a terminal a first install ends by starting Tavi
-(`TAVI_NO_START=1` does not).
-
-`TAVI_USE_NODE=1` installs with npm on your own Node.js `>= 24.15.0` instead,
-at the third-party versions the release's `tavi-lock.json` pins and without
-running any package's install script. So does an upgrade of an install made that
-way (`TAVI_USE_NODE=0` moves it to the archive), and a system with no archive,
-such as Alpine or a 32-bit one. Packs you choose are installed with the
-archive's own npm.
-
-To build from source instead:
-
-```bash
-git clone https://github.com/atanasster/tavi.git
-cd tavi
-pnpm install
-pnpm run build
-alias tavi="node $(pwd)/scripts/tavi.mjs"
-```
-
-Connect a model, then start the owner and open a chat:
-
-```bash
-tavi onboard     # pick a model; the other steps are optional
-tavi serve       # the owner; leave it running
-tavi chat        # in another terminal, or: tavi ui
-```
-
-`tavi onboard` first asks which language Tavi speaks to you in (English or
-Bulgarian; Enter keeps English, see [LANGUAGES](docs/LANGUAGES.md)), then
-whether you or your household will use it. The web canvas asks both in Welcome,
-and has the language in Settings → Account too. It finds a
-key in your environment or a local Ollama, and can sign you in to OpenRouter. Its optional steps include voice messages: with
-`tavi serve` running, it installs whisper.cpp and FFmpeg with Homebrew and
-downloads a speech model, so a voice message is transcribed on this computer.
-For servers and scripts, `tavi setup --non-interactive`
-does the same from flags, including `--local-only` and `--first-byte-timeout`
-for a model server on your own network; a failed run is retried on the same
-connection ([ONBOARDING](docs/ONBOARDING.md)). To start Tavi at
-login, see [OPERATIONS](docs/OPERATIONS.md).
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/terminal/chat-round-dark.svg">
   <img src="docs/assets/terminal/chat-round.svg" alt="tavi chat replaying a turn: an approval round approved, two browser sessions opened, the task completed">
@@ -314,99 +225,16 @@ closes, `tavi serve` with it; `tavi doctor`, `tavi service unit` and
 `.wslconfig` has them. On Windows, a `tavi serve` started over SSH says that clients
 in that session cannot reach it: start it from the desktop or the logon task.
 
-**Small devices.** On a 2–4 GB board or mini-PC, `tavi serve --low-memory`
-runs SQLite in-process with a small cache, `tavi config set tools.profile compact`
-keeps a short tool list for a 16K local model, `tavi serve --profile device`
-suits a board that speaks its replies (it answers under the voice prompt), `tavi service unit --model-server llama`
-keeps the board's `llama-server` (or Ollama) running and started before the owner (run as a normal user,
-`tavi service unit` renders a `systemctl --user` unit that runs as you; `--scope system --user <name>` for a
-system one), and Tavi also runs under Bun. [Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)
-walks through it.
-
-**Physical agent.** A small board with a microphone and a speaker becomes
-something you talk to, on its own local model: a sidecar program hears and
-speaks (not shipped with Tavi yet), and the owner answers a spoken turn a
-sentence at a time while the model still writes (short commands such as "look
-left", "volume to six" or "pause the sensors" it reads itself, with no model), stops when you talk over it
-(a "mm-hm" only pauses it, and the model remembers only what you heard), and
-takes a spoken "yes" only for what a voice may approve, with a confirm button
-for the rest. It answers in the language you speak, English or Bulgarian, says
-a short filler such as "One moment." while a slow tool runs, says so when a
-turn fails or it did not catch what you said, and stays muted across a
-restart. Turning on `voice.shortFirstChunk`, and for English
-`voice.speculativePrefill`, with `tavi config set` makes it start speaking
-sooner; `voice.moodTag` lets the reply's own mood show on its face, and
-`voice.ignoreDirections` (such as `130..160:tv`) keeps it from acting on the
-television's words, with a microphone array that says where speech came from;
-of two devices that hear you, the first to bring your words answers;
-say "I wasn't talking to you" when it answers the television, and it proposes
-that sector for you to approve.
-`voice.hints` (such as `Zlatina~Slatina`) and approved `voice.hint.*` memories
-tell its recogniser the names to expect; a hint that reads as an instruction is refused.
-`tavi device simulate` tries the whole conversation with no hardware
-(`--script` adds timing, talking over it, and sensor readings with their
-details, such as `{"sensor": "audio.direction", "data": {"azimuthDeg": 45}}`), and `tavi device ui` opens its
-web UI for setup and approvals, over SSH or on the local network. When the board
-runs hot or short of memory, the owner asks its sidecar to ease off (`device.qos`,
-which the simulator prints). A screen beside it shows the agent's face, the
-captions and the approval it was asked, answered with a touch (`tavi device
-simulate --display panel` tries one); an approval left unanswered never blocks the
-next thing you say, which moves past it; a tablet on your network can show its face too, at `/display/` on the canvas's
-address, paired once with `tavi display pair`, and a plugin can drive a screen that cannot draw, such as an e-ink frame. The agent can show a short message on a screen, or ask a question you answer with a tap or a word. [Talk to Tavi on a small device](docs/use-cases/run-and-maintain/talk-on-a-small-device.md)
-walks through it, and [DEVICE.md](docs/DEVICE.md) covers the rest. With a
-camera, it can look when you ask what it sees (on a local vision model it takes the
-picture before the model is asked, so the model is asked once, and sizes the picture to
-what `tavi models bench --vision` measured your board reads within `camera.glanceBudgetMs`; `tavi setup vision` names a small, permissively licensed vision model for the board's memory and prints how to fetch, check and serve it as a connection of its own bound to the `vision` role (on a 2 or 4 GB board the default too, which Home looks with), which also describes pictures for a chat whose model reads none; ask for a closer look,
-or at one side of what it sees, and it asks the camera for that; its detector's objects ride along, and "is anyone there?" or "is the door open?" it answers from its sensors with no model) and greet whoever comes in
-(never in its quiet hours, `sensor.quietHours`, which follow your heartbeat's
-hours or default to 22:00–08:00), chime and say so when a smoke alarm or the
-doorbell goes, and, with `sensor.decide on`, hold the doorbell until you are
-off a call (`tavi device status --decisions` says what it decided and why);
-what you stop it saying it waits longer to say again, and with `sensor.learn
-on` it learns when you want it (`tavi sensor review` shows what it learned);
-a board with a ranger, an IMU, a radar or a battery gauge reports them too (how far the
-nearest thing is, a drop ahead, how it leans, a tap, which `sensor.onTap` can answer, a
-fall, where a radar places people, its own battery);
-Home hears in one line what its sensors measure, and the heartbeat keeps
-what can wait until you are back (on your own computer too, from its idle time,
-a call or Do Not Disturb with `sensor.os`, or from a Shortcut with `tavi sensor
-report os.focus on`: [Let Tavi know when you are busy](docs/use-cases/run-and-maintain/let-tavi-know-when-you-are-busy.md)),
-a board of your own that watches a door, a leak, smoke, carbon monoxide or whether somebody is in tells
-the home so, each with the room and the name you give it, and one that is not heard is never called closed or quiet
-(it is no certified alarm: keep a detector that sounds by itself),
-and it reads the Home Assistant entities you list, presence, doors and windows,
-alarms and readings, with `tavi sensor source add home-assistant` (or from
-Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`, or
-from a Matter server you run, `tavi sensor source add matter`):
-[Connect your home's sensors](docs/use-cases/run-and-maintain/connect-your-homes-sensors.md).
-List a Home Assistant camera by name (`tavi camera add home-assistant --entity camera.front_door
---name "front door"`) and Tavi can look through it when you ask, on a local vision model.
-Its pictures go only to a model on a local connection:
-[Give Tavi a camera](docs/use-cases/run-and-maintain/give-tavi-a-camera.md). With motors and a small controller board,
-it turns, drives and points its camera when you ask: each move waits for its
-button, and "stop" stops everything at once without the model, as does
-lifting the device. A version 3 controller's head also moves a little on its
-own, a nod as you finish speaking, a look toward your voice and a sway with
-Tavi's own as it speaks, inside a small envelope (`expressive`, on by default); with `tavi config set motion.reflexes
-faceVoice,stopOnPickup,expressive` it turns fully toward whoever speaks:
-[Let Tavi move](docs/use-cases/run-and-maintain/let-tavi-move.md). If you write the board's firmware yourself
-([DEVICE.md](docs/DEVICE.md#writing-a-controllers-firmware)), `tavi device check-controller /dev/ttyACM0` checks it against the protocol on the board and reports the
-numbers Tavi relies on, how fast it stops and how soon it stops on its own when Tavi falls silent; for a screen on the board,
-`tavi device check-display /dev/ttyACM0` checks it against the rules every screen keeps
-([DEVICE.md](docs/DEVICE.md#writing-a-display)), asking you to tap or hold its cards and reading what comes back. A sidecar you write yourself, in any language, is checked the same way:
-`tavi device check-sidecar` stands in for the owner on the device endpoint and checks the handshake, a turn, a
-reconnect and an approval ([DEVICE.md](docs/DEVICE.md#conformance)). What a device you make declares of itself, the same on every unit, is a manifest
-([DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)): `tavi device check-manifest <file>` checks one and prints its digest; what a small board and Tavi say to each other is in
-[LINK.md](docs/LINK.md), and `tavi device check-link` holds a board's firmware to it, on your network or on a cable. To see how a sidecar eases off under load, start the
-owner with `--simulate` and force the board's load with `tavi device simulate-qos minimal` (`tavi device status` shows the
-load in force, the mute switch and what the controller reported); `tavi device simulate-clock --reset` puts a stepped clock back.
+A 2–4 GB board runs Tavi too, with a model on it or on another computer
+([Run Tavi on a small device](docs/use-cases/run-and-maintain/low-memory-devices.md)).
 
 ## Commands
 
 | Command | What it does |
 | :--- | :--- |
 | `tavi onboard` / `setup` | Set up what is still open / go through every step again |
-| `tavi serve` | Start the owner |
+| `tavi start` / `stop` | Run Tavi in the background and open its page / stop it |
+| `tavi serve` | Run the owner in this terminal |
 | `tavi chat` / `ui` / `run` | Terminal UI / web canvas / one task per command; an install without the `terminal-ui` or `web-ui` pack (a core-only one has neither) says how to add it. A new chat whose message opens with `@name` runs as that agent (`tavi agents`); `tavi chat --private` starts a private chat without opening Home |
 | `tavi remote connect` | Use the owner on another computer (a Mac mini, a server) from this one, over SSH |
 | `tavi needs` / `approvals` / `answer` | What waits on you, and how to answer it |
@@ -416,7 +244,7 @@ load in force, the mute switch and what the controller reported); `tavi device s
 | `tavi models replace <connection>/<model> --with <model>` | Move every use of a model (defaults, roles, routines, heartbeats, chats) to another, after listing them and asking (chats that ran on a local connection stay put when the new model is remote); Settings → Models has a Replace button for models that retire |
 | `tavi models sync` | With a free [Rhumb](https://rhumbdata.com) key (`RHUMB_KEY`), say which models in use retire or change, and what could replace them; `serve` checks daily, and `tavi doctor`, Settings → Models, the chat's model picker and `/models` show it |
 | `tavi search` | The web search services: add, test, turn off, and `order` which is asked first (Settings → Abilities → Web search does the same) |
-| `tavi doctor` / `logs` / `backup` | Health, logs and backups |
+| `tavi doctor` / `logs` / `backup` / `uninstall` | Health, logs, backups, and removing Tavi |
 | `tavi inspect` | Watch what the running owner does, as ids and numbers: each run, what a model call was given and cost, the memory a turn used and proposed, heartbeat ticks, routine runs and a device's decisions and load; never a prompt, reply or memory's words ([INSPECT.md](docs/INSPECT.md)) |
 
 Every command has `--help` and takes `--format text|json`. The full reference
@@ -429,6 +257,7 @@ Every guide, grouped by what you came to do, is in
 
 | Guide | What it covers |
 | :--- | :--- |
+| [FEATURES](docs/FEATURES.md) | Everything Tavi can do, in one list |
 | [How-to guides](docs/use-cases/README.md) | Short, illustrated guides, one task each |
 | [CONCEPTS](docs/CONCEPTS.md) | The owner, chats, workspaces, memory, tools and the glossary |
 | [FAMILY-HUB](docs/FAMILY-HUB.md) | Tavi for everyone at home: accounts, invites, an encrypted address, shared chats |

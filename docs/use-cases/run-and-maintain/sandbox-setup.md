@@ -3,7 +3,7 @@
 Make sure the commands Tavi runs for you are confined: check the sandbox, see what it bounds, and, on Linux, run the one-time setup it asks for. About five minutes on macOS or Windows 11, ten on Linux.
 
 > **Uses:** the sandbox check (`tavi sandbox check`) · the health report (`tavi doctor`) · Linux setup (`tavi sandbox setup`)
-> **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](../get-started/install.md)) · on Linux, an account that can use `sudo` once
+> **Before you start:** Tavi installed ([Install Tavi with one command](../get-started/install.md)) · on Linux, an account that can use `sudo` once
 
 ## 1. Check the sandbox
 
@@ -80,5 +80,5 @@ There is no unconfined fallback: where the sandbox is unavailable, shell command
 
 - [Sandbox options for operators: terminals, local listeners, TLS inspection](sandbox-operator-options.md)
 - [Check Tavi's health and free a stuck task](health-check.md)
-- [Install Tavi and put it on your PATH](../get-started/install.md)
+- [Install Tavi with one command](../get-started/install.md)
 - Reference: [SANDBOX.md](../../SANDBOX.md#checking-and-setting-up-a-host), [CLI.md](../../CLI.md#tavi-sandbox)

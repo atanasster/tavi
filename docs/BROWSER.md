@@ -56,11 +56,14 @@ stock WSL Ubuntu has no `libnss3` or `libnspr4`). `tavi doctor` checks the
 installed Chromium and its headless shell with `ldd` and names what is missing
 (`browser.chromium: "missing-libraries"`, with the fix in `browser.install`),
 and a browser that cannot start says the same instead of "the browser has been
-closed". Install them as root from where Tavi is installed:
+closed". Install them as root, with the Node.js Tavi brought:
 
 ```bash
-sudo npx playwright install-deps chromium
+sudo ~/.tavi/node/bin/node ~/.tavi/app/node_modules/playwright/cli.js install-deps chromium
 ```
+
+In an install made with npm, or a source checkout, it is
+`sudo npx playwright install-deps chromium` from where Tavi is installed.
 
 The browser is the `browser` pack's: its engine (`@tavi/plugin-browser`), the
 live view (`@tavi/plugin-browser-view`) and the site skills

@@ -46,7 +46,7 @@ walkGuide("run-and-maintain/upgrade", {
     },
     "install-the-new-build": async (walk) => {
       walk.unwalked(
-        "git pull, pnpm install and pnpm run build: they would change the Tavi this machine runs; the walk runs the current build",
+        "the installer, or git pull and a build: they would change the Tavi this machine runs; the walk runs the current build",
       );
       const screen = await walk.terminal({ title: "tavi --version", args: ["--version"] });
       expect(screen.join("\n")).toMatch(/^tavi \d+\.\d+\.\d+ \([0-9a-f]{12}\)$/m);

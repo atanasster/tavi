@@ -3,7 +3,7 @@
 Give Tavi the one thing it needs to answer you: a model. Pick a provider, give it a key once, and Tavi checks the model with a short request before it uses it. About two minutes.
 
 > **Uses:** setup (`tavi onboard`, `tavi setup`) · model connections (`tavi models list`) · Tavi's credentials file
-> **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](install.md)) · a key from a model provider such as OpenRouter or Anthropic, or Ollama running on this computer
+> **Before you start:** Tavi installed ([Install Tavi with one command](install.md)) · a key from a model provider such as OpenRouter or Anthropic, or Ollama running on this computer
 
 ## 1. Start setup
 
@@ -66,7 +66,7 @@ Your key goes into Tavi's credentials file (`0600`), never into a command line, 
 
 ## Related
 
-- [Install Tavi and put it on your PATH](install.md)
+- [Install Tavi with one command](install.md)
 - [Have your first conversation in the terminal](first-chat.md)
 - [Open the web canvas and walk through Welcome](web-canvas-tour.md)
 - Reference: [ONBOARDING.md](../../ONBOARDING.md), [CLI.md](../../CLI.md#tavi-models)

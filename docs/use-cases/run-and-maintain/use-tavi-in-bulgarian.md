@@ -3,7 +3,7 @@
 Choose Bulgarian once and the whole workspace follows it: setup, the web canvas, Tavi's answers, your Telegram chat and the terminal. About five minutes.
 
 > **Uses:** the workspace's language (`tavi config set workspace.locale bg`) · **Settings → Account** in the canvas · channels (Telegram)
-> **Before you start:** Tavi installed ([Install Tavi and put it on your PATH](../get-started/install.md)) · for step 4, your Telegram bot, paired to you ([Connect a Telegram bot](../channels/pair-telegram.md))
+> **Before you start:** Tavi installed ([Install Tavi with one command](../get-started/install.md)) · for step 4, your Telegram bot, paired to you ([Connect a Telegram bot](../channels/pair-telegram.md))
 
 ## 1. Choose Bulgarian when you set up
 

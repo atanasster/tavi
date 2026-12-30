@@ -10,6 +10,7 @@ with the [README](../README.md) to install and run Tavi, then
 
 | Guide | What it covers |
 | :--- | :--- |
+| [FEATURES](FEATURES.md) | Everything Tavi can do, in one list |
 | [How-to guides](use-cases/README.md) | Short, illustrated guides, one task each, with the real screens |
 | [CONCEPTS](CONCEPTS.md) | The owner, chats, workspaces, memory, tools and the glossary |
 | [USECASES](USECASES.md) | What Tavi is for, surface by surface, and the 65 everyday ideas |

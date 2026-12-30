@@ -43,7 +43,7 @@ tavi setup --non-interactive --preset ollama --model qwen2.5-coder:32b
 ```
 
 - `--preset ollama` needs no key, and its connection is marked local-only.
-- `--preset custom --base-url <url>` takes any OpenAI-compatible endpoint. A local one (a loopback address, or `--local-only`) needs no key.
+- `--preset custom --base-url <url>` takes any OpenAI-compatible endpoint. A local one (a loopback address, or `--local-only`) needs no key; `--first-byte-timeout <s>` gives a slow one longer for its first word.
 - `--preset anthropic` speaks Anthropic's own Messages API, with prompt caching ([CONFIGURATION.md](CONFIGURATION.md)).
 
 A required step left open exits `3` and names the flag it needs; `--json` answers with the exit, the missing flag, what comes next and the checklist. `--channel-secret <channel>:<field>=<path>` (repeatable: `--channel-secret telegram:token=bot.token`) adds that channel on a running owner, with each field read from its file, and leaves pairing to `tavi channels link <channel>` (or `tavi channels pair <channel>`). With no owner running, a channel step exits `4`: a channel lives in the owner.

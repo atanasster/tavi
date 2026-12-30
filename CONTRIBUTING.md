@@ -15,6 +15,26 @@ pnpm install
 pnpm run build
 ```
 
+On WSL2 clone into your Linux home folder, not a Windows drive under `/mnt`. Then
+make `tavi` a command, in a file your shell reads (`~/.zshrc`, `~/.bashrc`), from
+the repository's folder:
+
+```bash
+echo "alias tavi=\"node $(pwd)/scripts/tavi.mjs\"" >> ~/.zshrc
+```
+
+On Windows, in PowerShell, as a function in your `$PROFILE` (the first line makes
+the file where there is none yet):
+
+```powershell
+if (!(Test-Path $PROFILE)) { New-Item -ItemType File -Force -Path $PROFILE }
+Add-Content $PROFILE "function tavi { node `"$((Get-Location).Path)\scripts\tavi.mjs`" @args }"
+```
+
+Before `tavi serve`, `chat`, `ui`, `onboard` and `setup`, `scripts/tavi.mjs`
+rebuilds what changed in your checkout since the last build
+(`TAVI_NO_REBUILD=1` skips that check).
+
 ## Check your change
 
 ```bash

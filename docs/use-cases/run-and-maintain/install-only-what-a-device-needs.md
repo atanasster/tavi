@@ -3,7 +3,7 @@
 Put Tavi's core alone on a small device, then add the packs it needs, such as PDF reading, take out the ones it no longer needs, and go back if a change went wrong. About ten minutes.
 
 > **Uses:** the prebuilt installer (`TAVI_INSTALL_PROFILE=device`) · the packs (`tavi plugins available`, `tavi plugins install <pack>`, `tavi plugins remove <pack>`) · going back (`tavi plugins install --rollback`)
-> **Before you start:** macOS, Linux, Windows 11, or WSL2 with Node.js 24.15.0 or later and npm · a network connection for the first install (a later pack can come from a release folder, offline) · Tavi not yet installed with the prebuilt installer, or installed by it before ([Install Tavi](../get-started/install.md#a-prebuilt-release-instead))
+> **Before you start:** macOS, Linux, Windows 11, or WSL2 · a network connection for the first install (a later pack can come from a release folder, offline) · Tavi not yet installed with the prebuilt installer, or installed by it before ([Install Tavi](../get-started/install.md))
 
 ## 1. Install the core alone
 
@@ -71,7 +71,7 @@ Packs change only in an install the prebuilt installer made: in a copy of Tavi b
 
 ## Related
 
-- [Install Tavi and put it on your PATH](../get-started/install.md)
+- [Install Tavi with one command](../get-started/install.md)
 - [Run Tavi on a small device](low-memory-devices.md)
 - [Upgrade Tavi and its shipped instructions](upgrade.md)
 - Reference: [PLUGINS.md](../../PLUGINS.md#built-in-plugins), [CLI.md](../../CLI.md#tavi-plugins), [OPERATIONS.md](../../OPERATIONS.md)

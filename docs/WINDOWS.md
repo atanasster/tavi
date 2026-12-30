@@ -56,15 +56,15 @@ Environment variables mirror `install.sh`:
 | `TAVI_NO_PATH` | `0` | `1` leaves your user `PATH` unchanged |
 | `TAVI_NO_START` | `0` | `1` does not end a first install with `tavi start` |
 
-Then verify the sandbox and set up a model:
+A first install ends with Tavi running and its page open in your browser, where
+you choose a model; `tavi start` opens it again. In a new terminal, check the
+sandbox:
 
 ```powershell
 tavi sandbox check
-tavi onboard
-tavi serve
 ```
 
-In another terminal, run `tavi chat` or `tavi ui`. The data directory is
+`tavi chat` is the same Tavi in the terminal. The data directory is
 `%LOCALAPPDATA%\tavi` unless `--data-dir` or `TAVI_DATA_DIR` names another.
 Manage capability packs after install with `tavi plugins available`,
 `tavi plugins install <pack>`, and `tavi plugins remove <pack>`.
@@ -176,8 +176,8 @@ install Tavi inside the distribution as on Linux ([README](../README.md#quick-in
 wsl --install
 ```
 
-- Inside the distribution install Node.js 24.15.0 or later and `bubblewrap`,
-  `socat` and `ripgrep` for the sandbox, then run `tavi sandbox check`.
+- Inside the distribution install `bubblewrap`, `socat` and `ripgrep` for the
+  sandbox, then run `tavi sandbox check`. The installer brings Node.js.
 - Keep the data directory on the Linux filesystem (`~/.local/share/tavi`).
   Every command that opens it refuses one on a Windows drive under `/mnt` (or
   any other 9p mount).
