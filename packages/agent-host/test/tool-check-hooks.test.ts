@@ -923,6 +923,29 @@ describe("independent read-only calls, run by run", () => {
     }
   });
 
+  it("asks a model not to think while models.ollamaThinking is off, on every call of the turn", async () => {
+    for (const [ollamaThinking, thinking] of [
+      [async () => false, "off"],
+      [async () => true, undefined],
+      [undefined, undefined],
+    ] as const) {
+      const { handler } = gauge(1);
+      const { model } = stepOf(reads(1));
+      const asked: ModelRequest["thinking"][] = [];
+      const noting: ModelPort = {
+        stream: async (request, options) => {
+          asked.push(request.thinking);
+          return await model.stream(request, options);
+        },
+      };
+      await adapter(noting, [], NO_TURN_HOOKS, [], {
+        tools: timedWith(handler),
+        ...(ollamaThinking === undefined ? {} : { ollamaThinking }),
+      }).admit({ context, operationKey: `op-think-${String(thinking)}`, kind: "start", prompt: "read one" });
+      expect(asked).toEqual([thinking, thinking]);
+    }
+  });
+
   it("keeps the first of two calls on one browser session early, the second after it, and runs none twice", async () => {
     const running = new Map<string, number>();
     let overlap = false;

@@ -33,6 +33,7 @@ const CONFIG_KEYS = [
   "scheduled.monthlyTokenBudget",
   "models.promptLayout",
   "models.toolDeferral",
+  "models.ollamaThinking",
   "tools.profile",
   "tools.voiceCore",
   "tasks.home",
@@ -177,6 +178,9 @@ Keys:
                              built-ins (routines, PDF, plugins, …) wait behind
                              tools.search under v2. auto defers them unless
                              the chat runs on a local model. Default: auto
+  models.ollamaThinking      on or off: whether a chat's model on Ollama thinks
+                             before it answers. On, a small model can take
+                             minutes over one step. Default: off
   tools.profile              auto, full, compact or voice: upfront tool set
                              for attended chats. compact keeps ~10 core tools
                              up front and defers everything else behind

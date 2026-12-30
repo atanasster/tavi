@@ -10,6 +10,7 @@ const effectiveOf = (settings: Settings): WorkspaceSettingsAnswer["effective"] =
   activitySummaries: settings.activitySummaries !== false,
   skillSuggestions: settings.skillSuggestions !== false,
   toolDeferral: settings.toolDeferral ?? "auto",
+  ollamaThinking: settings.ollamaThinking === true,
   tasksHome: settings.tasksHome ?? "tavi",
   browserNoThumbnailHosts: [...(settings.browserNoThumbnailHosts ?? DEFAULT_BROWSER_NO_THUMBNAIL_HOSTS)],
   travelFlightSearch: settings.travelFlightSearch !== false,

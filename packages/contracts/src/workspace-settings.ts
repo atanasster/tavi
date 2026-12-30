@@ -432,6 +432,11 @@ export const WorkspaceSettingsSchema = z.strictObject({
   promptLayout: PromptLayoutSchema.optional(),
   /** Whether attended chats defer rarely used built-ins behind `tools.search` (`ToolDeferral`). Absent: `auto`. */
   toolDeferral: ToolDeferralSchema.optional(),
+  /**
+   * Whether a chat's model on Ollama thinks before it answers (`models.ollamaThinking`). Absent: off. A small model
+   * can think for minutes over one step, and chose no better tool for it.
+   */
+  ollamaThinking: z.boolean().optional(),
   /** Upfront tool profile (`tools.profile`, `ToolProfileSetting`). Absent: `auto`. */
   toolProfile: ToolProfileSettingSchema.optional(),
   /** The tools a `voice` chat is offered (`tools.voiceCore`), by id. Absent: `DEFAULT_VOICE_CORE`. */
@@ -713,6 +718,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "scheduledMonthlyTokenBudget",
   "promptLayout",
   "toolDeferral",
+  "ollamaThinking",
   "toolProfile",
   "voiceCore",
   "tasksHome",
@@ -798,6 +804,11 @@ export function promptLayoutOf(settings: WorkspaceSettings): PromptLayout {
 /** Whether attended chats defer rarely used built-ins (`models.toolDeferral`), the default filling a gap. */
 export function toolDeferralOf(settings: WorkspaceSettings): ToolDeferral {
   return settings.toolDeferral ?? DEFAULT_TOOL_DEFERRAL;
+}
+
+/** Whether a chat's model on Ollama thinks before it answers (default off). */
+export function ollamaThinkingOn(settings: WorkspaceSettings): boolean {
+  return settings.ollamaThinking === true;
 }
 
 /** The workspace's `tools.profile`; `toolProfileFor` says what a chat gets of it. */
@@ -1259,6 +1270,8 @@ export const WorkspaceSettingsAnswerSchema = z.strictObject({
     promptLayout: PromptLayoutSchema.optional(),
     /** Optional only so a page reads an owner from before the deferral setting; this build always sends it. */
     toolDeferral: ToolDeferralSchema.optional(),
+    /** Optional only so a page reads an owner from before this setting; this build always sends it. */
+    ollamaThinking: z.boolean().optional(),
     toolProfile: ToolProfileSettingSchema.optional(),
     /** Optional only so a page reads an owner from before the voice profile; this build always sends it. */
     voiceCore: z.array(z.string().min(1).max(128)).max(VOICE_CORE_MAX).optional(),
@@ -1327,6 +1340,7 @@ export function workspaceSettingsAnswerOf(
       maxOutputTokens: maxOutputTokensOf(record.settings),
       promptLayout: promptLayoutOf(record.settings),
       toolDeferral: toolDeferralOf(record.settings),
+      ollamaThinking: ollamaThinkingOn(record.settings),
       toolProfile: toolProfileOf(record.settings),
       voiceCore: [...voiceCoreOf(record.settings)],
       tasksHome: tasksHomeOf(record.settings),

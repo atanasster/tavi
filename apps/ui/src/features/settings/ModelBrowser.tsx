@@ -1,4 +1,4 @@
-import { RHUMB_CREDENTIAL_REF, servedByOwnBindingOnly } from "@tavi/contracts";
+import { isOllamaBaseUrl, RHUMB_CREDENTIAL_REF, servedByOwnBindingOnly } from "@tavi/contracts";
 import { useState } from "react";
 
 import { hostOf } from "../../lib/format.js";
@@ -23,6 +23,7 @@ import { Confirm } from "../../ui/Confirm.js";
 import { AddConnectionModal } from "./ConnectionSetup.js";
 import { KeyRow } from "./KeyRow.js";
 import { ProviderPage, providerModels } from "./ProviderPage.js";
+import { CommandDetails } from "./CommandDetails.js";
 import { SettingsLink, SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import { VideoAnalyzerStatus } from "./VideoModels.js";
 import { credentialActions } from "./credentials-api.js";
@@ -41,10 +42,12 @@ import {
 import { TargetName, TargetPicker } from "./TargetPicker.js";
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import { useSetting } from "../../hooks/use-setting.js";
+import { useSaveSetting, type HeldSettings } from "./use-workspace-settings.js";
 import { EmptyState } from "../../ui/Empty.js";
 import { Button } from "../../ui/Button.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
-import { ActionRow, type RowDeed } from "../../ui/SettingRow.js";
+import { ActionRow, SwitchRow, type RowDeed } from "../../ui/SettingRow.js";
 import { withParts } from "../../ui/with-parts.js";
 import { useWorkspace } from "../shell/Workspace.js";
 
@@ -246,6 +249,10 @@ export function ModelBrowser({
               );
             })}
           </SettingGroup>
+          {settings.data?.effective.ollamaThinking === undefined ||
+          !data.connections.some((connection) => isOllamaBaseUrl(connection.baseUrl)) ? null : (
+            <OllamaThinking answer={settings.data} reload={settings.reload} replace={settings.replace} />
+          )}
           {videoOff ? null : <VideoAnalyzerStatus status={video.status} loading={video.loading} error={video.error} onCheck={checkVideo} />}
           {/* Rhumb's catalog covers cloud models only: an all-local setup has nothing for it to check (SER8 UI-21). */}
           {rhumbStored === undefined || data.connections.every((connection) => connection.localOnly) ? null : (
@@ -356,6 +363,24 @@ export function ModelBrowser({
         />
       ) : null}
     </section>
+  );
+}
+
+/** Whether a chat's model on Ollama thinks before it answers (`models.ollamaThinking`): shown where a connection is one. */
+function OllamaThinking(held: HeldSettings) {
+  const t = useT();
+  const save = useSaveSetting(held);
+  const thinks = useSetting(held.answer.effective.ollamaThinking === true, (on) => save("ollamaThinking", on ? "on" : undefined));
+  const label = t("settings.modelsPage.ollamaThinking");
+  return (
+    <SettingGroup title="Ollama">
+      <SwitchRow
+        label={label}
+        help={t(thinks.value ? "settings.modelsPage.ollamaThinkingOn" : "settings.modelsPage.ollamaThinkingOff")}
+        setting={thinks}
+        details={<CommandDetails of={label} command="tavi config set models.ollamaThinking on" />}
+      />
+    </SettingGroup>
   );
 }
 

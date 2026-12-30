@@ -16,15 +16,6 @@
 /** Ollama's `keep_alive`: `-1` (forever), `0`, or a whole number of seconds, minutes or hours. */
 export const OLLAMA_KEEP_ALIVE_PATTERN = /^(?:-1|0|[1-9]\d{0,5}[smh]?)$/;
 
-/** Whether `baseUrl` is an Ollama server: its default port, which every Ollama preset and install uses. */
-export function isOllamaBaseUrl(baseUrl: string): boolean {
-  try {
-    return new URL(baseUrl).port === "11434";
-  } catch {
-    return false;
-  }
-}
-
 /** The completion request's model, read from its JSON body; undefined for anything else. */
 function modelOf(url: string, body: unknown): string | undefined {
   if (!url.endsWith("/chat/completions") || typeof body !== "string") return undefined;

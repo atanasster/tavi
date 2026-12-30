@@ -301,6 +301,19 @@ export function withThinkingOff(body: unknown, effort = true): string | undefine
   });
 }
 
+/** `body` asking Ollama's model not to think, unless it says how much itself; `undefined` when it is not a JSON request. */
+export function withNoReasoning(body: unknown): string | undefined {
+  if (typeof body !== "string") return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed) || parsed["reasoning_effort"] !== undefined || parsed["reasoning"] !== undefined) return undefined;
+  return JSON.stringify({ ...parsed, reasoning_effort: "none" });
+}
+
 /** `body` holding the answer to `form` (`response_format`), unless it says; `undefined` when it is not a JSON request. */
 export function withAnswerForm(
   body: unknown,

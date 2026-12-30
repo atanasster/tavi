@@ -18,6 +18,7 @@ import {
   moodTagOn,
   maxOutputTokensOf,
   promptLayoutOf,
+  ollamaThinkingOn,
   toolDeferralOf,
   toolProfileFor,
   toolProfileOf,
@@ -386,6 +387,8 @@ export function composeWorkflow(composed: AskingContext) {
           const setting = toolDeferralOf((await readMemos.workspaceSettings.get(workspaceId)).settings);
           return setting === "auto" ? !(await runsLocal()) : setting === "on";
         },
+        // `models.ollamaThinking`: off, a model on Ollama is asked not to think.
+        ollamaThinking: async (workspaceId) => ollamaThinkingOn((await readMemos.workspaceSettings.get(workspaceId)).settings),
         // `tools.profile`: `compact` keeps ~10 core tools up front and defers everything else behind `tools.search`;
         // `voice` offers only `tools.voiceCore`; `auto` is `compact` on a local model and `full` on any other.
         toolProfile: async (workspaceId, runsLocal) => {

@@ -82,6 +82,7 @@ import {
   withReasoning,
   withAnswerForm,
   withCachePrompt,
+  withNoReasoning,
   withThinkingOff,
   withSessionId,
   type CallCachePolicy,
@@ -109,6 +110,8 @@ export interface WireObservation {
    * cap on it. `model` is the one asked: a template that refuses the switches together is remembered by it.
    */
   readonly thinkingOff?: { readonly model: string };
+  /** Sent `reasoning_effort: "none"`: set only on Ollama (`ModelRequest.thinking`, or `reasoningEffort: "low"`). `model` is the one asked, by which a refusal is remembered. */
+  readonly noReasoning?: { readonly model: string };
   /** Sent as `response_format` (`ModelRequest.answerForm`): set only on `llama-server`. */
   readonly answerForm?: { readonly name: string; readonly schema: Readonly<Record<string, unknown>> };
   /** Sent as OpenRouter's `reasoning` object (an effort, or thinking off): set only on OpenRouter. */
@@ -627,6 +630,16 @@ async function refusesThinkingSwitches(response: Response): Promise<boolean> {
   return /enable_thinking|reasoning_effort/u.test(words);
 }
 
+/** Whether an Ollama refused a call for being asked not to think. */
+async function refusesNoReasoning(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
+  const words = await response
+    .clone()
+    .text()
+    .catch(() => "");
+  return /reasoning|think/iu.test(words);
+}
+
 /**
  * Wrap a `fetch` with both compatibility fixes.
  *
@@ -647,6 +660,8 @@ export function createOpenAiCompatibleTransport(
   const extras = new ToolCallExtraStore(max, maxAgeMs, now);
   /** The models whose template refused the two thinking switches together and took `enable_thinking` alone. */
   const oneSwitchModels = new Set<string>();
+  /** The models an Ollama refused `reasoning_effort: "none"` for, as its older versions do: they are asked without it. */
+  const noSwitchModels = new Set<string>();
   return async function compatibleFetch(
     input: Parameters<typeof globalThis.fetch>[0],
     init?: Parameters<typeof globalThis.fetch>[1],
@@ -665,8 +680,9 @@ export function createOpenAiCompatibleTransport(
     const sessionBody = observation?.cachePrompt === true ? (withCachePrompt(cachedBody ?? body) ?? cachedBody) : cachedBody;
     const thinkingOff = observation?.thinkingOff;
     /** The body as it goes out, `undefined` when nothing changed it; `effort`: with both thinking switches, not one. */
-    const bodyWith = (effort: boolean): string | undefined => {
-      const thinkingBody = thinkingOff === undefined ? sessionBody : (withThinkingOff(sessionBody ?? body, effort) ?? sessionBody);
+    const bodyWith = (effort: boolean, noReasoning: boolean): string | undefined => {
+      const quietBody = noReasoning ? (withNoReasoning(sessionBody ?? body) ?? sessionBody) : sessionBody;
+      const thinkingBody = thinkingOff === undefined ? quietBody : (withThinkingOff(quietBody ?? body, effort) ?? quietBody);
       const formBody =
         observation?.answerForm === undefined
           ? thinkingBody
@@ -677,7 +693,9 @@ export function createOpenAiCompatibleTransport(
       return parserBody ?? effortBody ?? (typeof body !== "string" || body === init?.body ? undefined : body);
     };
     const bothSwitches = thinkingOff !== undefined && !oneSwitchModels.has(thinkingOff.model);
-    const finalBody = bodyWith(bothSwitches);
+    const quietModel = observation?.noReasoning?.model;
+    const noReasoning = quietModel !== undefined && !noSwitchModels.has(quietModel);
+    const finalBody = bodyWith(bothSwitches, noReasoning);
     if (observation !== undefined) {
       // Before the markers are turned into a provider's own or dropped: the loop's choice of where the prefix ends.
       const prefixHash = wirePrefixHash(hasPartBreakpoints(body) ? body : (cachedBody ?? body));
@@ -691,12 +709,20 @@ export function createOpenAiCompatibleTransport(
     const outgoing = finalBody === undefined ? (init === undefined ? undefined : plainInit) : { ...plainInit, body: finalBody };
     let response = await inner(input, outgoing);
     if (thinkingOff !== undefined && bothSwitches && (await refusesThinkingSwitches(response))) {
-      const oneSwitchBody = bodyWith(false);
+      const oneSwitchBody = bodyWith(false, noReasoning);
       // The same body: the request named a switch of its own, and the refusal is of that.
       if (oneSwitchBody !== undefined && oneSwitchBody !== finalBody) {
         await response.body?.cancel();
         response = await inner(input, { ...plainInit, body: oneSwitchBody });
         if (response.ok) oneSwitchModels.add(thinkingOff.model);
+      }
+    }
+    if (noReasoning && (await refusesNoReasoning(response))) {
+      const thinkingBody = bodyWith(bothSwitches, false);
+      if (thinkingBody !== finalBody) {
+        await response.body?.cancel();
+        response = await inner(input, thinkingBody === undefined ? plainInit : { ...plainInit, body: thinkingBody });
+        if (response.ok) noSwitchModels.add(quietModel);
       }
     }
     // A model call's successful answer that is no event stream (an HTML page at a wrong address) is read as one all the

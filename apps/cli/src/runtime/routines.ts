@@ -14,6 +14,7 @@ import {
   TaviError,
   type RenderPort,
   DEFAULT_WORKSPACE_ID,
+  ollamaThinkingOn,
   parallelReadsOf,
   englishOf,
   navPath,
@@ -128,6 +129,9 @@ export function composeRoutines(composed: WorkflowContext) {
           // `tools.parallelReads`, as owner turns.
           parallelReads: async (workspaceId) =>
             parallelReadsOf((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
+          // `models.ollamaThinking`, as owner turns.
+          ollamaThinking: async (workspaceId) =>
+            ollamaThinkingOn((await persistencePort.repositories.workspaceSettings.get(workspaceId)).settings),
           // `security.taint` and its observations, as owner turns.
           taintMode,
           injectionScan,

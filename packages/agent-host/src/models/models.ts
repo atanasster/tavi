@@ -9,7 +9,7 @@ import {
   truncatedPromptReason,
   type WireObservation,
 } from "./openai-stream-compat.js";
-import { isOllamaBaseUrl, withOllamaKeepAlive } from "./ollama-keep-alive.js";
+import { withOllamaKeepAlive } from "./ollama-keep-alive.js";
 
 /** The longest one model call may stream, however steadily: a reply that has not ended by then never will. */
 export const MODEL_CALL_MAX_MS = 30 * 60_000;
@@ -72,6 +72,7 @@ import {
   providerToolName,
   TOOL_DOCUMENT_KEY,
   TOOL_VIDEO_KEY,
+  isOllamaBaseUrl,
   presetOf,
   promptCacheOf,
   CONTEXT_MESSAGE_HEAD,
@@ -574,11 +575,16 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       // llama-server: a spoken call, or one that wants little reasoning, asks the chat template not to think (Qwen3.5
       // thinks unasked, and spends a short cap on it). So does a local OpenAI-compatible server that is no preset, as
       // `tavi setup vision`'s llama-server on its own port is (SER8 re-test RT-UI-4: the Vision role's 700 tokens all
-      // went on reasoning); a known one that is not llama-server (Ollama, LM Studio) is left as it is.
+      // went on reasoning); LM Studio is left as it is, and Ollama has a switch of its own, below.
       ...((capabilities.cachePrompt === true ||
         (local && connection.kind === "openai-compatible" && presetOf(connection.baseUrl) === undefined)) &&
       (request.spoken === true || request.reasoningEffort === "low")
         ? { thinkingOff: { model: request.model } }
+        : {}),
+      // Ollama: a chat's model is asked not to think, unless the workspace lets it (`models.ollamaThinking`), and a call
+      // that wants little reasoning always: a chat's summary thought for 870 tokens on the model the chat waited for.
+      ...((request.thinking === "off" || request.reasoningEffort === "low") && isOllamaBaseUrl(connection.baseUrl)
+        ? { noReasoning: { model: request.model } }
         : {}),
       ...(capabilities.cachePrompt === true && request.answerForm !== undefined ? { answerForm: request.answerForm } : {}),
       ...openrouterReasoning(connection.baseUrl, request),

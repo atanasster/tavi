@@ -407,6 +407,8 @@ export interface WorkflowAdapterOptions {
    * keeps a local model's whole list). Absent: they do.
    */
   readonly toolDeferral?: (workspaceId: string, runsLocal: () => Promise<boolean>) => Promise<boolean>;
+  /** `models.ollamaThinking`: whether a model on Ollama may think before it answers. Absent: as the model does by itself. */
+  readonly ollamaThinking?: (workspaceId: string) => Promise<boolean>;
   /**
    * Upfront tool profile (`tools.profile`, resolved for the task's model): `compact` defers every non-core
    * tool behind `tools.search` on attended runs (including local models);

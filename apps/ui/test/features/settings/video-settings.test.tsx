@@ -105,6 +105,7 @@ function owner(connections: ConnectionSummary[], video: Record<string, unknown> 
       const action = payload["action"];
       // A page never reads `doctor` (the bridge refuses it): the card reads `models video-status`.
       if (command === "doctor") return { ok: false, error: { code: "NOT_AUTHORIZED", message: "doctor is not available through tavi ui" } };
+      if (command === "workspace-settings") return { ok: true, result: { revision: 1, settings: {}, effective: {} } };
       if (action === "video-status") return { ok: true, result: video };
       if (action === "list") return { ok: true, result: connections };
       if (action === "roles") return { ok: true, result: { workspaceDefault: null, resolved: [], roles: [] } };

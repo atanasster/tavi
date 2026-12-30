@@ -91,6 +91,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.modelsPage.role.fast", help: "settings.modelsPage.purpose.fast" },
     { label: "settings.modelsPage.role.embedding", help: "settings.modelsPage.purpose.embedding" },
     { label: "settings.modelsPage.role.vision", help: "settings.modelsPage.purpose.vision" },
+    { label: "settings.modelsPage.ollamaThinking", help: "settings.modelsPage.ollamaThinkingOn", words: "settings.find.ollamaThinking" },
     { label: "settings.video.analysers", words: "settings.find.video" },
   ]),
   ...on("abilities", undefined, [

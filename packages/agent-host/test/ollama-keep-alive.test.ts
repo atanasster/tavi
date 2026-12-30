@@ -1,7 +1,9 @@
 import { delay } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
-import { OLLAMA_KEEP_ALIVE_PATTERN, isOllamaBaseUrl, withOllamaKeepAlive } from "../src/models/ollama-keep-alive.js";
+import { isOllamaBaseUrl } from "@tavi/contracts";
+
+import { OLLAMA_KEEP_ALIVE_PATTERN, withOllamaKeepAlive } from "../src/models/ollama-keep-alive.js";
 
 function stream(text: string): Response {
   return new Response(

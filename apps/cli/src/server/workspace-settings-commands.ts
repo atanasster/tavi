@@ -752,6 +752,7 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
     case "travelFlightSearch":
     case "travelGoogleFlights":
     case "skillSuggestions":
+    case "ollamaThinking":
     case "pdfEnabled":
     case "videoEnabled":
     case "redactToolResults":

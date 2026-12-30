@@ -149,7 +149,7 @@ export const ModelRequestSchema = z.object({
    * the preset takes it — OpenAI's `reasoning_effort` to a reasoning model, OpenRouter's `reasoning.effort` to an
    * OpenAI reasoning model there, and at `low` thinking turned off (`reasoning.enabled: false`) for Claude there,
    * which thinks unasked and could spend a short cap on it; at `low`, `llama-server`'s chat template is told not to
-   * think (`enable_thinking: false`, and `reasoning_effort: low` for gpt-oss where the template takes both), for the same reason — and to no other endpoint or wire. Absent: the provider's
+   * think (`enable_thinking: false`, and `reasoning_effort: low` for gpt-oss where the template takes both), for the same reason, as Ollama is (`reasoning_effort: "none"`) — and to no other endpoint or wire. Absent: the provider's
    * default. Constant within a chat turn: a change re-writes Anthropic's message cache. No `minimal`: OpenAI's
    * o-series and GPT-5.1 and later refuse it.
    */
@@ -160,6 +160,12 @@ export const ModelRequestSchema = z.object({
    * thinking and says nothing; every other endpoint is sent the call as it is.
    */
   spoken: z.literal(true).optional(),
+  /**
+   * `off`: a chat's model is asked not to think before it answers. Sent to Ollama only (`reasoning_effort: "none"`), whose
+   * small thinking models can spend minutes on one step of a chat; every other endpoint is sent the call as it is.
+   * Absent: as the model does by itself.
+   */
+  thinking: z.literal("off").optional(),
   /**
    * Whether the model may call the offered tools: `none` keeps them listed (so the cached prefix holds) while
    * asking for an answer. Sent only with tools. Absent: the provider's default, `auto`. On Anthropic a change

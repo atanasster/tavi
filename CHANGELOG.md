@@ -23,6 +23,9 @@ change behaviour or stored data.
   chat lists about ten everyday tools, in fewer words, and finds the rest with `tools.search`, and so does a turn that a channel,
   a schedule or an agent starts; on any other model it is as before. Its first request is about a seventh of what it was.
   `tavi config set tools.profile full` lists every tool again, and needs 64K. A workspace that set `tools.profile` keeps what it set.
+- **A chat on Ollama answers without thinking first.** A small model could think for minutes over one step, and in a trial of
+  Qwen 3.5 9B it chose the right tool as often without. Settings → **Models** → **Think before answering**, or
+  `tavi config set models.ollamaThinking on`, lets it think again.
 - **Setup in the browser asks three things**: who will use Tavi here, the model, and your first question, which it sends. The rest
   waits on Home's checklist, and `tavi onboard` still asks it all. Under the first answer, **Add a person** and **Add a device**
   stand side by side.

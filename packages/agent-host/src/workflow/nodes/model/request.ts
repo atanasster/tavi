@@ -23,6 +23,8 @@ export interface ModelDispatch {
   readonly site: ModelCallSite;
   /** A voice turn: its reply is read aloud, within `VOICE_MAX_OUTPUT_TOKENS`. */
   readonly voice?: boolean;
+  /** `models.ollamaThinking` is off: a model on Ollama is asked not to think. */
+  readonly thinkingOff?: boolean;
   /** The admission's `onHold`: told while the scheduler holds this call. */
   readonly onHold?: (held: boolean) => void;
   readonly cache: ReturnType<NonNullable<WorkflowScope["options"]["cacheFor"]>> | undefined;
@@ -138,7 +140,7 @@ export function callModel(
   attempt: string,
 ) {
   const { step } = ctx;
-  const { signal, outputCap, site, cache, onHold, voice } = dispatch;
+  const { signal, outputCap, site, cache, onHold, voice, thinkingOff } = dispatch;
   const { config, authorizedModels, current, layout, turnStepsSoFar } = step;
   const { observers } = step.scope;
   inspectTurnContext(ctx, attempt);
@@ -159,6 +161,7 @@ export function callModel(
       // A heartbeat check reads and reports; every call of its turn thinks briefly, the same each call.
       ...(site === "heartbeat" ? { reasoningEffort: "low" as const } : {}),
       ...(voice === true ? { spoken: true as const } : {}),
+      ...(thinkingOff === true ? { thinking: "off" as const } : {}),
     },
     {
       // The caller's signal, never a fabricated one: the CLI's SIGINT handler

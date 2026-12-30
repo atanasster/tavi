@@ -281,7 +281,7 @@ describe("reasoning effort by preset", () => {
     return bodies[0] ?? {};
   };
 
-  it("sends OpenAI's reasoning_effort to a reasoning model only, OpenRouter's reasoning.effort to an OpenAI reasoning model there, Claude's thinking off there at low effort, and nothing elsewhere", async () => {
+  it("sends OpenAI's reasoning_effort to a reasoning model only, OpenRouter's reasoning.effort to an OpenAI reasoning model there, Claude's thinking off there at low effort, none to Ollama, and nothing elsewhere", async () => {
     expect((await bodyOf("https://api.openai.com/v1", "gpt-5.5"))["reasoning_effort"]).toBe("low");
     expect(await bodyOf("https://api.openai.com/v1", "gpt-4o")).not.toHaveProperty("reasoning_effort");
     expect((await bodyOf("https://openrouter.ai/api/v1", "openai/gpt-5.5"))["reasoning"]).toEqual({ effort: "low" });
@@ -293,7 +293,8 @@ describe("reasoning effort by preset", () => {
     expect(await bodyOf("https://openrouter.ai/api/v1", "google/gemini-3.6-flash")).not.toHaveProperty("reasoning");
     // Sign in with ChatGPT's Responses wire shares OpenAI's base URL and takes no effort.
     expect(JSON.stringify(await bodyOf("https://api.openai.com/v1", "gpt-5.5", { wireApi: "responses" }))).not.toContain('"effort"');
-    const local = await bodyOf("http://127.0.0.1:11434/v1", "llama3");
+    expect((await bodyOf("http://127.0.0.1:11434/v1", "llama3"))["reasoning_effort"]).toBe("none");
+    const local = await bodyOf("http://127.0.0.1:1234/v1", "llama3");
     expect(local).not.toHaveProperty("reasoning_effort");
     expect(local).not.toHaveProperty("reasoning");
   });
@@ -508,6 +509,30 @@ describe("prompt-cache routing by preset", () => {
     expect(elsewhere[0]).not.toHaveProperty("response_format");
   });
 
+  it("asks a model on Ollama not to think when the chat says so, and sends no other endpoint anything for it", async () => {
+    const signal = new AbortController().signal;
+    const ollama: Record<string, unknown>[] = [];
+    const adapter = adapterOn("http://localhost:11434/v1", ollama);
+    await adapter.stream(request({ thinking: "off" }), { signal, onEvent: () => {} });
+    await adapter.stream(request(), { signal, onEvent: () => {} });
+    // A call that wants little reasoning (a chat's summary) is asked for none, whatever its chats do.
+    await adapter.stream(request({ reasoningEffort: "low" }), { signal, onEvent: () => {} });
+    await adapter.stream(request({ reasoningEffort: "high" }), { signal, onEvent: () => {} });
+    expect(ollama.map((body) => body["reasoning_effort"])).toEqual(["none", undefined, "none", undefined]);
+    for (const baseUrl of [
+      "http://localhost:9931/v1",
+      "http://localhost:1234/v1",
+      "https://openrouter.ai/api/v1",
+      "https://api.openai.com/v1",
+    ]) {
+      const elsewhere: Record<string, unknown>[] = [];
+      await adapterOn(baseUrl, elsewhere).stream(request({ thinking: "off" }), { signal, onEvent: () => {} });
+      expect(elsewhere[0], baseUrl).not.toHaveProperty("reasoning_effort");
+      expect(elsewhere[0], baseUrl).not.toHaveProperty("chat_template_kwargs");
+      expect(elsewhere[0], baseUrl).not.toHaveProperty("reasoning");
+    }
+  });
+
   it("asks llama-server's chat template not to think on a spoken call or one that wants little reasoning, and no other call or endpoint", async () => {
     const signal = new AbortController().signal;
     const local: Record<string, unknown>[] = [];
@@ -536,6 +561,38 @@ describe("prompt-cache routing by preset", () => {
       expect(elsewhere[0]).not.toHaveProperty("reasoning");
       expect(elsewhere[0]).not.toHaveProperty("reasoning_effort");
     }
+  });
+
+  it("asks an Ollama that refuses the switch again without it, and from then on for that model alone", async () => {
+    const signal = new AbortController().signal;
+    const sent: [unknown, unknown][] = [];
+    let says = 'invalid reasoning value: \'none\' (must be "high", "medium", or "low")';
+    const adapter = createAiSdkModelAdapter({
+      connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: "http://localhost:11434/v1", credentialRef: "k" }],
+      readSecret: async () => "k",
+      fetch: fakeFetch(async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        sent.push([body["model"], body["reasoning_effort"]]);
+        return body["reasoning_effort"] === undefined || body["model"] === "new"
+          ? streamed()
+          : new Response(JSON.stringify({ error: { message: says } }), { status: 400, headers: { "content-type": "application/json" } });
+      }),
+    });
+    const ask = (model: string) => adapter.stream(request({ model, thinking: "off" }), { signal, onEvent: () => {} });
+    expect(await ask("old")).toMatchObject({ status: "completed", text: "hi" });
+    expect(await ask("old")).toMatchObject({ status: "completed", text: "hi" });
+    expect(await ask("new")).toMatchObject({ status: "completed", text: "hi" });
+    expect(sent).toEqual([
+      ["old", "none"],
+      ["old", undefined],
+      ["old", undefined],
+      ["new", "none"],
+    ]);
+    // Refused for something else, it is not asked a second time.
+    sent.length = 0;
+    says = "invalid message format";
+    expect((await ask("other")).status).not.toBe("completed");
+    expect(sent).toEqual([["other", "none"]]);
   });
 
   describe("on a llama-server whose chat template", () => {

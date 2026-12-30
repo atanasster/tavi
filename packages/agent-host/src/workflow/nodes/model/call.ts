@@ -87,6 +87,7 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
     site,
     cache,
     ...(voice ? { voice: true } : {}),
+    ...((await options.ollamaThinking?.(current.invocation.workspaceId)) === false ? { thinkingOff: true } : {}),
     ...(admission?.onHold === undefined ? {} : { onHold: admission.onHold }),
   };
 

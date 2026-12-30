@@ -256,6 +256,11 @@ export function promptCacheOf(baseUrl: string): PromptCacheCapabilities {
   return presetOf(baseUrl)?.promptCache ?? {};
 }
 
+/** Whether `baseUrl` is an Ollama server: its default port, which every Ollama preset and install uses. */
+export function isOllamaBaseUrl(baseUrl: string): boolean {
+  return /^https?:\/\/[^/?#]+:11434(?:[/?#]|$)/iu.test(baseUrl);
+}
+
 /** A model's name as Ollama reads it: `:latest` is the tag of a name given without one, so either names the same model. */
 export const withoutLatestTag = (modelId: string): string => modelId.replace(/:latest$/u, "");
 

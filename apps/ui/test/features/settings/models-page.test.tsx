@@ -86,13 +86,27 @@ function owner(start: {
   const writes: { command: string; payload: Record<string, unknown> }[] = [];
   const connections = [...start.connections];
   const stored = new Set<string>(start.credentials ?? []);
+  let thinks = false;
   const client: SettingsClient = {
     request: async (command, raw) => {
       const payload = raw as Record<string, unknown>;
       const action = payload["action"];
-      // The page reads the workspace's settings for the plugins turned off: a read, never a write.
-      if (command === "workspace-settings")
-        return { ok: true, result: start.disabledPlugins === undefined ? {} : { disabledPlugins: start.disabledPlugins } };
+      // The page reads the workspace's settings for the plugins turned off, and writes whether a model on Ollama thinks.
+      if (command === "workspace-settings") {
+        if (action !== "get") {
+          writes.push({ command, payload });
+          thinks = payload["value"] === "on";
+        }
+        return {
+          ok: true,
+          result: {
+            revision: 1,
+            settings: {},
+            effective: { ollamaThinking: thinks },
+            ...(start.disabledPlugins === undefined ? {} : { disabledPlugins: start.disabledPlugins }),
+          },
+        };
+      }
       if (command === "credentials") {
         if (action === "list") return { ok: true, result: { credentials: [...stored], unusable: [] } };
         writes.push({ command, payload });
@@ -616,6 +630,42 @@ describe("the Models page", () => {
     expect(await page([], "local")).toContain("Native video");
     expect(await page(["tavi.video"])).not.toContain("Video analysers");
     expect(await page(["tavi.video"], "local")).not.toContain("Native video");
+  });
+});
+
+describe("Think before answering", () => {
+  const roles: RolesDocument = { workspaceDefault: null, resolved: [], roles: [] };
+  const row = (): HTMLElement => rowIn(groupOf(document, "Ollama"), "Think before answering");
+
+  it("lets a model on Ollama think again, and turns it back off as the default is", async () => {
+    const fake = owner({ connections: [{ ...local, baseUrl: "http://localhost:11434/v1" }], roles });
+    await mountSettled(
+      <InWorkspace client={fake.client} workspaceId="default">
+        <ModelBrowser />
+      </InWorkspace>,
+    );
+    expect(row().textContent).toContain("answers a chat at once");
+    const button = row().querySelector<HTMLElement>('[role="switch"], input[type="checkbox"]');
+    if (button === null) throw new Error("no switch");
+    await click(button);
+    await settle();
+    expect(row().textContent).toContain("can take minutes");
+    await click(button);
+    await settle();
+    expect(fake.writes.map(({ payload }) => [payload["action"], payload["key"], payload["value"]])).toEqual([
+      ["set", "ollamaThinking", "on"],
+      ["unset", "ollamaThinking", undefined],
+    ]);
+  });
+
+  it("is not there without an Ollama", async () => {
+    const fake = owner({ connections: [local], roles });
+    const host = await mountSettled(
+      <InWorkspace client={fake.client} workspaceId="default">
+        <ModelBrowser />
+      </InWorkspace>,
+    );
+    expect(host.textContent).not.toContain("Think before answering");
   });
 });
 
