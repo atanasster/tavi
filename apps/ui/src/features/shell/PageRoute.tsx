@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import type { useCenterFeed } from "../center/feed.js";
 import type { useUnseenReminders } from "../center/ReminderNotifications.js";
+import type { DeviceViewed } from "../device/DeviceViews.js";
 import type { CanvasState, CanvasStore } from "../chat/store/types.js";
 import type { usePluginSlots } from "../plugin-host/use-plugin-slots.js";
 import type { usePageRoute } from "./route.js";
@@ -90,6 +91,8 @@ export function PageRoute({
   state,
   store,
   rowDeeds,
+  viewed,
+  onView,
   deleted,
 }: {
   readonly route: Exclude<ReturnType<typeof usePageRoute>["page"]["route"], "chat">;
@@ -138,6 +141,9 @@ export function PageRoute({
   readonly store: CanvasStore;
   /** What a row's menu does, and the last chat that was deleted. */
   readonly rowDeeds: Parameters<typeof ChatsPage>[0]["deeds"];
+  /** Which view of a device the reader asked for. */
+  readonly viewed: DeviceViewed | undefined;
+  readonly onView: (viewed: DeviceViewed) => void;
   readonly deleted: string | undefined;
 }) {
   const t = useT();
@@ -177,7 +183,10 @@ export function PageRoute({
           deviceId={page.deviceId}
           state={state}
           onOpenChat={select}
-          onSettings={() => navigate((current) => ({ ...current, ...settingsPage("hardware", page.deviceId) }))}
+          viewed={viewed}
+          onView={onView}
+          onOpenSettings={(...to) => navigate((current) => ({ ...current, ...settingsPage(...to) }))}
+          onChanged={() => void store.loadSessions()}
         />
       ) : unknown !== undefined && route !== "center" ? (
         <Pending error={unknown.error} reload={unknown.reload} className="empty page-loading" />

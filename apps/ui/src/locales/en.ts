@@ -5,6 +5,7 @@ import { shell } from "./en/shell.js";
 import { welcome } from "./en/welcome.js";
 import { chat } from "./en/chat.js";
 import { chatPanel } from "./en/chat-panel.js";
+import { device } from "./en/device.js";
 import { needs } from "./en/needs.js";
 import { transcript } from "./en/transcript.js";
 import { sessions } from "./en/sessions.js";
@@ -32,6 +33,7 @@ export const en = {
   ...welcome,
   ...chat,
   ...chatPanel,
+  ...device,
   ...needs,
   ...transcript,
   ...sessions,

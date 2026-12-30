@@ -52,7 +52,7 @@ describe("a manifest's texts", () => {
       about: "about",
       catalogs: [{ id: "a", title: "catalog title", max: 1 }],
       settings: [{ id: "a", title: "setting title", type: "integer", min: 0, max: 1, default: 1, unit: "[s]", level: "preference" }],
-      readings: [{ id: "r", quantity: "loadG", unit: "[g]" }],
+      readings: [{ id: "r", quantity: "loadG", title: "reading title", unit: "[g]" }],
       questions: [{ id: "a", title: "question title", answers: ["b", "c"], default: "b", waitS: 1 }],
       tools: [{ ...tool("t", "tool description"), title: "tool title" }],
       parts: [

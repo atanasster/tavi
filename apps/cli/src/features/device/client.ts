@@ -9,6 +9,7 @@ import {
   type DeviceClockResult,
   type DeviceSensorStatus,
   type DeviceButton,
+  type DeviceFacts,
   type HardwareAsking,
   type HardwareChange,
   type HardwareList,
@@ -77,6 +78,7 @@ import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { askingLines, turnAwayAsking } from "./asking-units.js";
 import type { AskOwner, JoiningHost } from "./join-unit.js";
+import { factsLines } from "./facts-text.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
@@ -404,7 +406,7 @@ const pagesText = (id: string, { pages, connected }: Pick<HardwarePages, "pages"
   ].join("\n")}\n`;
 
 /** What changes nothing. */
-const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby", "asking", "ports", "pages"]);
+const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "facts", "units", "nearby", "asking", "ports", "pages"]);
 
 /** `tavi device add`, `list` and the rest of what is kept of the devices served by name: at the owner, or on its database. */
 async function changeHardware(
@@ -478,6 +480,7 @@ async function changeHardware(
           },
           now: nowTimestamp,
           by: home.mainPerson,
+          sees: { ownOnly: false },
         },
         payload,
         hostCaller(false),
@@ -974,6 +977,9 @@ const permitLines = (id: string, permits: readonly HardwarePermit[]): string =>
   ].join("\n");
 
 async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
+  const looked = await asksHardware(options, io, host)<DeviceFacts>({ action: "facts", id });
+  if (!("result" in looked)) return looked.exit;
+  const facts = looked.result;
   return await changeHardware(options, io, host, { action: "show", id }, (result, atOwner) => {
     const shown = result as HardwareShown;
     const { device, reviews } = shown;
@@ -983,6 +989,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       `  ${whoseText(shown.whose)}`,
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
+      ...factsLines(facts).map((line) => `  ${line}`),
       ...(device.language === null && device.voice === null && device.voiceCore === null ? [] : speechLines(device).slice(1)),
       ...(device.shows.length === 0 ? [] : [`  its screen shows of your home: ${device.shows.join(", ")}`]),
       ...(device.showsAsked.length === 0 ? [] : [`  and once somebody asks: ${device.showsAsked.join(", ")}`]),
@@ -1005,7 +1012,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       ...device.buttons.map((button) => `  ${buttonLine(button)}`),
       ...(reviews.length === 0 ? ["  it has not said what it is"] : reviews.flatMap((review) => reviewLines(device.id, review))),
     ];
-    print(io, options, shown, `${lines.join("\n")}\n`);
+    print(io, options, { ...shown, facts }, `${lines.join("\n")}\n`);
   });
 }
 

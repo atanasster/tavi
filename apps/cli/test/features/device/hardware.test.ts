@@ -57,6 +57,7 @@ const HOUSE = {
   pages: undefined,
   now: nowTimestamp,
   by: "operator",
+  sees: { ownOnly: false },
   whose: ONE_PERSONS,
 } as const satisfies Partial<HardwareDependencies>;
 
@@ -454,6 +455,7 @@ describe("the devices of a home, from a page", () => {
         repositories,
         now: nowTimestamp,
         by: "operator",
+        sees: { ownOnly: false },
       };
       const add = async (name?: string) =>
         await hardwareCommand(

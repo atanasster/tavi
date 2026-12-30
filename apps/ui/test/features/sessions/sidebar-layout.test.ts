@@ -1,5 +1,6 @@
 import {
   sectionOrder,
+  SIDEBAR_FIRST,
   SIDEBAR_PINNED_MAX,
   type SidebarDevice,
   type SidebarLayout,
@@ -46,6 +47,21 @@ describe("the sidebar's sections", () => {
     const view = viewOf([...kept, row("late", "Late", { pinned: true })], { pinned: kept.map(({ taskId }) => taskId), sections });
     expect(view.pinned).toHaveLength(SIDEBAR_PINNED_MAX);
     expect(view.sections).toEqual([["mine", ["late"], 1]]);
+  });
+
+  it("count a device that waits for the reader's word among what needs them, folded, hidden or past the first", () => {
+    const many = Array.from({ length: SIDEBAR_FIRST.devices }, (_, each) => device(`lamp-${String(each)}`));
+    const waits = [device("new", { waits: "pending" }), device("old", { waits: "changed", archived: true })];
+    const view = viewOf([row("trip", "Trip")], { devices: [...many, ...waits] });
+    expect(view.needs).toBe(2);
+    expect(view.sections.at(-1)?.[1]).toHaveLength(SIDEBAR_FIRST.devices + 2);
+    const layout = { folded: ["devices" as const] };
+    expect(viewOf([], { devices: [...many, ...waits], layout }).sections).toEqual([
+      ["devices", ["device:new", "device:old"], SIDEBAR_FIRST.devices + 2],
+    ]);
+    expect(viewOf([row("trip", "Trip")], { devices: [...many, ...waits] }, true).sections).toEqual([
+      ["devices", ["device:new", "device:old"], 2],
+    ]);
   });
 
   it("come after Home and what is pinned, each with its own, and an empty one not at all", () => {

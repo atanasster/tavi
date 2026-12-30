@@ -39,6 +39,8 @@ import { voicesSetUp } from "../door/speech-files.js";
 import type { UnitJoiner } from "../join/owner.js";
 import { soundingOf, type StateNow } from "../sensor/states.js";
 import { isPage, type Caller } from "../people/caller.js";
+import type { ChatViewer } from "../tasks/access.js";
+import { factsOf } from "./facts.js";
 import { giveDevice } from "./holder.js";
 import type { HomePart } from "./home-part.js";
 import type { HomeWatches } from "./home-watches.js";
@@ -114,6 +116,8 @@ export interface HardwareDependencies {
   readonly now: () => string;
   /** The person who asks: a device they let in may be asked about in their chats. */
   readonly by: string | undefined;
+  /** What of others' they may see, as of chats. */
+  readonly sees: Pick<ChatViewer, "ownOnly" | "admin">;
 }
 
 /** The board unit `unitId` was before it was reset: the one it was last, where it was more than one. */
@@ -370,6 +374,23 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
             left: deps.by === undefined ? [] : ((await deps.left?.left(device.id, deps.by)) ?? []),
           },
         };
+      }
+      case "facts": {
+        const { id } = payload;
+        const { ownOnly, admin } = deps.sees;
+        const isMember = ownOnly && admin !== true;
+        const device = registry.get(id);
+        const holder = device === undefined ? undefined : deps.whose.holderOf(device);
+        // Somebody else's is not there for a member, as in their sidebar.
+        if (device === undefined || (isMember && holder !== deps.by && !isHousehold(holder)))
+          return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        const { watches } = deps;
+        const sources = {
+          registry,
+          shown,
+          watches: watches === undefined ? undefined : async () => (await watches(device, { action: "watches", id })).watches,
+        };
+        return { ok: true, result: await factsOf(sources, device, isMember && isHousehold(holder)) };
       }
       case "permit": {
         const { id, who, can } = payload;

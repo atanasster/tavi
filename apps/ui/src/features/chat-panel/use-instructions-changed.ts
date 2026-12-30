@@ -13,7 +13,7 @@ export function useInstructionsChanged(
   chatTaskId: string | undefined,
   revision: number | undefined,
   route: Route,
-  /** Whether the reader has the chat's instructions in front of them: the panel open on Setup's Instructions. */
+  /** Whether the reader has the chat's instructions in front of them: the panel is open, and they are drawn in it. */
   looking: boolean,
 ): boolean {
   /** What the reader last looked at, and for which chat: another chat's is never compared. */

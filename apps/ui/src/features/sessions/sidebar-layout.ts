@@ -42,15 +42,16 @@ export interface SidebarView {
   readonly home: ListedChat | undefined;
   readonly pinned: readonly Listed[];
   readonly sections: readonly SectionView[];
-  /** How many chats need the reader, listed here or not. */
+  /** How many chats and devices need the reader, listed here or not. */
   readonly needs: number;
 }
 
 export const waitsForReader = (row: TaskListRow | undefined): boolean => (row?.needs.length ?? 0) > 0;
-const needsReader = ({ row }: Listed): boolean => waitsForReader(row);
+/** Something of the device itself waits for the reader to approve it. */
+const deviceWaits = (item: Listed): boolean => item.kind === "device" && item.device.waits !== undefined;
+const needsReader = (item: Listed): boolean => waitsForReader(item.row) || deviceWaits(item);
 /** What is archived is listed only while it needs the reader. */
-const isListed = (marks: { readonly archived?: true | undefined }, row: TaskListRow | undefined): boolean =>
-  marks.archived !== true || waitsForReader(row);
+const isListed = (item: Listed): boolean => (item.kind === "device" ? item.device : item.row).archived !== true || needsReader(item);
 
 const chat = (row: TaskListRow, sides: readonly ListedChat[] = []): ListedChat => ({ kind: "chat", key: row.taskId, row, sides });
 
@@ -109,9 +110,9 @@ export function deviceItems(sidebar: Sidebar, rows: readonly TaskListRow[]): rea
  */
 export function sidebarView(sidebar: Sidebar, rows: readonly TaskListRow[], { onlyNeeds = false } = {}): SidebarView {
   const { layout } = sidebar;
-  const devices = deviceItems(sidebar, rows).filter(({ device, row }) => isListed(device, row));
+  const devices = deviceItems(sidebar, rows).filter(isListed);
   const ofDevice = new Set(devices.flatMap(({ row }) => (row === undefined ? [] : [row.taskId])));
-  const chats = rows.filter((row) => !ofDevice.has(row.taskId) && row.section !== undefined && isListed(row, row));
+  const chats = rows.filter((row) => !ofDevice.has(row.taskId) && row.section !== undefined && isListed(chat(row)));
   const kept = <T extends Listed>(items: readonly T[]): readonly T[] => (onlyNeeds ? items.filter(needsReader) : items);
   const byId = new Map(chats.map((row) => [row.taskId, row]));
   const homeRow = sidebar.home === undefined ? undefined : byId.get(sidebar.home);
@@ -152,7 +153,7 @@ export function sidebarView(sidebar: Sidebar, rows: readonly TaskListRow[], { on
     .filter(({ items, total }) => items.length > 0 || total > 0);
   // Those past what one answer names are counted with those that are.
   const unnamed = sidebar.needsTotal - sidebar.needs.length;
-  return { home, pinned, sections, needs: rows.filter(waitsForReader).length + unnamed };
+  return { home, pinned, sections, needs: rows.filter(waitsForReader).length + unnamed + devices.filter(deviceWaits).length };
 }
 
 /** The first `count` of `items`, and any after them that needs the reader. */

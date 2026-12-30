@@ -42,6 +42,7 @@ async function served(
       repositories,
       now: nowTimestamp,
       by: undefined,
+      sees: { ownOnly: false },
     };
     await work(
       registry,

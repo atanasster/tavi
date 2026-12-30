@@ -20,6 +20,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { CanvasRun, CanvasState, CanvasStore, SubmitExtra } from "../../../src/features/chat/store/types.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { button, click, fill, flush, mount, unmountAll } from "../../support/dom.js";
+import { device, facts } from "../../support/hardware.js";
 import { listing, taskRow } from "../../support/rows.js";
 
 /**
@@ -1337,6 +1338,73 @@ it("turns a chat's memory on or off in Setup's Memory, never in the header, and 
   expect(hidden.querySelector(".chat-setup-memory-mode button")).toBeNull();
   expect(hidden.querySelector(".chat-setup-memory-mode .memory-mode-private span:not(.visually-hidden)")?.textContent).toBe("Private chat");
   expect(sections(hidden)).toEqual(["Purpose", "Model", "Memory", "Details"]);
+});
+
+it("shows a device's settings and properties beside its chat, as its row asks for either", async () => {
+  const at = "2026-03-01T08:00:00.000Z";
+  const hall = device("hall", "Hall");
+  const answers: Readonly<Record<string, unknown>> = {
+    facts: facts({ id: "hall", name: "Hall", can: { speaks: true } }),
+    show: {
+      device: hall,
+      reviews: [],
+      voices: [],
+      tools: [],
+      permits: [],
+      whose: { accountsOn: false, people: [], answersAs: "operator" },
+    },
+    settings: { device: hall, connected: true, settings: [] },
+  };
+  const client = {
+    features: ["chat-context", "hardware"],
+    request: async (command: string, payload: { readonly action?: string }) => {
+      if (command === "chat-context" && payload.action === "get")
+        return {
+          ok: true,
+          result: {
+            taskId: "said",
+            revision: 1,
+            current: { taskId: "said", revision: 1, text: "Be brief.", author: "operator:ui", recordedAt: at },
+          },
+        };
+      if (command === "memory") return { ok: true, result: { records: [], otherPeople: [] } };
+      return command === "hardware" && (payload.action ?? "") in answers
+        ? { ok: true, result: answers[payload.action ?? ""] }
+        : await new Promise<never>(() => undefined);
+    },
+  } as unknown as SettingsClient;
+  // Its purpose was changed since the reader last looked.
+  window.localStorage.setItem("tavi.chatpanel.seen", JSON.stringify({ said: 0 }));
+  const seen = () => JSON.parse(window.localStorage.getItem("tavi.chatpanel.seen") ?? "{}") as unknown;
+  const said = taskRow("said", "Said", {
+    principalId: "operator",
+    updatedAt: at,
+    place: { kind: "device", id: "hall" },
+    section: "devices",
+  });
+  const { store } = fakeStore({
+    connection: "ready",
+    runs: [run("ui-1", "p", { taskId: "said", status: "completed" })],
+    directory: listing([said], { devices: [{ id: "hall", name: "Hall", connected: true, talks: true, waits: "changed" }] }),
+  });
+  const page = await mount(<App store={store} client={client} workspaceId="default" />);
+  const shown = () => page.querySelector('.device-view [aria-current="page"]')?.textContent;
+  await chooseFrom(rowMenu(page, "Hall"), "Properties");
+  await flush();
+  expect(shown()).toBe("Properties");
+  // Its purpose is not among them, and what waits of the device marks the tab.
+  expect(seen()).toEqual({ said: 0 });
+  expect(page.querySelector('.chat-panel [role="tab"][aria-label^="Setup"]')?.getAttribute("aria-label")).toBe("Setup, changed");
+  await chooseFrom(rowMenu(page, "Hall"), "Settings…");
+  await flush();
+  expect(shown()).toBe("Settings");
+  // Its name and its purpose are above the sections, none of which is open.
+  expect(seen()).toEqual({ said: 1 });
+  expect(page.querySelector<HTMLInputElement>('.device-views input[name="name"]')?.value).toBe("Hall");
+  expect(page.querySelector(".device-views h4")?.textContent).toBe("Purpose");
+  const sections = () => [...page.querySelectorAll(".chat-setup-toggle")].map((toggle) => toggle.textContent);
+  expect(sections()).toEqual(["Model", "Memory", "Earlier chats", "Details"]);
+  expect(page.querySelector('.chat-setup-toggle[aria-expanded="true"]')).toBeNull();
 });
 
 it("opens history rows, and keeps an archived chat that needs you in the list", async () => {

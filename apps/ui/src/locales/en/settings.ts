@@ -747,7 +747,6 @@ export const settings = {
   "settings.hardware.toolsAsHome": "Use the same as my home",
   "settings.hardware.toolsSave": { one: "Use only this {count}", other: "Use only these {count}" },
   "settings.hardware.whatItIs": "What it is",
-  "settings.hardware.program": "Its program",
   "settings.hardware.buttonNamed": "The button {button}",
   "settings.hardware.boardsTitle": "Its boards",
   "settings.hardware.boardsHint": "The electronics inside it. Most devices have one.",

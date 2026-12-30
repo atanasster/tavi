@@ -5964,6 +5964,7 @@ async function dispatchCommand(
           pages: runtime.devicePages,
           now: () => runtime.clock.now(),
           by: principalOf(DEFAULT_WORKSPACE_ID),
+          sees: viewer,
         },
         value,
         caller,

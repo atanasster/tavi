@@ -1,9 +1,9 @@
 import { HomeNameSchema, type DeviceWatch, type HardwarePayload, type HardwareWatches, watchedAs } from "@tavi/contracts";
-import { useRef, useState } from "react";
 
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { LIVE_POLL_MS, usePoll } from "../../hooks/use-poll.js";
 import { useSetting } from "../../hooks/use-setting.js";
+import { useSilence } from "../../hooks/use-silence.js";
 import { useT } from "../../lib/i18n.js";
 import { ask, type Outcome } from "../../lib/ipc.js";
 import { whenLocal } from "../../lib/time.js";
@@ -11,9 +11,6 @@ import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ChoiceRow, TextRow } from "../../ui/SettingRow.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { RoomRow } from "./RoomRow.js";
-
-/** With no answer for so long, how they are is not known: a question may hang, or wait for a connection, much longer before it fails. */
-const SILENT_MS = 12_000;
 
 type Translate = ReturnType<typeof useT>;
 type Place = Omit<Extract<HardwarePayload, { readonly action: "place" }>, "action" | "id" | "board" | "sensor">;
@@ -57,12 +54,7 @@ export function useDeviceWatches(id: string): {
   readonly place: (one: DeviceWatch, asked: Place) => Promise<Outcome<HardwareWatches>>;
 } {
   const { client } = useWorkspace();
-  const answeredAt = useRef(0);
-  const [isSilent, setSilent] = useState(false);
-  const answered = (): void => {
-    answeredAt.current = Date.now();
-    setSilent(false);
-  };
+  const { isSilent, answered, look } = useSilence();
   const { data, error, reload, replace } = useLoaded(
     async () => {
       const outcome = await ask<HardwareWatches>(client, "hardware", { action: "watches", id } satisfies HardwarePayload);
@@ -75,7 +67,7 @@ export function useDeviceWatches(id: string): {
   // A door opens while somebody looks, and while nobody did, nothing was asked.
   usePoll(
     () => {
-      setSilent(Date.now() - answeredAt.current > SILENT_MS);
+      look();
       reload();
     },
     LIVE_POLL_MS,

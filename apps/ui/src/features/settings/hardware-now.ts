@@ -109,7 +109,14 @@ export function nowRows(
   locale: Locale,
   timeZone: string | undefined,
   report: HardwareReport,
-): readonly { readonly key: string; readonly label: string; readonly value: string; readonly help?: string }[] {
+): readonly {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+  readonly help?: string;
+  /** Measured too long ago to go by. */
+  readonly isOld?: boolean;
+}[] {
   const { noticed = [], pressed, lists = [], health } = report;
   const all = withIds(report);
   const named = namedOf(all);
@@ -121,6 +128,7 @@ export function nowRows(
       label: readingName(locale, { board: null, id, quantity, title }, named),
       value: figureWords(locale, Math.round(value * 100) / 100, unit ?? UNITS[quantity]),
       help: t(stale ? "settings.hardware.measuredLong" : "settings.hardware.measuredAt", { when: when(at, timeZone) }),
+      isOld: stale,
     })),
     ...noticed.map((one) => ({
       key: `noticed ${one.kind}`,

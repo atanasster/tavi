@@ -24,7 +24,8 @@ export interface ChatViewer {
   readonly ownOnly: boolean;
   /**
    * Whether they are an admin, who reads what was said to a device of the household's, answers what waits there and stops
-   * it, as whoever's own it is would. Absent, they are not: a member is not told that it is there.
+   * it, as whoever's own it is would. Absent, they are not: a member is told of the
+   * device, and not of its chat.
    */
   readonly admin?: boolean;
 }

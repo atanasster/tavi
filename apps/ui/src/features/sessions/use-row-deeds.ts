@@ -9,15 +9,18 @@ import { useT } from "../../lib/i18n.js";
 import { ask, read, type SettingsClient } from "../../lib/ipc.js";
 import { renameChat, startAfresh } from "../chat-panel/api.js";
 import type { CanvasStore } from "../chat/store/types.js";
+import type { DeviceView, DeviceViewed } from "../device/DeviceViews.js";
 import type { DevicePart } from "../shell/route.js";
 import type { useChatNavigation } from "../shell/use-chat-navigation.js";
 import { listedName } from "./RowMenu.js";
-import type { Listed } from "./sidebar-layout.js";
+import type { Listed, ListedDevice } from "./sidebar-layout.js";
 
 /** What a row's menu does beside marking the row, wherever the row is. */
 export interface RowDeeds {
   /** Opens what a chat or a device is set up with. */
   readonly settings: (item: Listed) => void;
+  /** Opens what a device is, can do and is like now. */
+  readonly properties: (item: ListedDevice) => void;
   /** Answers why the name was refused, or nothing when it was kept; an empty one gives a chat its own title back. */
   readonly rename: (item: Listed, name: string) => Promise<string | undefined>;
   /** Shows who is in a chat, beside the button that asked. */
@@ -61,17 +64,20 @@ export function useRowDeeds({
   onLeft,
   onRenamed,
   onDevicePage,
+  onDeviceView,
   onOpened,
 }: {
   readonly client: SettingsClient;
   readonly workspaceId: string;
   readonly store: CanvasStore;
-  readonly nav: Pick<ReturnType<typeof useChatNavigation>, "followWithPanel" | "openRoutine" | "openSchedule">;
+  readonly nav: Pick<ReturnType<typeof useChatNavigation>, "followWithPanel" | "openDevice" | "openRoutine" | "openSchedule">;
   readonly onRemove: (row: TaskListRow) => void;
   /** The reader is in a chat no more. */
   readonly onLeft: (taskId: string) => void;
   readonly onRenamed: () => void;
   readonly onDevicePage: (deviceId: string, part?: DevicePart) => void;
+  /** Which view of a device is to be shown, beside its chat or on its page. */
+  readonly onDeviceView: (viewed: DeviceViewed) => void;
   /** Something was opened beside the list, which on a phone covers it. */
   readonly onOpened: () => void;
 }) {
@@ -87,15 +93,20 @@ export function useRowDeeds({
     onDevicePage(deviceId, part);
     onOpened();
   };
+  const openSetup = (row: TaskListRow): void =>
+    void nav.followWithPanel(row.taskId, "setup").then(onOpened, (failure: unknown) => say(errorMessage(failure)));
+  /** Beside the chat it speaks in, or on its page while it has none to read. */
+  const viewDevice = ({ device: { id }, row }: ListedDevice, view: DeviceView): void => {
+    onDeviceView({ id, view });
+    if (row !== undefined) return openSetup(row);
+    nav.openDevice(id);
+    onOpened();
+  };
   const deeds: RowDeeds = {
     say,
     devicePage,
-    settings: (item) => {
-      // What the household's device says is no one person's to set up: the device itself is, on its page.
-      if (item.kind === "device" && (item.row === undefined || isHousehold(item.row.principalId))) return devicePage(item.device.id);
-      if (item.row === undefined) return;
-      void nav.followWithPanel(item.row.taskId, "setup").then(onOpened, (failure: unknown) => say(errorMessage(failure)));
-    },
+    settings: (item) => (item.kind === "device" ? viewDevice(item, "settings") : openSetup(item.row)),
+    properties: (item) => viewDevice(item, "properties"),
     rename: async (item, name) => {
       const answer =
         item.kind === "device"

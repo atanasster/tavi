@@ -141,6 +141,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
     await hardwareCommand(
       {
         whose: ONE_PERSONS,
+        sees: { ownOnly: false },
         registry,
         dataDirectory: directory,
         platform: "darwin",

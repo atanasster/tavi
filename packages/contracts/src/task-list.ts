@@ -260,6 +260,8 @@ export const SidebarDeviceSchema = z.strictObject({
   /** It should be there and is not, since then, where whoever asks may know. One that sleeps between its reports is not away. */
   away: z.strictObject({ since: TimestampSchema.optional() }).optional(),
   batteryLow: z.literal(true).optional(),
+  /** What it says of itself waits for whoever asks to approve it: for the first time (`pending`), or because it is another now. */
+  waits: z.enum(["pending", "changed"]).optional(),
   /** The first thing it measures, unless it is too old to go by. */
   reading: z.strictObject({ value: z.number(), unit: z.string().optional() }).optional(),
   pinned: z.literal(true).optional(),

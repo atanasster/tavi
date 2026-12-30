@@ -151,6 +151,7 @@ export function manifestTexts(manifest: DeviceManifest): readonly { readonly poi
     add(`${at}/device/maker`, device?.maker);
     for (const [index, reading] of (readings ?? []).entries()) {
       if (quantityGivesOrder(reading.quantity)) add(`${at}/readings/${String(index)}/quantity`, reading.quantity);
+      add(`${at}/readings/${String(index)}/title`, reading.title);
       add(`${at}/readings/${String(index)}/unit`, reading.unit);
     }
     for (const [index, tool] of (tools ?? []).entries()) {

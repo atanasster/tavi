@@ -45,7 +45,8 @@ fresh install, with the model's waits sped up.
 - **Work with your files and code.** Each chat has its own folder, or attaches
   one of yours. Tavi edits files with a diff you approve and runs builds and
   tests in a sandbox. The list beside the chat keeps your own chats, people, shared chats, devices and
-  what runs by itself apart, and puts what needs you on top. A menu on each row renames, pins, shares,
+  what runs by itself apart, and puts what needs you on top. A device there shows what it can do, what it
+  measures and its firmware. A menu on each row renames, pins, shares,
   archives or starts it afresh. Give a chat a name, an icon and a purpose, and Tavi keeps to it there.
   A chat you are done with is archived, or deleted for good with its files and what it
   taught ([Web UI](docs/WEB-UI.md#deleting-a-chat)), there or with `tavi tasks delete`.

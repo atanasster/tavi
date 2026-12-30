@@ -109,6 +109,7 @@ export * from "./device-voice.js";
 export * from "./pairing.js";
 export * from "./figure-words.js";
 export * from "./hardware-ipc.js";
+export * from "./device-facts.js";
 export * from "./permits.js";
 export * from "./chat-reach.js";
 export * from "./device-rules.js";

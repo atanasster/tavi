@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { focusRowMenu } from "../../../src/features/center/RecurringRow.js";
 import type { CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { ChatsPage } from "../../../src/features/sessions/ChatsPage.js";
-import { DevicePage } from "../../../src/features/sessions/DevicePage.js";
 import type { ChatsView } from "../../../src/features/shell/route.js";
 import { button, clickSettled, fill, mountSettled, settle, unmountAll } from "../../support/dom.js";
 import { chooseFrom, entryName, menuEntries, rowDeeds, rowMenu } from "../../support/menu.js";
@@ -124,41 +123,5 @@ describe("a section on its own page", () => {
     );
     expect(asked[0]).toMatchObject({ archived: "only", onePerPlace: true });
     expect(titles()).toEqual(["Old lamp", "Old chat"]);
-  });
-});
-
-describe("a device's own page", () => {
-  const shown = async (device: SidebarDevice | undefined, admin: boolean, rows: readonly TaskListRow[] = [], onOpenChat = vi.fn()) =>
-    await mountSettled(
-      <InWorkspace workspaceId="default" admin={admin}>
-        <DevicePage
-          deviceId="lamp"
-          state={{ connection: "ready", runs: [], directory: listing(rows, { devices: device === undefined ? [] : [device] }) }}
-          onOpenChat={onOpenChat}
-          onSettings={() => undefined}
-        />
-      </InWorkspace>,
-    );
-
-  it("says what it is and measures, and sends only an admin to its settings", async () => {
-    const admins = await shown(LAMP, true);
-    for (const words of ["Lamp", "Hall", "Connected", "21.4 °C"]) expect(admins.textContent).toContain(words);
-    expect(admins.querySelector("a")?.getAttribute("href")).toBe("/settings/hardware/lamp");
-    unmountAll();
-    const members = await shown({ ...LAMP, closed: true }, false);
-    expect(members.textContent).toContain("Only admins can read what is said to this device.");
-    expect(members.querySelector("a")).toBeNull();
-  });
-
-  it("leads to its chat once somebody has talked to it", async () => {
-    const onOpenChat = vi.fn();
-    const talked = await shown(LAMP, false, [placed("said", { section: "devices", place: { kind: "device", id: "lamp" } })], onOpenChat);
-    expect(talked.textContent).not.toContain("Nobody has talked");
-    await clickSettled(talked.querySelector('a[href="/tasks/said"]'));
-    expect(onOpenChat).toHaveBeenCalledWith("said");
-  });
-
-  it("says when it is not here any more", async () => {
-    expect((await shown(undefined, true)).textContent).toContain("This device is not here any more.");
   });
 });

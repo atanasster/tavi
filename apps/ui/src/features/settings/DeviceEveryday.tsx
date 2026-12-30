@@ -1,5 +1,4 @@
 import {
-  isHousehold,
   kindsMeasured,
   unitWords,
   type DeviceReading,
@@ -47,20 +46,11 @@ export function DeviceEveryday({
   readonly changeHome: (asked: HomeChange) => Promise<Outcome<HardwareHome>>;
 }) {
   const t = useT();
-  const name = useSetting(device.name, rename);
   return (
     <SettingGroup title={t("settings.hardware.everyday")}>
-      <TextRow
-        label={t("settings.hardware.name")}
-        help={t("settings.hardware.nameHelp")}
-        setting={name}
-        name="name"
-        autoComplete="off"
-        maxLength={NAME_MAX}
-      />
-      {/* With no accounts there is one person to have it, but for one that is still the household's. */}
-      {whose === undefined || !(whose.accountsOn || isHousehold(whose.answersAs)) ? null : <DeviceWhoseRow whose={whose} give={give} />}
-      {home === undefined ? null : <Rooms device={device} home={home} stand={stand} changeHome={changeHome} />}
+      <DeviceNameRow name={device.name} rename={rename} />
+      <DeviceWhoseRow whose={whose} give={give} />
+      {home === undefined ? null : <DeviceRooms device={device} home={home} stand={stand} changeHome={changeHome} />}
       {settings.data?.settings.filter(isEveryday).map((one) => (
         <DeviceSettingRow key={`${one.board ?? ""}/${one.id}`} setting={one} label={nameOf(t, one)} change={settings.change} />
       ))}
@@ -68,11 +58,26 @@ export function DeviceEveryday({
   );
 }
 
+/** What people call a device, and Tavi with them. */
+export function DeviceNameRow({ name, rename }: { readonly name: string; readonly rename: (name: string) => Promise<Outcome<unknown>> }) {
+  const t = useT();
+  return (
+    <TextRow
+      label={t("settings.hardware.name")}
+      help={t("settings.hardware.nameHelp")}
+      setting={useSetting(name, rename)}
+      name="name"
+      autoComplete="off"
+      maxLength={NAME_MAX}
+    />
+  );
+}
+
 /**
  * The room of a device, which is that of what it measures too. Where some of its readings are elsewhere, or it has two of a
  * kind, each reading has a room of its own beside it.
  */
-function Rooms({
+export function DeviceRooms({
   device: { area, name },
   home: { readings, rooms, history },
   stand,

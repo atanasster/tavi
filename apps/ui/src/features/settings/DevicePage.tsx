@@ -1,28 +1,20 @@
-import type {
-  HardwareManifestReview,
-  HardwarePayload,
-  HardwarePermitted,
-  HardwareRules,
-  HardwareChange,
-  HardwareShown,
-  ServedDeviceInfo,
-} from "@tavi/contracts";
-import { LOCALE_NAMES } from "@tavi/contracts/i18n";
+import type { HardwareManifestReview, HardwarePayload, HardwarePermitted, HardwareChange, ServedDeviceInfo } from "@tavi/contracts";
 
 import type { ReactNode } from "react";
 
-import { useLoaded } from "../../hooks/use-loaded.js";
 import { useT } from "../../lib/i18n.js";
-import { ask, type Outcome } from "../../lib/ipc.js";
+import type { Outcome } from "../../lib/ipc.js";
 import { when } from "../../lib/time.js";
 import { LoadState, Notice, PageHead } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
+import { useDeviceFacts } from "../device/use-device-facts.js";
 import type { DevicePart } from "../shell/route.js";
-import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
+import { useTimeZone } from "../shell/Workspace.js";
 import { DeviceAbout } from "./DeviceAbout.js";
 import { DeviceChats } from "./DeviceChats.js";
-import { DeviceBecameShared, DeviceLeftReminders } from "./DeviceWhose.js";
+import { DeviceWhoseNotices } from "./DeviceWhose.js";
 import { DeviceEveryday } from "./DeviceEveryday.js";
+import { DeviceMore } from "./DeviceMore.js";
 import { DeviceNow } from "./DeviceNow.js";
 import { DevicePermits } from "./DevicePermits.js";
 import { DeviceRules } from "./DeviceRules.js";
@@ -33,10 +25,11 @@ import { DeviceVoice } from "./DeviceVoice.js";
 import { DeviceWatchGroup, useDeviceWatches } from "./DeviceWatches.js";
 import { lastHeard, presenceOf } from "./hardware-now.js";
 import { ApproveReview } from "./HardwareReview.js";
-import { SettingsLink, SettingsUp, type OpenSettings } from "./SettingsLink.js";
+import { SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import type { AskHardware } from "./units.js";
 import { saidKey, useDeviceHome } from "./use-device-home.js";
 import { useDeviceSettings } from "./use-device-settings.js";
+import { useDeviceShown } from "./use-device-shown.js";
 
 /** What can be done with a device in a window of its own. */
 export interface DeviceDeeds {
@@ -96,13 +89,6 @@ export function DevicePage(props: Props) {
   );
 }
 
-/** What a device and its boards say they are, with who may use it: read again when one says something else. */
-function useShown(device: ServedDeviceInfo) {
-  const { client } = useWorkspace();
-  const { id } = device;
-  return useLoaded(() => ask<HardwareShown>(client, "hardware", { action: "show", id }), [id, saidKey(device), device.belongsTo]);
-}
-
 /** Changes what the list has of a device, and has it read again. */
 const changes =
   ({ askHardware, reload }: Pick<Props, "askHardware" | "reload">) =>
@@ -116,32 +102,17 @@ function Main(props: Props) {
   const t = useT();
   const { device, busy, nameOf, deeds, onOpen } = props;
   const { id } = device;
-  const shown = useShown(device);
+  const shown = useDeviceShown(device.id, device);
   // What a board measures is in the home once it is approved, which is done on this page.
   const inHome = useDeviceHome(id, saidKey(device));
   const settings = useDeviceSettings(id);
   const watched = useDeviceWatches(id);
-  const { client } = useWorkspace();
-  const rules = useLoaded(() => ask<HardwareRules>(client, "hardware", { action: "rules", id }), [id]).data?.rules.length;
   const change = changes(props);
   const give = async (to: string) => await change({ action: "belongs", id, to });
   const waiting = shown.data?.reviews.filter(({ state }) => state !== "approved") ?? [];
   const screen = screenOf(inHome.home, id);
   const shows = screen === undefined ? 0 : new Set([...screen.shows, ...screen.asked]).size;
-  const others = shown.data?.permits.filter(({ holder, can }) => can.length > 0 && !(holder.kind === "device" && holder.id === id));
-  const people = others?.filter(({ holder }) => holder.kind === "person").length ?? 0;
-  const devices = (others?.length ?? 0) - people;
-  const users = [
-    ...(people === 0 ? [] : [t("settings.hardware.peopleCount", { count: people })]),
-    ...(devices === 0 ? [] : [t("settings.hardware.devicesCount", { count: devices })]),
-  ].join(" · ");
   const problem = shown.error ?? inHome.error ?? settings.error ?? watched.error;
-  const link = (part: DevicePart) => ({
-    to: ["hardware", `${id}/${part}`] as const,
-    label: t(`settings.hardware.part.${part}`),
-    help: t(`settings.hardware.partAbout.${part}`),
-    onOpen,
-  });
   return (
     <>
       <LoadState
@@ -162,22 +133,16 @@ function Main(props: Props) {
       ))}
       {device.manifests.length === 0 ? <Notice>{t("settings.hardware.saidNothing")}</Notice> : null}
       {inHome.home?.reads === false || !watched.reads ? <Notice>{t("settings.device.notRead")}</Notice> : null}
-      {shown.data === undefined ? null : (
-        <>
-          {/* An older owner says nothing of either. */}
-          {shown.data.whose === undefined ? null : <DeviceBecameShared device={device} whose={shown.data.whose} give={give} />}
-          <DeviceLeftReminders
-            name={device.name}
-            left={shown.data.left ?? []}
-            give={async (reminders) => {
-              const given = await change({ action: "give-reminders", id, reminders });
-              if (given.ok) shown.reload();
-              return given;
-            }}
-          />
-        </>
-      )}
-      <DeviceNow device={device} watches={watched.watches} isAway={watched.isAway} />
+      <DeviceWhoseNotices
+        device={device}
+        shown={shown.data}
+        change={async (payload) => {
+          const done = await change(payload);
+          if (done.ok) shown.reload();
+          return done;
+        }}
+      />
+      <DeviceNow reports={device.reports} watches={watched.watches} isAway={watched.isAway} />
       <DeviceEveryday
         device={device}
         home={inHome.home}
@@ -203,27 +168,20 @@ function Main(props: Props) {
           }}
         />
       ))}
-      <SettingGroup title={t("settings.hardware.more")}>
-        {screen === undefined ? null : (
-          <SettingsLink
-            {...link("screen")}
-            value={shows === 0 ? t("settings.hardware.showsNothing") : t("settings.hardware.showsCount", { count: shows })}
-          />
-        )}
-        <SettingsLink {...link("voice")} value={device.language === null ? t("settings.hardware.asHome") : LOCALE_NAMES[device.language]} />
-        <SettingsLink
-          {...link("who")}
-          {...(others === undefined ? {} : { value: users === "" ? t("settings.hardware.peopleNone") : users })}
-        />
-        <SettingsLink
-          {...link("rules")}
-          {...(rules === undefined
-            ? {}
-            : { value: rules === 0 ? t("settings.hardware.rulesNone") : t("settings.hardware.rulesCount", { count: rules }) })}
-        />
-        {(settings.data?.settings.length ?? 0) === 0 ? null : <SettingsLink {...link("settings")} />}
-        <SettingsLink {...link("about")} />
-      </SettingGroup>
+      <DeviceMore
+        device={device}
+        permits={shown.data?.permits}
+        shows={shows}
+        parts={[
+          ...(screen === undefined ? [] : ["screen" as const]),
+          "voice",
+          "who",
+          "rules",
+          ...((settings.data?.settings.length ?? 0) === 0 ? [] : ["settings" as const]),
+          "about",
+        ]}
+        onOpen={onOpen}
+      />
     </>
   );
 }
@@ -264,7 +222,7 @@ function ScreenPart({ device: { id } }: Pick<Props, "device">) {
 
 function VoicePart(props: Omit<Props, "part">) {
   const { device } = props;
-  const { data, error, loading, reload } = useShown(device);
+  const { data, error, loading, reload } = useDeviceShown(device.id, device);
   const change = changes(props);
   return (
     <>
@@ -281,7 +239,7 @@ function VoicePart(props: Omit<Props, "part">) {
 function WhoPart(props: Omit<Props, "part">) {
   const t = useT();
   const { device, askHardware } = props;
-  const { data, error, loading, reload } = useShown(device);
+  const { data, error, loading, reload } = useDeviceShown(device.id, device);
   const change = changes(props);
   return (
     <>
@@ -303,16 +261,18 @@ function WhoPart(props: Omit<Props, "part">) {
 
 function AboutPart(props: Omit<Props, "part">) {
   const { device, busy, nameOf, deeds, say } = props;
-  const { data, error, loading, reload } = useShown(device);
+  const { data, error, loading, reload } = useDeviceShown(device.id, device);
   const inHome = useDeviceHome(device.id, saidKey(device));
+  const its = useDeviceFacts(device.id);
   const change = changes(props);
   return (
     <>
       <LoadState
-        error={error ?? inHome.error}
+        error={error ?? inHome.error ?? its.error}
         reload={() => {
           reload();
           inHome.reload();
+          its.reload();
         }}
         loading={loading && data === undefined}
       />
@@ -320,6 +280,8 @@ function AboutPart(props: Omit<Props, "part">) {
         device={device}
         home={inHome.home}
         reviews={data?.reviews ?? []}
+        facts={its.facts}
+        isAway={its.isAway}
         busy={busy}
         nameOf={nameOf}
         describe={async (about) => await change({ action: "about", id: device.id, about })}

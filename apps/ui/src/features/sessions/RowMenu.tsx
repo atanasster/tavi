@@ -105,7 +105,7 @@ export function RowMenu({
     settings: () => deeds.settings(item),
     share: () => chat !== undefined && deeds.people(chat, button),
     people: () => chat !== undefined && deeds.people(chat, button),
-    properties: () => item.kind === "device" && actions.openDevice(item.device.id),
+    properties: () => item.kind === "device" && deeds.properties(item),
     who: () => item.kind === "device" && deeds.devicePage(item.device.id, "who"),
     fresh: () => deeds.fresh(item),
     runs: () => place !== undefined && deeds.schedule(place, false),

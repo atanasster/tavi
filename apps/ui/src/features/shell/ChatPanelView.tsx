@@ -1,5 +1,5 @@
 import { pluginUiUrl, type ArtifactListRow, type ChatMemoryMode, type TaskListRow } from "@tavi/contracts";
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { Activity, revealTurn, revealWaiting, waitingOf } from "../chat-panel/Activity.js";
 import { filesBadge, filesWaiting, type useChatSummary } from "../chat-panel/badges.js";
@@ -9,8 +9,11 @@ import { setChatIcon } from "../chat-panel/api.js";
 import { Naming, NewNaming, TheirNaming } from "../chat-panel/Naming.js";
 import { hasPeople, People } from "../chat-panel/People.js";
 import { Reach } from "../chat-panel/Reach.js";
-import { Setup } from "../chat-panel/Setup.js";
-import { isPluginPanelTab, pluginPanelTab, setupSectionOf } from "../chat-panel/tabs.js";
+import { Setup, type SetupPart } from "../chat-panel/Setup.js";
+import { isPluginPanelTab, pluginPanelTab, setupSectionOf, type SetupSection } from "../chat-panel/tabs.js";
+import { DeviceViews, type DeviceViewed } from "../device/DeviceViews.js";
+import { listedOf } from "../sessions/sidebar-layout.js";
+import type { OpenSettings } from "../settings/SettingsLink.js";
 import { MemoryModeToggle } from "../chat/MemoryMode.js";
 import { useT } from "../../lib/i18n.js";
 import type { CanvasStore } from "../chat/store/types.js";
@@ -44,12 +47,16 @@ const detailsTab = lazyModule(() => import("../chat-panel/Details.js").then((mod
 const memoryTab = lazyModule(() => import("../chat-panel/Memory.js").then((module) => module.Memory));
 const instructionsTab = lazyModule(() => import("../chat-panel/Instructions.js").then((module) => module.Instructions));
 const filesTab = lazyModule(() => import("../chat-panel/Files.js").then((module) => module.Files));
+const deviceTab = lazyModule(() => import("../device/DeviceSetup.js").then((module) => module.DeviceSetup));
+const earlierTab = lazyModule(() => import("../device/EarlierChats.js").then((module) => module.EarlierChats));
 const ChatSchedule = scheduleTab.Route;
 const Details = detailsTab.Route;
 const ChatMemory = memoryTab.Route;
 const Instructions = instructionsTab.Route;
 const Files = filesTab.Route;
-const tabs = [scheduleTab, detailsTab, memoryTab, instructionsTab, filesTab];
+const DeviceSetup = deviceTab.Route;
+const EarlierChats = earlierTab.Route;
+const tabs = [scheduleTab, detailsTab, memoryTab, instructionsTab, filesTab, deviceTab, earlierTab];
 
 /**
  * Settles once every panel tab the chat fetches on first view is in, so a
@@ -62,6 +69,15 @@ export function panelTabsReady(): Promise<void> {
 /** Forgets every panel tab chunk whose fetch failed, so the next render fetches it again. */
 function retryPanelTabs(): void {
   for (const tab of tabs) tab.retry();
+}
+
+/** What it holds is on screen from when it is drawn until it is taken away, and `tell` hears of both. */
+function Shown({ tell, children }: { readonly tell: (isShown: boolean) => void; readonly children: ReactNode }) {
+  useEffect(() => {
+    tell(true);
+    return () => tell(false);
+  }, [tell]);
+  return children;
 }
 
 /**
@@ -88,6 +104,7 @@ export function ChatPanelView({
   reach,
   rename,
   instructionsChanged,
+  onPurposeShown,
   currentWorkers,
   answerWorker,
   toTranscript,
@@ -109,6 +126,9 @@ export function ChatPanelView({
   offersReminders,
   navigate,
   onDelete,
+  viewed,
+  onView,
+  onOpenSettings,
 }: {
   readonly state: ReturnType<CanvasStore["getSnapshot"]>;
   readonly store: CanvasStore;
@@ -132,6 +152,8 @@ export function ChatPanelView({
   readonly reach: ChatReach | undefined;
   readonly rename: (title: string | null) => Promise<string | undefined>;
   readonly instructionsChanged: boolean;
+  /** The chat's purpose, or its device's, is on screen, or not any more. */
+  readonly onPurposeShown: (isShown: boolean) => void;
   readonly currentWorkers: Parameters<typeof waitingOf>[2];
   readonly answerWorker: (waitId: string, text: string) => void;
   /** Act on the transcript once the page has drawn. */
@@ -160,6 +182,10 @@ export function ChatPanelView({
   readonly sections: ReturnType<typeof useOwnerFeatures>["sections"];
   readonly offersReminders: boolean;
   readonly navigate: ReturnType<typeof usePageRoute>["navigate"];
+  /** Which view of a device the reader asked for. */
+  readonly viewed: DeviceViewed | undefined;
+  readonly onView: (viewed: DeviceViewed) => void;
+  readonly onOpenSettings: OpenSettings;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -191,6 +217,9 @@ export function ChatPanelView({
     current?.taskId !== undefined && current.taskId === state.home && !chatSummary.renamed
       ? current.title
       : (chatSummary.title ?? current?.title);
+  /** The device whose chat it is, while it is served here. */
+  const listed = chatRow === undefined ? undefined : listedOf(chatRow, state.directory?.sidebar);
+  const device = listed?.kind === "device" ? listed.device : undefined;
   /** What the chat is called, above Setup's sections; nothing where the owner keeps none, or a device's name is its chat's. */
   const naming = (): ReactNode => {
     if (current?.taskId === undefined)
@@ -218,6 +247,170 @@ export function ChatPanelView({
       />
     );
   };
+  const purpose = (): ReactNode => (
+    <Instructions
+      key={current?.key}
+      session={current}
+      editable={chatEditable || (chatContext && !mine)}
+      whose={mine ? undefined : nameAtHome(home, chatRow?.principalId)}
+      shared={isShared(chatRow)}
+      draft={newChat.purpose}
+      onDraft={(purpose) => setNewChat({ ...newChat, purpose })}
+      onSettings={admin ? () => navigate((now) => ({ ...now, ...settingsPage("instructions") })) : undefined}
+      onOpenTask={(taskId) => void follow(taskId)}
+      onSaved={chatChanged}
+      version={chatLive}
+    />
+  );
+  /** Setup's sections after the purpose. */
+  const parts: readonly SetupPart[] = [
+    {
+      section: "model",
+      label: t("chatPanel.setup.model"),
+      render: () =>
+        mine ? (
+          <ModelPicker
+            target={shownModel}
+            chat={current?.key ?? state.next?.kind ?? "new"}
+            onPick={model.pickModel}
+            onManage={() => navigate((now) => ({ ...now, ...settingsPage("models") }))}
+          />
+        ) : (
+          <p title={shownModel}>{shownModel === undefined ? "—" : reduceModelName(shownModel)}</p>
+        ),
+    },
+    {
+      section: "memory",
+      label: t("chatPanel.tab.memory"),
+      badge: chatSummary.memory,
+      render: () => (
+        <>
+          {memoryRow === undefined ? null : (
+            <p className="chat-setup-memory-mode">
+              <MemoryModeToggle
+                key={`${workspaceId}:${memoryRow.taskId}:memory`}
+                taskId={memoryRow.taskId}
+                mode={memoryRow.memoryMode}
+                worded
+              />
+            </p>
+          )}
+          <ChatMemory
+            key={current?.key}
+            session={current}
+            editable={chatEditable}
+            proposals={memoryProposals}
+            version={chatLive}
+            onChanged={chatChanged}
+            onDelete={onDelete}
+            onCenter={sections.includes("identity") ? () => openSection("identity") : undefined}
+          />
+        </>
+      ),
+    },
+    ...(chatRow === undefined || !hasPeople(chatRow, home)
+      ? []
+      : [
+          {
+            section: "people" as const,
+            label: t("chatPanel.setup.people"),
+            render: () => (
+              <People
+                row={chatRow}
+                onChanged={() => void store.loadSessions()}
+                onLeft={() => onLeft(chatRow.taskId)}
+                onApp={(appId) => navigate((now) => ({ ...now, ...settingsPage("apps", appId), appRooms: true }))}
+              />
+            ),
+          },
+        ]),
+    ...(reach === undefined || reachTask === undefined
+      ? []
+      : [
+          {
+            section: "reach" as const,
+            label: t("chatPanel.reach.title"),
+            render: () => <Reach client={client} taskId={reachTask} reach={reach} />,
+          },
+        ]),
+    ...(device === undefined || reachTask === undefined
+      ? []
+      : [
+          {
+            section: "earlier" as const,
+            label: t("device.earlier"),
+            render: () => <EarlierChats id={device.id} shown={reachTask} onOpen={(taskId) => void follow(taskId)} />,
+          },
+        ]),
+    {
+      section: "details",
+      label: t("chatPanel.tab.details"),
+      render: () => (
+        <Details
+          key={current?.key}
+          session={current}
+          client={client}
+          modelTarget={shownModel}
+          onFiles={() => setPanel((now) => ({ ...now, tab: "files" }))}
+          onBrowser={sections.includes("browser") ? () => openSection("browser") : undefined}
+        />
+      ),
+    },
+  ];
+  const openPart = setupSectionOf(panel.section);
+  const onOpenPart = (section: SetupSection | undefined): void => setPanel((now) => ({ ...now, section: section ?? null }));
+  /** How a chat is set up, or the device whose chat it is. */
+  const setup = (): ReactNode =>
+    device === undefined ? (
+      <Setup
+        key={current?.key}
+        naming={naming()}
+        open={openPart}
+        onOpen={onOpenPart}
+        parts={[
+          {
+            section: "instructions",
+            label: t("chatPanel.tab.instructions"),
+            badge: instructionsChanged ? "dot" : undefined,
+            render: () => <Shown tell={onPurposeShown}>{purpose()}</Shown>,
+          },
+          ...parts,
+        ]}
+      />
+    ) : (
+      <DeviceViews
+        key={current?.key}
+        id={device.id}
+        viewed={viewed}
+        onView={onView}
+        onLook={admin ? () => onOpenSettings("hardware", device.id) : undefined}
+        settings={({ reload }) => (
+          <>
+            {admin ? (
+              <DeviceSetup
+                id={device.id}
+                purpose={devicePurpose()}
+                onOpenSettings={onOpenSettings}
+                onChanged={() => {
+                  reload();
+                  void store.loadSessions();
+                }}
+              />
+            ) : (
+              devicePurpose()
+            )}
+            {/* Its purpose is above: that being the panel's section, none of these is open. */}
+            <Setup open={parts.some(({ section }) => section === openPart) ? openPart : undefined} onOpen={onOpenPart} parts={parts} />
+          </>
+        )}
+      />
+    );
+  const devicePurpose = (): ReactNode => (
+    <section className="chat-setup-section">
+      <h4>{t("device.purpose")}</h4>
+      <Shown tell={onPurposeShown}>{purpose()}</Shown>
+    </section>
+  );
   const waitingFiles = filesBadge(counted !== undefined && counted.key === current?.key ? counted : undefined, turnsWaiting);
   return (
     <ChatPanel
@@ -242,7 +435,7 @@ export function ChatPanelView({
         activity: current === undefined ? 0 : waitingOf(current, true, currentWorkers).length,
         files: waitingFiles,
         // What waits in the chat's memory; with none, a mark when its instructions changed.
-        setup: chatSummary.memory > 0 ? chatSummary.memory : instructionsChanged ? "dot" : 0,
+        setup: chatSummary.memory > 0 ? chatSummary.memory : instructionsChanged || device?.waits !== undefined ? "dot" : 0,
       }}
       onOpen={(open) => setPanel((now) => ({ ...now, open }))}
       onTab={(tab) => setPanel((now) => ({ ...now, tab }))}
@@ -350,117 +543,7 @@ export function ChatPanelView({
                 onWaiting={(count) => setCounted({ key: current?.key, count, turns: turnsWaiting })}
               />
             ) : (
-              <Setup
-                key={current?.key}
-                naming={naming()}
-                open={setupSectionOf(panel.section)}
-                onOpen={(section) => setPanel((now) => ({ ...now, section: section ?? null }))}
-                parts={[
-                  {
-                    section: "instructions",
-                    label: t("chatPanel.tab.instructions"),
-                    badge: instructionsChanged ? "dot" : undefined,
-                    render: () => (
-                      <Instructions
-                        key={current?.key}
-                        session={current}
-                        editable={chatEditable || (chatContext && !mine)}
-                        whose={mine ? undefined : nameAtHome(home, chatRow?.principalId)}
-                        shared={isShared(chatRow)}
-                        draft={newChat.purpose}
-                        onDraft={(purpose) => setNewChat({ ...newChat, purpose })}
-                        onSettings={admin ? () => navigate((now) => ({ ...now, ...settingsPage("instructions") })) : undefined}
-                        onOpenTask={(taskId) => void follow(taskId)}
-                        onSaved={chatChanged}
-                        version={chatLive}
-                      />
-                    ),
-                  },
-                  {
-                    section: "model",
-                    label: t("chatPanel.setup.model"),
-                    render: () =>
-                      mine ? (
-                        <ModelPicker
-                          target={shownModel}
-                          chat={current?.key ?? state.next?.kind ?? "new"}
-                          onPick={model.pickModel}
-                          onManage={() => navigate((now) => ({ ...now, ...settingsPage("models") }))}
-                        />
-                      ) : (
-                        <p title={shownModel}>{shownModel === undefined ? "—" : reduceModelName(shownModel)}</p>
-                      ),
-                  },
-                  {
-                    section: "memory",
-                    label: t("chatPanel.tab.memory"),
-                    badge: chatSummary.memory,
-                    render: () => (
-                      <>
-                        {memoryRow === undefined ? null : (
-                          <p className="chat-setup-memory-mode">
-                            <MemoryModeToggle
-                              key={`${workspaceId}:${memoryRow.taskId}:memory`}
-                              taskId={memoryRow.taskId}
-                              mode={memoryRow.memoryMode}
-                              worded
-                            />
-                          </p>
-                        )}
-                        <ChatMemory
-                          key={current?.key}
-                          session={current}
-                          editable={chatEditable}
-                          proposals={memoryProposals}
-                          version={chatLive}
-                          onChanged={chatChanged}
-                          onDelete={onDelete}
-                          onCenter={sections.includes("identity") ? () => openSection("identity") : undefined}
-                        />
-                      </>
-                    ),
-                  },
-                  ...(chatRow === undefined || !hasPeople(chatRow, home)
-                    ? []
-                    : [
-                        {
-                          section: "people" as const,
-                          label: t("chatPanel.setup.people"),
-                          render: () => (
-                            <People
-                              row={chatRow}
-                              onChanged={() => void store.loadSessions()}
-                              onLeft={() => onLeft(chatRow.taskId)}
-                              onApp={(appId) => navigate((now) => ({ ...now, ...settingsPage("apps", appId), appRooms: true }))}
-                            />
-                          ),
-                        },
-                      ]),
-                  ...(reach === undefined || reachTask === undefined
-                    ? []
-                    : [
-                        {
-                          section: "reach" as const,
-                          label: t("chatPanel.reach.title"),
-                          render: () => <Reach client={client} taskId={reachTask} reach={reach} />,
-                        },
-                      ]),
-                  {
-                    section: "details",
-                    label: t("chatPanel.tab.details"),
-                    render: () => (
-                      <Details
-                        key={current?.key}
-                        session={current}
-                        client={client}
-                        modelTarget={shownModel}
-                        onFiles={() => setPanel((now) => ({ ...now, tab: "files" }))}
-                        onBrowser={sections.includes("browser") ? () => openSection("browser") : undefined}
-                      />
-                    ),
-                  },
-                ]}
-              />
+              setup()
             )}
           </Suspense>
         </ViewBoundary>

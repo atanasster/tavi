@@ -40,8 +40,16 @@ async function listed(
     },
   };
   const marks: unknown[] = [];
-  const to = { followWithPanel: vi.fn(async () => undefined), openRoutine: vi.fn(), openSchedule: vi.fn() };
-  const did = { onRemove: vi.fn(), onLeft: vi.fn(), onRenamed: vi.fn(), onDevicePage: vi.fn(), onOpened: vi.fn(), openDevice: vi.fn() };
+  const to = { followWithPanel: vi.fn(async () => undefined), openDevice: vi.fn(), openRoutine: vi.fn(), openSchedule: vi.fn() };
+  const did = {
+    onRemove: vi.fn(),
+    onLeft: vi.fn(),
+    onRenamed: vi.fn(),
+    onDevicePage: vi.fn(),
+    onDeviceView: vi.fn(),
+    onOpened: vi.fn(),
+    openDevice: vi.fn(),
+  };
   function Listed() {
     const [rows, setRows] = useState(first);
     // Nothing is folded away, the automatic section neither.
@@ -222,14 +230,13 @@ describe("a row's menu", () => {
     const { choose, to, did } = await listed([row("trip", "Trip"), digest], { devices: [KITCHEN] });
     await choose("Trip", "Settings…");
     expect(to.followWithPanel).toHaveBeenCalledWith("trip", "setup");
-    await choose("Kitchen", "Settings…");
     await choose("Kitchen", "Who can use it…");
-    expect(did.onDevicePage.mock.calls).toEqual([
-      ["kitchen", undefined],
-      ["kitchen", "who"],
-    ]);
+    expect(did.onDevicePage.mock.calls).toEqual([["kitchen", "who"]]);
+    // With no chat to stand beside, each view of a device is on its page.
+    await choose("Kitchen", "Settings…");
     await choose("Kitchen", "Properties");
-    expect(did.openDevice).toHaveBeenCalledWith("kitchen");
+    expect(did.onDeviceView.mock.calls).toEqual([[{ id: "kitchen", view: "settings" }], [{ id: "kitchen", view: "properties" }]]);
+    expect(to.openDevice.mock.calls).toEqual([["kitchen"], ["kitchen"]]);
     await choose("Digest", "See its runs");
     await choose("Digest", "Change the schedule…");
     expect(to.openRoutine.mock.calls).toEqual([
@@ -238,12 +245,17 @@ describe("a row's menu", () => {
     ]);
   });
 
-  it("leads to the household's device itself, once somebody has spoken to it too", async () => {
+  it("leads to a device's settings and properties beside the chat it speaks in, the household's too", async () => {
     const said = row("said", "Said", { principalId: "household", deviceChat: true, place: { kind: "device", id: "kitchen" } });
     const { choose, to, did } = await listed([said], { devices: [KITCHEN] });
     await choose("Kitchen", "Settings…");
-    expect(did.onDevicePage).toHaveBeenCalledWith("kitchen", undefined);
-    expect(to.followWithPanel).not.toHaveBeenCalled();
+    await choose("Kitchen", "Properties");
+    expect(did.onDeviceView.mock.calls).toEqual([[{ id: "kitchen", view: "settings" }], [{ id: "kitchen", view: "properties" }]]);
+    expect(to.followWithPanel.mock.calls).toEqual([
+      ["said", "setup"],
+      ["said", "setup"],
+    ]);
+    expect(to.openDevice).not.toHaveBeenCalled();
   });
 
   it("asks before one leaves a chat somebody else shared, and says why it could not", async () => {

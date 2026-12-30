@@ -46,6 +46,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
   /** One of them, with the manifests it sent as a person reviews them. */
   z.strictObject({ action: z.literal("show"), id: said }),
+  /** What one is, can do and is like now (`DeviceFactsSchema`): of their own and the household's, for anybody at home. */
+  z.strictObject({ action: z.literal("facts"), id: said }),
   /** With no `id`, one made of its name. */
   z.strictObject({ action: z.literal("add"), id: said.optional(), name: said.optional() }),
   z.strictObject({ action: z.literal("rename"), id: said, name: said }),

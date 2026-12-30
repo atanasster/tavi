@@ -62,12 +62,13 @@ export const readingText = ({ value, unit }: NonNullable<SidebarDevice["reading"
 
 /** `row`: the chat the device speaks in now. Undefined where there is nothing to say of it. */
 export function deviceNote(
-  { away, batteryLow, reading }: SidebarDevice,
+  { away, batteryLow, reading, waits }: SidebarDevice,
   row: TaskListRow | undefined,
   context: NoteContext,
 ): RowNote | undefined {
   const said = row === undefined ? undefined : doing(row, context.home);
   if (said !== undefined) return said;
+  if (waits !== undefined) return { text: translateNow(`sessions.note.waits.${waits}`), tone: "needs" };
   if (away !== undefined)
     return {
       text:

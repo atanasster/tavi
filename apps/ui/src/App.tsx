@@ -13,7 +13,7 @@ import { useChatSummary } from "./features/chat-panel/badges.js";
 import { CHAT_PANEL_BOUNDS, loadChatPanel } from "./features/chat-panel/ChatPanel.js";
 import { downloadFolderFile } from "./features/chat-panel/folder-api.js";
 import { turnVersion } from "./features/chat-panel/load.js";
-import { isChatPanelTab, setupSectionOf, type ChatPanelTab, type SetupSection } from "./features/chat-panel/tabs.js";
+import { isChatPanelTab, type ChatPanelTab, type SetupSection } from "./features/chat-panel/tabs.js";
 import { useInstructionsChanged } from "./features/chat-panel/use-instructions-changed.js";
 import { uploadFile, type UploadAttachment } from "./features/chat/attachments.js";
 import { BLANK_CHAT, isSetUp, isTooLong, sentWith, type NewChat } from "./features/chat/new-chat.js";
@@ -25,6 +25,7 @@ import { DeleteChat } from "./features/sessions/DeleteChat.js";
 import { CHATS_TITLES } from "./features/sessions/SidebarSection.js";
 import { RowOverlays } from "./features/sessions/RowOverlays.js";
 import { useChatDeletion } from "./features/sessions/use-chat-deletion.js";
+import type { DeviceViewed } from "./features/device/DeviceViews.js";
 import { useRowDeeds } from "./features/sessions/use-row-deeds.js";
 import { useScrollToBrowserTool } from "./features/chat/use-scroll-to-browser-tool.js";
 import { NEED_TOAST_ID, useFaviconDot, useNeedNotifications } from "./features/needs/NeedNotify.js";
@@ -379,12 +380,8 @@ export function App({
     handoffs: feed.summary?.counts.handoffs,
   });
   const chatTaskId = current?.taskId;
-  const instructionsChanged = useInstructionsChanged(
-    chatTaskId,
-    chatSummary.revision,
-    route,
-    panel.open && panel.tab === "setup" && setupSectionOf(panel.section) === "instructions",
-  );
+  const [isPurposeShown, setPurposeShown] = useState(false);
+  const instructionsChanged = useInstructionsChanged(chatTaskId, chatSummary.revision, route, panel.open && isPurposeShown);
   /** After a change made in the panel: its badges and the session list's marks are read again. */
   const chatChanged = (): void => {
     chatSummary.refresh();
@@ -398,6 +395,8 @@ export function App({
     chatChanged();
     return undefined;
   };
+  /** Which view of a device was asked for last: its settings or its properties. */
+  const [deviceViewed, setDeviceViewed] = useState<DeviceViewed>();
   const rows = useRowDeeds({
     client,
     workspaceId,
@@ -411,6 +410,7 @@ export function App({
     },
     onRenamed: chatChanged,
     onDevicePage: (id, part) => openSettings("hardware", part === undefined ? id : `${id}/${part}`),
+    onDeviceView: setDeviceViewed,
     onOpened: foldOnPhone,
   });
   // The idea goes with its words, and they live in the chat's composer: leaving the chat drops the box, so the idea too.
@@ -679,6 +679,8 @@ export function App({
                 />
               ) : (
                 <PageRoute
+                  viewed={deviceViewed}
+                  onView={setDeviceViewed}
                   route={route}
                   page={page}
                   view={view}
@@ -756,6 +758,7 @@ export function App({
               reach={features.includes("chats") ? chatReachOf(chatRow, principal ?? MAIN_ADMIN) : undefined}
               rename={rename}
               instructionsChanged={instructionsChanged}
+              onPurposeShown={setPurposeShown}
               currentWorkers={currentWorkers}
               answerWorker={answerWorker}
               toTranscript={toTranscript}
@@ -776,6 +779,9 @@ export function App({
               sections={sections}
               offersReminders={offersReminders}
               navigate={navigate}
+              viewed={deviceViewed}
+              onView={setDeviceViewed}
+              onOpenSettings={openSettings}
             />
           ) : null}
         </div>

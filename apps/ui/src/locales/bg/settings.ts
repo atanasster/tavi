@@ -748,7 +748,6 @@ export const settings = {
   "settings.hardware.toolsAsHome": "Като останалите у дома",
   "settings.hardware.toolsSave": { one: "Ползвай само този {count}", other: "Ползвай само тези {count}" },
   "settings.hardware.whatItIs": "Какво представлява",
-  "settings.hardware.program": "Програмата му",
   "settings.hardware.buttonNamed": "Бутонът {button}",
   "settings.hardware.boardsTitle": "Платките му",
   "settings.hardware.boardsHint": "Електрониката в него. Повечето устройства имат по една.",

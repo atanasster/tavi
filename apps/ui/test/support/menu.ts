@@ -34,6 +34,7 @@ export const rowMenu = (scope: ParentNode, title: string): HTMLElement | null =>
 /** What a row's menu does, noted and not done, with `extra`. */
 export const rowDeeds = (extra: Partial<RowDeeds> = {}): RowDeeds => ({
   settings: vi.fn(),
+  properties: vi.fn(),
   rename: vi.fn(async () => undefined),
   people: vi.fn(),
   leave: vi.fn(),

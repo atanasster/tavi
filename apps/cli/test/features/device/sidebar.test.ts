@@ -33,7 +33,15 @@ const reading = (quantity: string, value: number, ageMs = 0): LastReport => ({
 function device(parts: readonly Part[], more: Partial<WatchedDevice> = {}, manifest: object = {}): WatchedDevice {
   const known = { manifest: 1, device: { model: "one" }, ...manifest } as unknown as DeviceManifest;
   return {
-    device: { id: "hall", handle: "hall", name: "Hall", area: null, parts: [...parts], belongsTo: null } as unknown as DeviceRecord,
+    device: {
+      id: "hall",
+      handle: "hall",
+      name: "Hall",
+      area: null,
+      parts: [...parts],
+      manifests: [],
+      belongsTo: null,
+    } as unknown as DeviceRecord,
     last: [],
     approved: new Map((parts.length === 0 ? [null] : parts.map(({ part }) => part)).map((part) => [part, known])),
     health: [],
@@ -100,10 +108,10 @@ describe("the devices of a sidebar", () => {
     record("anas", "Hall"),
     record("lamp", "Hall"),
   ];
-  const listed = async (viewer: Parameters<typeof sidebarDevices>[1], principalId: string, accountsOn = true) =>
+  const listed = async (viewer: Parameters<typeof sidebarDevices>[1], principalId: string, accountsOn = true, all = devices) =>
     await sidebarDevices(
       {
-        registry: { list: () => devices, manifests: async () => [] },
+        registry: { list: () => all, manifests: async () => [] },
         holderOf: (id) => HOLDERS[id] ?? HOUSEHOLD_PRINCIPAL_ID,
         accountsOn,
         watched: async (one) => ({ ...device([board("ear", 2 * HOUR)], { last: [reading("temperatureC", 20, 3 * MINUTE)] }), device: one }),
@@ -138,6 +146,19 @@ describe("the devices of a sidebar", () => {
     expect(rows.map(({ id }) => id)).toEqual(["oven", "anas", "lamp", "wall"]);
     expect(rows[0]).toMatchObject({ away: { since: ago(3 * MINUTE) }, reading: { value: 20 } });
     expect(rows.some(({ closed }) => closed)).toBe(false);
+  });
+
+  it("say to an admin alone that one of them waits to be approved", async () => {
+    const says = (approved: object | null, waiting: object | null) => ({ part: "ear", approved, waiting });
+    const waits = async (viewer: Parameters<typeof sidebarDevices>[1], manifests: readonly object[]) => {
+      const one = { ...record("oven", "Kitchen"), manifests } as unknown as DeviceRecord;
+      return (await listed(viewer, "p-ana", true, [one]))[0]?.waits;
+    };
+    const admin = { ownOnly: true, admin: true };
+    expect(await waits(admin, [says({}, {})])).toBe("changed");
+    expect(await waits(admin, [says({}, {}), says(null, {})])).toBe("pending");
+    expect(await waits(admin, [says({}, null)])).toBeUndefined();
+    expect(await waits({ ownOnly: true }, [says(null, {})])).toBeUndefined();
   });
 
   it("are all of them where nobody has an account, and nothing says whose any is", async () => {

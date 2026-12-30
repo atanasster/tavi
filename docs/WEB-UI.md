@@ -286,7 +286,8 @@ you. The line opens the device's own page, which has an address of its own (`/se
   another, and a control to change it, also while the device is away. You can pin a value, so that it comes back when
   it is changed at the device, and say who may change it. What keeps somebody safe or unseen is only shown
   ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)).
-- **About this device** has what it is in your own words, kept beside its maker's sentence, its program, what its
+- **About this device** has what it is in your own words, kept beside its maker's sentence, its
+  [properties](#a-devices-settings-and-properties), what its
   buttons ask (set at Tavi's computer, with `tavi device button`), its boards and what its maker says.
   **Correct…** beside a reading takes what an instrument you trust shows, has the device measure once more if it
   can, and sets its correction to the difference; one that cannot is corrected by its last report, and not twice by
@@ -405,8 +406,10 @@ reads **Working…** as soon as it is sent.
 - **Devices** are listed by room, one row each whatever was said to it and
   when: opening it opens the chat it speaks in now. At the right it says that it is
   away and for how long, that its battery is low, or what it measures. **Mine**
-  marks a device that is yours alone. One nobody has talked to, or whose chat
-  only admins read, opens a page that says so with its room and state. When the owner cannot tell, nothing is said.
+  marks a device that is yours alone. To an admin a row also says **To approve**, of a device that said what it is and
+  waits for your yes, and **New version**, of one whose new firmware says something else; it counts as something that
+  needs you. One nobody has talked to, or whose chat only admins read, opens a page of its own that says so, with its
+  [settings and properties](#a-devices-settings-and-properties). When the owner cannot tell, nothing is said.
 - **Search** covers every chat, archived or not, by its name, its summary, its first
   words and its last answer, and devices by name and room; what it finds stands in
   place of the list. It takes `status:` and `origin:` as well
@@ -706,6 +709,27 @@ devices too: one that can says or shows its answer where it stands. Home is
 always called `home`. A
 chat that others are in writes to none of yours, and a private one has
 no name. From a terminal it is [`tavi chats`](CLI.md#tavi-chats).
+
+### A device's settings and properties
+
+Beside a device's chat, **Setup** has two views, and **Settings…** and **Properties** in the menu of its row open
+one or the other. A device with no chat to open has them on its own page. One you talk to opens on Settings, a sensor
+or a box of buttons on Properties, until you choose the other.
+
+- **Settings**: its name, its room, **Whose is it?** while people have accounts, its chat's purpose, and up to six
+  settings of its own, its volume and brightness first. Below are the ways to the rest, on its page in
+  [Settings → **Home devices**](#home-devices): all its settings, its voice, who can use it and its rules.
+  The sections that a chat has too are under them, with **Earlier chats** in the place of a chat's people.
+- **Properties** only tells. **Now** is whether it is connected, what it measured last and when, its doors and alarms,
+  and its battery or what it runs on; what is too old to go by is grey and says so. **What it can do** is what its
+  maker says it hears, shows, measures (from where to where, and how often), notices and moves, and its tools.
+  **Hardware** is its model, maker, **firmware**, until when its maker updates it, its Wi-Fi signal, how long it has
+  been running, and since when it is in your home, for each of its boards.
+- **What waits for you**, a new device's description or one that new firmware changed, is above both, with **Look at
+  it…**.
+
+These are an admin's, and yours for a device that is yours. Of the household's a member sees the
+properties, and of **Now** only whether it is connected and what it runs on.
 
 ### Plugin contributions
 
@@ -1818,7 +1842,7 @@ the main column until the chat or page is ready:
 | `/center/schedule/reminders/<reminderId>` | A reminder's page |
 | `/center/schedule/schedules/<scheduleId>` | A plain schedule's page |
 | `/chats/<section>` | A section of the chats list whole: `mine`, `people`, `shared`, `devices`, `automatic`, or everything `archived` |
-| `/devices/<deviceId>` | A device with no chat for you to open: its room and state |
+| `/devices/<deviceId>` | A device with no chat for you to open: its settings and [properties](#a-devices-settings-and-properties) |
 | `/ideas` | The Ideas tab |
 | `/welcome`, `/welcome/<stepId>` | Setup's Welcome, at that step (`?all=1` walks every step) |
 | `/settings` | Settings' overview; an unknown page of Settings opens it too |

@@ -52,21 +52,23 @@ export function HardwareReview({
             <strong>{board === null ? madeAs(declares.device) : `${board}: ${madeAs(declares.device)}`}</strong>{" "}
             <span className={`badge badge-${state === "approved" ? "ok" : "warning"}`}>{t(`settings.hardware.state.${state}`)}</span>
           </p>
+          {/* What an approved one can do is among the device's properties. */}
           <Summary
             items={[
-              declares.device.firmware !== undefined && [t("settings.hardware.firmware"), declares.device.firmware],
-              declares.capabilities.length > 0 && [
-                t("settings.hardware.canDo"),
-                declares.capabilities
-                  .map((kind) => {
-                    const words = CAPABILITY_WORDS[kind];
-                    return words === undefined ? kind : t(words);
-                  })
-                  .join(", "),
-              ],
-              declares.readings.length > 0 && [t("settings.hardware.readings"), declares.readings.join(", ")],
-              declares.events.length > 0 && [t("settings.hardware.events"), declares.events.join(", ")],
-              declares.tools.length > 0 && [t("settings.hardware.tools"), declares.tools.join(", ")],
+              state !== "approved" && declares.device.firmware !== undefined && [t("settings.hardware.firmware"), declares.device.firmware],
+              state !== "approved" &&
+                declares.capabilities.length > 0 && [
+                  t("settings.hardware.canDo"),
+                  declares.capabilities
+                    .map((kind) => {
+                      const words = CAPABILITY_WORDS[kind];
+                      return words === undefined ? kind : t(words);
+                    })
+                    .join(", "),
+                ],
+              state !== "approved" && declares.readings.length > 0 && [t("settings.hardware.readings"), declares.readings.join(", ")],
+              state !== "approved" && declares.events.length > 0 && [t("settings.hardware.events"), declares.events.join(", ")],
+              state !== "approved" && declares.tools.length > 0 && [t("settings.hardware.tools"), declares.tools.join(", ")],
               declares.settings.length > 0 && [t("settings.hardware.settings"), declares.settings.join(", ")],
               declares.confirms.length > 0 && [
                 t("settings.hardware.confirms"),

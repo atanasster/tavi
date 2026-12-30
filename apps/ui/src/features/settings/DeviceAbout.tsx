@@ -1,4 +1,4 @@
-import { DEVICE_ABOUT_MAX, type HardwareHome, type HardwareManifestReview, type ServedDeviceInfo } from "@tavi/contracts";
+import { DEVICE_ABOUT_MAX, type DeviceFacts, type HardwareHome, type HardwareManifestReview, type ServedDeviceInfo } from "@tavi/contracts";
 
 import { CommandDetails } from "./CommandDetails.js";
 import { useSetting } from "../../hooks/use-setting.js";
@@ -7,6 +7,7 @@ import type { Outcome } from "../../lib/ipc.js";
 import { when } from "../../lib/time.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow, TextRow, ValueRow } from "../../ui/SettingRow.js";
+import { DeviceProperties } from "../device/DeviceProperties.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { DeviceCorrect } from "./DeviceCorrect.js";
 import { buttonWords, pluggedWords } from "./hardware-now.js";
@@ -14,11 +15,13 @@ import { HardwareReview } from "./HardwareReview.js";
 
 type Part = ServedDeviceInfo["parts"][number];
 
-/** What a device is and is made of: its boards and their program, its readings put right, its maker's description, and its end. */
+/** What a device is and is made of: its properties, its boards, its readings put right, its maker's description, and its end. */
 export function DeviceAbout({
   device,
   home,
   reviews,
+  facts,
+  isAway,
   busy,
   nameOf,
   describe,
@@ -30,6 +33,10 @@ export function DeviceAbout({
   readonly device: ServedDeviceInfo;
   readonly home: HardwareHome | undefined;
   readonly reviews: readonly HardwareManifestReview[];
+  /** What it is and can do; undefined until it is read. */
+  readonly facts: DeviceFacts | undefined;
+  /** Tavi was not reached just now. */
+  readonly isAway: boolean;
   readonly busy: boolean;
   /** What the home calls the device of this id. */
   readonly nameOf: (id: string) => string;
@@ -41,11 +48,8 @@ export function DeviceAbout({
   readonly say: (note: string) => void;
 }) {
   const t = useT();
-  const { name, parts, buttons, manifests } = device;
+  const { name, parts, buttons } = device;
   const about = useSetting(device.about ?? "", async (next) => await describe(next === "" ? null : next));
-  const programs = manifests.flatMap(({ board, declares }) =>
-    declares?.device.firmware === undefined ? [] : [{ board, firmware: declares.device.firmware }],
-  );
   const approved = reviews.filter(({ state }) => state === "approved");
   return (
     <>
@@ -59,21 +63,11 @@ export function DeviceAbout({
           maxLength={DEVICE_ABOUT_MAX}
           valid={() => true}
         />
-        {programs.map(({ board, firmware }) => (
-          <ValueRow
-            key={board ?? ""}
-            label={
-              board === null
-                ? t("settings.hardware.program")
-                : t("settings.device.ofBoard", { name: t("settings.hardware.program"), board })
-            }
-            value={firmware}
-          />
-        ))}
         {buttons.map((one) => (
           <ValueRow key={one.button} label={t("settings.hardware.buttonNamed", { button: one.button })} value={buttonWords(t, one)} />
         ))}
       </SettingGroup>
+      {facts === undefined ? null : <DeviceProperties facts={facts} isAway={isAway} />}
       <SettingGroup title={t("settings.hardware.boardsTitle")} about={t("settings.hardware.boardsHint")}>
         {parts.map((part) => (
           <BoardRow key={part.part} device={device} part={part} busy={busy} onLetIn={onLetIn} onTakeOut={onTakeOut} />

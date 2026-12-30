@@ -7,6 +7,7 @@ import { shell } from "./bg/shell.js";
 import { welcome } from "./bg/welcome.js";
 import { chat } from "./bg/chat.js";
 import { chatPanel } from "./bg/chat-panel.js";
+import { device } from "./bg/device.js";
 import { needs } from "./bg/needs.js";
 import { transcript } from "./bg/transcript.js";
 import { sessions } from "./bg/sessions.js";
@@ -30,6 +31,7 @@ export const bg = {
   ...welcome,
   ...chat,
   ...chatPanel,
+  ...device,
   ...needs,
   ...transcript,
   ...sessions,

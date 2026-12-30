@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick } from "../../pick.js";
 import { button, clickSettled, fill, settle } from "../../support/dom.js";
-import { AT, device, DIGEST, ear, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
+import { AT, device, DIGEST, ear, facts, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
 import { groupOf, rowIn } from "../../support/setting-rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -538,7 +538,9 @@ describe("Settings → Home devices, a device's page", () => {
           },
         ],
         review: { ...listed, state: "approved", texts: [], manifest: {}, alsoOn: [] },
+        says: facts({ boards: [{ board: null, made: { firmware: "2.1.0" } }] }),
       });
+      expect(says(view, "Firmware")[0]).toBe("2.1.0");
       expect(says(view, "ear")[1]).toBe("Connected now");
       expect(says(view, "eye")[1]).toMatch(/^Last connected /u);
       expect(says(view, "uno")[1]).toMatch(/ · On the cable at \/dev\/ttyACM0 · Its description is not here yet/u);
@@ -552,6 +554,12 @@ describe("Settings → Home devices, a device's page", () => {
       await press("More for uno");
       await press("Take out uno");
       expect(dialog().textContent).toContain("once its port is given again");
+    });
+
+    it("says when what the device is could not be read", async () => {
+      const { view } = await hardware({ at: "hall/about", refuse: { facts: { code: "UNAVAILABLE", message: "Tavi is busy" } } });
+      expect(view.textContent).toContain("Tavi is busy");
+      expect(button(view, "Retry")).toBeDefined();
     });
 
     it("puts a reading right by what a better instrument shows, and says by how much", async () => {

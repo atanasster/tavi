@@ -426,6 +426,8 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "apps catalog": HOUSEHOLD,
   "apps connect-cancel": () => [{ flowId: "00000000-0000-4000-8000-000000000000" }],
   "apps decline-connect": ({ waitId }) => [{ waitId }],
+  // Who is told of which device is read in facts.test.ts.
+  "hardware facts": () => [{ id: "nowhere" }],
 };
 
 const snapshotOf = ({ operationKey: _key, name: _name, conversationId: _chat, ...snapshot }: ReturnType<typeof dailyRoutine>) => ({

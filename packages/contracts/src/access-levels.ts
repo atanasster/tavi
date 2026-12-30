@@ -420,6 +420,8 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
   hardware: {
     list: "admin",
     show: "admin",
+    // Of their own and the household's, which the answer tells apart.
+    facts: "member",
     add: "admin",
     rename: "admin",
     fresh: "admin",

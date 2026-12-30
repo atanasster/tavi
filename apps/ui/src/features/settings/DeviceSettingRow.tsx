@@ -35,7 +35,7 @@ const valueWords = (t: Translate, { unit }: Pick<ShownDeviceSetting, "unit">, va
 const valueOf = ({ wanted, said, default: made }: ShownDeviceSetting): SettingValue | undefined => wanted ?? said?.value ?? made;
 
 /** It may be changed from here now. */
-const isSettable = ({ level, held }: ShownDeviceSetting): boolean => isSetFromAfar(level) && !held;
+export const isSettable = ({ level, held }: ShownDeviceSetting): boolean => isSetFromAfar(level) && !held;
 
 /** What its control does not say: how it is at the device, where that is something else, and why it cannot be changed. */
 function settingWords(t: Translate, setting: ShownDeviceSetting): string | undefined {

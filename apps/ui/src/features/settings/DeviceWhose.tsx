@@ -3,6 +3,7 @@ import {
   isHousehold,
   type DeviceTakers,
   type DeviceWhose,
+  type HardwarePayload,
   type HardwareShown,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
@@ -47,8 +48,22 @@ function useMeaning({ people }: Pick<DeviceTakers, "people">): (whose: string) =
         : t("settings.hardware.whose.personHint", { name: people.find(({ id }) => id === whose)?.name ?? whose });
 }
 
-/** Whose a device is, on its page: whom it answers as, and what that means for whoever stands in front of it. */
-export function DeviceWhoseRow({ whose, give }: { readonly whose: DeviceWhose; readonly give: (to: string) => Promise<Outcome<unknown>> }) {
+/**
+ * Whose a device is: whom it answers as, and what that means for whoever stands in front of it. With no accounts there is
+ * one person to have it, so nothing to choose but for one that is still the household's.
+ */
+export function DeviceWhoseRow({
+  whose,
+  give,
+}: {
+  /** Undefined until it is read. */
+  readonly whose: DeviceWhose | undefined;
+  readonly give: (to: string) => Promise<Outcome<unknown>>;
+}) {
+  return whose === undefined || !(whose.accountsOn || isHousehold(whose.answersAs)) ? null : <WhoseChoice whose={whose} give={give} />;
+}
+
+function WhoseChoice({ whose, give }: { readonly whose: DeviceWhose; readonly give: (to: string) => Promise<Outcome<unknown>> }) {
   const t = useT();
   const setting = useSetting(whose.answersAs, give);
   const meaning = useMeaning(whose);
@@ -88,7 +103,7 @@ export function DeviceWhoseField({
  * Said to whoever set Tavi up of a device that became the household's though nobody chose that, until they do: it answered from
  * what is theirs before.
  */
-export function DeviceBecameShared({
+function DeviceBecameShared({
   device: { name, belongsTo },
   whose: { accountsOn, answersAs },
   give,
@@ -118,7 +133,7 @@ export function DeviceBecameShared({
 }
 
 /** The reader's reminders that were set at a device before it was the household's: those they leave ticked can be given to it. */
-export function DeviceLeftReminders({
+function DeviceLeftReminders({
   name,
   left,
   give,
@@ -155,6 +170,31 @@ export function DeviceLeftReminders({
         </Button>
       </div>
     </Notice>
+  );
+}
+
+/** What to know of a device whose it is that changed: everybody hears it now, or reminders of the reader's stayed behind. */
+export function DeviceWhoseNotices({
+  device,
+  shown,
+  change,
+}: {
+  readonly device: ServedDeviceInfo;
+  /** Undefined until it is read. */
+  readonly shown: HardwareShown | undefined;
+  readonly change: (payload: HardwarePayload) => Promise<Outcome<unknown>>;
+}) {
+  if (shown === undefined) return null;
+  const { id, name } = device;
+  return (
+    <>
+      <DeviceBecameShared device={device} whose={shown.whose} give={async (to) => await change({ action: "belongs", id, to })} />
+      <DeviceLeftReminders
+        name={name}
+        left={shown.left ?? []}
+        give={async (reminders) => await change({ action: "give-reminders", id, reminders })}
+      />
+    </>
   );
 }
 

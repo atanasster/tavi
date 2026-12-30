@@ -261,7 +261,7 @@ The list limits tools, not memory: your preferences and the memories that match 
 A device or a board may send a [manifest](DEVICE-MANIFEST.md): what model it is, who made it, and what it can hear, show, measure and do. Its maker wrote it, so nothing in it is taken as true until you say so:
 
 ```bash
-tavi device show kitchen       # what it declares, and what changed since you approved it
+tavi device show kitchen       # its firmware, what it can do, what it declares, and what changed since you approved it
 tavi device approve kitchen --digest 5e5e5e5e5e5e    # as show printed it
 ```
 
@@ -711,6 +711,8 @@ tavi device belongs desk Maya            # Maya's
 **Whose is it?** on the device's page in Settings → **Home devices** does the same, and so does letting a board in
 (`tavi device accept --belongs`). It is refused while the device answers somebody.
 
+- **Members see that it is there**: its name, its room, whether it is connected, and its [properties](WEB-UI.md#a-devices-settings-and-properties),
+  which are what it can do, its model and its firmware. What it measures, whether its doors are open and when it was last used are for admins.
 - **Its chat** can be read by admins and by no member, and the page says so. An approval it asks for goes to every admin, and
   the first answer counts. When a device changes hands it starts a new chat, and nothing of the old one is copied.
 - **What the household knows** is in the Command Center under **Memory & skills**, on the tab **The household's**. Everybody at

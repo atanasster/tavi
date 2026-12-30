@@ -3,6 +3,7 @@ import type {
   AskingUnit,
   ChatsAnswer,
   ChatsPayload,
+  DeviceFacts,
   DeviceWatch,
   HardwareHome,
   HardwareJoin,
@@ -82,6 +83,17 @@ export const listed = said;
 export const HALL = device("hall", "Hall");
 export const GREENHOUSE = device("greenhouse", "Greenhouse", { area: "Garden", parts: [ear], manifests: [listed] });
 
+/** What a device is and can do, saying nothing but its name, with `over`. */
+export const facts = (over: Partial<DeviceFacts> = {}): DeviceFacts => ({
+  id: "greenhouse",
+  name: "Greenhouse",
+  connected: true,
+  boards: [{ board: null }],
+  can: {},
+  now: { reports: [], watches: [] },
+  ...over,
+});
+
 export interface HardwareState {
   devices: ServedDeviceInfo[];
   waiting: HardwareUnit[];
@@ -119,6 +131,7 @@ export async function hardware({
   home,
   watches = [],
   tools = [],
+  says = facts(),
   at,
   add,
 }: {
@@ -159,6 +172,8 @@ export async function hardware({
   watches?: DeviceWatch[];
   /** The tools there are to pick from. */
   tools?: string[];
+  /** What each of them is and can do. */
+  says?: DeviceFacts;
   /** The page that is open: a device's (`hall`), or a part of it (`hall/screen`); none, the list. */
   at?: string;
   /** Opened to add a device. */
@@ -180,6 +195,7 @@ export async function hardware({
     const payload = given as HardwarePayload;
     if (payload.action === "list") return { ok: true, result: { devices: state.devices, door, takers } };
     const one = state.devices.find((each) => "id" in payload && each.id === payload.id) ?? HALL;
+    if (payload.action === "facts") return refuse.facts === undefined ? { ok: true, result: says } : { ok: false, error: refuse.facts };
     if (payload.action === "show")
       return {
         ok: true,

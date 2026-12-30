@@ -18,6 +18,13 @@ export interface SidebarDevicesDependencies {
   readonly rooms: readonly string[];
 }
 
+/** Whether what `device` says of itself waits for a person: that of a board nobody has approved anything of comes first. */
+function waitsOf({ manifests }: DeviceRecord): SidebarDevice["waits"] {
+  const waiting = manifests.filter((one) => one.waiting != null);
+  if (waiting.length === 0) return undefined;
+  return waiting.some(({ approved }) => approved == null) ? "pending" : "changed";
+}
+
 /**
  * The devices `viewer` has a row for: their own, and the household's. What is said to one of the household's is an
  * admin's to read, and so is all that would say who is at home and when: anybody else is told what it is, where it stands
@@ -29,14 +36,16 @@ export async function sidebarDevices(
   principalId: string | undefined,
   marks: SidebarDeviceMarks,
 ): Promise<readonly SidebarDevice[]> {
+  const isMember = ownOnly && admin !== true;
   const listed = registry.list().flatMap((device) => {
     const holder = holderOf(device.id);
     if (ownOnly && holder !== principalId && !isHousehold(holder)) return [];
-    return [{ device, isMine: holder === principalId, isClosed: ownOnly && admin !== true && isHousehold(holder) }];
+    return [{ device, isMine: holder === principalId, isClosed: isMember && isHousehold(holder) }];
   });
   const rows = await Promise.all(
     listed.map(async ({ device, isMine, isClosed }): Promise<SidebarDevice> => {
       const [now, talks] = await Promise.all([watched(device), hasChat(registry, device)]);
+      const waits = waitsOf(device);
       const { connected, away, batteryLow, reading } = standingNow(now, listened);
       return {
         id: device.id,
@@ -51,6 +60,8 @@ export async function sidebarDevices(
           : { away: isClosed || away.heardMs === undefined ? {} : { since: new Date(away.heardMs).toISOString() } }),
         ...(isClosed || batteryLow === undefined ? {} : { batteryLow }),
         ...(isClosed || reading === undefined ? {} : { reading }),
+        // An admin alone can approve it.
+        ...(isMember || !waits ? {} : { waits }),
         ...marks[device.id],
       };
     }),
