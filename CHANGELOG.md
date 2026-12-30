@@ -15,23 +15,34 @@ change behaviour or stored data.
 - **Setup in the browser asks three things**: who will use Tavi here, the model, and your first question, which it sends. The rest
   waits on Home's checklist, and `tavi onboard` still asks it all. Under the first answer, **Add a person** and **Add a device**
   stand side by side.
+- **Tavi's address on your network is a number, a name and a QR code**, in Welcome and in Settings → **Access**, with what each is
+  good for: a name such as `study.local` is not found by every phone and router, so the code carries the number.
 - **Home devices are turned on from the page.** Settings → **Home devices** → **Turn on home devices** opens the door for your boards
   and keeps its listener running, where that took `tavi door on` and `tavi door serve` in a terminal. An admin who signed in a while
   ago gives their password again; the addresses and the port stay a terminal's to choose. **Add a device** and **Find a new board** ask
   first where they are off.
-- `tavi` alone says five things to begin with; the whole list is `tavi help`.
-- `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
-  PATH line. Your data stays unless you say `--delete-data`.
+- **The README starts with the one command that installs Tavi.** Six lines say what happens next, and the list of all it does moved to [docs/FEATURES.md](docs/FEATURES.md). The install guide, the Bulgarian page, the Windows page and the upgrade guide describe the installer and `tavi start` in place of a build from source, and a test holds every page to the same command.
+
+### Added
+
 - **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
   Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
   Models are offered once each has been tried on a computer of that size. *A model on another computer at home* finds an
   Ollama, LM Studio or llama.cpp server on your network, or takes its address; `tavi onboard` has it too.
-- **Tavi's address on your network is a number, a name and a QR code**, in Welcome and in Settings → **Access**, with what each is
-  good for: a name such as `study.local` is not found by every phone and router, so the code carries the number.
 - A model on an Ollama that gives it too little context for a chat gets a copy with enough, made by setup. The copy takes no space,
   and your own model stays as it is.
 - The model check says how long a new chat's first answer takes to begin. Where it is quick enough, setup offers to list every
   tool up front.
+- The install command needs nothing on the computer before it: a release has an archive for macOS, Linux and Windows, on x64
+  and arm64, with a Node.js of its own. An install made with npm keeps to npm; `TAVI_USE_NODE=0` moves it, and
+  `TAVI_USE_NODE=1` chooses npm on your own Node.js.
+- `tavi start` runs Tavi and its web page in the background, and opens the page signed in; `tavi stop` stops them. It asks
+  once whether Tavi should also start at every login (`--login`, `--no-login`), needs no administrator, and starts the door
+  too once it is on. It works through the same launchd, systemd or Task Scheduler service as `tavi setup service`, and
+  leaves one that you wrote or changed yourself as it is.
+- `tavi` alone says five things to begin with; the whole list is `tavi help`.
+- `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
+  PATH line. Your data stays unless you say `--delete-data`.
 - The installer has new terminals find `tavi`, after saying which file it adds the line to (`TAVI_NO_PATH=1` leaves `PATH` alone), and
   a first install on a terminal ends with Tavi running and its page open (`TAVI_NO_START=1` does not).
 - An install no longer downloads the browser (about 300 MB): the first chat that opens a page does, once, after its question says
@@ -53,16 +64,6 @@ change behaviour or stored data.
 - `tavi models set-default` and `set-role` no longer warn that `tavi-2b` is missing when Ollama lists it as `tavi-2b:latest`. The
   model is saved as Ollama lists it, so its context and its role are checked too.
 - `install.sh`, run in a Windows shell such as Git Bash, names the PowerShell command that installs Tavi there, instead of sending
-- The install command needs nothing on the computer before it: a release has an archive for macOS, Linux and Windows, on x64
-  and arm64, with a Node.js of its own. An install made with npm keeps to npm; `TAVI_USE_NODE=0` moves it, and
-  `TAVI_USE_NODE=1` chooses npm on your own Node.js.
-- `tavi start` runs Tavi and its web page in the background, and opens the page signed in; `tavi stop` stops them. It asks
-  once whether Tavi should also start at every login (`--login`, `--no-login`), needs no administrator, and starts the door
-  too once it is on. It works through the same launchd, systemd or Task Scheduler service as `tavi setup service`, and
-  leaves one that you wrote or changed yourself as it is.
-- `tavi` alone says five things to begin with; the whole list is `tavi help`.
-- `tavi uninstall` removes a Tavi that the installer put here: the program, its services, its browser, the `tavi` command and the
-  PATH line. Your data stays unless you say `--delete-data`.
   people to build it from source.
 - On Windows, `tavi setup service` installs the logon task that starts Tavi, instead of saying that `tavi serve` does not run
   there yet.
