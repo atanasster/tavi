@@ -199,7 +199,13 @@ confinement from `context.folder` (`confinementFor`,
 - Read roots are the primary, the managed folder and every attachment. Write
   roots are the primary, the managed folder and read-write attachments.
 - A relative path resolves against the primary. A file in an attachment is
-  reached by its absolute path; `<label>/<rel>` is for display only.
+  reached by its absolute path, or by `<label>/<rel>`, the words results show
+  it in: those resolve into the attached folder unless the primary has an
+  entry of that name itself, which comes first (results then show the
+  attached file by its absolute path). Only the file tools read a label so:
+  `sandbox.run`'s `cwd` and a glob pattern do not. Either way the resolved path
+  is confined as any other, so a read-only attachment is not written and a
+  link out of one is not followed.
 - Containment is checked on the resolved path. The data directory stays closed
   except for the chat's own managed folder (and a side chat's parent's,
   read-only). Credential homes and the files that hold keys or tokens

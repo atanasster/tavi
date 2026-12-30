@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, lstatSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, realpath, stat, unlink } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { Worker } from "node:worker_threads";
 
 import { z } from "zod";
@@ -539,7 +539,8 @@ interface Confinement {
   readonly rwAttachmentOf: (absolute: string) => ChatFolderAttachment | undefined;
   /**
    * A path as results, titles and diffs show it: relative to the primary
-   * folder, `<label>/<rel>` in an attachment, else absolute.
+   * folder, `<label>/<rel>` in an attachment (absolute when the primary has
+   * an entry named as the label), else absolute.
    */
   readonly shown: (absolute: string) => string;
   /**
@@ -626,7 +627,9 @@ function confinementFor(
   const shown = (absolute: string): string => {
     if (within(absolute, primary)) return relative(primary, absolute) || ".";
     const attachment = deepest(attachments, (entry) => entry.path, absolute);
-    if (attachment === undefined) return absolute;
+    // Shown by its label only where those words find it again (`relativeTarget`): not when the primary folder has
+    // an entry of that name itself, whose files the same words would name.
+    if (attachment === undefined || lstatSync(join(primary, attachment.label), { throwIfNoEntry: false }) !== undefined) return absolute;
     const rest = relative(attachment.path, absolute);
     return rest === "" ? attachment.label : `${attachment.label}/${rest}`;
   };
@@ -657,8 +660,9 @@ function confinementFor(
 }
 
 /**
- * A path resolved as the file tools resolve one: against the
- * invoking chat's primary folder when relative, through every link, and still
+ * A path resolved as the file tools resolve one: a relative one against the
+ * invoking chat's primary folder or, written `<label>/<rest>`, in that
+ * attached folder (`relativeTarget`); through every link, and still
  * in one of the chat's folders — else refused. For another tool that reads
  * the chat's folder (`plugins.validate`).
  */
@@ -1680,7 +1684,23 @@ export function clipDiff(diff: string, limit: number): { readonly text: string; 
 }
 
 /**
- * Where a path really is: resolved against the chat's primary folder, then
+ * Where a relative path points before links are followed: in the primary folder, or, for one written as results show
+ * a file of an attached folder (`<label>/<rest>`), in that folder, so that the same words name the same file going in
+ * as coming out. The primary folder's own entry of that name comes first, when it has one: nothing that was found
+ * there before is looked for elsewhere now. What it comes to is confined as any path is.
+ */
+function relativeTarget(path: string, scope: Confinement): string {
+  const [first = "", ...rest] = normalize(path)
+    .split(sep)
+    .filter((part) => part !== "" && part !== ".");
+  const attachment = first === ".." ? undefined : scope.attachments.find((entry) => entry.label === first);
+  if (attachment === undefined || lstatSync(join(scope.primary, first), { throwIfNoEntry: false }) !== undefined)
+    return resolve(scope.primary, path);
+  return resolve(attachment.path, ...rest);
+}
+
+/**
+ * Where a path really is: resolved against the chat's primary folder (`relativeTarget`), then
  * through every symlink; for a path that does not exist yet, its nearest
  * existing ancestor is resolved and the rest appended — but a link on the way
  * that resolves to nothing (dangling) is refused, since writing through it
@@ -1697,7 +1717,7 @@ function resolveConfined(
   // A name Windows reads as another file (a stream, a device, a dropped trailing dot) is never resolved.
   const form = windowsPathRefusal(path);
   if (form !== undefined) return { code: "NOT_AUTHORIZED", message: `${label} ${form}` };
-  const target = isAbsolute(path) ? resolve(path) : resolve(scope.primary, path);
+  const target = isAbsolute(path) ? resolve(path) : relativeTarget(path, scope);
   let existing = target;
   const missing: string[] = [];
   for (;;) {

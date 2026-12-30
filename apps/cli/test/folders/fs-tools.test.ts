@@ -409,6 +409,96 @@ describe("file tools", () => {
     expect(existsSync(join(docs, "new.md"))).toBe(false);
   });
 
+  it("finds a file of an attached folder by the words results show it in, and confines it as any path", async () => {
+    const base = temporary();
+    const data = join(base, "data");
+    const managed = managedFolder(data, "task-a");
+    const docs = join(base, "docs");
+    const shared = join(base, "some-shared-folder");
+    const outside = join(base, "outside");
+    for (const dir of [docs, shared, outside]) mkdirSync(dir);
+    writeFileSync(join(docs, "guide.md"), "read me\n");
+    writeFileSync(join(outside, "secret.md"), "secret\n");
+    symlinkSync(join(outside, "secret.md"), join(shared, "link.md"));
+    const registry = new ToolRegistry();
+    registerFsTools(registry, { dataDirectory: data });
+    const { call, assess } = harness(
+      registry,
+      contextIn(
+        folderOf(managed, managed, [
+          { path: docs, mode: "ro", label: "docs" },
+          // A label is not always the folder's own name.
+          { path: shared, mode: "rw", label: "shared-2" },
+        ]),
+      ),
+    );
+    // Read as shown, and shown as read.
+    expect(await call("fs.read", { path: "docs/guide.md" })).toMatchObject({ path: "docs/guide.md", content: "read me\n" });
+    expect(await call("fs.read", { path: "./docs/guide.md" })).toMatchObject({ path: "docs/guide.md" });
+    // A new file lands in the attached folder its words name, and is asked about as that file: not in a folder of
+    // the same name made in the chat's own.
+    expect(assess("fs.write", { path: "shared-2/notes/a.md", content: "x" }).subjects).toEqual([join(shared, "notes", "a.md")]);
+    expect(await call("fs.write", { path: "shared-2/notes/a.md", content: "here" })).toMatchObject({ path: "shared-2/notes/a.md" });
+    expect(readFileSync(join(shared, "notes", "a.md"), "utf8")).toBe("here");
+    expect(existsSync(join(managed, "shared-2"))).toBe(false);
+    // What the folder may not do, it may not do by these words either.
+    expect(assess("fs.write", { path: "docs/new.md", content: "x" }).hardDeny).toMatch(/attached read-only/);
+    expect(existsSync(join(managed, "docs"))).toBe(false);
+    await expect(call("fs.read", { path: "shared-2/link.md" })).rejects.toThrow(/outside your working folder/);
+    await expect(call("fs.read", { path: "shared-2/../outside/secret.md" })).rejects.toThrow(/outside your working folder|does not exist/);
+    await expect(call("fs.read", { path: "docs/../../outside/secret.md" })).rejects.toThrow(/outside your working folder|does not exist/);
+    // Out of the folder and back is a path of the working folder, as it was.
+    expect(await call("fs.write", { path: "docs/../mine.md", content: "mine" })).toMatchObject({ path: "mine.md" });
+    expect(readFileSync(join(managed, "mine.md"), "utf8")).toBe("mine");
+    // The working folder's own entry of that name comes first: nothing found there before is looked for elsewhere.
+    mkdirSync(join(managed, "docs"));
+    expect(await call("fs.write", { path: "docs/own.md", content: "own" })).toMatchObject({ path: "docs/own.md" });
+    expect(readFileSync(join(managed, "docs", "own.md"), "utf8")).toBe("own");
+    await expect(call("fs.read", { path: "docs/guide.md" })).rejects.toThrow(/does not exist/);
+    // The attached file is then shown whole: its label's words now name the working folder's file.
+    expect(await call("fs.read", { path: join(docs, "guide.md") })).toMatchObject({ path: join(docs, "guide.md"), content: "read me\n" });
+    // Listing and searching go by the same words.
+    expect(JSON.stringify(await call("fs.list", { path: "shared-2" }))).toContain("notes/");
+    expect(await call("fs.grep", { pattern: "here", path: "shared-2" })).toMatchObject({ matches: [{ line: 1 }] });
+  });
+
+  it("refuses a write whose place changed after it was allowed, and goes by the working folder's own entry whatever it is", async () => {
+    const base = temporary();
+    const data = join(base, "data");
+    const managed = managedFolder(data, "task-a");
+    const shared = join(base, "shared");
+    mkdirSync(shared);
+    writeFileSync(join(shared, "guide.md"), "read me\n");
+    const registry = new ToolRegistry();
+    registerFsTools(registry, { dataDirectory: data });
+    const context = contextIn(folderOf(managed, managed, [{ path: shared, mode: "rw", label: "shared" }]));
+    const { call, assess } = harness(registry, context);
+    // Allowed as the attached folder's file; a folder of that name made since would take the write elsewhere.
+    const allowed = assess("fs.write", { path: "shared/new.md", content: "x" });
+    expect(allowed.subjects).toEqual([join(shared, "new.md")]);
+    mkdirSync(join(managed, "shared"));
+    await expect(
+      registry.get("fs.write")!.handler({
+        input: { path: "shared/new.md", content: "x" },
+        context,
+        signal: new AbortController().signal,
+        assessedSubjects: allowed.subjects,
+      }),
+    ).rejects.toThrow(/now resolves to .*not the file this call was decided for; nothing was written/);
+    expect(existsSync(join(shared, "new.md"))).toBe(false);
+    expect(existsSync(join(managed, "shared", "new.md"))).toBe(false);
+    // A plain file of that name: the words are the working folder's, and nothing is found under a file.
+    rmSync(join(managed, "shared"), { recursive: true });
+    writeFileSync(join(managed, "shared"), "a file\n");
+    await expect(call("fs.read", { path: "shared/guide.md" })).rejects.toThrow();
+    expect(await call("fs.read", { path: "shared" })).toMatchObject({ content: "a file\n" });
+    // A link of that name that leads nowhere is refused, not passed by.
+    rmSync(join(managed, "shared"));
+    symlinkSync(join(base, "nowhere"), join(managed, "shared"));
+    await expect(call("fs.read", { path: "shared/guide.md" })).rejects.toThrow();
+    expect(await call("fs.read", { path: join(shared, "guide.md") })).toMatchObject({ content: "read me\n" });
+  });
+
   it("resolves a relative path against the primary folder, not the managed one", async () => {
     const { root, managed, call, assess } = setup();
     expect(assess("fs.write", { path: "notes.md", content: "x" }).subjects).toEqual([join(root, "notes.md")]);

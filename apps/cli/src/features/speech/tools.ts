@@ -1,4 +1,4 @@
-import { basename, extname } from "node:path";
+import { basename, extname, join } from "node:path";
 
 import {
   AUDIO_SPEAK_MAX_CHARS,
@@ -69,9 +69,15 @@ function nameOf(text: string): string {
   return name === "" ? "speech" : name;
 }
 
-/** Where the clip goes: what was asked for, or `audio/<name>.wav` by the file read or the text's first words. */
-const outputOf = ({ output, path, text }: AudioSpeakInput): string =>
-  output ?? `${FOLDER}/${path === undefined ? nameOf(text ?? "") : basename(path, extname(path)) || "speech"}.wav`;
+/**
+ * Where the clip goes: what was asked for, or `audio/<name>.wav` by the file read or the text's first words. That
+ * folder is the chat's own `audio/`, said whole: not an attached folder that happens to be labelled `audio`.
+ */
+function outputOf({ output, path, text }: AudioSpeakInput, context: InvocationContext): string {
+  if (output !== undefined) return output;
+  const name = `${path === undefined ? nameOf(text ?? "") : basename(path, extname(path)) || "speech"}.wav`;
+  return context.folder === undefined ? `${FOLDER}/${name}` : join(context.folder.primary, FOLDER, name);
+}
 
 function utf8(bytes: Uint8Array): string | undefined {
   if (bytes.includes(0)) return undefined;
@@ -142,7 +148,7 @@ export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOpti
     inputSchema: AudioSpeakInputSchema,
     assess: (input, context): CallAssessment => {
       const parsed = AudioSpeakInputSchema.safeParse(input);
-      const output = parsed.success ? outputOf(parsed.data) : `${FOLDER}/speech.wav`;
+      const output = parsed.success ? outputOf(parsed.data, context) : `${FOLDER}/speech.wav`;
       // A name no file can have (a NUL in it) is refused below; the place is assessed without what cannot be looked up.
       // One the computer will not even look up (too long a name) is refused with what it said.
       let place: CallAssessment;
@@ -188,7 +194,7 @@ export function registerSpeakTool(registry: ToolRegistry, options: SpeakToolOpti
     },
     handler: async ({ input, context, signal, contextLabel, assessedSubjects }) => {
       const parsed = AudioSpeakInputSchema.parse(input);
-      const output = outputOf(parsed);
+      const output = outputOf(parsed, context);
       const refused = refusedInput(parsed, output);
       if (refused !== undefined) throw refused;
       // Refused before anything is said: a name that is taken, a place this chat may not write, or no name at all.

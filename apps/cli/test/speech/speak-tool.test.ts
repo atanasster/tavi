@@ -48,7 +48,7 @@ function standIn(over: Partial<OwnerVoice> = {}) {
   return { voice, asked };
 }
 
-function chat(voice: OwnerVoice, options: Partial<FsToolOptions> = {}) {
+function chat(voice: OwnerVoice, options: Partial<FsToolOptions> = {}, attach: (base: string) => ChatFolder["attachments"] = () => []) {
   const base = realpathSync(directories.create("tavi-speak-"));
   const data = join(base, "data");
   const managed = join(data, "chats", "default", "task-a");
@@ -61,7 +61,7 @@ function chat(voice: OwnerVoice, options: Partial<FsToolOptions> = {}) {
     managed,
     scratch: join(managed, ".tmp"),
     home: join(managed, ".home"),
-    attachments: [],
+    attachments: attach(base),
     revision: 1,
   };
   const context: InvocationContext = { workspaceId: "default", principalId: "operator", runId: "task-a", caller: "test", folder };
@@ -83,7 +83,7 @@ function chat(voice: OwnerVoice, options: Partial<FsToolOptions> = {}) {
       assessedSubjects: assess(input).subjects,
       ...(more.contextLabel === undefined ? {} : { contextLabel: more.contextLabel }),
     }) as Promise<Record<string, unknown>>;
-  return { tool, managed, other, assess, call };
+  return { tool, managed, other, base, assess, call };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<TaviError> {
@@ -337,5 +337,19 @@ describe("audio.speak", () => {
     // Three tenths said; a quarter of a second between sentences, six tenths between paragraphs.
     expect(result["durationSec"]).toBe(1.2);
     expect(heard(join(managed, "long.wav")).samples).toBe(Math.round(0.3 * RATE) + Math.round(0.25 * RATE) + Math.round(0.6 * RATE));
+  });
+
+  it("keeps its own audio folder when an attached folder is labelled audio", async () => {
+    const { voice } = standIn();
+    const { managed, base, assess, call } = chat(voice, {}, (base) => {
+      mkdirSync(join(base, "audio"));
+      return [{ path: join(base, "audio"), mode: "ro", label: "audio" }];
+    });
+    // With no output named, the clip is the chat's own: not refused for the attached folder being read-only.
+    expect(assess({ text: "Hello there." }).hardDeny).toBeUndefined();
+    const own = await call({ text: "Hello there." });
+    expect(existsSync(join(managed, "audio", "hello-there.wav"))).toBe(true);
+    expect(own).toMatchObject({ output: "audio/hello-there.wav" });
+    expect(existsSync(join(base, "audio", "hello-there.wav"))).toBe(false);
   });
 });
