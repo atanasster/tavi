@@ -14,6 +14,7 @@ import {
 } from "@tavi/contracts";
 import type { OnboardingLiveFacts, OnboardingModelTarget } from "@tavi/agent-host/onboarding-host";
 
+import { localAppData } from "../../shared/data-directory.js";
 import { resolveLiveTarget } from "../models/target.js";
 import { DEFAULT_SERVICE_LABEL } from "../service/unit.js";
 
@@ -241,21 +242,41 @@ export async function liveOnboardingFacts(sources: OnboardingFactSources, worksp
 }
 
 /** Where a unit for `label` lives, user scope first: read, never spawned for. */
-export function serviceUnitPaths(platform: NodeJS.Platform, label: string, home: string = homedir()): readonly string[] {
+export function serviceUnitPaths(
+  platform: NodeJS.Platform,
+  label: string,
+  home: string = homedir(),
+  env: NodeJS.ProcessEnv = {},
+): readonly string[] {
   if (platform === "darwin")
     return [join(home, "Library", "LaunchAgents", `${label}.plist`), join("/Library", "LaunchDaemons", `${label}.plist`)];
   if (platform === "linux")
     return [join(home, ".config", "systemd", "user", `${label}.service`), join("/etc", "systemd", "system", `${label}.service`)];
+  // Task Scheduler keeps the task itself: this is the file setup made it from, beside the data directory.
+  if (platform === "win32") return [join(localAppData(env, home), "tavi-service", `${label}.xml`)];
   return [];
+}
+
+/** A unit's text; undefined when there is none to read. A Windows task's file is UTF-16, which its byte order mark says. */
+export async function readServiceUnit(path: string): Promise<string | undefined> {
+  const bytes = await readFile(path).catch(() => undefined);
+  if (bytes === undefined) return undefined;
+  return bytes[0] === 0xff && bytes[1] === 0xfe ? bytes.toString("utf16le", 2) : bytes.toString("utf8");
 }
 
 /** Whether a rendered unit starts `serve` on `dataDirectory`: `--data-dir` and the directory, as `renderServiceUnit` writes them. */
 export function unitNamesDataDirectory(text: string, dataDirectory: string): boolean {
   if (!text.includes("--data-dir")) return false;
-  const escaped = dataDirectory.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+  const named = dataDirectory.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  // A launchd unit and a Windows task are XML.
+  const plain = text
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
   return (
-    text.includes(`<string>${escaped}</string>`) ||
-    new RegExp(`--data-dir[= ]"?${dataDirectory.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}"?(\\s|$)`, "mu").test(text)
+    plain.includes(`<string>${dataDirectory}</string>`) || new RegExp(`--data-dir"?[= ](?:"${named}"|${named})(\\s|$)`, "mu").test(plain)
   );
 }
 
@@ -272,13 +293,15 @@ export async function serviceState(input: {
   /** The label the service step recorded as created, if any. */
   readonly label?: string;
   readonly home?: string;
+  /** Names the folder a Windows task's file is in. */
+  readonly env?: NodeJS.ProcessEnv;
 }): Promise<OnboardingLiveFacts["service"]> {
-  const supported = input.platform === "darwin" || input.platform === "linux";
+  const supported = input.platform === "darwin" || input.platform === "linux" || input.platform === "win32";
   if (!supported) return { supported, running: false, installed: false };
   let installed = false;
-  for (const path of serviceUnitPaths(input.platform, input.label ?? DEFAULT_SERVICE_LABEL, input.home)) {
+  for (const path of serviceUnitPaths(input.platform, input.label ?? DEFAULT_SERVICE_LABEL, input.home, input.env)) {
     // A unit file that cannot be read is not taken as this data directory's.
-    const text = await readFile(path, "utf8").catch(() => undefined);
+    const text = await readServiceUnit(path);
     if (text !== undefined && unitNamesDataDirectory(text, input.dataDirectory)) {
       installed = true;
       break;

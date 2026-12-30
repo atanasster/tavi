@@ -1,6 +1,8 @@
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
+import { localAppData } from "./data-directory.js";
+
 /**
  * Where Node keeps the CLI's compile cache (`module.enableCompileCache`): the bundle and the packages it loads are
  * compiled once and read back at the next start, which a small board's cold start feels most. A per-user cache
@@ -21,9 +23,6 @@ export function compileCacheDirectory(
   const xdg = env["XDG_CACHE_HOME"];
   if (xdg !== undefined && isAbsolute(xdg)) return join(xdg, "tavi", "compile");
   if (platform === "darwin") return join(home, "Library", "Caches", "tavi", "compile");
-  if (platform === "win32") {
-    const local = env["LOCALAPPDATA"];
-    return join(local !== undefined && local !== "" ? local : join(home, "AppData", "Local"), "tavi-cache", "compile");
-  }
+  if (platform === "win32") return join(localAppData(env, home), "tavi-cache", "compile");
   return join(home, ".cache", "tavi", "compile");
 }

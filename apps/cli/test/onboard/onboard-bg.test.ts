@@ -69,9 +69,9 @@ describe("onboarding in Bulgarian", () => {
   });
 
   it("says why the service cannot be kept running here, WSL's words included", async () => {
-    const windows = step(bg, { platform: "win32" });
-    await serviceStep(windows.context);
-    expect(windows.said.join("\n")).toContain("Постоянна работа — tavi serve още не работи под Windows");
+    const other = step(bg, { platform: "freebsd" });
+    await serviceStep(other.context);
+    expect(other.said.join("\n")).toContain("Постоянна работа — услуга има само за macOS, Linux и Windows.");
     // The English keys are node-kit's own words, said the same by the doctor and `tavi service`.
     expect(CORE_EN["onboard.say.wsl1"]).toBe(WSL1_UNSUPPORTED);
     expect(CORE_EN["onboard.say.wslKeepRunning"]).toBe(WSL_KEEP_RUNNING);

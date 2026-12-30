@@ -5,6 +5,12 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 /** The `--data-dir` default, said the same way in every command's usage. */
 export const DATA_DIR_DEFAULT_HELP = "default: $TAVI_DATA_DIR, else your user data directory";
 
+/** Windows' folder for a program's own files on this computer, wherever it was moved to. */
+export function localAppData(env: NodeJS.ProcessEnv, home: string): string {
+  const local = env["LOCALAPPDATA"];
+  return local !== undefined && local !== "" ? local : join(home, "AppData", "Local");
+}
+
 /**
  * Where Tavi keeps its data when no directory is named: per user, not per
  * current directory, so every command finds the same database wherever it
@@ -21,10 +27,7 @@ export function defaultDataDirectory(
   const xdg = env["XDG_DATA_HOME"];
   if (xdg !== undefined && isAbsolute(xdg)) return join(xdg, "tavi");
   if (platform === "darwin") return join(home, "Library", "Application Support", "tavi");
-  if (platform === "win32") {
-    const local = env["LOCALAPPDATA"];
-    return join(local !== undefined && local !== "" ? local : join(home, "AppData", "Local"), "tavi");
-  }
+  if (platform === "win32") return join(localAppData(env, home), "tavi");
   return join(home, ".local", "share", "tavi");
 }
 

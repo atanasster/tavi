@@ -111,10 +111,12 @@ Add the two `tavi` lines to your `$PROFILE` to keep the command in new windows.
 
 ### Starting at logon (Task Scheduler)
 
-`tavi service unit --kind task --out dev.tavi.serve.xml` writes a Task
-Scheduler XML unit that starts `tavi serve` when you log on, in your
-interactive desktop session (never elevated, no console window, restarts on
-error exit):
+`tavi setup service` and **Start Tavi with my computer** makes a Task
+Scheduler task that starts `tavi serve` when you log on, in your interactive
+desktop session (never elevated, no console window, restarts on error exit),
+and starts it. The file it is made from is kept in
+`%LOCALAPPDATA%\tavi-service`; the same command removes the task. To review the
+task first, or give `tavi serve` flags of your own, make it by hand:
 
 ```powershell
 tavi service unit --kind task --out dev.tavi.serve.xml

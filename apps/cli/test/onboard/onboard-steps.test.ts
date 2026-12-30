@@ -31,6 +31,7 @@ import {
   type StepContext,
   type StepSystem,
 } from "../../src/features/onboard/steps.js";
+import { unitNamesDataDirectory } from "../../src/features/onboard/facts.js";
 import type { OnboardTransport } from "../../src/features/onboard/transport.js";
 import { renderServiceUnit } from "../../src/features/service/unit.js";
 import { fakeTty } from "../support/fake-tty.js";
@@ -757,15 +758,146 @@ describe("the service step", () => {
     expect(written()).toContain("a unit not written by this setup is at /home/test/Library/LaunchAgents/dev.tavi.serve.plist; it is kept");
   });
 
-  it("on Windows sends the owner to WSL2 for now, and elsewhere says where units are for", async () => {
-    for (const [platform, said] of [
-      ["win32", "tavi serve does not run on Windows yet: keep the owner running under WSL2"],
-      ["freebsd", "a service unit is for macOS, Linux and Windows"],
-    ] as const) {
-      const { context: step, written } = context(scripted({}, false).transport, [], system({ platform }));
+  it("says where units are for on a system that has none", async () => {
+    const { context: step, written } = context(scripted({}, false).transport, [], system({ platform: "freebsd" }));
+    await serviceStep(step);
+    expect(written()).toContain("a service unit is for macOS, Linux and Windows");
+  });
+
+  describe("on Windows", () => {
+    const PATH = "/home/test/AppData/Local/tavi-service/dev.tavi.serve.xml";
+    /** A Windows account with a space in its name, and a Task Scheduler that has a task already (`tasks`) or refuses (`refuses`). */
+    const windows = ({ tasks = 0, refuses }: { readonly tasks?: number; readonly refuses?: string } = {}) => {
+      const encodings: (string | undefined)[] = [];
+      const files = new Map<string, string>();
+      const runs: string[] = [];
+      const held = { tasks };
+      const sys = system({
+        platform: "win32",
+        windowsUser: "S-1-5-21-1-2-3-1001",
+        nodePath: "C:\\Program Files\\nodejs\\node.exe",
+        dataDirectory: "C:\\Users\\Jane Doe\\AppData\\Local\\tavi",
+        run: async (command, args) => {
+          runs.push([command, ...args].join(" "));
+          if (args[0] === refuses) return { code: 1, output: "ERROR: Access is denied." };
+          if (args[0] === "/Query") return { code: held.tasks > 0 ? 0 : 1, output: "" };
+          if (args[0] === "/Create") held.tasks = 1;
+          if (args[0] === "/Delete") held.tasks = 0;
+          return { code: 0, output: "" };
+        },
+        readText: async (path) => files.get(path),
+        writeText: async (path, text, encoding) => {
+          encodings.push(encoding);
+          files.set(path, text);
+        },
+        remove: async (path) => void files.delete(path),
+      });
+      return { sys, files, encodings, runs, held };
+    };
+    const WRITTEN: OnboardingStatus = { ...STATUS, steps: [{ kind: "service", state: "done", detail: "", createdRef: "dev.tavi.serve" }] };
+
+    it("writes the logon task for this account and data directory, creates it and starts it", async () => {
+      const owner = scripted({}, false);
+      const { sys, files, encodings, runs } = windows();
+      const { context: step, written } = context(owner.transport, ["1", "y"], sys);
       await serviceStep(step);
-      expect(written()).toContain(said);
-    }
+      const task = files.get(PATH) ?? "";
+      expect(task.startsWith("\ufeff<?xml")).toBe(true);
+      expect(encodings).toEqual(["utf16le"]);
+      expect(task).toContain("<UserId>S-1-5-21-1-2-3-1001</UserId>");
+      expect(unitNamesDataDirectory(task, sys.dataDirectory)).toBe(true);
+      expect(unitNamesDataDirectory(task, "C:\\Users\\Jane Doe\\AppData\\Local")).toBe(false);
+      expect(runs).toEqual([
+        "schtasks /Query /TN dev.tavi.serve",
+        `schtasks /Create /TN dev.tavi.serve /XML ${PATH} /F`,
+        "schtasks /Run /TN dev.tavi.serve",
+      ]);
+      expect(owner.sent.find((entry) => entry.payload["action"] === "created")?.payload).toMatchObject({ ref: "dev.tavi.serve" });
+      expect(written()).toContain("✓ Started");
+    });
+
+    it("beside a running owner creates the task, for the next logon, and gives the command that starts it now", async () => {
+      const { sys, runs } = windows();
+      const { context: step, written } = context(scripted({}).transport, ["1"], sys);
+      await serviceStep(step);
+      expect(written()).toContain("Stop this tavi serve first");
+      expect(written()).toContain("schtasks /Run /TN dev.tavi.serve");
+      expect(runs).toEqual(["schtasks /Query /TN dev.tavi.serve", `schtasks /Create /TN dev.tavi.serve /XML ${PATH} /F`]);
+    });
+
+    it("leaves a task made by hand as it is, though no file says it is there", async () => {
+      const { sys, files, runs } = windows({ tasks: 1 });
+      const { context: step, written } = context(scripted({}, false).transport, ["1"], sys);
+      await serviceStep(step);
+      expect(written()).toContain("Task Scheduler: dev.tavi.serve already exists and is not one this setup wrote");
+      expect(files.size).toBe(0);
+      expect(runs).toEqual(["schtasks /Query /TN dev.tavi.serve"]);
+    });
+
+    it("keeps no file of a task Windows refused, so it does not count as installed", async () => {
+      const { sys, files } = windows({ refuses: "/Create" });
+      const { context: step, written } = context(scripted({}, false).transport, ["1"], sys);
+      await serviceStep(step);
+      expect(written()).toContain("/F failed: ERROR: Access is denied.");
+      expect(written()).not.toContain("✓ Wrote");
+      expect(files.size).toBe(0);
+    });
+
+    it("makes its task again when only the file is left of it", async () => {
+      const { sys, held } = windows();
+      await serviceStep(context(scripted({}, false).transport, ["1", "n"], sys).context);
+      held.tasks = 0;
+      await serviceStep(context(scripted({}, false).transport, ["1", "n"], sys, { mode: "setup", status: WRITTEN }).context);
+      expect(held.tasks).toBe(1);
+    });
+
+    it("stops and deletes its own task when asked to remove it", async () => {
+      const { sys, files, runs } = windows();
+      await serviceStep(context(scripted({}, false).transport, ["1", "n"], sys).context);
+      runs.length = 0;
+      const { context: step, written } = context(scripted({}, false).transport, ["2", "y"], sys, { mode: "setup", status: WRITTEN });
+      await serviceStep(step);
+      expect(runs).toEqual([
+        "schtasks /Query /TN dev.tavi.serve",
+        "schtasks /End /TN dev.tavi.serve",
+        "schtasks /Delete /TN dev.tavi.serve /F",
+      ]);
+      expect(files.size).toBe(0);
+      expect(written()).toContain("Removed.");
+    });
+
+    it("does not say a task is removed that Windows kept", async () => {
+      const { sys, files } = windows({ refuses: "/Delete" });
+      await serviceStep(context(scripted({}, false).transport, ["1", "n"], sys).context);
+      const { context: step, written } = context(scripted({}, false).transport, ["2", "y"], sys, { mode: "setup", status: WRITTEN });
+      await serviceStep(step);
+      expect(written()).toContain("schtasks /Delete /TN dev.tavi.serve /F failed: ERROR: Access is denied.");
+      expect(written()).not.toContain("Removed.");
+      expect(files.size).toBe(1);
+    });
+
+    it("says how to start the task when another owner holds the data directory, as a task that ended does not try again", async () => {
+      const { sys } = windows();
+      const { context: step, written } = context(scripted({}, false).transport, ["1", "y"], { ...sys, ownerIsService: async () => false });
+      await serviceStep(step);
+      expect(written()).toContain("Stop it, then run: schtasks /Run /TN dev.tavi.serve");
+    });
+
+    it("names the log of the data directory it serves", async () => {
+      const { sys } = windows();
+      const { context: step, written } = context(scripted({}, false).transport, ["1", "y"], {
+        ...sys,
+        ownerIsService: async () => undefined,
+      });
+      await serviceStep(step);
+      expect(written()).toContain('tavi logs --data-dir "C:\\Users\\Jane Doe\\AppData\\Local\\tavi"');
+    });
+
+    it("keeps the task's file in the account's own local folder, where that was moved", () => {
+      expect(unitPlace({ platform: "win32", home: "/home/test", env: { LOCALAPPDATA: "/moved" } }, "dev.tavi.serve")?.path).toBe(
+        "/moved/tavi-service/dev.tavi.serve.xml",
+      );
+    });
   });
 
   it("writes a user-scope unit for this data directory and starts it on a second yes, with only the user-scope runner", async () => {
@@ -948,10 +1080,13 @@ describe("where tasks live", () => {
 });
 
 describe("the user-scope runner", () => {
-  it("runs nothing but launchctl and systemctl --user", async () => {
+  it("runs nothing but launchctl, systemctl --user and schtasks for a task of its own", async () => {
     await expect(userScopeRunner("sudo", ["launchctl", "bootstrap"])).rejects.toThrow(/only launchctl or systemctl --user/u);
     await expect(userScopeRunner("sh", ["-c", "true"])).rejects.toThrow(/only launchctl or systemctl --user/u);
     await expect(userScopeRunner("systemctl", ["enable", "--now", "dev.tavi.serve"])).rejects.toThrow(/systemctl --user only/u);
+    // Nor a task for another account, or one that is elevated.
+    for (const args of [["/Change", "/TN", "x"], ["/Create", "/TN", "x", "/RU", "SYSTEM"], ["/Create", "/TN", "x", "/RL", "HIGHEST"], []])
+      await expect(userScopeRunner("schtasks", args)).rejects.toThrow(/this account's own task only/u);
   });
 });
 

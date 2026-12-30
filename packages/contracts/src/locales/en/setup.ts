@@ -45,8 +45,6 @@ export const setup = {
   "onboard.say.or": " or ",
   "onboard.say.channelConnected": "{label} connected",
   "onboard.say.channelConnectedDetail": "{label} connected: {detail}",
-  "onboard.say.serviceWindows":
-    "Keep it running — tavi serve does not run on Windows yet: keep the owner running under WSL2. `tavi service unit --kind task` writes the logon task for when it does (docs/WINDOWS.md).",
   "onboard.say.serviceOther": "Keep it running — a service unit is for macOS, Linux and Windows.",
   "onboard.say.serviceWsl1": "Keep it running — {why}",
   "onboard.say.wsl1":
@@ -65,6 +63,8 @@ export const setup = {
   "onboard.say.runningService": "Running as a service{linger}",
   "onboard.say.notService":
     "An owner answers, but not as the service: another tavi serve holds this data directory. Stop it, and the service takes over.",
+  "onboard.say.notServiceTask":
+    "An owner answers, but not as the service: another tavi serve holds this data directory. Stop it, then run: {load}",
   "onboard.say.noOwnerAnswered": "The service was started, but no owner answered within 10 seconds. Its log says why: {log}",
   "onboard.say.voiceUnavailable": "Voice messages — {detail}",
   "onboard.say.voiceNeedsOwner": "Voice messages — set up by the running owner: start tavi serve, then tavi setup voice.",

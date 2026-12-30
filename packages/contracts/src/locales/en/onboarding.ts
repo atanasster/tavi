@@ -20,7 +20,7 @@ export const onboarding = {
   "onboarding.channels.none": "No channel plugin is enabled",
   "onboarding.channels.pair": "Pair yourself on a channel",
   "onboarding.channels.todo": "No channel is connected",
-  "onboarding.service.unsupported": "Runs as a service on macOS and Linux only",
+  "onboarding.service.unsupported": "Runs as a service on macOS, Linux and Windows only",
   "onboarding.service.running": "Running as a service",
   "onboarding.service.installed": "Service installed",
   "onboarding.service.selfManaged": "You run it yourself",

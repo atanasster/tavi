@@ -1,4 +1,4 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -38,8 +38,8 @@ import { sleep, WSL1_UNSUPPORTED, WSL_KEEP_RUNNING, wslVersion, type WslVersion 
 
 import { FAST_MODEL_FAILED } from "@tavi/agent-host/onboarding-host";
 
-import { serviceUnitPaths, unitNamesDataDirectory } from "./facts.js";
-import { DEFAULT_SERVICE_LABEL, renderServiceUnit } from "../service/unit.js";
+import { readServiceUnit, serviceUnitPaths, unitNamesDataDirectory } from "./facts.js";
+import { DEFAULT_SERVICE_LABEL, renderServiceUnit, windowsAccount, windowsCommandLine } from "../service/unit.js";
 import { OnboardCancelled, type ChoiceOption, type Prompter } from "./prompter.js";
 import { attachedTransport, type OnboardTransport } from "./transport.js";
 import { connectLiveOwner } from "../../cli/owner-connection.js";
@@ -65,12 +65,16 @@ export interface StepSystem {
   /** The `node` that runs Tavi, and the entry point the person ran: what a unit execs. */
   readonly nodePath: string;
   readonly entryPath: string;
+  /** Names the folder a Windows task's file is in. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** The account a Windows logon task is for. */
+  readonly windowsUser?: string;
   /** Runs a user-scope service command (never `sudo`); its exit and output. */
   readonly run: (command: string, args: readonly string[]) => Promise<{ readonly code: number; readonly output: string }>;
   readonly sleep: (ms: number) => Promise<void>;
   /** A fresh read of a file: the unit the service step finds. */
   readonly readText: (path: string) => Promise<string | undefined>;
-  readonly writeText: (path: string, text: string) => Promise<void>;
+  readonly writeText: (path: string, text: string, encoding?: "utf8" | "utf16le") => Promise<void>;
   readonly remove: (path: string) => Promise<void>;
   /**
    * Whether an owner answers for this data directory, and whether it runs as
@@ -80,17 +84,24 @@ export interface StepSystem {
   readonly ownerIsService?: () => Promise<boolean | undefined>;
 }
 
-/** A user-scope service command for the service step: `launchctl` or `systemctl --user`, never through a shell, never `sudo`. */
+/** What the service step asks of Task Scheduler, each for a task of this account's own: none takes an account or a password. */
+const TASK_ACTIONS: readonly string[] = ["/Create", "/Run", "/End", "/Delete", "/Query"];
+
+/** A user-scope service command for the service step: `launchctl`, `systemctl --user` or `schtasks`, never through a shell, never `sudo`. */
 export async function userScopeRunner(
   command: string,
   args: readonly string[],
 ): Promise<{ readonly code: number; readonly output: string }> {
-  if (command !== "launchctl" && command !== "systemctl")
-    throw new TaviError("NOT_AUTHORIZED", `the service step runs only launchctl or systemctl --user, not ${command}`);
+  if (command !== "launchctl" && command !== "systemctl" && command !== "schtasks")
+    throw new TaviError("NOT_AUTHORIZED", `the service step runs only launchctl or systemctl --user (schtasks on Windows), not ${command}`);
   if (command === "systemctl" && args[0] !== "--user") throw new TaviError("NOT_AUTHORIZED", "the service step runs systemctl --user only");
+  if (command === "schtasks" && (!TASK_ACTIONS.includes(args[0] ?? "") || args.some((arg) => /^\/(?:RU|RP|U|P|S|RL)$/iu.test(arg))))
+    throw new TaviError("NOT_AUTHORIZED", "the service step runs schtasks for this account's own task only");
+  // By its own path: Windows looks for a bare name in the working folder first.
+  const program = command === "schtasks" ? join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "schtasks.exe") : command;
   const { execFile } = await import("node:child_process");
   return await new Promise((done) => {
-    execFile(command, [...args], { timeout: 15_000 }, (error, stdout, stderr) => {
+    execFile(program, [...args], { timeout: 15_000 }, (error, stdout, stderr) => {
       done({
         code: error === null ? 0 : typeof (error as { code?: unknown }).code === "number" ? (error as { code: number }).code : 1,
         output: `${stdout}${stderr}`,
@@ -108,13 +119,15 @@ export function defaultStepSystem(dataDirectory: string, run: StepSystem["run"])
     dataDirectory: resolve(dataDirectory),
     nodePath: process.execPath,
     entryPath: resolve(process.argv[1] ?? ""),
+    ...(process.platform === "win32" ? { windowsUser: windowsAccount() } : {}),
+    env: process.env,
     run,
     sleep: (ms) => sleep(ms),
     // A file that cannot be read reads as absent, as the importer takes a missing one.
-    readText: async (path) => await readFile(path, "utf8").catch(() => undefined),
-    writeText: async (path, text) => {
+    readText: readServiceUnit,
+    writeText: async (path, text, encoding = "utf8") => {
       await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, text, { mode: 0o644 });
+      await writeFile(path, text, { mode: 0o644, encoding });
     },
     remove: async (path) => await unlink(path),
     ownerIsService: async () => {
@@ -710,21 +723,25 @@ export async function channelsStep(context: StepContext): Promise<void> {
 // ------------------------------------------------------------------ keeping it running
 
 interface UnitPlace {
-  readonly kind: "launchd" | "systemd";
+  readonly kind: "launchd" | "systemd" | "task";
   readonly path: string;
   readonly label: string;
   readonly load: readonly [string, readonly string[]][];
   readonly unload: readonly [string, readonly string[]][];
+  /** What hands the file to a service manager that keeps its own copy. Until then the file starts nothing. */
+  readonly register?: readonly [string, readonly string[]];
   readonly linger?: string;
+  /** Asks that service manager whether it holds one of this name; exits 0 when it does. */
+  readonly query?: readonly [string, readonly string[]];
 }
 
 /** The user-scope place and commands for this platform's unit: never a system path. */
 export function unitPlace(
-  system: Pick<StepSystem, "platform" | "home">,
+  system: Pick<StepSystem, "platform" | "home" | "env">,
   label: string,
   uid = process.getuid?.() ?? 0,
 ): UnitPlace | undefined {
-  const path = serviceUnitPaths(system.platform, label, system.home)[0];
+  const path = serviceUnitPaths(system.platform, label, system.home, system.env)[0];
   if (path === undefined) return undefined;
   if (system.platform === "darwin") {
     return {
@@ -733,6 +750,21 @@ export function unitPlace(
       label,
       load: [["launchctl", ["bootstrap", `gui/${String(uid)}`, path]]],
       unload: [["launchctl", ["bootout", `gui/${String(uid)}/${label}`]]],
+    };
+  }
+  if (system.platform === "win32") {
+    return {
+      kind: "task",
+      path,
+      label,
+      // `/F` replaces only this setup's own task: another's is found by `query` first. Without it, schtasks would wait for an answer.
+      register: ["schtasks", ["/Create", "/TN", label, "/XML", path, "/F"]],
+      load: [["schtasks", ["/Run", "/TN", label]]],
+      unload: [
+        ["schtasks", ["/End", "/TN", label]],
+        ["schtasks", ["/Delete", "/TN", label, "/F"]],
+      ],
+      query: ["schtasks", ["/Query", "/TN", label]],
     };
   }
   return {
@@ -751,13 +783,19 @@ export function unitPlace(
 const commandLine = (steps: readonly [string, readonly string[]][]) =>
   steps.map(([command, args]) => [command, ...args].join(" ")).join(" && ");
 
+const sayFailed = (context: StepContext, command: string, args: readonly string[], output: string): void =>
+  say(
+    context,
+    `${GLYPHS.failed} ${wordsOf(context)("onboard.say.commandFailed", { command: [command, ...args].join(" "), output: output.trim().slice(0, 300) })}`,
+  );
+
 export async function serviceStep(context: StepContext): Promise<void> {
   const system = context.system;
   const own = context.status.steps.find((step) => step.kind === "service")?.createdRef;
   const place = unitPlace(system, own ?? DEFAULT_SERVICE_LABEL);
   const said = wordsOf(context);
   if (place === undefined) {
-    say(context, `${GLYPHS.unavailable} ${said(system.platform === "win32" ? "onboard.say.serviceWindows" : "onboard.say.serviceOther")}`);
+    say(context, `${GLYPHS.unavailable} ${said("onboard.say.serviceOther")}`);
     return;
   }
   // English is node-kit's own words for WSL, as the doctor and `tavi service` say them.
@@ -774,7 +812,9 @@ export async function serviceStep(context: StepContext): Promise<void> {
     say(context, said === coreEnglish ? WSL_KEEP_RUNNING : said("onboard.say.wslKeepRunning"));
   const existing = await system.readText(place.path);
   const ours = existing !== undefined && own === place.label && unitNamesDataDirectory(existing, system.dataDirectory);
-  if (ours && context.mode === "setup") {
+  const registered = place.query === undefined ? undefined : (await system.run(...place.query)).code === 0;
+  // A task deleted in Task Scheduler leaves its file, which starts nothing: it is made again below.
+  if (ours && registered !== false && context.mode === "setup") {
     const t = wordsOf(context);
     const choice = await context.prompter.choose({
       label: t("cli.onboard.ask.runsFrom", { path: place.path }),
@@ -785,20 +825,27 @@ export async function serviceStep(context: StepContext): Promise<void> {
       default: "keep",
     });
     if (choice === "remove" && (await context.prompter.confirm({ label: t("cli.onboard.ask.removeService"), default: false }))) {
-      for (const [command, args] of place.unload) await system.run(command, args);
+      for (const [command, args] of place.unload) {
+        const ran = await system.run(command, args);
+        // Without its file the task would still start Tavi, and no longer be known as setup's own.
+        if (args[0] === "/Delete" && ran.code !== 0) return sayFailed(context, command, args, ran.output);
+      }
       await system.remove(place.path);
       say(context, `${GLYPHS.done} ${t("onboard.say.removed")}`);
     }
     return;
   }
   // A unit there already that this flow did not write for this data folder: replacing it is said, never a surprise.
-  const another = existing !== undefined && !ours;
+  // A task made by hand from a file elsewhere is known only to Task Scheduler.
+  const unseen = existing === undefined && registered === true;
+  const another = (existing !== undefined && !ours) || unseen;
+  const found = unseen ? `Task Scheduler: ${place.label}` : place.path;
   const t = wordsOf(context);
   const options: ChoiceOption[] = [
     {
       value: "write",
       label: t("cli.onboard.ask.startWithComputer"),
-      hint: t(another ? "cli.onboard.ask.unitThere" : "cli.onboard.ask.unitWrites", { path: place.path }),
+      hint: t(another ? "cli.onboard.ask.unitThere" : "cli.onboard.ask.unitWrites", { path: found }),
     },
     { value: "self", label: t("cli.onboard.ask.runItMyself"), hint: t("cli.onboard.ask.runItMyselfHint") },
     { value: "later", label: t("cli.onboard.ask.notNow") },
@@ -815,22 +862,31 @@ export async function serviceStep(context: StepContext): Promise<void> {
     return;
   }
   // Never over a unit this flow did not write: another data directory's, or one written by hand.
-  if (existing !== undefined && !ours) {
-    say(context, t("onboard.say.unitExists", { path: place.path, option: t("cli.onboard.ask.runItMyself") }));
+  if (another) {
+    say(context, t("onboard.say.unitExists", { path: found, option: t("cli.onboard.ask.runItMyself") }));
     return;
   }
   await context.transport.request("onboarding", { action: "created", workspaceId: context.workspaceId, step: "service", ref: place.label });
-  await system.writeText(
-    place.path,
-    renderServiceUnit({
-      kind: place.kind,
-      nodePath: system.nodePath,
-      executablePath: system.entryPath,
-      dataDirectory: system.dataDirectory,
-      label: place.label,
-      ...(place.kind === "systemd" ? { systemd: { scope: "user" } } : {}),
-    }),
-  );
+  const unit = renderServiceUnit({
+    kind: place.kind,
+    nodePath: system.nodePath,
+    executablePath: system.entryPath,
+    dataDirectory: system.dataDirectory,
+    label: place.label,
+    ...(place.kind === "systemd" ? { systemd: { scope: "user" } } : {}),
+    ...(place.kind === "task" && system.windowsUser !== undefined ? { windowsUser: system.windowsUser } : {}),
+  });
+  // schtasks reads a task as UTF-16 with a byte order mark.
+  if (place.kind === "task") await system.writeText(place.path, `\ufeff${unit}`, "utf16le");
+  else await system.writeText(place.path, unit);
+  if (place.register !== undefined) {
+    const [command, args] = place.register;
+    const ran = await system.run(command, args);
+    if (ran.code !== 0) {
+      await system.remove(place.path);
+      return sayFailed(context, command, args, ran.output);
+    }
+  }
   say(context, `${GLYPHS.done} ${t("onboard.say.wrote", { path: place.path })}`);
   const loadLine = commandLine(place.load);
   if (context.transport.attached) {
@@ -847,13 +903,7 @@ export async function serviceStep(context: StepContext): Promise<void> {
   }
   for (const [command, args] of place.load) {
     const ran = await system.run(command, args);
-    if (ran.code !== 0) {
-      say(
-        context,
-        `${GLYPHS.failed} ${t("onboard.say.commandFailed", { command: [command, ...args].join(" "), output: ran.output.trim().slice(0, 300) })}`,
-      );
-      return;
-    }
+    if (ran.code !== 0) return sayFailed(context, command, args, ran.output);
   }
   // Up to 10 s for the owner it started to answer, told apart from one that is not the service.
   const linger = place.linger === undefined ? "" : t("onboard.say.lingerTail", { command: place.linger });
@@ -869,12 +919,20 @@ export async function serviceStep(context: StepContext): Promise<void> {
       return;
     }
     if (answer === false) {
-      say(context, `${GLYPHS.todo} ${t("onboard.say.notService")}`);
+      // launchd and systemd try again by themselves; a task that found another owner has ended.
+      say(
+        context,
+        `${GLYPHS.todo} ${place.kind === "task" ? t("onboard.say.notServiceTask", { load: loadLine }) : t("onboard.say.notService")}`,
+      );
       return;
     }
     await system.sleep(500);
   }
-  const log = place.kind === "launchd" ? `launchctl print gui/$(id -u)/${place.label}` : `journalctl --user -u ${place.label}`;
+  const log = {
+    launchd: `launchctl print gui/$(id -u)/${place.label}`,
+    systemd: `journalctl --user -u ${place.label}`,
+    task: `tavi logs ${windowsCommandLine(["--data-dir", system.dataDirectory])}`,
+  }[place.kind];
   say(context, `${GLYPHS.failed} ${t("onboard.say.noOwnerAnswered", { log })}`);
 }
 

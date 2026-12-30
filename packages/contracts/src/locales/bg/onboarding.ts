@@ -25,7 +25,7 @@ export const onboarding = {
   "onboarding.channels.none": "Няма включен плъгин за канали",
   "onboarding.channels.pair": "Сдвои се в някой канал",
   "onboarding.channels.todo": "Няма свързан канал",
-  "onboarding.service.unsupported": "Работи като услуга само на macOS и Linux",
+  "onboarding.service.unsupported": "Работи като услуга само на macOS, Linux и Windows",
   "onboarding.service.running": "Работи като услуга",
   "onboarding.service.installed": "Услугата е инсталирана",
   "onboarding.service.selfManaged": "Ти го пускаш",

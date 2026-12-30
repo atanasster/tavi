@@ -20,6 +20,11 @@ change behaviour or stored data.
   model is saved as Ollama lists it, so its context and its role are checked too.
 - `install.sh`, run in a Windows shell such as Git Bash, names the PowerShell command that installs Tavi there, instead of sending
   people to build it from source.
+- On Windows, `tavi setup service` installs the logon task that starts Tavi, instead of saying that `tavi serve` does not run
+  there yet.
+- `tavi service unit --kind task`, run over SSH, names the account by its security id, so that Windows creates the task: the name
+  it gave there was the workgroup's, which it refused.
+- On Linux, `tavi setup service` recognises the unit it wrote, and offers to remove it.
 - A chat or run that failed is no longer sent to a model for a summary. After a first message that a local model had no room for,
   that summary kept the processor busy for minutes. A failed one's notice now says its code, and Activity no longer shows an
   earlier turn's summary under it.

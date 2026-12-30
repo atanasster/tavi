@@ -49,8 +49,6 @@ export const setup = {
   "onboard.say.or": " или ",
   "onboard.say.channelConnected": "{label}: връзката е готова",
   "onboard.say.channelConnectedDetail": "{label}: връзката е готова: {detail}",
-  "onboard.say.serviceWindows":
-    "Постоянна работа — tavi serve още не работи под Windows: дръж сървъра на Tavi пуснат под WSL2. `tavi service unit --kind task` записва задачата при вход за момента, когато заработи (docs/WINDOWS.md).",
   "onboard.say.serviceOther": "Постоянна работа — услуга има само за macOS, Linux и Windows.",
   "onboard.say.serviceWsl1": "Постоянна работа — {why}",
   "onboard.say.wsl1":
@@ -69,6 +67,8 @@ export const setup = {
   "onboard.say.runningService": "Работи като услуга{linger}",
   "onboard.say.notService":
     "Сървърът на Tavi отговаря, но не като услугата: друг tavi serve държи тази папка с данни. Спри го и услугата ще поеме.",
+  "onboard.say.notServiceTask":
+    "Сървърът на Tavi отговаря, но не като услугата: друг tavi serve държи тази папка с данни. Спри го и после изпълни: {load}",
   "onboard.say.noOwnerAnswered": "Услугата е пусната, но сървърът на Tavi не отговори до 10 секунди. Дневникът ѝ казва защо: {log}",
   "onboard.say.voiceUnavailable": "Гласови съобщения — {detail}",
   "onboard.say.voiceNeedsOwner": "Гласови съобщения — настройва ги работещият сървър на Tavi: пусни tavi serve, после tavi setup voice.",

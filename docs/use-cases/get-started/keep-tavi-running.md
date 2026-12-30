@@ -16,7 +16,7 @@ Run `tavi serve` and leave it running: it prints `"serving": true` and keeps goi
 
 ## 2. Let setup start it with your computer
 
-Run `tavi setup service` and choose **Start Tavi with my computer**. It writes a launchd agent to `~/Library/LaunchAgents`, as your user, never with `sudo`, and starts it. If `tavi serve` is still running in a terminal, it writes the unit and asks you to stop that one first (Ctrl-C), then prints the `launchctl` command that starts the service.
+Run `tavi setup service` and choose **Start Tavi with my computer**. It writes a launchd agent to `~/Library/LaunchAgents` (a systemd user unit on Linux, a Task Scheduler logon task on Windows), as your user, never with `sudo`, and starts it. If `tavi serve` is still running in a terminal, it writes the unit and asks you to stop that one first (Ctrl-C), then prints the command that starts the service.
 
 <!-- cover -->
 <picture>
@@ -45,7 +45,7 @@ loginctl enable-linger "$USER"
 
 **On WSL2** WSL stops the distribution, and the service with it, soon after its last terminal closes. In `%USERPROFILE%\.wslconfig` on Windows, set `vmIdleTimeout=-1` under `[wsl2]` and `instanceIdleTimeout=-1` under `[general]` (WSL 2.5 or later), then run `wsl --shutdown` once. `systemctl --user` also needs systemd on in the distribution (`systemd=true` under `[boot]` in `/etc/wsl.conf`). [SANDBOX](../../SANDBOX.md#wsl2) has the details.
 
-**On native Windows** render a Task Scheduler logon task with `tavi service unit --kind task --out dev.tavi.serve.xml` and install it with `schtasks /Create /TN dev.tavi.serve /XML dev.tavi.serve.xml` ([Tavi on Windows](../../WINDOWS.md)).
+**On native Windows** render the Task Scheduler logon task with `tavi service unit --kind task --out dev.tavi.serve.xml` and install it with `schtasks /Create /TN dev.tavi.serve /XML dev.tavi.serve.xml` ([Tavi on Windows](../../WINDOWS.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/keep-tavi-running/03-or-write-the-unit-yourself-dark.svg">

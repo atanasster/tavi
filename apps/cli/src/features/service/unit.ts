@@ -1,4 +1,6 @@
-import { posix } from "node:path";
+import { spawnSync } from "node:child_process";
+import { hostname, userInfo } from "node:os";
+import { posix, win32 } from "node:path";
 
 import { TaviError } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
@@ -368,6 +370,22 @@ ${variables.join("\n")}
 </plist>
 `;
 }
+
+/**
+ * The account a Windows logon task is for: this one, by its security id. Its name is no safe way to say it: over SSH
+ * `USERDOMAIN` is the workgroup, which Task Scheduler finds no account in, and `whoami` prints a name in the console's
+ * code page.
+ */
+export function windowsAccount(): string {
+  const named = `${process.env["USERDOMAIN"] ?? hostname()}\\${process.env["USERNAME"] ?? userInfo().username}`;
+  if (process.platform !== "win32") return named;
+  const whoami = win32.join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "whoami.exe");
+  const { stdout } = spawnSync(whoami, ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", timeout: 5_000, windowsHide: true });
+  return securityIdIn(stdout ?? "") ?? named;
+}
+
+/** The security id in what `whoami /user /fo csv` prints. */
+export const securityIdIn = (output: string): string | undefined => /"(S-1-[\d-]+)"/u.exec(output)?.[1];
 
 /** Why a task takes no `--log-dir`. */
 export const NO_TASK_LOGS = "a Windows task has no output to send to --log-dir: the owner logs to its own log file (tavi logs)";

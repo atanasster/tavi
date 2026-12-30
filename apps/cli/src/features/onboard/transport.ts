@@ -115,6 +115,7 @@ export function offlineTransport(
         platform: process.platform,
         dataDirectory: options.dataDirectory,
         ownerIsService: false,
+        env: process.env,
         ...(label === undefined ? {} : { label }),
       });
     },

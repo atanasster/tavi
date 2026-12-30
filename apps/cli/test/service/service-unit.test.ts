@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
 import {
+  securityIdIn,
   DEFAULT_SERVICE_LABEL,
   installStepsOf,
   renderServiceUnit,
@@ -743,6 +744,11 @@ describe("tavi service unit and a credential key kept in the keychain", () => {
 });
 
 describe("the Windows logon task", () => {
+  it("reads the account's security id out of what whoami prints, whatever the console made of its name", () => {
+    expect(securityIdIn('"study\\\ufffd\ufffd","S-1-5-21-1-2-3-1001"\r\n')).toBe("S-1-5-21-1-2-3-1001");
+    expect(securityIdIn("")).toBeUndefined();
+  });
+
   const TASK = {
     kind: "task",
     nodePath: "C:\\Program Files\\nodejs\\node.exe",

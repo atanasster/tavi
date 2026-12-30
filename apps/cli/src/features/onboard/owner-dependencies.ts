@@ -59,6 +59,7 @@ export function ownerOnboardingDependencies(
         platform: process.platform,
         dataDirectory: runtime.dataDirectory,
         ownerIsService: process.env["TAVI_SERVICE"] === "1",
+        env: process.env,
         ...(label === undefined ? {} : { label }),
       });
     },

@@ -538,17 +538,48 @@ describe("the service step's facts", () => {
     expect(
       await serviceState({ platform: "darwin", dataDirectory: "/data/mine", ownerIsService: true, label: "dev.tavi.other", home }),
     ).toEqual({ supported: true, running: true, installed: false });
-    expect(await serviceState({ platform: "win32", dataDirectory: "/data/mine", ownerIsService: false, home })).toEqual({
+    expect(await serviceState({ platform: "freebsd", dataDirectory: "/data/mine", ownerIsService: false, home })).toEqual({
       supported: false,
       running: false,
       installed: false,
     });
   });
 
+  it("counts a Windows logon task by the UTF-16 file setup made it from", async () => {
+    const home = directories.create("tavi-onboard-home-");
+    const folder = join(home, "AppData", "Local", "tavi-service");
+    mkdirSync(folder, { recursive: true });
+    const mine = "C:\\Users\\Мария & Ян\\tavi";
+    const state = async (dataDirectory: string) => await serviceState({ platform: "win32", dataDirectory, ownerIsService: false, home });
+    expect(await state(mine)).toEqual({ supported: true, running: false, installed: false });
+    const task = renderServiceUnit({
+      kind: "task",
+      executablePath: "C:\\tavi\\executable.mjs",
+      nodePath: "C:\\node.exe",
+      dataDirectory: mine,
+      label: "dev.tavi.serve",
+      windowsUser: "HOME\\Мария",
+    });
+    writeFileSync(join(folder, "dev.tavi.serve.xml"), `\ufeff${task}`, "utf16le");
+    expect(await state(mine)).toMatchObject({ installed: true });
+    expect(await state("C:\\Users\\Мария")).toMatchObject({ installed: false });
+  });
+
   it("matches a systemd unit's --data-dir, quoted or not, and not a prefix of it", () => {
     expect(unitNamesDataDirectory("ExecStart=/usr/bin/tavi serve --data-dir /srv/tavi\n", "/srv/tavi")).toBe(true);
     expect(unitNamesDataDirectory('ExecStart=/usr/bin/tavi serve --data-dir "/srv/my tavi"\n', "/srv/my tavi")).toBe(true);
     expect(unitNamesDataDirectory("ExecStart=/usr/bin/tavi serve --data-dir /srv/tavi-2\n", "/srv/tavi")).toBe(false);
+    // As it is rendered: every word in quotes.
+    const rendered = renderServiceUnit({
+      kind: "systemd",
+      executablePath: "/usr/lib/tavi/executable.mjs",
+      nodePath: "/usr/bin/node",
+      dataDirectory: "/srv/tavi",
+      label: "dev.tavi.serve",
+      systemd: { scope: "user" },
+    });
+    expect(unitNamesDataDirectory(rendered, "/srv/tavi")).toBe(true);
+    expect(unitNamesDataDirectory(rendered, "/srv")).toBe(false);
   });
 });
 

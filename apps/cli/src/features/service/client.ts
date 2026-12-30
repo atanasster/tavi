@@ -19,12 +19,12 @@ import {
   installStepsOf,
   serviceUnitFilename,
   NO_TASK_LOGS,
+  windowsAccount,
   type SystemdServiceOptions,
 } from "./unit.js";
 import { BESIDE, noTaskLogs, renderBesideUnit } from "./beside-unit.js";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
-import { hostname, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import type { ServiceCommandOptions } from "./parse.js";
 import type { CliIo } from "../../cli/io.js";
@@ -114,11 +114,10 @@ export interface ServiceHost {
 
 function thisHost(): ServiceHost {
   const wsl = wslVersion();
-  const user = process.env["USERNAME"] ?? userInfo().username;
   const euid = process.getuid?.();
   return {
     ...(wsl === undefined ? {} : { wsl }),
-    windowsUser: `${process.env["USERDOMAIN"] ?? hostname()}\\${user}`,
+    windowsUser: windowsAccount(),
     ...(euid === undefined ? {} : { euid }),
   };
 }
