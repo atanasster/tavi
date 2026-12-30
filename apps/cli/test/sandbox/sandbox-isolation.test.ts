@@ -1202,7 +1202,9 @@ describeRealSeatbelt("sandbox.run under real macOS Seatbelt", () => {
     expect(result.stdout).toBe("hello from the folder\n");
   });
 
-  it("cannot plant a git hook, a gitfile, a git config or a shell profile in a host folder or an attached $HOME, and makes repositories in its own folder whose hooks never run", { timeout: MANY_COMMANDS_MS }, async () => {
+  it("cannot plant a git hook, a gitfile, a git config or a shell profile in a host folder or an attached $HOME, and makes repositories in its own folder whose hooks never run", {
+    timeout: MANY_COMMANDS_MS,
+  }, async () => {
     const { home, mine, project, sh } = setup();
     mkdirSync(join(project, "repo", ".git", "hooks"), { recursive: true });
     const folder = folderOf(mine, mine, [
@@ -1253,7 +1255,9 @@ describeRealSeatbelt("sandbox.run under real macOS Seatbelt", () => {
     expect((await sh(folder, "git config core.fsmonitor x")).exitCode).not.toBe(0);
   });
 
-  it("cannot write a hook manager's config, the folder core.hooksPath names, or a user persistence path in an attached ~/.config, and still reads and runs a toolchain under ~/.cargo/bin", { timeout: MANY_COMMANDS_MS }, async () => {
+  it("cannot write a hook manager's config, the folder core.hooksPath names, or a user persistence path in an attached ~/.config, and still reads and runs a toolchain under ~/.cargo/bin", {
+    timeout: MANY_COMMANDS_MS,
+  }, async () => {
     const { home, mine, project, sh } = setup(({ home: fakeHome }) => {
       mkdirSync(join(fakeHome, ".cargo", "bin"), { recursive: true });
       // Stated and listed by the shell, never run: a file made at test time is not exec'd.
