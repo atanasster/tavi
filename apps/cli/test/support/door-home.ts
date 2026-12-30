@@ -58,12 +58,12 @@ export async function greenhouse(
 ) {
   const directory = directories.create();
   await addDevices(directory, ["greenhouse"]);
-  const { runtime } = await hubOwner(directory, running, model, options, prices, weather);
+  const { runtime, terminal } = await hubOwner(directory, running, model, options, prices, weather);
   const port = await freePort();
   await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
   serving(directory, hooks?.(directory));
   await waitFor(async () => await listens(port));
-  return { directory, runtime, port, root: (await door(directory, "root")).out, device: deviceCommand(directory) };
+  return { directory, runtime, terminal, port, root: (await door(directory, "root")).out, device: deviceCommand(directory) };
 }
 
 export const rootOf = async (directory: string): Promise<string> =>
