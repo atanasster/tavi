@@ -25,14 +25,18 @@ export function readSpeechSetup(directory: string): SpeechSetup | undefined {
   const at = (name: string): string => join(directory, name);
   const voice = (of: NonNullable<typeof voices.bg>) => definedOnly({ ...of, model: at(of.model), tokens: at(of.tokens) });
   return {
-    recogniser: definedOnly({
-      encoder: at(recogniser.encoder),
-      weights: recogniser.weights === undefined ? undefined : at(recogniser.weights),
-      decoder: at(recogniser.decoder),
-      joiner: at(recogniser.joiner),
-      tokens: at(recogniser.tokens),
-    }),
-    detector: at(detector),
+    ...(recogniser === undefined || detector === undefined
+      ? {}
+      : {
+          recogniser: definedOnly({
+            encoder: at(recogniser.encoder),
+            weights: recogniser.weights === undefined ? undefined : at(recogniser.weights),
+            decoder: at(recogniser.decoder),
+            joiner: at(recogniser.joiner),
+            tokens: at(recogniser.tokens),
+          }),
+          detector: at(detector),
+        }),
     voices: {
       ...(voices.bg === undefined ? {} : { bg: voice(voices.bg) }),
       ...(voices.en === undefined ? {} : { en: voice(voices.en) }),
@@ -83,6 +87,9 @@ export async function openDoorSpeech(options: DoorSpeechOptions): Promise<Opened
     return none(`${join(speechDirectory(dataDirectory), SPEECH_SETUP_FILE)} cannot be read: ${whyNot(error)}`);
   }
   if (setup === undefined) return undefined;
+  // A board is spoken to first: with voices alone there is nothing for the door to do.
+  if (setup.recogniser === undefined)
+    return none("only voices were set up, so no board can be heard (`tavi setup speech`, without --voices, lists what hears them)");
   if (platform !== "darwin" && platform !== "linux") return none("it runs on macOS and Linux only");
   if (!packInstalled("@tavi/speech")) return none("@tavi/speech is not installed (`tavi plugins install speech`)");
   const addOn = await optionalImport<typeof import("@tavi/speech")>(

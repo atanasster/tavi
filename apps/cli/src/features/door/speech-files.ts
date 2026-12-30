@@ -31,16 +31,25 @@ export const namedVoices = <Voice extends z.core.$ZodType>(voice: Voice) =>
     // `tavi device speech --voice home` is no voice's name.
     .refine((voices) => !Object.hasOwn(voices, "home"), "a voice cannot be called home");
 
-export const SpeechFilesSchema = z.strictObject({
-  /** `weights`: what the encoder opens beside itself, for one that is in two files. */
-  recogniser: z.strictObject({ encoder: file, weights: file.optional(), decoder: file, joiner: file, tokens: file }),
-  detector: file,
-  voices: z.strictObject({ bg: VoiceSchema.optional(), en: VoiceSchema.optional() }),
-  moreVoices: namedVoices(VoiceSchema.extend({ lang: z.enum(SUPPORTED_LOCALES) })).optional(),
-  /** espeak-ng, where it is not found by itself, and its data when that is not where it was built for. */
-  phonemiser: z.strictObject({ program: z.string().startsWith("/"), data: z.string().startsWith("/").optional() }).optional(),
-  threads: z.number().int().min(1).max(16).default(2),
-});
+export const SpeechFilesSchema = z
+  .strictObject({
+    /**
+     * What is heard with, and `detector` with it. Neither, where only voices were set up (`tavi setup speech --voices`):
+     * no board is heard then. `weights`: what the encoder opens beside itself, for one that
+     * is in two files.
+     */
+    recogniser: z.strictObject({ encoder: file, weights: file.optional(), decoder: file, joiner: file, tokens: file }).optional(),
+    detector: file.optional(),
+    voices: z.strictObject({ bg: VoiceSchema.optional(), en: VoiceSchema.optional() }),
+    moreVoices: namedVoices(VoiceSchema.extend({ lang: z.enum(SUPPORTED_LOCALES) })).optional(),
+    /** espeak-ng, where it is not found by itself, and its data when that is not where it was built for. */
+    phonemiser: z.strictObject({ program: z.string().startsWith("/"), data: z.string().startsWith("/").optional() }).optional(),
+    threads: z.number().int().min(1).max(16).default(2),
+  })
+  .refine(({ recogniser, detector }) => (recogniser === undefined) === (detector === undefined), {
+    path: ["recogniser"],
+    error: "and detector go together: one is named without the other",
+  });
 export type SpeechFiles = z.input<typeof SpeechFilesSchema>;
 
 /** What `speech.json` in `directory` says there is, or undefined when nothing was set up; throws for one that cannot be read. */

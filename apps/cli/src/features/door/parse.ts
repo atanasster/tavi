@@ -59,6 +59,8 @@ export interface DoorCommandOptions {
   /** `speech`: a list of models in place of Tavi's own, and whether to fetch them. */
   readonly list?: string;
   readonly yes?: boolean;
+  /** `speech`: the voices alone. */
+  readonly voices?: boolean;
   readonly format: "text" | "json";
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
   readonly dataDirectory?: string;

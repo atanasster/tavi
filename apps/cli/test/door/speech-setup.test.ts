@@ -71,14 +71,20 @@ function setup(first: SpeechList = list()) {
   } satisfies SpeechSetupHost;
   const directory = speechDirectory(root);
   const run = async (
-    options: { readonly yes?: boolean; readonly format?: "json"; readonly shipped?: true } = {},
+    options: { readonly yes?: boolean; readonly voices?: boolean; readonly format?: "json"; readonly shipped?: true } = {},
     on: Partial<SpeechSetupHost> = {},
   ) => {
     let [out, err] = ["", ""];
     const io = { stdout: (chunk: string) => void (out += chunk), stderr: (chunk: string) => void (err += chunk), isTty: false };
-    const { yes, format = "text", shipped } = options;
+    const { yes, voices, format = "text", shipped } = options;
     const exit = await speechSetupCommand(
-      { dataDirectory: root, format, ...(yes === undefined ? {} : { yes }), ...(shipped ? {} : { list: listFile }) },
+      {
+        dataDirectory: root,
+        format,
+        ...(yes === undefined ? {} : { yes }),
+        ...(voices === undefined ? {} : { voices }),
+        ...(shipped ? {} : { list: listFile }),
+      },
       io,
       { ...host, ...on },
     );
@@ -115,7 +121,7 @@ describe("tavi setup speech", () => {
     expect(readFileSync(join(directory, bg?.model ?? ""), "latin1")).toMatch(/^voice[\s\S]*sample_rate/);
     expect(readFileSync(join(directory, bg?.tokens ?? ""), "utf8")).toBe("_ 0\n^ 1\n$ 2\n");
     expect(statSync(directory).mode & 0o777).toBe(0o700);
-    expect(readFileSync(join(directory, files?.recogniser.encoder ?? ""), "utf8")).toBe("encoder 1");
+    expect(readFileSync(join(directory, files?.recogniser?.encoder ?? ""), "utf8")).toBe("encoder 1");
     expect((await run()).out).toContain("Speech is set up.");
     await run({ yes: true });
     expect(fetched).toHaveLength(7);
@@ -123,6 +129,96 @@ describe("tavi setup speech", () => {
     writeFileSync(join(directory, bg?.model ?? ""), "voicf");
     await run({ yes: true });
     expect(fetched.slice(7)).toEqual(["voice"]);
+  });
+
+  it("fetches the voices alone when asked, and what hears beside them later, in either order", async () => {
+    const first = setup();
+    const listed = await first.run({ voices: true, shipped: true });
+    expect(listed.out).toContain("Voices that read text into sound");
+    expect(listed.out).not.toContain(SPEECH_LIST.recogniser.name);
+    expect(listed.out).toContain(`\`tavi setup speech --voices --yes --data-dir '${first.root}'\` fetches 127 MB into`);
+    const { out } = await first.run({ voices: true, yes: true });
+    expect(first.fetched).toEqual(["config", "voice"]);
+    // What adds the rest is this list's and this folder's too, or it would replace the voices or fetch elsewhere.
+    expect(out).toContain(
+      `The voices are set up. No board is heard with them alone: \`tavi setup speech --yes --list '${first.listFile}' --data-dir '${first.root}'\` adds that later`,
+    );
+    expect(JSON.parse((await first.run({ voices: true, format: "json" })).out)).toMatchObject({
+      ready: true,
+      hears: false,
+      inUse: true,
+      bytesToFetch: 0,
+      models: [{ name: "Voice", inPlace: true }],
+    });
+    const alone = readSpeechFiles(first.directory);
+    expect([alone?.recogniser, alone?.detector, alone?.voices.bg?.phonemes]).toEqual([undefined, undefined, "bg"]);
+    expect((await first.run({ voices: true })).out).toContain("The voices are set up.");
+    // The whole of it is not in use yet, and says how it comes to be; then it is, with the same voice.
+    expect((await first.run()).out).toContain("Nothing was fetched. `tavi setup speech --yes");
+    expect((await first.run({ yes: true })).out).toContain("Speech is set up.");
+    expect(first.fetched.slice(2)).toEqual(["encoder-1", "decoder", "joiner", "tokens", "detector"]);
+    expect(readSpeechFiles(first.directory)).toMatchObject({ voices: alone?.voices, detector: expect.any(String) });
+
+    // The other way round: what hears is neither fetched again nor taken away, whatever list the voices come from.
+    const second = setup();
+    await second.run({ yes: true });
+    const whole = readSpeechFiles(second.directory);
+    second.relist({
+      ...list("2"),
+      voices: { bg: { name: "Voice", ...credit, model: publish("voice-2", "voice 2"), config: publish("config", PIPER) } },
+    });
+    const again = await second.run({ voices: true, yes: true });
+    expect(second.fetched.slice(7)).toEqual(["voice-2"]);
+    expect(again.out).toContain("The voices are set up, beside what hears the boards at your door.");
+    const both = readSpeechFiles(second.directory);
+    expect([both?.recogniser, both?.detector]).toEqual([whole?.recogniser, whole?.detector]);
+    expect(readFileSync(join(second.directory, both?.recogniser?.encoder ?? ""), "utf8")).toBe("encoder 1");
+    expect(readFileSync(join(second.directory, both?.voices.bg?.model ?? ""), "latin1")).toMatch(/^voice 2/);
+    // The voice that nothing names any more is cleared away, and nothing else.
+    expect(
+      readdirSync(second.directory)
+        .filter((name) => name.startsWith("voice-"))
+        .sort(),
+    ).toEqual([both?.voices.bg?.model, both?.voices.bg?.tokens, both?.voices.bg?.tokens.replace(".tokens.txt", ".json")].sort());
+  });
+
+  it("leaves an encoder's weights where they are with the voices alone, and fetches none", async () => {
+    const { run, fetched, directory, relist } = setup();
+    const weighed = (): SpeechList => ({
+      ...list(),
+      recogniser: { ...list().recogniser, weights: { ...publish("weights", "weights"), name: "encoder.weights" } },
+    });
+    // With none set up yet, the weights are not asked for.
+    relist(weighed());
+    await run({ voices: true, yes: true });
+    expect(fetched).toEqual(["config", "voice"]);
+    await run({ yes: true });
+    const whole = readSpeechFiles(directory);
+    expect(whole?.recogniser?.weights).toBe("encoder.weights");
+    // With them set up, and a file of their name in the way of another list's, they stay as they are.
+    relist({
+      ...weighed(),
+      recogniser: { ...weighed().recogniser, weights: { ...publish("weights-2", "weights 2"), name: "encoder.weights" } },
+    });
+    const before = fetched.length;
+    await run({ voices: true, yes: true });
+    expect(fetched.slice(before)).toEqual([]);
+    expect(readSpeechFiles(directory)?.recogniser).toEqual(whole?.recogniser);
+    expect(readFileSync(join(directory, "encoder.weights"), "utf8")).toBe("weights");
+  });
+
+  it("clears nothing that hears away with the voices alone, even under a speech.json it cannot read", async () => {
+    const { run, directory } = setup();
+    await run({ yes: true });
+    const before = readdirSync(directory).filter((name) => !name.startsWith("voice-") && name !== "speech.json");
+    writeFileSync(join(directory, "speech.json"), "{");
+    const { out } = await run({ voices: true, yes: true });
+    expect(out).toContain("it is kept as speech.json.unreadable");
+    expect(readdirSync(directory)).toEqual(expect.arrayContaining(before));
+    expect(readSpeechFiles(directory)?.recogniser).toBeUndefined();
+    // One named without the other is not a setup.
+    writeFileSync(join(directory, "speech.json"), JSON.stringify({ detector: "vad.onnx", voices: {} }));
+    expect(() => readSpeechFiles(directory)).toThrow("go together");
   });
 
   it("keeps nothing of a file that is not the one listed, and says so", async () => {
@@ -148,8 +244,8 @@ describe("tavi setup speech", () => {
     const after = readSpeechFiles(directory);
     expect(after).toMatchObject({ threads: 6, phonemiser: { program: "/bin/sh" }, recogniser: { weights: "encoder.weights" } });
     const kept = readdirSync(directory);
-    expect(kept).toEqual(expect.arrayContaining(["notes.txt", "encoder.weights", after?.recogniser.encoder]));
-    expect(kept).not.toContain(before?.recogniser.encoder);
+    expect(kept).toEqual(expect.arrayContaining(["notes.txt", "encoder.weights", after?.recogniser?.encoder]));
+    expect(kept).not.toContain(before?.recogniser?.encoder);
     // Back to one whose encoder is whole: its weights go too.
     relist(list("2"));
     await run({ yes: true });
@@ -288,6 +384,7 @@ describe("tavi setup speech", () => {
     const { out: json } = await run({ format: "json" }, { espeak: () => undefined });
     expect(JSON.parse(json)).toMatchObject({
       ready: false,
+      hears: true,
       inUse: true,
       addOn: true,
       espeak: null,
@@ -305,6 +402,7 @@ describe("tavi setup speech", () => {
       yes: true,
       dataDirectory: "/d",
     });
+    expect(parseArgs(["setup", "speech", "--voices"]).door).toEqual({ action: "speech", format: "text", voices: true });
     expect(() => parseArgs(["setup", "speech", "extra"])).toThrow("no other argument");
     expect(() => parseArgs(["door", "speech"])).toThrow("Unknown door action");
   });

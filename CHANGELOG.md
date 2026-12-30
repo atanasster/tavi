@@ -42,6 +42,8 @@ change behaviour or stored data.
 
 ### Added
 
+- `tavi setup speech --voices` fetches the two voices alone, 127 MB in place of 800, and leaves whatever hears the boards as it
+  is ([CLI](docs/CLI.md#tavi-setup-speech)).
 - **A menu on every row of the list**: pin, rename, share, mark as unread, archive (with **Undo**), start afresh, and its settings.
 - **A chat has a purpose**: how Tavi should answer in it, with a name and an icon, set as you begin it or later in its **Setup**
   ([guide](docs/use-cases/chat/give-a-chat-a-purpose.md)). It replaces the chat's instructions, and keeps what you wrote there. A person's
@@ -81,6 +83,7 @@ change behaviour or stored data.
 
 ### Fixed
 
+- **Search finds a chat in capitals or not in every alphabet.** It did so for A to Z alone: "напомни" did not find "Напомни".
 - **A board says a word of another language as that word alone.** Where a Bulgarian answer held an English word, or the other way
   round, the voice also said the letters of a mark that espeak-ng puts around it ("en", "bg").
 - **A reminder can be made by a model on Ollama.** Ollama hands a value that has several shapes back as text when a tool describes

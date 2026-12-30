@@ -40,7 +40,7 @@ function parseSetupSpeech(argv: readonly string[]): ParsedCommand {
   const parsed = parseFlags(argv, {
     usage,
     valued: ["--data-dir", "--list", "--format"],
-    switches: ["--yes", "--json"],
+    switches: ["--yes", "--json", "--voices"],
     positional: () => "setup speech takes no other argument",
   });
   if (parsed === "help") return { command: "help", usage };
@@ -53,6 +53,7 @@ function parseSetupSpeech(argv: readonly string[]): ParsedCommand {
       format: outputFormat(parsed, usage),
       ...(list === undefined ? {} : { list }),
       ...(parsed.switches.has("--yes") ? { yes: true } : {}),
+      ...(parsed.switches.has("--voices") ? { voices: true } : {}),
       ...dataDirectoryFlag(parsed.flags),
     },
   };
@@ -179,11 +180,14 @@ command that changes a step that is done. See also: tavi onboard.
              then benches that local connection (tavi models bench --vision),
              which sizes a device's camera glance.
 
-  tavi setup speech [--list <file>] [--yes] [--json] [--data-dir <path>]
+  tavi setup speech [--voices] [--list <file>] [--yes] [--json] [--data-dir <path>]
              What the boards at your door are heard and answered aloud with, on
              this computer: each model's name, size, licence and maker. With
              --yes, fetches them, checks each SHA-256 and sets them up. --list
              names a file of your own in place of Tavi's list.
+             --voices is the voices alone (127 MB in place of 800), where no
+             board is to be heard. It never takes away what hears.
+             Not "tavi setup voice", which is for voice messages sent to Tavi.
 
 Headless (no prompt at all):
   tavi setup --non-interactive --preset <id> [--base-url <url>]

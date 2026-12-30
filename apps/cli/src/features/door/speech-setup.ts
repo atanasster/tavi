@@ -23,7 +23,8 @@ import { readSpeechList, SPEECH_LIST, type SpeechFile, type SpeechList } from ".
 
 /**
  * `tavi setup speech`: the models that speech at the door runs on, fetched into the data directory. It says first what
- * each is, whose, and how large, and fetches nothing until it is told to.
+ * each is, whose, and how large, and fetches nothing until it is told to. With `--voices` it is the voices alone, a
+ * sixth of it all, where no board is to be heard.
  */
 
 export interface SpeechSetupOptions {
@@ -31,6 +32,8 @@ export interface SpeechSetupOptions {
   readonly list?: string;
   /** Fetch them. */
   readonly yes?: boolean;
+  /** The voices alone: what hears is neither listed, fetched nor taken away. */
+  readonly voices?: boolean;
   readonly format: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -53,6 +56,8 @@ const named = (kind: string, file: SpeechFile, end: string): Listed => ({ as: `$
 /** What this command calls its files, and so may clear away. */
 const OURS =
   /^(encoder|weights|decoder|joiner|tokens|detector|voice-bg|voice-en|voice-x-[a-z0-9-]{1,40})-[0-9a-f]{12}\.(onnx|bin|txt|json|tokens\.txt)$/;
+/** Those of them that are a voice's. */
+const VOICE_FILE = /^voice-/;
 /** What a download that was stopped left of one. */
 const LEFT = /^\.(.+)\.[0-9a-f]{12}\.partial$/;
 
@@ -113,17 +118,25 @@ function readable(directory: string): { readonly files?: SpeechFiles | undefined
   }
 }
 
-/** Whether `speech.json` names the files of this list and no others, and what was made of them is there. */
-function inUse(directory: string, setUp: SpeechFiles | undefined, { recogniser, detector, voices }: ListedFiles): boolean {
+/**
+ * Whether `speech.json` names the files of this list and no others, and what was made of them is there. `voicesOnly`:
+ * whatever it hears with, or nothing.
+ */
+function inUse(
+  directory: string,
+  setUp: SpeechFiles | undefined,
+  { recogniser, detector, voices }: ListedFiles,
+  voicesOnly: boolean,
+): boolean {
   if (setUp === undefined) return false;
   const names = Object.fromEntries(Object.entries(recogniser).map(([part, { as }]) => [part, as]));
   const said = [
     ...Object.entries(setUp.voices).flatMap(([lang, voice]) => (voice === undefined ? [] : [[lang, "", voice.model, voice.tokens]])),
     ...Object.entries(setUp.moreVoices ?? {}).map(([name, { lang, model, tokens }]) => [lang, name, model, tokens]),
   ];
+  const hears = setUp.recogniser !== undefined && isDeepStrictEqual({ ...setUp.recogniser }, names) && setUp.detector === detector.as;
   return (
-    isDeepStrictEqual({ ...setUp.recogniser }, names) &&
-    setUp.detector === detector.as &&
+    (voicesOnly || hears) &&
     isDeepStrictEqual(said.sort(), voices.map(({ lang, called = "", model, tokens }) => [lang, called, model.as, tokens]).sort()) &&
     voices.every(({ tokens }) => existsSync(join(directory, tokens)))
   );
@@ -140,6 +153,7 @@ export async function speechSetupCommand(
   }
   const list = options.list === undefined ? SPEECH_LIST : readSpeechList(options.list);
   const files = filesOf(list);
+  const voicesOnly = options.voices === true;
   const directory = speechDirectory(options.dataDirectory);
   const partOf = async (
     { name, licence, credit }: SpeechList["detector"] | SpeechList["recogniser"],
@@ -154,8 +168,7 @@ export async function speechSetupCommand(
     return { name, licence, credit, bytes: sum(listed), toFetch: sum(listed.filter((_, at) => there[at] === false)) };
   };
   const parts = await Promise.all([
-    partOf(list.recogniser, Object.values(files.recogniser)),
-    partOf(list.detector, [files.detector]),
+    ...(voicesOnly ? [] : [partOf(list.recogniser, Object.values(files.recogniser)), partOf(list.detector, [files.detector])]),
     ...files.voices.map(async ({ voice, called, config, model }) => ({
       ...(await partOf(voice, [config, model], model)),
       ...definedOnly({ voice: called }),
@@ -165,7 +178,11 @@ export async function speechSetupCommand(
   const say = (line: string): void => {
     if (options.format === "text") io.stdout(`${line}\n`);
   };
-  say("Speech for the boards at your door, on this computer: nothing said or heard leaves it.");
+  say(
+    voicesOnly
+      ? "Voices that read text into sound, on this computer: nothing said leaves it."
+      : "Speech for the boards at your door, on this computer: nothing said or heard leaves it.",
+  );
   for (const part of parts)
     say(
       `  ${part.name}${"voice" in part && part.voice !== undefined ? ` (the voice ${part.voice})` : ""}: ${megabytes(part.bytes)}, ${part.toFetch === 0 ? "in place" : "to fetch"}. ${part.licence}, by ${part.credit}.`,
@@ -178,18 +195,20 @@ export async function speechSetupCommand(
     say(
       `This list does not name ${goes.join(", ")}, set up here before: ${fetches ? "removed" : "--yes removes that"}. A device given one speaks with its language's own voice.`,
     );
-  if (fetches) await fetchSpeech(directory, list, files, { fetch: host.fetch, say });
+  if (fetches) await fetchSpeech(directory, list, files, { fetch: host.fetch, say, voicesOnly });
   const { files: setUp, broken } = readable(directory);
-  const used = inUse(directory, setUp, files) && (fetches || toFetch === 0);
+  const used = inUse(directory, setUp, files, voicesOnly) && (fetches || toFetch === 0);
   if (broken !== undefined)
     say(`${join(directory, SPEECH_SETUP_FILE)} cannot be read (${broken}). With --yes it is set aside and another is written.`);
-  if (!used) {
-    // Only what was asked for: without them it would fetch Tavi's own list, or into another folder.
-    const command = [
-      "tavi setup speech --yes",
+  // Only what was asked for: without them it would fetch Tavi's own list, or into another folder.
+  const commandFor = (voices: boolean): string =>
+    [
+      `tavi setup speech${voices ? " --voices" : ""} --yes`,
       ...(options.list === undefined ? [] : [`--list ${shellQuoted(options.list)}`]),
       ...(options.dataDirectory === resolveDataDirectory(undefined) ? [] : [`--data-dir ${shellQuoted(options.dataDirectory)}`]),
     ].join(" ");
+  if (!used) {
+    const command = commandFor(voicesOnly);
     say(
       toFetch === 0
         ? `All of them are here. Put them to use with \`${command}\`.`
@@ -203,10 +222,19 @@ export async function speechSetupCommand(
   if (gone !== undefined) say(`${gone}, which ${SPEECH_SETUP_FILE} names for espeak-ng, is not there.`);
   if (speaks && espeak === undefined)
     say(
-      `Still needed for a board to speak, in Bulgarian and in English: espeak-ng, a program of its own, \`${espeakInstall(host.platform)}\`. Without it boards are heard and answer as text.`,
+      voicesOnly
+        ? `Still needed for a voice to speak, in Bulgarian and in English: espeak-ng, a program of its own, \`${espeakInstall(host.platform)}\`.`
+        : `Still needed for a board to speak, in Bulgarian and in English: espeak-ng, a program of its own, \`${espeakInstall(host.platform)}\`. Without it boards are heard and answer as text.`,
     );
   const ready = used && pack && (espeak !== undefined || !speaks);
-  if (ready) say("Speech is set up. `tavi door serve` takes it up within a few seconds.");
+  const hears = setUp?.recogniser !== undefined;
+  if (ready && !voicesOnly) say("Speech is set up. `tavi door serve` takes it up within a few seconds.");
+  if (ready && voicesOnly)
+    say(
+      hears
+        ? "The voices are set up, beside what hears the boards at your door."
+        : `The voices are set up. No board is heard with them alone: \`${commandFor(false)}\` adds that later, and keeps these.`,
+    );
   if (options.format === "json")
     emit(
       io,
@@ -214,6 +242,7 @@ export async function speechSetupCommand(
       {
         directory,
         ready,
+        hears,
         inUse: used,
         addOn: pack,
         espeak: espeak?.program ?? null,
@@ -230,14 +259,19 @@ async function fetchSpeech(
   directory: string,
   list: SpeechList,
   files: ListedFiles,
-  { fetch, say }: { readonly fetch: ModelFetch | undefined; readonly say: (line: string) => void },
+  {
+    fetch,
+    say,
+    voicesOnly,
+  }: { readonly fetch: ModelFetch | undefined; readonly say: (line: string) => void; readonly voicesOnly: boolean },
 ): Promise<void> {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   // What was there before by hand stays: which program makes the phonemes, and how many threads.
   const { files: before, broken } = readable(directory);
   const { weights } = files.recogniser;
-  const inTheWay = weights !== undefined && before?.recogniser.weights !== weights.as && existsSync(join(directory, weights.as));
-  if (inTheWay && !(await isThere(join(directory, weights.as), weights.file)))
+  const inTheWay =
+    !voicesOnly && weights !== undefined && before?.recogniser?.weights !== weights.as && existsSync(join(directory, weights.as));
+  if (inTheWay && weights !== undefined && !(await isThere(join(directory, weights.as), weights.file)))
     throw new TaviError("CONFLICT", `${join(directory, weights.as)} is there already and is not this list's: move it away first`);
   const get = async (name: string, { as, file }: Listed, trailer?: Uint8Array): Promise<string> => {
     if (await isThere(join(directory, as), file, trailer)) return as;
@@ -266,19 +300,22 @@ async function fetchSpeech(
   }
   const { name } = list.recogniser;
   const { encoder, decoder, joiner, tokens } = files.recogniser;
-  const recogniser = {
-    encoder: await get(name, encoder),
-    decoder: await get(`${name}: decoder`, decoder),
-    joiner: await get(`${name}: joiner`, joiner),
-    tokens: await get(`${name}: tokens`, tokens),
-  };
-  const detector = await get(list.detector.name, files.detector);
+  // With the voices alone, what hears stays whatever it was: as it is named, or not there.
+  const recogniser = voicesOnly
+    ? before?.recogniser
+    : {
+        encoder: await get(name, encoder),
+        decoder: await get(`${name}: decoder`, decoder),
+        joiner: await get(`${name}: joiner`, joiner),
+        tokens: await get(`${name}: tokens`, tokens),
+        ...definedOnly({ weights: weights?.as }),
+      };
+  const detector = voicesOnly ? before?.detector : await get(list.detector.name, files.detector);
   // The encoder opens its weights by a name of their own, which the ones in use may have: they get it when all else is here.
-  const weighed = weights === undefined || (await isThere(join(directory, weights.as), weights.file));
-  const arrived = weighed ? undefined : await get(`${name}: weights`, named("weights", weights.file, ".bin"));
+  const weighed = voicesOnly || weights === undefined || (await isThere(join(directory, weights.as), weights.file));
+  const arrived = weighed || weights === undefined ? undefined : await get(`${name}: weights`, named("weights", weights.file, ".bin"));
   const setUp: SpeechFiles = {
-    recogniser: { ...recogniser, ...definedOnly({ weights: weights?.as }) },
-    detector,
+    ...(recogniser === undefined || detector === undefined ? {} : { recogniser, detector }),
     voices,
     ...(Object.keys(moreVoices).length === 0 ? {} : { moreVoices }),
     ...definedOnly({ phonemiser: before?.phonemiser, threads: before?.threads }),
@@ -292,12 +329,14 @@ async function fetchSpeech(
     say(`${path} could not be read (${broken}): it is kept as ${SPEECH_SETUP_FILE}.unreadable, and nothing of it was taken over.`);
   }
   writeFileAtomic(path, `${JSON.stringify(setUp, null, 2)}\n`);
-  const used = new Set([...Object.values(setUp.recogniser), detector, ...kept]);
+  const used = new Set([...Object.values(setUp.recogniser ?? {}), ...(setUp.detector === undefined ? [] : [setUp.detector]), ...kept]);
   // Of an earlier list: nothing names them any more. Weights go with an encoder that was fetched here.
-  const old = before !== undefined && OURS.test(before.recogniser.encoder) ? before.recogniser.weights : undefined;
+  const old = before?.recogniser !== undefined && OURS.test(before.recogniser.encoder) ? before.recogniser.weights : undefined;
+  // With the voices alone, only a voice's files are cleared: what hears may be there under a `speech.json` that could not be read.
+  const mine = (one: string): boolean => !voicesOnly || VOICE_FILE.test(one) || VOICE_FILE.test(LEFT.exec(one)?.[1] ?? "");
   for (const one of readdirSync(directory)) {
     const file = join(directory, one);
-    if (!used.has(one) && (OURS.test(one) || one === old || isLeft(file, one))) rmSync(file, { force: true });
+    if (!used.has(one) && mine(one) && (OURS.test(one) || one === old || isLeft(file, one))) rmSync(file, { force: true });
   }
 }
 

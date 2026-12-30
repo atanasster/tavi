@@ -113,6 +113,7 @@ describe("speech at the door", () => {
       ["{", {}, /speech\.json cannot be read/],
       [{ ...FILES, detector: "../../credentials/key" }, {}, /speech\.json cannot be read: [\s\S]*plain file name/],
       [FILES, { platform: "win32" }, /macOS and Linux only/],
+      [{ voices: FILES.voices }, {}, /only voices were set up, so no board can be heard \(`tavi setup speech`, without --voices, lists/],
       [FILES, { checkSandbox: async () => ({ tier: "nested" }) }, /the sandbox does not run here: it did not work/],
       [
         FILES,

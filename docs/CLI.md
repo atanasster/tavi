@@ -605,14 +605,15 @@ It reads the machine's memory and platform and names the default for its tier, e
 What [the boards at your door](DEVICE.md#talking-to-a-board) are heard and answered aloud with, on this computer.
 
 ```bash
-tavi setup speech [--list <file>] [--yes] [--json] [--data-dir <path>]
+tavi setup speech [--voices] [--list <file>] [--yes] [--json] [--data-dir <path>]
 ```
 
 It lists the models with the size, licence and maker of each, and says what is there, what is to fetch and what else is needed: the add-on (`tavi plugins install speech`) and espeak-ng, which you install yourself. Nothing is fetched without `--yes`. With it, the models come from Hugging Face and GitHub (800 MB), each is checked against its SHA-256 and kept only when that is right, and `speech/speech.json` in the data directory says what is in use. A running `tavi door serve` takes it up within a few seconds; no `tavi serve` is needed. macOS and Linux only: on Windows it exits `4` ([DEVICE.md](DEVICE.md#setting-speech-up)).
 
 - `--yes`: Fetch what is missing, and set it up.
+- `--voices`: The voices alone, 127 MB in place of 800: neither the recogniser nor the voice detector is listed, fetched or taken away. A door that finds voices alone hears no board, and says so in its log; `tavi setup speech --yes` later, with the same `--list` and `--data-dir`, adds what hears and keeps the voices. This is not `tavi setup voice`, which sets up reading the voice messages people send.
 - `--list <file>`: A JSON list of models of your own, in place of those of Tavi's it names, and of voices for some devices only; it takes the place of the list before it ([its form](DEVICE.md#setting-speech-up)).
-- `--json`: The answer as JSON (`{ directory, ready, inUse, addOn, espeak, bytesToFetch, models }`); `--format json` is the same. `inUse` is whether the door runs on this list's models, and `ready` whether nothing else is needed either: with `ready` false and `inUse` and `addOn` true, boards are heard and answered in text.
+- `--json`: The answer as JSON (`{ directory, ready, hears, inUse, addOn, espeak, bytesToFetch, models }`); `--format json` is the same. `inUse` is whether the door runs on this list's models, and `ready` whether nothing else is needed either: with `ready` false and `inUse` and `addOn` true, boards are heard and answered in text. `hears` is whether what is set up names a recogniser. With `--voices`, `models`, `bytesToFetch`, `inUse` and `ready` are about the voices alone.
 
 ### `tavi run`
 
