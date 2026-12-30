@@ -442,6 +442,7 @@ export const safety = {
   "approval.card.fs.write": "Запиши {path}",
   "approval.card.fs.edit": "Редактирай {path}",
   "approval.card.fs.save": "Запази отговора в {path}",
+  "approval.card.fs.speak": "Прочети текст на глас в {path}",
   "approval.reason.fs.attached": "пише в прикачената папка „{label}“",
   "approval.reason.fs.sideChat": "постоянно правило от страничен чат за този файл ще важи и в родителския чат",
   "approval.reason.fs.runsOnItsOwn":

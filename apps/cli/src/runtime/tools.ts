@@ -30,7 +30,14 @@ import {
   TaviError,
 } from "@tavi/contracts";
 import { HeartbeatReports, registerHeartbeatFetchTool, registerHeartbeatReportTool } from "../features/heartbeat/turns.js";
-import { folderFileReader, folderFileTaint, folderFileWriter, fsRootResolver, registerFsTools } from "../features/folders/fs-tools.js";
+import {
+  folderFileReader,
+  folderFileTaint,
+  folderFileWriter,
+  folderSaver,
+  fsRootResolver,
+  registerFsTools,
+} from "../features/folders/fs-tools.js";
 import { htmlToText, publicFetch } from "@tavi/runtime";
 import { memoryActorFrom } from "../features/memory/tools.js";
 import { loadPdfHost, pdfNotInstalled } from "../features/pdf/load-host.js";
@@ -46,6 +53,7 @@ import {
 import { createVoiceSetup } from "../features/video/voice-setup.js";
 import { attendedVideoOrigin, registerVideoTools } from "../features/video/tools.js";
 import { createOwnerVoice } from "../features/speech/owner-voice.js";
+import { registerSpeakTool } from "../features/speech/tools.js";
 import { registerAudioTools } from "../features/video/audio.js";
 import { pdfPasswordRef } from "../features/pdf/password-ref.js";
 import { readPictureText, registerPdfTools } from "../features/pdf/tools.js";
@@ -467,6 +475,13 @@ export async function composeTools(composed: ChannelsContext) {
         return now.tier === "checking" ? await sandboxHost.check() : now;
       },
     });
+  // Registered whether or not speech is set up: asked to read aloud where it is not, it says what is missing.
+  registerSpeakTool(tools, {
+    voice: late.ownerVoice,
+    saver: folderSaver(fsToolOptions),
+    readFile: folderFileReader(fsToolOptions),
+    fileTaint: folderFileTaint(fsToolOptions),
+  });
   // Registered even with the video plugin off or not installed: a voice note's line names this tool, which then says
   // how to turn it on or install it.
   registerAudioTools(tools, {

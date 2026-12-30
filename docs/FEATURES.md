@@ -24,6 +24,9 @@ short version, and each part links to its own guide.
   video frames, transcripts and movement, and voice messages you send from a
   channel or attach in the web chat, all processed locally; and the photos you attach or send from a
   channel, which the chat's model looks at (the web chat shrinks a phone's photo before it is uploaded, and its camera button takes one). A device's camera and your Mac's screen can read text and codes too, locally.
+- **Read text aloud.** A chat reads a text, or a text or Markdown file of its folder, into a WAV file with
+  `audio.speak`: English and Bulgarian, with voices that run on your computer (the speech add-on, espeak-ng and
+  `tavi setup speech --voices`; macOS and Linux). The web chat plays the clip on the call's card.
 - **Connect your apps.** Google Calendar and Gmail, Todoist, Linear, Notion and
   any [MCP](MCP.md) server, each with tools you review before a chat can
   use them. Settings → Apps has them beside your channels, each with a page of its own ([Apps](APPS.md)).

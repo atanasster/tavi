@@ -437,6 +437,7 @@ export const safety = {
   "approval.card.fs.write": "Write {path}",
   "approval.card.fs.edit": "Edit {path}",
   "approval.card.fs.save": "Save the response to {path}",
+  "approval.card.fs.speak": "Read text aloud into {path}",
   "approval.reason.fs.attached": 'writes into the attached folder "{label}"',
   "approval.reason.fs.sideChat": "a side chat's standing rule for this file would also apply in its parent chat",
   "approval.reason.fs.runsOnItsOwn": "a file git, a shell, an editor or a package manager runs on its own: approved for this write only",

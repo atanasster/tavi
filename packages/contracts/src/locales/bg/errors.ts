@@ -435,6 +435,17 @@ export const errors = {
   "error.audio.unreadable": "FFmpeg не успя да прочете този запис: може да е повреден или в кодек, който този FFmpeg няма",
   "error.audio.isVideo": "Файлът {artifactId} е {type}: прочети говора в него с video.transcribe",
   "error.audio.notAudioArtifact": "Файлът {artifactId} е {type}, а не аудио",
+  "error.speak.oneOf": "Посочи какво да се прочете на глас само с едно от двете: text или path",
+  "error.speak.notText": "{path} не е текстов файл: на глас се четат само текст и Markdown",
+  "error.speak.notWav": "{output} не завършва на .wav: говорът се записва само като WAV файл",
+  "error.speak.nothingToSay": "В този текст няма какво да се прочете, след като форматирането, кодът и адресите се пропуснат",
+  "error.speak.tooLong":
+    "Текстът за изговаряне е {characters} знака, а в един файл се четат най-много {most}: прочети го на части, всяка в свой файл",
+  "error.speak.noLanguage": "В текста няма буква, по която да се познае езикът: подай language (en или bg)",
+  "error.speak.missing":
+    "Нищо не беше прочетено на глас: четенето на текст на глас не е готово на този компютър. {missing}. Кажи това ясно на човека, заедно с командите.",
+  "error.speak.silent": "Гласът не издаде звук за този текст, затова не беше записан файл",
+  "error.speak.failed": "Текстът не можа да бъде прочетен на глас: {reason}",
   "error.permissions.pageCannotAdd":
     "Уеб интерфейсът не може да добавя правила за инструменти. Одобри извикване с „винаги“, за да запазиш правило точно за него",
   "error.permissions.allowEverything": "Правило, което разрешава всеки инструмент, не се приема. Посочи инструмента, например web_search",

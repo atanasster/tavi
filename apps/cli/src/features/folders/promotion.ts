@@ -73,6 +73,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   csv: "text/csv",
   json: "application/json",
   zip: "application/zip",
+  wav: "audio/wav",
 };
 
 function extensionOf(name: string): string | undefined {

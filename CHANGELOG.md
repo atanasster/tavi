@@ -42,6 +42,7 @@ change behaviour or stored data.
 
 ### Added
 
+- A chat reads text aloud into an audio file: `audio.speak` takes a text, or a text or Markdown file of the chat's folder, and saves a WAV file there, in English or Bulgarian, with Tavi's own voices on your computer. It needs the speech add-on, the voices (`tavi setup speech --voices --yes`) and espeak-ng, and says which of them is missing ([TOOLS-AND-SKILLS](docs/TOOLS-AND-SKILLS.md#the-tool-catalogue)).
 - `tavi setup speech --voices` fetches the two voices alone, 127 MB in place of 800, and leaves whatever hears the boards as it
   is ([CLI](docs/CLI.md#tavi-setup-speech)).
 - **A menu on every row of the list**: pin, rename, share, mark as unread, archive (with **Undo**), start afresh, and its settings.

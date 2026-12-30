@@ -371,6 +371,32 @@ export const AudioTranscribeInputSchema = z.strictObject({
   ),
 });
 export type AudioTranscribeInput = z.infer<typeof AudioTranscribeInputSchema>;
+
+/** The languages a text is read aloud in. */
+export const SPOKEN_LANGUAGES = ["en", "bg"] as const;
+/** The longest text `audio.speak` reads into one file, in characters as they are said: a longer one is refused, never cut. */
+export const AUDIO_SPEAK_MAX_CHARS = 10_000;
+
+/** `audio.speak`: a text, or a text file of the chat's folders, read aloud into a new WAV file. */
+export const AudioSpeakInputSchema = z.strictObject({
+  // Exactly one of the two, checked by the tool (a model-facing schema has no refinement).
+  text: z.string().min(1).max(100_000).optional().describe("The text to read aloud; Markdown is read as its words"),
+  path: z.string().min(1).max(4_096).optional().describe("A text or Markdown file in your working folder or an attached folder"),
+  language: z
+    .enum(SPOKEN_LANGUAGES)
+    .optional()
+    .describe("The text's language; told by its letters when absent (Cyrillic as bg, Latin as en), which is all that can be told"),
+  voice: z.string().min(1).max(64).optional().describe("A voice set up by name; the language's own when absent"),
+  output: z
+    .string()
+    .min(1)
+    .max(4_096)
+    .optional()
+    .describe(
+      "The new .wav file, in your working folder or an attached folder; audio/<name>.wav when absent. A file that exists is never replaced",
+    ),
+});
+export type AudioSpeakInput = z.infer<typeof AudioSpeakInputSchema>;
 export const VideoTranscribeResultSchema = z.strictObject({
   video: VideoFactsSchema,
   segments: z.array(z.strictObject({ startSec: z.number(), endSec: z.number(), text: z.string().max(1_000) })).max(400),

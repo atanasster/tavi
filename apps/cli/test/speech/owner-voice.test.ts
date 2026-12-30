@@ -1,13 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import type { ChatFolder, InvocationContext } from "@tavi/contracts";
+import { ToolRegistry } from "@tavi/runtime";
 import { delay, needsPosix, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { speechDirectory } from "../../src/features/door/speech-files.js";
+import { folderFileReader, folderFileTaint, folderSaver, type FsToolOptions } from "../../src/features/folders/fs-tools.js";
 import { createOwnerVoice, type OwnerVoice, type OwnerVoiceOptions } from "../../src/features/speech/owner-voice.js";
+import { registerSpeakTool } from "../../src/features/speech/tools.js";
 import { directories } from "../support/door-home.js";
 
 const fixture = (name: string): string => fileURLToPath(new URL(`../../../../packages/speech/test/fixtures/${name}`, import.meta.url));
@@ -74,6 +78,51 @@ describe.skipIf(needsPosix(import.meta.url))("the owner's voice", () => {
     // By name, when that voice speaks the language.
     expect((await speaks.say("да.", "bg", { voice: "ivan" })).clauses).toHaveLength(1);
     expect(started).toHaveLength(1);
+  });
+
+  it("is what audio.speak reads a text into a file with: a clip with sound in it, at the voice's own rate", async () => {
+    const { speaks } = voice();
+    const data = realpathSync(directories.create());
+    const managed = join(data, "chats", "default", "task-a");
+    mkdirSync(managed, { recursive: true });
+    const folder: ChatFolder = {
+      primary: managed,
+      primaryKind: "managed",
+      managed,
+      scratch: join(managed, ".tmp"),
+      home: join(managed, ".home"),
+      attachments: [],
+      revision: 1,
+    };
+    const context: InvocationContext = { workspaceId: "default", principalId: "operator", runId: "task-a", caller: "test", folder };
+    const registry = new ToolRegistry();
+    const files: FsToolOptions = { dataDirectory: data };
+    registerSpeakTool(registry, {
+      voice: speaks,
+      saver: folderSaver(files),
+      readFile: folderFileReader(files),
+      fileTaint: folderFileTaint(files),
+    });
+    const tool = registry.get("audio.speak")!;
+    const input = { text: "One, two.\n\nThree." };
+    const result = await tool.handler({
+      input,
+      context,
+      signal: new AbortController().signal,
+      assessedSubjects: tool.assess!(input, context).subjects,
+    });
+    // The stand-in says 200 samples a phoneme at 32 kHz, and 0.6 s lies between two paragraphs.
+    const said = 200 * ("en-us:ONE,".length + "en-us:TWO.".length + "en-us:THREE.".length);
+    expect(result).toEqual({
+      output: "audio/one-two-three.wav",
+      durationSec: Math.round(((said + 0.6 * 32_000) / 32_000) * 10) / 10,
+      language: "en",
+      voice: "en",
+      characters: 17,
+    });
+    const wav = readFileSync(join(managed, "audio", "one-two-three.wav"));
+    expect([wav.readUInt32LE(24), (wav.byteLength - 44) / 2]).toEqual([32_000, said + 0.6 * 32_000]);
+    expect(new Int16Array(wav.buffer, wav.byteOffset + 44, 100).every((sample) => sample > 10_000)).toBe(true);
   });
 
   it("says one text at a time, and the next after one that could not be said", async () => {

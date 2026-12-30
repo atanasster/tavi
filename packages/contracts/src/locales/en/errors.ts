@@ -435,6 +435,17 @@ export const errors = {
   "error.audio.isVideo": "artifact {artifactId} is {type}: read its speech with video.transcribe",
   "error.audio.notAudioArtifact": "artifact {artifactId} is {type}, not audio",
   // Tool rules and grants (apps/cli permissions/owner.ts).
+  "error.speak.oneOf": "name what to read aloud by exactly one of text or path",
+  "error.speak.notText": "{path} is not a text file: only text and Markdown are read aloud",
+  "error.speak.notWav": "{output} does not end in .wav: speech is saved as a WAV file only",
+  "error.speak.nothingToSay": "there is nothing to say in this text once its marks, code and addresses are left out",
+  "error.speak.tooLong":
+    "the text is {characters} characters to say and at most {most} are read into one file: read it in parts, each into a file of its own",
+  "error.speak.noLanguage": "the text has no letter to tell its language by: pass language (en or bg)",
+  "error.speak.missing":
+    "Nothing was read aloud: reading text into sound is not ready on this computer. {missing}. Tell the person this plainly, with the commands.",
+  "error.speak.silent": "the voice made no sound for this text, so no file was saved",
+  "error.speak.failed": "the text could not be read aloud: {reason}",
   "error.permissions.pageCannotAdd": "a page cannot add a tool rule: approve a call with `always` to save one for exactly that call",
   "error.permissions.allowEverything": "an allow rule for every tool is refused; name the tool, e.g. web_search",
   "error.permissions.pageRemovesAllowOnly": "a page can remove only an allow rule; remove a deny or ask rule with `tavi permissions rm`",

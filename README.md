@@ -77,6 +77,8 @@ fresh install, with the model's waits sped up.
 - **Work with your files and code**, with a diff you approve and a sandbox.
 - **Use the web**: search, read pages, or drive a real browser you can take over.
 - **Read** documents, photos, video and voice messages, on your own computer.
+- **Read text aloud** into an audio file, in English and Bulgarian, with voices
+  that run on your own computer.
 - **Connect your apps**: calendar, mail, Todoist, Linear, Notion and any
   [MCP](docs/MCP.md) server.
 - **For everyone at home**: each person has their own chats and memory, and some
@@ -192,6 +194,7 @@ is in [ARCHITECTURE](docs/ARCHITECTURE.md).
 | Windows 11 | Visual C++ 2015–2022 Redistributable | native modules (`winget install Microsoft.VCRedist.2015+.x64` or `.arm64`); `install.ps1` and `tavi doctor` check for it |
 | Optional | Chromium | the browser tools and PDF reports; the first chat that opens a page downloads it (not on a Raspberry Pi), and so does `pnpm install` |
 | Optional | FFmpeg, whisper.cpp | the video tools, and transcription of videos and voice messages (setup's Voice messages step installs both with Homebrew and downloads a speech model; or `brew install whisper-cpp ffmpeg` and a ggml model; on Linux the step prints the apt and whisper.cpp build commands; a recording in a chat's folder is transcribed by its path, in the workspace's language unless the chat names another; see [VIDEO](docs/VIDEO.md#voice-messages-and-other-audio)) |
+| Optional | espeak-ng, the speech add-on | reading text aloud into an audio file (`audio.speak`), on macOS and Linux: `tavi plugins install speech`, `tavi setup speech --voices --yes` (127 MB of voices), and `brew install espeak-ng` or `sudo apt install espeak-ng` |
 | Optional | uv | Python MCP servers |
 
 [DEVELOPMENT](docs/DEVELOPMENT.md) has the install commands for each.

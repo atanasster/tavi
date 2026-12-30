@@ -1639,6 +1639,8 @@ function changeTitle(verb: string, path: string, t: CoreT): string {
       return t("approval.card.fs.edit", { path });
     case "Save the response to":
       return t("approval.card.fs.save", { path });
+    case "Read text aloud into":
+      return t("approval.card.fs.speak", { path });
     default:
       return `${verb} ${path}`;
   }
