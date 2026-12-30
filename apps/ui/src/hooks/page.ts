@@ -83,3 +83,10 @@ export function usePhone(): boolean {
   }, []);
   return phone;
 }
+
+/** Gives the keyboard a place once what had it is gone: the page's main part, or on a phone the list of chats that is over it. */
+export function focusPage(): void {
+  const main = document.getElementById("main");
+  main?.focus({ preventScroll: true });
+  if (document.activeElement !== main) document.querySelector<HTMLElement>(".sidebar .session")?.focus();
+}

@@ -50,6 +50,22 @@ describe("the sidebar's sections", () => {
     expect(view.sections).toEqual([["mine", ["late"], 1]]);
   });
 
+  it("are looked at one at a time, whole though folded or hidden, with what is pinned of it", () => {
+    const rows = [row("home", "Home", { chatKind: "home" }), row("trip", "Trip"), row("kept", "Kept", { pinned: true })];
+    const devices = [device("lamp"), device("bell", { pinned: true })];
+    const { sidebar, rows: listed } = listing(rows, { devices, layout: { folded: ["mine"], hidden: ["devices"] } });
+    const look = (only?: "mine" | "people" | "devices") => {
+      const view = sidebarView(sidebar!, listed, { only });
+      return [view.only, view.home?.key, names(view.pinned), view.sections.map(({ section, items }) => [section, names(items)])];
+    };
+    expect(sidebarView(sidebar!, listed).filled).toEqual(["mine", "devices"]);
+    expect(look()).toEqual([undefined, "home", ["kept", "device:bell"], [["mine", []]]]);
+    expect(look("mine")).toEqual(["mine", undefined, ["kept"], [["mine", ["trip"]]]]);
+    expect(look("devices")).toEqual(["devices", undefined, ["device:bell"], [["devices", ["device:lamp"]]]]);
+    // There is nobody in it any more: all of them are listed again.
+    expect(look("people")).toEqual(look());
+  });
+
   it("count a device that waits for the reader's word among what needs them, folded, hidden or past the first", () => {
     const many = Array.from({ length: SIDEBAR_FIRST.devices }, (_, each) => device(`lamp-${String(each)}`));
     const waits = [device("new", { waits: "pending" }), device("old", { waits: "changed", archived: true })];

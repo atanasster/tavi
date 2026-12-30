@@ -4,7 +4,7 @@ import { initialRunState, type RunState } from "@tavi/client/browser";
 import { matchChoiceAnswer, type TaskListRow } from "@tavi/contracts";
 import axe from "axe-core";
 import { act } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
 import { forgetChatBadges } from "../../../src/features/chat-panel/badges.js";
@@ -1549,6 +1549,81 @@ it("shows the pins and archive that come with the list, and marks a row in the s
     [["plain"], { pinned: true }],
     [["plain"], { archived: true }],
   ]);
+});
+
+describe("on a phone", () => {
+  const trip = run("live", "Trip", { taskId: "trip", status: "completed" });
+  const plans = run("other", "Plans", { taskId: "plans", status: "completed" });
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media,
+      matches: media.includes("720px"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    window.history.replaceState(null, "", "/chats/mine");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "", "/");
+  });
+  const opened = async () => {
+    const runs = [trip, plans];
+    const fake = fakeStore({ connection: "ready", runs, directory: listed(runs) });
+    const page = await mount(<App store={fake.store} client={silent} workspaceId="default" navigation={window} />);
+    const list = () => page.querySelector(".sidebar");
+    const showList = async () => await click(page.querySelector('.sidebar-rail [aria-label="Show chats"]'));
+    const settings = async () => {
+      await chooseFrom(rowMenu(list() as HTMLElement, "Trip"), "Settings…");
+      await flush();
+    };
+    const back = async () => {
+      await act(async () => {
+        const gone = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+        window.history.back();
+        await gone;
+      });
+      await flush();
+    };
+    await showList();
+    return { page, list, panel: () => page.querySelector(".chat-panel"), showList, settings, back };
+  };
+
+  it("opens a chat's settings over the list as a page of their own, and closes them to the row they were opened from", async () => {
+    const { page, list, panel, settings } = await opened();
+    await settings();
+    expect(panel()?.classList.contains("whole")).toBe(true);
+    expect(panel()?.contains(document.activeElement)).toBe(true);
+    expect(list()?.hasAttribute("inert")).toBe(true);
+    await click(page.querySelector(`.chat-panel [aria-label="Hide this chat's panel"]`));
+    expect(panel()).toBeNull();
+    expect(list()?.hasAttribute("inert")).toBe(false);
+  });
+
+  it("goes back from them to the list, and from the list to the page under it", async () => {
+    const { page, list, panel, settings, showList, back } = await opened();
+    await settings();
+    expect(window.location.pathname).toBe("/tasks/trip/setup");
+    await back();
+    expect(window.location.pathname).toBe("/chats/mine");
+    expect(panel()).toBeNull();
+    expect(list()).not.toBeNull();
+    await click([...page.querySelectorAll(".sidebar .session")].find((row) => row.textContent?.includes("Plans")));
+    expect([window.location.pathname, panel(), list()]).toEqual(["/tasks/plans", null, null]);
+    await showList();
+    await back();
+    expect([window.location.pathname, list()]).toEqual(["/chats/mine", null]);
+    expect(page.querySelector("main .chats-page")).not.toBeNull();
+  });
+
+  it("shows a page opened from outside the list, which folds", async () => {
+    const { page, list } = await opened();
+    expect(list()).not.toBeNull();
+    await click(button(page.querySelector(".bar") as HTMLElement, "Settings"));
+    expect(window.location.pathname).toMatch(/^\/settings/);
+    await click(button(page.querySelector(".bar") as HTMLElement, "Chat"));
+    expect(list()).toBeNull();
+  });
 });
 
 it("deletes all the chats ticked on a section's page, the one last open among them, and stays on it", async () => {

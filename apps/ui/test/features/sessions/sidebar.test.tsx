@@ -39,6 +39,8 @@ async function listed(
     },
   };
   const mark = vi.fn(async () => 1);
+  /** The owner's next answer, once the list is on screen. */
+  let answer: (next: NonNullable<CanvasState["directory"]>) => void = () => undefined;
   const to = { openChat: vi.fn(), openDevice: vi.fn(), chats: vi.fn() };
   const deeds = rowDeeds();
   let layout: SidebarLayout = {};
@@ -48,6 +50,7 @@ async function listed(
       runs: [],
       directory: directory ?? listing(rows, extra),
     });
+    answer = (next) => setState((now) => ({ ...now, directory: next }));
     const store = {
       getSnapshot: () => state,
       loadSessions: async () => undefined,
@@ -83,7 +86,11 @@ async function listed(
     await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
     await settle();
   };
-  return { page, asked, mark, to, deeds, titles, search, layout: () => layout };
+  const answered = async (next: NonNullable<CanvasState["directory"]>) => {
+    act(() => answer(next));
+    await settle();
+  };
+  return { page, asked, mark, to, deeds, titles, search, answered, layout: () => layout };
 }
 const headings = (page: HTMLElement) => [...page.querySelectorAll("h3")].map((node) => node.textContent);
 const menuItem = (words: string) => button(document.body, words) as HTMLElement;
@@ -213,6 +220,46 @@ describe("the sidebar", () => {
     const { page, titles } = await listed([row("trip", "Trip")], {}, { connection: "closed" });
     expect(titles()).toEqual(["Trip"]);
     expect(page.textContent).toContain("This may be old");
+  });
+
+  it("says once that the list is sorted anew, to whoever knew it otherwise", async () => {
+    const { page, layout } = await listed([row("trip", "Trip")], { resorted: true, layout: { folded: ["people"] } });
+    expect(page.textContent).toContain("Your chats are now sorted by who is in them.");
+    await clickSettled(button(page, "Got it"));
+    expect(layout()).toEqual({ folded: ["people"], told: true });
+    expect(page.textContent).not.toContain("sorted by who");
+    expect(document.activeElement?.textContent).toContain("Trip");
+    unmountAll();
+    const fresh = await listed([row("trip", "Trip")]);
+    expect(fresh.page.textContent).not.toContain("sorted by who");
+  });
+
+  it("is looked at one section at a time on a phone, and only there", async () => {
+    const rows = [row("trip", "Trip"), row("sam", "Sam", { conversationHome: { kind: "direct", epoch: 0 } })];
+    const chips = (page: ParentNode) => [...page.querySelectorAll(".session-chips button")].map((chip) => chip.textContent);
+    expect(chips((await listed(rows, { devices: [LAMP] })).page)).toEqual([]);
+    unmountAll();
+    vi.stubGlobal("matchMedia", (media: string) => ({ media, matches: true, addEventListener() {}, removeEventListener() {} }));
+    try {
+      const { page, titles, answered } = await listed(rows, { devices: [LAMP] });
+      expect(chips(page)).toEqual(["All", "Mine", "People", "Devices"]);
+      await clickSettled(button(page, "Devices"));
+      expect(titles()).toEqual(["Lamp"]);
+      expect(button(page, "Devices")?.getAttribute("aria-pressed")).toBe("true");
+      await clickSettled(button(page, "All"));
+      expect(titles()).toEqual(["Trip", "Sam", "Lamp"]);
+      // The others gone while one is looked at, the way back to all of the list stays.
+      await clickSettled(button(page, "Devices"));
+      await answered(listing([], { devices: [LAMP] }));
+      expect(chips(page)).toEqual(["All", "Devices"]);
+      await clickSettled(button(page, "All"));
+      expect(chips(page)).toEqual([]);
+      unmountAll();
+      // With one kind of chat there is nothing to pick from.
+      expect(chips((await listed([row("trip", "Trip")])).page)).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says that a pin was not saved, until one is", async () => {

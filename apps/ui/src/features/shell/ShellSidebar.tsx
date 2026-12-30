@@ -26,6 +26,7 @@ export function ShellSidebar({
   setup,
   sidebar,
   setSidebar,
+  covered,
   phone,
   section,
   summary,
@@ -39,7 +40,6 @@ export function ShellSidebar({
   openChats,
   openDevice,
   select,
-  foldOnPhone,
   begin,
   rowDeeds,
   openHome,
@@ -56,6 +56,8 @@ export function ShellSidebar({
   /** The sidebar is open, not folded to its rail. */
   readonly sidebar: boolean;
   readonly setSidebar: Dispatch<SetStateAction<boolean>>;
+  /** The chat panel has the whole page over the list of chats. */
+  readonly covered: boolean;
   readonly phone: boolean;
   readonly section: ReturnType<typeof useOwnerFeatures>["section"];
   readonly summary: Parameters<typeof CenterNav>[0]["summary"];
@@ -70,8 +72,6 @@ export function ShellSidebar({
   readonly openChats: ReturnType<typeof useChatNavigation>["openChats"];
   readonly openDevice: ReturnType<typeof useChatNavigation>["openDevice"];
   readonly select: ReturnType<typeof useChatNavigation>["select"];
-  /** On a phone, picking a chat folds the sidebar again. */
-  readonly foldOnPhone: () => void;
   readonly begin: NewChats;
   /** What a row's menu does. */
   readonly rowDeeds: RowDeeds;
@@ -115,25 +115,14 @@ export function ShellSidebar({
           store={store}
           homeChat={homeChat}
           onScreen={route === "device" ? { deviceId } : route === "chats" ? {} : { taskId: current?.key }}
-          onOpenChat={(taskId) => {
-            select(taskId);
-            foldOnPhone();
-          }}
-          onOpenDevice={(id) => {
-            openDevice(id);
-            foldOnPhone();
-          }}
-          onChats={(view) => {
-            openChats(view);
-            foldOnPhone();
-          }}
+          onOpenChat={select}
+          onOpenDevice={openDevice}
+          onChats={openChats}
           deeds={rowDeeds}
           begin={begin}
-          onHome={() => {
-            openHome();
-            foldOnPhone();
-          }}
+          onHome={openHome}
           onCollapse={() => setSidebar(false)}
+          covered={covered}
         />
       ) : (
         <SidebarRail onExpand={() => setSidebar(true)} begin={begin} />

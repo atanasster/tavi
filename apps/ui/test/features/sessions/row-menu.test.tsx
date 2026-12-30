@@ -47,7 +47,6 @@ async function listed(
     onRenamed: vi.fn(),
     onDevicePage: vi.fn(),
     onDeviceView: vi.fn(),
-    onOpened: vi.fn(),
     openDevice: vi.fn(),
   };
   function Listed() {

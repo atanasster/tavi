@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 
+import { isPhone } from "../../hooks/page.js";
 import { DOCKED_MIN_WIDTH } from "../../lib/breakpoints.js";
 import { saveChatPanel } from "../chat-panel/ChatPanel.js";
 import type { PanelTab, SetupSection } from "../chat-panel/tabs.js";
@@ -13,6 +14,15 @@ export interface PanelPlace {
   readonly tab: PanelTab;
   /** In Setup, the section open: absent, its first; `null`, none (the reader folded it). */
   readonly section?: SetupSection | null | undefined;
+  /** On a phone it has the whole page until it is closed: it was opened to set a chat up. */
+  readonly whole?: boolean | undefined;
+}
+
+/** The panel shut, if it had a phone's whole page; the next time it is opened there, it is a sheet. */
+export function uncovered(panel: PanelPlace): PanelPlace {
+  if (panel.whole !== true) return panel;
+  const { whole: _, ...kept } = panel;
+  return { ...kept, open: false };
 }
 
 /** Whether a docked panel this wide leaves the transcript beside the sessions sidebar too narrow. */
@@ -71,7 +81,7 @@ export function usePanelLayout({
   // Docked beside the transcript, the panel and the sessions sidebar share the
   // window; when they would leave the transcript too narrow, the one the reader
   // opened last stays. Opening or widening the panel folds the sidebar (it is
-  // one click back); opening the sidebar again closes the panel.
+  // one click back); opening the sidebar again closes the panel. On a phone the list has the whole page.
   const sidebarOpen = useRef(sidebar);
   useEffect(() => {
     if (route !== "chat" || !panel.open) return;
@@ -85,6 +95,7 @@ export function usePanelLayout({
   useEffect(() => {
     const opened = sidebar && !sidebarOpen.current;
     sidebarOpen.current = sidebar;
-    if (opened && route === "chat" && panel.open && crowded(panelWidth)) setPanel((now) => ({ ...now, open: false }));
+    if (opened && route === "chat" && panel.open && (isPhone() || crowded(panelWidth)))
+      setPanel(({ whole: _, ...now }) => ({ ...now, open: false }));
   }, [sidebar]);
 }

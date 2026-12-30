@@ -42,20 +42,18 @@ describe("the canvas keeps ai-finance's design rules", () => {
     expect(pages.filter((path) => read(path).includes('type="checkbox"'))).toEqual([]);
   });
 
-  it("keeps the panel's button clear of the open chats' own on a phone, and the routes' names on one row", () => {
+  it("keeps the panel's button away from the open chats on a phone, and the routes' names on one row", () => {
     const phone = [...canvasCss().matchAll(/@media \(--phone\) \{([\s\S]*?)\n\}/g)].map((match) => match[1] ?? "").join("\n");
-    // The rail lies over the head's right end: the head keeps that much of itself free, whatever its buttons.
-    expect(/\.body:has\(> :is\(\.chat-panel-rail, \.chat-panel\)\) > \.sidebar > \.sidebar-head \{([^}]*)\}/.exec(phone)?.[1]).toContain(
-      "var(--size-touch)",
-    );
+    expect(/\.body:has\(> \.sidebar:not\(\.center-nav\)\) > \.chat-panel-rail \{([^}]*)\}/.exec(phone)?.[1]).toContain("display: none");
     const views = /\n {2}\.views \{([^}]*)\}/.exec(phone)?.[1];
     expect(views).toContain("flex-wrap: nowrap");
     expect(views).toContain("overflow-x: auto");
   });
 
-  it("keeps a pull past the chat's top from reloading the page on a phone, but not from scrolling the open chats back", () => {
+  it("keeps a pull past the top of the chat, or of the open chats, from reloading the page on a phone", () => {
     const phone = [...canvasCss().matchAll(/@media \(--phone\) \{([\s\S]*?)\n\}/g)].map((match) => match[1] ?? "").join("\n");
-    expect(/\n {2}\.body:not\(:has\(> \.sidebar\)\) \.runs \{([^}]*)\}/.exec(phone)?.[1]).toContain("overscroll-behavior-y: contain");
+    for (const scrolled of [/\n {2}\.runs \{([^}]*)\}/, /\n {2}\.sidebar:not\(\.center-nav\) > \.sidebar-body \{([^}]*)\}/])
+      expect(scrolled.exec(phone)?.[1]).toContain("overscroll-behavior-y: contain");
   });
 
   it("wraps a failed tool call's message rather than scrolling it out of sight in a box no keyboard can reach", () => {
@@ -268,12 +266,13 @@ describe("the layout's breakpoints are one set of numbers", () => {
     expect(PHONE_QUERY).toBe(`(max-width: ${PHONE_MAX_WIDTH}px)`);
   });
 
-  it("gives a short window's height to the transcript, and a phone's open Chats their own scroll", () => {
+  it("gives a short window's height to the transcript, and a phone's whole page to its open Chats", () => {
     const short = (name: string) => stylesheet(name).slice(stylesheet(name).indexOf("@media (--short)"));
     expect(short("composer.css")).toMatch(/\.composer textarea \{\s*flex: 1 1 0;\s*width: auto;\s*min-height: var\(--control-height\);/);
     expect(short("composer.css")).toMatch(/\.composer-hint \{\s*display: none;/);
-    expect(stylesheet("strip.css")).toMatch(/\.body:has\(> \.sidebar:not\(\.center-nav\)\) > \.main \{\s*height: 100%;/);
-    // A section nav's strip (Center, Settings) is not that stack: its page scrolls alone, one scrollbar, not two.
+    // Hidden, not gone: a chat that was scrolled is where it was once the list is folded.
+    expect(stylesheet("strip.css")).toMatch(/\.body:has\(> \.sidebar:not\(\.center-nav\)\) > \.main \{[^}]*visibility: hidden;/);
+    // The Center's nav is a strip of tabs over its page, which stays.
     expect(stylesheet("strip.css")).not.toMatch(/\.body:has\(> \.sidebar\) /);
   });
 

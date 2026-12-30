@@ -52,6 +52,10 @@ export interface SectionView {
 }
 
 export interface SidebarView {
+  /** The sections that have something, whatever their reader folded or hid: each may be looked at alone. */
+  readonly filled: readonly SidebarSection[];
+  /** The one that is listed alone, if any. */
+  readonly only: SidebarSection | undefined;
   readonly home: ListedChat | undefined;
   readonly pinned: readonly Listed[];
   readonly sections: readonly SectionView[];
@@ -125,8 +129,13 @@ export function deviceItems(sidebar: Sidebar, rows: readonly TaskListRow[]): rea
 /**
  * The sidebar as it is drawn. `rows` are its chats as the page has them now, so one that begins to need the reader, or
  * that they have just pinned or archived, moves before the owner is asked again. `onlyNeeds`: only what needs them.
+ * `only`: one section, whole though it is folded or hidden, and all of them once it has nothing more.
  */
-export function sidebarView(sidebar: Sidebar, rows: readonly TaskListRow[], { onlyNeeds = false } = {}): SidebarView {
+export function sidebarView(
+  sidebar: Sidebar,
+  rows: readonly TaskListRow[],
+  { onlyNeeds = false, only: wanted }: { readonly onlyNeeds?: boolean; readonly only?: SidebarSection | undefined } = {},
+): SidebarView {
   const { layout } = sidebar;
   const devices = deviceItems(sidebar, rows).filter(isListed);
   const ofDevice = new Set(devices.flatMap(({ row }) => (row === undefined ? [] : [row.taskId])));
@@ -144,6 +153,8 @@ export function sidebarView(sidebar: Sidebar, rows: readonly TaskListRow[], { on
     ...chats.filter((row) => isPinned(row) && !wasPinned.has(row.taskId)),
   ];
   const pinned = kept([...pinnedRows.map((row) => chat(row)), ...devices.filter(({ device }) => device.pinned === true)]);
+  const isOf = (section: SidebarSection, item: Listed): boolean =>
+    item.kind === "device" ? section === "devices" : item.row.section === section;
 
   const folded = foldedSections(layout);
   const itemsOf = (section: SidebarSection): { readonly all: readonly Listed[]; readonly total: number } => {
@@ -159,11 +170,13 @@ export function sidebarView(sidebar: Sidebar, rows: readonly TaskListRow[], { on
     const shown = own.filter((row) => begins.has(row.taskId) || waitsForReader(row));
     return { all: section === "mine" ? nested(shown) : shown.map((row) => chat(row)), total: Math.max(total, shown.length) };
   };
+  const filled = sectionOrder(layout).filter((section) => itemsOf(section).total > 0 || pinned.some((item) => isOf(section, item)));
+  const only = wanted !== undefined && filled.includes(wanted) ? wanted : undefined;
   const sections = sectionOrder(layout)
-    .filter((section) => onlyNeeds || layout.hidden?.includes(section) !== true)
+    .filter((section) => (only === undefined ? onlyNeeds || layout.hidden?.includes(section) !== true : section === only))
     .map((section): SectionView => {
       const { all, total } = itemsOf(section);
-      const isFolded = !onlyNeeds && folded.includes(section);
+      const isFolded = !onlyNeeds && only === undefined && folded.includes(section);
       const waiting = all.filter(needsReader);
       if (section === "devices" && layout.byRoom !== false && all.some(({ kind }) => kind === "device")) {
         const rooms = onlyNeeds || isFolded ? roomsOf(waiting) : firstRooms(roomsOf(all, layout), SIDEBAR_FIRST.devices);
@@ -176,7 +189,14 @@ export function sidebarView(sidebar: Sidebar, rows: readonly TaskListRow[], { on
     .filter(({ items, total }) => items.length > 0 || total > 0);
   // Those past what one answer names are counted with those that are.
   const unnamed = sidebar.needsTotal - sidebar.needs.length;
-  return { home, pinned, sections, needs: rows.filter(waitsForReader).length + unnamed + devices.filter(deviceWaits).length };
+  return {
+    filled,
+    only,
+    home: only === undefined ? home : undefined,
+    pinned: only === undefined ? pinned : pinned.filter((item) => isOf(only, item)),
+    sections,
+    needs: rows.filter(waitsForReader).length + unnamed + devices.filter(deviceWaits).length,
+  };
 }
 
 /** The first `count` of `items`, and any after them that needs the reader. */

@@ -285,6 +285,8 @@ export const SidebarChatsSchema = z.strictObject({
   needsTotal: z.number().int().nonnegative(),
   /** How many rows are archived and not listed for that. */
   archived: z.number().int().nonnegative(),
+  /** The reader has chats from before the list was sorted by who is in them: they are told so once (`layout.told`). */
+  resorted: z.literal(true).optional(),
 });
 export type SidebarChats = z.infer<typeof SidebarChatsSchema>;
 

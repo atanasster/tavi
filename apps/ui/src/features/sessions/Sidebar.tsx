@@ -1,15 +1,15 @@
-import type { SidebarLayout, TaskListFilters, TaskListRow } from "@tavi/contracts";
+import type { SidebarLayout, SidebarSection as Section, TaskListFilters, TaskListRow } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { useEffect, useMemo, useState } from "react";
 
-import { useSearchQuery } from "../../hooks/page.js";
+import { usePhone, useSearchQuery } from "../../hooks/page.js";
 import { useAnnounce } from "../../hooks/use-announce.js";
 import { MINUTE_TICK_MS, useNow } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
 import { Icon } from "../../ui/Icon.js";
 import { Menu } from "../../ui/Menu.js";
-import { Failure, Pending } from "../../ui/Parts.js";
+import { Failure, FilterChip, Pending } from "../../ui/Parts.js";
 import { withParts } from "../../ui/with-parts.js";
 import { isShared, othersIn } from "../chat/shared-chat.js";
 import { spoken } from "../chat/store/said.js";
@@ -23,8 +23,8 @@ import { usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { ArrangeList } from "./ArrangeList.js";
 import { sessionFilters } from "./sessions.js";
 import { deviceItems, devicesNamed, sidebarView, withFold, withRoomFold, type Listed } from "./sidebar-layout.js";
-import type { OnScreen, RowActions, RowFrame } from "./SidebarRow.js";
-import { Rows, SidebarSection } from "./SidebarSection.js";
+import { RowWords, type OnScreen, type RowActions, type RowFrame } from "./SidebarRow.js";
+import { Rows, SECTION_NAMES, SidebarSection } from "./SidebarSection.js";
 import { useChatPages } from "./use-chat-pages.js";
 import type { RowDeeds } from "./use-row-deeds.js";
 
@@ -32,6 +32,8 @@ import type { RowDeeds } from "./use-row-deeds.js";
 const SEARCH_SAID_AFTER_MS = 500;
 /** How many grey rows stand where the list will be, the first time it is read. */
 const GREY_ROWS = ["a", "b", "c", "d", "e", "f"];
+/** The sections that one is picked from on a phone, where all of them one under another are a long way down. */
+const CHIPS: readonly Section[] = ["mine", "people", "shared", "devices"];
 
 /**
  * The person's chats and devices: Home and what they pinned, then their own chats, people, shared chats, devices and what
@@ -49,6 +51,7 @@ export function Sidebar({
   begin,
   onHome,
   onCollapse,
+  covered,
 }: {
   readonly state: CanvasState;
   readonly store: CanvasStore;
@@ -64,6 +67,8 @@ export function Sidebar({
   /** Home before its first message, which has no chat to list yet. */
   readonly onHome?: (() => void) | undefined;
   readonly onCollapse?: (() => void) | undefined;
+  /** Something has the page over it: it is out of reach. */
+  readonly covered?: boolean | undefined;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -72,6 +77,9 @@ export function Sidebar({
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string>();
   const [onlyNeeds, setOnlyNeeds] = useState(false);
+  /** The one section looked at, on a phone; each visit begins with all of them. */
+  const [picked, setPicked] = useState<Section>();
+  const phone = usePhone();
   const [arranging, setArranging] = useState(false);
   const { directory } = state;
   const sidebar = directory?.sidebar;
@@ -80,7 +88,10 @@ export function Sidebar({
     if (unread) void store.loadSessions();
   }, [store, unread]);
   const rows = directoryRows(state, workspaceId, me);
-  const view = sidebar === undefined ? undefined : sidebarView(sidebar, rows, { onlyNeeds });
+  const view =
+    sidebar === undefined ? undefined : sidebarView(sidebar, rows, { onlyNeeds, only: phone && !onlyNeeds ? picked : undefined });
+  const only = view?.only;
+  const chips = phone && !onlyNeeds ? CHIPS.filter((section) => view?.filled.includes(section)) : [];
   // The last one was answered: the filter would show nothing, and there would be no strip to take it off with.
   const needs = view?.needs ?? 0;
   useEffect(() => {
@@ -106,11 +117,12 @@ export function Sidebar({
   const frame: RowFrame = { actions, onScreen, context };
   const searching = search.trim() !== "";
   // Home has no chat until its first message: listed anyway, so a reader who began with New can reach it.
-  const homeToBegin = homeChat && onHome !== undefined && sidebar !== undefined && sidebar.home === undefined && !onlyNeeds;
+  const homeToBegin =
+    homeChat && onHome !== undefined && sidebar !== undefined && sidebar.home === undefined && !onlyNeeds && only === undefined;
   const stale = directory?.error !== undefined || state.connection !== "ready";
 
   return (
-    <SidebarFrame begin={begin} onCollapse={onCollapse}>
+    <SidebarFrame begin={begin} onCollapse={onCollapse} covered={covered}>
       <p className="scope meta-sm">{withParts(t("sessions.workspace"), { id: <code>{workspaceId}</code> })}</p>
       <div className="sidebar-tools">
         <label className="field">
@@ -159,6 +171,33 @@ export function Sidebar({
         ) : null
       ) : (
         <>
+          {sidebar?.resorted === true && sidebar.layout.told !== true ? (
+            <div className="sidebar-told">
+              <p>{t("sessions.told")}</p>
+              <Button
+                size="sm"
+                onClick={({ currentTarget }) => {
+                  // It goes with the note: the keyboard goes on from the first row.
+                  currentTarget.closest(".sidebar")?.querySelector<HTMLElement>(".session")?.focus();
+                  arrange({ ...sidebar.layout, told: true });
+                }}
+              >
+                {t("sessions.told.close")}
+              </Button>
+            </div>
+          ) : null}
+          {chips.length < 2 && only === undefined ? null : (
+            <div className="session-chips" role="group" aria-label={t("sessions.only.label")}>
+              <FilterChip pressed={only === undefined} onPick={() => setPicked(undefined)}>
+                {t("sessions.only.all")}
+              </FilterChip>
+              {chips.map((section) => (
+                <FilterChip key={section} pressed={only === section} onPick={() => setPicked(section)}>
+                  {t(section === "mine" ? "sessions.only.mine" : SECTION_NAMES[section])}
+                </FilterChip>
+              ))}
+            </div>
+          )}
           {needs === 0 ? null : (
             <Button variant="bare" className="needs-strip" aria-pressed={onlyNeeds} onClick={() => setOnlyNeeds((only) => !only)}>
               <span>{t("sessions.needs", { count: needs })}</span>
@@ -172,8 +211,9 @@ export function Sidebar({
                   <span className="session-icon session-icon-home">
                     <Icon name="house" size="sm" />
                   </span>
-                  <span className="session-title truncate">{t("shell.session.home")}</span>
-                  <span className="session-note">{t("sessions.noMessages")}</span>
+                  <RowWords title={<span className="session-title truncate">{t("shell.session.home")}</span>}>
+                    <span className="session-note">{t("sessions.noMessages")}</span>
+                  </RowWords>
                 </Button>
               </li>
             </ul>
@@ -190,7 +230,9 @@ export function Sidebar({
               key={one.section}
               view={one}
               frame={frame}
-              onFold={onlyNeeds || sidebar === undefined ? undefined : () => arrange(withFold(sidebar.layout, one.section))}
+              onFold={
+                onlyNeeds || only !== undefined || sidebar === undefined ? undefined : () => arrange(withFold(sidebar.layout, one.section))
+              }
               onFoldRoom={(room) =>
                 sidebar === undefined
                   ? undefined

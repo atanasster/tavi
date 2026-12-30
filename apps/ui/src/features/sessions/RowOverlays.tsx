@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { focusPage } from "../../hooks/page.js";
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
 import { Confirm } from "../../ui/Confirm.js";
@@ -87,7 +88,7 @@ function RowToast({ toast: { shown, close, wait } }: { readonly toast: ReturnTyp
     if (document.activeElement === null || document.activeElement === document.body) {
       given.current = true;
       if (key !== undefined) button.current?.focus();
-      else if (hadFocus.current) document.getElementById("main")?.focus();
+      else if (hadFocus.current) focusPage();
       given.current = false;
     }
     hadFocus.current = false;

@@ -409,6 +409,13 @@ reads **Working…** as soon as it is sent.
   waits for your yes, and **New version**, of one whose new firmware says something else; it counts as something that
   needs you. One nobody has talked to, or whose chat only admins read, opens a page of its own that says so, with its
   [settings and properties](#a-devices-settings-and-properties). When the owner cannot tell, nothing is said.
+- **On a phone** the list has the whole page, in rows of two lines, and the chat is back once you pick one. Under the
+  search, **All**, **Mine**, **People**, **Shared** and **Devices** leave one part of it, whole, though you folded or hid
+  it; a part with nothing in it is not offered, and the next visit begins with all of them. **Settings…** and
+  **Properties** open over the list as a page of their own, and closing it, or going back, leads to the row you opened it
+  from; opened from a section's own page, it leaves you in that chat.
+- **Your chats are now sorted by who is in them.** stands on top for whoever had chats before the list was sorted so,
+  until they press **Got it**, on every screen of theirs.
 - **Search** covers every chat, archived or not, by its name, its summary, its first
   words and its last answer, and devices by name and room; what it finds stands in
   place of the list. It takes `status:` and `origin:` as well
@@ -460,9 +467,8 @@ reads **Working…** as soon as it is sent.
   workspace's time zone (**Good morning**, **Good afternoon** or **Good
   evening**) above where the first prompt goes.
 - The list folds from its own header: the control at its top-right collapses
-  it to a rail, and the rail's control brings it back. On a phone it stands
-  beside the button that shows the chat's panel. There, pulling the chat down
-  past its top does not reload the page; pulling from the header does. Picking a chat there
+  it to a rail, and the rail's control brings it back. On a phone, pulling the chat
+  or the list down past its top does not reload the page; pulling from the header does. Picking a chat there
   opens it, whichever route you were on.
 - A worker is never listed as a chat: the chat that delegated to it carries its
   need, and reads **Needs you**, Home too.
@@ -584,11 +590,12 @@ the page: drag its grip to make it as tall as you like (from a quarter of the
 page to nearly all of it; dragged lower, it closes), tap the grip to move
 between half and nearly full height, or step it with the arrow keys. The page
 remembers the height in this browser. Shut, it is the same
-one button, with the same badge. A browser
+one button, with the same badge. Opened from a row's **Settings…** or
+**Properties**, it has the whole page there instead, until it is closed. A browser
 handoff opens the panel by itself only beside the conversation: on a phone it
 stays as you left it, so the sheet never covers the card's **Take control**. On a phone
-the chats list starts folded to its rail, since open it leaves the conversation
-no room, and folds again once you pick a chat from it. A window narrowed to 720px
+the chats list starts folded to its rail, since open it has the whole page,
+and folds again once you pick a chat from it. A window narrowed to 720px
 or less folds it the same way, and widening brings back a list that was open.
 
 The pencil beside the chat's name in the panel's header renames it (Enter
@@ -1960,8 +1967,7 @@ as `@custom-media` and read by every stylesheet as `@media (--phone)`: `--phone`
 rail), `--overlay` (721–1279px: the chat panel over the transcript),
 `--undocked` (below 1280px: the Command Center's rail under its section) and
 `--short` (up to 500px tall, a phone on its side: the transcript keeps the
-height, the box is one line beside its controls). Chats opened by hand at phone width
-scroll with the chat below them rather than taking its height. The
+height, the box is one line beside its controls). The
 build writes them out (Lightning CSS); `src/lib/breakpoints.ts` holds the same
 numbers for the script, `design.test.ts` holds the two equal, and `lint:css`
 refuses a width query anywhere else.

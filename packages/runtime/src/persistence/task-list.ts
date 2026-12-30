@@ -638,6 +638,10 @@ export function querySidebar(db: Database, workspaceId: string, viewer: TaskList
        WHERE workspace_id = ? AND principal_id = ? AND kind = 'device' AND (pinned_at IS NOT NULL OR archived_at IS NOT NULL)`,
     )
     .all(workspaceId, marksOf) as { readonly id: string; readonly pinned: number; readonly archived: number }[];
+  const resorted = db
+    .prepare(`SELECT 1 FROM tavi_tasks WHERE workspace_id = ? AND principal_id = ? AND created_at < ${UNREAD_SINCE_SQL} LIMIT 1`)
+    .pluck()
+    .get(workspaceId, marksOf);
   return {
     chats: SidebarChatsSchema.parse({
       rows: readRows(db, whose, { wanted: ids, limit: shown.size }).map((row) => rowOf({ ...row, final_text: null })),
@@ -647,6 +651,7 @@ export function querySidebar(db: Database, workspaceId: string, viewer: TaskList
       needs,
       needsTotal: waiting.length,
       archived: places.length - listed.length,
+      ...(resorted === undefined ? {} : { resorted: true }),
     }),
     devices: Object.fromEntries(
       marked.map((one) => [

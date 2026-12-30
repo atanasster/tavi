@@ -81,6 +81,63 @@ async function home() {
   return { ...shared, before, open, holder: () => shared.runtime.holders.of(DEVICE) };
 }
 
+describe("the list of chats and devices on a phone", () => {
+  it("has the whole page, one part of it at a time, and a device's settings over it, for an admin and a member", async ({ skip }) => {
+    if (setup.skip !== undefined) skip(setup.skip);
+    const { open, typed } = await home();
+    await typed("Plan a weekend in Lisbon");
+    const list = async (page: Page) => {
+      await page.getByRole("button", { name: "Show chats" }).tap();
+      await page.locator(".sidebar .session").first().waitFor();
+      return page.locator(".sidebar .session-item").filter({ has: page.locator(".session-icon-device") });
+    };
+    // Not at Home: this home's model is the test's, and setup, which finds none, would open there.
+    const admin = await open("Admin", "/chats/mine");
+    const device = await list(admin);
+    expect(await admin.locator("#main").isVisible()).toBe(false);
+    expect(await faults(admin)).toEqual([]);
+    const small = await admin.evaluate<readonly string[]>(
+      `[...document.querySelectorAll(".sidebar :is(a, button, input)")].flatMap((one) => {
+        const { width, height } = one.getBoundingClientRect();
+        return one.checkVisibility() && Math.min(width, height) < 44 ? [one.className + ": " + width + " by " + height] : [];
+      })`,
+    );
+    expect(small).toEqual([]);
+    await admin.getByRole("group", { name: "Which part of the list" }).getByRole("button", { name: "Devices" }).tap();
+    expect(await admin.locator(".sidebar .session-item").count()).toBe(1);
+    await device.getByRole("button", { name: /^More actions/ }).tap();
+    await admin.getByRole("menuitem", { name: "Settings…" }).tap();
+    const settings = admin.locator(".chat-panel");
+    await settings.getByText("Purpose").first().waitFor();
+    expect(await settings.boundingBox()).toEqual({ x: 0, y: 0, ...PHONE });
+    expect(await faults(admin)).toEqual([]);
+    await settings.getByRole("button", { name: "Hide this chat's panel" }).tap();
+    // Back to the row it was opened from, whose words keep clear of the button.
+    await device.locator("button:focus").waitFor();
+    const words = await device.locator(".session-words").boundingBox();
+    const more = await device.locator("button:focus").boundingBox();
+    expect((words?.x ?? 0) + (words?.width ?? 0)).toBeLessThanOrEqual(more?.x ?? 0);
+    // The way back of the browser closes it too.
+    await admin.keyboard.press("Enter");
+    await admin.getByRole("menuitem", { name: "Settings…" }).tap();
+    await admin.locator(".chat-panel [role=tab]:focus").waitFor();
+    await admin.goBack();
+    await settings.waitFor({ state: "detached" });
+    expect(await device.isVisible()).toBe(true);
+
+    // A member sees that the household has it, and what it is; what is said to it is not theirs to read.
+    const sam = await open("Sam", "/chats/mine");
+    const theirs = await list(sam);
+    expect(await faults(sam)).toEqual([]);
+    await theirs.getByRole("button", { name: /^More actions/ }).tap();
+    expect(await sam.getByRole("menuitem", { name: "Settings…" }).count()).toBe(0);
+    await sam.getByRole("menuitem", { name: "Properties" }).tap();
+    await sam.getByText("Only admins can read what is said to this device.").waitFor();
+    expect(await sam.locator("#main").isVisible()).toBe(true);
+    expect(await faults(sam)).toEqual([]);
+  });
+});
+
 describe("a device in a shared room, in a browser", () => {
   it("is given to a person and back, by thumb and by keyboard", async ({ skip }) => {
     if (setup.skip !== undefined) skip(setup.skip);

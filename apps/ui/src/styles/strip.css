@@ -60,12 +60,6 @@
     position: relative;
   }
 
-  /* With the chats open, the button lies in their head instead: the head keeps its right end free for it, and the two
-     share a centre line. Free with the panel open too, so that no other button slides under the finger that opened it. */
-  .body:has(> :is(.chat-panel-rail, .chat-panel)) > .sidebar > .sidebar-head {
-    padding-right: calc(var(--space-2) + var(--size-touch) + var(--space-0-5));
-  }
-
   /* The button is in the row under the header here, not beside it: the header keeps its whole width. */
   .body:has(> .chat-panel-rail) .task-header {
     padding-right: var(--gutter);
@@ -74,12 +68,6 @@
   /* A worker's view covers the page here, the button with it. */
   .body:has(> .chat-panel-rail) .worker-view-head {
     padding-right: 0;
-  }
-
-  .body:has(> .sidebar:not(.center-nav)) > .chat-panel-rail {
-    top: 0;
-    height: var(--bar-height);
-    justify-content: center;
   }
 
   .chat-panel {
@@ -98,6 +86,18 @@
     box-shadow: var(--shadow-lg);
   }
 
+  /* What a chat is set up with has the whole page: what it was opened from is there again once it is closed. */
+  .chat-panel.whole {
+    height: 100dvh;
+    max-height: none;
+    border-top: none;
+    border-radius: 0;
+  }
+
+  .chat-panel.whole .chat-panel-grip {
+    display: none;
+  }
+
   /* The page under an open sheet keeps room to scroll its foot (a list's last
      row, its Refresh) up above the sheet, not stop behind it. */
   .body:has(.chat-panel) .runs {
@@ -105,8 +105,8 @@
   }
 
   /* A pull past the top of what is read bounces there: handed on to the page, it is Safari's pull to refresh, and
-     loads the page anew. With the chats open above, the stack is what it scrolls. */
-  .body:not(:has(> .sidebar)) .runs {
+     loads the page anew. */
+  .runs {
     overscroll-behavior-y: contain;
   }
 
@@ -128,20 +128,91 @@
   }
 }
 
-/* Chats opened by hand on a phone: the stack scrolls, and the chat below them
-   keeps its whole height rather than giving it to them. Not a section nav (Center,
-   Settings), a strip of tabs over a page that scrolls by itself: one scrollbar, the page's. */
+/* The chats on a phone have the whole page, and the chat is there again once one is picked. Not the Center's nav, a strip
+   of tabs over its page. */
 @media (--phone) {
-  .body:has(> .sidebar:not(.center-nav)) {
-    overflow-y: auto;
+  .sidebar:not(.center-nav) {
+    flex: 1;
+    max-height: none;
+    border-bottom: none;
   }
 
-  .body:has(> .sidebar:not(.center-nav)) > * {
-    flex: none;
-  }
-
+  /* Out of sight and reach, and laid out still: a chat that was scrolled stays where it was. */
   .body:has(> .sidebar:not(.center-nav)) > .main {
-    height: 100%;
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
+
+  .body:has(> .sidebar:not(.center-nav)) > .chat-panel-rail {
+    display: none;
+  }
+
+  .sidebar:not(.center-nav) > .sidebar-body {
+    overscroll-behavior-y: contain;
+  }
+
+  /* A row is two lines, its name and what is said of it, beside a larger picture; and all there is to press is large
+     enough for a finger, here and on a section's own page. */
+  :is(.sidebar, .chats-page) .session {
+    gap: var(--space-3);
+    min-height: var(--size-setting-row);
+  }
+
+  .session-words {
+    flex: 1;
+    display: grid;
+    min-width: 0;
+  }
+
+  .session-about {
+    display: flex;
+    gap: var(--space-1-5);
+    min-width: 0;
+  }
+
+  .session-about > .session-note {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+
+  .session .session-icon {
+    width: var(--size-avatar-row);
+    height: var(--size-avatar-row);
+  }
+
+  .session-item .session-actions button {
+    width: var(--size-touch);
+    height: var(--size-touch);
+  }
+
+  .session-item {
+    --row-menu-size: var(--size-touch);
+  }
+
+  .session-item:has(.row-menu) .session {
+    padding-right: calc(var(--row-menu-size) + var(--space-2));
+  }
+
+  .chats-page .session-item {
+    contain-intrinsic-size: auto var(--size-setting-row);
+  }
+
+  .sidebar-tools input[type="search"],
+  .chats-page-tools .center-search,
+  :is(.sidebar-head-actions, .sidebar-tools, .sidebar-told, .session-chips, .chats-page-tools, .tick-bar) button,
+  :is(.sidebar, .chats-page) :is(.needs-strip, .group-fold, .sessions-more, .sessions-older) {
+    min-width: var(--size-touch);
+    min-height: var(--size-touch);
+  }
+
+  .sessions-more {
+    align-content: center;
+  }
+
+  .session-chips button {
+    flex: none;
+    padding-inline: var(--space-3);
   }
 }
 

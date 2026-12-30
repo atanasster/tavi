@@ -52,6 +52,7 @@ import {
   settingsViewFor,
   tabOf,
   usePageRoute,
+  type Navigate,
   type PageNavigation,
 } from "./features/shell/route.js";
 import { shellState } from "./features/shell/shell.js";
@@ -60,7 +61,7 @@ import { useChatNavigation } from "./features/shell/use-chat-navigation.js";
 import type { OpenSettings } from "./features/settings/SettingsLink.js";
 import { useAsking } from "./features/shell/use-asking.js";
 import { useOwnerFeatures } from "./features/shell/use-owner-features.js";
-import { usePanelLayout, type PanelPlace } from "./features/shell/use-panel-layout.js";
+import { uncovered, usePanelLayout, type PanelPlace } from "./features/shell/use-panel-layout.js";
 import { useTabTitle } from "./features/shell/use-tab-title.js";
 import { ShellOverlays } from "./features/shell/ShellOverlays.js";
 import { ShellSidebar } from "./features/shell/ShellSidebar.js";
@@ -125,7 +126,12 @@ export function App({
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   // The route, the settings view and the session named are the address bar's,
   // not the page's own memory: a refresh lands where the reader was.
-  const { page, navigate } = usePageRoute(navigation);
+  // On a phone the open sidebar has the whole page: it starts folded to its rail.
+  const [sidebar, setSidebar] = useState(() => !isPhone());
+  const sidebarNow = useRef(sidebar);
+  sidebarNow.current = sidebar;
+  const onBack = useRef<() => void>(undefined);
+  const { page, navigate: turnTo } = usePageRoute(navigation, onBack);
   const route = page.route;
   const view = page.view;
   const selected = page.taskId;
@@ -135,11 +141,22 @@ export function App({
       : { open: true, tab: page.panel, ...(page.panelSection === undefined ? {} : { section: page.panelSection }) },
   );
   const [panelWidth, setPanelWidth] = useState(() => loadWidth(CHAT_PANEL_BOUNDS));
-  // On a phone the sidebar is a strip above the chat that leaves it no room: it starts folded to its rail.
-  const [sidebar, setSidebar] = useState(() => !isPhone());
-  /** On a phone, picking a chat folds the sidebar again, so the chat picked has the screen. */
-  const foldOnPhone = (): void => {
-    if (isPhone()) setSidebar(false);
+  /** To another page, for which what has the whole of a phone's goes: the open sidebar, a panel. `turnTo` goes there under it. */
+  const navigate = useCallback<Navigate>(
+    (next, options) => {
+      if (options?.replace !== true && isPhone()) {
+        setSidebar(false);
+        setPanel(uncovered);
+      }
+      turnTo(next, options);
+    },
+    [turnTo],
+  );
+  // Back closes one of them, to what was under it.
+  onBack.current = () => {
+    if (!isPhone()) return;
+    if (panel.open && panel.whole === true) setPanel(uncovered);
+    else setSidebar(false);
   };
   // The Center's nav is a short strip of tabs on a phone, with no fold of its own: it stays.
   const phone = usePhone();
@@ -188,6 +205,7 @@ export function App({
     current,
     homeChat,
     navigate,
+    turnTo,
     setDraft,
     setPanel,
     setSeededIdea,
@@ -225,14 +243,12 @@ export function App({
   const leaveChat = (taskId: string): void => {
     store.forget(taskId);
     const home = state.home ?? state.directory?.sidebar?.home;
+    const listed = sidebarNow.current;
     if (!homeChat) newOwnSession();
     else if (home === undefined) openHome();
     else select(home);
-  };
-  /** What the sidebar's New menu begins. On a phone the sidebar is over the chat: it is folded away. */
-  const beginning = (start: () => void) => (): void => {
-    start();
-    foldOnPhone();
+    // Left or deleted from the list, on a phone too, the reader is still in the list.
+    setSidebar(listed);
   };
   // A list on its own page stays, whichever of its chats is deleted: the rest of several ticked there are yet to go.
   const deletion = useChatDeletion(store, route === "chats" ? undefined : current?.taskId, leaveChat);
@@ -325,11 +341,11 @@ export function App({
   const chatEditable = offersChatContext && ownChat;
   const toAddDevice = (): void => navigate((now) => ({ ...now, ...settingsPage("hardware"), addDevice: (now.addDevice ?? 0) + 1 }));
   const begin: NewChats = {
-    own: beginning(newOwnSession),
+    own: newOwnSession,
     withPurpose: offersChatContext ? () => setAskingPurpose(true) : undefined,
-    unremembered: beginning(newPrivateSession),
-    side: route === "chat" && current?.taskId !== undefined ? beginning(newSession) : undefined,
-    device: admin && features.includes("hardware") ? beginning(toAddDevice) : undefined,
+    unremembered: newPrivateSession,
+    side: route === "chat" && current?.taskId !== undefined ? newSession : undefined,
+    device: admin && features.includes("hardware") ? toAddDevice : undefined,
   };
   /** Whether the owner offers the `skills` command: Memory & skills then lists the workspace's skills. */
   const offersSkills = features.includes("skills");
@@ -412,7 +428,6 @@ export function App({
     onRenamed: chatChanged,
     onDevicePage: (id, part) => openSettings("hardware", part === undefined ? id : `${id}/${part}`),
     onDeviceView: setDeviceViewed,
-    onOpened: foldOnPhone,
   });
   // The idea goes with its words, and they live in the chat's composer: leaving the chat drops the box, so the idea too.
   useResetOnChange([route], () => {
@@ -556,17 +571,20 @@ export function App({
       downloadFilled={downloadFilled}
     >
       <div className={route === "chat" && panel.open ? "canvas with-chat-panel" : setup ? "canvas canvas-setup" : "canvas"}>
-        {/* biome-ignore lint/a11y/useValidAnchor: a skip link; it moves focus to #main itself rather than changing the route hash */}
-        <a
-          className="skip-link"
-          href="#main"
-          onClick={(event) => {
-            event.preventDefault();
-            document.getElementById("main")?.focus();
-          }}
-        >
-          {t("app.skip.content")}
-        </a>
+        {/* A phone's list of chats is over the page: there is nothing to skip to. */}
+        {phone && sidebar && !setup && tabOf(route) === "chat" ? null : (
+          // biome-ignore lint/a11y/useValidAnchor: a skip link; it moves focus to #main itself rather than changing the route hash
+          <a
+            className="skip-link"
+            href="#main"
+            onClick={(event) => {
+              event.preventDefault();
+              document.getElementById("main")?.focus();
+            }}
+          >
+            {t("app.skip.content")}
+          </a>
+        )}
         {/* The toast sits at the page's end: a way straight to it while it is up. */}
         {needsNotice.offer || needsNotice.toast !== undefined ? (
           <a
@@ -618,6 +636,7 @@ export function App({
             setup={setup}
             sidebar={sidebar}
             setSidebar={setSidebar}
+            covered={phone && route === "chat" && panel.open && panel.whole === true}
             phone={phone}
             section={section}
             summary={feed.summary}
@@ -631,7 +650,6 @@ export function App({
             openChats={nav.openChats}
             openDevice={nav.openDevice}
             select={select}
-            foldOnPhone={foldOnPhone}
             begin={begin}
             rowDeeds={rows.deeds}
             openHome={openHome}
@@ -822,7 +840,6 @@ export function App({
               setAskingPurpose(false);
               newOwnSession();
               setNewChat(chat);
-              foldOnPhone();
             }}
             onClose={() => setAskingPurpose(false)}
           />

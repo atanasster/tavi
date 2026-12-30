@@ -217,6 +217,16 @@ describe("how the sidebar is laid out", () => {
   });
 });
 
+describe("that the list was sorted anew", () => {
+  it("is told to whoever had chats before it was", () => {
+    const { add, store } = opened();
+    const told = (marksOf: string) => store.sidebarChats("default", { marksOf }).chats.resorted;
+    add("trip", -3_600);
+    add("hers", 1, { principalId: "p-sam" });
+    expect([told("operator"), told("p-sam"), told("p-new")]).toEqual([true, undefined, undefined]);
+  });
+});
+
 describe("the marks of an earlier release", () => {
   it("go onto the places those chats are in, once, and leave out what is gone", () => {
     const { store, sidebar, add, row, serve, converse } = opened();

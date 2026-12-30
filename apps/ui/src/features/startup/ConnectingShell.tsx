@@ -5,7 +5,7 @@ import { TaviMark, Wordmark } from "../../ui/TaviMark.js";
  * while the connection is made, an empty sidebar and the main column — drawn at once, so the
  * page has its shape from the first paint and the line that says what it waits for sits inside
  * it, not alone on an empty page. Without `text` (the language still loading) it is the bare frame.
- * The sidebar is left out on a phone, where it would be a strip above the column.
+ * The sidebar is left out on a phone, where it starts folded.
  */
 export function ConnectingShell({ text, phone = false }: { readonly text?: string; readonly phone?: boolean }) {
   return (

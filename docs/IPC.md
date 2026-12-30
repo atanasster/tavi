@@ -310,7 +310,7 @@ What a row carries:
 - `sections`: for each of `mine`, `people`, `shared` and `automatic`, `first` (the task ids it begins with), `total`, `needs` and `unread`. One of `pinned` is counted in none, nor is an archived chat, unless it needs the reader.
 - `needs`: the chats that need the reader (at most 40, archived ones too), and `needsTotal`, how many there are. `archived`: how many chats are.
 - `devices` (none but in the workspace that devices are served in): every device the reader may see, connected or not, with its `name`, `room`, whether it is `mine`, its marks, and what it last told Tavi: `away`, `batteryLow` and its first `reading`. For an admin `waits` says that what it declares waits for a yes: `pending` where nothing of a board was approved yet, `changed` where newer firmware says something else. `closed` is one whose chat only admins read; its chat is then not named to anybody else.
-- `layout`: how the reader arranged it (`ui-preferences`, `layout`): `order`, `folded`, `hidden`, `byRoom`.
+- `layout`: how the reader arranged it (`ui-preferences`, `layout`): `order`, `folded`, `hidden`, `byRoom`, `foldedRooms`, and `told` once they were told that the list is sorted by who is in the chats. `resorted` is true for a reader who has chats from before it was.
 
 A task's `origin` records how it started:
 

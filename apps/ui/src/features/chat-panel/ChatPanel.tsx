@@ -6,6 +6,7 @@ import { TASK_TITLE_MAX } from "@tavi/contracts";
 import { IconButton } from "../../ui/IconButton.js";
 import { Failure } from "../../ui/Parts.js";
 import { TabList } from "../../ui/Tabs.js";
+import { isPhone } from "../../hooks/page.js";
 import { type PanelBounds, useResizablePanel } from "../../hooks/resizable.js";
 import { useT } from "../../lib/i18n.js";
 import type { Translate } from "@tavi/contracts/i18n";
@@ -146,6 +147,7 @@ export function ChatPanel({
   renamed = false,
   titleKey,
   badges = {},
+  whole = false,
   onOpen,
   onTab,
   onWidthChange,
@@ -166,6 +168,8 @@ export function ChatPanel({
   /** Which chat the title names: a rename begun on one chat is dropped when another opens. */
   readonly titleKey?: string | undefined;
   readonly badges?: Partial<Record<ChatPanelTab, ChatPanelBadge>>;
+  /** On a phone it has the whole page, not a sheet over its foot. */
+  readonly whole?: boolean | undefined;
   readonly onOpen: (open: boolean) => void;
   readonly onTab: (tab: PanelTab) => void;
   readonly onWidthChange?: ((width: number) => void) | undefined;
@@ -207,11 +211,20 @@ export function ChatPanel({
       wasOpen.current && !open && focusInside.current && (document.activeElement === null || document.activeElement === document.body);
     wasOpen.current = open;
     if (!open) focusInside.current = false;
-    if (focusAfter.current === "rail" || (focusAfter.current === undefined && lost))
-      rail.current?.querySelector<HTMLButtonElement>(".chat-panel-toggle")?.focus();
-    else if (focusAfter.current === "tab") tabs.current[shown]?.focus();
+    if (focusAfter.current === "rail" || (focusAfter.current === undefined && lost)) {
+      const toggle = rail.current?.querySelector<HTMLButtonElement>(".chat-panel-toggle");
+      toggle?.focus();
+      // Behind it on a phone was the list, and not the page with the panel's button: back to the row it was opened from.
+      if (toggle !== document.activeElement)
+        document.querySelector<HTMLElement>(".sidebar .session-item.current .row-menu button")?.focus();
+    } else if (focusAfter.current === "tab") tabs.current[shown]?.focus();
     focusAfter.current = undefined;
   }, [open]);
+  // Over a phone's whole page, it is where the reader is: what had focus is under it.
+  const covers = open && whole;
+  useEffect(() => {
+    if (covers && isPhone()) tabs.current[shown]?.focus();
+  }, [covers]);
   const close = () => {
     focusAfter.current = "rail";
     onOpen(false);
@@ -271,7 +284,7 @@ export function ChatPanel({
   return (
     <aside
       ref={aside}
-      className={`side-panel chat-panel sheet-${sheet}`}
+      className={`side-panel chat-panel sheet-${sheet}${whole ? " whole" : ""}`}
       aria-label={t("chatPanel.label")}
       style={{ "--chat-panel-width": `${width}px`, "--chat-panel-sheet-height": `${height}dvh` } as CSSProperties}
       onFocus={() => {

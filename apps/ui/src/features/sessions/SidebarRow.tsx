@@ -120,11 +120,16 @@ function ChatRow({
       onFollow={() => actions.openChat(row.taskId)}
     >
       <ChatIcon row={row} title={title} />
-      <span className={classes("session-title truncate", row.unread === true && "unread")} title={title}>
-        {title}
-      </span>
-      {channel === undefined ? null : <span className="session-mark">{channel}</span>}
-      <Note note={alone ? { text: t("share.onlyYou") } : note} />
+      <RowWords
+        title={
+          <span className={classes("session-title truncate", row.unread === true && "unread")} title={title}>
+            {title}
+          </span>
+        }
+      >
+        {channel === undefined ? null : <span className="session-mark">{channel}</span>}
+        <Note note={alone ? { text: t("share.onlyYou") } : note} />
+      </RowWords>
       {row.unread === true ? <span className="unread-dot" role="img" aria-label={t("sessions.unread")} /> : null}
     </RowLine>
   );
@@ -162,14 +167,27 @@ function DeviceRow({
           aria-label={t(device.connected ? "sessions.device.connected" : "sessions.device.notConnected")}
         />
       </span>
-      <span className="session-title truncate" title={device.room === undefined ? device.name : `${device.name}, ${device.room}`}>
-        {device.name}
-      </span>
-      {device.mine === true ? <span className="session-mark">{t("sessions.device.mine")}</span> : null}
-      {note === undefined ? null : <Note note={note} />}
+      <RowWords
+        title={
+          <span className="session-title truncate" title={device.room === undefined ? device.name : `${device.name}, ${device.room}`}>
+            {device.name}
+          </span>
+        }
+      >
+        {device.mine === true ? <span className="session-mark">{t("sessions.device.mine")}</span> : null}
+        {note === undefined ? null : <Note note={note} />}
+      </RowWords>
     </RowLine>
   );
 }
+
+/** A row's name, and what is said of it: beside it, and on a phone beneath it. */
+export const RowWords = ({ title, children }: { readonly title: ReactNode; readonly children: ReactNode }) => (
+  <span className="session-words">
+    {title}
+    <span className="session-about">{children}</span>
+  </span>
+);
 
 const Note = ({ note: { text, tone } }: { readonly note: RowNote }) => (
   <span className={classes("session-note", tone !== undefined && `session-note-${tone}`)}>{text}</span>

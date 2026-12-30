@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { TaskListRow } from "@tavi/contracts";
 
+import { focusPage } from "../../hooks/page.js";
 import { say } from "../../hooks/use-announce.js";
 import { translateNow } from "../../lib/i18n.js";
 import { rowTitle } from "../center/model.js";
@@ -22,7 +23,7 @@ export function useChatDeletion(store: CanvasStore, currentTaskId: string | unde
     if (unsaid.current !== undefined) say(translateNow("sessions.delete.done", { title: unsaid.current }));
     unsaid.current = undefined;
     // The button that asked went with its chat: the keyboard goes on from the page's main part, not from its very start.
-    if (document.activeElement === document.body) document.getElementById("main")?.focus();
+    if (document.activeElement === document.body) focusPage();
   }, [deleted, asked]);
   return {
     asked,

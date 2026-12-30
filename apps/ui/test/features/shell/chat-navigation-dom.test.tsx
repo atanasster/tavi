@@ -26,6 +26,7 @@ async function navigation() {
       current: { taskId: "chat-1" } as Session,
       homeChat: false,
       navigate: () => undefined,
+      turnTo: () => undefined,
       setDraft: () => undefined,
       setPanel: () => undefined,
       setSeededIdea: () => undefined,

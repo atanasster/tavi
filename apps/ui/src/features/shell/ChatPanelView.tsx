@@ -442,7 +442,8 @@ export function ChatPanelView({
         // What waits in the chat's memory; with none, a mark when its instructions changed.
         setup: chatSummary.memory > 0 ? chatSummary.memory : instructionsChanged || device?.waits !== undefined ? "dot" : 0,
       }}
-      onOpen={(open) => setPanel((now) => ({ ...now, open }))}
+      whole={panel.whole === true}
+      onOpen={(open) => setPanel(({ whole: _, ...now }) => ({ ...now, open }))}
       onTab={(tab) => setPanel((now) => ({ ...now, tab }))}
       onWidthChange={setPanelWidth}
       pluginTabs={

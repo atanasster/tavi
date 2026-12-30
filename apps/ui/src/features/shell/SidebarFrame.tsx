@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { IconButton } from "../../ui/IconButton.js";
+import { usePhone } from "../../hooks/page.js";
 import { type PanelBounds, loadWidth, saveWidth, useResizablePanel } from "../../hooks/resizable.js";
 import { DEFAULT_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_RESERVE_WIDTH } from "../../lib/layout.js";
 import { translateCore, useT } from "../../lib/i18n.js";
@@ -73,6 +74,7 @@ export function SidebarFrame({
   className,
   begin,
   onCollapse,
+  covered,
   initialWidth,
   onWidthChange,
   children,
@@ -83,6 +85,8 @@ export function SidebarFrame({
   /** The ways to begin a new chat, which the chats' panel has. */
   readonly begin?: NewChats | undefined;
   readonly onCollapse?: (() => void) | undefined;
+  /** Something has the page over it: it is out of reach. */
+  readonly covered?: boolean | undefined;
   readonly initialWidth?: number | undefined;
   readonly onWidthChange?: ((width: number) => void) | undefined;
   readonly children: ReactNode;
@@ -90,13 +94,16 @@ export function SidebarFrame({
   const t = useT();
   const words = PANEL_WORDS[panel];
   const { width, dragging, separator } = useResizablePanel(SIDEBAR_BOUNDS, { initialWidth, onWidthChange });
-  const Title = panel === "settings" ? "p" : "h2";
+  const phone = usePhone();
+  // On a phone the chats are the page.
+  const Title = panel === "settings" ? "p" : panel === "chats" && phone ? "h1" : "h2";
 
   return (
     <nav
       className={className === undefined ? "side-panel sidebar" : `side-panel sidebar ${className}`}
       style={{ "--sidebar-width": `${width}px` } as CSSProperties}
       aria-label={t(words.label)}
+      inert={covered}
     >
       <div className="sidebar-head">
         {/* No heading over Settings' pages: the first one read there is the page's own. */}

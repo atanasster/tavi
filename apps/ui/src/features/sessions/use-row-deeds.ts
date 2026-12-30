@@ -65,7 +65,6 @@ export function useRowDeeds({
   onRenamed,
   onDevicePage,
   onDeviceView,
-  onOpened,
 }: {
   readonly client: SettingsClient;
   readonly workspaceId: string;
@@ -78,8 +77,6 @@ export function useRowDeeds({
   readonly onDevicePage: (deviceId: string, part?: DevicePart) => void;
   /** Which view of a device is to be shown, beside its chat or on its page. */
   readonly onDeviceView: (viewed: DeviceViewed) => void;
-  /** Something was opened beside the list, which on a phone covers it. */
-  readonly onOpened: () => void;
 }) {
   const t = useT();
   const toast = useToast<RowSaid>();
@@ -89,22 +86,18 @@ export function useRowDeeds({
     toast.say({ text, back });
     announce(text);
   };
-  const devicePage = (deviceId: string, part?: DevicePart): void => {
-    onDevicePage(deviceId, part);
-    onOpened();
-  };
+  /** Opened from the list on a phone, it stands over it, and the list is there again once it is closed. */
   const openSetup = (row: TaskListRow): void =>
-    void nav.followWithPanel(row.taskId, "setup").then(onOpened, (failure: unknown) => say(errorMessage(failure)));
+    void nav.followWithPanel(row.taskId, "setup").catch((failure: unknown) => say(errorMessage(failure)));
   /** Beside the chat it speaks in, or on its page while it has none to read. */
   const viewDevice = ({ device: { id }, row }: ListedDevice, view: DeviceView): void => {
     onDeviceView({ id, view });
     if (row !== undefined) return openSetup(row);
     nav.openDevice(id);
-    onOpened();
   };
   const deeds: RowDeeds = {
     say,
-    devicePage,
+    devicePage: onDevicePage,
     settings: (item) => (item.kind === "device" ? viewDevice(item, "settings") : openSetup(item.row)),
     properties: (item) => viewDevice(item, "properties"),
     rename: async (item, name) => {
@@ -133,7 +126,6 @@ export function useRowDeeds({
     schedule: (place, change) => {
       if (place.kind === "routine") nav.openRoutine(place.id, undefined, change);
       else nav.openSchedule(place.id, change);
-      onOpened();
     },
   };
   return {

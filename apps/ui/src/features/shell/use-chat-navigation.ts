@@ -26,6 +26,7 @@ export function useChatNavigation({
   current,
   homeChat,
   navigate,
+  turnTo,
   setDraft,
   setPanel,
   setSeededIdea,
@@ -38,6 +39,8 @@ export function useChatNavigation({
   readonly current: Session | undefined;
   readonly homeChat: boolean;
   readonly navigate: Navigate;
+  /** Goes there under what covers the page of a phone. */
+  readonly turnTo: Navigate;
   readonly setDraft: Dispatch<SetStateAction<ReadonlySet<string> | undefined>>;
   readonly setPanel: Dispatch<SetStateAction<PanelPlace>>;
   readonly setSeededIdea: Dispatch<SetStateAction<string | undefined>>;
@@ -116,8 +119,9 @@ export function useChatNavigation({
     // The chat's memory is a section of its panel's Setup.
     const spot: PanelSpot =
       where === "activity" ? { tab: "activity" } : { tab: "setup", section: where === "memory" ? "memory" : "instructions" };
-    setPanel({ open: true, ...spot });
-    navigate((current) => ({ ...current, route: "chat", taskId, panel: spot.tab }));
+    // What a chat is set up with is read and changed at length: on a phone it has the whole page.
+    setPanel({ open: true, ...spot, ...(where === "setup" ? { whole: true } : {}) });
+    (where === "setup" ? turnTo : navigate)((current) => ({ ...current, route: "chat", taskId, panel: spot.tab }));
   };
   /**
    * A worker's view-only transcript, beside the chat it was opened from: never a

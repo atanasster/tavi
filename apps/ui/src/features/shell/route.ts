@@ -490,11 +490,14 @@ export type Navigate = (next: RouteChange, options?: RouteOptions) => void;
  * A host that names a path this module does not know is corrected once, by
  * `replaceState`, so the address bar and the page agree and Back is not
  * offered a page that does not exist. `popstate` — Back, Forward, a bookmark
- * — is read back into the page.
+ * — is read back into the page, with what `onBack` changes.
  */
-export function usePageRoute(navigation: PageNavigation | undefined): {
+export function usePageRoute(
+  navigation: PageNavigation | undefined,
+  onBack?: { readonly current: (() => void) | undefined },
+): {
   readonly page: PageRoute;
-  readonly navigate: (next: RouteChange, options?: RouteOptions) => void;
+  readonly navigate: Navigate;
 } {
   const [page, setPage] = useState<PageRoute>(() =>
     navigation === undefined ? CHAT : parseRoute(navigation.location.pathname, navigation.location.search),
@@ -522,10 +525,13 @@ export function usePageRoute(navigation: PageNavigation | undefined): {
   );
   useEffect(() => {
     if (navigation === undefined) return;
-    const read = (): void => setPage(parseRoute(navigation.location.pathname, navigation.location.search));
+    const read = (): void => {
+      onBack?.current?.();
+      setPage(parseRoute(navigation.location.pathname, navigation.location.search));
+    };
     navigation.addEventListener("popstate", read);
     return () => navigation.removeEventListener("popstate", read);
-  }, [navigation]);
+  }, [navigation, onBack]);
   useEffect(() => {
     if (navigation === undefined) return;
     // A query only Welcome reads (`?all=1`) stays; the path is what is corrected.
