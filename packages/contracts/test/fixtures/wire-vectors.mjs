@@ -126,6 +126,7 @@ export function deviceWireVectors({
   const result = { action: "result", id: "call_2", outcome: "interrupted", reason: "person" };
   const progress = { action: "progress", id: "call_4", pct: 50 };
   const catalog = { action: "catalog", part: "arm", id: "poses", version: 3, n: 0, last: true, entries: [{ id: "wave", title: "Wave" }] };
+  const faults = { action: "faults", part: "reader", list: "stored", from: "7E8", ageS: 5400, n: 0, last: true, codes: ["P0420"] };
   const applied = { action: "applied", part: "ear", id: "volume", value: 80, status: "clamped", n: 3 };
   const settings = { action: "settings", capabilities: { kinds: ["presence.entered"], hints: true } };
   /** A request `payload`, and the owner's answer at device protocol 9: a field a later version added is refused. */
@@ -386,6 +387,8 @@ export function deviceWireVectors({
     { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "v1", ok: true, result: { recorded: true } } },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "l1", command: "device", payload: catalog } },
     { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "l1", ok: true, result: { recorded: true } } },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "f1", command: "device", payload: faults } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "f1", ok: true, result: { recorded: false } } },
     {
       from: "owner",
       definition: "EventFrame",
@@ -437,6 +440,7 @@ export function deviceWireVectors({
       ...refusedAt9("e1", result, "id", 15),
       ...refusedAt9("p1", progress, "id", 15),
       ...refusedAt9("l1", catalog, "id", 15),
+      ...refusedAt9("f1", faults, "list", 20),
     ]),
     screenSession: lines([
       { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: DEVICE_PROTOCOL_VERSION, token, sessionId, client: "display" } },

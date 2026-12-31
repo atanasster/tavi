@@ -4,26 +4,27 @@ import { useSetting } from "../../hooks/use-setting.js";
 import { useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
-import { ChoiceRow, SwitchRow } from "../../ui/SettingRow.js";
+import { ChoiceRow } from "../../ui/SettingRow.js";
+import { DeviceKeeps } from "./DeviceKeeps.js";
 
 const NEVER = "never";
 /** The days there are to choose from; another that was said in the terminal is one of them too. */
 const DAYS = [1, 3, 7, 14, 30, 60, 90, 180];
 
-/** What is set of a device that comes and goes: when its person is told that it stays away, and whether what it said last is kept. */
+/** What is set of a device that comes and goes: when its person is told that it stays away, and whether what it said is kept. */
 export function DeviceAway({
-  device: { missedAfterDays, keepsSaid, comes },
+  device,
   save,
 }: {
-  readonly device: Pick<ServedDeviceInfo, "missedAfterDays" | "keepsSaid" | "comes">;
+  readonly device: Pick<ServedDeviceInfo, "missedAfterDays" | "keepsSaid" | "comes" | "hasFaults">;
   readonly save: (next: { readonly missedAfterDays?: number | null; readonly keepsSaid?: boolean }) => Promise<Outcome<unknown>>;
 }) {
   const t = useT();
+  const { missedAfterDays, comes } = device;
   const missed = useSetting(
     missedAfterDays === null ? NEVER : String(missedAfterDays),
     async (next) => await save({ missedAfterDays: next === NEVER ? null : Number(next) }),
   );
-  const keeps = useSetting(keepsSaid, async (next) => await save({ keepsSaid: next }));
   const days = [...new Set([...DAYS, ...(missedAfterDays === null ? [] : [missedAfterDays])])].toSorted((one, other) => one - other);
   return (
     <SettingGroup title={t("settings.hardware.comes")} about={t("settings.hardware.comesAbout")}>
@@ -39,7 +40,7 @@ export function DeviceAway({
         ))}
         <option value={NEVER}>{t("settings.hardware.missedNever")}</option>
       </ChoiceRow>
-      <SwitchRow label={t("settings.hardware.keeps")} help={t("settings.hardware.keepsHelp")} setting={keeps} />
+      <DeviceKeeps device={device} save={async (keepsSaid) => await save({ keepsSaid })} />
     </SettingGroup>
   );
 }

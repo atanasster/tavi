@@ -220,6 +220,9 @@ describe("the chat of a device served by name", () => {
     expect(await runtime.writableChats(sams)).toEqual([]);
     const own = await asks("own", undefined, "hello");
     expect((await runtime.writableChats(own)).map(({ handle }) => handle)).toEqual(["kitchen", "hall"]);
+    // Who hears of its faults and of nothing else writes nothing to it.
+    await repositories.permits.set({ holder: { kind: "person", id: "operator" }, device: "hall", can: ["faults"] }, runtime.clock.now());
+    expect((await runtime.writableChats(own)).map(({ handle }) => handle)).toEqual(["kitchen"]);
   });
 
   it("says its answer to a chat whatever is said to it meanwhile, and no other", async () => {

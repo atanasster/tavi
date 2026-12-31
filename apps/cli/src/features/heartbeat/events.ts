@@ -10,7 +10,7 @@ import { principalOfNeed } from "./sources.js";
 /**
  * What wakes a heartbeat between its checks: a
  * run that failed, a need past 80% of the time to its deadline, a message
- * someone else sent, and an alarm in the home. Each asks the host for a look;
+ * someone else sent, an alarm in the home, and a critical fault of a device. Each asks the host for a look;
  * the host debounces, limits and gates them. A heartbeat's own runs never wake it.
  */
 

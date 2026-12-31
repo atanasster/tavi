@@ -31,7 +31,7 @@ export const MANIFEST_COUNTS = {
   properties: 8,
   ids: 16,
   stages: 8,
-  faults: 16,
+  faults: 4,
   parts: 16,
 } as const;
 /** The longest string a tool's input takes. */

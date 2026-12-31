@@ -436,6 +436,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     page: "admin",
     "remove-page": "admin",
     away: "admin",
+    faults: "admin",
     "give-reminders": "admin",
     button: "admin",
     permit: "admin",

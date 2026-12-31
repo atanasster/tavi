@@ -35,6 +35,7 @@ import {
   CancelMessageSchema,
   CatalogMessageSchema,
   EventMessageSchema,
+  FaultsMessageSchema,
   ProgressMessageSchema,
   ResultMessageSchema,
   SetMessageSchema,
@@ -228,6 +229,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   ReadingMessageSchema,
   /** Something its manifest declares among its events, by its id there: how a sensor is that says a state (`device-states.ts`). */
   EventMessageSchema,
+  /** The faults it has, of one of the lists its manifest declares, as it read them. */
+  FaultsMessageSchema,
   /** What a list of its own holds, and what became of a call: only from a client whose manifest declares the tool. */
   CatalogMessageSchema,
   AcceptMessageSchema,

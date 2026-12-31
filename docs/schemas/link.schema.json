@@ -792,6 +792,56 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "faults"
+            },
+            "list": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,16}$"
+            },
+            "ageS": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31
+            },
+            "last": {
+              "type": "boolean"
+            },
+            "codes": {
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,16}$"
+              }
+            },
+            "more": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "list",
+            "ageS",
+            "n",
+            "last",
+            "codes"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "catalog"
             },
             "id": {

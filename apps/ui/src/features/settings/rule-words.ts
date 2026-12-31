@@ -38,6 +38,7 @@ const DEEDS: Readonly<Record<string, UiKey>> = {
   "desktop.observe": "settings.deed.desktopObserve",
   "devices.*": "settings.deed.devices",
   "devices.call": "settings.deed.devicesCall",
+  "devices.describe": "settings.deed.devicesDescribe",
   "devices.set": "settings.deed.devicesSet",
   "display.*": "settings.deed.display",
   "display.show": "settings.deed.displayShow",

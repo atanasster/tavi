@@ -331,6 +331,80 @@
       }
     },
     {
+      "name": "a list of faults, read an hour and a half ago",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "from": "7E8",
+        "ageS": 5400,
+        "n": 0,
+        "last": true,
+        "codes": [
+          "P0420"
+        ]
+      }
+    },
+    {
+      "name": "one of a device with no parts, that found none",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": []
+      }
+    },
+    {
+      "name": "the longest piece of one",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "ffffffffffffffffffffffffffffffff",
+        "from": "A-Za-z0-9_.-0123",
+        "ageS": 4294967295,
+        "n": 0,
+        "last": false,
+        "codes": [
+          "ZZZZZZZZZZZZZZ10",
+          "ZZZZZZZZZZZZZZ11",
+          "ZZZZZZZZZZZZZZ12",
+          "ZZZZZZZZZZZZZZ13",
+          "ZZZZZZZZZZZZZZ14",
+          "ZZZZZZZZZZZZZZ15",
+          "ZZZZZZZZZZZZZZ16",
+          "ZZZZZZZZZZZZZZ17",
+          "ZZZZZZZZZZZZZZ18",
+          "ZZZZZZZZZZZZZZ19",
+          "ZZZZZZZZZZZZZZ20",
+          "ZZZZZZZZZZZZZZ21",
+          "ZZZZZZZZZZZZZZ22",
+          "ZZZZZZZZZZZZZZ23",
+          "ZZZZZZZZZZZZZZ24",
+          "ZZZZZZZZZZZZZZ25"
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "its last piece, with more on the device",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "ffffffffffffffffffffffffffffffff",
+        "from": "A-Za-z0-9_.-0123",
+        "ageS": 4294967295,
+        "n": 1,
+        "last": true,
+        "codes": [
+          "B1A2F-1C"
+        ],
+        "more": true
+      }
+    },
+    {
       "name": "a call of a tool its manifest declares",
       "from": "hub",
       "message": {
@@ -3488,6 +3562,149 @@
         "board": "x",
         "caps": 0,
         "name": "x"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "seventeen faults in one piece",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": [
+          "P0",
+          "P1",
+          "P2",
+          "P3",
+          "P4",
+          "P5",
+          "P6",
+          "P7",
+          "P8",
+          "P9",
+          "P10",
+          "P11",
+          "P12",
+          "P13",
+          "P14",
+          "P15",
+          "P16"
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a fault of seventeen characters, as a chassis number has",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": [
+          "11111111111111111"
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a fault in words",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": [
+          "engine is hot"
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a fault with no name",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": [
+          ""
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "faults of no list",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": []
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "faults with no age",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "n": 0,
+        "last": true,
+        "codes": [
+          "P0420"
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "faults of a part named in words",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "from": "the engine",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": []
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a piece of faults past the last there is",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 32,
+        "last": true,
+        "codes": []
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "faults with a place",
+      "from": "client",
+      "message": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": [],
+        "at": "home"
       },
       "error": "malformed"
     },

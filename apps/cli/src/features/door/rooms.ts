@@ -30,14 +30,16 @@ import {
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
-import { prefixedId } from "@tavi/node-kit";
+import { prefixedId, serialLock, type SerialLock } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
 
 import { catalogPieces } from "../device/catalogs.js";
+import { faultPieces } from "../device/fault-lists.js";
 import { measuredLevels } from "../device/speech-track.js";
 import { allowance } from "./allowance.js";
 import { boardBells, type Announced, type BoardBells, type BoardBellsOptions } from "./bells.js";
 import { boardCalls, boardLists, boardSettings, type BoardCalls, type BoardLists, type BoardSettings } from "./calls.js";
+import { boardFaults, type BoardFaults } from "./faults.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
@@ -170,6 +172,7 @@ interface Member extends RoomBoard, Screen, Eyes {
   readonly calls: BoardCalls;
   /** What its lists hold: said again to an owner that begins anew. */
   readonly lists: BoardLists;
+  readonly faults: BoardFaults;
   /** What it says is in force of its settings: the same. */
   readonly settings: BoardSettings;
   /** What it was asked to take since it came, by the setting. */
@@ -203,6 +206,8 @@ const ANNOUNCED_MAX = 4;
 interface Room {
   readonly boards: Set<Member>;
   readonly session: DeviceSession;
+  /** The lists of faults of its boards go to the owner one after another, whole. */
+  readonly faultsInTurn: SerialLock;
   readonly replies: Replies;
   readonly lights: BoardLights;
   readonly screens: BoardScreens;
@@ -399,6 +404,7 @@ export function openRooms({
       muting: undefined,
       deafSaid: false,
       timerSaid: false,
+      faultsInTurn: serialLock(),
       session: openDeviceSession({
         connect: async () => await connect(folder).catch(awayError),
         offers: () => (room.offers = offersNow()).device,
@@ -417,7 +423,11 @@ export function openRooms({
           for (const board of boards) handSettings(room, board);
           screens.settings(settings);
           for (const { senses } of boards) senses.again();
-          if (begins) for (const { lists } of boards) lists.again();
+          if (begins)
+            for (const { lists, faults } of boards) {
+              lists.again();
+              faults.retry(true);
+            }
           // A switch that is on is on to an owner that begins anew, whatever that one kept.
           if (begins && muted(room)) room.muting ??= { on: true };
           void mute(room);
@@ -475,7 +485,10 @@ export function openRooms({
           if (speaksOtherwise) room.session.offersChanged();
           tell(room);
           // It is told this too once a board of its was approved, whose doors and alarms were refused until then.
-          for (const { senses } of boards) senses.retry();
+          for (const { senses, faults } of boards) {
+            senses.retry();
+            faults.retry();
+          }
           // Each of them, since a button that may no longer say yes has its light on still.
           if (screens.asks()) for (const board of room.boards) if (board.welcomed) light(room, board);
         },
@@ -843,12 +856,18 @@ export function openRooms({
             void room.session.ask({ action: "catalog", part: board.part, id, version, n: 0, last: true, entries: [...entries] }),
           nowMs,
         ),
+        faults: boardFaults(
+          async (piece) => (await room.session.ask({ action: "faults", part: board.part, ...piece }))?.recorded === true,
+          nowMs,
+          room.faultsInTurn,
+        ),
         settings: boardSettings((said) => void room.session.ask({ action: "applied", part: board.part, ...said }), nowMs),
         asked: new Map(),
         named: undefined,
         peers: undefined,
       };
       const listed = catalogPieces();
+      const faulty = faultPieces();
       const { halfTripMs } = board.connection;
       const relayed = limitScreens((screen) => relayScreen(screen, { folder: device.folder, part: board.part }), BOARD_SCREENS_MAX);
       const carriedScreens = new Map(
@@ -917,6 +936,12 @@ export function openRooms({
                 mine.lists.holds(whole);
                 return;
               }
+              case "faults": {
+                const whole = pieces === undefined ? "wrong" : faulty(message);
+                if (whole === "wrong") refuse(pieces === undefined ? "unknown" : "malformed");
+                if (typeof whole !== "string") mine.faults.holds(whole, halfTripMs());
+                return;
+              }
               case "applied": {
                 if (pieces === undefined) return refuse("unknown");
                 const { type: _type, ...said } = message;
@@ -981,6 +1006,7 @@ export function openRooms({
             if (senses.owes()) room.untaken.add({ part: board.part, senses });
             mine.calls.close();
             mine.lists.close();
+            mine.faults.close();
             mine.settings.close();
             for (const carried of [...carriedScreens.values(), ...movers.values()]) carried.close();
             for (const [name, tunnel] of controllersHere) if ([...movers.values()].includes(tunnel)) controllersHere.delete(name);

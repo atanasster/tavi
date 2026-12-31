@@ -202,7 +202,7 @@ export interface HeartbeatHostHandle {
 
 /** What woke a heartbeat, and whether it asks for a look now or at the next tick. */
 export interface HeartbeatWakeEvent {
-  readonly reason: "message" | "need" | "failed-run" | "alarm";
+  readonly reason: "message" | "need" | "failed-run" | "alarm" | "fault";
   readonly mode: "now" | "next";
 }
 

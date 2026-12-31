@@ -30,6 +30,7 @@ const record = (id: string): DeviceRecord => ({
   shows: [],
   showsAsked: [],
   keepsSaid: true,
+  keepsFaults: "month",
   missedAfterDays: 14,
   buttons: [],
   parts: [],

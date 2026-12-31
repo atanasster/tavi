@@ -7,6 +7,7 @@ import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
 import { Notice, Summary } from "../../ui/Parts.js";
 import { SwitchField } from "../../ui/SwitchField.js";
+import { KeepsField, keptOf } from "./DeviceKeeps.js";
 
 type Declares = NonNullable<HardwareManifest["declares"]>;
 
@@ -70,6 +71,7 @@ export function HardwareReview({
               state !== "approved" && declares.events.length > 0 && [t("settings.hardware.events"), declares.events.join(", ")],
               state !== "approved" && declares.tools.length > 0 && [t("settings.hardware.tools"), declares.tools.join(", ")],
               declares.settings.length > 0 && [t("settings.hardware.settings"), declares.settings.join(", ")],
+              state !== "approved" && declares.faults.length > 0 && [t("settings.hardware.faultLists"), declares.faults.join(", ")],
               declares.confirms.length > 0 && [
                 t("settings.hardware.confirms"),
                 t("settings.hardware.confirmsBy", { buttons: declares.confirms.join(", ") }),
@@ -116,17 +118,11 @@ export function HardwareReview({
   );
 }
 
-/** Asks whether what a device that comes and goes measured last is kept for while it is away. */
-export function KeepsField({ on, onChange }: { readonly on: boolean; readonly onChange: (on: boolean) => void }) {
-  const t = useT();
-  return <SwitchField label={t("settings.hardware.keeps")} hint={t("settings.hardware.keepsAsk")} on={on} onToggle={() => onChange(!on)} />;
-}
-
 /** What a person says with their approval. */
 export interface Approving {
   /** They saw the texts that are marked. */
   readonly marked: boolean;
-  /** Whether what it said last is kept, where they said so here; without it that stays as it is. */
+  /** Whether what it said is kept, where they said so here; without it that stays as it is. */
   readonly keepsSaid?: boolean;
 }
 
@@ -140,7 +136,7 @@ export function ApproveReview({
 }: {
   readonly review: HardwareManifestReview;
   readonly nameOf: (id: string) => string;
-  /** What the device said last is kept now. */
+  /** What the device said is kept now. */
   readonly keepsSaid: boolean;
   readonly busy: boolean;
   readonly onApprove: (how: Approving) => void;
@@ -156,16 +152,17 @@ export function ApproveReview({
   }
   const { state, declares, texts } = review;
   const marked = texts.some((text) => text.marked);
+  const kept = keptOf(declares);
   return (
     <HardwareReview review={review} nameOf={nameOf} read={read} onRead={setRead}>
       {state === "approved" || declares === undefined ? null : (
         <>
-          {declares.comes === true ? <KeepsField on={chosen ?? keepsSaid} onChange={setChosen} /> : null}
+          {kept === undefined ? null : <KeepsField kept={kept} on={chosen ?? keepsSaid} onChange={setChosen} />}
           <div className="actions">
             <Button
               variant="primary"
               disabled={busy || (marked && !read)}
-              onClick={() => onApprove({ marked, ...(declares.comes === true && chosen !== undefined ? { keepsSaid: chosen } : {}) })}
+              onClick={() => onApprove({ marked, ...(kept !== undefined && chosen !== undefined ? { keepsSaid: chosen } : {}) })}
             >
               {t("settings.hardware.approve")}
             </Button>

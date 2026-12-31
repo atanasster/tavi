@@ -154,6 +154,38 @@ describe("Settings → Home devices, who can use a device", () => {
     expect(asked).toEqual([{ action: "permit", id: "greenhouse", who: "person:operator", can: ["see", "read", "look"] }]);
   });
 
+  it("lets a member hear of its faults and of nothing else, where it says which it has", async () => {
+    const TABLE = "Whose chats are told of Greenhouse";
+    const faults = "Is told its faults";
+    const kid = { holder: { kind: "person", id: "kid" }, name: "Mia", can: [], member: true } as const;
+    const boiler = { ...GREENHOUSE, hasFaults: true as const };
+    const given = permits(ADA, { ...kid, can: ["faults"] }, ITSELF);
+    const { view, asked } = await hardware({ at: "greenhouse/who", devices: [boiler], permits: given });
+    const names = (who: string) => ticks(view, TABLE, who).map((one) => one.getAttribute("aria-label")?.split(": ")[1]);
+    expect(names("Mia's chats")).toEqual([faults]);
+    expect(names("Its own chat")).not.toContain(faults);
+    expect(view.textContent).toContain("the code and the day, and never the hour");
+    // Who reads the device reads its faults. Who is told of it no more may still be told of those.
+    const ada = () => tick(view, TABLE, "Ada's chats", faults);
+    expect([ada()?.checked, ada()?.disabled]).toEqual([true, true]);
+    await clickSettled(tick(view, TABLE, "Ada's chats", "Reads it"));
+    expect([ada()?.checked, ada()?.disabled]).toEqual([false, false]);
+    await clickSettled(ada());
+    await clickSettled(tick(view, TABLE, "Ada's chats", "Knows of it"));
+    expect(ada()?.checked).toBe(true);
+    await clickSettled(tick(view, TABLE, "Mia's chats", faults));
+    const permit = { action: "permit", id: "greenhouse" };
+    expect(asked).toEqual([
+      { ...permit, who: "person:operator", can: ["see"] },
+      { ...permit, who: "person:operator", can: ["see", "faults"] },
+      { ...permit, who: "person:operator", can: ["faults"] },
+      { ...permit, who: "person:kid", can: [] },
+    ]);
+    const none = await hardware({ at: "greenhouse/who", permits: permits(ADA, ITSELF) });
+    expect(tick(none.view, TABLE, "Ada's chats", faults)).toBeUndefined();
+    expect(none.view.textContent).not.toContain("never the hour");
+  });
+
   it("says whom its own chat may write to: another device, and a chat with a name", async () => {
     const { view, reaches } = await hardware({ at: "hall/who", named: [{ taskId: "t-home", handle: "home" }] });
     const TABLE = "What the chat of Hall may write to";

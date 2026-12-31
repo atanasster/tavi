@@ -734,6 +734,38 @@ export const settings = {
     "The last value of each reading, and when it was so, for while it is away. Whoever reads it learns when the device was last in use, and so when somebody was out. Off deletes what is kept.",
   "settings.hardware.keepsAsk":
     "This device comes and goes. Tavi keeps the last value of each of its readings, and when it was so, for while it is away. Whoever reads it learns when the device was last in use, and so when somebody was out.",
+  "settings.hardware.keepsBoth": "Keep what it last said",
+  "settings.hardware.keepsBothHelp":
+    "The last value of each reading, for while it is away, and its faults, each with its times. Whoever reads it learns when the device was in use, and so when somebody was out. Off deletes what is kept.",
+  "settings.hardware.keepsBothAsk":
+    "This device comes and goes, and says which faults it has. Tavi keeps the last value of each of its readings, for while it is away, and its faults, each with its times. Whoever reads it learns when the device was in use, and so when somebody was out.",
+  "settings.hardware.keepsFaults": "Keep its faults",
+  "settings.hardware.keepsFaultsHelp":
+    "Each fault, when it was first and last there, and since when it is gone. The times show when the device was in use. Off deletes what is kept.",
+  "settings.hardware.keepsFaultsAsk":
+    "This device says which faults it has. Tavi keeps each of them: when it was first and last there, and since when it is gone. The times show when the device was in use.",
+  "settings.hardware.faults": "Faults",
+  "settings.hardware.faultsAbout":
+    "The codes it says it has, as it last looked. Tavi does not say what one means for your safety. The times show when it was in use.",
+  "settings.hardware.faultLists": "Lists of faults",
+  "settings.hardware.faultsNone": "None",
+  "settings.hardware.faultsNotNamed": "Some, which it did not name",
+  "settings.hardware.faultsNotRead": "Not read yet",
+  "settings.hardware.faultsRead": "As read {when}.",
+  "settings.hardware.faultsMore": "It has more than it names, so none of them is taken as gone.",
+  "settings.hardware.faultSince": "since {when}",
+  "settings.hardware.faultBack": { one: "came back {count} time", other: "came back {count} times" },
+  "settings.hardware.faultGone": "gone since {when}",
+  "settings.hardware.faultTell": "A new one in {title}",
+  "settings.hardware.faultTellHelp":
+    "Your heartbeat tells you, if your chats may read this device: once, and again only when it was gone and comes back.",
+  "settings.hardware.faultTell.critical": "Tell me soon",
+  "settings.hardware.faultTell.warn": "Tell me",
+  "settings.hardware.faultTell.info": "Only when I ask",
+  "settings.hardware.faultTellMade": "{words} (its maker's choice)",
+  "settings.hardware.faultKeep": "Keep one that is gone",
+  "settings.hardware.faultKeep.month": "For 30 days",
+  "settings.hardware.faultKeep.year": "For a year",
   "settings.hardware.whose": "Whose is it?",
   "settings.hardware.whose.everyone": "Everyone at home",
   "settings.hardware.whose.new":
@@ -1044,11 +1076,14 @@ export const settings = {
   "settings.rules.figure": "The figure",
   "settings.hardware.permitsHint":
     "What is ticked happens without asking you first. Only an admin's own chats and a device's own chat can be let: never one that others read, nor a member's. Whether somebody is there is a choice of its own, because it says when somebody is home.",
+  "settings.hardware.permitsMember":
+    "This device says which faults it has, and of those a member's chats can be told: the code and the day, and never the hour.",
   "settings.hardware.permitPerson": "{who}'s chats",
   "settings.hardware.permitDevice": "The chat of {who}",
   "settings.hardware.permitItself": "Its own chat",
   "settings.hardware.permitSee": "Knows of it",
   "settings.hardware.permitRead": "Reads it",
+  "settings.hardware.permitFaults": "Is told its faults",
   "settings.hardware.permitOperate": "Uses it",
   "settings.hardware.permitConfigure": "Changes its settings",
   "settings.hardware.permitLook": "Looks through its camera",
@@ -1434,6 +1469,7 @@ export const settings = {
   "settings.deed.desktopObserve": "Look at apps on your Mac",
   "settings.deed.devices": "Use your home devices",
   "settings.deed.devicesCall": "Have a home device do something",
+  "settings.deed.devicesDescribe": "Look up what a home device is",
   "settings.deed.devicesSet": "Change a home device's settings",
   "settings.deed.display": "Show things on your home devices",
   "settings.deed.files": "Read and change files in its folders",

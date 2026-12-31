@@ -120,7 +120,7 @@ export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
           const theirs = deps.holderOf(id);
           if (theirs !== task.principalId && !(itself === undefined && isHousehold(theirs))) return [];
           const can = held.find(({ device }) => device === id)?.can ?? [];
-          if ((itself === undefined && permittedOn(holder, id, can).length === 0) || !(await hasChat(registry, device))) return [];
+          if ((itself === undefined && !permittedOn(holder, id, can).includes("see")) || !(await hasChat(registry, device))) return [];
           return [{ id, handle, addedAt, answersThere: answersThere(await turnDeviceOf(registry, id)), taskId: await deps.chatOf(id) }];
         }),
       );

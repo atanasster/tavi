@@ -251,6 +251,8 @@ export interface DeviceCommandDependencies {
   readonly answerCall?: (answer: DeviceCallAnswer) => boolean;
   /** Keeps what a list of a named device's own holds; false for one that does not follow the last, or is of no board of its. */
   readonly takeCatalog?: (piece: Extract<DevicePayload, { readonly action: "catalog" }>) => boolean;
+  /** Takes a piece of a list of a named device's faults; false for one that nobody approved of that board, or that could not be kept. */
+  readonly takeFaults?: (piece: Extract<DevicePayload, { readonly action: "faults" }>) => Promise<boolean>;
   /** Keeps what is in force of a setting of a named device's; false for one that nobody approved of that board. */
   readonly takeSetting?: (said: Extract<DevicePayload, { readonly action: "applied" }>) => Promise<boolean>;
   /** Changes how loud a named device is, and answers how loud it is then; undefined where it has no setting for it, and is told to do it itself. */
@@ -499,6 +501,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "seen") return { ok: true, result: { taken: deps.seen?.(input) ?? false } };
   if (input.action === "arrange") return { ok: true, result: { taken: deps.arrange?.(input) ?? false } };
   if (input.action === "catalog") return { ok: true, result: { recorded: deps.takeCatalog?.(input) ?? false } };
+  if (input.action === "faults") return { ok: true, result: { recorded: (await deps.takeFaults?.(input)) ?? false } };
   if (input.action === "applied") return { ok: true, result: { recorded: (await deps.takeSetting?.(input)) ?? false } };
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;

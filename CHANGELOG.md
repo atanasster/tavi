@@ -63,6 +63,11 @@ change behaviour or stored data.
   tells you once when it stays away for more than 14 days, or as many as you set on its page or with `tavi device away`, which also
   turns off keeping those last figures. A leak, smoke or CO sensor may not be on such a device. Tavi 0.6.4 and before refuse such a manifest
   ([Device](docs/DEVICE.md#a-device-that-comes-and-goes)).
+- **A device may say which faults it has**, such as the codes of a car, in up to four lists that its manifest names. A chat says which
+  it has, none, or that it was not read yet, each as of when, and your heartbeat tells you of a new one, once until it was gone and
+  comes back. How much a list matters and how long a gone fault is kept are on the device's page and in `tavi device faults`. An admin
+  can let somebody who is no admin hear of the faults alone: the code and the day, never the hour. The device protocol is 20, and
+  Tavi 0.6.4 and before refuse such a manifest ([Device](docs/DEVICE.md#the-faults-a-device-has)).
 - **Setup finds a model at home.** *A model on this computer* reads what the computer is, names the model that fits, runs
   Ollama's own installer after a yes, and downloads the model with its progress; a download that is cut goes on by itself.
   Models are offered once each has been tried on a computer of that size: the first is Qwen 3.5 9B, on a Mac with an Apple

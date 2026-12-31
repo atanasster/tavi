@@ -21,6 +21,10 @@ import {
   DEVICE_MISSED_DAYS_MAX,
   DEVICE_PAGE_ID_MAX,
   isPageName,
+  FAULT_KEEPS,
+  FAULT_LEVELS,
+  type FaultKeep,
+  type FaultLevel,
 } from "@tavi/contracts";
 import { isLocale, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
@@ -69,6 +73,7 @@ const DEVICE_ACTIONS = [
   "setting",
   "approvals",
   "away",
+  "faults",
   "plug",
   "describe",
   "replace",
@@ -97,6 +102,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   rename: ["the device's id", "its new name"],
   approvals: ["the device's id", "on or off"],
   away: ["the device's id"],
+  faults: ["the device's id"],
   show: ["the device's id"],
   approve: ["the device's id"],
   area: ["the device's id"],
@@ -130,6 +136,7 @@ const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, readonly string[] | undefin
   button: ["what it asks"],
   setting: ["the setting", "its value"],
   away: ["after how many days"],
+  faults: ["one of its lists", "how much it matters"],
 };
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
@@ -307,14 +314,26 @@ Actions:
                              It is ${String(DEVICE_MISSED_DAYS)} until you say. The heartbeat has to be on
                              (tavi heartbeat on). --keep off keeps nothing of
                              what it said once tavi serve stops, and deletes
-                             what is kept. With neither, says how they are
-  permit <id> [--to <who> --can see,read,operate,look,presence,configure|none]
+                             what is kept, and so it does for a device that says
+                             which faults it has. With neither, says how they are
+  faults <id> [<list> <info|warn|critical|default>] [--board <board>]
+       [--keep month|year]
+                             The faults a device says it has, by the lists its
+                             description names, each with when it was read.
+                             With a list, say how much a new one in it matters:
+                             info tells nobody, warn is told by your heartbeat,
+                             critical has it look at once within its hours, and
+                             default is as its maker says. --keep: how long a
+                             fault is kept once it is gone (default: month)
+  permit <id> [--to <who> --can see,read,faults,operate,look,presence,configure|none]
                              Say what the chats of an admin (their name), or the
                              chat of another device (its name or id), may be told
                              of it: that it is there, what it measures, and
                              whether it senses somebody there. An admin who adds a
-                             device may read it; the rest is yours to say. With no
-                             --to, says how it is
+                             device may read it; the rest is yours to say. Somebody
+                             of the household who is no admin can be let hear of
+                             its faults alone, each by its day. With no --to, says
+                             how it is
   rule <id> [--when <event> <what it does> [--while <test>] | --remove <rule>]
                              Have something that happens at a device set
                              something off with no model asked. The event:
@@ -425,7 +444,8 @@ Options:
                              and not one held
   --keep <on|off>            (approve, accept, away) Whether the last value of
                              each reading of a device that comes and goes is
-                             kept, so that it is known while it is away
+                             kept, so that it is known while it is away, and
+                             the faults of one that says which it has
                              (default: on)
   --marked                   (approve, accept) You have looked at the texts that read
                              like an instruction or hide characters
@@ -604,6 +624,9 @@ export interface DeviceCliOptions {
   readonly missedAfterDays?: number | null;
   /** (approve, accept, away) Whether what it said last is kept. */
   readonly keepsSaid?: boolean;
+  /** (faults) One of its lists and how much a new fault in it matters, null for as its maker says; and how long one that is gone is kept. */
+  readonly faultList?: { readonly list: string; readonly level: FaultLevel | null };
+  readonly keepsFaults?: FaultKeep;
   /** (approvals) Whether that device may approve on its screen. */
   readonly deviceApprovals?: boolean;
   readonly deviceDirectory?: string;
@@ -832,6 +855,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     show: ["--format", "--data-dir"],
     approve: ["--digest", "--keep", "--format", "--data-dir"],
     away: ["--keep", "--format", "--data-dir"],
+    faults: ["--board", "--keep", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
     purpose: ["--format", "--data-dir"],
@@ -1129,7 +1153,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         marked: switches.has("--marked") ? (true as const) : undefined,
         sounding: switches.has("--sounding") ? (true as const) : undefined,
         missedAfterDays: action === "away" ? missedAfter(positionals[1]) : undefined,
-        keepsSaid: keptSaid(flags.get("--keep")),
+        keepsSaid: action === "faults" ? undefined : keptSaid(flags.get("--keep")),
+        faultList: action === "faults" ? faultListSaid(positionals.slice(1)) : undefined,
+        keepsFaults: action === "faults" ? faultsKept(flags.get("--keep")) : undefined,
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         manifestFile: action === "check-manifest" ? positionals[0] : action === "describe" ? positionals[waits ? 1 : 2] : undefined,
@@ -1172,6 +1198,21 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
 function questionLanguage(value: string | undefined): Locale | undefined {
   const known = SUPPORTED_LOCALES.find((locale) => locale === value);
   if (value !== undefined && known === undefined) throw new UsageError(`--lang takes one of ${SUPPORTED_LOCALES.join(", ")}`, DEVICE_USAGE);
+  return known;
+}
+
+/** What `device faults` says of a list: undefined where it was not said. */
+function faultListSaid([list, level]: readonly string[]): { readonly list: string; readonly level: FaultLevel | null } | undefined {
+  if (list === undefined) return undefined;
+  const known = FAULT_LEVELS.find((one) => one === level);
+  if (known === undefined && level !== "default")
+    throw new UsageError(`device faults takes a list and one of ${FAULT_LEVELS.join(", ")}, default`, DEVICE_USAGE);
+  return { list, level: known ?? null };
+}
+
+function faultsKept(value: string | undefined): FaultKeep | undefined {
+  const known = FAULT_KEEPS.find((one) => one === value);
+  if (value !== undefined && known === undefined) throw new UsageError(`--keep takes ${FAULT_KEEPS.join(" or ")} for faults`, DEVICE_USAGE);
   return known;
 }
 

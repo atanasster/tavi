@@ -10,14 +10,16 @@ import type { AsyncRepository } from "./persistence-types.js";
 
 /**
  * What a permit allows, each for itself:
- * - `see`: that it is there, where it stands and what it can do. It comes with every other.
- * - `read`: what it measures, and how it is.
+ * - `see`: that it is there, where it stands and what it can do. It comes with every other but `faults`.
+ * - `read`: what it measures, and how it is, its faults too.
+ * - `faults`: the faults it has now, and nothing more: the code, its list and the day it was read. It is the one that a person
+ *   who is no admin may have, so it brings no other with it.
  * - `operate`: have it say or show something with nobody asked first. Without it a person is, each time.
  * - `look`: look through its camera with nobody asked first. No other gives it: a picture of a room says more than all it measures.
  * - `presence`: whether it senses somebody there, which is no reading of a room: it says who is home.
  * - `configure`: change its settings, such as its volume, with nobody asked about one that is only a preference.
  */
-export const PERMITS = ["see", "read", "operate", "look", "presence", "configure"] as const;
+export const PERMITS = ["see", "read", "faults", "operate", "look", "presence", "configure"] as const;
 export type Permit = (typeof PERMITS)[number];
 
 export const PermitHolderSchema = z.discriminatedUnion("kind", [
@@ -40,9 +42,15 @@ export type DevicePermit = Readonly<z.infer<typeof DevicePermitSchema>>;
 /** What the admin who lets a device in may do with it from then on, until somebody says otherwise. */
 export const PERMITS_AT_FIRST: readonly Permit[] = ["see", "read"];
 
-/** `can` in its order, each once, and `see` with any other. */
+/** What a person of the household who is no admin may be let do. */
+export const PERMITS_FOR_MEMBERS: readonly Permit[] = ["faults"];
+
+/** `can` in its order, each once, and `see` with any other but `faults`. */
 export const permitsWhole = (can: readonly Permit[]): readonly Permit[] =>
-  can.length === 0 ? [] : PERMITS.filter((one) => one === "see" || can.includes(one));
+  PERMITS.filter((one) => can.includes(one) || (one === "see" && can.some((other) => other !== "faults")));
+
+/** Whether what one may do with a device has them told of its faults. */
+export const hearsOfFaults = (can: readonly Permit[]): boolean => can.includes("read") || can.includes("faults");
 
 export const samePermitHolder = (one: PermitHolder, other: PermitHolder): boolean => one.kind === other.kind && one.id === other.id;
 

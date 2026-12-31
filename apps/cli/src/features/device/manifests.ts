@@ -194,6 +194,7 @@ function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["decla
     events: bodies.flatMap(({ events }) => (events ?? []).map(({ id }) => id)),
     tools: bodies.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name)),
     settings: settingsIn(manifest).map(({ setting }) => setting.id),
+    faults: (manifest.faults ?? []).map(({ id }) => id),
     buttons: bodies.flatMap(({ capabilities }) => buttonIds(capabilities)),
     confirms: bodies.flatMap(({ capabilities }) => confirmButtons(capabilities)),
     ...(comesAndGoes(manifest) ? { comes: true } : {}),

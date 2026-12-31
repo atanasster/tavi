@@ -735,6 +735,38 @@ export const settings = {
     "Последната стойност на всяко измерване и кога е била такава, за времето, когато го няма. Който я чете, разбира кога устройството е използвано последно, а значи и кога някой е бил навън. Изключването изтрива запазеното.",
   "settings.hardware.keepsAsk":
     "Това устройство идва и си отива. Tavi пази последната стойност на всяко негово измерване и кога е била такава, за времето, когато го няма. Който я чете, разбира кога устройството е използвано последно, а значи и кога някой е бил навън.",
+  "settings.hardware.keepsBoth": "Пази последно казаното",
+  "settings.hardware.keepsBothHelp":
+    "Последната стойност на всяко измерване, за времето, когато го няма, и повредите му, всяка с кога е била. Който ги чете, разбира кога устройството е използвано, а значи и кога някой е бил навън. Изключването изтрива запазеното.",
+  "settings.hardware.keepsBothAsk":
+    "Това устройство идва и си отива и казва какви повреди има. Tavi пази последната стойност на всяко негово измерване, за времето, когато го няма, и повредите му, всяка с кога е била. Който ги чете, разбира кога устройството е използвано, а значи и кога някой е бил навън.",
+  "settings.hardware.keepsFaults": "Пази повредите му",
+  "settings.hardware.keepsFaultsHelp":
+    "Всяка повреда, кога е била за пръв и за последен път и откога я няма. Времената показват кога устройството е използвано. Изключването изтрива запазеното.",
+  "settings.hardware.keepsFaultsAsk":
+    "Това устройство казва какви повреди има. Tavi пази всяка от тях: кога е била за пръв и за последен път и откога я няма. Времената показват кога устройството е използвано.",
+  "settings.hardware.faults": "Повреди",
+  "settings.hardware.faultsAbout":
+    "Кодовете, които е имало при последната си проверка. Tavi не казва какво значи някой от тях за безопасността ти. Времената показват кога е използвано.",
+  "settings.hardware.faultLists": "Списъци с повреди",
+  "settings.hardware.faultsNone": "Няма",
+  "settings.hardware.faultsNotNamed": "Има, но не ги е изброило",
+  "settings.hardware.faultsNotRead": "Още не са прочетени",
+  "settings.hardware.faultsRead": "Прочетено: {when}.",
+  "settings.hardware.faultsMore": "Има повече, отколкото изброява, затова никоя не се смята за изчезнала.",
+  "settings.hardware.faultSince": "от {when}",
+  "settings.hardware.faultBack": { one: "върнала се е {count} път", other: "върнала се е {count} пъти" },
+  "settings.hardware.faultGone": "няма я от {when}",
+  "settings.hardware.faultTell": "Нова в „{title}“",
+  "settings.hardware.faultTellHelp":
+    "Казва ти го пулсът, ако чатовете ти може да четат устройството: веднъж, и пак само ако е изчезнала и се е върнала.",
+  "settings.hardware.faultTell.critical": "Кажи ми скоро",
+  "settings.hardware.faultTell.warn": "Кажи ми",
+  "settings.hardware.faultTell.info": "Само когато питам",
+  "settings.hardware.faultTellMade": "{words} (изборът на производителя)",
+  "settings.hardware.faultKeep": "Пази изчезнала повреда",
+  "settings.hardware.faultKeep.month": "30\u00a0дни",
+  "settings.hardware.faultKeep.year": "Една година",
   "settings.hardware.whose": "Чие е?",
   "settings.hardware.whose.everyone": "На всички вкъщи",
   "settings.hardware.whose.new":
@@ -1045,11 +1077,14 @@ export const settings = {
   "settings.rules.figure": "Числото",
   "settings.hardware.permitsHint":
     "Отметнатото става, без да те питам. Може да се разреши само на личните разговори на администратор и на разговора на устройство: никога на такъв, който и други четат, нито на член. Дали има някого е отделен избор, защото казва кога някой си е вкъщи.",
+  "settings.hardware.permitsMember":
+    "Това устройство казва какви повреди има и те може да се казват и на разговорите на член: кодът и денят, никога часът.",
   "settings.hardware.permitPerson": "Разговорите на {who}",
   "settings.hardware.permitDevice": "Разговорът на {who}",
   "settings.hardware.permitItself": "Собственият му разговор",
   "settings.hardware.permitSee": "Знае за него",
   "settings.hardware.permitRead": "Чете го",
+  "settings.hardware.permitFaults": "Научава повредите му",
   "settings.hardware.permitOperate": "Ползва го",
   "settings.hardware.permitConfigure": "Настройва го",
   "settings.hardware.permitLook": "Гледа през камерата му",
@@ -1444,6 +1479,7 @@ export const settings = {
   "settings.deed.desktopObserve": "Да гледам приложения на твоя Mac",
   "settings.deed.devices": "Да ползвам устройствата вкъщи",
   "settings.deed.devicesCall": "Да карам устройство вкъщи да направи нещо",
+  "settings.deed.devicesDescribe": "Да проверявам какво е устройство вкъщи",
   "settings.deed.devicesSet": "Да променям настройките на устройство вкъщи",
   "settings.deed.display": "Да показвам неща на устройствата вкъщи",
   "settings.deed.files": "Да чета и променям файлове в папките си",

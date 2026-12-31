@@ -163,8 +163,9 @@ export function manifestTexts(manifest: DeviceManifest): readonly { readonly poi
   };
   add("/about", manifest.about);
   body("", manifest);
-  for (const list of ["catalogs", "settings", "questions"] as const)
+  for (const list of ["catalogs", "settings", "questions", "faults"] as const)
     for (const [index, item] of (manifest[list] ?? []).entries()) add(`/${list}/${String(index)}/title`, item.title);
+  for (const [index, { about }] of (manifest.faults ?? []).entries()) add(`/faults/${String(index)}/about`, about);
   for (const [index, setting] of (manifest.settings ?? []).entries())
     if ("unit" in setting) add(`/settings/${String(index)}/unit`, setting.unit);
   for (const [index, part] of (manifest.parts ?? []).entries()) body(`/parts/${String(index)}`, part);

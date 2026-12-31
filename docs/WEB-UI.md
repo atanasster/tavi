@@ -273,6 +273,10 @@ you. The line opens the device's own page, which has an address of its own (`/se
 - **When it is away**, for a device that [comes and goes](DEVICE.md#a-device-that-comes-and-goes), such as one in a car: after how many
   days away your [heartbeat](HEARTBEAT.md) tells you of it, or never, with a word where that is off, and whether what it last measured is kept. The page says since when it is away, and shows
   its last figures as those of that time. The switch is beside **Approve** as well, on at first.
+- **Faults**, for a device that [says which it has](DEVICE.md#the-faults-a-device-has): for each of its lists the codes in it and when it
+  was read, "None" where it looked and found none, that it has some it did not name, or that it was not read yet, with the times of each code, also of those that are
+  gone, under **Details**. For each list you choose what a new one does: **Tell me soon**, **Tell me** or **Only when I ask**. Below
+  are whether they are kept, and for how long one that is gone is. The page says that the times show when the device was in use.
 - **Each door, window, leak, smoke or carbon monoxide sensor** has a group of its own, with its room and a name you
   give it ("Under the sink"). A sensor of whether somebody is there has a room.
 - **Screen**, for a device that has one: for each kind of reading in your home, whether its screen shows it always,
@@ -281,7 +285,8 @@ you. The line opens the device's own page, which has an address of its own (`/se
 - **Who can use it**: a table with a line for each admin and each other device, where you tick whether their chats
   know the device is there, read what it measures, have it say, show and do things without asking you first, look
   through its camera without asking you first (where it has one), change its preferences without asking you first
-  (where it has settings), and learn whether it senses somebody there
+  (where it has settings), learn whether it senses somebody there, and be told its faults (where it says which it has). Each member of the household
+  has a line there too, with that last one alone: the code and the day, never the hour
   ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Below it are the only tools its own chat may use, and which
   other devices, and which chats with a short name, that chat may tell or ask something
   ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).

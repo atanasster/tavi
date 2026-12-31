@@ -1348,6 +1348,51 @@ END`);
       db.exec("ALTER TABLE tavi_devices ADD COLUMN missed_after_days INTEGER DEFAULT 14");
     },
   },
+  {
+    // The faults a device said it has. A list has a row of its own, by which one that was read and held none is told from one
+    // that was not read yet. `part`: the board, '' for a device that is one thing. `source`: which part of the device has the
+    // list, '' where it says none. `board_since`: the `added_at` of the board that sent it. `first_at`: when the first list of
+    // that part came. `gone_since`: NULL while the fault is there. `came_json`: the row of news it is told in; `news` and
+    // `back`: how often its coming back was told. What a person said of a list outlives what is kept of it.
+    id: "0066_device_faults",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_device_fault_lists (
+  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  part       TEXT NOT NULL,
+  list       TEXT NOT NULL,
+  source     TEXT NOT NULL,
+  read_at    TEXT NOT NULL,
+  board_since TEXT,
+  first_at   TEXT NOT NULL,
+  more       INTEGER NOT NULL,
+  PRIMARY KEY (device_id, part, list, source)
+)`);
+      db.exec(`CREATE TABLE tavi_device_faults (
+  device_id   TEXT NOT NULL,
+  part        TEXT NOT NULL,
+  list        TEXT NOT NULL,
+  source      TEXT NOT NULL,
+  code        TEXT NOT NULL,
+  first_seen  TEXT NOT NULL,
+  last_seen   TEXT NOT NULL,
+  gone_since  TEXT,
+  times_back  INTEGER NOT NULL,
+  came_json   TEXT NOT NULL,
+  news        INTEGER NOT NULL,
+  back        INTEGER NOT NULL,
+  PRIMARY KEY (device_id, part, list, source, code),
+  FOREIGN KEY (device_id, part, list, source) REFERENCES tavi_device_fault_lists (device_id, part, list, source) ON DELETE CASCADE
+)`);
+      db.exec(`CREATE TABLE tavi_device_fault_levels (
+  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  part       TEXT NOT NULL,
+  list       TEXT NOT NULL,
+  level      TEXT NOT NULL,
+  PRIMARY KEY (device_id, part, list)
+)`);
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN keeps_faults TEXT NOT NULL DEFAULT 'month'");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1680,6 +1725,9 @@ export const APPLICATION_TABLES = [
   "tavi_device_rules",
   "tavi_device_settings",
   "tavi_device_last",
+  "tavi_device_fault_lists",
+  "tavi_device_faults",
+  "tavi_device_fault_levels",
   "tavi_home_clock",
   "tavi_home_series",
   "tavi_home_stretches",

@@ -107,6 +107,22 @@ describe("Settings → Home devices", () => {
     expect(unit.asked.at(-1)).toMatchObject({ action: "accept", into: "greenhouse", keepsSaid: true });
   });
 
+  it("asks the same of one that says which faults it has, in the words of what is kept", async () => {
+    const asks = async (over: object) => {
+      unmountAll();
+      const page = await hardware({ at: "greenhouse", review: { ...pending, declares: { ...declares, ...over } } });
+      return { ...page, said: page.view.querySelector(".hardware-review")?.textContent };
+    };
+    const { said, asked, view, press } = await asks({ faults: ["stored", "pending"] });
+    expect(said).toContain("stored, pending");
+    expect(said).toContain("Tavi keeps each of them: when it was first and last there");
+    await clickSettled(view.querySelector('.hardware-review [role="switch"]'));
+    await press("Approve");
+    expect(asked).toEqual([{ action: "approve", id: "greenhouse", digest: DIGEST, board: "ear", keepsSaid: false }]);
+    expect((await asks({ faults: ["stored"], comes: true })).said).toContain("This device comes and goes, and says which faults it has");
+    expect((await asks({})).view.querySelector('.hardware-review [role="switch"]')).toBeNull();
+  });
+
   it("approves without a word on what is kept where the person says none, and goes by the last word they said", async () => {
     const comes = { ...declares, comes: true as const };
     const reviews = ["reader", "tracker"].map((board, at) => ({

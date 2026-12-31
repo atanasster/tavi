@@ -110,6 +110,9 @@ import { deviceMovers, type Movers } from "../features/device/movers.js";
 import { controllerSocket } from "../features/door/motion-tunnel.js";
 import { letConfigureAlways, registerDeviceSetTool } from "../features/device/set-tool.js";
 import { lastValues, type LastValues } from "../features/device/last-values.js";
+import { deviceFaults, type DeviceFaults } from "../features/device/faults.js";
+import { hearsFaults, type FaultsHeard } from "../features/device/faults-told.js";
+import { permitsOf } from "../features/device/permits.js";
 import { deviceSettings, type DeviceSettings } from "../features/device/settings.js";
 import {
   deviceChatOf,
@@ -1090,9 +1093,15 @@ export async function serve(
       DEVICE_SIGNALS_SOURCE,
       deviceSignalsSource(async (whose) => {
         if (whose.workspaceId !== state.target.workspaceId) return undefined;
-        const watched = (await reach.devices(whose)).filter(({ can }) => can.includes("read"));
-        if (watched.length === 0) return undefined;
-        return [watched, await listenedOf(runtime, state)];
+        const [reached, faultsAlone] = await Promise.all([reach.devices(whose), reach.faultsAlone(whose)]);
+        const heard = reached.flatMap(({ can, device, faults }): readonly FaultsHeard[] => {
+          const hears = hearsFaults(can);
+          return faults === undefined || hears === undefined ? [] : [{ device, faults, mayRead: hears === "times" }];
+        });
+        const read = reached.filter(({ can }) => can.includes("read"));
+        const faults = [...heard, ...faultsAlone.map((one) => ({ ...one, mayRead: false }))];
+        if (read.length + faults.length === 0) return undefined;
+        return { read, faults, listened: await listenedOf(runtime, state) };
       }),
       "builtin",
     );
@@ -1422,7 +1431,10 @@ export async function serve(
         deviceQoses.get(runtime)?.stop();
         clearInterval(heldRescoring.get(runtime));
         // How old its figures are is told by the owner's clock, so before that is put back.
-        await withDeadline(lastValuesOwned.get(runtime)?.stop() ?? Promise.resolve(), remaining());
+        await withDeadline(
+          Promise.all([lastValuesOwned.get(runtime)?.stop(), faultsOwned.get(runtime)?.stop()]).then(() => undefined),
+          remaining(),
+        );
         // The stepped time is the process's: the next owner in it starts from real time. The folder keeps the step.
         if (simulatedClockFolders.has(runtime)) OWNER_TIME.reset();
         stopSensorSources(runtime);
@@ -1778,6 +1790,41 @@ function lastValuesOf(runtime: TaviRuntime): LastValues {
   return made;
 }
 
+/** What each owner knows of the faults its devices say they have. */
+const faultsOwned = new WeakMap<TaviRuntime, DeviceFaults>();
+function faultsOf(runtime: TaviRuntime): DeviceFaults {
+  const made =
+    faultsOwned.get(runtime) ??
+    deviceFaults({
+      registry: runtime.devices,
+      kept: runtime.store.asPort().repositories.deviceFaults,
+      now: () => runtime.clock.now(),
+      critical: (id) => {
+        whoeverReads(runtime, id).then(
+          (people) => {
+            for (const principalId of people)
+              runtime.heartbeat.host()?.wake(DEFAULT_WORKSPACE_ID, principalId, { reason: "fault", mode: "now" });
+          },
+          (error: unknown) =>
+            runtime.logger.warn("a device's new fault could not wake the heartbeat", { device: id, error: errorMessage(error) }),
+        );
+      },
+      warn: (message, fields) => runtime.logger.warn(message, fields),
+    });
+  faultsOwned.set(runtime, made);
+  return made;
+}
+
+/**
+ * The people who may read device `id`, whose heartbeats look at once where it says something critical. Not those who hear of its
+ * faults alone: they are told the day, and a word at once would say the hour. Their next look has it.
+ */
+async function whoeverReads(runtime: TaviRuntime, id: string): Promise<readonly string[]> {
+  const { people, permits } = runtime.store.asPort().repositories;
+  const holders = await permitsOf({ people, permits }, runtime.devices.list(), { id, hasFaults: false });
+  return holders.flatMap(({ holder, can }) => (holder.kind === "person" && can.includes("read") ? [holder.id] : []));
+}
+
 /** `device` as it is asked after: what it last said, and what is approved of it. */
 async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<AskedDevice> {
   const approved = await approvedOf(runtime.devices, device);
@@ -1800,9 +1847,11 @@ const listenedOf = async (runtime: TaviRuntime, state: DispatchState): Promise<L
 async function watchedNow(runtime: TaviRuntime, state: DispatchState, device: DeviceRecord): Promise<WatchedDevice> {
   const door = await doorOf(runtime, state);
   const asked = await askedAfter(runtime, device);
+  const faults = await faultsOf(runtime).of(device, asked.approved);
   return {
     ...asked,
     device,
+    ...definedOnly({ faults }),
     states: statesOn(runtime, device.id, asked.approved),
     health: door.healthOf(device.id),
     connected: (await state.namedEndpoints)?.has(device.id) === true && runtime.deviceCards.watched(device.id),
@@ -1825,6 +1874,7 @@ async function openNamedDevices(
   const { devices, logger } = runtime;
   forgetBoardsGone(runtime);
   lastValuesOf(runtime);
+  faultsOf(runtime);
   clearHeldAnew(runtime);
   return await openNamedEndpoints(
     devices,
@@ -6037,6 +6087,7 @@ async function dispatchCommand(
           left: leftReminders({ repositories, holderOf: (id) => runtime.holders.of(id), now: () => runtime.clock.now() }),
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
+          faults: faultsOf(runtime),
           watches: homeWatches({ ...ofHome, states }),
           home: homePart({
             ...ofHome,
@@ -6697,6 +6748,7 @@ async function dispatchCommand(
                 const isIts = part === null ? parts.length === 0 : parts.some((one) => one.part === part);
                 return isIts && runtime.deviceCatalogs.taken(named.id, part, piece, runtime.clock.now());
               },
+              takeFaults: async ({ action: _action, part = null, ...piece }) => await faultsOf(runtime).taken(named.id, part, piece),
               chart: async ({ action: _action, ...chart }) => await homeScreensOf(runtime).chart(named.id, workspaceId, chart),
               ...pagesOn(named.id),
               pagesHoldChanged: () => runtime.devicePages.holdsChanged(named.id),

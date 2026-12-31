@@ -48,7 +48,7 @@ export function checkManifest(path: string, bytes: Uint8Array): ManifestReport {
 /** What the device, or a part of it, declares; the device's settings are said with the device. */
 const offers = (
   { capabilities, readings, events, tools }: Pick<DeviceManifest, "capabilities" | "readings" | "events" | "tools">,
-  settings: readonly string[] = [],
+  { settings = [], faults = [] }: { readonly settings?: readonly string[]; readonly faults?: readonly string[] } = {},
 ): string =>
   offersText({
     capabilities: Object.entries(capabilities ?? {}).flatMap(([kind, value]) => (value === undefined ? [] : [kind])),
@@ -56,6 +56,7 @@ const offers = (
     events: (events ?? []).map(({ id }) => id),
     tools: (tools ?? []).map(({ name }) => name),
     settings,
+    faults,
     buttons: buttonIds(capabilities),
     confirms: confirmButtons(capabilities),
   });
@@ -121,10 +122,10 @@ export function manifestReportText(report: ManifestReport): string {
   lines.push(
     `  ${madeAs(device)}`,
     ...(about === undefined ? [] : [`  "${manifestWords(about)}"`]),
-    `  declares ${offers(
-      manifest,
-      settingsIn(manifest).map(({ setting }) => setting.id),
-    )}`,
+    `  declares ${offers(manifest, {
+      settings: settingsIn(manifest).map(({ setting }) => setting.id),
+      faults: (manifest.faults ?? []).map(({ id }) => id),
+    })}`,
     ...(parts ?? []).map((part) => `  part ${part.id}: ${offers(part)}`),
     ...(comesAndGoes(manifest)
       ? [

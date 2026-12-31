@@ -219,7 +219,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -670,7 +675,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -781,7 +791,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -895,7 +910,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -1005,7 +1025,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -1117,7 +1142,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -1291,7 +1321,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -1434,7 +1469,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -1670,6 +1710,164 @@
       "rule": "manifest.range"
     },
     {
+      "name": "the faults a car's reader reads",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "car-reader",
+          "title": "Car reader"
+        },
+        "capabilities": {
+          "power": {
+            "source": "battery"
+          },
+          "reach": {
+            "mode": "comes"
+          }
+        },
+        "readings": [
+          {
+            "id": "car.fuel",
+            "quantity": "fuelPct",
+            "unit": "%",
+            "min": 0,
+            "max": 100
+          },
+          {
+            "id": "car.battery",
+            "quantity": "batteryV",
+            "unit": "V"
+          }
+        ],
+        "faults": [
+          {
+            "id": "stored",
+            "title": "Stored faults",
+            "level": "warn",
+            "about": "OBD-II trouble codes"
+          },
+          {
+            "id": "pending",
+            "title": "Seen once",
+            "level": "info"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "faults named one by one",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "faults": [
+          "overheated"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "five lists of faults",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "faults": [
+          {
+            "id": "f0",
+            "title": "Faults",
+            "level": "warn"
+          },
+          {
+            "id": "f1",
+            "title": "Faults",
+            "level": "warn"
+          },
+          {
+            "id": "f2",
+            "title": "Faults",
+            "level": "warn"
+          },
+          {
+            "id": "f3",
+            "title": "Faults",
+            "level": "warn"
+          },
+          {
+            "id": "f4",
+            "title": "Faults",
+            "level": "warn"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "a list of faults with no title",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "faults": [
+          {
+            "id": "stored",
+            "level": "warn"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "faults of a level there is not",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "faults": [
+          {
+            "id": "stored",
+            "title": "Stored faults",
+            "level": "alarm"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "two lists of faults of one id",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "faults": [
+          {
+            "id": "stored",
+            "title": "One",
+            "level": "warn"
+          },
+          {
+            "id": "stored",
+            "title": "Two",
+            "level": "info"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.unique"
+    },
+    {
       "name": "a rule it suggests",
       "definition": "DeviceManifest",
       "value": {
@@ -1782,7 +1980,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -1897,7 +2100,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2011,7 +2219,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2179,7 +2392,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2291,7 +2509,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2403,7 +2626,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2516,7 +2744,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2631,7 +2864,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2746,7 +2984,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -2930,7 +3173,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {
@@ -3920,7 +4168,12 @@
           }
         ],
         "faults": [
-          "overheated"
+          {
+            "id": "tripped",
+            "title": "Tripped",
+            "level": "critical",
+            "about": "What its servos say: H is heat, L is load."
+          }
         ],
         "catalogs": [
           {

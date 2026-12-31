@@ -250,7 +250,11 @@ Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
 `motion.*` and `sensors.*`, and what reads the home's devices and says who is
 in, `devices.*` and `home.sensors`, are denied, no rule lifts that, and a member's chat has its own working folder with
 no folder of the computer attached. `reach.list` is theirs too, and lists only
-their chats, since a member's chats reach no device. Somebody who
+their chats, since a member's chats reach no device but as follows. One thing an admin may let a
+member have: of a device that says which faults it has, those alone, by the code
+and the day ([DEVICE.md](DEVICE.md#the-faults-a-device-has)). Only then is
+`devices.read` theirs, which answers them nothing else, `reach.list` names such a
+device, without where it is, and every other tool of the devices stays denied. Somebody who
 stops being an admin loses both at once.
 
 In a chat that is shared, a turn is whoever sent it: it runs with that person's

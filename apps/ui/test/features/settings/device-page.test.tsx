@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { DeviceReading, DeviceWatch, HardwareHome, ShownDeviceSetting } from "@tavi/contracts";
+import type { DeviceReading, DeviceWatch, HardwareFaultList, HardwareHome, ShownDeviceSetting } from "@tavi/contracts";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -7,7 +7,7 @@ import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick } from "../../pick.js";
 import { button, clickSettled, fill, settle, unmountAll } from "../../support/dom.js";
 import { AT, device, DIGEST, ear, facts, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
-import { groupOf, rowIn } from "../../support/setting-rows.js";
+import { groupOf, rowIn, rowNames } from "../../support/setting-rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -139,6 +139,65 @@ describe("Settings → Home devices, a device's page", () => {
     expect(await about({ ...untold, missedAfterDays: null })).not.toContain("You are not told now");
     unmountAll();
     expect((await hardware({ at: "hall" })).view.textContent).not.toContain(GROUP);
+  });
+
+  it("says which faults a device has, with their times, and takes how much a new one matters and what is kept", async () => {
+    const later = "2026-12-20T09:30:00.000Z";
+    const fault = { code: "P0420", firstSeen: AT, lastSeen: later, goneSince: null, timesBack: 2 };
+    const faults: readonly HardwareFaultList[] = [
+      {
+        ...{ board: null, id: "stored", title: "Stored faults", level: "warn", made: "critical" },
+        read: [
+          { from: "7E8", at: later, more: true, faults: [fault, { ...fault, code: "P0171", goneSince: later, timesBack: 0 }] },
+          { from: "7E9", at: later, faults: [] },
+          { from: "7EA", at: later, more: true, faults: [] },
+        ],
+      },
+      { board: null, id: "pending", title: "Seen this trip", level: "info", read: [] },
+    ];
+    const boiler = device("boiler", "Boiler", { hasFaults: true });
+    const { view, asked } = await hardware({ at: "boiler", devices: [boiler], faults });
+    const GROUP = "Faults";
+    const row = (name: string) => rowOf(view, name, GROUP);
+    expect(row("Stored faults · 7E8").querySelector(".setting-value")?.textContent).toBe("P0420");
+    expect(row("Stored faults · 7E8").textContent).toMatch(/As read .*20 Dec.*none of them is taken as gone/u);
+    expect([...row("Stored faults · 7E8").querySelectorAll("li")].map((one) => one.textContent)).toEqual([
+      expect.stringMatching(/^P0420: since .+ · came back 2 times$/u),
+      expect.stringMatching(/^P0171: since .+ · gone since .*20 Dec.+$/u),
+    ]);
+    // None is not the same as not looked yet.
+    expect(row("Stored faults · 7E9").textContent).toContain("None");
+    expect(row("Seen this trip").textContent).toContain("Not read yet");
+    // Nor is that it named none of those it has.
+    expect(row("Stored faults · 7EA").querySelector(".setting-value")?.textContent).toBe("Some, which it did not name");
+    expect(row("Seen this trip").textContent).not.toContain("None");
+    expect(groupOf(view, GROUP).textContent).toContain("The times show when it was in use.");
+
+    const matters = combo(view, "A new one in Stored faults", GROUP);
+    expect(matters?.textContent).toContain("Tell me");
+    // The maker's own level is nobody's choice: it is given back to them.
+    await pick(matters, "critical");
+    await pick(combo(view, "A new one in Seen this trip", GROUP), "critical");
+    await pick(combo(view, "Keep one that is gone", GROUP), "year");
+    await clickSettled(row("Keep its faults").querySelector('[role="switch"]'));
+    expect(asked).toEqual([
+      { action: "faults", id: "boiler", list: "stored", level: null },
+      { action: "faults", id: "boiler", list: "pending", level: "critical" },
+      { action: "faults", id: "boiler", keeps: "year" },
+      { action: "away", id: "boiler", keepsSaid: false },
+    ]);
+    // Nothing is kept: then there is nothing to say for how long.
+    expect(rowNames(groupOf(view, GROUP))).not.toContain("Keep one that is gone");
+    unmountAll();
+    // One that comes and goes is asked once for all that it says, and one that says no faults for none.
+    const car = await hardware({ at: "boiler", devices: [{ ...boiler, comes: {} }], faults });
+    expect(rowNames(groupOf(car.view, "When it is away"))).toContain("Keep what it last said");
+    expect(rowNames(groupOf(car.view, GROUP))).not.toContain("Keep its faults");
+    unmountAll();
+    const gone = await hardware({ at: "boiler", devices: [boiler], refuse: { faults: { code: "UNAVAILABLE", message: "No faults now" } } });
+    expect(gone.view.textContent).toContain("No faults now");
+    unmountAll();
+    expect(rowNames((await hardware({ at: "hall" })).view)).not.toContain("Keep its faults");
   });
 
   it("is named as it is typed, and keeps what was refused", async () => {

@@ -44,6 +44,17 @@ describe("whose chats reach which device", () => {
     expect(await permits.list(HALL)).toEqual([]);
   });
 
+  it("lets one hear of a device's faults and of nothing else: not even that it is there", async () => {
+    const { devices, permits } = opened();
+    await devices.add(device("car"), AT);
+    const sam: PermitHolder = { kind: "person", id: "sam" };
+    expect(await permits.set({ holder: sam, device: "car", can: ["faults"] }, AT)).toMatchObject({ can: ["faults"] });
+    expect(await permits.list(sam)).toEqual([{ holder: sam, device: "car", can: ["faults"] }]);
+    expect(await permits.set({ holder: ADMIN, device: "car", can: ["operate", "faults"] }, AT)).toMatchObject({
+      can: ["see", "faults", "operate"],
+    });
+  });
+
   it("lets the main admin alone read the devices a home had before there were permits", () => {
     const db = new Database(":memory:");
     try {

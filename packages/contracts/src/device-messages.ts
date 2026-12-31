@@ -13,6 +13,7 @@ import {
   flatValues as flat,
   u32,
 } from "./device-calls.js";
+import { faultPiece } from "./device-faults.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { settingApplied, settingAsked } from "./device-settings.js";
 import { SetupCodeSchema } from "./join.js";
@@ -62,6 +63,9 @@ export const EventMessageSchema = z.strictObject({ type: z.literal("event"), id:
 
 /** What one of its catalogs holds now. */
 export const CatalogMessageSchema = z.strictObject({ type: z.literal("catalog"), ...catalogPiece });
+
+/** The codes in one of its lists of faults, as it read them last: each list as the device connects, and once it reads it again. */
+export const FaultsMessageSchema = z.strictObject({ type: z.literal("faults"), ...faultPiece });
 
 /** The key exchanges a join may run. The first is Espressif's provisioning session, its security 2, unchanged. */
 export const JOIN_SUITES = ["esp-security2"] as const;
@@ -139,10 +143,6 @@ export const DraftConditionMessageSchema = z.strictObject({
       reason: z.enum(CALL_REASONS).optional(),
     })
     .optional(),
-  faults: z
-    .array(z.strictObject({ code: declared, level: z.enum(["info", "warn", "critical"]) }))
-    .max(4)
-    .optional(),
   area: LinkNameSchema.optional(),
   /** Its own declared states, by id. */
   states: z.record(declared, declared).optional(),
@@ -201,6 +201,7 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("catalog", "CatalogMessage", CatalogMessageSchema, "device", both, "what a list of its own holds"),
   entry("set", "SetMessage", SetMessageSchema, "server", both, "the value wanted for a setting"),
   entry("applied", "AppliedMessage", AppliedMessageSchema, "device", both, "the value in force"),
+  entry("faults", "FaultsMessage", FaultsMessageSchema, "device", both, "the codes in one of its lists of faults"),
   entry("released", "ReleasedMessage", ReleasedMessageSchema, "server", ["link"], "the household removed it"),
   entry("who", "JoinWho", JoinWhoSchema, "server", ["join"], "ask a unit what it is"),
   entry("unit", "JoinUnit", JoinUnitSchema, "device", ["join"], "what a unit says of itself"),

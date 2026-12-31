@@ -51,7 +51,7 @@ export async function chatsCommand(deps: ChatsDependencies, payload: ChatsPayloa
   const asker = { kind: "person", id: asking } as const;
   const held = known.length === 0 ? [] : await deps.repositories.permits.list(asker);
   /** Whether the asker may use a device at all, which their chats need besides. */
-  const mayUse = (id: string): boolean => permittedOn(asker, id, held.find(({ device }) => device === id)?.can ?? []).length > 0;
+  const mayUse = (id: string): boolean => permittedOn(asker, id, held.find(({ device }) => device === id)?.can ?? []).includes("see");
   const devices: ReachableDevice[] = [];
   for (const device of known) {
     const { id, handle, name } = device;

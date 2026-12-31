@@ -2,6 +2,7 @@ import { sinceDeviceProtocol } from "./device-since.js";
 import { z } from "zod";
 
 import { callAccept, callProgress, callResult, catalogPiece } from "./device-calls.js";
+import { faultPiece } from "./device-faults.js";
 import { settingApplied } from "./device-settings.js";
 import { HOME_CHART_ASK, HomeChartSchema } from "./home-charts.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
@@ -56,6 +57,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   accept: { id: 15 },
   progress: { id: 15 },
   catalog: { id: 15 },
+  faults: { list: 20 },
   applied: { id: 15 },
   result: { id: 15 },
   card: { cardId: 13 },
@@ -749,8 +751,9 @@ export type DeviceCardAnswer = (typeof DEVICE_CARD_ANSWERS)[number];
 export const DeviceCardResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceCardResult = z.infer<typeof DeviceCardResultSchema>;
 /**
- * What `device accept`, `device progress`, `device result` and `device catalog` answer. `recorded: false`: nothing of that
- * id is open for this device; or, of a list, the piece does not follow the last.
+ * What `device accept`, `device progress`, `device result`, `device catalog` and `device faults` answer. `recorded: false`:
+ * nothing of that id is open for this device; or, of a list, the piece does not follow the last. Faults are not taken either
+ * before a person approved a manifest that has their list: whoever has them sends them again later.
  */
 export const DeviceCallAnswerResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceCallAnswerResult = z.infer<typeof DeviceCallAnswerResultSchema>;
@@ -938,6 +941,11 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   sinceDeviceProtocol(15, z.strictObject({ action: z.literal("result"), ...callResult })),
   /** What a list that its manifest, or that of its board `part`, declares holds now (device protocol 15). */
   sinceDeviceProtocol(15, z.strictObject({ action: z.literal("catalog"), part: LinkNameSchema.optional(), ...catalogPiece })),
+  /**
+   * The faults it has, of one of the lists that its manifest, or that of its board `part`, declares, as they were read `ageS`
+   * ago (device protocol 20).
+   */
+  sinceDeviceProtocol(20, z.strictObject({ action: z.literal("faults"), part: LinkNameSchema.optional(), ...faultPiece })),
   /**
    * What is in force of a setting that its manifest, or that of its board `part`, declares: of each as the device begins
    * to watch, of one that was changed at the device, and in answer to each `device.set` (device protocol 15).
@@ -1243,6 +1251,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   accept: DeviceCallAnswerResultSchema,
   progress: DeviceCallAnswerResultSchema,
   catalog: DeviceCallAnswerResultSchema,
+  faults: DeviceCallAnswerResultSchema,
   applied: DeviceCallAnswerResultSchema,
   result: DeviceCallAnswerResultSchema,
   manifest: DeviceManifestResultSchema,
@@ -1287,10 +1296,11 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   what is comfortable in a room of its own. A connection below it is sent the home without them.
  * - 19: how a sensor of a device's own is that says a state and no number, a door, a leak or somebody's presence
  *   (`device sensor` of the kind `device.state`).
+ * - 20: the faults a device says it has, of the lists its manifest declares (`device faults`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 19;
+export const DEVICE_PROTOCOL_VERSION = 20;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

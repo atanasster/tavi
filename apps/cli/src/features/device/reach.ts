@@ -5,6 +5,7 @@ import {
   deviceKey,
   deviceOfChat,
   isHousehold,
+  localDateTime,
   manifestBodies,
   TaviError,
   type HomeAlarmKind,
@@ -21,6 +22,8 @@ import { isAlarmSensor, type StateNow } from "../sensor/states.js";
 import { isTold } from "./declared-settings.js";
 import { PRESENCE_KINDS } from "./declared.js";
 import { doesForChat } from "./does.js";
+import type { DeviceFaultsNow } from "./faults.js";
+import { faultsForModel, hearsFaults, localDay } from "./faults-told.js";
 import type { DeviceHolders } from "./holder.js";
 import type { DeviceRegistry } from "./registry.js";
 import {
@@ -34,7 +37,7 @@ import {
   type LastReading,
   type WatchedDevice,
 } from "./last-heard.js";
-import { permittedOn, reachesDevices, type PermitRepositories } from "./permits.js";
+import { isMember, permittedOn, reachesDevices, type PermitRepositories } from "./permits.js";
 
 /**
  * What a chat can reach of the devices served by name: which it is told of, and what they last said, for the tools that
@@ -66,10 +69,18 @@ export const holderOfAsker = ({ forDeviceId, principalId }: Pick<Asker, "forDevi
       ? undefined
       : { kind: "person", id: principalId };
 
+/** A device whose faults a chat is told of, and nothing else: it knows it by its name and its handle, and not where it is. */
+export interface FaultyDevice {
+  readonly device: Pick<WatchedDevice["device"], "id" | "handle" | "name" | "parts" | "keepsSaid">;
+  readonly faults: DeviceFaultsNow;
+}
+
 export interface DeviceReach {
   readonly asker: (context: InvocationContext) => Promise<Asker>;
   /** The devices that whoever asks is told of, in the order of their handles. */
   readonly devices: (asker: Asker) => Promise<readonly ReachedDevice[]>;
+  /** The devices of which whoever asks is told the faults by their day, and nothing else: those are not among `devices`. */
+  readonly faultsAlone: (asker: Asker) => Promise<readonly FaultyDevice[]>;
   /**
    * What a turn is told unasked: `devices`, what those last measured, for a person's Home and a device's own chat;
    * `reach`, what it can read; `acts`, what it can have others do.
@@ -127,7 +138,7 @@ export const ALARM_SENSORS = {
   co: "carbon monoxide alarm",
 } as const satisfies Record<HomeAlarmKind, string>;
 /** What is read of a device by name and is no number. */
-export const STATES_READ: readonly string[] = ["doors", "alarms", "presence"];
+export const STATES_READ: readonly string[] = ["doors", "alarms", "faults", "presence"];
 const isDoor = ({ is }: StateNow): boolean => (DOORS as readonly string[]).includes(is);
 const isPresence = ({ is }: StateNow): boolean => is === "presence";
 const statesOf = ({ states = [] }: WatchedDevice, which: (one: StateNow) => boolean): readonly StateNow[] => states.filter(which);
@@ -152,7 +163,7 @@ export function somebodyIsAt(watched: WatchedDevice): boolean | undefined {
   return known.length > 0 && known.length === all.length ? false : undefined;
 }
 
-/** What whoever holds `can` may read of a device, by name: quantities, `battery`, `doors`, `alarms`, `presence`. */
+/** What whoever holds `can` may read of a device, by name: quantities, `battery`, `doors`, `alarms`, `faults`, `presence`. */
 export function readable(reached: ReachedDevice): readonly string[] {
   const { can, approved } = reached;
   return [
@@ -160,6 +171,7 @@ export function readable(reached: ReachedDevice): readonly string[] {
     ...(can.includes("read") && boardsOf(reached).some((board) => runsOnBattery(approved.get(board))) ? ["battery"] : []),
     ...(can.includes("read") && statesOf(reached, isDoor).length > 0 ? ["doors"] : []),
     ...(can.includes("read") && statesOf(reached, isAlarmSensor).length > 0 ? ["alarms"] : []),
+    ...(hearsFaults(can) !== undefined && reached.faults !== undefined ? ["faults"] : []),
     ...(can.includes("presence") && sensing(reached).length + statesOf(reached, isPresence).length > 0 ? ["presence"] : []),
   ];
 }
@@ -170,6 +182,42 @@ const same = (one: string, other: string): boolean => one.toLowerCase() === othe
 export const isAsked = ({ quantity, ids }: { readonly quantity: string; readonly ids: readonly string[] }, only?: string): boolean =>
   only === undefined || [quantity, ...ids].some((name) => same(name, only));
 
+/** How a chat is told when something was: to the minute, and by the day alone. */
+export interface TimesSaid {
+  readonly minute: (at: string) => string;
+  readonly day: (at: string) => string;
+}
+/** `2026-03-01 18:40`, in that zone. */
+export function localMinute(at: Date, timeZone: string): string {
+  const { hour, minute } = localDateTime(at, timeZone);
+  return `${localDay(at, timeZone)} ${[hour, minute].map((part) => String(part).padStart(2, "0")).join(":")}`;
+}
+export const timesIn = (timeZone: string): TimesSaid => ({
+  minute: (at) => localMinute(new Date(at), timeZone),
+  day: (at) => localDay(new Date(at), timeZone),
+});
+const TIMES_IN_UTC = timesIn("UTC");
+
+/** What `only` names of a device's faults: all of them, or the one of its lists; undefined where it names something else. */
+function faultsAsked(now: DeviceFaultsNow, only: string | undefined): DeviceFaultsNow | undefined {
+  if (only === undefined || same(only, "faults")) return now;
+  const lists = now.lists.filter(({ id }) => same(id, only));
+  return lists.length === 0 ? undefined : { ...now, lists };
+}
+
+/** What whoever hears of a device's faults alone is told, `only` as they name it; undefined for anything else of it. */
+export function readFaultsAlone(
+  { device, faults }: FaultyDevice,
+  only: string | undefined,
+  says: TimesSaid,
+): Record<string, unknown> | undefined {
+  const asked = faultsAsked(faults, only);
+  if (asked === undefined) return undefined;
+  const { faults: told, notes } = faultsForModel(asked, { severalBoards: false, dayOf: says.day });
+  return { device: device.handle, name: device.name, faults: told, note: [...notes, FAULTS_ALONE].join(" ") };
+}
+const FAULTS_ALONE = "This chat is told of the faults of this device and of nothing else: say so if more is asked.";
+
 /**
  * What a device last said, for a model: what is too old to go by has no figure, so that none is told as if it held now. Only
  * of a board that comes and goes is the last figure given all the same, with `asOf`, when that was: `when` says it of what is
@@ -179,6 +227,7 @@ export function readDevice(
   reached: ReachedDevice,
   only?: string,
   when: (ageMs: number) => string = agoOf,
+  says: TimesSaid = TIMES_IN_UTC,
 ): Record<string, unknown> | undefined {
   const { device, can, approved } = reached;
   const lasts = lastOfBoards(reached);
@@ -266,8 +315,16 @@ export function readDevice(
       return said === undefined ? { ...what, ...waits, status: "unknown" } : { ...what, inForce: said.value, ...waits };
     });
 
+  const hears = hearsFaults(can);
+  const faulty = reached.faults === undefined ? undefined : faultsAsked(reached.faults, only);
+  const faults =
+    faulty === undefined || hears === undefined
+      ? undefined
+      : faultsForModel(faulty, { severalBoards: several, ...(hears === "times" ? { when: says.minute } : { dayOf: says.day }) });
+
   const found = [...readings, ...battery, ...doors, ...alarms, ...presence];
-  const isKnown = found.length > alarms.length || settings.length > 0 || alarmSensors.some((one) => wantsState(one, "alarms"));
+  const isKnown =
+    found.length > alarms.length || faults !== undefined || settings.length > 0 || alarmSensors.some((one) => wantsState(one, "alarms"));
   if (only !== undefined && !isKnown) return undefined;
   const notes = [
     ...(found.some(({ status }) => status !== "ok" && status !== "asOf")
@@ -280,6 +337,7 @@ export function readDevice(
           "What has the status asOf was so at that time and may have changed since: give its figure with that time, and do not say that it is so now. The device comes and goes, and that it is away is no fault.",
         ]
       : []),
+    ...(faults?.notes ?? []),
   ];
   return {
     device: device.handle,
@@ -292,6 +350,7 @@ export function readDevice(
     ...(doors.length === 0 ? {} : { doors }),
     ...(alarms.length === 0 ? {} : { alarms }),
     ...(presence.length === 0 ? {} : { presence }),
+    ...(faults === undefined ? {} : { faults: faults.faults }),
     ...(settings.length === 0 ? {} : { settings }),
     ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
   };
@@ -315,14 +374,24 @@ function readsWords(names: readonly string[]): string {
   return [...safe.slice(0, shown), ...(more === 0 ? [] : [`${String(more)} more: use reach.list`])].join(", ");
 }
 
-/** What a chat can read, as a list: `greenhouse "Big greenhouse" ["Garden"] reads temperatureC, battery; …`. Undefined when nothing. */
-export function reachLine(reached: readonly ReachedDevice[]): string | undefined {
-  const all = reached.flatMap((one) => {
-    const reads = readable(one);
-    const { handle, name, area } = one.device;
-    const called = deviceKey(name) === deviceKey(handle) ? "" : ` ${JSON.stringify(name)}`;
-    return reads.length === 0 ? [] : [`${handle}${called}${area === null ? "" : ` [${JSON.stringify(area)}]`} reads ${readsWords(reads)}`];
-  });
+const calledIn = ({ handle, name }: Pick<ReachedDevice["device"], "handle" | "name">): string =>
+  `${handle}${deviceKey(name) === deviceKey(handle) ? "" : ` ${JSON.stringify(name)}`}`;
+
+/**
+ * What a chat can read, as a list: `greenhouse "Big greenhouse" ["Garden"] reads temperatureC, battery; …`, and last those of
+ * which it hears the faults alone. Undefined when nothing.
+ */
+export function reachLine(reached: readonly ReachedDevice[], faultsAlone: readonly FaultyDevice[] = []): string | undefined {
+  const all = [
+    ...reached.flatMap((one) => {
+      const reads = readable(one);
+      const { area } = one.device;
+      return reads.length === 0
+        ? []
+        : [`${calledIn(one.device)}${area === null ? "" : ` [${JSON.stringify(area)}]`} reads ${readsWords(reads)}`];
+    }),
+    ...faultsAlone.map(({ device }) => `${calledIn(device)} reads faults`),
+  ];
   if (all.length === 0) return undefined;
   const line = (shown: number): string => `${all.slice(0, shown).join("; ")}${shown < all.length ? "; and more: use reach.list" : ""}`;
   let shown = Math.min(all.length, REACH_MAX_ENTRIES);
@@ -350,7 +419,7 @@ export function actsLine(reached: readonly ReachedDevice[], itself: string | und
 }
 
 /** The one of `reached` that `said` means: by its handle, its id or its name. */
-export function findReached(reached: readonly ReachedDevice[], said: string): ReachedDevice | undefined {
+export function findReached<One extends Pick<FaultyDevice, "device">>(reached: readonly One[], said: string): One | undefined {
   const key = deviceKey(said);
   return (
     reached.find(({ device }) => device.handle === said) ??
@@ -359,15 +428,25 @@ export function findReached(reached: readonly ReachedDevice[], said: string): Re
 }
 
 /** The same, or a refusal that names those there are, with what `more` says of it. */
-export function reachedAs(reached: readonly ReachedDevice[], said: string, more = ""): ReachedDevice {
+export function reachedAs(
+  reached: readonly ReachedDevice[],
+  said: string,
+  more = "",
+  besides: readonly Pick<FaultyDevice, "device">[] = [],
+): ReachedDevice {
   const found = findReached(reached, said);
   if (found !== undefined) return found;
-  const others = reached.map(({ device }) => device.handle);
+  const others = [...reached, ...besides].map(({ device }) => device.handle);
   throw new TaviError(
     "NOT_FOUND",
     `no device ${JSON.stringify(said)} can be reached from this chat${others.length === 0 ? "" : `; these can: ${others.join(", ")}`}${more}`,
   );
 }
+
+const byHandle = (
+  one: { readonly device: { readonly handle: string } },
+  other: { readonly device: { readonly handle: string } },
+): number => (one.device.handle < other.device.handle ? -1 : 1);
 
 /** How many chats' last reach is kept, for the calls of their steps to be judged by. */
 const REMEMBERED_MAX = 256;
@@ -415,16 +494,47 @@ export function deviceReach({ registry, holders, repositories, look }: ReachDepe
           .filter(({ id }) => !itselfAlone || id === asker.forDeviceId)
           .map(async ({ id }): Promise<readonly ReachedDevice[]> => {
             const can = permittedOn(holder, id, permits.find(({ device }) => device === id)?.can ?? []);
-            const watched = can.length === 0 ? undefined : await look(id);
+            const watched = can.includes("see") ? await look(id) : undefined;
             return watched === undefined ? [] : [{ ...watched, can }];
           }),
       );
-      return reached.flat().toSorted((one, other) => (one.device.handle < other.device.handle ? -1 : 1));
+      return reached.flat().toSorted(byHandle);
+    },
+    faultsAlone: async (asker) => {
+      const devices = registry.list();
+      if (devices.length === 0) return [];
+      const { workspaceId, principalId, forDeviceId, memoryReach } = asker;
+      const held = await holderOf(asker);
+      const person = principalId === undefined ? undefined : await repositories.people.get(workspaceId, principalId);
+      const isMembers =
+        held === undefined && forDeviceId === undefined && workspaceId === DEFAULT_WORKSPACE_ID && memoryReach !== "chat-only";
+      const holder: PermitHolder | undefined =
+        held !== undefined
+          ? held.itselfAlone
+            ? undefined
+            : held.holder
+          : isMembers && isMember(person) && principalId !== undefined
+            ? { kind: "person", id: principalId }
+            : undefined;
+      if (holder === undefined) return [];
+      const permits = await repositories.permits.list(holder);
+      const heard = await Promise.all(
+        devices.map(async ({ id }): Promise<readonly FaultyDevice[]> => {
+          const said = permits.find(({ device }) => device === id)?.can ?? [];
+          // What a member was let do as an admin is no more; and whoever is told of the device itself reads its faults there.
+          if (!said.includes("faults") || (held !== undefined && permittedOn(holder, id, said).includes("see"))) return [];
+          const watched = await look(id);
+          if (watched?.faults === undefined) return [];
+          const { handle, name, parts, keepsSaid } = watched.device;
+          return [{ device: { id, handle, name, parts, keepsSaid }, faults: watched.faults }];
+        }),
+      );
+      return heard.flat().toSorted(byHandle);
     },
     told: async (context, isHome) => {
       if (registry.list().length === 0) return {};
       const asker = await reach.asker(context);
-      const reached = await reach.devices(asker);
+      const [reached, faultsAlone] = await Promise.all([reach.devices(asker), reach.faultsAlone(asker)]);
       const { forDeviceId: itself } = asker;
       const chat = chatOf(context);
       remembered.delete(chat);
@@ -440,7 +550,7 @@ export function deviceReach({ registry, holders, repositories, look }: ReachDepe
           readable(one).some((name) => STATES_READ.includes(name)) ||
           declaredBy(one).some(({ quantity }) => !isRoomQuantity(quantity)),
       );
-      return definedOnly({ devices: measuredLine(measured), reach: reachLine(named), acts: actsLine(reached, itself) });
+      return definedOnly({ devices: measuredLine(measured), reach: reachLine(named, faultsAlone), acts: actsLine(reached, itself) });
     },
     listed: (context) => remembered.get(chatOf(context)),
   };

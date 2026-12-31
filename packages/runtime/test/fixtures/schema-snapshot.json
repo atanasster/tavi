@@ -170,6 +170,24 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_fault_levels_1",
+      "tbl_name": "tavi_device_fault_levels",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_device_fault_lists_1",
+      "tbl_name": "tavi_device_fault_lists",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_device_faults_1",
+      "tbl_name": "tavi_device_faults",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_device_last_1",
       "tbl_name": "tavi_device_last",
       "sql": null
@@ -2252,6 +2270,24 @@
     },
     {
       "type": "table",
+      "name": "tavi_device_fault_levels",
+      "tbl_name": "tavi_device_fault_levels",
+      "sql": "CREATE TABLE tavi_device_fault_levels (\n  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part       TEXT NOT NULL,\n  list       TEXT NOT NULL,\n  level      TEXT NOT NULL,\n  PRIMARY KEY (device_id, part, list)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_device_fault_lists",
+      "tbl_name": "tavi_device_fault_lists",
+      "sql": "CREATE TABLE tavi_device_fault_lists (\n  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part       TEXT NOT NULL,\n  list       TEXT NOT NULL,\n  source     TEXT NOT NULL,\n  read_at    TEXT NOT NULL,\n  board_since TEXT,\n  first_at   TEXT NOT NULL,\n  more       INTEGER NOT NULL,\n  PRIMARY KEY (device_id, part, list, source)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_device_faults",
+      "tbl_name": "tavi_device_faults",
+      "sql": "CREATE TABLE tavi_device_faults (\n  device_id   TEXT NOT NULL,\n  part        TEXT NOT NULL,\n  list        TEXT NOT NULL,\n  source      TEXT NOT NULL,\n  code        TEXT NOT NULL,\n  first_seen  TEXT NOT NULL,\n  last_seen   TEXT NOT NULL,\n  gone_since  TEXT,\n  times_back  INTEGER NOT NULL,\n  came_json   TEXT NOT NULL,\n  news        INTEGER NOT NULL,\n  back        INTEGER NOT NULL,\n  PRIMARY KEY (device_id, part, list, source, code),\n  FOREIGN KEY (device_id, part, list, source) REFERENCES tavi_device_fault_lists (device_id, part, list, source) ON DELETE CASCADE\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_device_last",
       "tbl_name": "tavi_device_last",
       "sql": "CREATE TABLE tavi_device_last (\n  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part       TEXT NOT NULL,\n  kind       TEXT NOT NULL,\n  name       TEXT NOT NULL,\n  quantity   TEXT,\n  unit       TEXT,\n  value      REAL NOT NULL,\n  at         TEXT NOT NULL,\n  PRIMARY KEY (device_id, part, kind, name)\n)"
@@ -2296,7 +2332,7 @@
       "type": "table",
       "name": "tavi_devices",
       "tbl_name": "tavi_devices",
-      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT, shows TEXT NOT NULL DEFAULT '[]', shows_asked TEXT NOT NULL DEFAULT '[]', belongs_to TEXT, keeps_said INTEGER NOT NULL DEFAULT 1, missed_after_days INTEGER DEFAULT 14)"
+      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT, shows TEXT NOT NULL DEFAULT '[]', shows_asked TEXT NOT NULL DEFAULT '[]', belongs_to TEXT, keeps_said INTEGER NOT NULL DEFAULT 1, missed_after_days INTEGER DEFAULT 14, keeps_faults TEXT NOT NULL DEFAULT 'month')"
     },
     {
       "type": "table",
@@ -3799,6 +3835,10 @@
       },
       {
         "migration_id": "0065_device_last",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0066_device_faults",
         "applied_at": "<timestamp>"
       }
     ]

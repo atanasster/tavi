@@ -19,6 +19,8 @@ import type { LastReport } from "@tavi/sensors";
 import type { BoardHealth } from "../door/owner.js";
 import { isAlarmSensor, type StateNow } from "../sensor/states.js";
 import type { CatalogsOf } from "./catalogs.js";
+import type { DeviceFaultsNow } from "./faults.js";
+import { faultSignals, type FaultsHeard } from "./faults-told.js";
 import type { StandingSetting } from "./settings.js";
 
 /**
@@ -256,6 +258,8 @@ export interface WatchedDevice extends AskedDevice {
   readonly changedTools?: ReadonlyMap<string | null, ReadonlySet<string>>;
   /** Its doors, its alarms and its presence sensors, those that it says the state of. */
   readonly states?: readonly StateNow[];
+  /** What it says its faults are; none of one whose approved description has no list of them. */
+  readonly faults?: DeviceFaultsNow;
   /** Its settings, with what is wanted of each and in force; none where a chat is not what asks. */
   readonly settings?: readonly StandingSetting[];
 }
@@ -524,19 +528,32 @@ export function deviceSignals(
 /** What the heartbeat calls the source of what it hears of the devices, which a person may turn off. */
 export const DEVICE_SIGNALS_SOURCE = "devices";
 
-/** The signals (`deviceSignals`) of the devices one person may read; a device's name in them is a label, untrusted as a page's text is. */
+/** What one person's heartbeat hears of the devices by: those they may read, and those whose faults they are told of. */
+export interface SignalledDevices {
+  readonly read: readonly WatchedDevice[];
+  readonly faults: readonly FaultsHeard[];
+  readonly listened: Listened;
+}
+
+/**
+ * The signals of the devices one person may read (`deviceSignals`), and of the faults they may hear of (`faultSignals`); a
+ * device's name in them is a label, untrusted as a page's text is, and so is what it calls a fault.
+ */
 export function deviceSignalsSource(
-  look: (whose: { readonly workspaceId: string; readonly principalId: string }) => Promise<Parameters<typeof deviceSignals> | undefined>,
+  look: (whose: { readonly workspaceId: string; readonly principalId: string }) => Promise<SignalledDevices | undefined>,
 ): HeartbeatSignalSource {
   return {
     id: DEVICE_SIGNALS_SOURCE,
     offer:
-      "A device in your home that has gone quiet or whose battery is running out, one that comes and goes and was away for too long, or an alarm sensor of one that is not heard",
-    async collect({ workspaceId, principalId, now }): Promise<readonly HeartbeatSignal[] | HeartbeatSignalBatch> {
+      "A device in your home that has gone quiet or whose battery is running out, one that says it has a new fault, one that comes and goes and was away for too long, or an alarm sensor of one that is not heard",
+    async collect({ workspaceId, principalId, now, timezone }): Promise<readonly HeartbeatSignal[] | HeartbeatSignalBatch> {
       const seen = await look({ workspaceId, principalId });
       if (seen === undefined) return [];
-      const { signals: found, incomplete } = deviceSignals(...seen);
-      const signals = found.map((signal) => ({ ...signal, at: now, source: "Devices" }));
+      const { signals: found, incomplete: unseen } = deviceSignals(seen.read, seen.listened);
+      const faults = faultSignals(seen.faults, timezone);
+      const parts = [...(typeof unseen === "boolean" ? [] : unseen), ...faults.incomplete];
+      const incomplete = unseen === true || (parts.length > 0 && parts);
+      const signals = [...found, ...faults.signals].map((signal) => ({ ...signal, at: now, source: "Devices" }));
       return incomplete === false ? signals : { signals, incomplete };
     },
   };

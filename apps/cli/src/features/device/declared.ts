@@ -17,6 +17,7 @@ import {
   type DeviceWatchedCamera,
   type DeviceRecord,
   type DisplayCatalogEntry,
+  type ManifestFaultList,
   type ManifestTool,
   type SensorKind,
   type TurnDevice,
@@ -302,6 +303,12 @@ const MOVES = {
   base: "it drives about, and no chat may drive it: a person does that at the device",
 } as const;
 
+/** One of the lists a device keeps its faults in, the `index`th of its manifest: words of its maker's that read like an order are left out. */
+export const faultListForModel = ({ id, title, about }: ManifestFaultList, index: number, flags: ReadonlySet<string>) => {
+  const isSafe = (field: string): boolean => !flags.has(`/faults/${String(index)}/${field}`);
+  return { list: id, ...definedOnly({ title: isSafe("title") ? title : undefined, about: isSafe("about") ? about : undefined }) };
+};
+
 /**
  * What a chat that reaches `device` is told it is: what a person approved of each of its boards, but for the tools it
  * has, which are told apart (`toolForModel`). Its maker's words are left out where they read like an order.
@@ -360,6 +367,7 @@ export function describedForModel(
             return part === undefined ? Object.entries(does) : [[`part ${part}`, does]];
           }),
         ),
+        ...definedOnly({ faults: manifest.faults?.map((list, index) => faultListForModel(list, index, flags)) }),
       };
     }),
   };
@@ -406,6 +414,7 @@ export const PRESENCE_KINDS: readonly string[] = ["presence.entered", "presence.
 /** Whether a thing made so has anything to be asked about, or to be had do. A box of buttons has not. */
 const hasSomethingToAsk = (manifest: DeviceManifest): boolean =>
   (manifest.settings ?? []).length > 0 ||
+  (manifest.faults ?? []).length > 0 ||
   manifestBodies(manifest).some(
     ({ readings = [], events = [], tools = [], capabilities = {} }) =>
       readings.length > 0 ||

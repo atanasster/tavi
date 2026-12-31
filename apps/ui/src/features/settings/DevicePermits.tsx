@@ -1,5 +1,6 @@
 import {
   PERMITS,
+  PERMITS_FOR_MEMBERS,
   permitsWhole,
   type HardwarePayload,
   type HardwarePermit,
@@ -19,6 +20,7 @@ import { TickTable } from "../../ui/TickTable.js";
 const WORDS = {
   see: "settings.hardware.permitSee",
   read: "settings.hardware.permitRead",
+  faults: "settings.hardware.permitFaults",
   operate: "settings.hardware.permitOperate",
   configure: "settings.hardware.permitConfigure",
   look: "settings.hardware.permitLook",
@@ -26,9 +28,9 @@ const WORDS = {
 } as const satisfies Record<Permit, string>;
 const keyOf = ({ holder }: HardwarePermit): string => `${holder.kind}:${holder.id}`;
 
-/** Whose chats may be told of a device, and what of it: each admin of the household, each other device, and its own. */
+/** Whose chats may be told of a device, and what of it: each admin of the household, each other device, and its own; of its faults alone, each member. */
 export function DevicePermits({
-  device: { id, name, manifests },
+  device: { id, name, manifests, hasFaults },
   permits: read,
   save,
 }: {
@@ -43,18 +45,29 @@ export function DevicePermits({
   const sees = manifests.some(({ declares }) => declares?.capabilities.includes("sees") === true);
   /** Whether there is anything to let: its own chat looks through its own camera anyway. */
   const applies = (permit: Permit, itself: boolean): boolean =>
-    permit === "operate" ? !itself || runsItsOwn : permit === "configure" ? isSet : permit === "look" ? !itself && sees : true;
+    permit === "faults"
+      ? !itself && hasFaults === true
+      : permit === "operate"
+        ? !itself || runsItsOwn
+        : permit === "configure"
+          ? isSet
+          : permit === "look"
+            ? !itself && sees
+            : true;
   /** What the last change left. */
   const [now, setNow] = useState<readonly HardwarePermit[]>();
   const { busy, note, tone, run } = useAction(() => undefined);
   const permits = now ?? read;
   const isItself = ({ holder }: HardwarePermit): boolean => holder.kind === "device" && holder.id === id;
-  const may = (one: HardwarePermit, permit: Permit): boolean => applies(permit, isItself(one)) || one.can.includes(permit);
+  const may = (one: HardwarePermit, permit: Permit): boolean =>
+    (applies(permit, isItself(one)) && (one.member === undefined || PERMITS_FOR_MEMBERS.includes(permit))) || one.can.includes(permit);
   const set = async (who: string, permit: Permit, on: boolean): Promise<void> => {
     const one = permits.find((each) => keyOf(each) === who);
     if (one === undefined) return;
-    // Nothing is read, nor sensed, of what one is not told is there.
-    const next = on ? permitsWhole([...one.can, permit]) : permit === "see" ? [] : one.can.filter((had) => had !== permit);
+    // Nothing is read, nor sensed, of what one is not told is there. Of its faults alone one may be told all the same.
+    const next = on
+      ? permitsWhole([...one.can, permit])
+      : one.can.filter((had) => had !== permit && (permit !== "see" || had === "faults"));
     await run("permit", async () => {
       const saved = await save({ action: "permit", id, who, can: [...next] });
       if (saved.ok) setNow(saved.value.permits);
@@ -62,7 +75,14 @@ export function DevicePermits({
     });
   };
   return (
-    <SettingGroup title={t("settings.hardware.permits")} about={t("settings.hardware.permitsHint")}>
+    <SettingGroup
+      title={t("settings.hardware.permits")}
+      about={
+        hasFaults === true
+          ? `${t("settings.hardware.permitsHint")} ${t("settings.hardware.permitsMember")}`
+          : t("settings.hardware.permitsHint")
+      }
+    >
       <PageNote tone={tone} note={note} />
       <TickTable
         label={t("settings.hardware.permitsOf", { name })}
@@ -76,8 +96,11 @@ export function DevicePermits({
           ticks: Object.fromEntries(
             PERMITS.filter((permit) => may(one, permit)).map((permit) => [
               permit,
-              // It is always told of itself.
-              { on: one.can.includes(permit), fixed: isItself(one) && (permit === "see" || permit === "read") },
+              permit === "faults" && one.can.includes("read")
+                ? // Who reads it reads its faults.
+                  { on: true, fixed: true }
+                : // It is always told of itself.
+                  { on: one.can.includes(permit), fixed: isItself(one) && (permit === "see" || permit === "read") },
             ]),
           ),
         }))}

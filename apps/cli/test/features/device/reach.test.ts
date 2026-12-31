@@ -1,5 +1,6 @@
 import {
   DEVICES_READ_TOOL_ID,
+  type DeviceFault,
   type DeviceManifest,
   type DevicePermit,
   type DeviceRecord,
@@ -26,6 +27,7 @@ import {
   type ReachDependencies,
 } from "../../../src/features/device/reach.js";
 import type { StateNow } from "../../../src/features/sensor/states.js";
+import type { DeviceFaultsNow } from "../../../src/features/device/faults.js";
 import { registerReachTools } from "../../../src/features/device/reach-tools.js";
 import { chatsTold, type ReachedChat } from "../../../src/features/chats/reach.js";
 
@@ -47,6 +49,7 @@ const record = (id: string, name: string, more: Partial<DeviceRecord> = {}): Dev
   shows: [],
   showsAsked: [],
   keepsSaid: true,
+  keepsFaults: "month",
   missedAfterDays: 14,
   addedAt: AT,
   parts: [],
@@ -500,6 +503,80 @@ describe("which devices a chat reaches", () => {
     expect(reach.listed(context({ runId: "worker", chatTaskId: "chat" }))?.devices.map(({ device }) => device.id)).toEqual(["greenhouse"]);
     expect(reach.listed(context({ runId: "hall-chat" }))?.itself).toBe("hall");
     expect(reach.listed(context({ runId: "other" }))).toBeUndefined();
+  });
+});
+
+describe("the faults of a device, to a chat that is told of nothing else", () => {
+  const fault = (code: string, goneSince: string | null) => ({ code, goneSince, firstSeen: AT, lastSeen: AT, timesBack: 1 }) as DeviceFault;
+  const faults: DeviceFaultsNow = {
+    nowMs: Date.parse(AT),
+    lists: [
+      {
+        ...{ board: null, id: "stored", title: "Stored faults", level: "warn", made: "warn" },
+        safe: { list: "stored", title: "Stored faults" },
+        read: [{ from: "7E8", readAt: AT, more: false, faults: [fault("P0420", null), fault("P0171", AT)] }],
+      },
+    ],
+  };
+  const given = (principalId: string, ...can: Permit[]) =>
+    home([{ holder: { kind: "person", id: principalId }, device: "greenhouse", can }], [], { faults });
+
+  it("is a member's by that permit itself, and by none that was given while they were an admin", async () => {
+    const { reach, context, reaches, call, offered } = given("kid", "faults");
+    const kid = { principalId: "kid" };
+    expect(await reaches(kid)).toEqual([]);
+    expect(await offered(kid)).toEqual([DEVICES_READ_TOOL_ID, "reach.list"]);
+    // Listed as what can be read of it, and no more: not where it stands either.
+    const listed = { devices: [{ device: "greenhouse", name: "Greenhouse", reads: ["faults"], does: ["reads"] }] };
+    for (const input of [{}, { can: "reads" }, { kind: "devices" }]) expect(await call("reach.list", input, kid)).toEqual(listed);
+    expect(await call("reach.list", { can: "shows" }, kid)).toEqual({ devices: [] });
+    const read = await call(DEVICES_READ_TOOL_ID, { device: "greenhouse", reading: "all" }, kid);
+    expect(read).toEqual({
+      device: "greenhouse",
+      name: "Greenhouse",
+      faults: [{ list: "stored", title: "Stored faults", status: "present", codes: ["P0420"], asOf: "2026-12-25" }],
+      note: expect.stringContaining("nothing else") as string,
+    });
+    for (const reading of ["temperatureC", "battery", "presence"])
+      await expect(call(DEVICES_READ_TOOL_ID, { device: "greenhouse", reading }, kid)).rejects.toThrow("nothing but faults");
+    for (const id of ["devices.describe", "devices.call", "devices.set"])
+      await expect(async () => {
+        if ((await call(id, { device: "greenhouse" }, kid)) === undefined) throw new Error("no such tool: can be reached");
+      }, id).rejects.toThrow("can be reached");
+    // Which is how a turn is told of it: by its name, and not where it stands or what it measured.
+    expect(await reach.told(context(kid), true)).toEqual({ reach: "greenhouse reads faults" });
+    // In no chat that others read, and in none of a device that is somebody else's.
+    for (const more of [{ memoryReach: "chat-only" as const }, { runId: "hall-chat" }, { workspaceId: "other" }])
+      expect(await reach.faultsAlone(await reach.asker(context({ ...kid, ...more }))), JSON.stringify(more)).toEqual([]);
+
+    const before = given("kid", "see", "read", "operate", "look", "presence", "configure");
+    expect(await before.offered(kid)).toEqual([]);
+    const both = given("kid", "see", "read", "faults");
+    expect(await both.reaches(kid)).toEqual([]);
+    expect(await both.call(DEVICES_READ_TOOL_ID, { device: "greenhouse" }, kid)).toEqual(read);
+    expect(await given("old", "faults").offered({ principalId: "old" })).toEqual([]);
+    // A device that answers as them tells nobody of another's, whatever an admin let the device hear before it was theirs.
+    const spoken = home([{ holder: { kind: "device", id: "hall" }, device: "greenhouse", can: ["faults"] }], [], { faults });
+    const heard = async (principalId: string) => {
+      spoken.heldBy.set("hall", principalId);
+      return (await spoken.reach.faultsAlone(await spoken.reach.asker(spoken.context({ principalId, runId: "hall-chat" })))).length;
+    };
+    expect([await heard("household"), await heard("kid")]).toEqual([1, 0]);
+  });
+
+  it("comes with reading it, with its times, and by the day to who only knows that it is there", async () => {
+    const operator = await given("operator", "see", "read").call(DEVICES_READ_TOOL_ID, { device: "greenhouse", reading: "faults" });
+    expect(operator).toMatchObject({
+      faults: [{ list: "stored", from: "7E8", codes: ["P0420"], asOf: "2026-12-25 12:00", gone: [{ code: "P0171" }] }],
+      notRead: { readings: expect.arrayContaining(["temperatureC"]) as unknown },
+    });
+    const sees = given("operator", "see", "faults");
+    expect(await sees.reaches({})).toEqual(["greenhouse"]);
+    const read = await sees.call(DEVICES_READ_TOOL_ID, { device: "greenhouse" });
+    expect(read).toMatchObject({ faults: [{ codes: ["P0420"], asOf: "2026-12-25" }], readings: [] });
+    expect(JSON.stringify(read)).not.toMatch(/12:00|gone|7E8|connected/);
+    expect(await given("operator", "see").call("devices.describe", { device: "greenhouse" })).toMatchObject({ canRead: [] });
+    expect(await given("operator", "faults").reaches({})).toEqual([]);
   });
 });
 

@@ -23,6 +23,7 @@ import type {
 import type { NeedDeliveryRepositoryPort } from "../need-deliveries.js";
 import type { DeviceRegistryPort } from "../device-registry.js";
 import type { DeviceRuleRepositoryPort } from "../device-rules.js";
+import type { DeviceFaultsRepositoryPort } from "../device-faults.js";
 import type { DeviceLastRepositoryPort } from "../device-last.js";
 import type { DeviceSettingRepositoryPort } from "../device-settings.js";
 import type { HomeHistoryRepositoryPort } from "../home-history.js";
@@ -137,6 +138,8 @@ export type PersistenceRepositories = {
   readonly deviceSettings: DeviceSettingRepositoryPort;
   /** What the devices that come and go last measured. */
   readonly deviceLast: DeviceLastRepositoryPort;
+  /** The faults that devices said they have. */
+  readonly deviceFaults: DeviceFaultsRepositoryPort;
   /** What the home's readings were, of those a person had it remember. */
   readonly homeHistory: HomeHistoryRepositoryPort;
   /** Where each question went and ❌ presses awaiting a reason, durably. */

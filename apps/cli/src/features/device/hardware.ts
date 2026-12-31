@@ -17,9 +17,12 @@ import {
   TaviError,
   type AskingUnit,
   type BoardCable,
+  type DeviceFault,
   type DeviceRecord,
   type DeviceTakers,
   type HardwareDoor,
+  type HardwareFaultList,
+  type HardwareFaults,
   type HardwareNumbers,
   type HardwarePayload,
   type HardwarePurpose,
@@ -48,6 +51,7 @@ import { actorOf, isPage, type Caller } from "../people/caller.js";
 import type { ChatViewer } from "../tasks/access.js";
 import { approvedOf } from "./declared.js";
 import { factsOf } from "./facts.js";
+import { hasFaultLists, type DeviceFaults, type FaultListNow } from "./faults.js";
 import { giveDevice } from "./holder.js";
 import type { HomePart } from "./home-part.js";
 import type { HomeWatches } from "./home-watches.js";
@@ -70,6 +74,8 @@ export interface HardwareDependencies {
   readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
   /** What it, or each of its boards, says now. */
   readonly reports: (device: DeviceRecord) => Promise<ServedDeviceInfo["reports"]>;
+  /** The faults the devices say they have; undefined as `pair` is. */
+  readonly faults?: Pick<DeviceFaults, "of" | "matters"> | undefined;
   /** How device `id`'s doors and alarms are now; undefined as `pair` is. */
   readonly states: ((id: string) => Promise<readonly StateNow[]>) | undefined;
   /** Whether boards can dial in; undefined with no owner. */
@@ -141,6 +147,25 @@ function placeBefore(registry: DeviceRegistry, unitId: string): HardwareUnit["wa
   return last === undefined ? undefined : { device: last.device, board: last.board };
 }
 
+/** What they are put in order by, the greatest first. */
+const shownAs = ({ goneSince, firstSeen }: DeviceFault): string => `${goneSince ?? "9"} ${firstSeen}`;
+
+/** A list of faults as a page and the terminal show it: those that are there first, and then the last to go. */
+function faultListShown({ board, id, title, about, level, made, read }: FaultListNow): HardwareFaultList {
+  return {
+    ...{ board, id, title, level },
+    ...definedOnly({ about, made: made === level ? undefined : made }),
+    read: read.map(({ from, readAt, more, faults }) => ({
+      from,
+      at: readAt,
+      ...(more ? { more: true as const } : {}),
+      faults: faults
+        .toSorted((one, other) => shownAs(other).localeCompare(shownAs(one)))
+        .map(({ code, firstSeen, lastSeen, goneSince, timesBack }) => ({ code, firstSeen, lastSeen, goneSince, timesBack })),
+    })),
+  };
+}
+
 /** `hardware`: the devices the owner serves, for whoever runs this computer. */
 export async function hardwareCommand(deps: HardwareDependencies, payload: HardwarePayload, caller: Caller): Promise<IpcAnswer<unknown>> {
   const { registry } = deps;
@@ -209,8 +234,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       folder: namedDeviceFolder(deps.dataDirectory, device.id),
       ...now,
       ...definedOnly({ comes: await comesNow(device, { ...now, reports }) }),
+      ...((await hasFaults(device)) ? { hasFaults: true as const } : {}),
     };
   };
+  const hasFaults = async (device: DeviceRecord): Promise<boolean> => hasFaultLists(await approvedOf(registry, device));
   const { ownOnly, admin } = deps.sees;
   const isMember = ownOnly && admin !== true;
   const holderOfId = (id: string): string | undefined => {
@@ -404,6 +431,35 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       throw error;
     }
   };
+  /** What a device says is wrong with it, once what was asked to be changed is. */
+  const faultsOf = async ({
+    id,
+    board,
+    list,
+    level,
+    keeps,
+  }: Extract<HardwarePayload, { readonly action: "faults" }>): Promise<IpcAnswer<unknown>> => {
+    const found = registry.get(id);
+    if (found === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+    if (deps.faults === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.faultsNeedOwner");
+    const approved = await approvedOf(registry, found);
+    if (!hasFaultLists(approved)) return refuseKeyed("CONFLICT", "error.hardware.noFaults", { id });
+    if (level !== undefined) {
+      const all = (await deps.faults.of(found, approved))?.lists ?? [];
+      const meant = all.filter((one) => one.id === list && (board === undefined || one.board === board));
+      const [one] = meant;
+      if (one === undefined || meant.length > 1)
+        return refuseKeyed("NOT_FOUND", "error.hardware.whichFaults", {
+          id,
+          lists: all.map((other) => (other.board === null ? other.id : `${other.board}/${other.id}`)).join(", "),
+        });
+      await deps.faults.matters(id, { board: one.board, list: one.id }, level);
+    }
+    const device = keeps === undefined ? found : await registry.away(id, { keepsFaults: keeps });
+    const now = await deps.faults.of(device, approved);
+    if (now?.unread === true) return refuseKeyed("UNAVAILABLE", "error.hardware.faultsUnread", { id });
+    return { ok: true, result: { device: await shown(device), lists: (now?.lists ?? []).map(faultListShown) } satisfies HardwareFaults };
+  };
   try {
     switch (payload.action) {
       case "list":
@@ -428,7 +484,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
               .tools()
               .filter((id) => VoiceCoreSchema.safeParse([id]).success)
               .sort(),
-            permits: await permitsOf(deps.repositories, registry.list(), device.id),
+            permits: await permitsOf(deps.repositories, registry.list(), { id: device.id, hasFaults: await hasFaults(device) }),
             whose: { ...(await takers()), answersAs: deps.whose.holderOf(device) },
             left: deps.by === undefined ? [] : ((await deps.left?.left(device.id, deps.by)) ?? []),
           },
@@ -453,7 +509,8 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const { id, who, can } = payload;
         const device = registry.get(id);
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
-        const permits = await setPermit(deps.repositories, registry.list(), { device: id, who, can }, deps.now());
+        const of = { id, hasFaults: await hasFaults(device) };
+        const permits = await setPermit(deps.repositories, registry.list(), { device: of, who, can }, deps.now());
         return { ok: true, result: { device: await shown(device), permits } };
       }
       case "settings":
@@ -636,10 +693,13 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const { id, missedAfterDays, keepsSaid } = payload;
         const device = registry.get(id);
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
-        if (![...(await approvedOf(registry, device)).values()].some(comesAndGoes))
-          return refuseKeyed("CONFLICT", "error.hardware.staysHere", { id });
+        const isComing = [...(await approvedOf(registry, device)).values()].some(comesAndGoes);
+        if (!isComing && missedAfterDays !== undefined) return refuseKeyed("CONFLICT", "error.hardware.staysHere", { id });
+        if (!isComing && !(await hasFaults(device))) return refuseKeyed("CONFLICT", "error.hardware.keepsNothing", { id });
         return await changed(registry.away(id, definedOnly({ missedAfterDays, keepsSaid })));
       }
+      case "faults":
+        return await faultsOf(payload);
       case "approvals":
         return await changed(registry.setApprovals(payload.id, payload.on));
       case "remove":

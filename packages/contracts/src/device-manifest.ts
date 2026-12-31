@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { canonicalJson } from "./canonical-json.js";
+import { FAULT_LEVELS } from "./device-faults.js";
 import { DEVICE_MAX_CAMERAS, DeviceCameraSpecSchema } from "./device-ipc.js";
 import { SETTING_LEVELS } from "./device-settings.js";
 import { DisplayCapabilitiesSchema } from "./display.js";
@@ -202,6 +203,16 @@ export const ManifestCatalogSchema = z.strictObject({
   title: title.optional(),
   max: z.number().int().min(1).max(MANIFEST_COUNTS.entries),
 });
+/** A list the device keeps codes of its faults in. */
+export const ManifestFaultListSchema = z.strictObject({
+  id,
+  title,
+  /** How much a new code in it matters, until a person says otherwise. */
+  level: z.enum(FAULT_LEVELS),
+  /** What the codes are, such as the standard they come from: a model knows how to read them by it. */
+  about: shownText(MANIFEST_TEXT.about).optional(),
+});
+export type ManifestFaultList = Readonly<z.infer<typeof ManifestFaultListSchema>>;
 const settingBase = {
   id,
   title: title.optional(),
@@ -426,7 +437,7 @@ const findRepeat = (manifest: Shape): Path | undefined =>
   under(["catalogs"], repeatedId(manifest.catalogs)) ??
   under(["settings"], repeatedId(manifest.settings)) ??
   under(["questions"], repeatedId(manifest.questions)) ??
-  under(["faults"], repeatIn(manifest.faults)) ??
+  under(["faults"], repeatedId(manifest.faults)) ??
   under(
     ["states"],
     firstIn(manifest.states, (state) => under(["values"], repeatIn(state.values))),
@@ -600,8 +611,8 @@ const ManifestShapeSchema = z.strictObject({
   readings: listOf(ManifestReadingSchema, MANIFEST_COUNTS.readings).optional(),
   events: listOf(ManifestEventSchema, MANIFEST_COUNTS.events).optional(),
   states: listOf(DraftManifestStateSchema, MANIFEST_COUNTS.states).optional(),
-  /** A draft. The codes it may report as faults. */
-  faults: listOf(id, MANIFEST_COUNTS.faults).optional(),
+  /** The lists it keeps its faults in, whose codes it sends (`device-faults.ts`). */
+  faults: listOf(ManifestFaultListSchema, MANIFEST_COUNTS.faults).optional(),
   catalogs: listOf(ManifestCatalogSchema, MANIFEST_COUNTS.catalogs).optional(),
   settings: listOf(ManifestSettingSchema, MANIFEST_COUNTS.settings).optional(),
   questions: listOf(DraftManifestQuestionSchema, MANIFEST_COUNTS.questions).optional(),

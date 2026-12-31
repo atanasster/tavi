@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { CHAT_INSTRUCTIONS_HISTORY_MAX, ChatInstructionsTextSchema, PlacePurposeRevisionSchema } from "./chat-instructions.js";
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
+import { DeviceFaultSchema, FAULT_KEEPS, FAULT_LEVELS, FaultNameSchema } from "./device-faults.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { DEVICE_THING_KINDS, DevicePageIdSchema, isPageName } from "./device-pages.js";
 import { DeviceRuleAskedSchema, DeviceRuleOffersSchema, ShownDeviceRuleSchema } from "./device-rules.js";
@@ -218,14 +219,28 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   }),
   z.strictObject({ action: z.literal("remove-page"), id: said, page: DevicePageIdSchema }),
   /**
-   * Of a device that comes and goes: after how many days without a word its person is told, null for never, and whether what
-   * it last said is kept while it is away. What is kept already goes with that. What is not named stays.
+   * After how many days without a word the person of a device that comes and goes is told, null for never, and whether what
+   * such a one, or one that says which faults it has, last said is kept. What is kept already goes with that. What is not
+   * named stays.
    */
   z.strictObject({
     action: z.literal("away"),
     id: said,
     missedAfterDays: DeviceMissedDaysSchema.nullable().optional(),
     keepsSaid: z.boolean().optional(),
+  }),
+  /**
+   * The faults it says it has, which only an owner that runs can say: no more than that, or once something is changed. `list`,
+   * of its board where several have one of that name, with how much a new code in it matters, null for as its maker says;
+   * `keeps`: for how long one is kept once it is gone.
+   */
+  z.strictObject({
+    action: z.literal("faults"),
+    id: said,
+    board: said.optional(),
+    list: said.optional(),
+    level: z.enum(FAULT_LEVELS).nullable().optional(),
+    keeps: z.enum(FAULT_KEEPS).optional(),
   }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
@@ -261,7 +276,7 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   /**
    * Puts a manifest that waits in force: the board's, or the device's own. `digest` is the one the person was shown, so
    * one that came since is not approved unseen; `marked` says they saw what in it reads like an instruction. `keepsSaid`: as
-   * `away` takes it, of one that says it comes and goes.
+   * `away` takes it, of one that says it comes and goes, or which faults it has.
    */
   z.strictObject({
     action: z.literal("approve"),
@@ -361,6 +376,8 @@ const manifest = {
       events: z.array(z.string()).readonly(),
       tools: z.array(z.string()).readonly(),
       settings: z.array(z.string()).readonly(),
+      /** Its lists of faults, whose codes are kept unless its person says otherwise. */
+      faults: z.array(z.string()).readonly(),
       /** Its buttons, by the ids that a rule and a question name them by. */
       buttons: z.array(z.string()).readonly(),
       /** Its buttons that may say yes to a card, once it is approved and while the board is on this computer's cable. */
@@ -475,6 +492,8 @@ export const ServedDeviceSchema = DeviceRecordSchema.extend({
    * heartbeat of who asks does not tell them that it is missed, since that is off, or does not look at the devices.
    */
   comes: z.strictObject({ awaySince: z.string().optional(), untold: z.literal(true).optional() }).optional(),
+  /** It says which faults it has, by a description that is in force. */
+  hasFaults: z.literal(true).optional(),
 });
 export type ServedDeviceInfo = z.infer<typeof ServedDeviceSchema>;
 
@@ -499,6 +518,8 @@ export const HardwarePermitSchema = z.strictObject({
   holder: PermitHolderSchema,
   name: z.string(),
   can: z.array(z.enum(PERMITS)).readonly(),
+  /** A person who is no admin: they may be let do what is in `PERMITS_FOR_MEMBERS`, and nothing else. */
+  member: z.literal(true).optional(),
 });
 export type HardwarePermit = z.infer<typeof HardwarePermitSchema>;
 /** Whose a device is. */
@@ -515,7 +536,7 @@ export const HardwareShownSchema = z.strictObject({
   voices: z.array(z.strictObject({ name: DeviceVoiceSchema, lang: z.enum(SUPPORTED_LOCALES) })).readonly(),
   /** The tools its own chat could be held to (`speech`); none with no owner. */
   tools: z.array(z.string()).readonly(),
-  /** Everybody who could be given a permit for it: each admin, each other device, and itself. */
+  /** Everybody who could be given a permit for it: each admin, each other device, itself, and, where it says which faults it has, each member. */
   permits: z.array(HardwarePermitSchema).readonly(),
   whose: DeviceWhoseSchema,
   /**
@@ -559,6 +580,35 @@ export const HardwareSettingsSchema = HardwareChangeSchema.extend({
   connected: z.boolean(),
 });
 export type HardwareSettings = z.infer<typeof HardwareSettingsSchema>;
+/** One of a device's lists of faults, with what it held as each part of the device last read it. */
+export const HardwareFaultListSchema = z.strictObject({
+  board: LinkNameSchema.nullable(),
+  id: z.string(),
+  title: z.string(),
+  about: z.string().optional(),
+  level: z.enum(FAULT_LEVELS),
+  /** What its maker says, where a person says otherwise. */
+  made: z.enum(FAULT_LEVELS).optional(),
+  /** Empty while it was not read yet. */
+  read: z
+    .array(
+      z.strictObject({
+        from: FaultNameSchema.nullable(),
+        at: z.iso.datetime(),
+        /** There were more codes than these. */
+        more: z.literal(true).optional(),
+        /** Those that are there and those that are gone, the last to come first. */
+        faults: z
+          .array(DeviceFaultSchema.pick({ code: true, firstSeen: true, lastSeen: true, goneSince: true, timesBack: true }))
+          .readonly(),
+      }),
+    )
+    .readonly(),
+});
+export type HardwareFaultList = z.infer<typeof HardwareFaultListSchema>;
+/** What `faults` answers. */
+export const HardwareFaultsSchema = HardwareChangeSchema.extend({ lists: z.array(HardwareFaultListSchema).readonly() });
+export type HardwareFaults = z.infer<typeof HardwareFaultsSchema>;
 /** A reading that a device's manifest declares, and what it is among the home's sensors. */
 export const DeviceReadingSchema = z.strictObject({
   board: LinkNameSchema.nullable(),

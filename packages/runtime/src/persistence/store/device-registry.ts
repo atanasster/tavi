@@ -50,6 +50,7 @@ interface DeviceRow {
   /** A person's principal or the household's; nothing while nobody said. */
   readonly belongs_to: string | null;
   readonly keeps_said: number;
+  readonly keeps_faults: string;
   /** Nothing for never. */
   readonly missed_after_days: number | null;
   readonly added_at: string;
@@ -128,6 +129,9 @@ const TAKEN: readonly (readonly [column: string, what: string])[] = [
   ["tavi_devices.name_key", "name"],
 ];
 
+/** What a device, or a board of it, last said: the codes of a list of faults go with the list. */
+const SAID = ["tavi_device_last", "tavi_device_fault_lists"] as const;
+
 /** The most released units that are remembered, beside those whose board is still listed. */
 const RELEASED_MAX = 256;
 /** A board that said it was reset stays listed, and its token is good for nothing all the same. */
@@ -162,6 +166,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         showsAsked: JSON.parse(row.shows_asked) as unknown,
         belongsTo: row.belongs_to,
         keepsSaid: row.keeps_said === 1,
+        keepsFaults: row.keeps_faults,
         missedAfterDays: row.missed_after_days,
         addedAt: row.added_at,
         parts: parts
@@ -197,7 +202,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     const made = DeviceRecordSchema.parse({
       ...device,
       ...{ language: null, voice: null, voiceCore: null, shows: [], showsAsked: [], belongsTo: null },
-      ...{ keepsSaid: true, missedAfterDays: DEVICE_MISSED_DAYS },
+      ...{ keepsSaid: true, keepsFaults: "month", missedAfterDays: DEVICE_MISSED_DAYS },
       ...{ addedAt: now, parts: [], manifests: [], buttons: [] },
     });
     return this.#transaction(() => {
@@ -236,16 +241,16 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
           .prepare(
             `UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, about = ?, approves = ?,
                language = ?, voice = ?, voice_core = ?, shows = ?, shows_asked = ?, belongs_to = ?,
-               keeps_said = ?, missed_after_days = ? WHERE id = ?`,
+               keeps_said = ?, keeps_faults = ?, missed_after_days = ? WHERE id = ?`,
           )
           .run(
             ...[next.handle, next.name, deviceKey(next.name), next.area, next.about, next.approves ? 1 : 0],
             ...[next.language, next.voice, next.voiceCore === null ? null : JSON.stringify(next.voiceCore)],
             ...[JSON.stringify(next.shows), JSON.stringify(next.showsAsked), next.belongsTo],
-            ...[next.keepsSaid ? 1 : 0, next.missedAfterDays, id],
+            ...[next.keepsSaid ? 1 : 0, next.keepsFaults, next.missedAfterDays, id],
           ),
       );
-      if (!next.keepsSaid) this.#db().prepare("DELETE FROM tavi_device_last WHERE device_id = ?").run(id);
+      if (!next.keepsSaid) for (const table of SAID) this.#db().prepare(`DELETE FROM ${table} WHERE device_id = ?`).run(id);
       return next;
     });
   }
@@ -272,7 +277,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       if (replaces !== part) {
         // Under another name, and with what was approved: a board like the one before it is asked about no second time.
         this.#dropPart(deviceId, part);
-        for (const table of ["tavi_device_manifests", "tavi_device_settings"])
+        for (const table of ["tavi_device_manifests", "tavi_device_settings", "tavi_device_fault_levels"])
           this.#db().prepare(`UPDATE ${table} SET part = ? WHERE device_id = ? AND part = ?`).run(part, deviceId, replaces);
         this.#dropPart(deviceId, replaces);
       }
@@ -295,8 +300,8 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
              port = excluded.port, baud = excluded.baud`,
         )
         .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
-      // What the board before it measured is not what this one does.
-      this.#db().prepare("DELETE FROM tavi_device_last WHERE device_id = ? AND part = ?").run(deviceId, part);
+      // What the board before it measured, and the faults it had, are not what this one does and has.
+      for (const table of SAID) this.#db().prepare(`DELETE FROM ${table} WHERE device_id = ? AND part = ?`).run(deviceId, part);
       // What was wanted of the board before it is wanted of this one, which has not said yet what it has.
       this.#db().prepare("UPDATE tavi_device_settings SET said_json = NULL WHERE device_id = ? AND part = ?").run(deviceId, part);
       if (cable !== undefined) this.#db().prepare("DELETE FROM tavi_device_units WHERE port = ?").run(cable.port);
@@ -593,9 +598,9 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return row?.text;
   }
 
-  /** Takes a board out with its manifest, its settings and what it last measured; false when there was none of that name. */
+  /** Takes a board out with its manifest, its settings and what it last said; false when there was none of that name. */
   #dropPart(deviceId: string, part: string): boolean {
-    for (const table of ["tavi_device_manifests", "tavi_device_settings", "tavi_device_last"])
+    for (const table of ["tavi_device_manifests", "tavi_device_settings", "tavi_device_fault_levels", ...SAID])
       this.#db().prepare(`DELETE FROM ${table} WHERE device_id = ? AND part = ?`).run(deviceId, part);
     return this.#db().prepare("DELETE FROM tavi_device_parts WHERE device_id = ? AND part = ?").run(deviceId, part).changes > 0;
   }

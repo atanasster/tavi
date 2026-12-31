@@ -24,6 +24,7 @@ import { DeviceAway } from "./DeviceAway.js";
 import { DeviceChats } from "./DeviceChats.js";
 import { DeviceWhoseNotices } from "./DeviceWhose.js";
 import { DeviceEveryday } from "./DeviceEveryday.js";
+import { DeviceFaults } from "./DeviceFaults.js";
 import { DeviceMore } from "./DeviceMore.js";
 import { DeviceNow } from "./DeviceNow.js";
 import { DevicePermits } from "./DevicePermits.js";
@@ -164,6 +165,9 @@ function Main(props: Props) {
       />
       {asking}
       <DeviceNow reports={device.reports} watches={watched.watches} isAway={watched.isAway} />
+      {device.hasFaults === undefined ? null : (
+        <DeviceFaults device={device} save={async (next) => await change({ action: "away", id, ...next })} />
+      )}
       <DeviceEveryday
         device={device}
         home={inHome.home}

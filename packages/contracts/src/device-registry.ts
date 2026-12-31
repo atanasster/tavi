@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { FAULT_KEEPS } from "./device-faults.js";
 import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceButton, type DeviceManifestState } from "./device-ipc.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { IdSchema } from "./ids.js";
@@ -123,8 +124,13 @@ export const DeviceRecordSchema = z.strictObject({
    * Whom it answers as follows from this and from who has an account (`holderOfDevice`).
    */
   belongsTo: IdSchema.nullable(),
-  /** What it last said is kept through a restart, if it is one that comes and goes (`DeviceLastValueSchema`). */
+  /**
+   * What it last said is kept through a restart: each value, of one that comes and goes (`DeviceLastValueSchema`), and the
+   * faults of any that says which it has (`DeviceFaultSchema`).
+   */
   keepsSaid: z.boolean(),
+  /** For how long a fault of it is kept once it is gone. */
+  keepsFaults: z.enum(FAULT_KEEPS),
   /** Its person is told once it was away for longer than so many days, if it is one that comes and goes; null for never. */
   missedAfterDays: DeviceMissedDaysSchema.nullable(),
   addedAt: z.string(),
@@ -151,6 +157,7 @@ export type DeviceChange = Partial<
     | "showsAsked"
     | "belongsTo"
     | "keepsSaid"
+    | "keepsFaults"
     | "missedAfterDays"
   >
 >;

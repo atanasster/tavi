@@ -386,7 +386,9 @@ describe("what the heartbeat is told of it", () => {
     const two = watched(asked([], [board("ear"), board("eye", { seenAt: ago(MINUTE) })]));
     let heardSinceMs: number | undefined = 0;
     const source = deviceSignalsSource(async ({ workspaceId, principalId }) =>
-      workspaceId === "default" && principalId === "p" ? [[two], { nowMs: NOW, heardSinceMs, startedMs: 0 }] : undefined,
+      workspaceId === "default" && principalId === "p"
+        ? { read: [two], faults: [], listened: { nowMs: NOW, heardSinceMs, startedMs: 0 } }
+        : undefined,
     );
     const asks = { workspaceId: "default", principalId: "p", now: ago(0), timezone: "UTC", signal: new AbortController().signal };
     expect(await source.collect(asks)).toMatchObject([{ at: ago(0), source: "Devices", data: { device: "Greenhouse", board: "ear" } }]);

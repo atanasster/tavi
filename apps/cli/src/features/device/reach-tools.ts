@@ -1,12 +1,4 @@
-import {
-  DEVICES_READ_TOOL_ID,
-  localDateTime,
-  manifestBodies,
-  TaviError,
-  zodIssues,
-  type InvocationContext,
-  type ToolOfferContext,
-} from "@tavi/contracts";
+import { DEVICES_READ_TOOL_ID, manifestBodies, TaviError, zodIssues, type InvocationContext, type ToolOfferContext } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder, type ToolRegistration, type ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
@@ -17,7 +9,20 @@ import { describedForModel, offersOf } from "./declared.js";
 import { takesOfSetting } from "./declared-settings.js";
 import { toolForModel } from "./declared-tools.js";
 import { doesForChat } from "./does.js";
-import { declaredBy, isAsked, readable, readDevice, reachedAs, STATES_READ, type DeviceReach, type ReachedDevice } from "./reach.js";
+import {
+  declaredBy,
+  findReached,
+  isAsked,
+  localMinute,
+  readable,
+  readDevice,
+  readFaultsAlone,
+  reachedAs,
+  STATES_READ,
+  timesIn,
+  type DeviceReach,
+  type ReachedDevice,
+} from "./reach.js";
 import { settable, toldSettings } from "./set-tool.js";
 import type { StandingSetting } from "./settings.js";
 
@@ -39,7 +44,7 @@ const ReadSchema = z.strictObject({
   reading: said
     .optional()
     .describe(
-      'What to read: "all", or, where one thing alone was asked for, that one, as "temperatureC", "battery", "doors", "alarms" or "presence". Left out: all',
+      'What to read: "all", or, where one thing alone was asked for, that one, as "temperatureC", "battery", "doors", "alarms", "faults" or "presence". Left out: all',
     ),
 });
 const DescribeSchema = z.strictObject({ device: DeviceSchema });
@@ -79,13 +84,6 @@ const settingForModel = (one: StandingSetting, approved: ReachedDevice["approved
     ...(held ? { waits: "Its new firmware makes something else of it: a person has to approve that first." } : {}),
   };
 };
-
-/** `2026-03-01 18:40`, in that zone. */
-function localMinute(at: Date, timeZone: string): string {
-  const { year, month, day, hour, minute } = localDateTime(at, timeZone);
-  const two = (part: number): string => String(part).padStart(2, "0");
-  return `${String(year)}-${two(month)}-${two(day)} ${two(hour)}:${two(minute)}`;
-}
 
 /** What a reading that was asked for alone leaves unsaid: a small model otherwise makes up figures for the others. */
 const notRead = (names: readonly string[]) => ({
@@ -142,30 +140,40 @@ export function registerReachTools(
     ...common,
     id: DEVICES_READ_TOOL_ID,
     description:
-      "Read what one of the home's devices last measured, with its unit and how long ago, and open the page of it on this device's screen, where it has one: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, whether a door or a window of its is open, whether its leak, smoke or carbon monoxide sensor sounds, whether it senses somebody there, and what it is set to (how loud, how bright), as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now. One marked asOf is the last of a device that comes and goes: say its time with it.",
+      "Read what one of the home's devices last measured, with its unit and how long ago, and open the page of it on this device's screen, where it has one: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, whether a door or a window of its is open, whether its leak, smoke or carbon monoxide sensor sounds, which faults it says it has (a car's or a boiler's fault codes), whether it senses somebody there, and what it is set to (how loud, how bright), as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now. One marked asOf is the last of a device that comes and goes: say its time with it. A list of faults that is notReadYet is no word that all is well.",
     voiceFiller: "checking",
     inputSchema: ReadSchema,
-    offered: offered((one) => readable(one).length > 0 || readableSettings(one).length > 0),
+    offered: async (context) =>
+      (await reach.devices(context)).some((one) => readable(one).length > 0 || readableSettings(one).length > 0) ||
+      (await reach.faultsAlone(context)).length > 0,
     handler: async ({ input, context }) => {
       const { device, reading: wanted } = parse(DEVICES_READ_TOOL_ID, ReadSchema, input);
       const { devices, itself } = await reached(context);
+      const { now, timeZone } = await clockOf(context);
+      const says = timesIn(timeZone);
+      const faulty = await reach.faultsAlone(await reach.asker(context));
       const which = device ?? devices.find((one) => one.device.id === itself)?.device.handle;
       if (which === undefined)
         throw new TaviError(
           "INVALID_INPUT",
-          `${DEVICES_READ_TOOL_ID}: device says which: ${devices.map((one) => one.device.handle).join(", ") || "none can be reached from this chat"}`,
+          `${DEVICES_READ_TOOL_ID}: device says which: ${[...devices, ...faulty].map((one) => one.device.handle).join(", ") || "none can be reached from this chat"}`,
         );
-      const found = reachedAs(devices, which, UNREAD);
-      const names = [...readable(found), ...new Set(readableSettings(found))];
       // A word of its own for everything: a small model that may only leave it out names the first example instead.
       const reading = wanted?.toLowerCase() === "all" ? undefined : wanted;
+      const ofFaults = findReached(devices, which) === undefined ? findReached(faulty, which) : undefined;
+      if (ofFaults !== undefined) {
+        const told = readFaultsAlone(ofFaults, reading, says);
+        if (told !== undefined) return told;
+        throw new TaviError("NOT_FOUND", `${ofFaults.device.handle} has nothing but faults that this chat may read${NOT_LET}`);
+      }
+      const found = reachedAs(devices, which, UNREAD, faulty);
+      const names = [...readable(found), ...new Set(readableSettings(found))];
       if (names.length === 0)
         throw new TaviError(
           "NOT_FOUND",
           `${found.device.handle} has nothing that this chat may read${found.can.includes("read") ? "" : NOT_LET}`,
         );
-      const { now, timeZone } = await clockOf(context);
-      const read = readDevice(found, reading, (ageMs) => localMinute(new Date(now.getTime() - ageMs), timeZone));
+      const read = readDevice(found, reading, (ageMs) => localMinute(new Date(now.getTime() - ageMs), timeZone), says);
       if (read !== undefined) {
         const measured = found.can.includes("read") ? declaredBy(found).filter((one) => isAsked(one, reading)) : [];
         const [first] = measured;
@@ -221,47 +229,55 @@ export function registerReachTools(
     description:
       "List what this chat can reach. The home's devices: the handle the devices tools take, the name, where it stands, what can be read of it, whether it hears, speaks, shows or sees, and its `acts`, which devices.call takes, with what each of its own takes and, in `asksFirst`, which of them a person is asked about first; and its `settings`, which devices.set takes, with what each may be. The person's other chats, and the devices that answer in one: the short name chats.send and chats.ask take, and which of the two the person let this chat do there, though a rule of theirs may still ask. People are listed by messaging.channels.",
     inputSchema: ListSchema,
-    offered: async (context) => (await reachesAny(context)) || (context.taskId !== undefined && (await chatsOf(context.taskId)).length > 0),
+    offered: async (context) =>
+      (await reachesAny(context)) ||
+      (await reach.faultsAlone(context)).length > 0 ||
+      (context.taskId !== undefined && (await chatsOf(context.taskId)).length > 0),
     handler: async ({ input, context }) => {
       const { can, kind } = parse(REACH_LIST_TOOL_ID, ListSchema, input);
       const { devices, itself } = kind === "chats" ? { devices: [] } : await reached(context);
+      // Of these it may hear the faults and nothing else, where they stand included.
+      const faulty = kind === "chats" || (can !== undefined && can !== "reads") ? [] : await reach.faultsAlone(await reach.asker(context));
       // A model may fill in both: `can` is of a device's parts, and hides no chat that was asked for.
       const chats = kind === "devices" || (kind === undefined && can !== undefined) ? [] : await chatsOf(context.runId);
       return {
         ...(kind === "chats"
           ? {}
           : {
-              devices: devices.flatMap((one) => {
-                const { handle, name, area } = one.device;
-                const reads = readable(one);
-                const does = [...(reads.length === 0 ? [] : ["reads"]), ...offersOf(one.device, one.approved)];
-                if (can !== undefined && !does.includes(can)) return [];
-                const { acts, tools } = doesForChat(one, itself);
-                const canSet = settable(one);
-                const takes = tools.map((own) => [own.tool.name, toolForModel(own, false).takes] as const);
-                return [
-                  {
-                    device: handle,
-                    name,
-                    ...(area === null ? {} : { area }),
-                    reads,
-                    does,
-                    ...(acts.length + tools.length === 0
-                      ? {}
-                      : {
-                          acts: [...acts, ...tools.map(({ tool }) => tool.name)],
-                          ...(takes.length === 0 ? {} : { takes: Object.fromEntries(takes) }),
-                          asksFirst: [
-                            ...acts.filter((act) => !nobodyIsAsked(one, itself, act)),
-                            ...tools.filter((own) => !nobodyIsAsked(one, itself, own)).map(({ tool }) => tool.name),
-                          ],
-                        }),
-                    ...(canSet.length === 0
-                      ? {}
-                      : { settings: Object.fromEntries(canSet.map(({ setting }) => [setting.id, takesOfSetting(setting)])) }),
-                  },
-                ];
-              }),
+              devices: [
+                ...devices.flatMap((one) => {
+                  const { handle, name, area } = one.device;
+                  const reads = readable(one);
+                  const does = [...(reads.length === 0 ? [] : ["reads"]), ...offersOf(one.device, one.approved)];
+                  if (can !== undefined && !does.includes(can)) return [];
+                  const { acts, tools } = doesForChat(one, itself);
+                  const canSet = settable(one);
+                  const takes = tools.map((own) => [own.tool.name, toolForModel(own, false).takes] as const);
+                  return [
+                    {
+                      device: handle,
+                      name,
+                      ...(area === null ? {} : { area }),
+                      reads,
+                      does,
+                      ...(acts.length + tools.length === 0
+                        ? {}
+                        : {
+                            acts: [...acts, ...tools.map(({ tool }) => tool.name)],
+                            ...(takes.length === 0 ? {} : { takes: Object.fromEntries(takes) }),
+                            asksFirst: [
+                              ...acts.filter((act) => !nobodyIsAsked(one, itself, act)),
+                              ...tools.filter((own) => !nobodyIsAsked(one, itself, own)).map(({ tool }) => tool.name),
+                            ],
+                          }),
+                      ...(canSet.length === 0
+                        ? {}
+                        : { settings: Object.fromEntries(canSet.map(({ setting }) => [setting.id, takesOfSetting(setting)])) }),
+                    },
+                  ];
+                }),
+                ...faulty.map(({ device: { handle, name } }) => ({ device: handle, name, reads: ["faults"], does: ["reads"] })),
+              ],
             }),
         ...(kind !== "chats" && chats.length === 0
           ? {}

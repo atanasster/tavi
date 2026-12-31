@@ -103,8 +103,11 @@ export interface DeviceRegistry {
     shows: { readonly always?: readonly HomeShow[] | undefined; readonly asked?: readonly HomeShow[] | undefined },
   ) => Promise<DeviceRecord>;
   readonly setApprovals: (id: string, on: boolean) => Promise<DeviceRecord>;
-  /** Of one that comes and goes: when its person is told that it is missed, and whether what it last said is kept. */
-  readonly away: (id: string, next: Partial<Pick<DeviceRecord, "missedAfterDays" | "keepsSaid">>) => Promise<DeviceRecord>;
+  /**
+   * Of one that comes and goes, when its person is told that it is missed; of that and one that says which faults it has,
+   * whether what it last said is kept, and for how long a fault is once it is gone.
+   */
+  readonly away: (id: string, next: Partial<Pick<DeviceRecord, "missedAfterDays" | "keepsSaid" | "keepsFaults">>) => Promise<DeviceRecord>;
   /** Notes whose it is; null for nobody's in particular. Whether it may be given now is `giveDevice`'s to say. */
   readonly belongs: (id: string, to: string | null) => Promise<DeviceRecord>;
   /** Takes it out, and forgets which chat was its own: the chat stays, and a device added under the same id later begins another. */

@@ -105,6 +105,11 @@ describe("the devices that a device may reach", () => {
     await now([]);
     await person({ action: "permit", id: "rover", who: "device:box", can: ["see"] });
     await now([rover]);
+    // Which faults it has is all that this one lets it hear.
+    await person({ action: "permit", id: "rover", who: "device:box", can: ["faults"] });
+    await now([]);
+    await person({ action: "permit", id: "rover", who: "device:box", can: ["see"] });
+    await now([rover]);
     await home.runtime.devices.remove("rover");
     await now([]);
     expect(JSON.stringify(told())).not.toMatch(/Rover|Hall|operator/u);
@@ -215,12 +220,13 @@ describe("the devices that a device may reach", () => {
     );
     await home.adds("hall", "Hall", HALL);
     await home.adds("rover", "Rover", ROVER);
-    // It says how full its battery is, and measures nothing.
+    // It says how full its battery is and which faults it has, and measures nothing.
     await home.adds("remote", "Remote", {
       manifest: 1,
       device: { model: "remote" },
       style: { channel: "none" },
       capabilities: { power: { source: "battery", gauge: true } },
+      faults: [{ id: "own", title: "Its own", level: "warn" }],
     });
     const red = { kind: "button.pressed", button: "red" };
     expect(await home.terminal.ask("hardware", { action: "rules", id: "box" })).toMatchObject({

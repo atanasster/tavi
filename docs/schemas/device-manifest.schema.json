@@ -844,11 +844,50 @@
         },
         "faults": {
           "minItems": 1,
-          "maxItems": 16,
+          "maxItems": 4,
           "type": "array",
           "items": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,23}$"
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,23}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+                "x-tavi-rules": [
+                  {
+                    "rule": "text.whole",
+                    "text": "The string holds no half of a surrogate pair."
+                  }
+                ]
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warn",
+                  "critical"
+                ]
+              },
+              "about": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,240}$",
+                "x-tavi-rules": [
+                  {
+                    "rule": "text.whole",
+                    "text": "The string holds no half of a surrogate pair."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "level"
+            ],
+            "additionalProperties": false
           }
         },
         "catalogs": {

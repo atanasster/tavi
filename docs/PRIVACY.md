@@ -302,7 +302,21 @@ away; never whether somebody was there. When such a device was last in use says
 when its person was out: whoever's chats may read the device learn it. The approval
 says so and has a switch for it, on at first. **Keep what it last measured** on the
 device's page, or `tavi device away <id> --keep off`, keeps no more and deletes what
-is kept, and removing the device, or that board of it, deletes it too. The last figures of each device, with
+is kept, and removing the device, or that board of it, deletes it too.
+
+Of a device that [says which faults it has](DEVICE.md#the-faults-a-device-has), such as a reader in
+a car, the database holds, once you approved that: each code and the list it is in, when it was first and
+last there, since when it is gone, and how many times it came back. A fault that is gone is
+kept for 30 days, or for a year if you choose so on the device's page or with `tavi device faults
+<id> --keep year`. These times show when the thing was in use. The same switch as above, with
+the same words as you approve it, keeps none of it and deletes what is kept, and removing the
+device or its board does so too; how much each list matters to you stays until the device is removed.
+An admin can let somebody who is no admin hear of the faults of a device: the
+code, its list and the day, in that person's own chats and heartbeat, never the hour, nor anything
+else of the device. A chat that asks, and a heartbeat that tells of a new one, give the
+model you chose the device's name, the list, the code and that time or day.
+
+The last figures of each device, with
 its name and place, are part of what Home sends the model you chose; whether
 somebody is there is not, and is not shown. When a device goes quiet or its battery
 is nearly empty, the heartbeat gives its model, or a heartbeat plugin you allowed to

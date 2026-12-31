@@ -6,6 +6,7 @@ import {
   defaultHeartbeatConfig,
   DEVICE_PARTS_MAX,
   IPC_PASSWORD_NEEDED,
+  PERMITS,
   type HardwareAsking,
   type HardwareList,
   type HardwarePayload,
@@ -450,6 +451,27 @@ describe("the devices of a home, from a page", () => {
         ok: false,
         error: { code: "NOT_FOUND" },
       });
+      // Of one that says which faults it has, a member can be let hear of those, and nothing else.
+      const text = canonicalJson({
+        manifest: 1,
+        device: { model: "boiler" },
+        faults: [{ id: "stored", title: "Stored faults", level: "warn" }],
+      });
+      await registry.describe("hall", null, text);
+      await registry.approve("hall", null, sha256Hex(text));
+      expect(await told("hall")).toMatchObject({ "person:kid": "" });
+      expect(await ask({ action: "permit", id: "hall", who: "Mia", can: ["faults"] })).toMatchObject({ ok: true });
+      for (const can of PERMITS.filter((one) => one !== "faults"))
+        expect(await ask({ action: "permit", id: "hall", who: "Mia", can: ["faults", can] }), can).toMatchObject(
+          refusedWith("hardware.memberFaultsAlone", "CONFLICT"),
+        );
+      expect(await told("hall")).toMatchObject({ "person:kid": "faults" });
+      // What they were let do while they were an admin is not shown as theirs.
+      await repositories.permits.set({ holder: { kind: "person", id: "kid" }, device: "hall", can: ["see", "read"] }, nowTimestamp());
+      expect(await told("hall")).toMatchObject({ "person:kid": "" });
+      // Who is told of its faults alone is not told of the device by that.
+      await ask({ action: "permit", id: "hall", who: "ada", can: ["faults"] });
+      expect(await told("hall")).toMatchObject({ "person:ada": "faults" });
       await ask({ action: "add", name: "Ada" });
       expect(await ask({ action: "permit", id: "hall", who: "Ada", can: ["see"] })).toMatchObject({
         ok: false,

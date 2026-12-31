@@ -39,8 +39,8 @@ const IS: Record<DeviceKind, (watched: WatchedDevice) => boolean> = {
   speaker: (watched) => doesFor(watched, undefined).acts.includes("say"),
   screen: (watched) => doesFor(watched, undefined).acts.includes("show"),
   camera: (watched) => doesFor(watched, undefined).acts.includes("look"),
-  // How full its battery is, is no measuring of anything else.
-  sensor: (watched) => readable({ ...watched, can: ["read", "presence"] }).some((one) => one !== "battery"),
+  // How full its battery is, or what is wrong with it, is no measuring of anything else.
+  sensor: (watched) => readable({ ...watched, can: ["read", "presence"] }).some((one) => one !== "battery" && one !== "faults"),
 };
 export const isOfKind = (watched: WatchedDevice, kind: DeviceKind): boolean => IS[kind](watched);
 
@@ -53,7 +53,8 @@ export async function peersOf({ registry, repositories, look }: PeersDependencie
     repositories.deviceRules.list(deviceId),
   ]);
   const peerOf = async (id: string, handle: string): Promise<readonly DevicePeer[]> => {
-    const permit = permits.find((one) => one.device === id);
+    // One that hears of its faults alone is told of nothing else about it.
+    const permit = permits.find((one) => one.device === id && one.can.includes("see"));
     const chat = chats.find(({ to }) => to.kind === "device" && to.id === id);
     const ruled = rules.flatMap(({ does }) => {
       if (does.do === "tell") return does.to.kind === "device" && does.to.id === id ? ["send"] : [];

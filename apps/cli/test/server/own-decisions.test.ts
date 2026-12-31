@@ -65,7 +65,7 @@ describe("a person's own decisions", () => {
   });
 
   it("keeps the host's screen, camera and motors from a member's chats, until they are an admin", async () => {
-    const { host, runtime, said } = await home();
+    const { host, repositories, runtime, said } = await home();
     const denied = async (principalId: string) =>
       (await runtime.toolRulesInForce("default", principalId))
         .filter((rule) => rule.ruleId.startsWith("profile-member-") && rule.decision === "deny")
@@ -75,6 +75,21 @@ describe("a person's own decisions", () => {
       ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"],
       [],
     ]);
+    // Let hear of the faults of one device, they have the tool that tells them, and no other of the devices.
+    const faults = { holder: { kind: "person", id: SAM }, device: "car" } as const;
+    await repositories.devices.add(
+      { id: "car", handle: "car", name: "Car", area: null, about: null, approves: false },
+      "2026-05-01T10:00:00.000Z",
+    );
+    await repositories.permits.set({ ...faults, can: ["see", "read"] }, "2026-05-01T10:00:00.000Z");
+    expect(await denied(SAM)).toContain("devices.*");
+    await repositories.permits.set({ ...faults, can: ["faults"] }, "2026-05-01T10:00:00.000Z");
+    const held = (await denied(SAM)).filter((pattern) => pattern.startsWith("devices."));
+    const others = runtime.tools.list().flatMap(({ id }) => (id.startsWith("devices.") && id !== "devices.read" ? [id] : []));
+    expect(held).toEqual(others);
+    expect(others).toEqual(expect.arrayContaining(["devices.call", "devices.set", "devices.describe"]));
+    expect(await denied(SAM)).toContain("home.sensors");
+    await repositories.permits.set({ ...faults, can: [] }, "2026-05-01T10:00:00.000Z");
     const shown = await said(SAM, "put it on the countertop");
     expect(shown.outcome).toMatchObject({ status: "completed", finalText: expect.stringContaining("for its admins to use") });
     expect(await host.ask("people", { action: "role", personId: SAM, role: "admin" })).toMatchObject({ ok: true });

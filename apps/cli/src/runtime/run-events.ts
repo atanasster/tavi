@@ -7,6 +7,7 @@ import {
   deviceOfChat,
   isHousehold,
   OWN_DEVICE_CHAT_TOOLS,
+  PERMITS_FOR_MEMBERS,
   SHARED_DEVICE_CHAT_TOOLS,
   type ToolRule,
   type GrantScopeKind,
@@ -21,7 +22,7 @@ import { ideaChatEnded } from "../features/ideas/owner.js";
 import { errorMessage } from "@tavi/contracts/util";
 import { withBuiltinAgents } from "../features/agents/builtin.js";
 import { inOperatorDirectChat } from "./chat-scope.js";
-import { MEMBER_PROFILE_RULES, messagingGrantRules, messagingProfileRules } from "./messaging-rules.js";
+import { MEMBER_PROFILE_RULES, memberRulesWithFaults, messagingGrantRules, messagingProfileRules } from "./messaging-rules.js";
 import type { ResearchToolsContext } from "./research-tools.js";
 
 /** The run event bus and live hub, aborts and admissions, and the messaging tool profile. */
@@ -41,6 +42,7 @@ export function composeRunEvents(composed: ResearchToolsContext) {
     ownerSession,
     persistencePort,
     sitePolicy,
+    tools,
   } = composed;
 
   /**
@@ -156,7 +158,11 @@ export function composeRunEvents(composed: ResearchToolsContext) {
   ): Promise<readonly ToolRule[]> => {
     if (await mayUseHost(workspaceId, principalId)) return [];
     const deviceId = turn === undefined || turn === OWN_DEVICE ? turn : await deviceOf(turn);
-    if (deviceId === undefined || holders.of(deviceId) !== principalId) return MEMBER_PROFILE_RULES;
+    if (deviceId === undefined || holders.of(deviceId) !== principalId) {
+      const given = await persistencePort.repositories.permits.list({ kind: "person", id: principalId });
+      const hears = given.some(({ can }) => can.some((one) => PERMITS_FOR_MEMBERS.includes(one)));
+      return hears ? memberRulesWithFaults(tools.list().map(({ id }) => id)) : MEMBER_PROFILE_RULES;
+    }
     const theirs: readonly string[] =
       deviceId === OWN_DEVICE ? OWN_DEVICE_CHAT_TOOLS : isHousehold(principalId) ? SHARED_DEVICE_CHAT_TOOLS : DEVICE_CHAT_TOOLS;
     return MEMBER_PROFILE_RULES.filter(({ toolPattern }) => !theirs.includes(toolPattern));

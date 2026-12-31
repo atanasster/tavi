@@ -14,6 +14,7 @@ import type {
   HardwarePurpose,
   HardwareRules,
   HardwareServer,
+  HardwareFaultList,
   HardwareSettings,
   HardwareShown,
   HardwareUnit,
@@ -41,6 +42,7 @@ export const declares = {
   settings: [],
   buttons: [],
   confirms: [],
+  faults: [],
 };
 export const pending: HardwareManifestReview = {
   board: "ear",
@@ -70,6 +72,7 @@ export const device = (id: string, name: string, over: Partial<ServedDeviceInfo>
   shows: [],
   showsAsked: [],
   keepsSaid: true,
+  keepsFaults: "month",
   missedAfterDays: 14,
   addedAt: AT,
   parts: [],
@@ -133,6 +136,7 @@ export async function hardware({
   named = [],
   rules = { rules: [], offers: { when: [], suggested: [], asks: false, devices: [], chats: [] } },
   settings = { settings: [], connected: true },
+  faults = [],
   home,
   watches = [],
   tools = [],
@@ -175,6 +179,7 @@ export async function hardware({
   rules?: Pick<HardwareRules, "rules" | "offers">;
   /** What the devices are set to. */
   settings?: Pick<HardwareSettings, "settings" | "connected">;
+  faults?: readonly HardwareFaultList[];
   /** What a device measures, and what that is in the home. */
   home?: Omit<HardwareHome, "device">;
   /** Its doors, alarms and presence sensors. */
@@ -235,6 +240,10 @@ export async function hardware({
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
     if (payload.action === "rules" || payload.action === "settings") state.reads[payload.action] += 1;
     if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };
+    if (payload.action === "faults") {
+      if ("level" in payload || payload.keeps !== undefined) asked.push(payload);
+      return refuse.faults === undefined ? { ok: true, result: { device: one, lists: faults } } : { ok: false, error: refuse.faults };
+    }
     if (payload.action === "settings") return { ok: true, result: { device: one, ...settings } };
     if (payload.action === "home" || (home !== undefined && HOME_ACTIONS.includes(payload.action))) {
       if (payload.action !== "home") asked.push(payload);

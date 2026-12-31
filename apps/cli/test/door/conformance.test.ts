@@ -110,7 +110,7 @@ describe("the link, as a board that knows only what is published speaks it", () 
       // Nor was it asked to do anything, and it shows no home.
       const answers = ["accept", "progress", "result", "open"].includes(message.type);
       expect(await say(board, message), name).toEqual(unasked ? refusal("malformed") : answers ? refusal("unknown") : []);
-      if (["say", "answer", "line", "reading", "catalog", "applied", "seen", "arrange"].includes(message.type))
+      if (["say", "answer", "line", "reading", "catalog", "faults", "applied", "seen", "arrange"].includes(message.type))
         expect(await say(plain, message), name).toEqual(refusal("unknown"));
     }
     const later = fromBoards(refuse).filter(({ message }) => message.type !== "hello" && message.type !== "cap");

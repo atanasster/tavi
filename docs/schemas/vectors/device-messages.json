@@ -625,6 +625,66 @@
       "valid": true
     },
     {
+      "name": "one code, read an hour ago",
+      "definition": "FaultsMessage",
+      "value": {
+        "type": "faults",
+        "list": "stored",
+        "from": "7E8",
+        "ageS": 3600,
+        "n": 0,
+        "last": true,
+        "codes": [
+          "P0420"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "looked, and found none",
+      "definition": "FaultsMessage",
+      "value": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": []
+      },
+      "valid": true
+    },
+    {
+      "name": "a code with words",
+      "definition": "FaultsMessage",
+      "value": {
+        "type": "faults",
+        "list": "stored",
+        "ageS": 0,
+        "n": 0,
+        "last": true,
+        "codes": [
+          "P0420",
+          "check the engine"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "faults, which have a message of their own",
+      "definition": "DraftConditionMessage",
+      "value": {
+        "type": "condition",
+        "mode": "error",
+        "faults": [
+          {
+            "code": "overheated",
+            "level": "warn"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
       "name": "a question of its own",
       "definition": "DraftQuestionMessage",
       "value": {

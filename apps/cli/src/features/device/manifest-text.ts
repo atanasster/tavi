@@ -27,6 +27,7 @@ export function offersText({
   events,
   tools,
   settings,
+  faults,
   buttons,
   confirms,
 }: Omit<NonNullable<HardwareManifest["declares"]>, "device">): string {
@@ -41,6 +42,7 @@ export function offersText({
       ...listed(events, "event"),
       ...listed(tools, "tool"),
       ...listed(settings, "setting"),
+      ...listed(faults, "fault list"),
       ...listed(buttons, "button"),
       ...yes,
     ].join("; ") || "nothing"

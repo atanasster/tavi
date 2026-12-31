@@ -11,6 +11,7 @@ import {
   type DeviceButton,
   type DeviceFacts,
   type HardwareAsking,
+  type HardwareFaults,
   type HardwareChange,
   type HardwareList,
   type HardwareManifest,
@@ -81,6 +82,7 @@ import { boardHealth, type BoardHealth } from "../doctor/board.js";
 import { askingLines, turnAwayAsking } from "./asking-units.js";
 import type { AskOwner, JoiningHost } from "./join-unit.js";
 import { factsLines } from "./facts-text.js";
+import { faultLines } from "./faults-text.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
@@ -293,6 +295,25 @@ export async function deviceCliCommand(
             ? `${device.id} may approve changes to your reminders and to-dos: anyone who can press its buttons can\n`
             : `${device.id} approves nothing: what waits for you is decided in the web UI\n`,
         );
+      case "faults": {
+        const { faultList, keepsFaults: keeps, deviceBoard: board } = options;
+        return await changeHardware(
+          options,
+          io,
+          host,
+          { action: "faults", id, ...definedOnly({ ...faultList, board, keeps }) },
+          (result) => {
+            const { device, lists } = result as HardwareFaults;
+            const { keepsSaid, keepsFaults } = device;
+            print(
+              io,
+              options,
+              { device: device.id, keepsSaid, keepsFaults, lists },
+              `${faultLines(result as HardwareFaults).join("\n")}\n`,
+            );
+          },
+        );
+      }
       case "away": {
         const { missedAfterDays, keepsSaid } = options;
         const says = (device: ServedDeviceInfo): string => `${device.id}:\n${awayLines(device).join("\n")}\n`;
@@ -301,8 +322,10 @@ export async function deviceCliCommand(
         const read = await asksHardware(options, io, host)<HardwareShown>({ action: "show", id });
         if ("exit" in read) return read.exit;
         const { device } = read.result;
-        if (device.comes === undefined) throw keyedError("CONFLICT", "error.hardware.staysHere", { id });
-        print(io, options, { device: device.id, missedAfterDays: device.missedAfterDays, keepsSaid: device.keepsSaid }, says(device));
+        if (device.comes === undefined && device.hasFaults === undefined)
+          throw keyedError("CONFLICT", "error.hardware.keepsNothing", { id });
+        const missed = device.comes === undefined ? {} : { missedAfterDays: device.missedAfterDays };
+        print(io, options, { device: device.id, ...missed, keepsSaid: device.keepsSaid }, says(device));
         return EXIT.ok;
       }
       case "remove":
@@ -435,7 +458,10 @@ async function changeHardware(
   const { dataDirectory } = options;
   return await runFamily(dataDirectory, "hardware", io, {
     label: `tavi device ${options.action}`,
-    mutates: !LOOKS.has(payload.action) && !(payload.action === "purpose" && payload.text === undefined),
+    mutates:
+      !LOOKS.has(payload.action) &&
+      !(payload.action === "purpose" && payload.text === undefined) &&
+      !(payload.action === "faults" && payload.level === undefined && payload.keeps === undefined),
     build: () => payload,
     render: (result) => {
       render(result, true);
@@ -484,6 +510,7 @@ async function changeHardware(
           server: undefined,
           rules: undefined,
           settings: undefined,
+          faults: undefined,
           home: undefined,
           watches: undefined,
           pages: undefined,
@@ -651,7 +678,7 @@ function unitLines({ review, was, ...unit }: HardwareUnit): string[] {
             ...(cable === null ? [] : [`  give it with: tavi device describe ${shown} <its description's file>`]),
           ]
         : reviewText(review)),
-    ...(review?.declares?.comes === true ? [`  it comes and goes. ${KEEPS}: --keep off keeps nothing`] : []),
+    ...keptByIt(review),
     `  let it in with: tavi device accept ${shown}${was === undefined ? "" : ` --into ${was.device} --replace ${was.board}`}${review?.declares === undefined ? "" : ` --digest ${review.digest.slice(0, DIGEST_SHOWN)}${marked}`}`,
     ...(was === undefined ? ["  as a board of a device you have: the same, with --into <its id>"] : []),
   ];
@@ -907,27 +934,42 @@ function reviewText(review: HardwareManifestReview): string[] {
   ];
 }
 
-/** What is kept of a device that comes and goes, and how to have it otherwise. */
+/** What is kept of a device that comes and goes, and of one that says which faults it has, and how to have it otherwise. */
 const KEEPS =
   "Tavi keeps the last value of each of its readings, and when it was so, for a chat to tell while it is away. Whoever reads it learns when it was last in use";
+const KEEPS_FAULTS =
+  "Tavi keeps the faults it says it has, when each was read, and for a time those that are gone. The times show when it was in use";
+/** The same of one that is not approved yet. */
+const keptByIt = (review: HardwareManifestReview | undefined): readonly string[] => {
+  const comes = review?.declares?.comes === true;
+  const hasFaults = (review?.declares?.faults ?? []).length > 0;
+  const off = ": --keep off keeps nothing";
+  return [
+    ...(comes ? [`  it comes and goes. ${KEEPS}${hasFaults ? "" : off}`] : []),
+    ...(hasFaults ? [`  it says which faults it has. ${KEEPS_FAULTS}${off}`] : []),
+  ];
+};
 
-/** How a device that comes and goes stands: since when it is away, when its person is told, and what is kept. */
-const awayLines = ({ id, comes, missedAfterDays, keepsSaid }: ServedDeviceInfo): readonly string[] =>
-  comes === undefined
+/** How a device that comes and goes stands: since when it is away, when its person is told, and what is kept; and what is of one that says which faults it has. */
+const awayLines = ({ id, comes, hasFaults, missedAfterDays, keepsSaid }: ServedDeviceInfo): readonly string[] =>
+  comes === undefined && hasFaults === undefined
     ? []
     : [
-        `  it comes and goes${comes.awaySince === undefined ? "" : `: away since ${comes.awaySince}`}`,
-        ...(missedAfterDays === null
-          ? ["  you are never told that it is away for long"]
-          : [
-              `  your heartbeat tells you, once, when it is away for more than ${String(missedAfterDays)} ${missedAfterDays === 1 ? "day" : "days"}, if your chats may read it`,
-              ...(comes.untold === true
-                ? [
-                    "  you are not told now, since your heartbeat is off or does not look at your devices: tavi heartbeat on, or Center → Heartbeat on the page",
-                  ]
-                : []),
-            ]),
-        `  ${keepsSaid ? `${KEEPS}: tavi device away ${id} --keep off` : `nothing it said is kept once tavi serve stops: tavi device away ${id} --keep on`}`,
+        ...(comes === undefined ? [] : [`  it comes and goes${comes.awaySince === undefined ? "" : `: away since ${comes.awaySince}`}`]),
+        ...(comes === undefined
+          ? []
+          : missedAfterDays === null
+            ? ["  you are never told that it is away for long"]
+            : [
+                `  your heartbeat tells you, once, when it is away for more than ${String(missedAfterDays)} ${missedAfterDays === 1 ? "day" : "days"}, if your chats may read it`,
+                ...(comes.untold === true
+                  ? [
+                      "  you are not told now, since your heartbeat is off or does not look at your devices: tavi heartbeat on, or Center → Heartbeat on the page",
+                    ]
+                  : []),
+              ]),
+        ...(hasFaults === undefined ? [] : [`  it says which faults it has: tavi device faults ${id}`]),
+        `  ${keepsSaid ? `${[...(comes === undefined ? [] : [KEEPS]), ...(hasFaults === undefined ? [] : [KEEPS_FAULTS])].join(". ")}: tavi device away ${id} --keep off` : `nothing it said is kept once tavi serve stops: tavi device away ${id} --keep on`}`,
       ];
 
 /** That of a device, or of one board of it, and how it is approved. */
@@ -938,7 +980,7 @@ function reviewLines(id: string, review: HardwareManifestReview): string[] {
     ...(state === "approved"
       ? []
       : [
-          ...(review.declares?.comes === true ? [`  it comes and goes. ${KEEPS}: --keep off keeps nothing`] : []),
+          ...keptByIt(review),
           `  approve it with: tavi device approve ${id}${board === null ? "" : ` ${board}`} --digest ${digest.slice(0, DIGEST_SHOWN)}${texts.some(({ marked }) => marked) ? " --marked" : ""}`,
         ]),
   ];
@@ -1031,14 +1073,16 @@ const PERMIT_WORDS = {
   look: "looks through its camera without asking",
   configure: "changes its settings without asking",
   presence: "learns whether somebody is there",
+  faults: "hears which faults it has, each by its day",
 } as const satisfies Record<Permit, string>;
-/** Whose chats may be told of a device. Nobody but an admin and a device could be. */
+/** Whose chats may be told of a device: an admin's, a device's, and a member's of its faults alone. */
 const permitLines = (id: string, permits: readonly HardwarePermit[]): string =>
   [
     `${id}:`,
     ...permits.map(({ holder, name, can }) => {
       const who = holder.kind === "device" && holder.id === id ? "its own chat" : `${name} (${holder.kind}:${holder.id})`;
-      const read = can.filter((one) => one !== "see" || can.length === 1);
+      // Who reads it has its faults with it, and their times.
+      const read = can.filter((one) => (one !== "see" || can.length === 1) && (one !== "faults" || !can.includes("read")));
       return `  ${who}: ${read.length === 0 ? "is told nothing of it" : read.map((one) => PERMIT_WORDS[one]).join(", ")}`;
     }),
     "",
@@ -1129,7 +1173,7 @@ async function approveDevice(
       },
       (result) => {
         ({ device } = result as HardwareChange);
-        const said = [...reviewLines(id, { ...review, state: "approved" }), ...(review.declares?.comes === true ? awayLines(device) : [])];
+        const said = [...reviewLines(id, { ...review, state: "approved" }), ...(keptByIt(review).length > 0 ? awayLines(device) : [])];
         // As each is, so that a refusal of the next leaves none unsaid.
         if (options.format !== "json") io.stdout(`${said.join("\n")}\n`);
       },
