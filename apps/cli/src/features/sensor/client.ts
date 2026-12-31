@@ -5,9 +5,6 @@ import {
   HOME_ASSISTANT_ENTITY_PATTERN,
   type HomeAssistantSourceConfig,
   homeAssistantUrlProblem,
-  MATTER_ENDPOINT_PATTERN,
-  type MatterSourceConfig,
-  matterUrlProblem,
   MQTT_PREFIX_PATTERN,
   type MqttSourceConfig,
   mqttUrlProblem,
@@ -63,9 +60,9 @@ export async function sensorCliCommand(
   }
 }
 
-type SourceConfig = HomeAssistantSourceConfig | MqttSourceConfig | MatterSourceConfig;
+type SourceConfig = HomeAssistantSourceConfig | MqttSourceConfig;
 
-/** The credential a source's secret is kept under, when it has one (a Matter server takes none). */
+/** The credential a source's secret is kept under, when it has one. */
 const secretRefOf = (config: SourceConfig): string | undefined =>
   "tokenRef" in config ? config.tokenRef : "passwordRef" in config ? config.passwordRef : undefined;
 
@@ -84,12 +81,6 @@ const ADAPTER_CHECKS: Readonly<
     problem: mqttUrlProblem,
     entity: HOME_ASSISTANT_ENTITY_PATTERN,
     example: "an entity id, such as binary_sensor.front_door",
-  },
-  matter: {
-    address: "a Matter server's WebSocket",
-    problem: matterUrlProblem,
-    entity: MATTER_ENDPOINT_PATTERN,
-    example: "a Matter endpoint, <node id>/<endpoint>, such as 4/1",
   },
 };
 
@@ -156,7 +147,6 @@ async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, i
           ...definedOnly({ username: options.username, passwordRef: options.passwordRef, discoveryPrefix: options.discoveryPrefix }),
         },
       };
-    else if (adapter === "matter") next = { ...current, matter: { url: address, entities } };
     else
       next = { ...current, "home-assistant": { url: address, entities, tokenRef: options.tokenRef ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF } };
   } else {
@@ -173,8 +163,7 @@ async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, i
   if (options.format === "json") io.stdout(`${JSON.stringify(next, null, 2)}\n`);
   else if (added === undefined) io.stdout(`Stopped reading ${adapter}.\n`);
   else {
-    const what = adapter === "matter" ? "endpoints" : "entities";
-    io.stdout(`Reading ${String(added.entities.length)} ${what} from ${adapter} at ${added.url}.\n`);
+    io.stdout(`Reading ${String(added.entities.length)} entities from ${adapter} at ${added.url}.\n`);
     const secret = secretRefOf(added);
     const stored =
       secret === undefined ||

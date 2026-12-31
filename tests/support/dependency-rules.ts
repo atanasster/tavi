@@ -56,8 +56,23 @@ export function requiredFrameworkPeers(manifest: DependencyManifest): string[] {
  */
 const LICENCE_ALLOWLIST = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "OFL-1.1"] as const;
 
-/** Per-package exceptions, each a decision: `name` → the licence string it ships under. */
-const LICENCE_EXCEPTIONS: Readonly<Record<string, string>> = {};
+/**
+ * Per-package exceptions, each a decision: `name` → what its manifest says, `null` for one that says nothing. All are what
+ * `matter-server` needs, and the licence file or the readme in each package was read: the Matter server's own are Apache-2.0,
+ * `pause-stream` MIT or Apache-2.0, `@nornagon/put` MIT, `jsonify` in the public domain, and the others under the Blue Oak
+ * licence, which is permissive.
+ */
+const LICENCE_EXCEPTIONS: Readonly<Record<string, unknown>> = {
+  "matter-server": null,
+  "@matter-server/ble-proxy": null,
+  "@matter-server/custom-clusters": null,
+  "@matter-server/ws-controller": null,
+  "@nornagon/put": { type: "MIT/X11" },
+  "graceful-fs": "BlueOak-1.0.0",
+  jsonify: "Public Domain",
+  "pause-stream": ["MIT", "Apache2"],
+  sax: "BlueOak-1.0.0",
+};
 
 /**
  * Whether an SPDX expression is allowed: a listed licence; an `OR` of which
@@ -66,8 +81,9 @@ const LICENCE_EXCEPTIONS: Readonly<Record<string, string>> = {};
  * unparsed, absent or not a string is refused.
  */
 export function licenceAllowed(name: string, licence: unknown): boolean {
+  // Compared as JSON: an old manifest's licence may be a list or an object.
+  if (name in LICENCE_EXCEPTIONS && JSON.stringify(LICENCE_EXCEPTIONS[name]) === JSON.stringify(licence ?? null)) return true;
   if (typeof licence !== "string") return false;
-  if (LICENCE_EXCEPTIONS[name] === licence) return true;
   const tokens = licence.match(/\(|\)|[^\s()]+/g) ?? [];
   let at = 0;
   // or := and ("OR" and)* ; and := atom ("AND" atom)* ; atom := "(" or ")" | id
@@ -322,11 +338,13 @@ export function packPackagesBeside(repositoryRoot: string): string[] {
  * in that add-on's graph, refused in every other manifest, so the CLI's
  * closure never reaches them. Not `HEADLESS_FORBIDDEN`: the install gate
  * installs the add-ons too, and refuses a forbidden package at any depth.
- * `@tavi/speech` is no add-on of an engine's but a pack of its own; it holds its engine alike.
+ * `@tavi/speech` and `@tavi/matter` are no add-ons of an engine's but packs of their own; each holds its engine alike.
  */
 export const ADD_ON_ONLY: Readonly<Record<string, string>> = {
   "onnxruntime-node": "@tavi/video-pose",
   "sherpa-onnx-node": "@tavi/speech",
+  "matter-server": "@tavi/matter",
+  "@matter-server/ws-controller": "@tavi/matter",
 };
 
 /**

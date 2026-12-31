@@ -65,6 +65,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi service`](#tavi-service)
   - [`tavi device`](#tavi-device)
   - [`tavi home`](#tavi-home)
+  - [`tavi matter`](#tavi-matter)
   - [`tavi sensor`](#tavi-sensor)
   - [`tavi chats`](#tavi-chats)
   - [`tavi hub`](#tavi-hub)
@@ -130,7 +131,8 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi browser history` / `close` / `clear-profile` / `recipes` / `site-notes` / `live` | Browser sessions of the last 30 days (`--live` for open ones) / close one, or every one whose task ended (`--inactive`) / forget the workspace's browser profile / the steps that last led to results on each site (`--forget <host>`, `--forget-all`) / the operator's site notes, each off until turned on / write a task's live view frames to a folder as JPEGs |
 | `tavi sandbox` | Check the sandbox on this host, and set it up where it needs root once |
 | `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker, or simulate one ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
-| `tavi home` | Your home's lights, plugs, switches and meters: what is on, switching them, naming them and saying which room they are in ([HOME.md](HOME.md)) |
+| `tavi home` | Your home's lights, plugs, switches and meters: adding them, what is on, switching them, naming them and saying which room they are in ([HOME.md](HOME.md)) |
+| `tavi matter` | The server for your home's lights and plugs, which Tavi starts by itself: `serve` |
 | `tavi sensor` | What a spoken device's sensors learned of your answers (`review`), to accept or reset ([DEVICE.md](DEVICE.md#what-the-device-sees)); telling Tavi from your own automation that you are busy (`report`); the home systems it reads sensors from (`source`); which sensor is what in the home, for a device's screen (`place`, `room`); which readings are remembered (`history`); and what is comfortable (`comfortable`) |
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
@@ -3362,6 +3364,8 @@ tavi service unit --model-server llama --model-file /var/lib/models/model.gguf -
 - `--user`, `--group`, `--scope` and `--data-dir` must be the owner's unit's: only that account may read the data directory. `--allow-root`, `--node`, `--executable`, `--log-dir` (`tavi-ui.log`, `tavi-ui.err`), `--out`, `--memory-high` and `--memory-max` are as for the owner's unit. `--low-memory` caps Node's memory only; it sets no systemd limit.
 - `--serve-arg`, `--credential`, `--after-unit`, `--device-dir` and `--device-group` are the owner's, and refused.
 
+`--matter` renders the one that keeps the server for your home's lights and plugs running ([`tavi matter serve`](#tavi-matter)), which `tavi home find` and `tavi home add` set up by themselves. It may write its own folder of the data directory alone, has 1 GB at most (`--memory-max` sets another), and is for systemd and launchd. Default label `dev.tavi.matter`.
+
 `--door` renders the one that keeps the door for the home's boards running ([`tavi door serve`](#tavi-door)), the same way but with no `--port`: `tavi door on` chooses that. A systemd system unit may open the serial ports that [boards are plugged into](DEVICE.md#a-board-on-a-cable) and no other device; its account needs their group too (`sudo usermod -aG dialout <user>`). A systemd unit gives the door 4 GB at most (`--memory-max` sets another), apart from the owner's own limits. Default label `dev.tavi.door`; any `--kind`.
 
 ```bash
@@ -3510,6 +3514,11 @@ tavi home [<action>] [options]
 - `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
 - `place <id>`: Say what a thing is called, which room it is in and what is plugged in there. One that waits comes into the home by this.
+- `find`: New things that speak Matter and wait to be added, as far as this computer can see. The first time, it starts [their server](#tavi-matter).
+- `add <code>`: Add one ([Adding a light or a plug](HOME.md#adding-a-light-or-a-plug)): the digits printed on it, or what its QR code says, which begins with `MT:`. It says how far it is, takes up to three minutes, and exits 1 with why where it failed. One at a time.
+- `blink <id>`: Have it show which one it is.
+- `remove <id>`: Let go of it, so that another home can have it. One of a [server that the home runs itself](HOME.md#a-matter-server-you-run-already) is taken out of that server, and so of whatever else uses it.
+- `server <name> [<address>]`: Bring the things of a [Matter server that the home runs already](HOME.md#a-matter-server-you-run-already), such as `ws://127.0.0.1:5580/ws`. A name is small letters, digits and dashes.
 
 #### Options
 - `--room <room>` (`list`, `on`, `off`, `set`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new.
@@ -3519,7 +3528,28 @@ tavi home [<action>] [options]
 - `--color <word>` (`set`): `red`, `orange`, `yellow`, `green`, `turquoise`, `blue`, `purple` or `pink`.
 - `--name <name>` (`place`): What you call it, at most 32 characters.
 - `--holds <what>` (`place`): What is plugged in: `lamp`, `screen`, `charger`, `alwaysOn` (a fridge, a router), `heater`, `pump` or `other` ([When Tavi asks first](HOME.md#when-tavi-asks-first)).
+- `--wifi <name>` (`add`): For one that is on no network yet: the home's Wi-Fi, whose password is asked for, or read from standard input. It needs Bluetooth on this computer.
+- `--with-others` (`remove`): All that came with it by one bridge too.
+- `--forget` (`server`): Hear of that server no more.
 - `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
+
+---
+
+### `tavi matter`
+
+The server for what speaks Matter in your home ([HOME.md](HOME.md#adding-a-light-or-a-plug)), the Open Home Foundation's, run beside `tavi serve` as a program of its own. Tavi starts it the first time you look for a thing or add one; you type this only where nothing keeps programs running.
+
+```bash
+tavi matter serve [options]
+```
+
+#### Actions
+- `serve`: Runs it until it is told to end. It keeps the things' keys in `<data-dir>/matter`, answers Tavi alone, at a socket there that only your account can open, and has no page and no port that commands are taken at. It refuses to run twice for one data directory. On macOS and Linux.
+
+#### Options
+- `--offline`: Ask nothing of the internet. A thing that is newer than this server may then be refused, as nobody can say that its maker made it.
+- `--log`: Say what it does, and not only what goes wrong.
 - `--data-dir <path>`: Data directory.
 
 ---
@@ -3537,10 +3567,9 @@ tavi sensor <action> [options]
 - `report <kind> <on|off>`: Tell the running owner something of you from your own automation, such as a macOS Shortcut that runs when a Focus starts and stops: `os.focus` (Do Not Disturb or a Focus), `os.mic` (a call) or `os.meeting`, no other kind. The owner notes it as this computer's, true until you report it `off` (twelve hours at most), and starts nothing; while it is on, the heartbeat keeps what can wait until it is off ([HEARTBEAT.md](HEARTBEAT.md)). It prints `Noted: os.focus on`. Exit `1` when the owner did not take it (`Not noted: <reason>`), `4` when no owner is running.
 - `source add home-assistant`: Read the entities you list (`--entity`, repeated, up to 64) from Home Assistant at `--url` over its WebSocket API, with the long-lived access token stored under `--token-ref` (`tavi credentials set homeassistant.token --file <path>` first). Each entity's state is mapped by its domain and device class: occupancy, presence and motion to someone arriving or leaving, a door, window, opening or garage door to opened or closed, smoke, carbon monoxide and moisture to an alarm, temperature, humidity, illuminance, CO₂, air quality and sound pressure to a reading, and a button or doorbell event to a press. Nothing else Home Assistant sends is kept, no name or text, and nothing it says starts a turn: it reaches what Tavi knows of the room, Home's step note and the heartbeat. Adding it again replaces the address and the entities. It is saved in `sensor.sources`; a running owner connects at once.
 - `source add mqtt`: Read the entities you list from an MQTT broker that carries Home Assistant's discovery messages, such as Zigbee2MQTT's, ESPHome's or Tasmota's, with no Home Assistant: the broker at `--url` (`mqtt://` or `mqtts://`), `--username` and the password stored under `--password-ref` when it asks for them, and the discovery messages under `--discovery-prefix` (default `homeassistant`). An entity is named as Home Assistant would name it, `<component>.<object id>`, such as `binary_sensor.hall_motion_occupancy`; Tavi subscribes to the discovery messages, and to the state of the entities you listed and no other, and maps them as for Home Assistant.
-- `source add matter`: Read the Matter endpoints you list from a matterjs-server you run (Tavi neither runs nor installs it), with no Home Assistant: its WebSocket at `--url` (`ws://` or `wss://`, such as `ws://127.0.0.1:5580/ws`), and each endpoint as `--entity <node id>/<endpoint>`, such as `4/1`. An endpoint is read by its clusters: occupancy to someone arriving or leaving, a contact sensor's state to a door opened or closed, a water leak detector's to an alarm, smoke and CO alarms, illuminance, temperature and humidity to a reading, and a switch's press. Its air quality and battery are not read. The server takes no credential. rs-matter-server, which claims the same protocol, is untested.
 - `source list`: The home systems read, with their entities and the credential each one's token or password is kept under.
-- `source remove <home-assistant|mqtt|matter>`: Stop reading it.
-- `place <sensor> --is <kind> [--room <name>] [--name <name>] [--battery <sensor>]`: Say what a sensor is and where, for the screens of your devices to show ([DEVICE.md](DEVICE.md#the-homes-sensors-on-its-screen)). The sensor is an entity id, a Matter endpoint such as `4/1`, or what a device of yours measures or watches, `<device>/<sensor>` or `<device>/<board>/<sensor>`, as `tavi device show <device>` lists them; with Home Assistant and an MQTT broker both read, say which with `ha:` or `mqtt:` before it. A reading or a presence sensor needs its room; a door, a window or an alarm needs a room or a name. `--battery` names the sensor of its home system that says how full its battery is, which a Matter server is not asked for yet. A room may hold several sensors of one reading, and a page shows the first of them. Placing a sensor again changes it, and one that is two things (a thermometer that also measures humidity) is placed once for each. Its home system is asked for it whether or not `source add` listed it; one that is only placed is shown and nothing else: it starts nothing, and raises no alarm. The alarm of a device of yours is told whether or not it has a place.
+- `source remove <home-assistant|mqtt>`: Stop reading it.
+- `place <sensor> --is <kind> [--room <name>] [--name <name>] [--battery <sensor>]`: Say what a sensor is and where, for the screens of your devices to show ([DEVICE.md](DEVICE.md#the-homes-sensors-on-its-screen)). The sensor is an entity id, or what a device of yours measures or watches, `<device>/<sensor>` or `<device>/<board>/<sensor>`, as `tavi device show <device>` lists them; with Home Assistant and an MQTT broker both read, say which with `ha:` or `mqtt:` before it. A reading or a presence sensor needs its room; a door, a window or an alarm needs a room or a name. `--battery` names the sensor of its home system that says how full its battery is. A room may hold several sensors of one reading, and a page shows the first of them. Placing a sensor again changes it, and one that is two things (a thermometer that also measures humidity) is placed once for each. Its home system is asked for it whether or not `source add` listed it; one that is only placed is shown and nothing else: it starts nothing, and raises no alarm. The alarm of a device of yours is told whether or not it has a place.
 - `unplace <sensor> [--is <kind>]`: Take it out again, all that it is, or one kind. The room stays.
 - `room <name> [--add|--remove] [--also <a,b|none>] [--picture <picture>] [--rename <name>] [--at <n>]`: Change a room, named by any of its names: its picture, its name, its other names, or its place among the rooms. `--also` is what else it is called, up to six: the word in another language you speak at home, or a short one; no two rooms share one. `--add` makes it a new room, up to 40, and `--remove` takes out one that nothing is in. A device that stands in a room goes with it to its new name, and stands nowhere once it is taken out.
 - `home`: The rooms, and what is in them.
@@ -3554,8 +3583,8 @@ tavi sensor <action> [options]
 - `--dry-run` (`review --relearn`): Score the candidate, and adopt nothing.
 - `--adopt <file>` (`review --relearn`): Judge the shifts in `<file>` in place of what the log teaches.
 - `--device-dir <path>` (`review`): The device folder (default: `TAVI_DEVICE_DIR`, else `<data-dir>/device`).
-- `--url <address>` (`source add`): Home Assistant's address, `http`, `https`, `ws` or `wss`, with no user name, password, query or fragment, such as `http://homeassistant.local:8123`; or the broker's, `mqtt` or `mqtts`, host and port only, such as `mqtt://192.168.1.20:1883`; or the Matter server's WebSocket, `ws` or `wss`, such as `ws://127.0.0.1:5580/ws`.
-- `--entity <id>` (`source add`): An entity to read, such as `binary_sensor.front_door`, or for `matter` an endpoint, `<node id>/<endpoint>` such as `4/1`; repeat it for more.
+- `--url <address>` (`source add`): Home Assistant's address, `http`, `https`, `ws` or `wss`, with no user name, password, query or fragment, such as `http://homeassistant.local:8123`; or the broker's, `mqtt` or `mqtts`, host and port only, such as `mqtt://192.168.1.20:1883`.
+- `--entity <id>` (`source add`): An entity to read, such as `binary_sensor.front_door`; repeat it for more.
 - `--token-ref <ref>` (`source add home-assistant`): The credential holding the token (default: `homeassistant.token`).
 - `--username <name>` (`source add mqtt`): The broker's user name.
 - `--password-ref <ref>` (`source add mqtt`): The credential holding the broker's password; without it, none is sent.

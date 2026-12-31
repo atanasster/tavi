@@ -3,6 +3,7 @@ import { simulatingOwners } from "../device/qos.js";
 import { loadedSensorHub } from "../device/sensors.js";
 import { osProbesOf } from "../sensor/os.js";
 import { type SensorSourceReport, sensorSourceReports } from "../sensor/sources.js";
+import { thingsReport, type ThingsReport } from "../things/report.js";
 import { boardHealth } from "./board.js";
 import { type DisplayPanelReport, displayPanelReport } from "./display-panel.js";
 import { displayPortOf, type MotionPortReport, motionPortOf, motionPortReport } from "./motion-port.js";
@@ -286,6 +287,8 @@ export interface DoctorDocument {
     readonly modelScheduler?: ModelSchedulerStatus;
     /** The home systems' sensor sources (`sensor.sources`) and how each is doing; empty with none. */
     readonly sensorSources: readonly SensorSourceReport[];
+    /** The ways the home's lights and plugs come in by; absent where it has none, and offline. */
+    readonly things?: ThingsReport;
   };
   /** On Windows only: whether the Visual C++ runtime the native modules need is installed. */
   readonly vcRuntime?: VcRuntimeReport;
@@ -1036,6 +1039,7 @@ export async function buildDoctorDocument(
           }
         : { osProbes: osProbesOf(runtime)?.status() ?? [] }),
       sensorSources: sensorSourceReports(runtime),
+      ...definedOnly({ things: await thingsReport(runtime) }),
       ...(motionPort === undefined ? {} : { motionController: await motionPortReport(motionPort) }),
       ...(displayPort === undefined ? {} : { displayController: await motionPortReport(displayPort) }),
       ...(runtime.memoryProfile.deviceProfile ? await displayOf() : {}),

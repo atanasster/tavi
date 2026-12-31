@@ -364,6 +364,9 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
     const speechFiles = tarballEntries(tarballPath(speech));
     expect(speechFiles).toEqual(expect.arrayContaining(["package/dist/child.mjs", "package/dist/index.mjs"]));
     expect(speechFiles.filter((path) => path.startsWith("package/dist/") && !/\.(mjs|d\.mts|map)$/.test(path))).toEqual([]);
+    const matter = packages.find((entry) => entry.name === "@tavi/matter");
+    if (matter === undefined) throw new Error("@tavi/matter was not packed");
+    expect(tarballEntries(tarballPath(matter))).toEqual(expect.arrayContaining(["package/dist/index.mjs"]));
     // Everything else a video add-on packs under dist/ is an asset its list names: a weight or a binary
     // dropped there without its licence fails here.
     for (const addOn of [pose, transcribe]) {

@@ -1,7 +1,7 @@
 import { emitJson, emit } from "../../cli/output.js";
 import { EXIT, reportCommandFailure } from "../../cli/exit.js";
 import { type RestoreResult, RoutineService, RoutineExecutionService, RoutineNewsService } from "@tavi/runtime";
-import { byteSize } from "@tavi/contracts";
+import { byteSize, TaviError } from "@tavi/contracts";
 import { BUILD_ID } from "../../build-id.js";
 import { createSnapshot, exportTables, readSnapshotManifest, restoreSnapshot, snapshotBytes } from "./backup.js";
 import { defaultLogPath, readLogTail } from "../../server/log-file.js";
@@ -11,6 +11,7 @@ import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { minuteUtc } from "../../shared/minute-utc.js";
 import { join } from "node:path";
 import type { LogsCommandOptions, PruneCommandOptions, MaintenanceCommandOptions } from "./parse.js";
+import { answersAt, MATTER_SOCKET, matterFolderOf } from "../things/matter.js";
 import { resolveDataDirectory } from "../../shared/data-directory.js";
 import type { CliIo } from "../../cli/io.js";
 import { withOwnership, withStorePreservingOwnership } from "../../cli/store.js";
@@ -145,6 +146,12 @@ export async function maintenanceCommand(options: MaintenanceCommandOptions, io:
         dataDirectory,
         async () => {
           const manifest = readSnapshotManifest(from);
+          // It would go on with the keys it has, and write them over the restored ones.
+          if (manifest?.includes.matter === true && (await answersAt(join(matterFolderOf(dataDirectory), MATTER_SOCKET))))
+            throw new TaviError(
+              "UNAVAILABLE",
+              "the server for this home's lights and plugs still runs: stop it with tavi stop, then restore",
+            );
           const result = await restoreSnapshot({ snapshotDirectory: from, dataDirectory, now: nowTimestamp() });
           emit(
             io,
@@ -159,7 +166,7 @@ export async function maintenanceCommand(options: MaintenanceCommandOptions, io:
                 ? "database only (the snapshot carries no other files)\n"
                 : `also restored ${value.restoredFiles.join(", ")}\n`) +
               // Each folder the restore replaced, moved aside as the database is.
-              (["artifacts", "chats", "plugins"] as const)
+              (["artifacts", "chats", "matter", "plugins"] as const)
                 .flatMap((folder) => {
                   const aside = value.directoriesMovedAside[folder];
                   return aside === undefined ? [] : [`moved the previous ${folder}/ to ${aside}\n`];
@@ -168,6 +175,9 @@ export async function maintenanceCommand(options: MaintenanceCommandOptions, io:
               // A snapshot with no chats' folders leaves the live ones where they are.
               (!value.restoredFiles.includes("chats/") && existsSync(join(dataDirectory, "chats"))
                 ? "kept the chats' folders already in the data directory (the snapshot carries none)\n"
+                : "") +
+              (value.restoredFiles.includes("matter/")
+                ? "matter/ holds this home's keys to its lights and plugs: let one computer alone run with them\n"
                 : "") +
               (value.ignored.length === 0 ? "" : `ignored (the manifest excludes them): ${value.ignored.join(", ")}\n`) +
               restoredMemoryLine(value.forgottenMemory),
@@ -207,12 +217,19 @@ export async function maintenanceCommand(options: MaintenanceCommandOptions, io:
           ...(snapshot.includes.plugins === true ? ["plugins/"] : []),
           ...(snapshot.chatsBytes === undefined ? [] : [`chats/ (${byteSize(snapshot.chatsBytes)})`]),
           ...(snapshot.includes.credentials ? ["credentials/"] : []),
+          ...(snapshot.includes.matter === true ? ["matter/"] : []),
         ];
         return (
           `snapshot ${out} (${byteSize(snapshot.bytes)})\n` +
           `  ${snapshot.applicationTables.length} table(s), ${rows} row(s), ${snapshot.migrations.length} migration(s)\n` +
           `  includes: ${included.join(", ")}\n` +
-          `  excluded: ${snapshot.excluded.length === 0 ? "(nothing)" : snapshot.excluded.join(", ")}\n`
+          `  excluded: ${snapshot.excluded.length === 0 ? "(nothing)" : snapshot.excluded.join(", ")}\n` +
+          (snapshot.includes.credentials
+            ? "  credentials/ opens only with the key it was written under, which is not in here: tavi credentials key says where that is\n"
+            : "") +
+          (snapshot.includes.matter === true
+            ? "  matter/ holds the keys to your lights and plugs, which open on any computer: keep the snapshot where nobody else gets at it\n"
+            : "")
         );
       });
       return EXIT.ok;

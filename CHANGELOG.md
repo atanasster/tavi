@@ -42,6 +42,10 @@ change behaviour or stored data.
 
 ### Added
 
+- **Lights, plugs and switches of any maker that speak Matter**, by the rooms and names of your home, with no maker's account:
+  `tavi home add` with the code on the thing, then "turn the living room lights off" in a chat, or `tavi home off --room`. Sensors and
+  buttons that speak it are added the same way. Tavi runs the server for them itself, and its keys are in `tavi backup`
+  ([your home](docs/HOME.md)). `tavi sensor source add matter`, which read a server you ran, is gone: `tavi home server` names one.
 - When reading aloud is not set up, each thing that is missing (the add-on, a voice, espeak-ng, the sandbox) is said in the reader's language, Bulgarian as well as English, with its command.
 - The card that asks before `audio.speak` writes its file says, in the web chat and on a channel, the voice, about how long the clip will be, and how the text begins; a text it would refuse (too long, nothing to say) is refused before anyone is asked. `tavi setup --help` tells the `voice` step (voice messages sent to Tavi) from `tavi setup speech --voices` (the voices that read aloud).
 - The guide *Have a text read aloud into an audio file* is written anew on `audio.speak`: set up the voices, ask, allow the file, listen on the card, and have `audio.transcribe` read the clip back.

@@ -1,14 +1,20 @@
 import {
+  HOME_OTHERS_MAX,
   HOME_THINGS_MAX,
+  homeFactOf,
   HomeNameSchema,
+  homeShowOf,
+  isOtherKind,
   isThingTrait,
   keyedError,
   NO_HOME,
+  partSensorId,
   type Home,
   type HomePart,
   type HomeThing,
   type PlugHolds,
   type ThingDescription,
+  type ThingReads,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -18,11 +24,31 @@ import { roomIn } from "../sensor/home-rooms.js";
 
 const HAS_MAX = 64;
 const partsOf = ({ has }: Pick<ThingDescription, "has">): HomePart[] =>
-  has.slice(0, HAS_MAX).map(({ part, trait, mireds }) => ({
+  has.map(({ part, trait, mireds }) => ({
     ...(part === "" ? {} : { part }),
     is: trait,
     ...(mireds === undefined ? {} : { mireds: [...mireds] as [number, number] }),
   }));
+/**
+ * What it senses, by what `were` its sensors: a door that a person said is a window is one still. A kind of reading that Tavi has
+ * no word for is left out where the home has it in another unit already, or has no place for one more.
+ */
+function sensorsOf(home: Home, id: string, reads: readonly ThingReads[], were: readonly HomePart[]): HomePart[] {
+  const others = home.things
+    .filter((one) => one.id !== id)
+    .flatMap(({ has }) => has.flatMap(({ is, measure }) => (isOtherKind(is) ? [[is, measure?.unit] as const] : [])));
+  const units = new Map<string, string | undefined>(others);
+  return reads.flatMap(({ part, is, measure }): HomePart[] => {
+    if (isOtherKind(is)) {
+      if (units.has(is) ? units.get(is) !== measure?.unit : units.size >= HOME_OTHERS_MAX) return [];
+      units.set(is, measure?.unit);
+    }
+    const before = were.find((one) => one.part === part && !isThingTrait(one.is) && homeFactOf(one.is) === homeFactOf(is));
+    return [{ part, is: before?.is ?? is, ...definedOnly({ measure: measure === undefined ? undefined : { ...measure } }) }];
+  });
+}
+const batteryOf = ({ id, battery }: ThingDescription): string | undefined =>
+  battery === undefined ? undefined : partSensorId(id, battery);
 
 /** What a maker calls it, as far as it can be a name in the home. */
 const titleOf = (title: string | undefined): string | undefined => {
@@ -56,7 +82,11 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
   if (stood === undefined && name === undefined) throw keyedError("INVALID_INPUT", "error.home.placeFirst", { id });
   const holds = either(said.holds, before.holds);
   if (holds !== undefined && kind !== "plug") throw keyedError("INVALID_INPUT", "error.home.notPlug", { id });
-  const has = there?.has ?? partsOf(brought as ThingDescription);
+  const has =
+    there?.has ?? (brought === undefined ? [] : [...partsOf(brought), ...sensorsOf(home, id, brought.reads ?? [], [])].slice(0, HAS_MAX));
+  // How warm it is means nothing with no room that it is so in.
+  if (stood === undefined && has.some(({ is }) => !isThingTrait(is) && homeShowOf(is) === is))
+    throw keyedError("INVALID_INPUT", "error.home.roomFirst", { id });
   const next: HomeThing = {
     ...{ id, kind },
     ...definedOnly({
@@ -65,7 +95,7 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
       // Once a person typed it, it is theirs, whatever it was before.
       foreign: said.name === undefined && name !== undefined ? before.foreign : undefined,
       holds,
-      battery: there?.battery,
+      battery: there?.battery ?? (brought === undefined ? undefined : batteryOf(brought)),
     }),
     has,
   };
@@ -77,11 +107,16 @@ export function asDescribed(home: Home, described: (id: string) => ThingDescript
   let isNew = false;
   const things = home.things.map((thing) => {
     const its = described(thing.id);
-    if (its === undefined || its.has.length === 0) return thing;
-    const has = [...partsOf(its), ...thing.has.filter(({ is }) => !isThingTrait(is))].slice(0, HAS_MAX);
-    if (JSON.stringify(has) === JSON.stringify(thing.has)) return thing;
+    if (its === undefined || its.has.length + (its.reads ?? []).length === 0) return thing;
+    const were = thing.has.filter(({ is }) => !isThingTrait(is));
+    // One that has no room yet stays as it is but for what is set of it: how warm it is means nothing without one.
+    const reads = (its.reads ?? []).filter(({ is }) => thing.room !== undefined || homeShowOf(is) !== is);
+    const senses = its.reads === undefined ? were : sensorsOf(home, thing.id, reads, were);
+    const has = [...partsOf(its), ...senses].slice(0, HAS_MAX);
+    const battery = batteryOf(its) ?? thing.battery;
+    if (has.length === 0 || (JSON.stringify(has) === JSON.stringify(thing.has) && battery === thing.battery)) return thing;
     isNew = true;
-    return { ...thing, has };
+    return { ...thing, ...definedOnly({ battery }), has };
   });
   return isNew ? { ...home, things } : home;
 }

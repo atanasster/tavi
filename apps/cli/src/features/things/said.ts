@@ -52,6 +52,7 @@ const FIELDS: Readonly<Record<ThingTrait, string>> = {
   energy: "kWh",
   voltage: "volts",
   current: "amperes",
+  press: "pressed",
 };
 /** How something is that does not answer, for a model to say. */
 const NOT_THERE = {
@@ -63,6 +64,9 @@ const NOT_THERE = {
 
 const isMeasured = (trait: ThingTrait): boolean => trait === "power" || trait === "energy" || trait === "voltage" || trait === "current";
 
+/** Those that say nothing to anybody by themselves. */
+export const UNSAID: ReadonlySet<ThingTrait> = new Set(["voltage", "current", "press"]);
+
 /** One thing as a model reads it. `tellsPower`: whether whoever asks may be told what it draws. */
 export function toldOf(
   things: Pick<HomeThings, "said" | "state">,
@@ -72,7 +76,7 @@ export function toldOf(
 ): Record<string, unknown> {
   const values = new Map<string, PlainValue[]>();
   for (const { is, part = "" } of thing.has) {
-    if (!isThingTrait(is) || is === "voltage" || is === "current" || (isMeasured(is) && !tellsPower)) continue;
+    if (!isThingTrait(is) || UNSAID.has(is) || (isMeasured(is) && !tellsPower)) continue;
     const said = things.said(thing.id, part, is);
     // A lamp in white has the hue it had last.
     if (is === "color" && !isColored(said?.value as ThingValue<"color"> | undefined)) continue;
@@ -106,7 +110,7 @@ export function listOf(things: HomeThings, home: Home | undefined): ThingsList {
     });
   return {
     rooms: (home?.rooms ?? []).map(({ name, also }) => ({ name, ...definedOnly({ also }) })),
-    down: things.down().map(({ by }) => by),
+    down: things.ways().flatMap(({ by, isDown }) => (isDown ? [by] : [])),
     things: [
       ...(home === undefined ? [] : thingsOf(home)).map((thing): ThingNow => {
         const { id, kind, name, foreign, room, holds, has } = thing;

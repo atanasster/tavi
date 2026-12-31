@@ -200,7 +200,7 @@ export interface ServiceCommandOptions {
   };
   /** `--display`: render the screen's unit, from `rendererPath`, started after `ownerLabel`. */
   readonly display?: { readonly rendererPath: string; readonly ownerLabel: string };
-  /** `--ui` or `--door`: render the unit of what runs beside the owner, started after `ownerLabel`. */
+  /** `--ui`, `--door` or `--matter`: render the unit of what runs beside the owner, started after `ownerLabel`. */
   readonly beside?: { readonly which: BesideKind; readonly ownerLabel: string; readonly port?: number };
   /** `--model-server`: render the model server's unit, started before `ownerLabel`. */
   readonly modelServer?: {
@@ -256,7 +256,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--server-arg",
       "--port",
     ],
-    switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio", "--ui", "--door"],
+    switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio", "--ui", "--door", "--matter"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit", "--server-arg"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
@@ -338,9 +338,12 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   const modelServer = modelServerFlag as ModelServer | undefined;
   const ui = args.switches.has("--ui");
   const door = args.switches.has("--door");
-  if ([device, display, modelServer !== undefined, ui, door].filter(Boolean).length > 1)
-    throw new UsageError("--device, --display, --model-server, --ui and --door render different units: give one", SERVICE_USAGE);
-  const beside: BesideKind | undefined = ui ? "ui" : door ? "door" : undefined;
+  const matter = args.switches.has("--matter");
+  if (matter && kind === "task")
+    throw new UsageError("the Matter server runs on macOS and Linux only, and has no Windows task", SERVICE_USAGE);
+  if ([device, display, modelServer !== undefined, ui, door, matter].filter(Boolean).length > 1)
+    throw new UsageError("--device, --display, --model-server, --ui, --door and --matter render different units: give one", SERVICE_USAGE);
+  const beside: BesideKind | undefined = ui ? "ui" : door ? "door" : matter ? "matter" : undefined;
   const portFlag = flags.get("--port");
   if (portFlag !== undefined && !ui) throw new UsageError("--port is for the web UI's unit (--ui)", SERVICE_USAGE);
   // Below 1024 an ordinary account may not listen, and the unit would only restart in a loop.
@@ -401,7 +404,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--sidecar, --gpio and --usb-array are for the sidecar's unit (--device)", SERVICE_USAGE);
   if (!device && !display && modelServer === undefined && beside === undefined && ownerLabel !== undefined)
     throw new UsageError(
-      "--owner-label is for the sidecar's unit (--device), the screen's (--display), the model server's (--model-server), the web UI's (--ui) or the door's (--door)",
+      "--owner-label is for the sidecar's unit (--device), the screen's (--display), the model server's (--model-server), the web UI's (--ui), the door's (--door) or the Matter server's (--matter)",
       SERVICE_USAGE,
     );
   if (modelServer !== undefined) {

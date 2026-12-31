@@ -13,6 +13,7 @@ import { parseTaskFolder, parseTaskFoldersPrune, type TaskFolderOptions, type Ta
 import { type HeartbeatCommandOptions, parseHeartbeat } from "../features/heartbeat/parse.js";
 import { type ChatsCommandOptions, parseChats } from "../features/chats/parse.js";
 import { type DoorCommandOptions, parseDoor } from "../features/door/parse.js";
+import { type MatterCommandOptions, parseMatter } from "../features/matter/parse.js";
 import { type HubCommandOptions, parseHub } from "../features/hub/parse.js";
 import { type PeopleCommandOptions, parsePeople } from "../features/people/parse.js";
 import { type IdeasCommandOptions, parseIdeas } from "../features/ideas/parse.js";
@@ -130,6 +131,7 @@ export interface ParsedCommand {
     | "hub"
     | "chats"
     | "door"
+    | "matter"
     | "people"
     | "browser"
     | "agents"
@@ -198,6 +200,7 @@ export interface ParsedCommand {
   readonly hub?: HubCommandOptions;
   readonly chats?: ChatsCommandOptions;
   readonly door?: DoorCommandOptions;
+  readonly matter?: MatterCommandOptions;
   readonly people?: PeopleCommandOptions;
   readonly browser?: BrowserCommandOptions;
   readonly agents?: AgentsCommandOptions;
@@ -333,6 +336,7 @@ function parseCommand(command: string | undefined, rest: readonly string[]): Par
   if (command === "hub") return parseHub(rest);
   if (command === "chats") return parseChats(rest);
   if (command === "door") return parseDoor(rest);
+  if (command === "matter") return parseMatter(rest);
   if (command === "people") return parsePeople(rest);
   if (command === "browser") return parseBrowser(rest);
   if (command === "agents") return parseAgents(rest);

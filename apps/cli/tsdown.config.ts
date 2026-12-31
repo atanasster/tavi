@@ -23,6 +23,7 @@ export default defineConfig({
     neverBundle: [
       "better-sqlite3",
       "@tavi/pdf-ocr",
+      "@tavi/matter",
       "@tavi/speech",
       "@tavi/video-pose",
       "@tavi/video-transcribe",

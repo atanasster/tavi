@@ -101,6 +101,11 @@ describe("the headless closure's dependency rules", () => {
       expect(licenceAllowed("x", licence), licence).toBe(true);
     for (const licence of ["AGPL-3.0-only", "GPL-3.0", "UNLICENSED", "MIT AND GPL-2.0", undefined, { type: "MIT" }])
       expect(licenceAllowed("x", licence), String(licence)).toBe(false);
+    // An exception is of one package as it is now: one that comes to say something else is looked at again.
+    expect(licenceAllowed("matter-server", undefined)).toBe(true);
+    expect(licenceAllowed("matter-server", "GPL-3.0")).toBe(false);
+    expect(licenceAllowed("pause-stream", ["MIT", "Apache2"])).toBe(true);
+    expect(licenceAllowed("pause-stream", ["GPL"])).toBe(false);
     // Parentheses nest, and AND binds tighter than OR.
     expect(licenceAllowed("x", "(MIT OR GPL-2.0) AND (GPL-3.0)")).toBe(false);
     expect(licenceAllowed("x", "Apache-2.0 AND (MIT OR CC0-1.0)")).toBe(true);

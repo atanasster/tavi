@@ -76,7 +76,14 @@ describe("tavi backup", () => {
     expect(manifest.rowCounts["tavi_task_prompt_snapshots"]).toBe(0);
     expect(manifest.rowCounts["tavi_projects"]).toBe(1);
     // No artifacts yet, so none are said to be included.
-    expect(manifest.includes).toEqual({ artifacts: false, credentials: false, plugins: false, webProviders: false, chats: false });
+    expect(manifest.includes).toEqual({
+      artifacts: false,
+      credentials: false,
+      plugins: false,
+      webProviders: false,
+      chats: false,
+      matter: false,
+    });
     // Said out loud, so a restore is never read as "everything came back".
     expect(manifest.excluded).toEqual([
       "credentials/",

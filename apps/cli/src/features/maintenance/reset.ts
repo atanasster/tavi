@@ -1,11 +1,14 @@
 import { emit } from "../../cli/output.js";
 import { EXIT, reportCommandFailure } from "../../cli/exit.js";
 import { BUILTIN_MEMORY_PROVIDER_ID, RESET_INSTANCE_CONFIRMATION, type ResetInstanceResult } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { CredentialKeychain, ResetResult } from "@tavi/runtime";
+import { leaveMatter, matterLeftLines, type MatterLeft } from "../matter/leave.js";
 import { externalMemoryIndexNote } from "../memory/providers.js";
 import type { ResetCommandOptions } from "./parse.js";
+import { terminalText } from "../../shared/terminal-text.js";
 import { resolveDataDirectory } from "../../shared/data-directory.js";
 import type { CliIo } from "../../cli/io.js";
 import { configOnOwner } from "../../cli/owner.js";
@@ -37,6 +40,8 @@ export async function externalMemoryProvidersOf(dataDirectory: string): Promise<
 export type DataDirectoryReset = ResetResult & {
   /** What became of the keychain item the deleted `credentials.key` referred to. Absent when it referred to none. */
   readonly keychainItem?: string;
+  /** What became of the home's lights and plugs. Absent when it had none of its own. */
+  readonly things?: MatterLeft;
 };
 
 /**
@@ -50,6 +55,7 @@ export async function resetDataDirectoryAndKey(
   dataDirectory: string,
   memoryProviders: readonly string[],
   keychain?: CredentialKeychain,
+  leave: typeof leaveMatter = leaveMatter,
 ): Promise<DataDirectoryReset> {
   const { resetDataDirectory } = await import("@tavi/runtime");
   const { credentialKeyItemOf, forgetCredentialKeyItem } = await import("../credentials/store.js");
@@ -57,7 +63,9 @@ export async function resetDataDirectoryAndKey(
     dataDirectory,
     async () => {
       const item = await credentialKeyItemOf(dataDirectory);
-      const result = resetDataDirectory(dataDirectory, { memoryProviders });
+      // While their keys are still there: without them nothing can tell a light that it is nobody's now.
+      const things = await leave(dataDirectory);
+      const result = { ...resetDataDirectory(dataDirectory, { memoryProviders }), ...(things === undefined ? {} : { things }) };
       return item === undefined ? result : { ...result, keychainItem: await forgetCredentialKeyItem(item, keychain) };
     },
     "a reset deletes the database it is using",
@@ -69,6 +77,7 @@ export function resetSummary(dataDirectory: string, result: DataDirectoryReset):
   return (
     `reset ${dataDirectory}: deleted ${result.removed.length === 0 ? "nothing (it was empty)" : result.removed.join(", ")}\n` +
     (result.keychainItem === undefined ? "" : `${result.keychainItem}\n`) +
+    (result.things === undefined ? "" : terminalText(matterLeftLines(result.things))) +
     (result.kept.length === 0 ? "" : `left in place (not tavi's): ${result.kept.join(", ")}\n`) +
     // An external memory provider's own index is outside the directory.
     (result.memoryProviders === undefined ? "" : `${externalMemoryIndexNote(result.memoryProviders)}\n`)
@@ -88,13 +97,21 @@ export async function resetCommand(options: ResetCommandOptions, io: CliIo): Pro
       mutates: true,
       build: () => ({ confirm: RESET_INSTANCE_CONFIRMATION }),
       render: (answer) => {
-        const memoryProviders = (answer as ResetInstanceResult | undefined)?.memoryProviders ?? [];
+        const { memoryProviders = [], leavesThings } = (answer ?? {}) as Partial<ResetInstanceResult>;
         emit(
           io,
           options.format,
-          { dataDirectory, resetting: true, ...(memoryProviders.length === 0 ? {} : { memoryProviders }) },
+          {
+            dataDirectory,
+            resetting: true,
+            ...(memoryProviders.length === 0 ? {} : { memoryProviders }),
+            ...definedOnly({ leavesThings }),
+          },
           () =>
             `the owner of ${dataDirectory} is stopping to reset it, and starts again on the empty directory\n` +
+            (leavesThings === true
+              ? "it lets go of the home's lights and plugs first, and prints which did not answer (in its service's log, where one runs it): those are to be reset by hand\n"
+              : "") +
             (memoryProviders.length === 0 ? "" : `${externalMemoryIndexNote(memoryProviders)}\n`),
         );
         return EXIT.ok;

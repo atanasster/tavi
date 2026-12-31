@@ -32,6 +32,8 @@ const SnapshotManifestSchema = z.object({
       webProviders: z.boolean().optional(),
       /** The chats' working folders; absent is not carried. */
       chats: z.boolean().optional(),
+      /** The keys of the home's lights and plugs, which the Matter server beside the owner keeps; absent is not carried. */
+      matter: z.boolean().optional(),
     })
     .readonly(),
   /** What it deliberately does not carry, so a restore is not read as complete. */

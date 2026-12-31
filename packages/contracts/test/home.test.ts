@@ -41,7 +41,7 @@ const HOME: Home = {
 describe("the one list of what is in a home", () => {
   it("is refused where it is no home", () => {
     const valid = (of: object): boolean => HomeSchema.safeParse({ ...HOME, ...of }).success;
-    const thing = (of: object) => ({ things: [{ id: "matter:4/1", kind: "light", room: "Kitchen", has: [{ is: "onOff" }], ...of }] });
+    const thing = (of: object) => ({ things: [{ id: "matter:home/9", kind: "light", room: "Kitchen", has: [{ is: "onOff" }], ...of }] });
     expect(HomeSchema.parse(HOME)).toEqual(HOME);
     expect(valid(thing({}))).toBe(true);
     const wrong: Readonly<Record<string, object>> = {
@@ -57,6 +57,10 @@ describe("the one list of what is in a home", () => {
       "the white of a switch": thing({ has: [{ is: "onOff", mireds: [153, 500] }] }),
       "another kind with no unit": thing({ has: [{ is: "of:soilMoisture" }] }),
       "an id of nobody's": thing({ id: "other:4" }),
+      "an endpoint of no server's": thing({ id: "matter:4/1" }),
+      "a battery that is no sensor's": thing({ battery: "matter:home/9/0/1" }),
+      "a server that is named as Tavi's own": { matter: { home: "ws://127.0.0.1:5580/ws" } },
+      "a server at no address of one": { matter: { attic: "http://127.0.0.1:5580" } },
       "an entity that no home system has": thing({ id: "ha:Not An Entity" }),
       "a device's with no sensor": thing({ id: "device:pool" }),
       "a room with a space before its name": { rooms: [...HOME.rooms, { id: "r3", name: " Attic" }] },
@@ -66,6 +70,7 @@ describe("the one list of what is in a home", () => {
     const rooms = Array.from({ length: HOME_ROOMS_MAX }, (_, at) => ({ id: `r${String(at + 1)}`, name: `Room ${String(at)}` }));
     const heat = { kind: "sensor", room: "Room 0", has: [{ is: "temperature" }] };
     expect(valid({ rooms, things: ["ha:sensor.a", "ha:sensor.b"].map((id) => ({ ...heat, id })) })).toBe(true);
+    for (const battery of ["matter:home/9/0", "ha:sensor.battery"]) expect(valid(thing({ battery })), battery).toBe(true);
     expect(valid({ rooms: [...rooms, { id: "r99", name: "One more" }], things: [] })).toBe(false);
   });
 
@@ -81,6 +86,9 @@ describe("the one list of what is in a home", () => {
     expect(same.things.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
     expect(same.things[1]).toMatchObject({ foreign: true, has: [{ is: "onOff" }, { is: "level" }, { is: "colorTemp" }, { part: "2" }] });
     expect(HomeSchema.safeParse(same).success).toBe(true);
+    const matter = { attic: "ws://127.0.0.1:5580/ws" };
+    const withServer = HomeSchema.parse({ ...HOME, matter });
+    expect(withPlaces(withServer, placesOf(withServer)).matter).toEqual(matter);
 
     const [kitchen, lamp, front] = places.sensors;
     if (kitchen === undefined || lamp === undefined || front === undefined) throw new Error("not there");

@@ -202,6 +202,7 @@ const COMPOSITION: readonly CompositionOwner[] = [
     },
   },
   { packages: ["@tavi/speech"], owners: { "features/door/speech.ts": "any" } },
+  { packages: ["@tavi/matter"], owners: { "features/things/matter.ts": "any" } },
   { packages: ["@tavi/plugin-desktop"], owners: { "features/desktop/host.ts": "any" } },
   { packages: ["@tavi/plugin-flights"], owners: { "features/flights/host.ts": "any" } },
   { packages: ["@tavi/plugin-collectors"], owners: { "features/collectors/host.ts": "any" } },

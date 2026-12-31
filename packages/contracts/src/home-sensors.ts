@@ -158,7 +158,7 @@ export interface NamedSensor {
   readonly room?: string;
   /** What it is called where it is a door or an alarm: its room's name, when a person gives none. */
   readonly name?: string;
-  /** Another sensor of its source, which says how full its battery is. */
+  /** What says how full its battery is: another sensor of its source, or a part of the same thing. */
   readonly battery?: string;
 }
 
@@ -425,7 +425,7 @@ export interface HomeSensorSign {
   readonly everyMs?: number;
 }
 
-/** The sensors a home names that are read through `source` (`ha`, `mqtt`, `matter`), as that source names them. */
+/** The sensors a home names that are read through `source` (`ha`, `mqtt`), as that source names them. */
 export const homeSensorsOf = (home: HomeSensors | undefined, source: string): readonly string[] => [
   ...new Set(
     (home?.sensors ?? [])

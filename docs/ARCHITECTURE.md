@@ -145,7 +145,7 @@ Composed into the owner by `apps/cli`.
 
 | Path | Package | Role | Subsystem Architecture |
 | --- | --- | --- | --- |
-| `packages/builtin/sensors` | `@tavi/plugin-sensors` | The home systems' sensor sources behind `tavi.sensors`, each a `SensorSource` (in `@tavi/plugin-types`): Home Assistant's WebSocket API, a subscribe-only MQTT 3.1.1 client of Home Assistant's discovery topics, and a client of matterjs-server's WebSocket, with one reconnect loop. Imported only when a source is configured. | [DEVICE.md#what-the-device-sees](DEVICE.md#what-the-device-sees) |
+| `packages/builtin/sensors` | `@tavi/plugin-sensors` | The home systems' sensor sources behind `tavi.sensors`, each a `SensorSource` (in `@tavi/plugin-types`): Home Assistant's WebSocket API and a subscribe-only MQTT 3.1.1 client of Home Assistant's discovery topics, with one reconnect loop. Imported only when a source is configured. | [DEVICE.md#what-the-device-sees](DEVICE.md#what-the-device-sees) |
 | `packages/builtin/browser` | `@tavi/plugin-browser` | `BrowserPort` adapters: a Playwright adapter (Playwright an optional peer; Chromium installed separately); its tests' scripted fixture is in `test/support`. | [BROWSER.md#architecture](BROWSER.md#architecture) |
 | `packages/builtin/browser-view` | `@tavi/plugin-browser-view` | The live browser view (`tavi.browserview`): a UI-only plugin the canvas frames in a sandboxed iframe. | [BROWSER.md#architecture](BROWSER.md#architecture), [WEB-UI.md#architecture](WEB-UI.md#architecture) |
 | `packages/builtin/sandbox` | `@tavi/plugin-sandbox` | `SandboxPort` over `@anthropic-ai/sandbox-runtime`: Seatbelt on macOS, bubblewrap with seccomp on Linux. | [SANDBOX.md#architecture](SANDBOX.md#architecture) |
@@ -167,6 +167,7 @@ Composed into the owner by `apps/cli`.
 | `packages/builtin/video` | `@tavi/plugin-video` | Video understanding's decoder over the person's own FFmpeg, one confined run per call, and its analysers. | [VIDEO.md#architecture](VIDEO.md#architecture) |
 | `packages/video-transcribe` | `@tavi/video-transcribe` | Transcription add-on: the person's own whisper.cpp and ggml model in a confined child. Ships no binaries or models. | [VIDEO.md#architecture](VIDEO.md#architecture) |
 | `packages/video-pose` | `@tavi/video-pose` | Pose add-on: RTMPose on `onnxruntime-node` in a confined child, on the person's own ONNX models. Ships no weights. | [VIDEO.md#architecture](VIDEO.md#architecture) |
+| `packages/matter` | `@tavi/matter` | The home's lights, plugs and sensors that speak Matter: the Open Home Foundation's server, run by `tavi matter serve` at a socket of its own, and the owner's way to it, a `ThingProvider` (in `@tavi/contracts`) that translates and no more. A pack of its own, in the full install on macOS and Linux. | [HOME.md](HOME.md) |
 | `packages/speech` | `@tavi/speech` | Speech for the boards at the door: sherpa-onnx's recogniser, voice detector and voices in one confined child that stays, on models in the data directory. A pack of its own, not in the full install. Ships no models. | [below](#the-owner-and-its-clients) |
 
 ### External plugins built in this repository

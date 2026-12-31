@@ -1100,6 +1100,16 @@ export const terminal = {
   "cli.doctor.homeSource.refused":
     "{name}: {reason}; store its token or password with tavi credentials set, under the name tavi sensor source list shows",
   "cli.doctor.homeSource.dropped": "dropped: {capped} alarms past the hourly limit, {refusedText} with text that read as instructions",
+  "cli.doctor.things.up": { one: "Lights and plugs by {name}: {n} thing", other: "Lights and plugs by {name}: {n} things" },
+  "cli.doctor.things.away": {
+    one: "{name}: {n} thing does not answer; tavi home list shows which",
+    other: "{name}: {n} things do not answer; tavi home list shows which",
+  },
+  "cli.doctor.things.down": "Lights and plugs by {name} cannot be reached ({reason}); trying again",
+  "cli.doctor.things.noIpv6":
+    "This computer is on no network by IPv6, which lights and plugs that speak Matter are reached by: turn it on in the network's settings",
+  "cli.doctor.things.noBluetooth":
+    "No Bluetooth here: a new light or plug is to be put on the Wi-Fi with its maker's app or your phone's first, and shared from there",
   "cli.doctor.osProbe.on": "OS probe {probe}: read",
   "cli.doctor.osProbe.waiting": "OS probe {probe}: waiting for its first reading",
   "cli.doctor.osProbe.unavailable": "OS probe {probe}: unavailable here ({reason})",

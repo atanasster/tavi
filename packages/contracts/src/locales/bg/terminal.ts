@@ -1119,6 +1119,16 @@ export const terminal = {
   "cli.doctor.homeSource.refused":
     "{name}: {reason}; запази токена или паролата му с tavi credentials set, под името, което показва tavi sensor source list",
   "cli.doctor.homeSource.dropped": "отхвърлени: {capped} аларми над часовия лимит, {refusedText} с текст, който звучи като указания",
+  "cli.doctor.things.up": { one: "Лампи и контакти през {name}: {n} устройство", other: "Лампи и контакти през {name}: {n} устройства" },
+  "cli.doctor.things.away": {
+    one: "{name}: {n} устройство не отговаря; tavi home list показва кое",
+    other: "{name}: {n} устройства не отговарят; tavi home list показва кои",
+  },
+  "cli.doctor.things.down": "Лампите и контактите през {name} са недостъпни ({reason}); опитва отново",
+  "cli.doctor.things.noIpv6":
+    "Този компютър не е в никоя мрежа по IPv6, а така се стига до лампите и контактите с Matter: включи го в настройките на мрежата",
+  "cli.doctor.things.noBluetooth":
+    "Тук няма Bluetooth: нова лампа или контакт първо се свързва с Wi-Fi през приложението на производителя или на телефона ти и се споделя оттам",
   "cli.doctor.osProbe.on": "Проверка на компютъра {probe}: прочетена",
   "cli.doctor.osProbe.waiting": "Проверка на компютъра {probe}: чака първото си отчитане",
   "cli.doctor.osProbe.unavailable": "Проверка на компютъра {probe}: недостъпна тук ({reason})",

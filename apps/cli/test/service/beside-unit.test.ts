@@ -146,6 +146,30 @@ describe("tavi service unit --door", () => {
   });
 });
 
+describe("tavi service unit --matter", () => {
+  const matterUnit = async (...args: string[]) => {
+    const io = capture();
+    const code = await main(["service", "unit", "--matter", "--data-dir", "/var/lib/tavi/data", ...args], { io: io.io });
+    return { code, out: io.out(), err: io.err() };
+  };
+
+  it("runs `tavi matter serve` beside the owner, which may write its own folder alone", async () => {
+    const { code, out } = await matterUnit("--kind", "systemd", "--user", "ana", "--executable", "/opt/tavi/executable.mjs");
+    expect(code).toBe(EXIT.ok);
+    expect(out).toContain('"/opt/tavi/executable.mjs" "matter" "serve" "--data-dir" "/var/lib/tavi/data"\n');
+    expect(out).toContain("\nReadWritePaths=-/var/lib/tavi/data/matter\n");
+    expect(out).toContain("\nPrivateDevices=yes\n");
+    // The keys of the home's things are nobody else's to read.
+    expect(out).toContain("install -d -o ana -m 0700 /var/lib/tavi/data/matter\n");
+    expect(out).toContain("\nMemoryMax=1G\n");
+    expect((await matterUnit("--kind", "launchd")).out.replace(/\s+/g, "")).toContain("<string>matter</string><string>serve</string>");
+  });
+
+  it("is not for Windows, whose Tavi reaches a server that the home runs", async () => {
+    expect((await matterUnit("--kind", "task")).code).toBe(EXIT.usage);
+  });
+});
+
 describe("tavi service unit --ui", () => {
   it("prints the unit and how to install it, with no word of what only the owner needs", async () => {
     const { code, out, err } = await unitOf(

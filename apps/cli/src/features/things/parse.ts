@@ -5,8 +5,8 @@ import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
-/** `tavi home list|on|off|set|undo|place`: the home's lights, plugs, switches and meters, whoever made them. */
-const HOME_ACTIONS = ["list", "on", "off", "set", "undo", "place"] as const;
+/** `tavi home list|on|off|set|undo|place|find|add|blink|remove|server`: the home's lights, plugs, switches and meters, whoever made them. */
+const HOME_ACTIONS = ["list", "on", "off", "set", "undo", "place", "find", "add", "blink", "remove", "server"] as const;
 type HomeAction = (typeof HOME_ACTIONS)[number];
 const SETS = { "--level": "level", "--white": "colorTemp", "--color": "color" } as const satisfies Readonly<Record<string, SetTrait>>;
 
@@ -30,6 +30,15 @@ Actions:
   place <id>                 Say what a thing is called, which room it is in
                              and what is plugged in there. One that waits
                              comes into the home by this
+  find                       New things that speak Matter and wait to be added,
+                             as far as this computer can see
+  add <code>                 Add one: the digits printed on it, or what its QR
+                             code says, which begins with MT:. It takes up to
+                             three minutes
+  blink <id>                 Have it show which one it is
+  remove <id>                Let go of it, so that another home can have it
+  server <name> [<address>]  Bring the things of a Matter server that the home
+                             runs already, such as ws://127.0.0.1:5580/ws
 
 Options:
   --room <room>              (list, on, off, set) Of this room; (place) the
@@ -47,6 +56,11 @@ Options:
   --holds <what>             (place) What is plugged in: lamp, screen,
                              charger, alwaysOn (a fridge, a router), heater,
                              pump or other. It decides when Tavi asks first
+  --wifi <name>              (add) For one that is on no network yet: the
+                             home's Wi-Fi, whose password is asked for, or read
+                             from standard input. It needs Bluetooth here
+  --with-others              (remove) All that came with it by one bridge too
+  --forget                   (server) Hear of that server no more
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -62,6 +76,11 @@ export interface HomeCliOptions {
   readonly value?: string;
   readonly name?: string;
   readonly holds?: PlugHolds;
+  readonly wifi?: string;
+  readonly withOthers?: true;
+  readonly forget?: true;
+  /** A server's address. */
+  readonly url?: string;
   readonly format?: "text" | "json";
   readonly dataDirectory?: string;
 }
@@ -74,6 +93,17 @@ const FLAGS: Readonly<Record<HomeAction, readonly string[]>> = {
   set: ["--room", "--kind", ...Object.keys(SETS)],
   undo: [],
   place: ["--room", "--name", "--holds"],
+  find: [],
+  add: ["--wifi"],
+  blink: [],
+  remove: [],
+  server: [],
+};
+const SWITCHES: Partial<Record<HomeAction, readonly string[]>> = { remove: ["--with-others"], server: ["--forget"] };
+/** What the one word after an action is; those that are not here take a name, and none is `null`. */
+const TAKES: Partial<Record<HomeAction, string | null>> = {
+  ...{ list: null, undo: null, find: null, place: "id", blink: "id", remove: "id" },
+  ...{ add: "code; one with spaces goes in quotes", server: "name and one address" },
 };
 
 function oneOf<Choice extends string>(flags: ReadonlyMap<string, string>, name: string, choices: readonly Choice[]): Choice | undefined {
@@ -93,18 +123,18 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(isNamed ? argv.slice(1) : argv, {
     usage: HOME_USAGE,
     valued: [...FLAGS[action], ...COMMON],
-    switches: [],
+    switches: SWITCHES[action] ?? [],
     unknown: (name) => `home ${action} does not accept ${name}`,
     positional: (_token, taken) =>
-      action === "list" || action === "undo"
+      TAKES[action] === null
         ? `home ${action} takes no positional arguments`
-        : taken.length > 0
-          ? `home ${action} takes one ${action === "place" ? "id" : 'name; one of several words goes in quotes, such as "floor lamp"'}`
+        : taken.length > (action === "server" ? 1 : 0)
+          ? `home ${action} takes one ${TAKES[action] ?? 'name; one of several words goes in quotes, such as "floor lamp"'}`
           : undefined,
   });
   if (args === "help") return { command: "help", usage: HOME_USAGE };
-  const { flags, positionals } = args;
-  const [thing] = positionals;
+  const { flags, positionals, switches } = args;
+  const [thing, url] = positionals;
   const wrong = (message: string): UsageError => new UsageError(message, HOME_USAGE);
   const sets = Object.entries(SETS).filter(([flag]) => flags.has(flag));
   if (action === "set" && sets.length !== 1)
@@ -113,7 +143,12 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
     throw wrong(
       `home ${action} needs a thing or --room, such as: tavi home ${action} --room kitchen${action === "set" ? " --level 40" : ""}`,
     );
-  if (action === "place" && thing === undefined) throw wrong("home place needs the thing's id, as tavi home prints it");
+  if (["place", "blink", "remove"].includes(action) && thing === undefined)
+    throw wrong(`home ${action} needs the thing's id, as tavi home list prints it`);
+  if (action === "add" && thing === undefined)
+    throw wrong("home add needs the code that is printed on it, such as: tavi home add 1234-567-8901");
+  if (action === "server" && (thing === undefined || (url === undefined) !== switches.has("--forget")))
+    throw wrong("home server needs a name with an address, or with --forget: tavi home server attic ws://127.0.0.1:5580/ws");
   if (action === "place" && !["--room", "--name", "--holds"].some((flag) => flags.has(flag)))
     throw wrong("home place needs --room, --name or --holds");
   const [set] = sets;
@@ -129,6 +164,10 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
         holds: oneOf(flags, "--holds", PLUG_HOLDS),
         trait: set?.[1] ?? (action === "on" || action === "off" ? ("onOff" as const) : undefined),
         value: set === undefined ? (action === "on" || action === "off" ? action : undefined) : flags.get(set[0]),
+        wifi: flags.get("--wifi"),
+        withOthers: switches.has("--with-others") || undefined,
+        forget: switches.has("--forget") || undefined,
+        url,
         format: oneOf(flags, "--format", ["text", "json"] as const),
       }),
       ...dataDirectoryFlag(flags),

@@ -139,9 +139,10 @@ describe("the things of a home", () => {
     fake.says("fake:home/1", "1", "onOff", true);
     expect(things.state("fake:home/1")).toBe("there");
     fake.down("no network");
-    expect([things.state("fake:home/1"), things.down()]).toEqual(["down", [{ by: "fake:home", why: "no network" }]]);
+    expect(things.state("fake:home/1")).toBe("down");
+    expect(things.ways()).toEqual([{ by: "fake:home", isDown: true, why: "no network", things: 3, away: 0 }]);
     fake.back();
-    expect(things.down()).toEqual([]);
+    expect(things.ways()).toMatchObject([{ by: "fake:home", isDown: false, things: 3 }]);
     for (const stop of stops.splice(0)) await stop();
     expect([things.state("fake:home/1"), things.brought(undefined)]).toEqual(["down", []]);
   });

@@ -57,6 +57,11 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     file: "packages/speech/test/speech.test.ts",
     reason: "speech for the home's boards runs on macOS and Linux only; its stand-in phonemiser is a shell script",
   },
+  { file: "apps/cli/test/server/matter.real.test.ts", reason: "the owner's Matter server, which runs on macOS and Linux only" },
+  {
+    file: "packages/matter/test/matter.real.test.ts",
+    reason: "the Matter server that Tavi runs answers on a unix socket, which it opens on macOS and Linux only",
+  },
   { file: "tests/profile-serve.test.ts", reason: "the profiler asks its preload by SIGUSR2, a signal Windows does not deliver" },
   {
     file: "apps/cli/test/plugins/plugins-authoring-missing.test.ts",

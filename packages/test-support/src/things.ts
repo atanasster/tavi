@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import {
   HomeThingIdSchema,
+  type HomeSensorFact,
   isSameValue,
   THING_VALUES,
   type SetTrait,
@@ -13,7 +14,7 @@ import {
   type ThingValue,
 } from "@tavi/contracts";
 
-import { waitFor } from "./wait.js";
+import { delay, waitFor } from "./wait.js";
 
 /** A way in with nothing behind it: things that do what they are told, unless a test has them not to. */
 export interface FakeThings {
@@ -24,6 +25,8 @@ export interface FakeThings {
   readonly silent: Set<string>;
   /** Somebody used the thing itself, or its meter says another figure. */
   says<Trait extends ThingTrait>(id: string, part: string, trait: Trait, value: ThingValue<Trait>): void;
+  senses(id: string, part: string, fact: HomeSensorFact): void;
+  pressed(id: string, part: string): void;
   away(id: string): void;
   gone(id: string): void;
   down(why: string): void;
@@ -41,10 +44,15 @@ const START: Partial<Record<ThingTrait, ThingValue>> = {
 };
 const LIGHTING: ReadonlySet<SetTrait> = new Set(["level", "colorTemp", "color"]);
 
-export function fakeThings(id: string, things: readonly ThingDescription[]): FakeThings {
+/** `waiting`: what is not added yet, by its code. */
+export function fakeThings(
+  id: string,
+  things: readonly ThingDescription[],
+  waiting: Readonly<Record<string, ThingDescription>> = {},
+): FakeThings {
   const all = new Map(things.map((thing) => [thing.id, thing]));
   const values: Values = new Map(
-    things.flatMap((thing) =>
+    [...things, ...Object.values(waiting)].flatMap((thing) =>
       [...new Set(thing.has.map(({ part }) => part))].map((part) => [
         `${thing.id} ${part}`,
         new Map(thing.has.flatMap((one) => (one.part === part ? [[one.trait, START[one.trait] ?? 0] as const] : []))),
@@ -67,8 +75,22 @@ export function fakeThings(id: string, things: readonly ThingDescription[]): Fak
   };
   const provider: ThingProvider = {
     id,
-    find: async () => [],
-    add: async () => ({ ok: false, stage: "finding", why: "notFound" }),
+    find: async () =>
+      Object.values(waiting).flatMap((thing) =>
+        all.has(thing.id) ? [] : [{ key: thing.id, by: "network" as const, ...(thing.title === undefined ? {} : { title: thing.title }) }],
+      ),
+    add: async ({ code }, saysStage, signal) => {
+      const thing = waiting[code];
+      if (thing === undefined) return { ok: false, stage: "finding", why: "notFound" };
+      for (const stage of ["securing", "joining", "finishing"] as const) {
+        await delay(5);
+        if (signal.aborted) return { ok: false, stage, why: "stopped" };
+        saysStage(stage);
+      }
+      all.set(thing.id, thing);
+      tells(thing);
+      return { ok: true, things: [thing] };
+    },
     start: async (its, signal) => {
       hears = its;
       its.back();
@@ -103,6 +125,8 @@ export function fakeThings(id: string, things: readonly ThingDescription[]): Fak
   };
   return {
     ...{ provider, sent, silent, says, blinked, removed },
+    senses: (thing, part, fact) => hears?.senses({ id: thing, part }, fact, 0),
+    pressed: (thing, part) => hears?.pressed({ id: thing, part }),
     away: (thing) => hears?.away(thing),
     gone: (thing) => {
       all.delete(thing);
@@ -169,6 +193,8 @@ function listening(provider: ThingProvider) {
         said.away.delete(id);
         said.values.set(`${id} ${part} ${trait}`, value);
       },
+      senses: () => isLate(),
+      pressed: () => isLate(),
       away: (id) => (isLate(), void said.away.add(id)),
       gone: (id) => (isLate(), void said.things.delete(id)),
       down: () => (isLate(), void (said.isUp = false)),
@@ -194,10 +220,10 @@ export const THING_PROVIDER_KEEPS: readonly { readonly name: string; readonly ho
           ({ id, has, there }) => !there || has.every(({ part, trait }) => said.values.has(`${id} ${part} ${trait}`)),
         );
       await waitFor(isTold, withinMs);
-      for (const { id, has } of said.things.values()) {
+      for (const { id, has, reads } of said.things.values()) {
         assert.ok(id.startsWith(`${provider.id}/`), id);
         assert.ok(HomeThingIdSchema.safeParse(id).success, id);
-        assert.ok(has.length > 0, id);
+        assert.ok(has.length + (reads ?? []).length > 0, id);
         for (const { part, trait } of has) {
           const value = said.values.get(`${id} ${part} ${trait}`);
           if (value !== undefined) assert.ok(THING_VALUES[trait].safeParse(value).success, `${id} ${trait}: ${JSON.stringify(value)}`);
@@ -284,7 +310,7 @@ export const THING_PROVIDER_KEEPS: readonly { readonly name: string; readonly ho
       const part = lamp?.has.find(({ trait }) => trait === "onOff")?.part ?? "";
       await ends();
       if (lamp !== undefined) await provider.set([{ id: lamp.id, part }], "onOff", false).catch(() => undefined);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await delay(50);
       assert.equal(said.after, 0);
     },
   },

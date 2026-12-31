@@ -672,6 +672,8 @@ export interface ResetInstanceResult {
   readonly resetting: true;
   /** The memory providers other than the built-in a workspace selected: an index one keeps of its own is the plugin's to clear. Absent when none. */
   readonly memoryProviders?: readonly string[];
+  /** The home's lights and plugs are let go of first, and those that do not answer are named in what the owner prints. Absent when there are none. */
+  readonly leavesThings?: true;
 }
 
 export const RUN_APPROVAL_POLICIES = ["client", "approve", "deny"] as const;

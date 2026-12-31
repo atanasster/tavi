@@ -386,7 +386,7 @@ export interface SensorSourceStatus {
  * `back` ends a `silent`: it can be reached again, which does not say that it was heard.
  */
 export interface SensorSource {
-  /** `ha`, `mqtt`, `matter`: the prefix of every sensor it names. */
+  /** `ha` or `mqtt`: the prefix of every sensor it names. */
   readonly id: string;
   readonly kinds: readonly string[];
   /** How often it reports when nothing changes; absent, it reports only on change. */

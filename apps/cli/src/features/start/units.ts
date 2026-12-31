@@ -6,7 +6,7 @@ import type { Ran, ServiceManager } from "./manager.js";
 import type { StartRecord } from "./record.js";
 
 /** What Tavi is made of, in the order it is started: the owner first, which the others are clients of. */
-export const PARTS = ["serve", "ui", "door"] as const;
+export const PARTS = ["serve", "ui", "door", "matter"] as const;
 export type Part = (typeof PARTS)[number];
 
 export const labelOf = (part: Part): string => (part === "serve" ? DEFAULT_SERVICE_LABEL : BESIDE[part].label);

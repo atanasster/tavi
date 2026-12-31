@@ -54,6 +54,13 @@ engineStrict: true
 allowBuilds:
   koffi: false
   node-pty: false
+  # The Matter server's Bluetooth and serial add-ons: each carries its prebuilt binaries, and Tavi reaches Bluetooth
+  # through the system's service without them.
+  usb: false
+  "@serialport/bindings-cpp": false
+  "@stoprocent/bleno": false
+  "@stoprocent/bluetooth-hci-socket": false
+  "@stoprocent/noble": false
 
 patchedDependencies:
   '@cantoo/pdf-lib@2.11.1': patches/@cantoo__pdf-lib@2.11.1.patch

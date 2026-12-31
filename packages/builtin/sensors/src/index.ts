@@ -28,4 +28,3 @@ export {
   stateOf,
   valueJsonKey,
 } from "./mqtt.js";
-export { createMatterSource, MATTER_KINDS, MATTER_SOURCE_ID, type MatterSourceOptions, matterFact, matterObservation } from "./matter.js";

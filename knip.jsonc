@@ -90,6 +90,10 @@
       // Rebuilds assets/skills.json from the ESCO and O*NET downloads; run by hand (docs/JOBS.md).
       "entry": ["scripts/build-skills.mjs"]
     },
+    "packages/matter": {
+      // The server and the pretend things that the real test starts, each a program of its own.
+      "entry": ["test/fixtures/*.mjs"]
+    },
     "packages/pdf-ocr": {
       // scripts/assets.mjs copies their wasm and model files into dist/ by resolved path.
       "ignoreDependencies": ["tesseract.js-core", "@tesseract.js-data/eng", "@tesseract.js-data/bul"]

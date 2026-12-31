@@ -12,6 +12,7 @@
       "video-transcribe",
       "video-pose",
       "desktop",
+      "matter",
       "collectors",
       "flights",
       "mcp",
@@ -193,6 +194,18 @@
       "uses": [],
       "platforms": ["darwin", "linux"],
       "inFull": false
+    },
+    {
+      "id": "matter",
+      "title": "Lights, plugs and sensors that speak Matter",
+      "kind": "engine",
+      "plugins": [],
+      "packages": ["@tavi/matter"],
+      "external": ["matter-server"],
+      "needs": ["core"],
+      "uses": [],
+      "platforms": ["darwin", "linux"],
+      "inFull": true
     },
     {
       "id": "collectors",

@@ -76,6 +76,7 @@
     "@tavi/plugin-site-skills": "workspace:*",
     "@tavi/plugin-telegram": "workspace:*",
     "@tavi/plugin-video": "workspace:*",
+    "@tavi/matter": "workspace:*",
     "@tavi/speech": "workspace:*",
     "@tavi/test-support": "workspace:*",
     "@tavi/video-pose": "workspace:*",

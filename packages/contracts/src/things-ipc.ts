@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { HomeThingIdSchema } from "./home.js";
 import { HomeNameSchema } from "./home-sensors.js";
-import { PLUG_HOLDS, SET_TRAITS, THING_KINDS, THING_REFUSALS, THING_TRAIT_NAMES } from "./things.js";
+import { PLUG_HOLDS, SET_TRAITS, THING_ADD_FAILS, THING_ADD_STAGES, THING_KINDS, THING_REFUSALS, THING_TRAIT_NAMES } from "./things.js";
 
 /**
  * What a page, the phone app and the terminal ask of the home's lights, plugs, switches and meters. Every value is said in
@@ -41,6 +41,22 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
     room: said.nullable().optional(),
     holds: z.enum(PLUG_HOLDS).nullable().optional(),
   }),
+  /** What waits to be added now, as far as this computer can see. */
+  z.strictObject({ action: z.literal("find") }),
+  /** Begins to add what has this code, the one in digits or what its QR code says; one at a time. The Wi-Fi is for one that is on no network. */
+  z.strictObject({
+    action: z.literal("add"),
+    code: z.string().trim().min(1).max(256),
+    wifi: z.strictObject({ name: z.string().min(1).max(32), password: z.string().max(64) }).optional(),
+  }),
+  /** How adding goes, and an end to it. */
+  z.strictObject({ action: z.enum(["adding", "stop"]), job: z.string().max(64) }),
+  /** Has it show which one it is. */
+  z.strictObject({ action: z.literal("blink"), id: HomeThingIdSchema }),
+  /** Lets go of it and takes it out of the home; `withOthers` where a bridge brings others that go with it. */
+  z.strictObject({ action: z.literal("remove"), id: HomeThingIdSchema, withOthers: z.literal(true).optional() }),
+  /** A Matter server that the home runs already, by the name it is to have in the ids of its things. Null forgets it, and it goes on running. */
+  z.strictObject({ action: z.literal("server"), name: z.string().max(64), url: z.string().max(512).nullable() }),
 ]);
 export type ThingsPayload = z.infer<typeof ThingsPayloadSchema>;
 
@@ -98,3 +114,34 @@ export const ThingsSetSchema = z.object({
   unknown: z.array(z.string()),
 });
 export type ThingsSet = z.infer<typeof ThingsSetSchema>;
+
+export const ThingsFoundSchema = z.object({
+  found: z.array(
+    z.object({
+      key: z.string(),
+      title: z.string().optional(),
+      maker: z.string().optional(),
+      kind: z.enum(THING_KINDS).optional(),
+      by: z.enum(["network", "bluetooth"]),
+    }),
+  ),
+});
+export type ThingsFound = z.infer<typeof ThingsFoundSchema>;
+
+/** How adding goes: `stage` is where it is, or where it failed. */
+export const ThingsAddingSchema = z.object({
+  job: z.string(),
+  stage: z.enum(THING_ADD_STAGES),
+  how: z.enum(["going", "done", "failed"]),
+  why: z.enum(THING_ADD_FAILS).optional(),
+  /** The ids of what came, once it is done. */
+  things: z.array(z.string()).optional(),
+});
+export type ThingsAdding = z.infer<typeof ThingsAddingSchema>;
+
+export const ThingsBlinkedSchema = z.object({ blinks: z.boolean() });
+export type ThingsBlinked = z.infer<typeof ThingsBlinkedSchema>;
+
+/** `isTold`: it was told that it is this home's no more. Else it still believes that it is, until somebody resets it. */
+export const ThingsRemovedSchema = z.object({ isTold: z.boolean(), names: z.array(z.string()) });
+export type ThingsRemoved = z.infer<typeof ThingsRemovedSchema>;

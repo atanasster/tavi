@@ -27,6 +27,7 @@ import { unitRunsFrom } from "../onboard/facts.js";
 import { createTerminalPrompter, OnboardCancelled, type Prompter } from "../onboard/prompter.js";
 import { defaultStepSystem, serviceLogCommand, taskWaitsForSignIn, userScopeRunner, type StepSystem } from "../onboard/steps.js";
 import { wslKeepRunningHint } from "../sandbox/wsl-keep-running.js";
+import { hasMatterServer } from "../things/matter.js";
 import { sharedHostNote } from "../ui/client.js";
 import { serviceManager, type Ran, type ServiceManager } from "./manager.js";
 import type { StartCommandOptions, StopCommandOptions } from "./parse.js";
@@ -174,6 +175,11 @@ export async function startCommand(
   if (owner.doorOn && (await partTaken(manager, system, "door")) === undefined) {
     const door = await bringUp(manager, system, { part: "door", atLogin }, how);
     if (door.failed !== undefined) io.stderr(`${couldNot(door.failed, t)}\n`);
+  }
+  // There once the home has a light or a plug for it.
+  if (manager.kind !== "task" && hasMatterServer(dataDirectory) && (await partTaken(manager, system, "matter")) === undefined) {
+    const matter = await bringUp(manager, system, { part: "matter", atLogin }, how);
+    if (matter.failed !== undefined) io.stderr(`${couldNot(matter.failed, t)}\n`);
   }
 
   const now = byHand ? "runsByHand" : otherwise ? "runsOtherwise" : atLogin ? "runsAtLogin" : "runsNow";

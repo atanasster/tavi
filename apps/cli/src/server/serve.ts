@@ -191,14 +191,18 @@ import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
 import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boards.js";
 import { changeHome, deviceRooms, type HomeChange } from "../features/sensor/change-home.js";
+import { reportOf, reportThings } from "../features/things/report.js";
+import { createThingAdding, type ThingAdding } from "../features/things/adding.js";
 import { THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../features/things/ids.js";
 import { asDescribed } from "../features/things/keep.js";
+import { createMatterWays, hasMatterServer, type MatterWays } from "../features/things/matter.js";
 import { createHomeThings, type HomeThings } from "../features/things/owner.js";
+import { createSensedThings, THING_SENSOR_KINDS, type SensedThings } from "../features/things/sensed.js";
 import { registerThingsTools } from "../features/things/tools.js";
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
 import type { HomePartDependencies } from "../features/device/home-part.js";
 import { statesNow, type StateNow } from "../features/sensor/states.js";
-import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
+import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources, thingHandlers } from "../features/sensor/sources.js";
 import type { LastReport, SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
@@ -3179,22 +3183,59 @@ function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () =>
 
 /** The home of the target workspace as it was read last, with all that is in it. */
 const wholeHomes = new WeakMap<TaviRuntime, Home>();
-const homeThings = new WeakMap<TaviRuntime, HomeThings>();
-function homeThingsOf(runtime: TaviRuntime): HomeThings {
-  let things = homeThings.get(runtime);
-  if (things === undefined) {
-    things = createHomeThings({ monotonicMs, warn: (message, fields) => runtime.logger.warn(message, fields) });
-    homeThings.set(runtime, things);
-  }
-  return things;
+/** What the owner has of the home's lights, plugs and sensors while it runs. */
+interface OpenThings {
+  readonly things: HomeThings;
+  readonly sensed: SensedThings;
+  readonly adding: ThingAdding;
+  readonly matter: MatterWays;
 }
+const homeThings = new WeakMap<TaviRuntime, OpenThings>();
+const homeThingsOf = (runtime: TaviRuntime): OpenThings => {
+  const open = homeThings.get(runtime);
+  if (open === undefined) throw new Error("the home's things are not open yet");
+  return open;
+};
 
 /** Hears of the home's lights and plugs by each way in there is, and lets chats read and change them. */
 function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: readonly ThingProvider[]): void {
   const { workspaceId } = state.target;
-  const things = homeThingsOf(runtime);
-  const attached = providers.map((provider) => things.attach(provider));
-  state.shutdown.signal.addEventListener("abort", () => void Promise.all(attached.map(async (leave) => await leave())), { once: true });
+  const warn = (message: string, fields: Readonly<Record<string, unknown>>): void => runtime.logger.warn(message, fields);
+  let handlers: ReturnType<typeof thingHandlers> | undefined;
+  const sensed = createSensedThings({
+    monotonicMs,
+    warn,
+    handlers: async () => {
+      handlers ??= thingHandlers(runtime, {
+        ...{ now: () => new Date(runtime.clock.now()), monotonicMs, kinds: THING_SENSOR_KINDS },
+        onNoted: (isAlarm) => sensorNotedOn(runtime, workspaceId, isAlarm),
+      });
+      try {
+        return await handlers;
+      } catch (error) {
+        // The next that is told asks again.
+        handlers = undefined;
+        throw error;
+      }
+    },
+  });
+  const things = createHomeThings({ monotonicMs, sensors: sensed, warn });
+  const adding = createThingAdding(warn);
+  const matter = createMatterWays({
+    ...{ dataDirectory: runtime.dataDirectory, things, warn },
+    turnOn: async (dataDirectory) => {
+      const { turnMatterOn } = await import("../features/start/matter.js");
+      await turnMatterOn(dataDirectory);
+    },
+  });
+  homeThings.set(runtime, { things, sensed, adding, matter });
+  reportThings(runtime, async () => await reportOf(things, matter));
+  for (const provider of providers) things.attach(provider);
+  const close = (): void => {
+    adding.close();
+    void things.close();
+  };
+  state.shutdown.signal.addEventListener("abort", close, { once: true });
   // What one can do may be another thing after its maker's update.
   things.onChange(() => {
     const home = wholeHomes.get(runtime);
@@ -3264,11 +3305,11 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
     now: () => new Date(runtime.clock.now()),
     monotonicMs,
     readSecret: runtime.readSecret,
-    onNoted: (isAlarm) => {
-      presenceChangedOn(runtime, workspaceId);
-      if (isAlarm) alarmSoundedOn(runtime, workspaceId);
-    },
+    onNoted: (isAlarm) => sensorNotedOn(runtime, workspaceId, isAlarm),
   });
+  const open = homeThings.get(runtime);
+  open?.sensed.renew(on, new Set((settings.home?.things ?? []).map(({ id }) => id)));
+  await open?.matter.renew(settings.home);
   homeScreensOf(runtime).named(workspaceId, on ? home : undefined);
   if (on && home !== undefined && !runtime.tools.has(HOME_TOOL_ID))
     registerHomeTool(runtime.tools, {
@@ -3446,6 +3487,12 @@ function sendSpeechTrack(runtime: object, taskId: string, chunkIndex: number, no
         ? undefined
         : derivedSpeechTrack({ taskId, chunkIndex, text, ageMs, turn });
   if (track !== undefined && track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
+}
+
+/** Something outside the owner's own devices was noted: who is home may be another, and an alarm is looked at at once. */
+function sensorNotedOn(runtime: TaviRuntime, workspaceId: string, isAlarm: boolean): void {
+  presenceChangedOn(runtime, workspaceId);
+  if (isAlarm) alarmSoundedOn(runtime, workspaceId);
 }
 
 /** An alarm began to sound, whichever source said so: the heartbeats that are told of alarms look now. A device tells of it itself. */
@@ -6061,7 +6108,7 @@ async function dispatchCommand(
       const { thingsCommand } = await import("../features/things/command.js");
       return await thingsCommand(
         {
-          things: homeThingsOf(runtime),
+          ...homeThingsOf(runtime),
           home: async () => (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.home,
           changeHome: async (edit) => {
             await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), edit);
@@ -7130,13 +7177,20 @@ async function dispatchCommand(
     "reset-instance": async () => {
       // The payload schema already demanded the typed confirmation. Deleting
       // waits for the owner to stop: its database is open until then.
+      const leavesThings = hasMatterServer(runtime.dataDirectory);
+      // Said while there is somebody to tell, and before anything is stopped.
+      if (leavesThings) await (await import("../features/matter/leave.js")).mayLeaveMatter(runtime.dataDirectory);
       state.resetRequested = true;
       // Read before the stop: an external memory provider's own index is not the reset's to reach.
       const memoryProviders = await runtime.memoryProviderSync.selectedExternal().catch(() => []);
       setImmediate(() => requestShutdown("instance reset requested"));
       return {
         ok: true,
-        result: { resetting: true, ...(memoryProviders.length === 0 ? {} : { memoryProviders }) } satisfies ResetInstanceResult,
+        result: {
+          resetting: true,
+          ...(memoryProviders.length === 0 ? {} : { memoryProviders }),
+          ...(leavesThings ? { leavesThings } : {}),
+        } satisfies ResetInstanceResult,
       };
     },
   };

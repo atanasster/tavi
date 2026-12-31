@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { HomeMeasure, HomeSensorFact, HomeSensorKind } from "./home-sensors.js";
 import type { Locale } from "./i18n.js";
 
 /**
@@ -49,6 +50,8 @@ export const THING_TRAITS = {
   energy: { cluster: 145, attribute: 1, isSet: false },
   voltage: { cluster: 144, attribute: 4, isSet: false },
   current: { cluster: 144, attribute: 5, isSet: false },
+  /** A button that starts something else: which way it is pressed now, and 0 for not. A press itself is told as it comes (`pressed`). */
+  press: { cluster: 59, attribute: 1, isSet: false },
 } as const satisfies Record<string, { readonly cluster: number; readonly attribute: number; readonly isSet: boolean }>;
 export type ThingTrait = keyof typeof THING_TRAITS;
 export const THING_TRAIT_NAMES = Object.keys(THING_TRAITS) as readonly ThingTrait[];
@@ -70,6 +73,7 @@ export const THING_VALUES = {
   energy: milli.min(0),
   voltage: milli,
   current: milli,
+  press: z.number().int().min(0).max(255),
 } as const satisfies Record<ThingTrait, z.ZodType>;
 export type ThingValue<Trait extends ThingTrait = ThingTrait> = z.infer<(typeof THING_VALUES)[Trait]>;
 
@@ -83,6 +87,7 @@ export const PLAIN_VALUES = {
   energy: z.number(),
   voltage: z.number(),
   current: z.number(),
+  press: z.number(),
 } as const satisfies Record<ThingTrait, z.ZodType>;
 export type PlainValue<Trait extends ThingTrait = ThingTrait> = z.infer<(typeof PLAIN_VALUES)[Trait]>;
 
@@ -101,6 +106,7 @@ const PLAIN: { readonly [Trait in ThingTrait]: (value: ThingValue<Trait>) => Pla
   energy: (milliwattHours) => milliwattHours / 1_000_000,
   voltage: (millivolts) => millivolts / 1_000,
   current: (milliamperes) => milliamperes / 1_000,
+  press: (position) => position,
 };
 const KEPT: { readonly [Trait in SetTrait]: (value: PlainValue<Trait>) => ThingValue<Trait> } = {
   onOff: (on) => on,
@@ -162,6 +168,14 @@ export interface ThingHas {
   readonly mireds?: readonly [number, number];
 }
 
+/** What a part of a thing senses: a plug's thermometer, or all that a sensor is there for. */
+export interface ThingReads {
+  readonly part: string;
+  readonly is: HomeSensorKind;
+  /** Of a kind of reading that Tavi has no word for. */
+  readonly measure?: HomeMeasure;
+}
+
 /** What a way in says of a thing it brings. */
 export interface ThingDescription {
   /** `HomeThingIdSchema`: which way in, which server there, and its id there. */
@@ -171,6 +185,11 @@ export interface ThingDescription {
   readonly title?: string;
   readonly maker?: string;
   readonly has: readonly ThingHas[];
+  readonly reads?: readonly ThingReads[];
+  /** The part that says how full its battery is. */
+  readonly battery?: string;
+  /** What brings it with others, as a bridge does: all of those are let go of together. */
+  readonly behind?: string;
   /** It answers now. */
   readonly there: boolean;
 }
@@ -189,7 +208,7 @@ export interface ThingCandidate {
 export const THING_ADD_STAGES = ["finding", "securing", "joining", "finishing"] as const;
 export type ThingAddStage = (typeof THING_ADD_STAGES)[number];
 /** Why adding failed, as far as its way in can tell. */
-export const THING_ADD_FAILS = ["notFound", "badCode", "full", "noNetwork", "noBluetooth", "notJoined", "stopped", "failed"] as const;
+export const THING_ADD_FAILS = ["notFound", "badCode", "full", "noBluetooth", "notJoined", "stopped", "failed"] as const;
 export type ThingAddFail = (typeof THING_ADD_FAILS)[number];
 export type ThingAdded =
   | { readonly ok: true; readonly things: readonly ThingDescription[] }
@@ -221,6 +240,10 @@ export interface ThingHears {
     value: ThingValue<Trait>,
     ageMs?: number,
   ) => void;
+  /** What a part senses is so now, and was `ageMs` ago where that is known. */
+  readonly senses: (of: { readonly id: string; readonly part: string }, fact: HomeSensorFact, ageMs?: number) => void;
+  /** Somebody pressed it: over before anything of it could be read. */
+  readonly pressed: (of: { readonly id: string; readonly part: string }) => void;
   /** It does not answer any more: a bulb switched off at the wall. */
   readonly away: (id: string) => void;
   /** It was taken out where it came from. */

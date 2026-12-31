@@ -13,7 +13,9 @@ const PartSchema = z.object({ text: z.string(), build: z.string().optional() });
 const RecordSchema = z.object({
   atLogin: z.boolean().optional(),
   port: z.number().int().optional(),
-  parts: z.object({ serve: PartSchema.optional(), ui: PartSchema.optional(), door: PartSchema.optional() }).default({}),
+  parts: z
+    .object({ serve: PartSchema.optional(), ui: PartSchema.optional(), door: PartSchema.optional(), matter: PartSchema.optional() })
+    .default({}),
 });
 type Kept = z.infer<typeof RecordSchema>;
 

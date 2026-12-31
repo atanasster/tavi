@@ -70,6 +70,7 @@ const SNAPSHOT_ENTRIES = [
   "artifacts",
   "chats",
   "credentials",
+  "matter",
   "plugins",
   "web-providers.json",
 ] as const;
@@ -195,6 +196,47 @@ function copyPrivateTreeUnchecked(source: string, destination: string): void {
   }
   cpSync(source, destination, { force: true });
   chmodSync(destination, 0o600);
+}
+
+/** The Matter server's own folder in `matter/`: beside it is only the socket it answers at. */
+const MATTER_KEYS = join("matter", "server");
+const STILL_TRIES = 50;
+const STILL_WAIT_MS = 100;
+
+/** Every file of a tree with what tells that it was written since; it refuses a link, as every private copy does. */
+function writtenAt(directory: string): string {
+  const files = readdirSync(directory, { recursive: true, encoding: "utf8" }).sort();
+  return files
+    .map((file) => {
+      const { ino, size, mtimeNs } = lstatSync(join(directory, file), { bigint: true });
+      return `${file} ${String(ino)} ${String(size)} ${String(mtimeNs)}`;
+    })
+    .join("\n");
+}
+
+/**
+ * Copies a private tree that another program writes, whole: the Matter server keeps a log beside each of its snapshots, and
+ * a copy with one from before a write and the other from after it would lose keys. So it is copied again until nothing was
+ * written meanwhile.
+ */
+function copyStill(source: string, destination: string): void {
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (let tries = 0; tries < STILL_TRIES; tries++) {
+    if (tries > 0) Atomics.wait(pause, 0, 0, STILL_WAIT_MS);
+    try {
+      const before = writtenAt(source);
+      copyPrivateTree(source, destination);
+      if (writtenAt(source) === before) return;
+    } catch (error) {
+      // A file that it replaced while this looked.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    removeTreeSync(destination);
+  }
+  throw new TaviError(
+    "UNAVAILABLE",
+    `${JSON.stringify(source)} was written to all the while, so the keys of the home's lights could not be copied; stop Tavi with tavi stop and try again`,
+  );
 }
 
 /** Whether something is at `path`, a dangling link included (`existsSync` follows links). */
@@ -415,6 +457,7 @@ export function createSnapshot(input: {
   // Read once, so what the manifest says it includes and what it says it left out agree.
   const pluginsPresent = existsSync(join(input.dataDirectory, "plugins"));
   // What the manifest says it includes is what is copied: a directory with no artifacts yet carries none.
+  const matterPresent = existsSync(join(input.dataDirectory, MATTER_KEYS));
   const artifactsCopied = input.includeArtifacts && existsSync(join(input.dataDirectory, "artifacts"));
   const manifest = withReadOnly(target, (db) => {
     // The manifest lists every table the snapshot carries, FTS internals
@@ -450,6 +493,7 @@ export function createSnapshot(input: {
         plugins: pluginsPresent,
         webProviders: selection !== undefined,
         chats,
+        matter: matterPresent,
       },
       excluded: [
         ...(input.includeArtifacts ? [] : ["artifacts/"]),
@@ -502,6 +546,7 @@ export function createSnapshot(input: {
     }
   }
   if (chats) copyChats(join(input.dataDirectory, "chats"), join(out, "chats"));
+  if (matterPresent) copyStill(join(input.dataDirectory, MATTER_KEYS), join(out, MATTER_KEYS));
   if (selection !== undefined) writeFileSync(join(out, "web-providers.json"), selection, { mode: 0o600 });
   writeFileSync(join(out, SNAPSHOT_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
   return manifest;
@@ -709,6 +754,8 @@ export function exportPerson({ person, ...input }: ExportInput & { readonly pers
   return { directory: out, files, artifacts, chats };
 }
 
+type MovedFolder = "artifacts" | "chats" | "matter" | "plugins";
+
 export interface RestoreResult {
   readonly restoredFrom: string;
   readonly movedAside: string | null;
@@ -717,7 +764,7 @@ export interface RestoreResult {
   /** Entries present in the snapshot that its manifest says it does not carry. */
   readonly ignored: readonly string[];
   /** Where each directory the restore replaced was moved, as `movedAside` is for the database. */
-  readonly directoriesMovedAside: Readonly<Partial<Record<"artifacts" | "chats" | "plugins", string>>>;
+  readonly directoriesMovedAside: Readonly<Partial<Record<MovedFolder, string>>>;
   /**
    * The moved-aside database's memory deletion journal, carried over: `stayForgotten`, how many forgotten records the restored database
    * did not know were forgotten (the next start forgets them again); or
@@ -894,13 +941,13 @@ export function restoreSnapshot(input: {
     throw new TaviError("INVALID_INPUT", "Snapshot is missing web-providers.json");
   // A snapshot with no `chats/` (there were none to copy) leaves the live
   // `chats/` as it is, never removed.
-  const wanted = (directory: "artifacts" | "chats" | "credentials" | "plugins"): boolean => {
+  const wanted = (directory: MovedFolder | "credentials"): boolean => {
     if (!existsSync(join(input.snapshotDirectory, directory))) return false;
     return manifest === null ? true : manifest.includes[directory] === true;
   };
   // Refused before anything moves, as an unknown migration is.
   if (wanted("chats")) chatsDirectory(input.snapshotDirectory);
-  const ignored = (["artifacts", "chats", "credentials", "plugins"] as const).filter(
+  const ignored = (["artifacts", "chats", "credentials", "matter", "plugins"] as const).filter(
     (directory) => existsSync(join(input.snapshotDirectory, directory)) && !wanted(directory),
   );
 
@@ -1009,8 +1056,8 @@ export function restoreSnapshot(input: {
     writeFileSync(join(input.dataDirectory, "web-providers.json"), selection, { mode: 0o600 });
     restoredFiles.push("web-providers.json");
   }
-  const directoriesMovedAside: Partial<Record<"artifacts" | "chats" | "plugins", string>> = {};
-  for (const directory of ["artifacts", "chats", "credentials", "plugins"] as const) {
+  const directoriesMovedAside: Partial<Record<MovedFolder, string>> = {};
+  for (const directory of ["artifacts", "chats", "credentials", "matter", "plugins"] as const) {
     if (!wanted(directory)) continue;
     // Plugin snapshots are replaced, not overlaid: a file left from a later install of the
     // same version would change its hash and the restored plugin would be refused. The
@@ -1036,6 +1083,11 @@ export function restoreSnapshot(input: {
         throw new TaviError(cause.code, `the snapshot's chats/ could not be restored${note}: ${cause.message}`);
       }
       restoredFiles.push("chats/");
+      continue;
+    }
+    if (directory === "matter") {
+      copyPrivateTree(join(input.snapshotDirectory, directory), live);
+      restoredFiles.push("matter/");
       continue;
     }
     cpSync(join(input.snapshotDirectory, directory), join(input.dataDirectory, directory), {

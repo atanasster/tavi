@@ -1,0 +1,56 @@
+{
+  "name": "@tavi/matter",
+  "version": "0.6.4",
+  "private": true,
+  "license": "MIT",
+  "author": "atanasster",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atanasster/tavi.git",
+    "directory": "packages/matter"
+  },
+  "homepage": "https://github.com/atanasster/tavi#readme",
+  "bugs": {
+    "url": "https://github.com/atanasster/tavi/issues"
+  },
+  "type": "module",
+  "description": "Lights, plugs, switches and sensors that speak Matter: the Open Home Foundation's Matter server run beside the owner, and what an owner asks of it or of one the home runs already",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@matter-server/ws-controller": "1.6.2",
+    "@tavi/contracts": "workspace:*",
+    "matter-server": "1.6.2",
+    "ws": "catalog:"
+  },
+  "devDependencies": {
+    "@matter/main": "0.18.2",
+    "@tavi/test-support": "workspace:*",
+    "@types/ws": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      },
+      "./package.json": "./package.json"
+    }
+  }
+}

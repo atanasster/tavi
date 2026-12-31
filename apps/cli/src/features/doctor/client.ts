@@ -157,9 +157,28 @@ function osProbeLines(probes: unknown, t: CoreT): string[] {
   });
 }
 
+/** The ways the home's lights and plugs come in by, and what keeps new ones out. */
+function thingsLines(report: Record<string, unknown>, t: CoreT): string[] {
+  const ways = (Array.isArray(report["ways"]) ? report["ways"] : []).map(recordOf);
+  if (ways.length === 0) return [];
+  return [
+    ...ways.flatMap((way) => {
+      const name = String(way["by"] ?? "?");
+      if (way["isDown"] === true) return [`✗ ${t("cli.doctor.things.down", { name, reason: String(way["why"] ?? "?") })}`];
+      const away = Number(way["away"] ?? 0);
+      return [
+        `✓ ${t("cli.doctor.things.up", { name, n: Number(way["things"] ?? 0) })}`,
+        ...(away > 0 ? [`– ${t("cli.doctor.things.away", { name, n: away })}`] : []),
+      ];
+    }),
+    ...(report["hasIpv6"] === false ? [`✗ ${t("cli.doctor.things.noIpv6")}`] : []),
+    ...(report["hasBluetooth"] === false ? [`– ${t("cli.doctor.things.noBluetooth")}`] : []),
+  ];
+}
+
 /** The home systems' sources (`sensor.sources`): one line each, and what was dropped, if anything. */
 function sensorSourceLines(sources: unknown, t: CoreT): string[] {
-  const NAMES: Readonly<Record<string, string>> = { "home-assistant": "Home Assistant", mqtt: "MQTT", matter: "Matter" };
+  const NAMES: Readonly<Record<string, string>> = { "home-assistant": "Home Assistant", mqtt: "MQTT" };
   return (Array.isArray(sources) ? sources : []).flatMap((entry) => {
     const source = recordOf(entry);
     const name = NAMES[String(source["adapter"])] ?? String(source["adapter"] ?? "?");
@@ -319,6 +338,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
           ...osProbeLines(runtime["osProbes"], t),
           ...sensorSourceLines(runtime["sensorSources"], t),
+          ...thingsLines(recordOf(runtime["things"]), t),
           ...(typeof scheduler["idleMs"] === "number"
             ? [
                 `✓ ${t("cli.doctor.modelScheduler", {

@@ -338,6 +338,10 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return doorCliCommand(resolveCommand(parsed.door), io);
     }
+    case "matter": {
+      const { matterCommand } = await import("./features/matter/client.js");
+      return matterCommand(resolveCommand(parsed.matter ?? {}), io);
+    }
     case "people": {
       const { peopleCliCommand } = await import("./features/people/client.js");
       if (parsed.people === undefined) {

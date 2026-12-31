@@ -7,11 +7,12 @@ import {
   type SensorSourceAdapter,
   type SensorSources,
 } from "@tavi/contracts";
-import type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/contracts";
+import type { SensorSource, SensorSourceHandlers, SensorSourceStatus } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { injectionPatternSignals } from "@tavi/runtime";
 
 import { optionalImport } from "../../shared/optional-import.js";
+import type { SensorHub } from "@tavi/sensors";
 import { sensorHubOf } from "../device/sensors.js";
 import { hourly } from "./hourly.js";
 import { SENSORS_PLUGIN_ID } from "./ids.js";
@@ -52,16 +53,21 @@ export interface SensorSourceOptions {
   readonly make?: (adapter: SensorSourceAdapter, sources: SensorSources) => Promise<SensorSource | undefined>;
 }
 
-interface Running {
-  readonly adapter: SensorSourceAdapter;
-  readonly source: SensorSource;
-  readonly controller: AbortController;
-  readonly config: string;
+/** What was taken of one that says things, and what was not. */
+interface Taken {
   /** The alarms it said since it was started. */
   readonly saidAlarms: Set<string>;
   lastEventAt?: string;
   capped: number;
   refusedText: number;
+}
+const nothingTaken = (): Taken => ({ saidAlarms: new Set(), capped: 0, refusedText: 0 });
+
+interface Running extends Taken {
+  readonly adapter: SensorSourceAdapter;
+  readonly source: SensorSource;
+  readonly controller: AbortController;
+  readonly config: string;
 }
 
 interface SourceSet {
@@ -73,9 +79,113 @@ interface SourceSet {
 }
 
 const setsOf = new WeakMap<object, SourceSet>();
+function setOf(runtime: object): SourceSet {
+  let set = setsOf.get(runtime);
+  if (set === undefined) {
+    set = { running: new Map(), letsAlarm: hourly(EXTERNAL_SAFETY_PER_HOUR), sounding: new Set() };
+    setsOf.set(runtime, set);
+  }
+  return set;
+}
+
+interface Outside {
+  readonly set: SourceSet;
+  readonly hub: SensorHub;
+  readonly options: Pick<SensorSourceOptions, "now" | "monotonicMs" | "onNoted">;
+  readonly taken: Taken;
+  /** It says these and no others. */
+  readonly kinds: readonly string[];
+  readonly expectedIntervalMs?: number | undefined;
+  /** What this sensor says may start something: of any other it is only shown how it is. */
+  readonly starts?: (sensor: string) => boolean;
+  readonly isOver: () => boolean;
+}
+/** Takes what one that is not Tavi's own says of the home: what may start something into the world state, all else to the pages. */
+function outsideHandlers({ set, hub, options, taken, kinds, expectedIntervalMs, starts, isOver }: Outside): Required<SensorSourceHandlers> {
+  const { letsAlarm, sounding } = set;
+  return {
+    emit: (emission) => {
+      if (isOver() || starts?.(emission.sensor) === false) return;
+
+      const strings = Object.values(emission.data ?? {}).filter((value): value is string => typeof value === "string");
+      if (strings.some((text) => injectionPatternSignals(text).length > 0)) {
+        taken.refusedText += 1;
+        return;
+      }
+      const accepted = hub.ingress.accept(
+        {
+          eventId: emission.eventId,
+          source: emission.sensor,
+          kind: emission.kind,
+          trust: "external",
+          ...(emission.data === undefined ? {} : { data: emission.data }),
+          ...(emission.ttlMs === undefined ? {} : { ttlMs: emission.ttlMs }),
+        },
+        options.now().toISOString(),
+      );
+      if (!accepted.ok) return;
+      // A source says only the kinds it declares: another is counted and kept out.
+      if (!kinds.includes(emission.kind)) {
+        hub.ingress.count(emission.sensor, "notWanted");
+        return;
+      }
+      const alarm = `${emission.kind} ${emission.sensor}`;
+      const sounded = sounding.has(alarm);
+      // A source that is started again says once more what is still so: that is no other alarm.
+      const isRepeat = sounded && !taken.saidAlarms.has(alarm);
+      const begins = isSafetyKind(emission.kind) && !isRepeat;
+      if (isSafetyKind(emission.kind)) taken.saidAlarms.add(alarm);
+      if (begins) {
+        if (!letsAlarm(options.monotonicMs())) {
+          taken.capped += 1;
+          hub.ingress.count(emission.sensor, "rateLimited");
+          return;
+        }
+        sounding.add(alarm);
+      }
+      taken.lastEventAt = options.now().toISOString();
+      hub.world.observe(accepted.observation);
+      // A source that reports on a schedule goes stale after twice its interval with nothing from it.
+      if (expectedIntervalMs !== undefined) hub.world.expect(emission.sensor, expectedIntervalMs);
+      options.onNoted(begins && !sounded);
+    },
+    down: (sensors) => {
+      hub.world.down(sensors);
+      hub.home.down(sensors);
+    },
+    heard: (sign) => {
+      if (isOver()) return;
+      const { fact } = sign;
+      if (fact !== undefined && "on" in fact && !fact.on) sounding.delete(`safety.${fact.is} ${sign.sensor}`);
+      if (sign.ageMs !== undefined) hub.world.back([sign.sensor]);
+      hub.home.heard(sign);
+    },
+    silent: (sensors) => {
+      if (isOver()) return;
+      // An alarm lasts until its own sensor says that it is over: one that is not heard any more may stand in the water.
+      const sounds = (sensor: string): boolean => [...sounding].some((alarm) => alarm.endsWith(` ${sensor}`));
+      hub.world.down(sensors.filter((sensor) => !sounds(sensor)));
+      hub.home.silent(sensors);
+    },
+    back: (sensors) => {
+      if (isOver()) return;
+      hub.world.back(sensors);
+      hub.home.back(sensors);
+    },
+  };
+}
+
+/** The same for what the home's own things sense: they are no source that a person set up, and share its cap on alarms. */
+export async function thingHandlers(
+  runtime: object,
+  options: Outside["options"] & Pick<Outside, "kinds">,
+): Promise<Required<SensorSourceHandlers>> {
+  const hub = await sensorHubOf(runtime);
+  return outsideHandlers({ set: setOf(runtime), hub, options, taken: nothingTaken(), kinds: options.kinds, isOver: () => false });
+}
 
 /** What each adapter's sensors begin with (the source's own `id`). */
-const SOURCE_OF = { "home-assistant": "ha", mqtt: "mqtt", matter: "matter" } as const satisfies Record<SensorSourceAdapter, string>;
+const SOURCE_OF = { "home-assistant": "ha", mqtt: "mqtt" } as const satisfies Record<SensorSourceAdapter, string>;
 /** `sources`, each with the sensors that the home names of it as well. */
 function withHome(sources: SensorSources, home: HomeSensors | undefined): SensorSources {
   if (home === undefined) return sources;
@@ -105,11 +215,7 @@ async function defaultMake(
   sources: SensorSources,
   options: SensorSourceOptions,
 ): Promise<SensorSource | undefined> {
-  const { createHomeAssistantSource, createMatterSource, createMqttSource } = await sensorsPlugin();
-  if (adapter === "matter") {
-    const config = sources.matter;
-    return config === undefined ? undefined : createMatterSource({ url: config.url, endpoints: config.entities, now: options.now });
-  }
+  const { createHomeAssistantSource, createMqttSource } = await sensorsPlugin();
   if (adapter === "mqtt") {
     const config = sources.mqtt;
     if (config === undefined) return undefined;
@@ -151,13 +257,9 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
   const read = withHome(sources, options.home);
   /** What a running source is held against: started again for another sensor to read, or one that is now only shown. */
   const configOf = (adapter: SensorSourceAdapter): string => JSON.stringify([sources[adapter], read[adapter]?.entities]);
-  let set = setsOf.get(runtime);
-  if (set === undefined) {
-    if (adapters.length === 0) return;
-    set = { running: new Map(), letsAlarm: hourly(EXTERNAL_SAFETY_PER_HOUR), sounding: new Set() };
-    setsOf.set(runtime, set);
-  }
-  const { running, letsAlarm, sounding } = set;
+  if (adapters.length === 0 && !setsOf.has(runtime)) return;
+  const set = setOf(runtime);
+  const { running } = set;
   for (const [adapter, current] of running) {
     if (sources[adapter] !== undefined && configOf(adapter) === current.config) continue;
     current.controller.abort();
@@ -174,93 +276,22 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
       source,
       controller: new AbortController(),
       config: configOf(adapter),
-      saidAlarms: new Set(),
-      capped: 0,
-      refusedText: 0,
+      ...nothingTaken(),
     };
     running.set(adapter, entry);
-    const kinds: ReadonlySet<string> = new Set(source.kinds);
     /** The sensors that may start something: those a person gave the source for that. */
     const listed: ReadonlySet<string> = new Set((sources[adapter]?.entities ?? []).map((entity) => `${SOURCE_OF[adapter]}:${entity}`));
     const onlyShown = new Set(homeSensorsOf(options.home, SOURCE_OF[adapter]).map((entity) => `${SOURCE_OF[adapter]}:${entity}`));
     for (const sensor of listed) onlyShown.delete(sensor);
-    const emit = (emission: SensorSourceEmission): void => {
-      if (entry.controller.signal.aborted || onlyShown.has(emission.sensor)) return;
-
-      const strings = Object.values(emission.data ?? {}).filter((value): value is string => typeof value === "string");
-      if (strings.some((text) => injectionPatternSignals(text).length > 0)) {
-        entry.refusedText += 1;
-        return;
-      }
-      const accepted = hub.ingress.accept(
-        {
-          eventId: emission.eventId,
-          source: emission.sensor,
-          kind: emission.kind,
-          trust: "external",
-          ...(emission.data === undefined ? {} : { data: emission.data }),
-          ...(emission.ttlMs === undefined ? {} : { ttlMs: emission.ttlMs }),
-        },
-        options.now().toISOString(),
-      );
-      if (!accepted.ok) return;
-      // A source says only the kinds it declares: another is counted and kept out.
-      if (!kinds.has(emission.kind)) {
-        hub.ingress.count(emission.sensor, "notWanted");
-        return;
-      }
-      const alarm = `${emission.kind} ${emission.sensor}`;
-      const sounded = sounding.has(alarm);
-      // A source that is started again says once more what is still so: that is no other alarm.
-      const isRepeat = sounded && !entry.saidAlarms.has(alarm);
-      const begins = isSafetyKind(emission.kind) && !isRepeat;
-      if (isSafetyKind(emission.kind)) entry.saidAlarms.add(alarm);
-      if (begins) {
-        if (!letsAlarm(options.monotonicMs())) {
-          entry.capped += 1;
-          hub.ingress.count(emission.sensor, "rateLimited");
-          return;
-        }
-        sounding.add(alarm);
-      }
-      entry.lastEventAt = options.now().toISOString();
-      hub.world.observe(accepted.observation);
-      // A source that reports on a schedule goes stale after twice its interval with nothing from it.
-      if (source.expectedIntervalMs !== undefined) hub.world.expect(emission.sensor, source.expectedIntervalMs);
-      options.onNoted(begins && !sounded);
-    };
+    const handlers = outsideHandlers({
+      ...{ set, hub, options, taken: entry },
+      kinds: source.kinds,
+      expectedIntervalMs: source.expectedIntervalMs,
+      starts: (sensor) => !onlyShown.has(sensor),
+      isOver: () => entry.controller.signal.aborted,
+    });
     // A source keeps itself going and settles only once stopped; a fault in one never reaches the owner.
-    void source
-      .start(
-        {
-          emit,
-          down: (sensors) => {
-            hub.world.down(sensors);
-            hub.home.down(sensors);
-          },
-          heard: (sign) => {
-            if (entry.controller.signal.aborted) return;
-            const { fact } = sign;
-            if (fact !== undefined && "on" in fact && !fact.on) sounding.delete(`safety.${fact.is} ${sign.sensor}`);
-            if (sign.ageMs !== undefined) hub.world.back([sign.sensor]);
-            hub.home.heard(sign);
-          },
-          silent: (sensors) => {
-            if (entry.controller.signal.aborted) return;
-            // An alarm lasts until its own sensor says that it is over: one that is not heard any more may stand in the water.
-            const sounds = (sensor: string): boolean => [...sounding].some((alarm) => alarm.endsWith(` ${sensor}`));
-            hub.world.down(sensors.filter((sensor) => !sounds(sensor)));
-            hub.home.silent(sensors);
-          },
-          back: (sensors) => {
-            if (entry.controller.signal.aborted) return;
-            hub.world.back(sensors);
-            hub.home.back(sensors);
-          },
-        },
-        entry.controller.signal,
-      )
-      .catch(() => undefined);
+    void source.start(handlers, entry.controller.signal).catch(() => undefined);
   }
 }
 

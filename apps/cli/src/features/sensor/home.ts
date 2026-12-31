@@ -1,6 +1,5 @@
 import {
   deviceKey,
-  MATTER_ENDPOINT_PATTERN,
   BOARD_SENSOR_SOURCE,
   HOME_COMFORT_KINDS,
   HOME_COMFORTABLE,
@@ -49,21 +48,21 @@ import { readSensorSetting, saveSensorSetting } from "./setting.js";
 class Refused extends Error {}
 
 /**
- * A sensor as it is kept, with the source it is read through: an endpoint is a Matter server's, any other path a sensor of
- * a device served by name, and the rest the home system's that is read.
+ * A sensor as it is kept, with the source it is read through: a path is a sensor of a device served by name, and the rest
+ * the home system's that is read. What a light or a plug senses comes into the home with it (`tavi home place`).
  */
 function homeSensorId(said: string, sources: SensorSources, home: HomePlaces): string {
   const id = said.includes(":")
     ? said
     : said.includes("/")
-      ? `${/^\d+\/\d+$/.test(said) ? "matter" : BOARD_SENSOR_SOURCE}:${said}`
+      ? `${BOARD_SENSOR_SOURCE}:${said}`
       : `${sources["home-assistant"] === undefined && sources.mqtt !== undefined ? "mqtt" : "ha"}:${said}`;
-  const [source, own = ""] = id.split(/:(.*)/s);
+  const [source = ""] = id.split(":");
   // What nothing reads would be kept, and never heard of.
-  const isRead = source === "matter" ? MATTER_ENDPOINT_PATTERN.test(own) : ["ha", "mqtt", BOARD_SENSOR_SOURCE].includes(source ?? "");
-  if (!HomeThingIdSchema.safeParse(id).success || !(isRead || home.sensors.some(({ sensor }) => sensor === id)))
+  const isRead = ["ha", "mqtt", BOARD_SENSOR_SOURCE].includes(source) && HomeThingIdSchema.safeParse(id).success;
+  if (!isRead && !home.sensors.some(({ sensor }) => sensor === id))
     throw new Refused(
-      `${JSON.stringify(said)} is not a sensor: give an entity id, such as binary_sensor.front_door, a Matter endpoint, such as 4/1, or a sensor of a device of yours, such as greenhouse/coach/air.temp`,
+      `${JSON.stringify(said)} is not a sensor: give an entity id, such as binary_sensor.front_door, or a sensor of a device of yours, such as greenhouse/coach/air.temp`,
     );
   return id;
 }
@@ -201,8 +200,6 @@ function placed(home: HomePlaces, edit: HomeEdit, sources: SensorSources): HomeP
   if (room !== undefined && there === undefined && home.rooms.length >= HOME_ROOMS_MAX)
     throw new Refused(`the home has ${String(HOME_ROOMS_MAX)} rooms already, which is as many as it can`);
   const battery = edit.battery === undefined ? undefined : homeSensorId(edit.battery, sources, home);
-  if (battery?.startsWith("matter:") === true)
-    throw new Refused("no battery is read from a Matter server yet: leave --battery out, and look at the sensor's battery yourself");
   if (battery?.startsWith(`${BOARD_SENSOR_SOURCE}:`) === true)
     throw new Refused("a device's own battery is on its page, and is no sensor's here: leave --battery out");
   const one: NamedSensor = { sensor, is, ...definedOnly({ room, name, battery: battery ?? same?.battery }) };

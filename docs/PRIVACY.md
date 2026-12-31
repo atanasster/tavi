@@ -35,6 +35,7 @@ the features listed below, and only when you use them.
 | Connected apps and MCP | the MCP servers and apps you add; `registry.modelcontextprotocol.io`, `registry.npmjs.org` and `pypi.org` when you search for or install a server | when you add or use them |
 | Daily brief collectors | Google Analytics, Search Console and BigQuery (`*.googleapis.com`), `oauth2.googleapis.com`, `api.stripe.com`, the news feeds and search provider (`api.tavily.com`) you configure | only for the collectors you configure ([REPORTS.md](REPORTS.md)) |
 | Speech models, for boards and for reading text aloud | `huggingface.co` and `raw.githubusercontent.com`, or the hosts in a list of your own | only when you run `tavi setup speech --yes` (or `--voices --yes`, the voices alone): the models are fetched, and nothing is sent. A text a chat reads aloud (`audio.speak`) is spoken on this computer, by a program with no network |
+| Lights, plugs and sensors that speak Matter | your own network; `on.dcl.csa-iot.org`, for the public list of makers | on your network, once you look for the first: each thing you added, and a look for new ones when you ask. The list is read by [`tavi matter serve`](CLI.md#tavi-matter) to tell a maker's thing from a false one, and nothing about your home goes with it; `--offline` ends it. No maker's cloud is asked anything, and no new firmware is looked for |
 | Plugin sources | jobs boards (Greenhouse, Lever, Ashby, SmartRecruiters and others), places data (OpenStreetMap services, Overture, public registries), trends sources (Hacker News, GDELT, Wikimedia, Bluesky, news feeds), routing (openrouteservice) | only for a plugin you enable, when one of its tools runs or its heartbeat checks |
 
 What a plugin is given beyond its own calls is reviewed and switched by you, never assumed:
@@ -164,7 +165,9 @@ the start in a new data directory, under a key in the OS keychain or else in
 encrypt`), approvals, memory and the browser
 profiles (`<data>/browser-profiles/`) are in your data directory. `tavi backup`
 copies the database and files; credentials only with `--include-credentials`,
-and never the credentials key or the browser profiles. Each person has a browser
+and never the credentials key or the browser profiles. It copies the keys to
+your home's lights and plugs (`<data>/matter/`), which open on any computer:
+whoever has the backup and is on your network can switch them. Each person has a browser
 profile of their own, so nobody's agent browses with another's sign-ins. The database holds the
 hash of each person's password, so keep a backup as privately as the data
 directory; `tavi export` leaves the hashes out. A key kept in the OS
@@ -287,8 +290,7 @@ at most two are kept), and, with `sensor.learn on`, what it learned from them to
 `learned.json` beside it.
 
 The home systems you add (`tavi sensor source add`) are read over the network
-from the one address you gave: Home Assistant, an MQTT broker or a Matter
-server. Their token or password is kept in the credential store, and of what
+from the one address you gave: Home Assistant or an MQTT broker. Their token or password is kept in the credential store, and of what
 they send Tavi keeps only the kind of thing that happened and its numbers,
 never a name or other text; it sends them only its token or password and
 what it subscribes to.

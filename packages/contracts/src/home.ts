@@ -16,6 +16,7 @@ import {
   type HomeSensors,
   type NamedSensor,
 } from "./home-sensors.js";
+import { matterUrlProblem } from "./sensor-rules.js";
 import { isThingTrait, MiredsSchema, PLUG_HOLDS, THING_KINDS, THING_TRAIT_NAMES, ThingPartNameSchema } from "./things.js";
 import { definedOnly } from "./util.js";
 
@@ -34,15 +35,20 @@ const THING_PARTS_MAX = 64;
 export const HOME_ROOM_ALSO_MAX = 6;
 
 /**
- * Who a thing is. `ha:light.hall` and `mqtt:sensor.hall` are an entity, `matter:4/1` an endpoint of a server whose person
- * lists them, `matter:home/4` a thing of the server named `home`, and `device:greenhouse/coach/soil` what a device served by
+ * Who a thing is. `ha:light.hall` and `mqtt:sensor.hall` are an entity, `matter:home/4` a thing of the server named `home`, and `device:greenhouse/coach/soil` what a device served by
  * name measures or watches (`boardSensorId`).
  */
 export const HomeThingIdSchema = z
   .string()
   .regex(
-    /^(?:(?:ha|mqtt):[a-z][a-z0-9_]{0,63}\.[a-z0-9_]{1,190}|matter:\d{1,10}\/\d{1,5}|(?!(?:ha|mqtt|device):)[a-z]{2,16}:[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9_-]{1,64}|device:[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,30}[A-Za-z0-9_-])?(?:\/[A-Za-z0-9_.-]{1,32}){1,2})$/,
+    /^(?:(?:ha|mqtt):[a-z][a-z0-9_]{0,63}\.[a-z0-9_]{1,190}|(?!(?:ha|mqtt|device):)[a-z]{2,16}:[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9_-]{1,64}|device:[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,30}[A-Za-z0-9_-])?(?:\/[A-Za-z0-9_.-]{1,32}){1,2})$/,
   );
+
+/** A sensor is a thing that is only that, or one part of a thing (`partSensorId`). */
+const isSensorId = (said: string): boolean =>
+  HomeThingIdSchema.safeParse(said).success ||
+  (HomeThingIdSchema.safeParse(said.slice(0, said.lastIndexOf("/"))).success &&
+    ThingPartNameSchema.safeParse(said.slice(said.lastIndexOf("/") + 1)).success);
 
 /** One thing that it says or does. */
 const HomePartSchema = z.strictObject({
@@ -66,8 +72,8 @@ const HomeThingSchema = z.strictObject({
   foreign: z.literal(true).optional(),
   /** Of a plug, once a person said. */
   holds: z.enum(PLUG_HOLDS).optional(),
-  /** Another sensor of its source, which says how full its battery is. */
-  battery: HomeThingIdSchema.optional(),
+  /** What says how full its battery is: another sensor of its source, or a part of the thing itself. */
+  battery: z.string().refine(isSensorId).optional(),
   has: z.array(HomePartSchema).min(1).max(THING_PARTS_MAX),
 });
 export type HomeThing = z.infer<typeof HomeThingSchema>;
@@ -86,6 +92,14 @@ export const HomePlaceSchema = z.strictObject({
   outside: z.literal(true).optional(),
 });
 export type HomePlace = z.infer<typeof HomePlaceSchema>;
+
+/** What the ids of a Matter server's things have after `matter:`. */
+const MATTER_SERVER_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+/** The one that Tavi runs itself, once a home has something for it. */
+export const OWN_MATTER_SERVER = "home";
+/** So many more of the home's own beside it. */
+export const MATTER_SERVERS_MAX = 4;
+export const isMatterServerName = (name: string): boolean => MATTER_SERVER_PATTERN.test(name) && name !== OWN_MATTER_SERVER;
 
 /** Why a home is not one, in the words of its schema. */
 export const HOME_MESSAGE =
@@ -108,6 +122,17 @@ export const HomeSchema = z
       .optional(),
     /** Absent, and of a kind that is not in it: `HOME_COMFORTABLE`. */
     comfortable: HomeComfortableSchema.optional(),
+    /** The Matter servers that the home runs itself, by name, each at its WebSocket's address. */
+    matter: z
+      .record(
+        z.string().refine(isMatterServerName),
+        z
+          .string()
+          .max(512)
+          .refine((url) => matterUrlProblem(url) === undefined),
+      )
+      .refine((servers) => Object.keys(servers).length <= MATTER_SERVERS_MAX)
+      .optional(),
   })
   .refine(({ rooms, things }) => {
     const names = new Set(rooms.map(({ name }) => name));
@@ -140,6 +165,7 @@ export const NO_HOME: Home = { rooms: [], things: [] };
 /** The home with its sensors one by one, as the pages, the history and what edits them take them. */
 export interface HomePlaces extends HomeSensors {
   readonly rooms: Home["rooms"];
+  readonly matter?: Home["matter"];
 }
 
 const newSensor = (id: string): HomeThing => ({ id, kind: "sensor", has: [] });
@@ -191,10 +217,10 @@ export function withPlaces(home: Home, { sensors, ...places }: HomePlaces): Home
       },
     ];
   };
-  const { rooms, history, comfortable } = places;
+  const { rooms, history, comfortable, matter } = places;
   return {
     rooms,
-    ...definedOnly({ history: history === undefined ? undefined : { kinds: [...history.kinds], keep: history.keep }, comfortable }),
+    ...definedOnly({ history: history === undefined ? undefined : { kinds: [...history.kinds], keep: history.keep }, comfortable, matter }),
     things: [...new Set([...before.keys(), ...left.keys()])].flatMap(made),
   };
 }

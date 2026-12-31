@@ -121,8 +121,7 @@ the home so, each with the room and the name you give it, and one that is not he
 (it is no certified alarm: keep a detector that sounds by itself),
 and it reads the Home Assistant entities you list, presence, doors and windows,
 alarms and readings, with `tavi sensor source add home-assistant` (or from
-Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`, or
-from a Matter server you run, `tavi sensor source add matter`):
+Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`):
 [Connect your home's sensors](use-cases/run-and-maintain/connect-your-homes-sensors.md).
 List a Home Assistant camera by name (`tavi camera add home-assistant --entity camera.front_door
 --name "front door"`) and Tavi can look through it when you ask, on a local vision model.

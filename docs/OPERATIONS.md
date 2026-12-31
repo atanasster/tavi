@@ -64,6 +64,7 @@ client.
 | `backups/` | `pre-migration-<id>/tavi.sqlite`: the database as it was before the last release that migrated it first started, one copy, for [going back](#going-back-to-the-release-before). It keeps what you forgot after it was taken until the next such upgrade replaces it; delete the folder once the new release works for you. `tavi reset` deletes it. |
 | `device-state/` | A device owner's own state (mode `0700`): the mute switch and sensor pause, what it learned, and its logs of spoken turns, sensor decisions and where speech came from ([DEVICE.md](DEVICE.md#the-device-endpoint)); under `named/`, each [device served by name](DEVICE.md#devices-by-name)'s mute switch and which chat is its own. |
 | `speech/` | The models that boards at the door are heard and answered with, about 800 MB, and `speech.json`, which names them ([`tavi setup speech`](CLI.md#tavi-setup-speech)). It can be deleted and fetched again. |
+| `matter/` | The keys to the home's lights and plugs, what their server knows of each, and the socket it answers Tavi at ([HOME.md](HOME.md#its-keys)). |
 | `devices/` | The device folder of each device served by name. The devices themselves are in the database. A `devices.json` beside it is an earlier release's list of them, read once and left as it is. |
 | `runtime/` | The running owner's discovery files. |
 | `owner.lock`, `owner.process.json` | Ownership of the directory; see [Running the owner](#running-the-owner). |
@@ -158,6 +159,13 @@ files are `tavi-door.log` and `tavi-door.err`. It also writes in
 `<data-dir>/devices`, where it keeps when the timers of a device run out. A
 system unit rendered before Tavi did so has that folder closed to it: render it
 again, or a timer is lost when the door restarts.
+
+**The server for lights and plugs as a service.** `tavi service unit --matter` renders
+`dev.tavi.matter`, that keeps [`tavi matter serve`](CLI.md#tavi-matter) running.
+`tavi home find` and `tavi home add` install it the first time, `tavi start` starts it
+with the others from then on, and `tavi stop` stops it. It writes in `<data-dir>/matter`
+alone, and has a memory limit of its own, 1 GB. Two computers must never run it on
+copies of one folder: the things would take each for the other.
 
 **Shutdown.** `tavi serve` shuts down on Ctrl-C or `SIGTERM`: it stops
 admitting, lets running turns finish within `--drain-deadline` (10000 ms), then
@@ -514,6 +522,9 @@ A backup carries:
 - the chats' working folders (`chats/`, without each folder's `.tmp/` and
   `.home/` or the prune trash; a link is copied as a link, never followed, and
   the backup names the folders' size);
+- the keys to your home's lights and plugs (`matter/`, 0600), where it has any
+  ([HOME.md](HOME.md#its-keys)): copied while nothing is written to them, and they
+  open on any computer;
 - with `--include-credentials`, the credential files (0600).
 
 It never carries the credential key (`credentials.key`): back it up apart,
@@ -559,10 +570,11 @@ The snapshot is validated before anything moves: it must carry a migration
 ledger, and every migration it records must be one this build ships (a
 snapshot from a newer build is refused). The existing database is moved aside,
 never deleted, so a wrong snapshot is recoverable; so are the current
-`artifacts/`, `plugins/` and `chats/` when the snapshot carries them (one it
+`artifacts/`, `matter/`, `plugins/` and `chats/` when the snapshot carries them (one it
 does not carry is left as it is), each moved to `<name>.pre-restore-<time>` and
 named in the output. Restore needs the data directory to itself and refuses
-while `tavi serve` owns it.
+while `tavi serve` owns it, and while the server for the home's lights and
+plugs runs, which `tavi stop` ends too.
 
 **A restore never brings back memory you forgot.** It carries the replaced
 database's deletion journal (ids only, no text) into the restored one, and the
@@ -593,8 +605,12 @@ folders a chat attached are not touched), credentials and their key, installed
 plugins, the web-search choice, messaging settings, the agent browser's
 profiles (its cookies and sign-ins), UI preferences, logs, the database's
 copy from before the last upgrade (`backups/`), a device owner's state
-(`device-state/`), the devices served by name (`devices/`, and an earlier release's `devices.json`)
-and the speech models (`speech/`), which `tavi setup speech --yes` fetches again.
+(`device-state/`), the devices served by name (`devices/`, and an earlier release's `devices.json`),
+the speech models (`speech/`), which `tavi setup speech --yes` fetches again, and the
+keys to the home's lights and plugs (`matter/`), each of which is told first that it is
+nobody's now. Those that did not answer are named: by the command, or with `tavi serve`
+running in what that prints, the service's log. It refuses, before anything goes, while
+their server runs as something else than your own account's service.
 
 Nothing is moved aside, so run `tavi backup` first if you may want any of it.
 With `tavi serve` running, the owner stops, deletes and starts again by itself;

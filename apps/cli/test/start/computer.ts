@@ -6,7 +6,7 @@ import type { StepSystem } from "../../src/features/onboard/steps.js";
  */
 
 export type Platform = "darwin" | "linux" | "win32";
-export const PARTS = { serve: "dev.tavi.serve", ui: "dev.tavi.ui", door: "dev.tavi.door" } as const;
+export const PARTS = { serve: "dev.tavi.serve", ui: "dev.tavi.ui", door: "dev.tavi.door", matter: "dev.tavi.matter" } as const;
 
 /** A computer: its files, what its service manager runs, and what it would run after a restart and a login. `program` is Tavi's. */
 export function computer(platform: Platform, dataDirectory: string, program = "/opt/tavi") {

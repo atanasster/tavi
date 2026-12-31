@@ -16,12 +16,8 @@ describe("the home systems' addresses", () => {
     expect(matterUrlProblem("not a url")).toBe("not a URL");
   });
 
-  it("reads a Matter source as endpoints, <node id>/<endpoint>", () => {
-    expect(SensorSourcesSchema.safeParse({ matter: { url: "ws://127.0.0.1:5580/ws", entities: ["4/1", "12/3"] } }).success).toBe(true);
-    expect(SensorSourcesSchema.safeParse({ matter: { url: "ws://127.0.0.1:5580/ws", entities: ["sensor.x"] } }).success).toBe(false);
-    expect(SensorSourcesSchema.safeParse({ matter: { url: "ws://127.0.0.1:5580/ws", entities: [] } }).success).toBe(false);
-    expect(SensorSourcesSchema.safeParse({ matter: { url: "ws://127.0.0.1:5580/ws", entities: ["4/1"], tokenRef: "x" } }).success).toBe(
-      false,
-    );
+  it("reads no Matter server, whose things are the home's own", () => {
+    expect(SensorSourcesSchema.safeParse({}).success).toBe(true);
+    expect(SensorSourcesSchema.safeParse({ matter: { url: "ws://127.0.0.1:5580/ws", entities: ["4/1"] } }).success).toBe(false);
   });
 });

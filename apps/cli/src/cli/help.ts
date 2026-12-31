@@ -79,11 +79,12 @@ Usage:
   tavi hub <action>             Let your household use Tavi from their own devices (on, off, status, url)
   tavi chats <action>           Name your chats, and say which may write to which
   tavi door <action>            Let your home's own boards and sensors reach Tavi (on, off, status, serve)
+  tavi matter serve             The server for your home's lights and plugs, which Tavi starts by itself
   tavi people <action>          Invite people, and manage who signs in
   tavi remote connect <target>  Use the owner on another computer from this one, over SSH
   tavi sandbox <action>         Check the sandbox on this host, and set it up where it needs root once
   tavi device <action>          Set up and check a spoken device: its folder, models, microphone and speaker
-  tavi home [<action>]          Your home's lights, plugs and switches: what is on, and switching them (list, on, off, set, undo, place)
+  tavi home [<action>]          Your home's lights, plugs and switches: what is on, and switching them (list, on, off, set, undo, place, add)
   tavi sensor <action>          What the sensors learned (review), telling Tavi you are busy (report), home sensors (source)
   tavi camera <action>          The home's own cameras Tavi may look through when asked (add, list, remove)
   tavi display <action>         Screens on your network that show the device (pair, list, remove, set)

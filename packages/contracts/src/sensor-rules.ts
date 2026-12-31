@@ -202,7 +202,7 @@ export type SensorOsProbe = (typeof SENSOR_OS_PROBES)[number];
 export const SensorOsSchema = z.array(z.enum(SENSOR_OS_PROBES)).max(SENSOR_OS_PROBES.length);
 
 /** The home systems a sensor source reads (`tavi sensor source add <adapter>`). */
-export const SENSOR_SOURCE_ADAPTERS = ["home-assistant", "mqtt", "matter"] as const;
+export const SENSOR_SOURCE_ADAPTERS = ["home-assistant", "mqtt"] as const;
 export type SensorSourceAdapter = (typeof SENSOR_SOURCE_ADAPTERS)[number];
 /** The most entities one source reads: only those the person listed. */
 export const SENSOR_SOURCE_ENTITIES_MAX = 64;
@@ -306,23 +306,10 @@ export function matterUrlProblem(url: string): string | undefined {
   return undefined;
 }
 
-/** A Matter endpoint the person lists: `<node id>/<endpoint>`, such as `4/1`. */
-export const MATTER_ENDPOINT_PATTERN = /^\d{1,10}\/\d{1,5}$/;
-
-const MatterSourceSchema = z.strictObject({
-  url: z
-    .string()
-    .max(512)
-    .refine((url) => matterUrlProblem(url) === undefined, { message: "not a Matter server's WebSocket" }),
-  entities: z.array(z.string().regex(MATTER_ENDPOINT_PATTERN)).min(1).max(SENSOR_SOURCE_ENTITIES_MAX),
-});
-export type MatterSourceConfig = z.infer<typeof MatterSourceSchema>;
-
 /** `sensor.sources`: the home systems read, by adapter, each with the entities the person listed. Absent: none. */
 export const SensorSourcesSchema = z.strictObject({
   "home-assistant": HomeAssistantSourceSchema.optional(),
   mqtt: MqttSourceSchema.optional(),
-  matter: MatterSourceSchema.optional(),
 });
 export type SensorSources = z.infer<typeof SensorSourcesSchema>;
 

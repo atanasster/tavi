@@ -45,6 +45,9 @@ holds every installed and bundled dependency to a permissive licence.
   build nodejs.org publishes, less its headers, manuals, readme, changelog and
   Corepack, none of it changed, with its licences in `node/LICENSE`.
 
+- **The Open Home Foundation's Matter server** (`matter-server`) and **matter.js** — Apache-2.0. The `matter` pack installs
+  them from npm unchanged, and `tavi matter serve` runs the server as a program of its own.
+
 ## Fonts and data shipped as assets
 
 - **Noto Sans** — SIL Open Font License 1.1, used to fill PDF forms:

@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
 import {
   canonicalJson,
+  DEFAULT_HOME_ASSISTANT_TOKEN_REF,
   DEVICE_DISCOVERY_FILE,
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
@@ -48,41 +49,53 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** A leak detector on endpoint 1, a contact sensor on 2, a thermometer on 3 and a sensor of who is there on 5. */
-const NODE = {
-  node_id: 4,
-  available: true,
-  attributes: {
-    "1/29/0": [{ "0": 67, "1": 1 }],
-    "1/69/0": false,
-    "2/29/0": [{ "0": 21, "1": 1 }],
-    "2/69/0": true,
-    "3/1026/0": 2146,
-    "5/1030/0": 1,
-  },
+/** A leak detector, a gate, a thermometer, and a sensor of who is there, as Home Assistant has them. */
+const STATES: Readonly<Record<string, readonly [state: string, deviceClass: string]>> = {
+  "binary_sensor.sink": ["off", "moisture"],
+  "binary_sensor.gate": ["off", "door"],
+  "sensor.pantry": ["21.46", "temperature"],
+  "binary_sensor.pantry": ["on", "occupancy"],
 };
+const TOKEN = "a-token-of-this-test";
 
-/** A Matter server in this process, as the real one speaks; `send` sends an event. */
-async function matterServer(): Promise<{ readonly url: string; readonly send: (event: string, data: unknown) => void }> {
+/** A Home Assistant in this process, as the real one speaks; `says` changes how one is. */
+async function homeAssistant(
+  directory: string,
+): Promise<{ readonly add: readonly string[]; readonly says: (entity: string, state: string) => void }> {
   const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   await new Promise<void>((resolve) => server.once("listening", () => resolve()));
   const sockets = new Set<WebSocket>();
+  const now = new Map(Object.entries(STATES).map(([entity, [state]]) => [entity, state]));
+  const seconds = (): number => Date.now() / 1_000;
   server.on("connection", (socket) => {
     sockets.add(socket);
-    socket.send(JSON.stringify({ fabric_id: 1, schema_version: 11, min_supported_schema_version: 9, sdk_version: "x" }));
+    socket.send(JSON.stringify({ type: "auth_required", ha_version: "2026.11.0" }));
     socket.on("message", (raw) => {
-      const { message_id, command } = JSON.parse(String(raw)) as { message_id: string; command: string };
-      if (command === "start_listening") socket.send(JSON.stringify({ message_id, result: [NODE] }));
+      const { type, id, access_token, entity_ids = [] } = JSON.parse(String(raw)) as Record<string, string> & { entity_ids?: string[] };
+      if (type === "auth") socket.send(JSON.stringify({ type: access_token === TOKEN ? "auth_ok" : "auth_invalid" }));
+      if (type !== "subscribe_entities") return;
+      const a = entity_ids.flatMap((entity) =>
+        STATES[entity] === undefined ? [] : [[entity, { s: now.get(entity), a: { device_class: STATES[entity][1] }, lc: seconds() }]],
+      );
+      socket.send(JSON.stringify({ id, type: "event", event: { a: Object.fromEntries(a) } }));
     });
   });
   running.push(async () => {
     for (const socket of sockets) socket.terminate();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
+  const file = join(directory, "token");
+  writeFileSync(file, TOKEN, { mode: 0o600 });
+  const io = capture();
+  const kept = await main(["credentials", "set", DEFAULT_HOME_ASSISTANT_TOKEN_REF, "--file", file, "--data-dir", directory], { io: io.io });
+  expect(kept, io.err()).toBe(EXIT.ok);
+  const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
   return {
-    url: `ws://127.0.0.1:${String((server.address() as AddressInfo).port)}/ws`,
-    send: (event, data) => {
-      for (const socket of sockets) socket.send(JSON.stringify({ event, data }));
+    add: ["sensor", "source", "add", "home-assistant", "--url", url, "--entity", "sensor.pantry"],
+    says: (entity, state) => {
+      now.set(entity, state);
+      const event = { c: { [entity]: { "+": { s: state, lc: seconds() } } } };
+      for (const socket of sockets) socket.send(JSON.stringify({ id: 1, type: "event", event }));
     },
   };
 }
@@ -138,7 +151,7 @@ const charts = new WeakMap<readonly DeviceHome[], (ask: HomeChartAsk) => Promise
 describe("a home's sensors on a device's screen", () => {
   it("come from the home system by the names a person gave them, a leak within two seconds, and only what was turned on", async () => {
     const directory = directories.create();
-    const home = await matterServer();
+    const home = await homeAssistant(directory);
     const logged: string[] = [];
     const handle = await serve(
       fixtureServeOptions(directory, { logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) } }),
@@ -160,10 +173,10 @@ describe("a home's sensors on a device's screen", () => {
     await waitFor(() => hall.length > 0);
     expect(hall).toEqual([nothing]);
 
-    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3");
-    await tavi("sensor", "place", "4/1", "--is", "water", "--name", "Under the sink", "--room", "Pantry");
-    await tavi("sensor", "place", "4/2", "--is", "door", "--name", "Garden gate");
-    await tavi("sensor", "place", "4/3", "--is", "temperature", "--room", "Pantry");
+    await tavi(...home.add);
+    await tavi("sensor", "place", "binary_sensor.sink", "--is", "water", "--name", "Under the sink", "--room", "Pantry");
+    await tavi("sensor", "place", "binary_sensor.gate", "--is", "door", "--name", "Garden gate");
+    await tavi("sensor", "place", "sensor.pantry", "--is", "temperature", "--room", "Pantry");
     // Named and read, and still told to nobody.
     await delay(500);
     expect(hall).toEqual([nothing]);
@@ -177,26 +190,25 @@ describe("a home's sensors on a device's screen", () => {
     });
 
     const wetAt = performance.now();
-    home.send("attribute_updated", [4, "1/69/0", true]);
+    home.says("binary_sensor.sink", "on");
     await waitFor(() => hall.at(-1)?.alarms[0]?.state === "alarm");
     expect(performance.now() - wetAt).toBeLessThan(2_000);
 
     // Its battery is out: whatever it said last, it is not dry.
-    home.send("attribute_updated", [4, "1/69/0", false]);
+    home.says("binary_sensor.sink", "off");
     await waitFor(() => hall.at(-1)?.alarms[0]?.state === "fine");
-    home.send("node_updated", { ...NODE, available: false });
+    home.says("binary_sensor.sink", "unavailable");
     await waitFor(() => hall.at(-1)?.alarms[0]?.state === "lost");
 
     // Who was in is noted from now on, and said to be told to everybody who sees it.
-    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3", "--entity", "4/5");
-    await tavi("sensor", "place", "4/5", "--is", "presence", "--room", "Pantry");
+    await tavi(...home.add, "--entity", "binary_sensor.pantry");
+    await tavi("sensor", "place", "binary_sensor.pantry", "--is", "presence", "--room", "Pantry");
     expect(await tavi("device", "shows", "hall", "--kinds", "presence-day")).toBe(
       "hall shows of your home: presence, presence-day\nEverybody who sees its screen learns when somebody was home over the last 24 hours, and when nobody was.\n",
     );
-    home.send("node_updated", NODE);
     await waitFor(() => hall.at(-1)?.rooms[0]?.was?.endsWith("1") === true);
     expect(hall.at(-1)?.rooms).toMatchObject([{ name: "Pantry", who: "somebody", was: `${"-".repeat(95)}1` }]);
-    home.send("attribute_updated", [4, "5/1030/0", 0]);
+    home.says("binary_sensor.pantry", "off");
     await waitFor(() => hall.at(-1)?.rooms[0]?.who === "nobody");
     // Somebody was, in that quarter of an hour.
     expect(hall.at(-1)?.rooms[0]?.was).toContain("1");
@@ -299,7 +311,7 @@ describe("a home's sensors on a device's screen", () => {
 
   it("are remembered by an owner that was told to, from the first reading to the last before it stops", async () => {
     const directory = directories.create();
-    const home = await matterServer();
+    const home = await homeAssistant(directory);
     const logged: string[] = [];
     const start = async () =>
       await serve(
@@ -314,8 +326,8 @@ describe("a home's sensors on a device's screen", () => {
     };
     let owner = await start();
     running.push(() => owner.shutdown("test cleanup"));
-    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3");
-    await tavi("sensor", "place", "4/3", "--is", "temperature", "--room", "Pantry");
+    await tavi(...home.add);
+    await tavi("sensor", "place", "sensor.pantry", "--is", "temperature", "--room", "Pantry");
     const written = async (): Promise<readonly number[]> => {
       const store = await DatabaseClient.open({
         databasePath: join(directory, "tavi.sqlite"),
@@ -336,9 +348,9 @@ describe("a home's sensors on a device's screen", () => {
 
     owner = await start();
     await tavi("sensor", "history", "--kinds", "temperature");
-    home.send("attribute_updated", [4, "3/1026/0", 1950]);
+    home.says("sensor.pantry", "19.5");
     await delay(300);
-    home.send("attribute_updated", [4, "3/1026/0", 2210]);
+    home.says("sensor.pantry", "22.1");
     await delay(300);
     await owner.shutdown("the last is saved");
     const seen = await written();
@@ -348,7 +360,7 @@ describe("a home's sensors on a device's screen", () => {
 
   it("are drawn as they were: a day on the glass is the one in the store, with its gaps where they were", async () => {
     const directory = directories.create();
-    const home = await matterServer();
+    const home = await homeAssistant(directory);
     const logged: string[] = [];
     const start = async () => {
       const owner = await serve(
@@ -366,8 +378,8 @@ describe("a home's sensors on a device's screen", () => {
     };
     const first = await start();
     await tavi("device", "add", "hall");
-    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3");
-    await tavi("sensor", "place", "4/3", "--is", "temperature", "--room", "Pantry");
+    await tavi(...home.add);
+    await tavi("sensor", "place", "sensor.pantry", "--is", "temperature", "--room", "Pantry");
     await tavi("sensor", "history", "--kinds", "temperature");
     await tavi("device", "shows", "hall", "--kinds", "temperature");
     await first.shutdown("a day is put into its store");
@@ -426,7 +438,7 @@ describe("a home's sensors on a device's screen", () => {
 
   it("answer who asks a device by voice, open the page on its glass, and stay there for as long as it is asked", async () => {
     const directory = directories.create();
-    const home = await matterServer();
+    const home = await homeAssistant(directory);
     const logged: string[] = [];
     const ask = (id: string, input: object) => ({ text: "", toolCalls: [{ id, name: "home.sensors", input }] });
     const requests: ModelRequest[] = [];
@@ -460,8 +472,8 @@ describe("a home's sensors on a device's screen", () => {
       return io.out();
     };
     await tavi("device", "add", "hall");
-    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3");
-    await tavi("sensor", "place", "4/3", "--is", "temperature", "--room", "Pantry");
+    await tavi(...home.add);
+    await tavi("sensor", "place", "sensor.pantry", "--is", "temperature", "--room", "Pantry");
     expect(await tavi("device", "shows", "hall", "--asked", "temperature")).toContain("temperature");
     const hall = await watcher(directory, "hall");
     const device = devices.get(hall);
