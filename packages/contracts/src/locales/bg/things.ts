@@ -170,7 +170,6 @@ export const things = {
   "things.flow.two": "Две са",
   "things.flow.twoAbout": "Дай друго име на това",
   "things.flow.several": { one: "Доведе {count} нещо", other: "Доведе {count} неща" },
-  "things.flow.severalAbout": "Кажи къде е всяко. Оставените чакат в списъка.",
   "things.flow.missing": {
     one: "Още {count} от пакета не дойде. Виж дали има ток и добави пак същия код.",
     other: "Още {count} от пакета не дойдоха. Виж дали имат ток и добави пак същия код.",
@@ -192,7 +191,6 @@ export const things = {
   "things.flow.sayThis": "„Изключи {name}“",
   "things.flow.backup":
     "Резервното копие вече пази и ключовете на дома ти за лампите. Без него нов компютър ще трябва да бъде допуснат до всяка отново. Направи копие на компютъра на Tavi с: tavi backup",
-  "things.flow.done": "Готово",
   "things.flow.another": "Добави друго",
   "things.flow.later": "По-късно",
   "things.flow.back": "Назад",

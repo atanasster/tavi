@@ -100,7 +100,11 @@ describe("a new light, from its box", () => {
     expect(one.title()).toBe("Is this the one?");
     expect(one.dialog().textContent).toContain("It is blinking now.");
     await one.inDialog("Yes, this one");
+    // A room called as a kind of thing is, which "the lamp" would then mean as well.
+    await one.type("room", "Lamp");
+    expect(one.dialog().textContent).toContain("Lamp is also what a kind of thing is called");
     await one.type("room", "Kitchen");
+    expect(one.dialog().textContent).not.toContain("a kind of thing");
     expect(one.dialog().querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Kitchen light");
     await one.inDialog("Next");
     expect(one.title()).toBe("It is yours");
@@ -450,6 +454,9 @@ describe("where it can go wrong", () => {
     await fill(roomOf("Shelf"), "Attic");
     // Its name was given by somebody; the other has that of its kind, in its room.
     expect(one.dialog().textContent).toContain("A new room");
+    await fill(roomOf("Shelf"), "Lights");
+    expect(one.dialog().textContent).toContain("Lights is also what a kind of thing is called");
+    await fill(roomOf("Shelf"), "Attic");
     await one.inDialog("Bring 2 things");
     expect(one.state.asked.at(-1)).toEqual({
       action: "change-all",

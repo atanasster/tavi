@@ -200,6 +200,13 @@ describe("tavi home power", () => {
     for (const wrong of [["--remember", "week"], ["--whole", "maybe"], []]) expect(() => place(...wrong)).toThrow();
   });
 
+  it("says of a room called as a kind of thing is that another name would be told apart more easily", async () => {
+    const { run } = await at();
+    const says = "“Lamp” is also what a kind of thing is called";
+    expect((await run("place", "fake:home/1", "--room", "Lamp", "--name", "Hall")).out).toContain(says.replaceAll(/[“”]/gu, ""));
+    expect((await run("place", "fake:home/1", "--room", "Hall", "--name", "Lamp")).out).not.toContain("a kind of thing");
+  });
+
   it("signs in at the one Home Assistant that is found, and brings what has a room there into it", async () => {
     const { fake: _fake, home, kept, run, stored } = await at();
     expect(await run("connect")).toMatchObject({ exit: EXIT.usage, err: expect.stringContaining("Say where it is") as string });

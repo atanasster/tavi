@@ -19,6 +19,7 @@ import {
   type ThingsList,
   type ToCheck,
 } from "@tavi/contracts";
+import { isKindWord } from "@tavi/contracts/thing-words";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { translateCore, useT } from "../../lib/i18n.js";
@@ -105,7 +106,13 @@ export function CheckThings({
     return its.some(({ id }) => ticked.has(id)) ? (
       <Field
         label={translateCore("things.tick.room")}
-        hint={isNew && wrong === undefined ? translateCore("things.tick.roomNew") : undefined}
+        hint={
+          !isNew || wrong !== undefined
+            ? undefined
+            : isKindWord(typed)
+              ? translateCore("things.names.isKind", { name: typed.trim() })
+              : translateCore("things.tick.roomNew")
+        }
         error={wrong === undefined ? undefined : translateCore(wrong)}
       >
         <input

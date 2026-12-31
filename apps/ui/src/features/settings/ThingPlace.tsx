@@ -14,6 +14,7 @@ import {
   type ThingNow,
   type ThingsList,
 } from "@tavi/contracts";
+import { isKindWord } from "@tavi/contracts/thing-words";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { translateCore, useT } from "../../lib/i18n.js";
@@ -114,7 +115,11 @@ export function ThingPlace({
         void save(false);
       }}
     >
-      <Field label={translateCore("things.flow.room")}>
+      {/* Said of a room, such a word would be taken for the things in it. */}
+      <Field
+        label={translateCore("things.flow.room")}
+        hint={isKindWord(room) ? translateCore("things.names.isKind", { name: room.trim() }) : undefined}
+      >
         <input
           name="room"
           value={room}

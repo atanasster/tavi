@@ -717,8 +717,6 @@ export const errors = {
     "{value} не е списък с камери: добави такава с tavi camera add home-assistant --entity camera.<id> --name <име>",
   "error.settings.sensorOs":
     "{value} не е списък с проверки на компютъра: дай някои от idle, mic, power и focus, разделени със запетая, или none",
-  "error.settings.sensorSources":
-    "{value} не е списък с източници на сензори: добави такъв с tavi sensor source add home-assistant --url <адрес> --entity <id>",
   "error.settings.home":
     "{at} не описва стаите на дома и какво има в тях: назови едно с tavi sensor place <сензор> --is <вид> --room <стая>",
   "error.settings.operatorName": "operator.name приема един ред с до {max} знака, например „Робин“",

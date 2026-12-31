@@ -171,7 +171,6 @@ export const things = {
   "things.flow.two": "They are two",
   "things.flow.twoAbout": "Give this one another name",
   "things.flow.several": { one: "It brought {count} thing", other: "It brought {count} things" },
-  "things.flow.severalAbout": "Say where each is. What you leave waits in your list.",
   "things.flow.missing": {
     one: "{count} more of the pack did not come. See that it has power, and add the same code again.",
     other: "{count} more of the pack did not come. See that they have power, and add the same code again.",
@@ -193,7 +192,6 @@ export const things = {
   "things.flow.sayThis": "“Turn off {name}”",
   "things.flow.backup":
     "A backup now holds your home's keys to its lights. Without one, a new computer would have to be let into each of them anew. Make one at Tavi's computer with: tavi backup",
-  "things.flow.done": "Done",
   "things.flow.another": "Add another",
   "things.flow.later": "Later",
   "things.flow.back": "Back",

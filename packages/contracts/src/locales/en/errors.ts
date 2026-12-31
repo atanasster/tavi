@@ -707,8 +707,6 @@ export const errors = {
   "error.settings.cameraListed":
     "{value} is not a list of cameras: add one with tavi camera add home-assistant --entity camera.<id> --name <name>",
   "error.settings.sensorOs": "{value} is not a list of OS probes: give any of idle, mic, power and focus, comma-separated, or none",
-  "error.settings.sensorSources":
-    "{value} is not a list of sensor sources: add one with tavi sensor source add home-assistant --url <address> --entity <id>",
   "error.settings.home":
     "{at} does not say a home's rooms and what is in them: name one with tavi sensor place <sensor> --is <kind> --room <room>",
   "error.settings.operatorName": 'operator.name takes one line of up to {max} characters, such as "Robin"',

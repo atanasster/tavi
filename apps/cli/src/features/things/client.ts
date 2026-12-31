@@ -19,6 +19,7 @@ import {
   type ThingsRemoved,
   type ThingsSet,
 } from "@tavi/contracts";
+import { isKindWord } from "@tavi/contracts/thing-words";
 import { isSystem } from "./ids.js";
 import { definedOnly, groupedBy } from "@tavi/contracts/util";
 import { sleep } from "@tavi/node-kit";
@@ -381,6 +382,9 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
       }
       if (format === "json") emitJson(io, list);
       else printList(list, io);
+      // Said of a room, such a word would be taken for the things in it.
+      if (action === "place" && format !== "json" && room !== undefined && isKindWord(room))
+        io.stdout(`${terminalText(englishOf(textRef("things.names.isKind", { name: room.trim() })))}\n`);
       return EXIT.ok;
     },
     failed: configFailureReporter(format, io),
