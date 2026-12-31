@@ -18,38 +18,56 @@ Run `tavi home check` at Tavi's computer. It looks at what lights and plugs need
 
 Open **Settings → Home devices** and, under **Lights and plugs**, choose **Add**. Does the light work in another app already? Choose **No, it already works in another app** and pick the app: Tavi shows what to press there, and that app then shows a code of 11 digits. Is it just out of its box? With Bluetooth at Tavi's computer, on Linux, choose **Yes, it is new**; else add it with Tavi's phone app, or in its maker's app first. If you have Home Assistant, all it has comes at once: [Connect Home Assistant](../run-and-maintain/connect-home-assistant.md).
 
-![In Govee: what to press in that app to have it show a code, and I have the code](../../assets/use-cases/get-started/add-your-lights/02-say-which-app-has-it.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/02-say-which-app-has-it-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-your-lights/02-say-which-app-has-it.webp" alt="In Govee: what to press in that app to have it show a code, and I have the code">
+</picture>
 
 ## 3. Type its code
 
 Choose **I have the code**, type the 11 digits and choose **Add it**. Tavi names each stage as it goes: finding it, making it safe, bringing it onto your network. That takes a minute or two and goes on if you close the window. If it fails, it says the most likely reason first: often the code has run out, or the light has no power.
 
-![Its code, with the 11 digits typed in, and a button that reads the square code off a picture](../../assets/use-cases/get-started/add-your-lights/03-type-its-code.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/03-type-its-code-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-your-lights/03-type-its-code.webp" alt="Its code, with the 11 digits typed in, and a button that reads the square code off a picture">
+</picture>
 
 ## 4. See which one it is
 
 The light blinks, and Tavi asks **Is this the one?** Choose **Yes, this one**, or **No, another** if a different lamp blinked, so that no lamp ends up under another's name.
 
-![Is this the one? It is blinking now, with Yes, this one, No, another and Blink again](../../assets/use-cases/get-started/add-your-lights/04-see-which-one-it-is.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/04-see-which-one-it-is-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-your-lights/04-see-which-one-it-is.webp" alt="Is this the one? It is blinking now, with Yes, this one, No, another and Blink again">
+</picture>
 
 ## 5. Say where it is
 
 Give it a room and a name, in the words you will use when you ask: "Kitchen" and "worktop light". A room that is new is added to your home. Of a plug, Tavi also asks what is plugged in, and it asks you before it turns a heater on or a fridge off. If the plug measures, it asks whether to remember what it uses ([See what your plugs use](../run-and-maintain/see-what-your-plugs-use.md)).
 
-![Where is it? with the room Kitchen and the name worktop light](../../assets/use-cases/get-started/add-your-lights/05-say-where-it-is.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/05-say-where-it-is-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-your-lights/05-say-where-it-is.webp" alt="Where is it? with the room Kitchen and the name worktop light">
+</picture>
 
 ## 6. Switch it
 
 Each room is on the page with a switch for each light, and one for all of them where there are several. The line's menu opens a light: how bright it is, its name and room, **Blink it**, **Replace it with a new one** and **Remove**. The phone app shows the same rooms.
 
 <!-- cover -->
-![Settings → Home devices: the kitchen with All lights and a switch for each of its lights](../../assets/use-cases/get-started/add-your-lights/06-switch-it.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/06-switch-it-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-your-lights/06-switch-it.webp" alt="Settings → Home devices: the kitchen with All lights and a switch for each of its lights">
+</picture>
 
 ## 7. Say it in words
 
 In any chat of yours, or to a Tavi device that hears, say "turn on the kitchen lights", "set the worktop light to 40%" or "is the ceiling light on?". A plain sentence like these is done at once, with no model asked. A device that stands in a room needs no room said: "lights off" there means its own. "Undo that" within half a minute puts it back.
 
-![A chat: turn on the kitchen lights, answered in one short line that says it is done](../../assets/use-cases/get-started/add-your-lights/07-say-it-in-words.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/07-say-it-in-words-dark.webp">
+  <img src="../../assets/use-cases/get-started/add-your-lights/07-say-it-in-words.webp" alt="A chat: turn on the kitchen lights, answered in one short line that says it is done">
+</picture>
 
 ## In a terminal
 
