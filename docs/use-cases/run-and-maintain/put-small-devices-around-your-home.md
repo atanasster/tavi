@@ -62,6 +62,8 @@ A device that comes and goes, such as a reader in the car, is shown as away sinc
 
 A device that watches a door, a leak, smoke or carbon monoxide, or whether somebody is in, has each of those on its page: give each a room, and a door or an alarm a name such as "Under the sink". Ask "Is there a leak?" from then on. A sensor that is not heard is never called dry or closed, and taking a device out while its alarm sounds asks you once more. This is no certified alarm: for smoke and carbon monoxide, also have a detector that sounds by itself ([your home's alarms](../../DEVICE.md#the-homes-sensors-on-its-screen)).
 
+The lights and plugs of your home are on the same page, whoever made them ([Add your lights and plugs](../get-started/add-your-lights.md)). A device that stands in a room and hears switches that room's: "lights off". One with a touch screen has a page with a switch for each, once you turn that on: `tavi device shows kitchen --kinds power,lights` ([See what your plugs use](see-what-your-plugs-use.md)).
+
 A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → Abilities → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
 
 <!-- cover -->
@@ -86,6 +88,6 @@ Nothing listens for boards until you turn the door on, and then only on your hom
 ## Related
 
 - [Talk to Tavi on a small device](talk-on-a-small-device.md)
+- [Add your lights and plugs](../get-started/add-your-lights.md)
 - [Connect Home Assistant](connect-home-assistant.md)
-- [Let Tavi move](let-tavi-move.md)
 - Reference: [DEVICE.md](../../DEVICE.md#devices-by-name), [DEVICE-MANIFEST.md](../../DEVICE-MANIFEST.md), [CLI.md](../../CLI.md#tavi-door)

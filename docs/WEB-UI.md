@@ -227,10 +227,13 @@ for you come first.
   **See what it is** has Tavi listen there: that restarts many boards, so Tavi opens no port
   before you say which. The door's program must run: turn home devices on, or run `tavi door serve`. The board says what it is, which
   takes a few seconds, and then waits for you as any other does ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
-- **Lights and plugs** has **Add a light or plug**, for one from any maker
-  ([HOME.md](HOME.md#adding-a-light-or-a-plug)). The window asks one thing at a time: whether it is
+- **Lights and plugs** has **Add**, for a light or a plug from any maker
+  ([Add your lights and plugs](use-cases/get-started/add-your-lights.md)). The window asks one thing at a time: whether it is
   new, which app has it, its code (typed, or read off a photo in the page), and the Wi-Fi of one that is
   on none. Close it while one is being added and that goes on; **See how it goes** opens it again.
+  Home Assistant is one of its choices, and has a line of its own here once it is connected, with how it
+  is ([Connect Home Assistant](use-cases/run-and-maintain/connect-home-assistant.md)); **Check the list** has all that
+  waits for a room, where that is several. **Other names of your rooms** are what else you call a room.
   Below, each room has its lights and plugs with a switch, how bright they are and what they draw, and
   **All lights** where there are several. A line's menu opens one: its name, its room, what is
   plugged in, **Blink it**, **Replace it with a new one** and **Remove**; and of one that measures, what

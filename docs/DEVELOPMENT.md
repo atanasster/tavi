@@ -390,6 +390,15 @@ they write no files.
 scripts/mcp-homeassistant-live.sh            # a disposable Home Assistant, then its two live tests
 ```
 
+The home's lights and plugs are tried with no hardware: pretend ones speak real
+Matter on this computer's network, beside a server that lets in what no maker
+stands behind (`packages/matter/test/fixtures/pretend.mjs` and `serve.mjs`; the
+real tests of `packages/matter` and `apps/cli/test/server/matter.real.test.ts`
+use them, and so do the walks of two guides). To press through the page with a
+bulb and a metering plug, run `node scripts/pretend-things.mjs --home <folder>` of
+the studio's repository beside `tavi serve` on that folder, and type the codes it
+prints; `--walk` goes the whole way by itself. Never on a home with real things.
+
 A page of Settings, or a dialog of one, is checked in a real browser by
 `tests/integration/settings.real.test.ts`: its words fit and are none of Tavi's
 inside ones, no command stands outside **Details**, a thumb can hit each

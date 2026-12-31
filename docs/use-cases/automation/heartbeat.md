@@ -13,7 +13,7 @@ Open **Center → Heartbeat** and switch it **On**. From now on it checks every 
 
 ## 2. Tell it what to keep an eye on
 
-Under **What should I keep an eye on?** pick a suggestion, such as **+ Approvals or questions waiting more than an hour** or **+ Scheduled runs that fail**, or choose **Edit** and write your own lines, one concern each: `Tell me if a payment fails, urgent if it's over €500`. A line that starts `watch:` and an https address watches that page.
+Under **What should I keep an eye on?** pick a suggestion, such as **+ Approvals or questions waiting more than an hour** or **+ Scheduled runs that fail**, or choose **Edit** and write your own lines, one concern each: `Tell me if a payment fails, urgent if it's over €500`. A line that starts `watch:` and an https address watches that page. It also watches some things without a line of yours, which **More** lists under **Signal sources**: approvals that wait, runs that fail and, in a home with plugs whose use Tavi remembers, things left on and power that is not as usual ([See what your plugs use](../run-and-maintain/see-what-your-plugs-use.md)).
 
 <!-- cover -->
 ![What should I keep an eye on? with two lines added from the suggestions, and the remaining suggestions below Edit and History](../../assets/use-cases/automation/heartbeat/02-tell-it-what-to-keep-an-eye-on.webp)

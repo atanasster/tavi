@@ -48,7 +48,7 @@ If Home Assistant lets Tavi in no more, because you ended the sign-in there, the
 
 ## Zigbee2MQTT, with no Home Assistant
 
-Do your sensors speak to an MQTT broker? `tavi home broker mqtt://192.168.1.20:1883`, with `--username` if it asks who you are, hears all that say there what they are, as Zigbee2MQTT's, ESPHome's and Tasmota's do. They wait in your list for a room. Tavi only listens there: nothing is switched by it. A light, a plug or a sensor that speaks Matter needs neither: [Tavi adds it itself](../../HOME.md#adding-a-light-or-a-plug).
+Do your sensors speak to an MQTT broker? `tavi home broker mqtt://192.168.1.20:1883`, with `--username` if it asks who you are, hears all that say there what they are, as Zigbee2MQTT's, ESPHome's and Tasmota's do. They wait in your list for a room. Tavi only listens there: nothing is switched by it. A light, a plug or a sensor that speaks Matter needs neither: [Tavi adds it itself](../get-started/add-your-lights.md).
 
 ## Its cameras
 
@@ -60,7 +60,8 @@ Tavi sees what the account sees that you signed in with, and switches only what 
 
 ## Related
 
+- [Add your lights and plugs](../get-started/add-your-lights.md), those that are not in Home Assistant
+- [See what your plugs use](see-what-your-plugs-use.md)
 - [Put small devices around your home](put-small-devices-around-your-home.md)
 - [Give Tavi a camera](give-tavi-a-camera.md)
-- [Tune the heartbeat](../automation/heartbeat.md)
 - Reference: [HOME.md](../../HOME.md), [CLI.md](../../CLI.md#tavi-home), [CONFIGURATION.md](../../CONFIGURATION.md#workspace-settings)

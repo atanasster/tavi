@@ -4,7 +4,7 @@
 <text x="650" y="23" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" fill="#52605a">tavi restore</text>
 <line x1="0" y1="36" x2="1300" y2="36" stroke="#d9e0dc"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
-<text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">restore command failed: `tavi serve` (pid 72379) already owns ~/tavi-demo; restoring would replace the database it is using. Stop it first (Ctrl-C whe</tspan></text>
-<text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">re it runs, or `tavi service stop`), then run this again.</tspan></text>
+<text x="20" y="70.0" xml:space="preserve"><tspan fill="#132620">restore command failed: `tavi serve` (pid 95058) already owns ~/tavi-demo; restoring would replace the database it is using. Stop it first (Ctrl-C whe</tspan></text>
+<text x="20" y="89.0" xml:space="preserve"><tspan fill="#132620">re it runs, or stop the launchd/systemd unit you installed with `tavi service unit`), then run this again.</tspan></text>
 </g>
 </svg>

@@ -7,7 +7,7 @@ Take a snapshot of everything Tavi keeps, export it as plain files any tool can 
 
 ## 1. Take a backup
 
-Run `tavi backup --out <folder>`, naming an empty folder outside Tavi's data directory (one inside it is refused), ideally on another disk. It's safe while `tavi serve` runs: the database, artifacts, installed plugins and the chats' working folders are copied as they stand, with a `manifest.json` saying what the snapshot holds. Saved keys are copied only with `--include-credentials`.
+Run `tavi backup --out <folder>`, naming an empty folder outside Tavi's data directory (one inside it is refused), ideally on another disk. It's safe while `tavi serve` runs: the database, artifacts, installed plugins and the chats' working folders are copied as they stand, with a `manifest.json` saying what the snapshot holds. Saved keys are copied only with `--include-credentials`. The keys to your home's lights and plugs are always in it, as they cannot be made again: without them each light would have to be let in anew.
 
 <!-- cover -->
 <picture>
@@ -26,7 +26,7 @@ For a copy anything can read, run `tavi export --out <folder>`. Every table is w
 
 ## 3. Stop Tavi before you restore
 
-Say you removed a to-do by mistake after the backup. A restore replaces the database, so it needs the data directory to itself: while `tavi serve` runs, a restore is refused. Stop `tavi serve` first (Ctrl-C in its terminal).
+Say you removed a to-do by mistake after the backup. A restore replaces the database, so it needs the data directory to itself: while `tavi serve` runs, a restore is refused. Stop `tavi serve` first (Ctrl-C in its terminal), or run `tavi stop` where Tavi runs in the background: that also ends the server for your lights and plugs, which a restore waits for too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/back-up-and-restore/03-stop-tavi-before-you-restore-dark.svg">
@@ -53,11 +53,12 @@ Start `tavi serve` again, then look for what you lost: `tavi todos list` shows t
 
 ## What Tavi will and won't do
 
-A backup never copies the key that unlocks your saved credentials (`credentials.key`), so keep it apart from the snapshot and put it back beside `credentials/` when you restore onto another machine. Logs, the agent browser's sign-ins and host folders a chat attached aren't backed up either: those folders are yours to back up. On a spoken device, the speech models in `/var/lib/tavi-device` aren't in the snapshot either: `tavi device setup --manifest models.json` fetches them again, each checked against its checksum. Nor is the device folder's own log of what it decided about sensor events (`decisions.jsonl`, removed with the folder), which starts afresh. A restore refuses a snapshot from a newer version of Tavi and never writes over the data directory it's copying from. See [OPERATIONS.md](../../OPERATIONS.md#backups).
+A backup never copies the key that unlocks your saved credentials (`credentials.key`), so keep it apart from the snapshot and put it back beside `credentials/` when you restore onto another machine. The keys to your lights open on any computer that has them, so keep a snapshot where nobody else gets at it, and let only one computer run Tavi with them: after a move, leave the old one off. Logs, the agent browser's sign-ins and host folders a chat attached aren't backed up either: those folders are yours to back up. On a spoken device, the speech models in `/var/lib/tavi-device` aren't in the snapshot either: `tavi device setup --manifest models.json` fetches them again, each checked against its checksum. Nor is the device folder's own log of what it decided about sensor events (`decisions.jsonl`, removed with the folder), which starts afresh. A restore refuses a snapshot from a newer version of Tavi and never writes over the data directory it's copying from. See [OPERATIONS.md](../../OPERATIONS.md#backups).
 
 ## Related
 
 - [Keep storage small, or start over](free-up-space.md)
 - [Store and rotate API keys](credentials.md)
+- [Add your lights and plugs](../get-started/add-your-lights.md)
 - [Change a workspace setting](workspace-settings.md)
 - Reference: [CLI.md](../../CLI.md#tavi-backup), [OPERATIONS.md](../../OPERATIONS.md#restore)

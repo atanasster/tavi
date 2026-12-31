@@ -11,15 +11,15 @@ Run `tavi onboard status`. Each step has a line: a tick for what is done, a circ
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left-dark.svg">
-  <img src="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left.svg" alt="tavi onboard status: Setup 1 of 8 done, Choose the model ticked and verified; About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Ask your first question still open">
+  <img src="../../assets/use-cases/get-started/setup-checklist/01-see-what-is-left.svg" alt="tavi onboard status: Setup 1 of 9 done, Choose the model ticked and verified; About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Add your lights, Web search, Keep Tavi running and Ask your first question still open">
 </picture>
 
 ## 2. Open the checklist on Home
 
-Open Tavi's page with `tavi start`. Above **Home** a **Setup checklist** card lists the open steps, one link each, with how many are done, **Continue setup** and **Dismiss**. **Add a person** and **Add a device** are there too, for when somebody or something else at home joins ([Add a person to your Tavi](add-a-person.md)). While Tavi runs in a terminal rather than as a service, it also says that channels and schedules stop with `tavi serve`.
+Open Tavi's page with `tavi start`. Above **Home** a **Setup checklist** card lists the open steps, one link each, with how many are done, **Continue setup** and **Dismiss**. **Add a person** and **Add a device** are there too, for when somebody or something else at home joins ([Add a person to your Tavi](add-a-person.md)). **Add your lights** is done with the first light or plug that has a room ([Add your lights and plugs](add-your-lights.md)). While Tavi runs in a terminal rather than as a service, it also says that channels and schedules stop with `tavi serve`.
 
 <!-- cover -->
-![The Setup checklist card on Home: About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Web search, Keep Tavi running and Ask your first question, with Add a person, Add a device, Continue setup and Dismiss](../../assets/use-cases/get-started/setup-checklist/02-open-the-checklist-on-home.webp)
+![The Setup checklist card on Home: About you, Where do you keep tasks?, Message Tavi from your phone, Understand voice messages, Add your lights, Web search, Keep Tavi running and Ask your first question, with Add a person, Add a device, Continue setup and Dismiss](../../assets/use-cases/get-started/setup-checklist/02-open-the-checklist-on-home.webp)
 
 ## 3. Finish a step from the card
 
@@ -50,5 +50,6 @@ Every step but the model can be skipped; nothing is set up unless you choose it,
 
 - [Connect your first model, OpenAI-compatible or Anthropic](first-model.md)
 - [Keep Tavi running in the background](keep-tavi-running.md)
+- [Add your lights and plugs](add-your-lights.md)
 - [Open the web canvas and walk through Welcome](web-canvas-tour.md)
 - Reference: [ONBOARDING.md](../../ONBOARDING.md#the-checklist)

@@ -4,7 +4,7 @@
 
 Short, illustrated guides, one task each, in the order the product asks for things. Every step shows the real screen, taken from Tavi itself by the guide's own walk (`pnpm test:guides`). For the reference behind each guide, follow its **Related** links.
 
-- [Get started](get-started/README.md) — Install Tavi, connect a model and meet each way of talking to it. (11)
+- [Get started](get-started/README.md) — Install Tavi, connect a model and meet each way of talking to it. (12)
 - [Chat](chat/README.md) — Home, side chats, approvals and everything a conversation can do. (13)
 - [Memory and skills](memory-and-skills/README.md) — What Tavi remembers about you, and the procedures it learns. (11)
 - [Files and code](files-and-code/README.md) — Working folders, file changes and the sandbox. (8)
@@ -16,6 +16,6 @@ Short, illustrated guides, one task each, in the order the product asks for thin
 - [Automation](automation/README.md) — Reminders, to-dos, schedules, routines and the heartbeat. (17)
 - [Connected apps](connected-apps/README.md) — Google apps, Home Assistant, task apps and MCP servers. (7)
 - [Scripting](scripting/README.md) — One-shot tasks, shell pipelines and unattended runs. (4)
-- [Run and maintain](run-and-maintain/README.md) — Models, credentials, permissions, backups and health. (24)
+- [Run and maintain](run-and-maintain/README.md) — Models, credentials, permissions, backups and health. (25)
 - [Extend](extend/README.md) — Plugins, mods and channels of your own. (7)
 - [Everyday recipes](everyday/README.md) — One page for each idea in **Ideas**. (64)

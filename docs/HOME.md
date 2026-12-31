@@ -27,8 +27,9 @@ several brings each of them, one after the other, and Tavi says how many did not
 (Matter is a trademark of the Connectivity Standards Alliance. Tavi is not certified by or
 affiliated with it.)
 
-On the web page an admin opens Settings → **Home devices** → **Add a light or plug**, and in
-the phone app **Add** → **A light or a plug**. Both ask whether it is new or in another app
+On the web page an admin opens Settings → **Home devices** and chooses **Add** under **Lights and
+plugs**, and in the phone app **Add** → **A light or a plug**
+([step by step](use-cases/get-started/add-your-lights.md)). Both ask whether it is new or in another app
 already, show what to press in that app, and name each stage while it is added; that goes on
 if you leave. Then the thing blinks, and you say where it is, what it is called and, of a
 plug, what is plugged in. Where all your Tavi devices stand in one room, that room is
@@ -79,8 +80,14 @@ A door sensor, a thermometer, a leak detector or a button that is added this way
 What speaks to these things is a program of its own beside Tavi, the Open Home
 Foundation's Matter server, with a service that Tavi starts the first time you look for a
 thing or add one ([`tavi matter serve`](CLI.md#tavi-matter)). It answers Tavi alone, on this computer. It
+comes with a full install (`tavi plugins install matter` adds it to a smaller one), and
 runs on macOS and Linux; Tavi on Windows uses [a server that your home runs](#a-matter-server-you-run-already).
 `tavi doctor` says whether it can be reached, and what is missing here for a new thing.
+
+It asks one thing of the internet: the public list of makers, which tells a maker's thing from a
+false one ([PRIVACY.md](PRIVACY.md)). `tavi service unit --matter --offline` writes a service that
+does not ask, as `tavi matter serve --offline` does where you run it yourself; a thing that is
+newer than your Tavi may then be refused.
 
 ## Rooms and names
 
@@ -164,7 +171,8 @@ somebody else wrote, such as a web page, Tavi asks about a light too, but not wh
 
 A plug that measures says how many watts it draws, and many count the kilowatt-hours too. The
 watts of now are in every list, and you can ask: "how much power do we use?", "what did the
-washing machine use this week?", "what draws the most?".
+washing machine use this week?", "what draws the most?"
+([step by step](use-cases/run-and-maintain/see-what-your-plugs-use.md)).
 
 What was used is remembered only of the things you say, and until then nothing of it is
 written down. The page and the phone app ask it of each thing that measures as you add it:
@@ -324,8 +332,9 @@ loses it as well.
 ## Its keys
 
 The keys to your lights and plugs are in `matter/` in the data directory, and `tavi backup`
-carries them. They open on any computer, so keep a backup where nobody else gets at it, and
-let one computer alone run with them.
+carries them, with or without `--include-credentials`. They open on any computer, so keep a
+backup where nobody else gets at it, and let one computer alone run with them. A restore
+puts them back, and wants their server stopped first, which `tavi stop` does.
 
 `tavi reset` first tells each thing that it is nobody's, and names those that did not
 answer: each of those is to be reset itself before another home can have it. Where Tavi

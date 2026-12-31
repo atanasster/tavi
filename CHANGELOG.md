@@ -45,7 +45,7 @@ change behaviour or stored data.
 - **Lights, plugs and switches of any maker**, those that speak Matter, by the rooms and names of your home, with no maker's account:
   `tavi home add` with the code on the thing, then "turn the living room lights off" in a chat, or `tavi home off --room`. Sensors and
   buttons that speak it are added the same way. Tavi runs the server for them itself, and its keys are in `tavi backup`
-  ([your home](docs/HOME.md)).
+  ([guide](docs/use-cases/get-started/add-your-lights.md), [your home](docs/HOME.md)).
 - **Home Assistant's lights and plugs are Tavi's to switch, in two steps**: sign in on its own page, from Settings → **Home devices**,
   the phone app or `tavi home connect`, then check the list of what comes and which room each goes to. No token is copied, and all of it
   stays in Home Assistant too. Its sensors, meters and cameras come by the same sign-in, and `tavi home broker` hears a Zigbee2MQTT with
@@ -70,7 +70,7 @@ change behaviour or stored data.
   ([who may switch what](docs/HOME.md#who-may-switch-what)).
 - **What the home draws**: `home.power` in a chat, `tavi home power`, the page and the phone say the watts of now and the kilowatt-hours
   of today and the last seven days, for the home, a room and a thing, and what is usual by this time of day. Only of the things you
-  said it of: each that measures is asked about as it is added ([your home](docs/HOME.md#what-it-draws)).
+  said it of: each that measures is asked about as it is added ([guide](docs/use-cases/run-and-maintain/see-what-your-plugs-use.md)).
 - **A device's screen has a page of what the home draws and one of its room's lights**, which a finger switches with no model asked. Turn
   them on for each device: `tavi device shows kitchen --kinds power,lights`, its page in Settings → **Home devices**, or the phone app.
   They need a board with those pages in its firmware ([your home](docs/HOME.md#on-a-devices-screen)).

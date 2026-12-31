@@ -119,7 +119,11 @@ report os.focus on`: [Let Tavi know when you are busy](use-cases/run-and-maintai
 a board of your own that watches a door, a leak, smoke, carbon monoxide or whether somebody is in tells
 the home so, each with the room and the name you give it, and one that is not heard is never called closed or quiet
 (it is no certified alarm: keep a detector that sounds by itself),
-and Home Assistant's lights, plugs, meters and sensors come into the home by one sign-in on its own page,
+and the lights and plugs of any maker that speak Matter are switched by the rooms and names of your home,
+with a plain sentence and no model asked, from a chat, a page, the phone or a device's touch screen:
+[Add your lights and plugs](use-cases/get-started/add-your-lights.md). Those that measure say what the home
+uses, and the heartbeat can tell you what was left on: [See what your plugs use](use-cases/run-and-maintain/see-what-your-plugs-use.md).
+Home Assistant's lights, plugs, meters and sensors come into the home by one sign-in on its own page,
 `tavi home connect` (or what Zigbee2MQTT's broker says with no Home Assistant, `tavi home broker`):
 [Connect Home Assistant](use-cases/run-and-maintain/connect-home-assistant.md).
 List a Home Assistant camera by name (`tavi camera add home-assistant --entity camera.front_door

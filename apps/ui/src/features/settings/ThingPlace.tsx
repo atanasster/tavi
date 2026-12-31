@@ -145,9 +145,11 @@ export function ThingPlace({
         />
       </Field>
       {makers !== undefined && makers !== name ? (
-        <Button size="sm" onClick={() => setTyped(makers)}>
-          {translateCore("things.flow.makersName", { name: makers })}
-        </Button>
+        <div>
+          <Button size="sm" onClick={() => setTyped(makers)}>
+            {translateCore("things.flow.makersName", { name: makers })}
+          </Button>
+        </div>
       ) : null}
       <div className="actions">
         <Button type="submit" variant="primary" disabled={busy || name.trim() === ""}>
