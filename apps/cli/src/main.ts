@@ -6,8 +6,8 @@ import { errorMessage } from "@tavi/contracts/util";
 
 import { EXIT, refusalExit } from "./cli/exit.js";
 import { BUILD_ID } from "./build-id.js";
-import { UsageError, parseArgs, type ParsedCommand } from "./cli/parse.js";
-import { formatHelp, formatVersion } from "./cli/help.js";
+import { isUsageError } from "./cli/argv.js";
+import type { ParsedCommand } from "./cli/parse.js";
 import { fittedText, pageWidth } from "./shared/terminal-text.js";
 import { resolveDataDirectory } from "./shared/data-directory.js";
 import { loadTerminalUi } from "./shared/terminal-ui.js";
@@ -15,11 +15,11 @@ import { MIN_NODE_VERSION, nodeVersionReport } from "./shared/node-version.js";
 import { checkoutRevision } from "./cli/checkout-revision.js";
 import { type CliIo, DEFAULT_IO } from "./cli/io.js";
 import { markTextOutput } from "./cli/output.js";
-import { usageErrorLine } from "./cli/usage-error.js";
 import { defaultRuntimeFactory, type RuntimeFactory } from "./cli/runtime-options.js";
 import { resolveCommand } from "./cli/store.js";
 import type { OnboardIo } from "./features/onboard/client.js";
 import { offerFirstRun } from "./features/onboard/first-run.js";
+import { parseServe } from "./server/parse.js";
 export type { CliIo } from "./cli/io.js";
 export { type RuntimeFactory, runtimeOptionsForTarget, runtimeOptionsFor } from "./cli/runtime-options.js";
 export { type ResolvedModelConnection, resolveModelTarget, type ResolvedRunTarget } from "./cli/run-target.js";
@@ -72,18 +72,30 @@ export { EXIT };
 /** Commands that print their text form at a terminal when no `--format` is given: a script piping them still gets JSON. */
 const TEXT_AT_A_TERMINAL: ReadonlySet<string> = new Set(["tasks", "doctor"]);
 
+/**
+ * What `argv` asks for. An owner reads its own options alone: every other command's, with the help pages, are half a
+ * megabyte that it would hold for as long as it runs. `--format` is every command's, and refused of this one there.
+ */
+async function parsedOf(argv: readonly string[]): Promise<ParsedCommand> {
+  const [command, ...rest] = argv;
+  if (command === "serve" && !rest.some((token) => token.startsWith("--format"))) return parseServe(rest);
+  const { parseArgs } = await import("./cli/parse.js");
+  return parseArgs(argv);
+}
+
 export async function main(argv: readonly string[], options: MainOptions = {}): Promise<number> {
   const io = options.io ?? DEFAULT_IO;
   const runtimeFactory = options.runtimeFactory ?? defaultRuntimeFactory;
   let parsed: ParsedCommand;
   try {
-    parsed = parseArgs(argv);
+    parsed = await parsedOf(argv);
     // `--format text` holds for every command: a JSON-only answer is printed as text.
     // At a terminal, a command whose JSON is long and a person's to read prints text unless `--format json` asks.
     if (parsed.format === "text" || (parsed.format === undefined && io.isTty && TEXT_AT_A_TERMINAL.has(parsed.command))) markTextOutput(io);
   } catch (error) {
-    if (error instanceof UsageError) {
+    if (isUsageError(error)) {
       // One line: what was wrong, the nearest valid name, and the help page; `--help` prints the page.
+      const { usageErrorLine } = await import("./cli/usage-error.js");
       io.stderr(usageErrorLine(error, argv));
       return EXIT.usage;
     }
@@ -118,13 +130,17 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
   // `--help` and an attached command do not pay for the owner runtime, the
   // workflow, or a plugin that another command needs.
   switch (parsed.command) {
-    case "help":
+    case "help": {
+      const { formatHelp } = await import("./cli/help.js");
       // A page fits the terminal, as `/help` does; 80 in a pipe.
       io.stdout(fittedText(parsed.usage ?? formatHelp(), pageWidth(io.columns)));
       return EXIT.ok;
-    case "version":
+    }
+    case "version": {
+      const { formatVersion } = await import("./cli/help.js");
       io.stdout(`${formatVersion(BUILD_ID, checkoutRevision())}\n`);
       return EXIT.ok;
+    }
     case "doctor": {
       const { doctor } = await import("./features/doctor/client.js");
       return doctor(io, runtimeFactory, parsed.dataDirectory, { deep: parsed.deep === true });

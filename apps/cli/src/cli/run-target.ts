@@ -3,7 +3,7 @@ import { EXIT, isOwnershipContention, reportFailure } from "./exit.js";
 import { TaviError, type ModelConnection, type ModelSkip, type ModelTarget } from "@tavi/contracts";
 import { join } from "node:path";
 import { isConnectionWithoutModel, resolveRunTarget, type RunTarget, type RunTargetSource } from "../features/models/target.js";
-import { UsageError } from "./parse.js";
+import { UsageError } from "./argv.js";
 import { RUN_USAGE, type RunCommandOptions } from "../features/run/parse.js";
 import { resolveDataDirectory } from "../shared/data-directory.js";
 import type { CliIo } from "./io.js";

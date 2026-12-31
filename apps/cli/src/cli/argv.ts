@@ -17,6 +17,8 @@ export class UsageError extends Error {
     this.usage = usage;
   }
 }
+/** By its name: `main` loads the parsers when it needs them, and a test that loads modules afresh then has two such classes. */
+export const isUsageError = (error: unknown): error is UsageError => error instanceof Error && error.name === "UsageError";
 
 /**
  * A whole-number flag value: digits only, so `50abc`, `1e3`, `-1`, `2.0` and the empty
