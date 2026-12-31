@@ -155,6 +155,8 @@ Clusters, and the attributes, commands, fields and answers in each, are numbered
 
 A device has at most 16 tools and 32 settings, 32 readings and 32 states and events in all, 4 lists of its own and 4 of faults.
 
+Once its description is approved, all that it can be read for, set to and told to do is in the home's list, a cluster of its own like any other: `tavi home look` ([All of it as one list](HOME.md#all-of-it-as-one-list)).
+
 ### Faults
 
 A `Tavi.Faults` part is a list that the device keeps codes of its faults in, such as the stored and the pending ones of a car:
