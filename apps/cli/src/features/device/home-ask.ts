@@ -63,6 +63,8 @@ export interface HomeView {
   readonly remembered: readonly { readonly room: string; readonly reading: HomeReadingKind }[];
   /** What the devices are called that measure something of that, each with the room it is in. */
   readonly devices?: readonly { readonly name: string; readonly room: string }[];
+  /** What else its rooms are called. */
+  readonly also?: readonly { readonly name: string; readonly room: string }[];
   /** The doors and the alarms of the owner's own devices that nobody gave a room or a name yet, on no page of the home. */
   readonly unplaced?: readonly UnplacedState[];
   /** The rooms whose presence sensor is not heard, so that who is there is not known; and when it last was, in seconds. */
@@ -236,10 +238,10 @@ export function homeMeant(view: HomeView, question: HomeQuestion, up: HomeSubjec
   const everywhere = asked.room !== undefined && plain(asked.room) === EVERY_ROOM;
   let room: HomeRoom | undefined;
   if (asked.room !== undefined && !everywhere) {
-    // A device is as good a name for where it measures as the room's own.
+    // A room's other name, or a device's that measures there, is as good as its own.
     const places = [
       ...rooms.map((one) => ({ name: one.name, picture: one.picture, room: one })),
-      ...(view.devices ?? []).flatMap(({ name, room: its }) => {
+      ...[...(view.also ?? []), ...(view.devices ?? [])].flatMap(({ name, room: its }) => {
         const one = rooms.find((other) => other.name === its);
         return one === undefined ? [] : [{ name, picture: "room" as const, room: one }];
       }),

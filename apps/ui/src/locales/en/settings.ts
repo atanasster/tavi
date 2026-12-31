@@ -656,8 +656,8 @@ export const settings = {
   "settings.hardware.approveChanged": "Until you approve it, the one before stays in force.",
   "settings.hardware.approved": "What {name} says it is, is approved.",
   "settings.hardware.name": "Name",
-  "settings.hardware.place": "Where it stands",
-  "settings.hardware.placeHint": "A room, a shelf, the garden. Leave it empty for nowhere in particular.",
+  "settings.hardware.place": "Room",
+  "settings.hardware.placeHint": "Where it stands: a room of yours, or a new one, such as Garden. Leave it empty for none.",
   "settings.hardware.save": "Save",
   "settings.hardware.seen": "Last connected {when}",
   "settings.hardware.goneSince": "It was reset, and has been gone since {when}",
@@ -917,7 +917,7 @@ export const settings = {
   "settings.device.kind.presence-day": "When somebody was in, over the last day",
   "settings.device.screenShows": "What it shows of your home",
   "settings.device.leftOut":
-    "Not in that room: {readings}. Another sensor measures the same there, or the home has no place for it. You can try another room for each below.",
+    "Not in that room: {readings}. The device has two of a kind, or the home has no place for it. You can try another room for each below.",
   "settings.device.otherUnit":
     "No room, memory or screen for these, because Tavi keeps them in another unit: {readings}. Chats can still read them.",
   "settings.device.comfortable": "Comfortable",

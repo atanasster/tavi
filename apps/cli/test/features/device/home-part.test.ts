@@ -5,7 +5,7 @@ import {
   type DeviceRecord,
   type DeviceSettingRecord,
   type HardwareReport,
-  type HomeSensors,
+  type HomePlaces,
   type HomeShow,
   type SettingLevel,
 } from "@tavi/contracts";
@@ -42,7 +42,7 @@ function pool({
   manifest = manifestOf(),
   waiting,
   boards,
-  home: named = { rooms: [], sensors: [] } as HomeSensors,
+  home: named = { rooms: [], sensors: [] } as HomePlaces,
   level = "behaviour" as SettingLevel,
   screen,
   makes = (value: number): SettingEnd => ({ how: "said", value, status: "applied" }),
@@ -50,7 +50,7 @@ function pool({
   readonly manifest?: object;
   readonly waiting?: object;
   readonly boards?: readonly string[];
-  readonly home?: HomeSensors;
+  readonly home?: HomePlaces;
   readonly level?: SettingLevel;
   /** Another device of theirs, with what it shows. */
   readonly screen?: { readonly shows: readonly HomeShow[]; readonly showsAsked: readonly HomeShow[] };
@@ -227,8 +227,11 @@ describe("a device with two readings of one kind", () => {
   const [deep, shallow] = ["device:pool/deep", "device:pool/shallow"];
 
   it("has each in its own room, and one that is moved keeps its name and leaves the other", async () => {
-    const at: HomeSensors = {
-      rooms: [{ name: "Attic" }, { name: "Cellar" }],
+    const at: HomePlaces = {
+      rooms: [
+        { id: "r1", name: "Attic" },
+        { id: "r2", name: "Cellar" },
+      ],
       sensors: [
         { sensor: deep, is: "temperature", room: "Attic", name: "Mine" },
         { sensor: shallow, is: "temperature", room: "Cellar" },
@@ -237,40 +240,41 @@ describe("a device with two readings of one kind", () => {
     const { asks, home } = pool({ manifest: two, home: at });
     await asks({ action: "room", room: "Attic" });
     expect(home()).toEqual(at);
-    await expect(asks({ action: "room", reading: "deep", room: "cellar" })).rejects.toEqual(refused("error.home.roomHas"));
+    // Two thermometers in one room are both there, and a room that is empty stays one.
+    await asks({ action: "room", reading: "deep", room: "cellar" });
+    expect(home().sensors.map(({ room }) => room)).toEqual(["Cellar", "Cellar"]);
     await asks({ action: "room", reading: "deep", room: "Shed" });
+    const rooms = [...at.rooms, { id: "r3", name: "Shed" }];
     expect(home()).toEqual({
-      rooms: [{ name: "Cellar" }, { name: "Shed" }],
+      rooms,
       sensors: [{ ...at.sensors[0], room: "Shed" }, at.sensors[1]],
     });
     await asks({ action: "room", reading: "deep", room: null });
     expect(home().sensors).toEqual([at.sensors[1]]);
     await asks({ action: "room", room: null });
-    expect(home()).toEqual({ rooms: [], sensors: [] });
+    expect(home()).toEqual({ rooms, sensors: [] });
   });
 
   it("leaves its doors and alarms where they are as its readings go out of their room", async () => {
     const leak = { sensor: "device:pool/sink", is: "water", room: "Shed" } as const;
     const { asks, home } = pool({
-      home: { rooms: [{ name: "Shed" }], sensors: [{ sensor: "device:pool/deep", is: "temperature", room: "Shed" }, leak] },
+      home: { rooms: [{ id: "r1", name: "Shed" }], sensors: [{ sensor: "device:pool/deep", is: "temperature", room: "Shed" }, leak] },
     });
     await asks({ action: "room", room: null });
-    expect(home()).toEqual({ rooms: [{ name: "Shed" }], sensors: [leak] });
+    expect(home()).toEqual({ rooms: [{ id: "r1", name: "Shed" }], sensors: [leak] });
   });
 
-  it("has the first of them in the room it is given, and a room as it is written where there are two alike", async () => {
+  it("has the first of them in the room it is given, by any name of that", async () => {
     const { asks, home } = pool({
       manifest: two,
       home: {
-        rooms: [{ name: "Balcony" }, { name: "balcony" }],
-        sensors: [
-          { sensor: "ha:sensor.a", is: "humidity", room: "Balcony" },
-          { sensor: "ha:sensor.b", is: "humidity", room: "balcony" },
-        ],
+        rooms: [{ id: "r1", name: "Balcony", also: ["Балкон"] }],
+        sensors: [{ sensor: "ha:sensor.a", is: "humidity", room: "Balcony" }],
       },
     });
-    await asks({ action: "room", room: "balcony" });
-    expect(home().sensors.at(-1)).toEqual({ sensor: deep, is: "temperature", room: "balcony" });
+    await asks({ action: "room", room: "балкон" });
+    expect(home().sensors.at(-1)).toEqual({ sensor: deep, is: "temperature", room: "Balcony" });
+    expect(home().rooms).toHaveLength(1);
   });
 });
 
@@ -286,30 +290,28 @@ describe("a reading that only its device has a word for", () => {
   });
 
   it("is left out where the home has it in another unit, and says so where it alone is placed", async () => {
-    const { asks, home } = pool({ manifest: own(2), home: { rooms: [{ name: "Shed" }], sensors: [placed(0, "V")] } });
+    const { asks, home } = pool({ manifest: own(2), home: { rooms: [{ id: "r1", name: "Shed" }], sensors: [placed(0, "V")] } });
     await asks({ action: "room", room: "Attic" });
     expect(home().sensors.map(({ sensor }) => sensor)).toEqual(["device:other/r0", "device:pool/r1"]);
     await expect(asks({ action: "room", reading: "r0", room: "Attic" })).rejects.toEqual(refused("error.home.otherUnit"));
   });
 
-  it("is left out of a room that has another of its kind, where the rest of its device finds a place", async () => {
-    const { asks, home } = pool({ manifest: own(3), home: { rooms: [{ name: "Shed" }], sensors: [placed(1, "mV")] } });
+  it("shares a room with another of its kind, and moves with the rest of its device", async () => {
+    const { asks, home } = pool({ manifest: own(3), home: { rooms: [{ id: "r1", name: "Shed" }], sensors: [placed(1, "mV")] } });
     const { readings } = (await asks({ action: "room", room: "shed" })) as {
       readonly readings: readonly { readonly id: string; readonly room?: string }[];
     };
     expect(readings.map(({ id, room }) => [id, room])).toEqual([
       ["r0", "Shed"],
-      ["r1", undefined],
+      ["r1", "Shed"],
       ["r2", "Shed"],
     ]);
-    expect(home().sensors.map(({ sensor }) => sensor)).toEqual(["device:other/r1", "device:pool/r0", "device:pool/r2"]);
-    // Asked for alone it says why, and what is in another room already stays there.
-    await expect(asks({ action: "room", reading: "r1", room: "Shed" })).rejects.toEqual(refused("error.home.roomHas"));
+    expect(home().sensors.map(({ sensor }) => sensor)).toEqual(["device:other/r1", "device:pool/r0", "device:pool/r1", "device:pool/r2"]);
     await asks({ action: "room", reading: "r1", room: "Attic" });
     await asks({ action: "room", room: "Attic" });
     await asks({ action: "room", room: "Shed" });
     const roomOf = (id: string) => home().sensors.find(({ sensor }) => sensor === `device:pool/${id}`)?.room;
-    expect(["r0", "r1", "r2"].map(roomOf)).toEqual(["Shed", "Attic", "Shed"]);
+    expect(["r0", "r1", "r2"].map(roomOf)).toEqual(["Shed", "Shed", "Shed"]);
   });
 
   it("is one of as many as a home and a screen have room for", async () => {
@@ -325,7 +327,7 @@ describe("a reading that only its device has a word for", () => {
     const last = HOME_OTHERS_MAX;
     const { asks, home } = pool({
       manifest: own(HOME_OTHERS_MAX + 1),
-      home: { rooms: [{ name: "Shed" }], sensors: [{ ...placed(last, "mV"), sensor: `device:pool/r${String(last)}` }] },
+      home: { rooms: [{ id: "r1", name: "Shed" }], sensors: [{ ...placed(last, "mV"), sensor: `device:pool/r${String(last)}` }] },
     });
     await asks({ action: "room", room: "Attic" });
     expect(home().sensors).toHaveLength(HOME_OTHERS_MAX);
@@ -333,8 +335,8 @@ describe("a reading that only its device has a word for", () => {
   });
 
   it("is said to be in no room where the home has another quantity or unit of that name, and takes its place", async () => {
-    const at: HomeSensors = {
-      rooms: [{ name: "Shed" }],
+    const at: HomePlaces = {
+      rooms: [{ id: "r1", name: "Shed" }],
       sensors: [
         { sensor: "device:pool/r0", is: "temperature", room: "Shed" },
         { ...placed(1, "V"), sensor: "device:pool/r1" },
@@ -356,19 +358,19 @@ describe("a reading that only its device has a word for", () => {
 
   it("is outside only as one room is, and a range that is said of that room ends it", async () => {
     const { asks, home } = pool({
-      home: { rooms: [{ name: "Shed" }], sensors: [{ sensor: "device:pool/deep", is: "temperature", room: "Shed" }] },
+      home: { rooms: [{ id: "r1", name: "Shed" }], sensors: [{ sensor: "device:pool/deep", is: "temperature", room: "Shed" }] },
     });
     await expect(asks({ action: "comfortable", outside: true })).rejects.toEqual(refused("error.home.outsideOfRoom"));
     await asks({ action: "comfortable", room: "Shed", outside: true });
     await asks({ action: "comfortable", room: "Shed", temperature: null });
-    expect(home().rooms).toEqual([{ name: "Shed", outside: true }]);
+    expect(home().rooms).toMatchObject([{ name: "Shed", outside: true }]);
     await asks({ action: "comfortable", room: "Shed", temperature: [5, 12] });
-    expect(home().rooms).toEqual([{ name: "Shed", comfortable: { temperature: [5, 12] } }]);
+    expect(home().rooms).toEqual([{ id: "r1", name: "Shed", comfortable: { temperature: [5, 12] } }]);
   });
 
   it("is shown where a screen has room for it, in place of what nothing in the home measures any more", async () => {
     const there = Array.from({ length: 5 }, (_, which) => ({ ...placed(which, "mV"), sensor: `device:pool/r${String(which)}` }));
-    const at: HomeSensors = { rooms: [{ name: "Shed" }], sensors: there };
+    const at: HomePlaces = { rooms: [{ id: "r1", name: "Shed" }], sensors: there };
     const of = (...which: readonly number[]) => which.map((one): HomeShow => `of:made${String(one)}`);
     const on = { action: "screen", screen: "panel", on: true };
     const some = pool({ manifest: own(5), home: at, screen: { shows: ["co2", "of:gone"], showsAsked: ["of:past", ...of(4)] } });
@@ -384,8 +386,8 @@ describe("a reading that only its device has a word for", () => {
   });
 
   it("is shown always, only when it is asked for, or never, as each kind of the home is", async () => {
-    const at: HomeSensors = {
-      rooms: [{ name: "Shed" }],
+    const at: HomePlaces = {
+      rooms: [{ id: "r1", name: "Shed" }],
       sensors: [
         { sensor: "door", is: "door", room: "Shed" },
         { sensor: "leak", is: "water", room: "Shed" },

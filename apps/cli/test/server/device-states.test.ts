@@ -1,4 +1,4 @@
-import { canonicalJson, type DeviceHome, HardwareWatchesSchema, HOME_SHOWS, type HomeSensors } from "@tavi/contracts";
+import { canonicalJson, type DeviceHome, HardwareWatchesSchema, HOME_SHOWS, type HomePlaces, NO_HOME, withPlaces } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { capture, waitFor } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
@@ -35,10 +35,10 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
       );
     /** Home's own line, which every chat of the home is told. */
     const line = () => loadedSensorHub(mine.runtime)?.digest();
-    const place = async (home: HomeSensors) => {
+    const place = async (home: HomePlaces) => {
       const { io } = capture();
-      const { revision } = await readSensorSetting(mine.directory, "sensor.home", io);
-      expect(await saveSensorSetting(mine.directory, "sensor.home", home, revision, io)).toBe(EXIT.ok);
+      const { revision } = await readSensorSetting(mine.directory, "home", io);
+      expect(await saveSensorSetting(mine.directory, "home", withPlaces(NO_HOME, home), revision, io)).toBe(EXIT.ok);
     };
     return { ...mine, client, says, line, place };
   };
@@ -158,7 +158,7 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
       if ((event as { kind: string }).kind === "device.home") homes.push(event as never as DeviceHome);
     });
     await place({
-      rooms: [{ name: "Cellar" }],
+      rooms: [{ id: "r1", name: "Cellar" }],
       sensors: [
         { sensor: "device:cellar/floor", is: "water", room: "Cellar", name: "Under the boiler" },
         { sensor: "device:cellar/hatch", is: "window", room: "Cellar" },

@@ -35,7 +35,7 @@ import {
   DEFAULT_SENSOR_DECIDE,
   DEFAULT_SENSOR_LEARN,
   SENSOR_SOURCE_ADAPTERS,
-  type HomeSensors,
+  type Home,
   type SensorSources,
   DEFAULT_MOTION_REFLEXES,
   formatSensorKindNumbers,
@@ -114,7 +114,7 @@ const CONFIG_KEY_TO_SETTING: Readonly<Record<ConfigKey, WorkspaceSettingKey>> = 
   "sensor.learn": "sensorLearn",
   "sensor.os": "sensorOs",
   "sensor.sources": "sensorSources",
-  "sensor.home": "sensorHome",
+  home: "home",
   "motion.reflexes": "motionReflexes",
   memory: "memory",
   "security.taint": "securityTaint",
@@ -181,7 +181,7 @@ const SETTING_TO_CONFIG_KEY: Readonly<Record<WorkspaceSettingKey, ConfigKey>> = 
   sensorLearn: "sensor.learn",
   sensorOs: "sensor.os",
   sensorSources: "sensor.sources",
-  sensorHome: "sensor.home",
+  home: "home",
   motionReflexes: "motion.reflexes",
   memory: "memory",
   securityTaint: "security.taint",
@@ -230,8 +230,8 @@ function configLine(answer: WorkspaceSettingsAnswer, key: WorkspaceSettingKey): 
                     ? (answer.settings.sensorOs ?? []).join(",") || "none"
                     : key === "sensorSources"
                       ? formatSensorSources(answer.settings.sensorSources)
-                      : key === "sensorHome"
-                        ? formatHome(answer.settings.sensorHome)
+                      : key === "home"
+                        ? formatHome(answer.settings.home)
                         : key === "motionReflexes"
                           ? (answer.settings.motionReflexes ?? DEFAULT_MOTION_REFLEXES).join(",") || "none"
                           : key === "locale"
@@ -537,11 +537,11 @@ function formatListedCameras(cameras: readonly ListedCamera[] | undefined): stri
   return cameras === undefined || cameras.length === 0 ? "none" : cameras.map((camera) => `${camera.name} (${camera.entity})`).join(", ");
 }
 
-/** `sensor.home` as a line: how many sensors are named, and the rooms, or none. */
-function formatHome(home: HomeSensors | undefined): string {
-  if (home === undefined || home.sensors.length === 0) return "none";
+/** `home` as a line: how many things are in it, and its rooms, or none. */
+function formatHome(home: Home | undefined): string {
+  if (home === undefined || (home.things.length === 0 && home.rooms.length === 0)) return "none";
   const rooms = home.rooms.map(({ name }) => name).join(", ");
-  return `${plural(home.sensors.length, "sensor")}${rooms === "" ? "" : ` (${rooms})`}`;
+  return `${plural(home.things.length, "thing")}${rooms === "" ? "" : ` (${rooms})`}`;
 }
 
 /** `sensor.sources` as a line: each home system with its address and how many entities it reads, or none. */

@@ -43,6 +43,8 @@ export interface UnitActions {
   readonly devices: readonly ServedDeviceInfo[];
   /** Who a new device can be given to; undefined until it is read. */
   readonly takers: DeviceTakers | undefined;
+  /** The home's, for where it stands. */
+  readonly rooms: readonly string[];
   readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
   readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
   /** Gives one that cannot send it its description. */
@@ -117,7 +119,7 @@ function GiveDescription({ give }: { readonly give: (text: string) => Promise<st
 const placeBefore = ({ was }: HardwareUnit, devices: readonly ServedDeviceInfo[]) => devices.find((device) => device.id === was?.device);
 
 /** What a unit says it is, and what it is to be: a device or a board of one, or turned away. */
-export function UnitLetIn({ unit, devices, takers, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
+export function UnitLetIn({ unit, devices, takers, rooms, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
   const t = useT();
   const { review, manifest, cable, was } = unit;
   /** Its place before it was reset, where that is still there: the person sees it chosen. */
@@ -206,6 +208,7 @@ export function UnitLetIn({ unit, devices, takers, accept, decline, describe }: 
           <>
             <DeviceFields
               value={words}
+              rooms={rooms}
               onChange={({ name, ...next }) => {
                 if (name !== words.name) setNamed(name);
                 setRest(next);

@@ -93,6 +93,8 @@ export interface DeviceRegistry {
   readonly rename: (id: string, name: string) => Promise<DeviceRecord>;
   /** Says where it stands, or with null that nobody does. */
   readonly place: (id: string, area: string | null) => Promise<DeviceRecord>;
+  /** The rooms were changed with the home's settings, and the devices that stand in them with it: whoever holds one hears. */
+  readonly roomsChanged: () => Promise<void>;
   /** Keeps the household's sentence on it, beside its maker's; none with null. */
   readonly tell: (id: string, about: string | null) => Promise<DeviceRecord>;
   /** How it speaks, and the only tools its chat may use: what is given changes, and null is as the household has it. */
@@ -288,7 +290,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
   });
   const areaOf = (area: string): string => {
     const parsed = DeviceAreaSchema.safeParse(area);
-    if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badArea");
+    if (!parsed.success) throw keyedError("INVALID_INPUT", "error.home.badRoom");
     return parsed.data;
   };
   const aboutOf = (about: string): string => {
@@ -426,6 +428,12 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       await alone(async () => await kept("added", await repository.add(await fresh(id, name, { by }), now()))),
     rename: async (id, name) => await change(id, () => ({ name: nameOf(name, id) })),
     place: async (id, area) => await change(id, () => ({ area: area === null ? null : areaOf(area) })),
+    roomsChanged: async () =>
+      await alone(async () => {
+        const stood = new Map(devices.map(({ id, area }) => [id, area]));
+        for (const device of await repository.list())
+          if (stood.has(device.id) && stood.get(device.id) !== device.area) await kept("changed", device);
+      }),
     tell: async (id, about) => await change(id, () => ({ about: about === null ? null : aboutOf(about) })),
     speaks: async (id, { language, voice, tools }) =>
       await change(id, () =>

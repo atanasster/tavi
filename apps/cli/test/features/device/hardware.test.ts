@@ -25,7 +25,7 @@ import { SPEECH_SETUP_FILE, speechDirectory } from "../../../src/features/door/s
 import { hostCaller } from "../../../src/features/people/caller.js";
 import type { StateNow } from "../../../src/features/sensor/states.js";
 import { refuseKeyed } from "../../../src/shared/ipc-decisions.js";
-import { NO_PORTS, withDevices } from "../../support/named-devices.js";
+import { ANY_ROOMS, NO_PORTS, withDevices } from "../../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-hardware-" });
 afterEach(() => {
@@ -56,6 +56,7 @@ const HOUSE = {
   joiner: undefined,
   rules: undefined,
   settings: undefined,
+  rooms: ANY_ROOMS,
   home: undefined,
   watches: undefined,
   pages: undefined,
@@ -501,6 +502,7 @@ describe("the devices of a home, from a page", () => {
         joiner: undefined,
         rules: undefined,
         settings: undefined,
+        rooms: ANY_ROOMS,
         home: undefined,
         watches: undefined,
         pages: undefined,
@@ -596,8 +598,10 @@ describe("the devices of a home, from a page", () => {
   it("take in a unit that waits as what a person looked at, in a place they named, or turn it away", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry, repositories) => {
+      const added: string[] = [];
       const deps: HardwareDependencies = {
         ...HOUSE,
+        rooms: { ...HOUSE.rooms, meant: async (said) => (added.push(said), await HOUSE.rooms.meant(said)) },
         registry,
         dataDirectory: "/data",
         hasSidecar: (id) => id === "cellar",
@@ -662,7 +666,10 @@ describe("the devices of a home, from a page", () => {
       expect(await ask(accept(first, { into: "attic" }))).toMatchObject(refusedWith("hardware.unknown", "NOT_FOUND"));
       expect(await ask(accept(first, { into: "cellar" }))).toMatchObject(refusedWith("hardware.hasSidecar", "CONFLICT"));
       expect(await ask(accept(first, { board: "a coach" }))).toMatchObject(refusedWith("hardware.badBoard", "INVALID_INPUT"));
-      expect(await ask(accept(first, { area: "" }))).toMatchObject(refusedWith("hardware.badArea", "INVALID_INPUT"));
+      expect(await ask(accept(first, { area: "" }))).toMatchObject(refusedWith("home.badRoom", "INVALID_INPUT"));
+      // One that is not let in adds no room.
+      expect(await ask(accept(first, { area: "Attic", id: "cellar" }))).toMatchObject({ ok: false });
+      expect(added).toEqual([]);
       expect([registry.list().length, settled]).toEqual([1, []]);
 
       // Named by what its maker calls it, until a person says otherwise; and one more like it is told apart.

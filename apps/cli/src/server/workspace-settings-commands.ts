@@ -90,7 +90,7 @@ import {
   SensorLearnSchema,
   SensorOsSchema,
   ListedCamerasSchema,
-  HomeSensorsSchema,
+  HomeSchema,
   SensorSourcesSchema,
   MotionReflexesSchema,
   SensorTurnsPerHourSchema,
@@ -714,18 +714,17 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       if (!sources.success) throw refused("error.settings.sensorSources", { value: JSON.stringify(value) }, key);
       return sources.data;
     }
-    case "sensorHome": {
-      // JSON, as `tavi sensor place` writes it: `{"rooms": [{"name"}], "sensors": [{"sensor", "is", "room"}]}`.
+    case "home": {
+      // JSON, as `tavi sensor place` writes it: `{"rooms": [{"id", "name"}], "things": [{"id", "kind", "room", "has"}]}`.
       let parsed: unknown;
       try {
         parsed = JSON.parse(value);
       } catch {
-        throw refused("error.settings.sensorHome", { at: "sensor.home" }, key);
+        throw refused("error.settings.home", { at: "home" }, key);
       }
-      const home = HomeSensorsSchema.safeParse(parsed);
+      const home = HomeSchema.safeParse(parsed);
       // Where it is wrong, and not what it holds: that is the names of a home.
-      if (!home.success)
-        throw refused("error.settings.sensorHome", { at: ["sensor.home", ...(home.error.issues[0]?.path ?? [])].join(".") }, key);
+      if (!home.success) throw refused("error.settings.home", { at: ["home", ...(home.error.issues[0]?.path ?? [])].join(".") }, key);
       return home.data;
     }
     case "motionReflexes": {

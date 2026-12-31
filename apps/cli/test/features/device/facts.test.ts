@@ -17,7 +17,7 @@ import type { CatalogsOf } from "../../../src/features/device/catalogs.js";
 import { deviceReports } from "../../../src/features/device/reports.js";
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
-import { NO_PORTS, withDevices } from "../../support/named-devices.js";
+import { ANY_ROOMS, NO_PORTS, withDevices } from "../../support/named-devices.js";
 import { SCREEN } from "../../support/shared-home.js";
 import { ONE_PERSONS } from "../../support/whose.js";
 
@@ -272,6 +272,7 @@ describe("who is told the facts of a device", () => {
             joiner: undefined,
             rules: undefined,
             settings: undefined,
+            rooms: ANY_ROOMS,
             home: undefined,
             watches: undefined,
             pages: undefined,

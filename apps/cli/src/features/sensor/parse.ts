@@ -74,8 +74,11 @@ Actions:
                              shows)
   unplace <sensor>           Take it out again, all that it is or one --is
   room <name>                Change a room: its --picture, its name (--rename),
-                             or its place among the rooms (--at)
-  home                       The rooms, and the sensors in them
+                             its other names (--also) or its place among the
+                             rooms (--at). With --add it is a new one, and
+                             --remove takes out one that nothing is in: a
+                             device that stood there stands nowhere then
+  home                       The rooms, and what is in them
   history [--kinds <a,b>|none] [--keep <month|year>]
                              Which readings are remembered, for the charts on
                              your devices: temperature, humidity, co2, noise,
@@ -138,7 +141,13 @@ Options:
   --battery <sensor>         (place) The sensor that says how full its battery
                              is; none of a Matter server is read
   --picture <picture>        (room) sofa, bed, pot, tub, desk or room
-  --rename <name>            (room) Its new name
+  --rename <name>            (room) Its new name; the devices that stand in it
+                             go with it
+  --also <a,b|none>          (room) What else it is called, such as a second
+                             language's word or a short one; replaces those
+                             it had
+  --add                      (room) Add it
+  --remove                   (room) Take it out
   --at <n>                   (room) Its place in the list, from 1
   --kinds <a,b>|none         (history) The kinds of reading remembered, or none
   --keep <month|year>        (history) For how long (default: month)
@@ -185,6 +194,9 @@ export interface SensorCliOptions {
   readonly room?: string;
   readonly picture?: HomePicture;
   readonly rename?: string;
+  readonly also?: readonly string[];
+  readonly add?: true;
+  readonly remove?: true;
   readonly at?: number;
   /** (history) Which readings are remembered, and for how long. */
   readonly kinds?: readonly HomeReadingKind[];
@@ -354,7 +366,7 @@ const HOME_ACTIONS = {
     example: "place binary_sensor.front_door --is door --name 'Front door'",
   },
   unplace: { flags: ["--is"], about: "a sensor", example: "unplace binary_sensor.front_door" },
-  room: { flags: ["--picture", "--rename", "--at"], about: "a room", example: "room Bedroom --picture bed" },
+  room: { flags: ["--picture", "--rename", "--at", "--also"], about: "a room", example: "room Bedroom --picture bed" },
   home: { flags: [], about: undefined, example: "home" },
   history: { flags: ["--kinds", "--keep"], about: undefined, example: "history --kinds temperature,humidity" },
   comfortable: {
@@ -396,7 +408,7 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
   const args = parseFlags(argv, {
     usage: SENSOR_USAGE,
     valued: [...valued, "--format", "--data-dir"],
-    switches: [],
+    switches: action === "room" ? ["--add", "--remove"] : [],
     unknown: (name) => `sensor ${action} does not accept ${name}`,
     positional: (_token, taken) =>
       about === undefined
@@ -415,8 +427,14 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
   if (action === "place" && is === undefined)
     throw new UsageError(`sensor place needs --is, such as: tavi sensor ${example}`, SENSOR_USAGE);
   const at = flags.get("--at");
-  if (action === "room" && valued.every((flag) => !flags.has(flag)))
-    throw new UsageError("sensor room needs --picture, --rename or --at", SENSOR_USAGE);
+  const [adds, removes] = [args.switches.has("--add"), args.switches.has("--remove")];
+  const changes = valued.some((flag) => flags.has(flag));
+  if (action === "room" && !adds && !removes && !changes)
+    throw new UsageError("sensor room needs --add, --remove, --also, --picture, --rename or --at", SENSOR_USAGE);
+  if (removes && (adds || changes)) throw new UsageError("--remove takes a room out, and goes with no other flag", SENSOR_USAGE);
+  if (adds && flags.has("--rename"))
+    throw new UsageError("a room that is added has the name it is added by: leave --rename out", SENSOR_USAGE);
+  const also = flags.get("--also");
   const outside = oneOf("--outside", flags.get("--outside"), ["yes", "no"]);
   if (outside !== undefined && !flags.has("--room")) throw new UsageError("--outside is of one room: say which with --room", SENSOR_USAGE);
   const format = oneOf("--format", flags.get("--format"), ["text", "json"]);
@@ -432,6 +450,15 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
         battery: flags.get("--battery"),
         picture: oneOf("--picture", flags.get("--picture"), HOME_PICTURES),
         rename: flags.get("--rename"),
+        also:
+          also === undefined
+            ? undefined
+            : also === "none"
+              ? []
+              : also
+                  .split(",")
+                  .map((one) => one.trim())
+                  .filter((one) => one !== ""),
         kinds: choicesFlag(flags, "--kinds", HOME_READING_KINDS, SENSOR_USAGE, OTHER_KINDS),
         temperature: rangeFlag(flags, "--temperature"),
         humidity: rangeFlag(flags, "--humidity"),
@@ -448,6 +475,8 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
               ),
         format,
       }),
+      ...(adds ? { add: true } : {}),
+      ...(removes ? { remove: true } : {}),
       ...dataDirectoryFlag(flags),
     },
   };

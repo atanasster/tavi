@@ -656,8 +656,8 @@ export const settings = {
   "settings.hardware.approveChanged": "Докато не го одобриш, предишното остава в сила.",
   "settings.hardware.approved": "Описанието на {name} е одобрено.",
   "settings.hardware.name": "Име",
-  "settings.hardware.place": "Къде стои",
-  "settings.hardware.placeHint": "Стая, рафт, градината. Остави празно, ако няма определено място.",
+  "settings.hardware.place": "Стая",
+  "settings.hardware.placeHint": "Къде стои: някоя от стаите ти или нова, например Градина. Остави празно, ако не е в никоя.",
   "settings.hardware.save": "Запази",
   "settings.hardware.seen": "Последно свързана {when}",
   "settings.hardware.goneSince": "Нулирана е и я няма от {when}",
@@ -918,7 +918,7 @@ export const settings = {
   "settings.device.kind.presence-day": "Кога е имало някого през последния ден",
   "settings.device.screenShows": "Какво показва от дома",
   "settings.device.leftOut":
-    "Не са в тази стая: {readings}. Друг сензор там измерва същото или в дома няма място за него. Можеш да опиташ с друга стая за всяко по-долу.",
+    "Не са в тази стая: {readings}. Устройството има две от един вид или в дома няма място за него. Можеш да опиташ с друга стая за всяко по-долу.",
   "settings.device.otherUnit":
     "Без стая, история и екран, защото Tavi ги пази в друга мерна единица: {readings}. Чатовете пак могат да ги прочетат.",
   "settings.device.comfortable": "Приятно",

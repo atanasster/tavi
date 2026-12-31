@@ -511,6 +511,8 @@ export const HardwareListSchema = z.strictObject({
   /** Whether boards can dial in: `unheard` while the door is on with no `tavi door serve` running. Absent with no owner. */
   door: z.enum(["on", "off", "unheard"]).optional(),
   takers: DeviceTakersSchema,
+  /** The home's rooms by name, in the order they are shown: a device stands in one of them. */
+  rooms: z.array(z.string()).readonly(),
 });
 export type HardwareList = z.infer<typeof HardwareListSchema>;
 /** One whose chats could be told of a device, with what they may be. */

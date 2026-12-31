@@ -1,7 +1,23 @@
-import { DeviceHomeSchema, HOME_SHOWS, HomeSensorsSchema, homeSensorsOf, type HomeSensors, type HomeShow } from "@tavi/contracts";
+import {
+  DeviceHomeSchema,
+  HOME_ALARMS_MAX,
+  HOME_ROOMS_SHOWN,
+  HOME_SHOWS,
+  homeSensorsOf,
+  type HomeSensors,
+  type HomeShow,
+} from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { createHomeLedger, homeOf, READING_SILENT_MS, SOURCE_DOWN_MS, STATE_SILENT_MS } from "../src/index.js";
+import {
+  ALL_OF_HOME,
+  createHomeLedger,
+  homeOf,
+  homeRememberedOf,
+  READING_SILENT_MS,
+  SOURCE_DOWN_MS,
+  STATE_SILENT_MS,
+} from "../src/index.js";
 
 const START = Date.parse("2026-12-03T12:00:00.000Z");
 const HOUR = 3_600_000;
@@ -275,19 +291,49 @@ describe("what a device is sent of a home", () => {
     expect(homeSensorsOf(undefined, "ha")).toEqual([]);
   });
 
-  it("is refused where a room or a sensor is not one that is there, once", () => {
-    const valid = (home: unknown): boolean => HomeSensorsSchema.safeParse(home).success;
-    const rooms = [{ name: "Kitchen" }];
-    const heat = { sensor: "ha:sensor.kitchen", is: "temperature", room: "Kitchen" };
-    expect(valid(HOME)).toBe(true);
-    expect(valid({ rooms, sensors: [heat, { ...heat, is: "humidity" }] })).toBe(true);
-    expect(valid({ rooms: [...rooms, ...rooms], sensors: [] })).toBe(false);
-    expect(valid({ rooms, sensors: [heat, heat] })).toBe(false);
-    expect(valid({ rooms, sensors: [heat, { ...heat, sensor: "ha:sensor.other" }] })).toBe(false);
-    expect(valid({ rooms, sensors: [{ ...heat, room: "Attic" }] })).toBe(false);
-    expect(valid({ rooms, sensors: [{ sensor: heat.sensor, is: "temperature", name: "Oven" }] })).toBe(false);
-    expect(valid({ rooms, sensors: [{ sensor: "ha:binary_sensor.front", is: "door" }] })).toBe(false);
-    expect(valid({ rooms, sensors: [{ sensor: "matter:4/2", is: "door", name: "Front door" }] })).toBe(true);
-    expect(valid({ rooms, sensors: [{ sensor: "other:4/2", is: "door", name: "Front door" }] })).toBe(false);
+  it("is as many rooms as a screen has, of those with something to show, and what matters now of the doors and alarms", () => {
+    const { home } = ledger();
+    const name = (at: number): string => `Room ${String(at)}`;
+    const count = HOME_ALARMS_MAX + 4;
+    const many: HomeSensors = {
+      rooms: Array.from({ length: 30 }, (_, at) => ({ name: name(at) })),
+      sensors: [
+        ...Array.from({ length: 20 }, (_, at) => ({ sensor: `ha:sensor.t${String(at)}`, is: "temperature" as const, room: name(at + 10) })),
+        ...Array.from({ length: count }, (_, at) => ({
+          sensor: `ha:binary_sensor.w${String(at)}`,
+          is: "water" as const,
+          name: `W${String(at)}`,
+        })),
+      ],
+    };
+    home.heard({ sensor: `ha:binary_sensor.w${String(count - 1)}`, fact: { is: "water", on: true }, ageMs: 0 });
+    const { rooms, alarms } = homeOf(many, home, HOME_SHOWS);
+    expect(rooms.map((room) => room.name)).toEqual(Array.from({ length: HOME_ROOMS_SHOWN }, (_, at) => name(at + 10)));
+    expect(alarms).toHaveLength(HOME_ALARMS_MAX);
+    expect(alarms.at(-1)).toMatchObject({ name: `W${String(count - 1)}`, state: "alarm" });
+    // A chat has room for all of them.
+    const all = homeOf(many, home, HOME_SHOWS, undefined, ALL_OF_HOME);
+    expect([all.rooms.length, all.alarms.length]).toEqual([20, count]);
+    const kept: HomeSensors = { ...many, history: { kinds: ["temperature"], keep: "month" } };
+    expect(homeRememberedOf(kept, HOME_SHOWS)).toHaveLength(HOME_ROOMS_SHOWN);
+    expect(homeRememberedOf(kept, HOME_SHOWS, ALL_OF_HOME)).toHaveLength(20);
+  });
+
+  it("has somebody in a room once any of its sensors says so, and nobody only where each does", () => {
+    const { home } = ledger();
+    const [near, far] = ["ha:binary_sensor.near", "ha:binary_sensor.far"];
+    const two: HomeSensors = {
+      rooms: [{ name: "Hall" }],
+      sensors: [near, far].map((sensor) => ({ sensor, is: "presence", room: "Hall" })),
+    };
+    const days = { day: ({ sensor }: { readonly sensor: string }) => (sensor === near ? "10-0" : "0010") };
+    const hall = () => homeOf(two, home, HOME_SHOWS, days).rooms[0];
+    const says = (sensor: string, there: boolean) => home.heard({ sensor, fact: { is: "presence", there }, ageMs: 0 });
+    says(near, false);
+    expect(hall(), "nobody knows of the other").not.toHaveProperty("who");
+    says(far, false);
+    expect(hall()?.who).toBe("nobody");
+    says(far, true);
+    expect(hall()).toMatchObject({ who: "somebody", was: "1010" });
   });
 });

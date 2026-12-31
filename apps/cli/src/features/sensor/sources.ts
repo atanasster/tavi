@@ -26,7 +26,7 @@ export { SENSORS_PLUGIN_ID } from "./ids.js";
  * an hour is dropped too, so a home system cannot sound one on a loop. `onNoted` is told of each observation kept,
  * so the heartbeat can look again at who is free, and at once for an alarm.
  *
- * A sensor that a person only named, to see it on a device's screen (`sensor.home`), is read too. How it is goes to the
+ * A sensor that a person only named, to see it on a device's screen (`home`), is read too. How it is goes to the
  * hub's `home` and nowhere else: it starts nothing, and no prompt is told of it.
  */
 
@@ -46,7 +46,7 @@ export interface SensorSourceOptions {
   readonly readSecret: (reference: string) => Promise<string | null>;
   /** Something was kept; `isAlarm` of an alarm that begins, not of one that a source says again as it is started again. */
   readonly onNoted: (isAlarm: boolean) => void;
-  /** The sensors a person named, by room (`sensor.home`). */
+  /** The sensors a person named, by room (`home`). */
   readonly home?: HomeSensors | undefined;
   /** Makes a source for an adapter's settings; `@tavi/plugin-sensors`' own by default. */
   readonly make?: (adapter: SensorSourceAdapter, sources: SensorSources) => Promise<SensorSource | undefined>;

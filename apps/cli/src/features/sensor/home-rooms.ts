@@ -1,40 +1,58 @@
-// The parts of the home's settings that an edit puts together, with nothing of a command line: a device's own page
+// The parts of the home that an edit puts together, with nothing of a command line: a device's own page
 // (`../device/home-part.ts`) edits by them too, and a device-only install has no plugin catalog for the command's file to reach.
-import { deviceKey, HomeNameSchema, keyedError, type HomeComfortable, type HomeSensors } from "@tavi/contracts";
+import {
+  HOME_ROOMS_MAX,
+  HOME_THINGS_MAX,
+  HomeNameSchema,
+  keyedError,
+  newPlace,
+  NO_HOME,
+  placeCalled,
+  placesOf,
+  withPlaces,
+  type Home,
+  type HomeComfortable,
+  type HomePlaces,
+} from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
-/** Without the rooms that nothing is in any more. */
-export const withoutEmpty = ({ rooms, sensors, ...rest }: HomeSensors): HomeSensors => ({
-  ...rest,
-  rooms: rooms.filter(({ name }) => sensors.some(({ room }) => room === name)),
-  sensors,
-});
-
-/** The room that a person means by `said`, and the home's rooms with it: "balcony" is the "Balcony" there is, unless there are both. */
-export function roomIn({ rooms }: HomeSensors, said: string): { readonly name: string; readonly rooms: HomeSensors["rooms"] } {
+/** The room that a person means by `said`, by any of its names, and the home's rooms with it: a new one where there is none. */
+export function roomIn({ rooms }: Pick<Home, "rooms">, said: string): { readonly name: string; readonly rooms: Home["rooms"] } {
   const name = said.trim();
   if (!HomeNameSchema.safeParse(name).success) throw keyedError("INVALID_INPUT", "error.home.badRoom");
-  const there = rooms.find((room) => room.name === name) ?? rooms.find((room) => deviceKey(room.name) === deviceKey(name));
-  return there === undefined ? { name, rooms: [...rooms, { name }] } : { name: there.name, rooms };
+  const there = placeCalled(rooms, name);
+  if (there !== undefined) return { name: there.name, rooms };
+  if (rooms.length >= HOME_ROOMS_MAX) throw keyedError("CONFLICT", "error.home.full", { most: String(HOME_ROOMS_MAX) });
+  return { name, rooms: [...rooms, newPlace(rooms, name)] };
+}
+
+/** The home with its sensors as `edit` has them, and all else that is in it as it was. */
+export function sensorsEdited(home: Home | undefined, edit: (places: HomePlaces) => HomePlaces): Home {
+  const before = home ?? NO_HOME;
+  const places = placesOf(before);
+  const after = edit(places);
+  if (after === places) return before;
+  const next = withPlaces(before, after);
+  if (next.things.length > HOME_THINGS_MAX) throw keyedError("CONFLICT", "error.home.manyThings", { most: String(HOME_THINGS_MAX) });
+  return next;
 }
 
 /** Where nothing of it is said, no word that it was. */
 const comfortSaid = (comfortable: HomeComfortable) => (Object.keys(comfortable).length === 0 ? {} : { comfortable });
+type Comforts = Pick<Home, "rooms" | "comfortable">;
 /**
- * `home` with what is comfortable in it, or in one of its rooms. `isRange`: a range was said just now, by which that room is
- * from now on, and not outside.
+ * The rooms, and what is comfortable in all of them, once that was said of the home or of one of its rooms. `isRange`: a range
+ * was said just now, by which that room is from now on, and not outside.
  */
 export function comfortableIn(
-  home: HomeSensors,
+  { rooms, comfortable }: Comforts,
   room: string | undefined,
   said: { readonly comfortable: HomeComfortable; readonly outside: boolean | undefined; readonly isRange: boolean },
-): HomeSensors {
-  if (room === undefined) {
-    const { comfortable: _before, ...rest } = home;
-    return { ...rest, ...comfortSaid(said.comfortable) };
-  }
+): Comforts {
+  if (room === undefined) return { rooms, ...comfortSaid(said.comfortable) };
   return {
-    ...home,
-    rooms: home.rooms.map((one) => {
+    ...definedOnly({ comfortable }),
+    rooms: rooms.map((one) => {
       if (one.name !== room) return one;
       const { comfortable: _before, outside: was, ...rest } = one;
       const outside = said.outside ?? (said.isRange ? false : was === true);

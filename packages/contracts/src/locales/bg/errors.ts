@@ -43,8 +43,8 @@ export const errors = {
   "error.home.needOwner": "Кой сензор в коя стая е се казва тук, докато Tavi работи: пусни го с tavi serve",
   "error.home.badRoom": "Името на стая е от 1 до 32\u00a0знака, на един ред",
   "error.home.nothingToPlace": "{id} не измерва нищо, което може да е в стая, според одобреното за него",
-  "error.home.roomHas": "{room} вече има друг сензор, който измерва същото. Първо махни него или избери друга стая",
-  "error.home.full": "Домът вече има {most} стаи, а повече не се побират на екран",
+  "error.home.full": "Домът вече има {most} стаи, а повече не може",
+  "error.home.manyThings": "Домът вече има {most} неща, а повече не може",
   "error.home.otherUnit": "{reading} на {id} е в друга мерна единица от това, което домът вече има под това име",
   "error.home.manyKinds": "Домът вече има {most} вида собствени показания на устройствата, а повече не може",
   "error.home.screenFull": "{name} вече показва {most} вида собствени показания на устройствата, а повече не се побират",
@@ -57,8 +57,6 @@ export const errors = {
   "error.home.roomOnly": "За {sensor} може да се избере само стая",
   "error.home.notADoor": "{sensor} не е врата или прозорец",
   "error.home.nameFirst": "Първо избери стая или име за {sensor}",
-  "error.home.roomHasPresence": "{room} вече има друг сензор за присъствие. Първо махни него или избери друга стая",
-  "error.home.fullOfThese": "Домът вече има {most} такива, а повече не може",
   "error.home.notCorrected": "{reading} на {id} не може да се коригира, според одобреното за него",
   "error.home.tooFar":
     "{reading} на {id} може да се коригира от {min} до {max} и не повече. Толкова голяма разлика има друга причина, например мястото на сензора",
@@ -206,7 +204,6 @@ export const errors = {
   "error.hardware.faultsUnread": "Запазеното за повредите на {id} не можа да се прочете сега: опитай пак",
   "error.hardware.notSpokenTo": "Още нищо не е казано на {name}, затова няма какво да започне наново",
   "error.chat.notAfresh": "Нещо в този чат работи или чака отговор: изчакай го да свърши и тогава започни наново",
-  "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
   "error.hardware.nothingWaits": `Нищо от {id} не чака одобрение: виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
   "error.hardware.unreadable": "Това Tavi не може да прочете какво казва за себе си {id}, затова не можеш да го одобриш",
@@ -697,8 +694,8 @@ export const errors = {
     "{value} не е списък с проверки на компютъра: дай някои от idle, mic, power и focus, разделени със запетая, или none",
   "error.settings.sensorSources":
     "{value} не е списък с източници на сензори: добави такъв с tavi sensor source add home-assistant --url <адрес> --entity <id>",
-  "error.settings.sensorHome":
-    "{at} не описва стаите и сензорите на дома: назови сензор с tavi sensor place <сензор> --is <вид> --room <стая>",
+  "error.settings.home":
+    "{at} не описва стаите на дома и какво има в тях: назови едно с tavi sensor place <сензор> --is <вид> --room <стая>",
   "error.settings.operatorName": "operator.name приема един ред с до {max} знака, например „Робин“",
   "error.settings.locale": "{value} не е език, който Tavi говори; използвай някой от: {locales}",
   "error.settings.onOff": "{value} не е on или off",

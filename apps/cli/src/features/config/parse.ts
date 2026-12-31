@@ -69,7 +69,7 @@ const CONFIG_KEYS = [
   "sensor.learn",
   "sensor.os",
   "sensor.sources",
-  "sensor.home",
+  "home",
   "motion.reflexes",
   "memory",
   "security.taint",
@@ -312,8 +312,8 @@ Keys:
   sensor.sources             The home systems Tavi reads sensors from, set
                              with tavi sensor source add (JSON here).
                              Default: none
-  sensor.home                The home's rooms, and which sensor is what in
-                             them, set with tavi sensor place, and which
+  home                       The home's rooms and what is in them, set with
+                             tavi sensor place and tavi sensor room, and which
                              readings are remembered (tavi sensor history).
                              Default: none
   motion.reflexes            Any of faceVoice,stopOnPickup,expressive, or none:

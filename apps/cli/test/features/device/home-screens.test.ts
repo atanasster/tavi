@@ -2,6 +2,7 @@ import type { DeviceHome, DeviceRecord, HomeHistoryOf, HomeHistoryStretch, HomeP
 import * as draws from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
 
+import { homeMeant } from "../../../src/features/device/home-ask.js";
 import { createHomeScreens } from "../../../src/features/device/home-screens.js";
 
 const HOME: HomeSensors = {
@@ -425,6 +426,29 @@ describe("what a device's screen shows of the home", () => {
     expect(screens.subject("hall")).toEqual({ ...of, when: "week" });
     pass(5 * 60_000);
     expect(screens.subject("hall")).toBeUndefined();
+  });
+
+  it("is told of every room, also of one that a screen has no room for, and opens no page of that one", async () => {
+    const { screens, watch, loaded } = setUp({ hall: ["temperature"] });
+    const rooms = Array.from({ length: 13 }, (_, at) => ({ name: `Room ${String(at + 1)}`, also: [`Place ${String(at + 1)}`] }));
+    screens.named("default", {
+      rooms,
+      sensors: rooms.map(({ name }, at) => ({ sensor: `ha:sensor.t${String(at)}`, is: "temperature", room: name })),
+      history: { kinds: ["temperature"], keep: "month" },
+    });
+    const { pages } = watch("hall");
+    await loaded();
+    const view = await screens.view("default", "hall");
+    expect(view?.home.rooms).toHaveLength(13);
+    expect(view?.remembered).toHaveLength(13);
+    expect(view?.also).toContainEqual({ name: "Place 13", room: "Room 13" });
+    if (view === undefined) throw new Error("nothing is told");
+    expect(homeMeant(view, { room: "place 13" }, undefined).room?.name).toBe("Room 13");
+    expect(await screens.months("default", "hall", { room: "Room 13", reading: "temperature" })).toBe("month");
+    const opens = (room: string) =>
+      screens.open("hall", "default", { page: "room", room }, ["temperature"], { room, reading: "temperature", when: "now" });
+    expect([opens("Room 12"), opens("Room 13")]).toEqual([true, false]);
+    expect(pages).toEqual([{ page: "room", room: "Room 12" }]);
   });
 
   it("is told in a device's own chat as far as a person lets it show, asked for or not, and in any other whole", async () => {

@@ -1,4 +1,4 @@
-import { canonicalJson, HOME_ALARMS_MAX, HOME_ROOMS_MAX, type DeviceRecord, type HardwarePayload, type HomeSensors } from "@tavi/contracts";
+import { canonicalJson, HOME_ROOMS_MAX, type DeviceRecord, type HardwarePayload, type HomePlaces } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { homeWatches } from "../../../src/features/device/home-watches.js";
@@ -23,7 +23,7 @@ function cellar({
   states = [],
 }: {
   readonly boards?: readonly (string | null)[];
-  readonly home?: HomeSensors;
+  readonly home?: HomePlaces;
   readonly states?: readonly StateNow[];
 } = {}) {
   const device = { id: "cellar", parts: boards.flatMap((part) => (part === null ? [] : [{ part }])) } as unknown as DeviceRecord;
@@ -69,7 +69,7 @@ describe("the doors, alarms and presence of a device, from a page", () => {
 
   it("have a room, a name, both or none, and what is not asked of one stays", async () => {
     const { place, home } = cellar({
-      home: { rooms: [{ name: "Kitchen" }], sensors: [{ sensor: "ha:x.y", is: "water", room: "Kitchen" }] },
+      home: { rooms: [{ id: "r1", name: "Kitchen" }], sensors: [{ sensor: "ha:x.y", is: "water", room: "Kitchen" }] },
     });
     await place({ sensor: "floor", room: "kitchen" });
     const answer = await place({ sensor: "floor", name: " Under the sink " });
@@ -78,7 +78,10 @@ describe("the doors, alarms and presence of a device, from a page", () => {
     expect((await place({ sensor: "hatch", is: "window" })).watches[1]).toMatchObject({ is: "window", name: "Hatch" });
     await place({ sensor: "who", room: "Cellar" });
     expect(home()).toEqual({
-      rooms: [{ name: "Kitchen" }, { name: "Cellar" }],
+      rooms: [
+        { id: "r1", name: "Kitchen" },
+        { id: "r2", name: "Cellar" },
+      ],
       sensors: [
         { sensor: "ha:x.y", is: "water", room: "Kitchen" },
         { sensor: "device:cellar/floor", is: "water", room: "Kitchen", name: "Under the sink" },
@@ -91,21 +94,26 @@ describe("the doors, alarms and presence of a device, from a page", () => {
     await place({ sensor: "floor", name: null });
     await place({ sensor: "hatch", name: "" });
     await place({ sensor: "who", room: null });
-    expect(home()).toEqual({ rooms: [{ name: "Kitchen" }], sensors: [{ sensor: "ha:x.y", is: "water", room: "Kitchen" }] });
+    expect(home().sensors).toEqual([{ sensor: "ha:x.y", is: "water", room: "Kitchen" }]);
+    expect(home().rooms).toHaveLength(2);
   });
 
   it("are told apart by their boards, and what other firmware had under a name gives way", async () => {
     const { place, home } = cellar({
       boards: ["near", "far"],
-      home: { rooms: [{ name: "Shed" }], sensors: [{ sensor: "device:cellar/far/floor", is: "temperature", room: "Shed" }] },
+      home: { rooms: [{ id: "r1", name: "Shed" }], sensors: [{ sensor: "device:cellar/far/floor", is: "temperature", room: "Shed" }] },
     });
     await expect(place({ sensor: "floor", room: "Shed" })).rejects.toMatchObject(refusedWith("error.home.whichSensor"));
     await place({ board: "far", sensor: "floor", room: "Shed" });
     expect(home().sensors).toEqual([{ sensor: "device:cellar/far/floor", is: "water", room: "Shed" }]);
   });
 
-  it("may take the last room there is place for as they leave another, and what new firmware has none of goes", async () => {
-    const rooms = Array.from({ length: HOME_ROOMS_MAX }, (_, at) => ({ name: `Room ${String(at)}` }));
+  it("go into a room by any name of it, and what new firmware has none of goes", async () => {
+    const rooms = Array.from({ length: 4 }, (_, at) => ({
+      id: `r${String(at + 1)}`,
+      name: `Room ${String(at)}`,
+      also: [`Стая ${String(at)}`],
+    }));
     const others = rooms.slice(1).map(({ name }, at) => ({ sensor: `ha:sensor.t${String(at)}`, is: "temperature" as const, room: name }));
     const { place, home } = cellar({
       home: {
@@ -119,31 +127,25 @@ describe("the doors, alarms and presence of a device, from a page", () => {
         ],
       },
     });
-    await place({ sensor: "hatch", room: "Attic" });
-    expect(home().rooms).toEqual([...rooms.slice(1), { name: "Attic" }]);
+    await place({ sensor: "hatch", room: "стая 3" });
+    expect(home().rooms).toEqual(rooms);
     expect(home().sensors.slice(0, 3)).toEqual([
-      { sensor: "device:cellar/hatch", is: "door", room: "Attic" },
+      { sensor: "device:cellar/hatch", is: "door", room: "Room 3" },
       { sensor: "device:cellar/warm", is: "temperature", room: "Room 2" },
       { sensor: "device:shed/old", is: "door", room: "Room 1" },
     ]);
   });
 
   it("are refused where that would be no home, and say why", async () => {
-    const rooms = Array.from({ length: HOME_ROOMS_MAX }, (_, at) => ({ name: `Room ${String(at)}` }));
-    const alarms = Array.from({ length: HOME_ALARMS_MAX }, (_, at) => ({
-      ...{ sensor: `ha:binary_sensor.leak_${String(at)}`, is: "water" as const },
-      room: `Room ${String(at % HOME_ROOMS_MAX)}`,
-    }));
-    const before: HomeSensors = { rooms, sensors: [...alarms, { sensor: "ha:binary_sensor.pir", is: "presence", room: "Room 0" }] };
+    const rooms = Array.from({ length: HOME_ROOMS_MAX }, (_, at) => ({ id: `r${String(at + 1)}`, name: `Room ${String(at)}` }));
+    const before: HomePlaces = { rooms, sensors: [{ sensor: "ha:binary_sensor.pir", is: "presence", room: "Room 0" }] };
     const { place, home } = cellar({ home: before });
     for (const [asked, key] of [
       [{ sensor: "attic", room: "Room 0" }, "error.home.noSensor"],
-      [{ sensor: "floor", room: "Room 0" }, "error.home.fullOfThese"],
       [{ sensor: "hatch", room: "Room 99" }, "error.home.full"],
       [{ sensor: "hatch", room: " " }, "error.home.badRoom"],
       [{ sensor: "hatch", name: "a\nb" }, "error.home.badName"],
       [{ sensor: "hatch", is: "window" }, "error.home.nameFirst"],
-      [{ sensor: "who", room: "Room 0" }, "error.home.roomHasPresence"],
       [{ sensor: "who", name: "Radar" }, "error.home.roomOnly"],
       [{ sensor: "floor", is: "door" }, "error.home.notADoor"],
     ] as const)

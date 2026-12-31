@@ -84,6 +84,7 @@ describe("the tools a chat is told of", () => {
         devices: async () => [
           { ...one([pose, tool("tare"), tool("weigh", { exec: { class: "read" } })]), device, last: [], health: [], can },
         ],
+        faultsAlone: async () => [],
       } as unknown as DeviceReach;
       const tools = new ToolRegistry();
       registerReachTools(tools, reach, async () => []);

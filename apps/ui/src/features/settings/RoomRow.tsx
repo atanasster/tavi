@@ -1,4 +1,4 @@
-import { HomeNameSchema } from "@tavi/contracts";
+import { HOME_NAME_MAX, HomeNameSchema } from "@tavi/contracts";
 import { useState } from "react";
 
 import { useFormSubmit } from "../../hooks/use-action.js";
@@ -114,7 +114,7 @@ function NewRoom({
         }}
       >
         <Field label={t("settings.device.roomName")}>
-          <input name="room" value={name} maxLength={32} autoComplete="off" onChange={({ target }) => setName(target.value)} />
+          <input name="room" value={name} maxLength={HOME_NAME_MAX} autoComplete="off" onChange={({ target }) => setName(target.value)} />
         </Field>
         <Failure message={failure} />
         <div className="actions">

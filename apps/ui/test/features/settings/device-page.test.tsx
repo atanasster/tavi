@@ -480,21 +480,19 @@ describe("Settings → Home devices, a device's page", () => {
       // The room was saved: only what it left out is said, on the page.
       expect(view.querySelector("dialog")).toBeNull();
       expect(view.querySelector('[role="alert"]')).toBeNull();
-      expect(view.textContent).toContain("Not in that room: Moss. Another sensor measures the same there");
+      expect(view.textContent).toContain("Not in that room: Moss. The device has two of a kind");
       const all = await hardware({ at: "hall", home: homeOf([{ ...moss, room: "BATH" }]) });
       await pick(combo(all.view, "Room"), "Bath");
       expect(all.view.textContent).not.toContain("Not in that room");
     });
   });
 
-  it("keeps a place that is no room when a room is chosen, and has it changed by itself", async () => {
-    const { view, asked, press } = await hardware({ at: "hall", devices: [{ ...HALL, area: "By the window" }], home: homeOf([AIR]) });
+  it("stands in the room that is chosen for what it measures", async () => {
+    const { view, asked } = await hardware({ at: "hall", devices: [{ ...HALL, area: "Hall" }], home: homeOf([AIR]) });
     await pick(combo(view, "Room"), "Bath");
-    await fill(rowOf(view, "Where it stands").querySelector("input"), "On the shelf");
-    await press("Save");
     expect(asked).toEqual([
       { action: "room", id: "hall", room: "Bath" },
-      { action: "area", id: "hall", area: "On the shelf" },
+      { action: "area", id: "hall", area: "Bath" },
     ]);
   });
 

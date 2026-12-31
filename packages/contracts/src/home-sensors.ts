@@ -7,7 +7,7 @@ import { definedOnly } from "./util.js";
 
 /**
  * A home's sensors by name: which sensor is in which room and what it measures, as a person says it
- * (`sensor.home`), and what a named device's screen is sent of them. A source leaves out what its home system calls a
+ * (`home`), and what a named device's screen is sent of them. A source leaves out what its home system calls a
  * sensor, so without this nothing can be said of "the bedroom".
  */
 
@@ -104,30 +104,21 @@ export const SCREEN_ASKS = {
 export const HOME_ASKED_FOR_MS = 5 * 60_000;
 
 /** The most of each that a screen is sent, which is what a board keeps room for. */
-export const HOME_ROOMS_MAX = 12;
+export const HOME_ROOMS_SHOWN = 12;
 export const HOME_DOORS_MAX = 16;
 export const HOME_ALARMS_MAX = 16;
-/** Every reading of every room, whether somebody is there, and the doors and the alarms. */
-export const HOME_SENSORS_MAX = HOME_ROOMS_MAX * (HOME_READING_KINDS.length + HOME_OTHERS_MAX + 1) + HOME_DOORS_MAX + HOME_ALARMS_MAX;
 
-const NAME_MAX = 32;
+export const HOME_NAME_MAX = 32;
 const NAME_BYTES = 64;
 /** What a person calls a room or a sensor. */
-export const HomeNameSchema = shownText(NAME_MAX).refine((name) => utf8Bytes(name) <= NAME_BYTES, `at most ${String(NAME_BYTES)} bytes`);
+export const HomeNameSchema = shownText(HOME_NAME_MAX).refine(
+  (name) => utf8Bytes(name) <= NAME_BYTES,
+  `at most ${String(NAME_BYTES)} bytes`,
+);
 
 /** The picture beside a room's name. */
 export const HOME_PICTURES = ["sofa", "bed", "pot", "tub", "desk", "room"] as const;
 export type HomePicture = (typeof HOME_PICTURES)[number];
-
-/**
- * A sensor as its home system names it, with the source it is read through: `ha:binary_sensor.front_door`, `mqtt:sensor.hall`,
- * `matter:4/1`; or a reading of a device served by name, `device:greenhouse/coach/soil` (`boardSensorId`).
- */
-export const HomeSensorIdSchema = z
-  .string()
-  .regex(
-    /^(?:(?:ha|mqtt):[a-z][a-z0-9_]{0,63}\.[a-z0-9_]{1,190}|matter:\d{1,10}\/\d{1,5}|device:[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,30}[A-Za-z0-9_-])?(?:\/[A-Za-z0-9_.-]{1,32}){1,2})$/,
-  );
 
 /** What the readings of the devices served by name are placed under. */
 export const BOARD_SENSOR_SOURCE = "device";
@@ -157,18 +148,19 @@ export const HomeMeasureSchema = z.strictObject({
 });
 export type HomeMeasure = z.infer<typeof HomeMeasureSchema>;
 
-const NamedSensorSchema = z.strictObject({
-  sensor: HomeSensorIdSchema,
-  is: HomeSensorKindSchema,
+/** A sensor of the home by itself: which it is, what it measures or watches, and where. */
+export interface NamedSensor {
+  /** As its source names it (`HomeThingIdSchema`), with the part of a thing that has several (`partSensorId`). */
+  readonly sensor: string;
+  readonly is: HomeSensorKind;
   /** Of another kind, and of no known one. */
-  measure: HomeMeasureSchema.optional(),
-  room: HomeNameSchema.optional(),
+  readonly measure?: HomeMeasure;
+  readonly room?: string;
   /** What it is called where it is a door or an alarm: its room's name, when a person gives none. */
-  name: HomeNameSchema.optional(),
+  readonly name?: string;
   /** Another sensor of its source, which says how full its battery is. */
-  battery: HomeSensorIdSchema.optional(),
-});
-export type NamedSensor = z.infer<typeof NamedSensorSchema>;
+  readonly battery?: string;
+}
 
 /** For how long the history of a reading is kept: thirty days, and by the hour for a year. */
 export const HOME_HISTORY_KEEPS = ["month", "year"] as const;
@@ -201,59 +193,23 @@ export const HomeComfortableSchema = z.strictObject({
 });
 export type HomeComfortable = z.infer<typeof HomeComfortableSchema>;
 
-/** Why a home is not one, in the words of its schema. */
-export const HOME_SENSORS_MESSAGE =
-  "each room once, and each sensor once, in a room that is there, as many as a screen has room for, and one kind of reading in one unit";
-
-/**
- * What is comfortable in a room where it is not as in the rest of the home: a kind that is not in it is as there. `outside`:
- * nothing is, and it is called neither cool nor damp.
- */
-const ownComfort = { comfortable: HomeComfortableSchema.optional(), outside: z.literal(true).optional() };
-
-/** `sensor.home`: the rooms, in the order they are shown, and which sensor is what. */
-export const HomeSensorsSchema = z
-  .strictObject({
-    rooms: z.array(z.strictObject({ name: HomeNameSchema, picture: z.enum(HOME_PICTURES).optional(), ...ownComfort })).max(HOME_ROOMS_MAX),
-    sensors: z.array(NamedSensorSchema).max(HOME_SENSORS_MAX),
-    /** The kinds of reading that are remembered. Absent: none, for tavi remembers nothing of a home until a person says so. */
-    history: z
-      .strictObject({
-        kinds: z
-          .array(HomeReadingKindSchema)
-          .min(1)
-          .max(HOME_READING_KINDS.length + HOME_OTHERS_MAX),
-        keep: z.enum(HOME_HISTORY_KEEPS),
-      })
-      .optional(),
-    /** Absent, and of a kind that is not in it: `HOME_COMFORTABLE`. */
-    comfortable: HomeComfortableSchema.optional(),
-  })
-  .refine(({ rooms, sensors }) => {
-    const names = new Set(rooms.map(({ name }) => name));
-    const once = new Set(sensors.map(({ sensor, is }) => `${is} ${sensor}`));
-    /** One reading of a kind to a room: two would be two numbers with nothing between them. */
-    const inRoom = sensors.filter(({ is }) => homeShowOf(is) === is);
-    const places = new Set(inRoom.map(({ is, room }) => `${is} ${room ?? ""}`));
-    const of = (show: HomeShow): number => sensors.filter(({ is }) => homeShowOf(is) === show).length;
-    const others = sensors.filter(({ is }) => isOtherKind(is));
-    const kinds = new Set(others.map(({ is }) => is));
-    /** Two rooms are drawn beside each other: hundredths and grams would be two numbers with nothing between them. */
-    const units = new Set(others.map(({ is, measure }) => `${is} ${measure?.unit ?? ""}`));
-    return (
-      names.size === rooms.length &&
-      once.size === sensors.length &&
-      places.size === inRoom.length &&
-      inRoom.every(({ room }) => room !== undefined) &&
-      sensors.every(({ room, name }) => (room === undefined ? name !== undefined : names.has(room))) &&
-      of("doors") <= HOME_DOORS_MAX &&
-      of("alarms") <= HOME_ALARMS_MAX &&
-      sensors.every(({ is, measure }) => isOtherKind(is) === (measure !== undefined)) &&
-      kinds.size <= HOME_OTHERS_MAX &&
-      units.size === kinds.size
-    );
-  }, HOME_SENSORS_MESSAGE);
-export type HomeSensors = z.infer<typeof HomeSensorsSchema>;
+/** A room as what is drawn of it needs it. */
+export interface HomeSensorsRoom {
+  readonly name: string;
+  readonly also?: readonly string[] | undefined;
+  readonly picture?: HomePicture | undefined;
+  readonly comfortable?: HomeComfortable | undefined;
+  readonly outside?: true | undefined;
+}
+/** The home's sensors one by one, with its rooms in the order they are shown: how `Home` reads for whatever shows or remembers them (`placesOf`). */
+export interface HomeSensors {
+  readonly rooms: readonly HomeSensorsRoom[];
+  readonly sensors: readonly NamedSensor[];
+  /** The kinds of reading that are remembered. */
+  readonly history?: { readonly kinds: readonly HomeReadingKind[]; readonly keep: HomeHistoryKeep } | undefined;
+  /** Absent, and of a kind that is not in it: `HOME_COMFORTABLE`. */
+  readonly comfortable?: HomeComfortable | undefined;
+}
 
 /** Seconds since 1970, UTC; 0 where nobody knows when. */
 const seconds = z.number().int().min(0).max(4_294_967_295);
@@ -392,7 +348,7 @@ export type HomeShownMeasure = z.infer<typeof HomeShownMeasureSchema>;
 export const DeviceHomeSchema = z.strictObject({
   /** Of the other kinds that the rooms have. */
   measures: sinceDeviceProtocol(OTHERS_SINCE, z.array(HomeShownMeasureSchema).max(HOME_OTHERS_SHOWN).optional()),
-  rooms: z.array(HomeRoomSchema).max(HOME_ROOMS_MAX),
+  rooms: z.array(HomeRoomSchema).max(HOME_ROOMS_SHOWN),
   doors: z.array(HomeDoorSchema).max(HOME_DOORS_MAX),
   alarms: z.array(HomeAlarmSchema).max(HOME_ALARMS_MAX),
   /** Of which kinds it may ask for a chart: those that are remembered. */
@@ -406,7 +362,7 @@ export const DeviceHomeSchema = z.strictObject({
   /** The last day of each of those readings in short, once it is known. */
   days: z
     .array(HomeDaySchema)
-    .max(HOME_ROOMS_MAX * (HOME_READING_KINDS.length + HOME_OTHERS_SHOWN))
+    .max(HOME_ROOMS_SHOWN * (HOME_READING_KINDS.length + HOME_OTHERS_SHOWN))
     .optional(),
 });
 export type DeviceHome = z.infer<typeof DeviceHomeSchema>;
@@ -458,7 +414,7 @@ export const homeFactOf = (kind: HomeSensorKind): HomeSensorFact["is"] => (kind 
 
 /** A sign of life from a home's sensor, with what it says now where it does. */
 export interface HomeSensorSign {
-  /** As its source names it (`HomeSensorIdSchema`). */
+  /** As its source names it (`HomeThingIdSchema`). */
   readonly sensor: string;
   readonly fact?: HomeSensorFact;
   /** How long ago the sensor was heard. Absent where its home system holds the state and does not say since when. */

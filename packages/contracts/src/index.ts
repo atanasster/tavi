@@ -24,6 +24,8 @@ export * from "./device-pages.js";
 export * from "./home-charts.js";
 export * from "./home-history.js";
 export * from "./home-sensors.js";
+export * from "./home.js";
+export * from "./things.js";
 export * from "./html-text.js";
 export * from "./domain-sources.js";
 export * from "./robots.js";

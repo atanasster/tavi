@@ -59,7 +59,7 @@
 <text x="20" y="1058.0" xml:space="preserve"><tspan fill="#e6efea">sensor.learn = off (default)</tspan></text>
 <text x="20" y="1077.0" xml:space="preserve"><tspan fill="#e6efea">sensor.os = none (default)</tspan></text>
 <text x="20" y="1096.0" xml:space="preserve"><tspan fill="#e6efea">sensor.sources = none (default)</tspan></text>
-<text x="20" y="1115.0" xml:space="preserve"><tspan fill="#e6efea">sensor.home = none (default)</tspan></text>
+<text x="20" y="1115.0" xml:space="preserve"><tspan fill="#e6efea">home = none (default)</tspan></text>
 <text x="20" y="1134.0" xml:space="preserve"><tspan fill="#e6efea">motion.reflexes = stopOnPickup,expressive (default)</tspan></text>
 <text x="20" y="1153.0" xml:space="preserve"><tspan fill="#e6efea">memory = defaults (default)</tspan></text>
 <text x="20" y="1172.0" xml:space="preserve"><tspan fill="#e6efea">security.taint = enforce (default)</tspan></text>

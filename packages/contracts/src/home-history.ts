@@ -3,7 +3,7 @@ import type { AsyncRepository } from "./persistence-types.js";
 
 /**
  * What the home's readings were: for every ten minutes the lowest, the average and the highest, kept for thirty days, and
- * of the hours for a year where a person wants that. Only of the readings they turned it on for (`sensor.home`,
+ * of the hours for a year where a person wants that. Only of the readings they turned it on for (`home`,
  * `history`), and never of a door, an alarm or whether somebody is there. In UTC: a day of the home's is made of them as it
  * is shown.
  */

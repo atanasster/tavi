@@ -47,8 +47,8 @@ export const errors = {
   "error.home.needOwner": "Which sensor is in which room is said here while Tavi runs: start it with tavi serve",
   "error.home.badRoom": "A room has a name of 1 to 32 characters, on one line",
   "error.home.nothingToPlace": "{id} measures nothing that a room can have, by what was approved of it",
-  "error.home.roomHas": "{room} has another sensor already that measures the same. Take that one out first, or choose another room",
-  "error.home.full": "The home has {most} rooms already, which is as many as a screen has room for",
+  "error.home.full": "The home has {most} rooms already, which is as many as it can",
+  "error.home.manyThings": "The home has {most} things already, which is as many as it can",
   "error.home.otherUnit": "{reading} of {id} is in another unit than what the home has under that name already",
   "error.home.manyKinds": "The home has {most} kinds of its devices' own readings already, which is as many as it can",
   "error.home.screenFull": "{name} shows {most} kinds of its devices' own readings already, which is as many as it has room for",
@@ -61,8 +61,6 @@ export const errors = {
   "error.home.roomOnly": "{sensor} can only be given a room",
   "error.home.notADoor": "{sensor} is no door and no window",
   "error.home.nameFirst": "Give {sensor} a room or a name first",
-  "error.home.roomHasPresence": "{room} has another presence sensor already. Take that one out first, or choose another room",
-  "error.home.fullOfThese": "The home has {most} of these already, which is as many as it can",
   "error.home.notCorrected": "{reading} of {id} cannot be corrected, by what was approved of it",
   "error.home.tooFar":
     "{reading} of {id} can be corrected from {min} to {max} and no further. A difference that large has another cause, such as where the sensor sits",
@@ -206,7 +204,6 @@ export const errors = {
   "error.hardware.faultsUnread": "What is kept of the faults of {id} could not be read just now: try again",
   "error.hardware.notSpokenTo": "Nothing was said to {name} yet, so there is nothing to start afresh",
   "error.chat.notAfresh": "Something in this chat runs or waits for an answer: let it end, then start afresh",
-  "error.hardware.badArea": "A place is 1 to 40 characters on one line",
   "error.hardware.nothingWaits": `Nothing of {id} waits for you: see ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `That description of {id} does not wait: it is approved, or another came since. See ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
   "error.hardware.unreadable": "This Tavi cannot read what {id} says it is, so it cannot be approved",
@@ -686,8 +683,8 @@ export const errors = {
   "error.settings.sensorOs": "{value} is not a list of OS probes: give any of idle, mic, power and focus, comma-separated, or none",
   "error.settings.sensorSources":
     "{value} is not a list of sensor sources: add one with tavi sensor source add home-assistant --url <address> --entity <id>",
-  "error.settings.sensorHome":
-    "{at} does not say a home's rooms and sensors: name one with tavi sensor place <sensor> --is <kind> --room <room>",
+  "error.settings.home":
+    "{at} does not say a home's rooms and what is in them: name one with tavi sensor place <sensor> --is <kind> --room <room>",
   "error.settings.operatorName": 'operator.name takes one line of up to {max} characters, such as "Robin"',
   "error.settings.locale": "{value} is not a language Tavi speaks; use one of {locales}",
   "error.settings.onOff": "{value} is not on or off",

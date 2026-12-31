@@ -263,8 +263,9 @@ Actions:
   rename <id> <name>         Call a device something else. Its id, folder and
                              chat stay; the chat takes the name when the
                              device next speaks, unless you retitled it
-  area <id> [<place>]        Say where a device stands; with no place, that it
-                             stands nowhere in particular
+  area <id> [<place>]        Say which room a device stands in, by any of its
+                             names; one that is new is added to the home's. With
+                             no place, that it stands nowhere in particular
   about <id> [<sentence>]    Say what a device is in your own words, kept beside
                              its maker's sentence; with none, it is taken away.
                              Other chats read it to know what the device is; how
@@ -426,7 +427,8 @@ Options:
                              Never looser than its name or its maker asks for
   --pin, --unpin             (setting) Hold what was chosen here though it is
                              changed at the device, or do so no more
-  --area <place>             (accept) Where the device stands
+  --area <place>             (accept) The room the device stands in; added when
+                             it is new
   --about <sentence>         (accept) What it is, in your words
   --belongs household|<person>
                              (accept) Whose it is: see belongs

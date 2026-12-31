@@ -25,6 +25,7 @@ import {
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type {
+  ALL_OF_HOME,
   createPresenceDays,
   HomeLedger,
   HomeRemembered,
@@ -88,6 +89,7 @@ interface HomeDraws {
   readonly homeOf: typeof homeOf;
   readonly homePresenceOf: typeof homePresenceOf;
   readonly createPresenceDays: typeof createPresenceDays;
+  readonly ALL_OF_HOME: typeof ALL_OF_HOME;
   readonly homeRememberedOf: typeof homeRememberedOf;
   readonly homeChartOf: typeof homeChartOf;
   readonly homeChartFrom: typeof homeChartFrom;
@@ -409,7 +411,15 @@ export function createHomeScreens({
 
   /** Those that whoever asks may be told of in this workspace. */
   const mayRemember = (workspaceId: string, deviceId: string | undefined): readonly HomeRemembered[] =>
-    loaded === undefined || named?.workspaceId !== workspaceId ? [] : loaded.draws.homeRememberedOf(named.home, mayTell(deviceId));
+    loaded === undefined || named?.workspaceId !== workspaceId
+      ? []
+      : loaded.draws.homeRememberedOf(named.home, mayTell(deviceId), loaded.draws.ALL_OF_HOME);
+
+  /** The rooms that a device's screen is sent. */
+  const roomsOn = (deviceId: string): readonly string[] =>
+    loaded === undefined || named === undefined
+      ? []
+      : loaded.draws.homeOf(named.home, loaded.ledger, showsNow(deviceId)).rooms.map(({ name }) => name);
 
   const heardAt = ({ sensor, is }: Pick<LiveSensor, "sensor" | "is">): number | undefined => loaded?.ledger.now(sensor, is)?.heardAt;
   const behind = (workspaceId: string, may: readonly HomeShow[], { room, kinds }: HomeBehind): readonly LiveSensor[] =>
@@ -465,9 +475,11 @@ export function createHomeScreens({
           if (is !== "presence" || room === undefined || seen?.lost === false) return [];
           return [{ room, ...(seen?.heardAt === undefined ? {} : { heard: seconds(seen.heardAt) }) }];
         }),
-        home: loaded.draws.homeOf(home, ledger, may),
+        // On a screen there is room for less of it.
+        home: loaded.draws.homeOf(home, ledger, may, undefined, loaded.draws.ALL_OF_HOME),
         may,
-        remembered: loaded.draws.homeRememberedOf(home, may),
+        remembered: loaded.draws.homeRememberedOf(home, may, loaded.draws.ALL_OF_HOME),
+        also: home.rooms.flatMap(({ name, also = [] }) => also.map((one) => ({ name: one, room: name }))),
         devices: home.sensors.flatMap(({ sensor, is, room }) => {
           const name = devices.get(deviceOfSensor(sensor) ?? "")?.name;
           return name === undefined || room === undefined || !isReadingKind(is) || !may.includes(is) ? [] : [{ name, room }];
@@ -521,6 +533,8 @@ export function createHomeScreens({
       const watch = watching.get(deviceId);
       if (watch?.open !== true || watch.workspaceId !== workspaceId || watch.glass?.has() !== true) return false;
       keepFor(deviceId, kinds, subject);
+      // A home may have more rooms than its screen was sent.
+      if (subject !== undefined && !roomsOn(deviceId).includes(subject.room)) return false;
       // What is on the page is there before it is opened.
       tell();
       watch.glass.open(page);

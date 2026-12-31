@@ -25,7 +25,7 @@ import { openBoards } from "../../src/features/door/boards.js";
 import { openDoorCables } from "../../src/features/door/cables.js";
 import { openDoor } from "../../src/features/door/owner.js";
 import { hostCaller } from "../../src/features/people/caller.js";
-import { withDevices } from "../support/named-devices.js";
+import { ANY_ROOMS, withDevices } from "../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-plugged-" });
 afterEach(() => directories.cleanup());
@@ -166,6 +166,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
         joiner: undefined,
         rules: undefined,
         settings: undefined,
+        rooms: ANY_ROOMS,
         home: undefined,
         watches: undefined,
         pages: undefined,

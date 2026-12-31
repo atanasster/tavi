@@ -282,13 +282,11 @@ describe("a home's sensors on a device's screen", () => {
     // What only its description has a name for is told to a sidecar that knows of such, and to one from before nothing of it is.
     await tavi("device", "add", "attic");
     const before = await watcher(directory, "attic", 17);
-    const { value: named, revision } = await readSensorSetting(directory, "sensor.home", capture().io);
+    const { value: named, revision } = await readSensorSetting(directory, "home", capture().io);
     if (named === undefined) throw new Error("the home has no names");
     const measure = { title: "Pot", unit: "%", digits: 1 };
-    const soil = { sensor: "device:porch/air/soil", is: "of:soilMoisture", room: "Balcony", measure };
-    expect(await saveSensorSetting(directory, "sensor.home", { ...named, sensors: [...named.sensors, soil] }, revision, capture().io)).toBe(
-      EXIT.ok,
-    );
+    const soil = { id: "device:porch/air/soil", kind: "sensor", room: "Balcony", has: [{ is: "of:soilMoisture", measure }] };
+    expect(await saveSensorSetting(directory, "home", { ...named, things: [...named.things, soil] }, revision, capture().io)).toBe(EXIT.ok);
     for (const screen of ["hall", "attic"]) await tavi("device", "shows", screen, "--kinds", "humidity,of:soilMoisture");
     await says("soil", 31.54);
     await waitFor(() => hall.at(-1)?.rooms[0]?.others?.[0]?.now === 31.5);
@@ -326,7 +324,7 @@ describe("a home's sensors on a device's screen", () => {
       try {
         const { workspaceSettings, homeHistory } = store.asPort().repositories;
         const { settings } = await workspaceSettings.get("default");
-        const sensor = settings.sensorHome?.sensors[0]?.sensor ?? "";
+        const sensor = settings.home?.things[0]?.id ?? "";
         const stretches = await homeHistory.stretches("default", { sensor, is: "temperature" }, HOME_HISTORY_STEP_S, 0, 5e9);
         return stretches.flatMap(({ low, high }) => [low, high]);
       } finally {
@@ -386,7 +384,7 @@ describe("a home's sensors on a device's screen", () => {
       artifactsDirectory: join(directory, "artifacts"),
     });
     const { workspaceSettings, homeHistory } = store.asPort().repositories;
-    const sensor = (await workspaceSettings.get("default")).settings.sensorHome?.sensors[0]?.sensor ?? "";
+    const sensor = (await workspaceSettings.get("default")).settings.home?.things[0]?.id ?? "";
     const zone = (await workspaceSettings.get("default")).settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     const of = { sensor, is: "temperature" } as const;
     await homeHistory.add("default", [{ ...of, until: end + step, habit: { longestMs: 0, secondMs: 0, followedMs: 0 }, stretches }], end);
@@ -501,7 +499,7 @@ describe("a home's sensors on a device's screen", () => {
       artifactsDirectory: join(directory, "artifacts"),
     });
     const { workspaceSettings, homeHistory } = store.asPort().repositories;
-    const sensor = (await workspaceSettings.get("default")).settings.sensorHome?.sensors[0]?.sensor ?? "";
+    const sensor = (await workspaceSettings.get("default")).settings.home?.things[0]?.id ?? "";
     const of = { sensor, is: "temperature" } as const;
     const now = Math.floor(Date.now() / 1_000 / 3_600) * 3_600;
     const before = now - 40 * 86_400;

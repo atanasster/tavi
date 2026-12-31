@@ -6,7 +6,7 @@ import { SUPPORTED_LOCALES } from "./i18n.js";
 import { IdSchema } from "./ids.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
-import { DeviceShowsSchema } from "./home-sensors.js";
+import { DeviceShowsSchema, HomeNameSchema } from "./home-sensors.js";
 import type { HardwareManifestReview } from "./hardware-ipc.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { shownText } from "./shown-text.js";
@@ -33,8 +33,8 @@ export const DeviceHandleSchema = z
 /** What an id or a name is compared by: ids name folders, and some file systems ignore case; names tell chats apart, which case alone does not. */
 export const deviceKey = (text: string): string => text.normalize("NFC").toLowerCase();
 
-/** Where it stands, as people call the place. */
-export const DeviceAreaSchema = NamedDeviceNameSchema;
+/** The room it stands in, by its name in the home's one list of them (`Home`). */
+export const DeviceAreaSchema = HomeNameSchema;
 
 /** The longest sentence a person says of a device. */
 export const DEVICE_ABOUT_MAX = 240;

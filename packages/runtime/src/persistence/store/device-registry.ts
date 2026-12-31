@@ -137,6 +137,20 @@ const RELEASED_MAX = 256;
 /** A board that said it was reset stays listed, and its token is good for nothing all the same. */
 const NOT_RELEASED = "token_sha256 NOT IN (SELECT token_sha256 FROM tavi_device_released)";
 
+/** Has each device that stands in a room of `rooms` stand in what that is called now, or nowhere: all at once, for two rooms may trade names. */
+export function moveDevices(db: Database, rooms: ReadonlyMap<string, string | null>): void {
+  if (rooms.size === 0) return;
+  const standing = db.prepare("SELECT id, area FROM tavi_devices WHERE area IS NOT NULL").all() as {
+    readonly id: string;
+    readonly area: string;
+  }[];
+  const move = db.prepare("UPDATE tavi_devices SET area = ? WHERE id = ?");
+  for (const { id, area } of standing) {
+    const to = rooms.get(area);
+    if (to !== undefined) move.run(to, id);
+  }
+}
+
 /** The devices this owner serves, and the boards each is made of. */
 export class SqliteDeviceRegistry implements DeviceRegistryPort {
   readonly #db: () => Database;

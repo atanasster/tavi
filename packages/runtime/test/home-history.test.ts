@@ -1,4 +1,4 @@
-import type { HomeHistoryBatch, HomeSensors } from "@tavi/contracts";
+import { NO_HOME, withPlaces, type Home, type HomeHistoryBatch } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../src/persistence/store.js";
@@ -13,14 +13,17 @@ const NOW = Date.parse(AT) / 1_000;
 const DAY = 86_400;
 const HALL = { sensor: "ha:sensor.hall", is: "temperature" } as const;
 const BATH = { sensor: "ha:sensor.bath", is: "humidity" } as const;
-const HOME: HomeSensors = {
-  rooms: [{ name: "Hall" }, { name: "Bath" }],
+const HOME: Home = withPlaces(NO_HOME, {
+  rooms: [
+    { id: "r1", name: "Hall" },
+    { id: "r2", name: "Bath" },
+  ],
   sensors: [
     { ...HALL, room: "Hall" },
     { ...BATH, room: "Bath" },
   ],
   history: { kinds: ["temperature", "humidity"], keep: "month" },
-};
+});
 const batch = (of: typeof HALL | typeof BATH, at = NOW - 600): HomeHistoryBatch => ({
   ...of,
   until: at + 600,
@@ -50,10 +53,10 @@ describe("what is remembered of a home", () => {
 
   it("goes with the setting that asked for it, in one with it", () => {
     const { homeHistory, workspaceSettings, rows } = opened();
-    const set = (sensorHome: HomeSensors | undefined, expectedRevision: number) =>
+    const set = (home: Home | undefined, expectedRevision: number) =>
       workspaceSettings.set({
         workspaceId: "default",
-        settings: sensorHome === undefined ? {} : { sensorHome },
+        settings: home === undefined ? {} : { home },
         expectedRevision,
         actor: "operator",
         now: AT,
@@ -80,7 +83,7 @@ describe("what is remembered of a home", () => {
     const set = (keep: "month" | "year", expectedRevision: number) =>
       workspaceSettings.set({
         workspaceId: "default",
-        settings: { sensorHome: { ...HOME, history: { kinds: ["temperature"], keep } } },
+        settings: { home: { ...HOME, history: { kinds: ["temperature"], keep } } },
         expectedRevision,
         actor: "operator",
         now: AT,
@@ -127,5 +130,46 @@ describe("what is remembered of a home", () => {
       expect(ats(homeHistory)).toEqual([NOW - 600, NOW + 3_000]);
       expect(ats(homeHistory, 3_600)).toHaveLength(2);
     }
+  });
+
+  it("keeps a device in its room through another name, and in none once the room is gone", () => {
+    const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
+    stores.push(store);
+    const { devices, workspaceSettings } = store.asPort().repositories;
+    for (const [id, area] of [
+      ["hall-panel", "Hall"],
+      ["bath-panel", "Bath"],
+      ["shed-panel", "Shed"],
+    ] as const)
+      devices.add({ id, handle: id, name: id, area, about: null, approves: false }, AT);
+    const set = (home: Home, expectedRevision: number) =>
+      workspaceSettings.set({ workspaceId: "default", settings: { home }, expectedRevision, actor: "operator", now: AT });
+    const stand = (): unknown => devices.list().map(({ area }) => area);
+    const [hall, bath] = HOME.rooms;
+    if (hall === undefined || bath === undefined) throw new Error("not there");
+    set({ ...HOME, things: [] }, 0);
+    // Two that trade names at once.
+    set(
+      {
+        rooms: [
+          { ...hall, name: "Bath" },
+          { ...bath, name: "Hall" },
+        ],
+        things: [],
+      },
+      1,
+    );
+    expect(stand()).toEqual(["Bath", "Hall", "Shed"]);
+    set({ rooms: [{ ...hall, name: "Entrance" }], things: [] }, 2);
+    expect(stand()).toEqual(["Entrance", null, "Shed"]);
+    // Another workspace has no device in its rooms.
+    const other = { workspaceId: "other", actor: "operator", now: AT };
+    workspaceSettings.set({ ...other, settings: { home: { rooms: [{ ...hall, name: "Entrance" }], things: [] } }, expectedRevision: 0 });
+    workspaceSettings.set({ ...other, settings: {}, expectedRevision: 1 });
+    expect(stand()).toEqual(["Entrance", null, "Shed"]);
+    // Settings whose time cannot be read are replaced all the same, and the devices go by the home that was there.
+    store.handle.prepare("UPDATE tavi_workspace_settings SET updated_at = 'bad' WHERE workspace_id = 'default'").run();
+    set({ rooms: [{ ...hall, name: "Porch" }], things: [] }, 3);
+    expect(stand()).toEqual(["Porch", null, "Shed"]);
   });
 });

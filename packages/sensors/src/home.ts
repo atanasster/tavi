@@ -4,7 +4,7 @@ import {
   HOME_COMFORT_KINDS,
   HOME_DOORS_MAX,
   HOME_READING_KINDS,
-  HOME_ROOMS_MAX,
+  HOME_ROOMS_SHOWN,
   digitsThatFit,
   fromDigits,
   homeFactOf,
@@ -319,6 +319,22 @@ const heardOf = (at: number | undefined): number => Math.floor(secondsOf(at) / H
 /** No more than a screen can say, whatever a sensor sends. */
 const withinMost = (kind: HomeReadingKind, value: number): number => Math.min(readingMax(kind), Math.max(-readingMax(kind), value));
 
+/** How much of a home is told at most. */
+export interface HomeExtent {
+  readonly rooms: number;
+  readonly doors: number;
+  readonly alarms: number;
+}
+const ON_A_SCREEN: HomeExtent = { rooms: HOME_ROOMS_SHOWN, doors: HOME_DOORS_MAX, alarms: HOME_ALARMS_MAX };
+/** In a chat, which has room for all. */
+export const ALL_OF_HOME: HomeExtent = { rooms: Infinity, doors: Infinity, alarms: Infinity };
+
+/** The rooms with something of `shows` in them, `most` at most. */
+const roomsShown = ({ rooms, sensors }: HomeSensors, shows: readonly HomeShow[], most: number): HomeSensors["rooms"] => {
+  const used = new Set(sensors.flatMap(({ is, room }) => (homeShowOf(is) === is && shows.includes(homeShowOf(is)) ? [room] : [])));
+  return rooms.filter(({ name }) => used.has(name)).slice(0, most);
+};
+
 /** A room's reading that is remembered: whose chart a device that shows its kind may ask for. */
 export interface HomeRemembered {
   readonly room: string;
@@ -327,9 +343,13 @@ export interface HomeRemembered {
   /** Of a kind that Tavi has no word for. */
   readonly measure?: HomeMeasure;
 }
-export function homeRememberedOf(home: HomeSensors, shows: readonly HomeShow[]): readonly HomeRemembered[] {
+export function homeRememberedOf(
+  home: HomeSensors,
+  shows: readonly HomeShow[],
+  { rooms }: Pick<HomeExtent, "rooms"> = ON_A_SCREEN,
+): readonly HomeRemembered[] {
   const kinds = readingsInOrder(shows).filter((kind) => home.history?.kinds.includes(kind) === true);
-  return home.rooms.slice(0, HOME_ROOMS_MAX).flatMap(({ name }) =>
+  return roomsShown(home, shows, rooms).flatMap(({ name }) =>
     kinds.flatMap((reading) => {
       // The one whose reading the room shows (`homeOf`).
       const sensor = home.sensors.find(({ room, is }) => room === name && is === reading);
@@ -346,6 +366,28 @@ export const homePresenceOf = (home: HomeSensors, shows: readonly HomeShow[]): r
     ? home.sensors.flatMap(({ sensor, is, room }) => (is === "presence" && room !== undefined ? [{ sensor, room }] : []))
     : [];
 
+/** As many as there is room for, in their order: where there are more, those that matter now are among them. */
+const firstOf = <One>(all: readonly One[], most: number, matters: (one: One) => boolean): One[] => {
+  if (all.length <= most) return [...all];
+  const kept = new Set([...all.filter(matters), ...all.filter((one) => !matters(one))].slice(0, most));
+  return all.filter((one) => kept.has(one));
+};
+
+/** Who is in a room by all its presence sensors: somebody once any says so, and nobody only where each does. */
+function whoOf(sensors: readonly (HomeSensorNow | undefined)[]): HomeRoom["who"] {
+  const said = sensors.map((now) => (now === undefined || now.lost || now.fact.is !== "presence" ? undefined : now.fact.there));
+  if (said.includes(true)) return "somebody";
+  return said.length === 0 || said.includes(undefined) ? undefined : "nobody";
+}
+/** The same of a day, quarter by quarter (`PresenceDays.day`). */
+function dayOf(sensors: readonly (string | undefined)[]): string | undefined {
+  const [first, ...others] = sensors.filter((day) => day !== undefined);
+  if (first === undefined) return undefined;
+  return [...first]
+    .map((quarter, at) => ["1", "-"].find((one) => one === quarter || others.some((day) => day[at] === one)) ?? "0")
+    .join("");
+}
+
 /**
  * What a device that may show `shows` is sent of the home, with the days of presence that are noted: only those kinds, and of a room only what is measured there. A
  * room with nothing left to show is left out, as its name alone says that there is something.
@@ -355,6 +397,7 @@ export function homeOf(
   ledger: Pick<HomeLedger, "now">,
   shows: readonly HomeShow[],
   days?: Pick<PresenceDays, "day">,
+  most: HomeExtent = ON_A_SCREEN,
 ): DeviceHome {
   const may = new Set(shows);
   const named = home.sensors.filter(({ is }) => may.has(homeShowOf(is)));
@@ -367,9 +410,8 @@ export function homeOf(
     return its.length === 0 ? undefined : Object.fromEntries(its);
   };
 
-  const rooms = home.rooms.slice(0, HOME_ROOMS_MAX).flatMap(({ name, picture, comfortable: own, outside }): HomeRoom[] => {
+  const rooms = roomsShown(home, shows, most.rooms).flatMap(({ name, picture, comfortable: own, outside }): HomeRoom[] => {
     const here = named.filter(({ room, is }) => room === name && homeShowOf(is) === is);
-    if (here.length === 0) return [];
     const readings: Partial<Record<HomeKnownReading, number | null>> = {};
     const lost: Partial<Record<HomeKnownReading, number>> = {};
     for (const kind of HOME_READING_KINDS) {
@@ -396,9 +438,9 @@ export function homeOf(
     });
     const comfort = comfortOf(own);
     const hasComfort = HOME_COMFORT_KINDS.some((kind) => readings[kind] !== undefined);
-    const presence = here.find(({ is }) => is === "presence");
-    const who = presence === undefined ? undefined : nowOf(presence);
-    const day = presence === undefined || !may.has("presence-day") ? undefined : days?.day({ sensor: presence.sensor, room: name });
+    const presence = here.filter(({ is }) => is === "presence");
+    const who = whoOf(presence.map(nowOf));
+    const day = may.has("presence-day") ? dayOf(presence.map(({ sensor }) => days?.day({ sensor, room: name }))) : undefined;
     return [
       {
         name,
@@ -407,7 +449,7 @@ export function homeOf(
         ...(Object.keys(lost).length === 0 ? {} : { lost }),
         ...(others.length === 0 ? {} : { others }),
         ...(hasComfort && outside === true ? { outside } : hasComfort && comfort !== undefined ? { comfortable: comfort } : {}),
-        ...(who === undefined || who.lost || who.fact.is !== "presence" ? {} : { who: who.fact.there ? "somebody" : "nobody" }),
+        ...(who === undefined ? {} : { who }),
         ...(day === undefined ? {} : { was: day }),
       },
     ];
@@ -416,7 +458,6 @@ export function homeOf(
   const nameOf = ({ name, room }: NamedSensor): string => name ?? room ?? "";
   const doors = named
     .filter(({ is }) => is === "door" || is === "window")
-    .slice(0, HOME_DOORS_MAX)
     .map((sensor): HomeDoor => {
       const now = nowOf(sensor);
       const open = now !== undefined && !now.lost && valueOf(now.fact) === true;
@@ -431,7 +472,6 @@ export function homeOf(
 
   const alarms = named
     .filter((sensor): sensor is NamedSensor & { is: HomeAlarmKind } => (HOME_ALARM_KINDS as readonly string[]).includes(sensor.is))
-    .slice(0, HOME_ALARMS_MAX)
     .map((sensor): HomeAlarm => {
       const now = nowOf(sensor);
       const sounds = now !== undefined && valueOf(now.fact) === true;
@@ -457,8 +497,8 @@ export function homeOf(
   return {
     ...(measures.length === 0 ? {} : { measures }),
     rooms,
-    doors,
-    alarms,
+    doors: firstOf(doors, most.doors, ({ open }) => open),
+    alarms: firstOf(alarms, most.alarms, ({ state }) => state === "alarm"),
     ...(comfortable === undefined ? {} : { comfortable }),
   };
 }

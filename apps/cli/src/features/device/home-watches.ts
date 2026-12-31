@@ -1,25 +1,21 @@
 import {
   deviceOfSensor,
-  HOME_ALARMS_MAX,
-  HOME_DOORS_MAX,
-  HOME_ROOMS_MAX,
   homeFactOf,
   HomeNameSchema,
-  homeShowOf,
   isReadingKind,
   keyedError,
   type DeviceRecord,
   type DeviceWatch,
   type HardwarePayload,
   type HardwareWatches,
-  type HomeSensors,
+  type HomePlaces,
   type HomeStateKind,
   type NamedSensor,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { statesOf } from "../sensor/boards.js";
-import { roomIn, withoutEmpty } from "../sensor/home-rooms.js";
+import { roomIn } from "../sensor/home-rooms.js";
 import type { StateNow } from "../sensor/states.js";
 import { approvedOf } from "./declared.js";
 import type { HomePartDependencies } from "./home-part.js";
@@ -39,9 +35,9 @@ type PlaceAsked = Extract<HardwarePayload, { readonly action: "place" }>;
 export type WatchesAsked = Extract<HardwarePayload, { readonly action: "watches" }> | PlaceAsked;
 type Watched = ReturnType<typeof statesOf>[number];
 
-const NOTHING: HomeSensors = { rooms: [], sensors: [] };
+const NOTHING: HomePlaces = { rooms: [], sensors: [] };
 const isOpening = (is: string): is is "door" | "window" => is === "door" || is === "window";
-const placeOf = (home: HomeSensors, { sensor, is }: Pick<Watched, "sensor" | "is">): NamedSensor | undefined =>
+const placeOf = (home: HomePlaces, { sensor, is }: Pick<Watched, "sensor" | "is">): NamedSensor | undefined =>
   home.sensors.find((one) => one.sensor === sensor && homeFactOf(one.is) === homeFactOf(is));
 
 /** Which sensor of the device is meant; a board's name may be left out where no other has one that is called so. */
@@ -62,7 +58,7 @@ function nameOf(said: string | null | undefined, before: string | undefined): st
 }
 
 /** `home` with that sensor where and what was asked; what was not asked of it stays. Without a room and a name it is in none. */
-function placed(home: HomeSensors, deviceId: string, watched: readonly Watched[], one: Watched, asked: PlaceAsked): HomeSensors {
+function placed(home: HomePlaces, deviceId: string, watched: readonly Watched[], one: Watched, asked: PlaceAsked): HomePlaces {
   const isPresence = one.is === "presence";
   if (isPresence && typeof asked.name === "string") throw keyedError("INVALID_INPUT", "error.home.roomOnly", { sensor: one.id });
   if (asked.is !== undefined && !isOpening(one.is)) throw keyedError("INVALID_INPUT", "error.home.notADoor", { sensor: one.id });
@@ -77,19 +73,12 @@ function placed(home: HomeSensors, deviceId: string, watched: readonly Watched[]
   const others = there.filter(({ sensor }) => sensor !== one.sensor);
   if (room === undefined && name === undefined) {
     if (asked.is !== undefined) throw keyedError("CONFLICT", "error.home.nameFirst", { sensor: one.id });
-    return withoutEmpty({ ...home, sensors: others });
+    return { ...home, sensors: others };
   }
-  if (isPresence && others.some((other) => other.is === "presence" && other.room === room))
-    throw keyedError("CONFLICT", "error.home.roomHasPresence", { room: room ?? "" });
   const is: HomeStateKind = asked.is ?? (before !== undefined && isOpening(before.is) ? before.is : one.is);
-  const most = isOpening(is) ? HOME_DOORS_MAX : HOME_ALARMS_MAX;
-  if (!isPresence && others.filter((other) => homeShowOf(other.is) === homeShowOf(is)).length >= most)
-    throw keyedError("CONFLICT", "error.home.fullOfThese", { most: String(most) });
   const now: NamedSensor = { sensor: one.sensor, is, ...definedOnly({ room, name, battery: before?.battery }) };
   const at = there.findIndex(({ sensor }) => sensor === one.sensor);
-  const next = withoutEmpty({ ...home, rooms, sensors: at < 0 ? [...others, now] : others.toSpliced(at, 0, now) });
-  if (next.rooms.length > HOME_ROOMS_MAX) throw keyedError("CONFLICT", "error.home.full", { most: String(HOME_ROOMS_MAX) });
-  return next;
+  return { ...home, rooms, sensors: at < 0 ? [...others, now] : others.toSpliced(at, 0, now) };
 }
 
 export function homeWatches({ registry, home, changeHome, states, now }: HomeWatchesDependencies) {

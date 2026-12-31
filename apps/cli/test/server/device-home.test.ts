@@ -112,17 +112,15 @@ describe("a device among the home's sensors, from a page", () => {
       { room: "Garden" },
       {},
     ]);
-    const kept = async () => (await repositories.workspaceSettings.get("default")).settings.sensorHome;
+    const kept = async () => (await repositories.workspaceSettings.get("default")).settings.home;
     expect(await kept()).toEqual({
-      rooms: [{ name: "Garden" }],
-      sensors: [
-        { sensor: "device:pool/surface", is: "temperature", room: "Garden" },
-        { sensor: "device:pool/over_it", is: "humidity", room: "Garden" },
+      rooms: [{ id: "r1", name: "Garden" }],
+      things: [
+        { id: "device:pool/surface", kind: "sensor", room: "Garden", has: [{ is: "temperature" }] },
+        { id: "device:pool/over_it", kind: "sensor", room: "Garden", has: [{ is: "humidity" }] },
         {
-          sensor: "device:pool/cloudy",
-          is: "of:turbidity",
-          room: "Garden",
-          measure: { title: "Cloudiness", unit: "[NTU]", digits: 1 },
+          ...{ id: "device:pool/cloudy", kind: "sensor", room: "Garden" },
+          has: [{ is: "of:turbidity", measure: { title: "Cloudiness", unit: "[NTU]", digits: 1 } }],
         },
       ],
     });
@@ -139,9 +137,9 @@ describe("a device among the home's sensors, from a page", () => {
     expect(await otherwise({ outside: true })).toEqual([{ room: "Garden", comfortable: { humidity: [40, 80] }, outside: true }]);
     expect(await otherwise({ outside: false, humidity: null })).toEqual([]);
     expect(await ask({ action: "comfortable", room: "Shed", outside: true })).toMatchObject(refusal("error.home.notInRoom"));
-    // Another name for the room takes the readings along, and one with another case is the one there is.
+    // A room that is named another way is the one there is, and one that the readings left stays a room.
     expect((await ask({ action: "room", room: "garden" })).result["rooms"]).toEqual(["Garden"]);
-    expect((await ask({ action: "room", room: "Terrace" })).result["rooms"]).toEqual(["Terrace"]);
+    expect((await ask({ action: "room", room: "Terrace" })).result["rooms"]).toEqual(["Garden", "Terrace"]);
     // What one turns on takes nothing away that another did.
     expect((await ask({ action: "remember", on: ["humidity"] })).result["history"]).toEqual({
       kinds: ["temperature", "humidity"],
@@ -149,9 +147,15 @@ describe("a device among the home's sensors, from a page", () => {
     });
     await ask({ action: "remember", off: ["humidity", "temperature"] });
     await ask({ action: "comfortable", temperature: null });
-    expect(await kept()).toMatchObject({ rooms: [{ name: "Terrace" }] });
-    expect(Object.keys((await kept()) ?? {}).toSorted()).toEqual(["rooms", "sensors"]);
-    expect((await ask({ action: "room", room: null })).result["rooms"]).toEqual([]);
+    expect(await kept()).toMatchObject({ rooms: [{ name: "Garden" }, { name: "Terrace" }] });
+    expect(Object.keys((await kept()) ?? {}).toSorted()).toEqual(["rooms", "things"]);
+    expect((await ask({ action: "room", room: null })).result["readings"]).toMatchObject([
+      { id: "surface" },
+      { id: "over_it" },
+      { id: "cloudy" },
+      {},
+    ]);
+    expect((await kept())?.things).toEqual([]);
     expect(await ask({ action: "room", room: "" })).toMatchObject(refusal("error.home.badRoom"));
   });
 
@@ -183,11 +187,41 @@ describe("a device among the home's sensors, from a page", () => {
     expect(await ask({ action: "screen", screen: "attic", on: true })).toMatchObject(refusal("error.hardware.unknown"));
   });
 
-  it("is in no room that has another sensor of its kind", async () => {
+  it("stands in one of the home's rooms, by any of its names, which is added where it is new and goes on through another name", async () => {
+    const { ask, repositories, terminal } = await home();
+    const area = async (): Promise<unknown> => {
+      const listed = (await terminal.ask("hardware", { action: "list" })) as unknown as {
+        readonly result: { readonly devices: readonly { readonly id: string; readonly area: unknown }[] };
+      };
+      return listed.result.devices.find(({ id }) => id === "pool")?.area;
+    };
+    expect(await ask({ action: "area", area: " Garden " })).toMatchObject({ ok: true });
+    expect(await area()).toBe("Garden");
+    const kept = async () => await repositories.workspaceSettings.get("default");
+    const { settings, revision } = await kept();
+    expect(settings.home?.rooms).toEqual([{ id: "r1", name: "Garden" }]);
+    await repositories.workspaceSettings.set({
+      workspaceId: "default",
+      settings: { ...settings, home: { rooms: [{ id: "r1", name: "Yard", also: ["Garden"] }], things: [] } },
+      expectedRevision: revision,
+      actor: "operator",
+      now: "2026-12-30T10:00:00.000Z",
+    });
+    expect(await ask({ action: "area", area: "garden" })).toMatchObject({ ok: true });
+    expect(await area()).toBe("Yard");
+    expect((await kept()).settings.home?.rooms).toHaveLength(1);
+  });
+
+  it("shares a room with another of its kind", async () => {
     const { ask, adds } = await home();
     await adds("tub", "Tub", { ...POOL, device: { model: "tub-stick" } });
     await ask({ action: "room", room: "Bath" });
-    expect(await ask({ id: "tub", action: "room", room: "bath" })).toMatchObject(refusal("error.home.roomHas"));
+    expect((await ask({ id: "tub", action: "room", room: "bath" })).result["readings"]).toMatchObject([
+      { room: "Bath" },
+      { room: "Bath" },
+      { room: "Bath" },
+      {},
+    ]);
   });
 
   it("is put right by what a better thermometer shows, measured first, and is as its maker has it again", async () => {

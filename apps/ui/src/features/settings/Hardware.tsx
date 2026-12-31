@@ -359,6 +359,7 @@ export function Hardware({
             units={unitsWaiting}
             devices={devices}
             takers={data?.takers}
+            rooms={data?.rooms ?? []}
             accept={accept}
             decline={decline}
             describe={describe}
@@ -473,6 +474,7 @@ export function Hardware({
           }}
           devices={devices}
           takers={data?.takers}
+          rooms={data?.rooms ?? []}
           accept={async (unit, how) => andClose(await accept(unit, how))}
           decline={async (unit) => andClose(await decline(unit))}
           describe={describe}

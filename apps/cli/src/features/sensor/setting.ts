@@ -6,7 +6,7 @@ import type { CliIo } from "../../cli/io.js";
 import { configCommand } from "../config/client.js";
 
 /** The settings a sensor command reads and writes back whole: the home systems, and the home's rooms and sensors. */
-const SETTING_OF = { "sensor.sources": "sensorSources", "sensor.home": "sensorHome" } as const;
+const SETTING_OF = { "sensor.sources": "sensorSources", home: "home" } as const;
 type SensorSetting = keyof typeof SETTING_OF;
 type SettingValue<Key extends SensorSetting> = WorkspaceSettingsAnswer["settings"][(typeof SETTING_OF)[Key]];
 

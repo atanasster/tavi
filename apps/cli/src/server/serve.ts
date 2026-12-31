@@ -190,6 +190,8 @@ import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
 import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boards.js";
+import { changeHome, deviceRooms, type HomeChange } from "../features/sensor/change-home.js";
+import { sensorsEdited } from "../features/sensor/home-rooms.js";
 import type { HomePartDependencies } from "../features/device/home-part.js";
 import { statesNow, type StateNow } from "../features/sensor/states.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
@@ -254,6 +256,8 @@ import {
   parseCommandPayload,
   RESERVED_OPERATION_KEY_MESSAGE,
   DEFAULT_WORKSPACE_ID,
+  type HomePlaces,
+  placesOf,
   HOUSEHOLD_PRINCIPAL_ID,
   DEVICES_READ_TOOL_ID,
   localeOf,
@@ -268,7 +272,6 @@ import {
   type ClientEvent,
   type DeviceWatchedCamera,
   type DeviceDisplayResult,
-  type HomeSensors,
   type ServedDeviceInfo,
   deviceOfChat,
   type DeviceQosLevel,
@@ -1668,7 +1671,7 @@ function letGoOfSources(device: ServedDevice, here: readonly (string | undefined
 }
 
 /** The home's sensors as each owner's person named them, while `tavi.sensors` is on: whose readings are the home's too. */
-const namedHomes = new WeakMap<TaviRuntime, HomeSensors>();
+const namedHomes = new WeakMap<TaviRuntime, HomePlaces>();
 
 /** What each owner's home is told of the boards of its devices. */
 const homeBoards = new WeakMap<TaviRuntime, BoardSensors>();
@@ -3130,30 +3133,11 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
   cameraToolWithdrawals.set(runtime, runtime.tools.registerBatch([registration]));
 }
 
-/** How often a change of the home is made anew where somebody else changed a setting meanwhile. */
-const HOME_CHANGE_TRIES = 5;
-/** Keeps what `edit` makes of the home as it is now (`sensor.home`), whatever else is changed of the workspace's settings at that moment. */
-async function changeSensorHome(
-  runtime: TaviRuntime,
-  workspaceId: string,
-  edit: (home: HomeSensors) => HomeSensors,
-  actor: string,
-): Promise<void> {
-  const { workspaceSettings } = runtime.store.asPort().repositories;
-  for (let tries = 1; ; tries += 1) {
-    const { settings, revision } = await workspaceSettings.get(workspaceId);
-    const sensorHome = edit(settings.sensorHome ?? { rooms: [], sensors: [] });
-    try {
-      await workspaceSettings.set({
-        ...{ workspaceId, settings: { ...settings, sensorHome }, expectedRevision: revision },
-        ...{ actor, now: runtime.clock.now() },
-      });
-      return;
-    } catch (error) {
-      if (!(error instanceof TaviError && error.code === "CONFLICT") || tries >= HOME_CHANGE_TRIES) throw error;
-    }
-  }
-}
+/** What changes the home of `workspaceId` for `actor` (`changeHome`). */
+const homeChangeOf = (runtime: TaviRuntime, workspaceId: string, actor: string): HomeChange => ({
+  ...{ settings: runtime.store.asPort().repositories.workspaceSettings, workspaceId, actor },
+  now: () => runtime.clock.now(),
+});
 
 /** What a device's readings are called in the home follows its description, as a person approves another. */
 function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () => void {
@@ -3170,7 +3154,9 @@ function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () =>
       const approved = await approvedOf(runtime.devices, device);
       const home = namedHomes.get(runtime);
       if (home === undefined || renewed(home, id, approved) === home) return;
-      await changeSensorHome(runtime, state.target.workspaceId, (now) => renewed(now, id, approved), "device");
+      await changeHome(homeChangeOf(runtime, state.target.workspaceId, "device"), (now) =>
+        sensorsEdited(now, (places) => renewed(places, id, approved)),
+      );
       await refreshSensorSources(runtime, state);
     };
     void renew().catch((error: unknown) =>
@@ -3201,12 +3187,13 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   const workspaceId = state.target.workspaceId;
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
   const on = await sensorsOn(runtime);
-  if (on && settings.sensorHome !== undefined) namedHomes.set(runtime, settings.sensorHome);
+  const home = settings.home === undefined ? undefined : placesOf(settings.home);
+  if (on && home !== undefined) namedHomes.set(runtime, home);
   else namedHomes.delete(runtime);
   // Before anything is read, so that the first reading is written down too.
-  await homeHistoryOf(runtime).named(workspaceId, settings.sensorHome, on);
+  await homeHistoryOf(runtime).named(workspaceId, home, on);
   await startSensorSources(runtime, on ? (settings.sensorSources ?? {}) : {}, {
-    home: settings.sensorHome,
+    home,
     now: () => new Date(runtime.clock.now()),
     monotonicMs,
     readSecret: runtime.readSecret,
@@ -3215,8 +3202,8 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
       if (isAlarm) alarmSoundedOn(runtime, workspaceId);
     },
   });
-  homeScreensOf(runtime).named(workspaceId, on ? settings.sensorHome : undefined);
-  if (on && settings.sensorHome !== undefined && !runtime.tools.has(HOME_TOOL_ID))
+  homeScreensOf(runtime).named(workspaceId, on ? home : undefined);
+  if (on && home !== undefined && !runtime.tools.has(HOME_TOOL_ID))
     registerHomeTool(runtime.tools, {
       screens: homeScreensOf(runtime),
       deviceOf: async (context) => {
@@ -5193,7 +5180,7 @@ async function dispatchCommand(
                   accountsOn,
                   watched: async (device) => await watchedNow(runtime, state, device),
                   listened,
-                  rooms: settings.sensorHome?.rooms.map(({ name }) => name) ?? [],
+                  rooms: settings.home?.rooms.map(({ name }) => name) ?? [],
                 },
                 viewer,
                 principalId,
@@ -5778,8 +5765,10 @@ async function dispatchCommand(
           };
       }
       // A home system added, changed or removed is connected to, or let go, from now; and a sensor that was named is read.
-      if (answer.ok && (value.key === "sensorSources" || value.key === "sensorHome") && value.action !== "get")
+      if (answer.ok && (value.key === "sensorSources" || value.key === "home") && value.action !== "get") {
+        if (value.key === "home") await runtime.devices.roomsChanged();
         await refreshSensorSources(runtime, state);
+      }
       // A camera listed or taken off is in camera.look's description from the next turn.
       if (answer.ok && value.key === "cameraListed" && value.action !== "get") await offerCameraTool(runtime, state);
       return answer;
@@ -6026,12 +6015,12 @@ async function dispatchCommand(
       const ofHome: Pick<HomePartDependencies, "registry" | "now" | "home" | "changeHome"> = {
         registry: runtime.devices,
         now: () => runtime.clock.now(),
-        home: async () => ({
-          home: (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.sensorHome,
-          reads: await sensorsOn(runtime),
-        }),
+        home: async () => {
+          const { home } = (await repositories.workspaceSettings.get(state.target.workspaceId)).settings;
+          return { home: home === undefined ? undefined : placesOf(home), reads: await sensorsOn(runtime) };
+        },
         changeHome: async (edit) => {
-          await changeSensorHome(runtime, state.target.workspaceId, edit, actorOf(caller));
+          await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), (home) => sensorsEdited(home, edit));
           await refreshSensorSources(runtime, state);
         },
       };
@@ -6088,6 +6077,10 @@ async function dispatchCommand(
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
           faults: faultsOf(runtime),
+          rooms: deviceRooms(
+            homeChangeOf(runtime, DEFAULT_WORKSPACE_ID, actorOf(caller)),
+            async () => await refreshSensorSources(runtime, state),
+          ),
           watches: homeWatches({ ...ofHome, states }),
           home: homePart({
             ...ofHome,

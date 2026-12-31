@@ -26,6 +26,7 @@ import {
   type HardwarePages,
   type HardwareRules,
   type HardwareSettings,
+  DEFAULT_WORKSPACE_ID,
   keyedError,
   type HardwarePermitted,
   type HardwarePlugged,
@@ -50,6 +51,7 @@ import {
   type BoardCable,
   unitWords,
 } from "@tavi/contracts";
+import { deviceRooms } from "../sensor/change-home.js";
 import { settingText } from "./setting-words.js";
 import { ruleText, suggestionText } from "./rule-words.js";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
@@ -511,6 +513,10 @@ async function changeHardware(
           rules: undefined,
           settings: undefined,
           faults: undefined,
+          rooms: deviceRooms({
+            ...{ settings: repositories.workspaceSettings, workspaceId: DEFAULT_WORKSPACE_ID },
+            ...{ actor: "operator", now: nowTimestamp },
+          }),
           home: undefined,
           watches: undefined,
           pages: undefined,

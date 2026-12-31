@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HOME_ROOMS_MAX } from "@tavi/contracts";
+import { HOME_ROOMS_MAX, type Home } from "@tavi/contracts";
+import { readSensorSetting, saveSensorSetting } from "../../../src/features/sensor/setting.js";
+import { withDevices } from "../../support/named-devices.js";
 import { capture, delay, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -409,14 +411,14 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     expect(() => parsed("home", "now")).toThrow();
   });
 
-  it("give the home's sensors their places, in rooms that come and go with them", async () => {
+  it("give the home's sensors their places, in rooms that stand by themselves", async () => {
     const dataDirectory = directories.create();
     const run = async (options: Record<string, unknown>) => {
       const io = capture();
       const code = await sensorCliCommand({ dataDirectory, ...options } as never, io.io);
       return { code, out: io.out(), err: io.err() };
     };
-    expect((await run({ action: "home" })).out).toContain("No sensor has a place yet");
+    expect((await run({ action: "home" })).out).toContain("Nothing has a place yet");
     const early = await run({ action: "place", sensor: "sensor.kitchen", is: "temperature", room: "Kitchen" });
     expect(early, early.err).toMatchObject({ code: EXIT.ok });
     expect(early.out).toBe(
@@ -431,12 +433,62 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     expect((await run({ action: "home" })).out).toBe(
       'Спалня (bed)\n  temperature: mqtt:sensor.bed\nKitchen\n  temperature: ha:sensor.kitchen\n  water "Sink": mqtt:binary_sensor.sink, battery mqtt:sensor.sink\nIn no room\n  door "Gate": matter:4/1\n',
     );
-    // Placed again, it is changed; and a room is there for as long as something is in it.
+    // Placed again, it is changed; and a room that nothing is in any more is still a room.
     await run({ action: "place", sensor: "ha:sensor.kitchen", is: "temperature", room: "Спалня 2" });
     await run({ action: "unplace", sensor: "sensor.bed" });
-    const home = JSON.parse((await run({ action: "home", format: "json" })).out) as { rooms: unknown[]; sensors: unknown[] };
-    expect(home.rooms).toEqual([{ name: "Kitchen" }, { name: "Спалня 2" }]);
-    expect(home.sensors).toHaveLength(3);
+    const home = JSON.parse((await run({ action: "home", format: "json" })).out) as { rooms: unknown[]; things: unknown[] };
+    expect(home.rooms).toEqual([
+      { id: "r2", name: "Спалня", picture: "bed" },
+      { id: "r1", name: "Kitchen" },
+      { id: "r3", name: "Спалня 2" },
+    ]);
+    expect(home.things).toHaveLength(3);
+  });
+
+  it("add, name and take out rooms, each by any of its names", async () => {
+    const parsed = (...argv: string[]) => parseArgs(["sensor", "room", ...argv]);
+    expect(parsed("Hall", "--add", "--also", "Хол, the lounge")).toMatchObject({
+      sensor: { action: "room", room: "Hall", add: true, also: ["Хол", "the lounge"] },
+    });
+    expect(parsed("Hall", "--also", "none")).toMatchObject({ sensor: { also: [] } });
+    expect(parsed("Hall", "--remove")).toMatchObject({ sensor: { remove: true } });
+    expect(() => parsed("Hall")).toThrow(/needs --add/);
+    expect(() => parsed("Hall", "--remove", "--at", "1")).toThrow(/no other flag/);
+    expect(() => parsed("Hall", "--add", "--rename", "Loft")).toThrow(/leave --rename out/);
+
+    const dataDirectory = directories.create();
+    const run = async (options: Record<string, unknown>) => {
+      const io = capture();
+      const code = await sensorCliCommand({ dataDirectory, action: "room", ...options } as never, io.io);
+      return { code, out: io.out(), err: io.err() };
+    };
+    expect((await run({ room: "Hall", add: true, also: ["Хол", "lounge"] })).out).toBe("Hall (also Хол, lounge)\n");
+    await withDevices(dataDirectory, async (registry) => {
+      await registry.add("panel", "Panel");
+      await registry.place("panel", "Hall");
+    });
+    await run({ action: "place", sensor: "sensor.hall", is: "temperature", room: "хол" });
+    // Its other names are its own, and a device goes with it as it is renamed.
+    expect((await run({ room: "Lounge", rename: "Living room", picture: "sofa" })).out).toBe(
+      "Living room (also Хол, lounge; sofa)\n  temperature: ha:sensor.hall\n",
+    );
+    const stands = async () => await withDevices(dataDirectory, (registry) => registry.get("panel")?.area);
+    expect(await stands()).toBe("Living room");
+    for (const [options, why] of [
+      [{ room: "ХОЛ", add: true }, 'there is a room "Living room" already'],
+      [{ room: "Attic", at: 1 }, "add it with --add"],
+      [{ room: "Attic", add: true, also: ["lounge"] }, '"lounge" is the room "Living room" already'],
+      [{ room: "Attic", add: true, also: ["attic"] }, "it does not fit"],
+      [{ room: "Living room", remove: true }, "is not empty: ha:sensor.hall"],
+    ] as const) {
+      const refused = await run(options);
+      expect(refused.code, refused.err).toBe(EXIT.usage);
+      expect(refused.err).toContain(why);
+    }
+    await run({ action: "unplace", sensor: "sensor.hall" });
+    expect((await run({ room: "lounge", remove: true })).out).toContain("Nothing has a place yet");
+    expect(await stands()).toBeNull();
+    expect((await run({ room: "Lamps", add: true })).out).toContain('"Lamps" is also what a kind of thing is called');
   });
 
   it("place a sensor of a device served by name, by its board or of one that is one thing", async () => {
@@ -468,7 +520,7 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     }
   });
 
-  it("refuse what has no place, and a second reading of a kind in one room", async () => {
+  it("refuse what has no place", async () => {
     const dataDirectory = directories.create();
     const run = async (options: Record<string, unknown>) => {
       const io = capture();
@@ -477,13 +529,10 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     };
     await run({ action: "place", sensor: "sensor.kitchen", is: "temperature", room: "Kitchen" });
     for (const [options, why] of [
-      [
-        { action: "place", sensor: "sensor.oven", is: "temperature", room: "Kitchen" },
-        "has a temperature sensor already, ha:sensor.kitchen",
-      ],
       [{ action: "place", sensor: "sensor.oven", is: "temperature", name: "Oven" }, "--room"],
       [{ action: "place", sensor: "binary_sensor.sink", is: "water" }, "--name"],
       [{ action: "place", sensor: "The Sink", is: "water", name: "Sink" }, "is not a sensor"],
+      [{ action: "place", sensor: "hue:lamp-4", is: "water", name: "Sink" }, "is not a sensor"],
       [{ action: "place", sensor: "binary_sensor.sink", is: "water", name: "s".repeat(33) }, "1 to 32 characters"],
       [{ action: "place", sensor: "binary_sensor.sink", is: "water", name: "水".repeat(22) }, "at most 64 bytes"],
       [{ action: "place", sensor: "4/1", is: "water", name: "Sink", battery: "4/2" }, "no battery is read from a Matter server"],
@@ -495,6 +544,26 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
       expect(refused.err).toContain(why);
     }
   });
+
+  it("keep the name and the battery of one that is given another kind, and a room by one name once", async () => {
+    const dataDirectory = directories.create();
+    const run = async (options: Record<string, unknown>) => {
+      const io = capture();
+      const code = await sensorCliCommand({ dataDirectory, ...options } as never, io.io);
+      return { code, out: io.out(), err: io.err() };
+    };
+    const sink = { action: "place", sensor: "binary_sensor.sink" };
+    await run({ ...sink, is: "water", name: " Sink ", battery: "sensor.sink_battery" });
+    await run({ ...sink, is: "smoke" });
+    const kept = async () => JSON.parse((await run({ action: "home", format: "json" })).out) as Record<string, unknown>;
+    expect(await kept()).toMatchObject({
+      things: [{ name: "Sink", battery: "ha:sensor.sink_battery", has: [{ is: "water" }, { is: "smoke" }] }],
+    });
+    await run({ action: "room", room: " Hall ", add: true, also: ["Lobby"] });
+    expect(await run({ action: "room", room: "Hall", rename: "Lobby" })).toMatchObject({ code: EXIT.ok });
+    expect((await kept())["rooms"]).toEqual([expect.objectContaining({ name: "Lobby" })]);
+    expect((await kept())["rooms"]).not.toEqual([expect.objectContaining({ also: expect.anything() })]);
+  }, 120_000);
 
   it("remember the readings a person chose, for as long as they said, and none before", async () => {
     expect(parseArgs(["sensor", "history", "--kinds", "temperature,co2", "--keep", "year"])).toMatchObject({
@@ -577,24 +646,25 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     // Every command opens the store three times, and this runs over a dozen: more than the suite's 30 s on a busy machine.
   }, 120_000);
 
-  it("change a door to a window, and move the last sensor of a room to a new one where there is room for no more", async () => {
+  it("change a door to a window, and say when there is room for no more rooms", async () => {
     const dataDirectory = directories.create();
     const run = async (options: Record<string, unknown>) => {
       const io = capture();
       const code = await sensorCliCommand({ dataDirectory, format: "json", ...options } as never, io.io);
-      expect(code, io.err()).toBe(EXIT.ok);
-      return JSON.parse(io.out()) as { rooms: { name: string }[]; sensors: { is: string }[] };
+      return { code, out: io.out(), err: io.err() };
     };
-    for (let room = 1; room <= HOME_ROOMS_MAX; room += 1)
-      await run({ action: "place", sensor: `sensor.t${String(room)}`, is: "temperature", room: `Room ${String(room)}` });
-    const moved = await run({ action: "place", sensor: "sensor.t1", is: "temperature", room: "Attic" });
-    expect(moved.rooms).toHaveLength(HOME_ROOMS_MAX);
-    expect(moved.rooms.at(-1)).toEqual({ name: "Attic" });
     await run({ action: "place", sensor: "binary_sensor.bath", is: "door", name: "Bath" });
-    const home = await run({ action: "place", sensor: "binary_sensor.bath", is: "window", name: "Bath" });
-    expect(home.sensors.filter(({ is }) => is === "door" || is === "window")).toEqual([
-      { sensor: "ha:binary_sensor.bath", is: "window", name: "Bath" },
-    ]);
-    // A sensor for each room the home may have, each command opening the store three times: more than the suite's 30 s.
-  }, 120_000);
+    const window = JSON.parse((await run({ action: "place", sensor: "binary_sensor.bath", is: "window", name: "Bath" })).out) as Home;
+    expect(window.things).toEqual([{ id: "ha:binary_sensor.bath", kind: "sensor", name: "Bath", has: [{ is: "window" }] }]);
+    const rooms = Array.from({ length: HOME_ROOMS_MAX }, (_, at) => ({ id: `r${String(at + 1)}`, name: `Room ${String(at)}` }));
+    const { io } = capture();
+    const { revision } = await readSensorSetting(dataDirectory, "home", io);
+    expect(await saveSensorSetting(dataDirectory, "home", { ...window, rooms }, revision, io)).toBe(EXIT.ok);
+    for (const more of [
+      { action: "place", sensor: "sensor.t1", is: "temperature", room: "Attic" },
+      { action: "room", room: "Attic", add: true },
+    ])
+      expect(await run(more)).toMatchObject({ code: EXIT.usage, err: expect.stringContaining("40 rooms already") });
+    expect(await run({ action: "place", sensor: "sensor.t1", is: "temperature", room: "room 7" })).toMatchObject({ code: EXIT.ok });
+  });
 });

@@ -8,7 +8,7 @@ import {
   type DeviceRecord,
   type HomeHistoryStretch,
   type HomePage,
-  type HomeSensors,
+  type HomePlaces,
   type LinkServerMessage,
 } from "@tavi/contracts";
 import * as draws from "@tavi/sensors";
@@ -67,7 +67,7 @@ async function planted(more: readonly object[] = []) {
   const hub = draws.createSensorHub({ monotonicMs: () => clock.ms, wallMs });
   const plant = { id: "plant", name: "Plant", parts: [], shows: [], showsAsked: [] } as unknown as DeviceRecord;
   let panel = { id: "panel", name: "Panel", parts: [], shows: [], showsAsked: [] } as unknown as DeviceRecord;
-  let home: HomeSensors = { rooms: [], sensors: [] };
+  let home: HomePlaces = { rooms: [], sensors: [] };
   const calls: string[] = [];
   const wants: unknown[] = [];
   const part = homePart({

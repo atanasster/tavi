@@ -10,7 +10,7 @@ import { hostCaller } from "../../../src/features/people/caller.js";
 import type { DeviceRegistry } from "../../../src/features/device/registry.js";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
-import { NO_PORTS, withDevices } from "../../support/named-devices.js";
+import { ANY_ROOMS, NO_PORTS, withDevices } from "../../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-manifests-" });
 afterEach(() => directories.cleanup());
@@ -59,6 +59,7 @@ async function served(
             joiner: undefined,
             rules: undefined,
             settings: undefined,
+            rooms: ANY_ROOMS,
             home: undefined,
             watches: undefined,
             pages: undefined,

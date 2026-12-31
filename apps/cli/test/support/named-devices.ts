@@ -2,7 +2,16 @@ import type { AsyncPersistenceRepositories } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 
 import { withStore } from "../../src/cli/store.js";
+import { roomIn } from "../../src/features/sensor/home-rooms.js";
+import type { DeviceRooms } from "../../src/features/sensor/change-home.js";
 import { openDeviceRegistry, type DeviceRegistry, type DeviceRegistryOptions } from "../../src/features/device/registry.js";
+
+/** A home that has every room that is named. */
+export const ANY_ROOMS: DeviceRooms = {
+  names: async () => ["Hall"],
+  meant: async (said) => roomIn({ rooms: [] }, said).name,
+  check: async (said) => void roomIn({ rooms: [] }, said),
+};
 
 /** Runs `work` on the devices of `directory`, while no owner has it. */
 export async function withDevices<T>(

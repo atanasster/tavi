@@ -6,7 +6,7 @@ import {
   HOME_DOORS_MAX,
   HOME_OTHERS_SHOWN,
   HOME_READING_KINDS,
-  HOME_ROOMS_MAX,
+  HOME_ROOMS_SHOWN,
   HOME_TITLE_MAX,
   LINK_HOME_PIECE_BYTES,
   LINK_HOME_PIECES_MAX,
@@ -31,7 +31,7 @@ describe("a home as it is sent to a board", () => {
           unit: letter.repeat(32 / letter.length),
         })),
         comfortable: { temperature: [19.5, 24.5], humidity: [30, 60] },
-        rooms: Array.from({ length: HOME_ROOMS_MAX }, (_, which) => ({
+        rooms: Array.from({ length: HOME_ROOMS_SHOWN }, (_, which) => ({
           name: name(which),
           picture: "room",
           temperature: -21.4,

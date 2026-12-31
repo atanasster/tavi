@@ -31,7 +31,7 @@ import type { StandingSetting } from "../device/settings.js";
 import { hourly } from "./hourly.js";
 
 /**
- * The sensors of the devices served by name, as sensors of the home (`sensor.home`): a person gives one its room as they do
+ * The sensors of the devices served by name, as sensors of the home (`home`): a person gives one its room as they do
  * a home system's, and from then on it is shown, remembered and told as any other is. What a sensor is comes from the
  * manifest they approved, and nothing here knows of one device or another. How a door, an alarm and somebody's presence are
  * is kept also of one with no room: a leak is one wherever it is.
@@ -153,7 +153,7 @@ export function signOfBoard(
 }
 
 /** `home` with what `deviceId`'s readings are called and how fine they are as its description has it now; the same one where nothing is another. */
-export function renewed(home: HomeSensors, deviceId: string, approved: KnownBoards["approved"]): HomeSensors {
+export function renewed<Of extends HomeSensors>(home: Of, deviceId: string, approved: KnownBoards["approved"]): Of {
   const now = new Map(
     [...approved].flatMap(([board, manifest]) =>
       readingsOf(manifest).map((reading) => [boardSensorId(deviceId, board, reading.id), reading] as const),

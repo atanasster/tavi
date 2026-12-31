@@ -57,6 +57,7 @@ import type { HomePart } from "./home-part.js";
 import type { HomeWatches } from "./home-watches.js";
 import { DEVICE_SIGNALS_SOURCE } from "./last-heard.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
+import type { DeviceRooms } from "../sensor/change-home.js";
 import { namedDeviceFolder } from "./named.js";
 import type { PagesOwner } from "./pages.js";
 import { permitsOf, setPermit, type PermitRepositories } from "./permits.js";
@@ -123,6 +124,8 @@ export interface HardwareDependencies {
   readonly rules: Pick<DeviceRules, "shown" | "offers" | "add" | "remove"> | undefined;
   /** What the devices are set to; undefined as `pair` is. */
   readonly settings: Pick<DeviceSettings, "shown" | "change"> | undefined;
+  /** The rooms of the home, which a device stands in one of. */
+  readonly rooms: DeviceRooms;
   /** The devices among the home's sensors; undefined as `pair` is. */
   readonly home: HomePart | undefined;
   /** Its doors, alarms and presence sensors among them; undefined as `pair` is. */
@@ -381,13 +384,21 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         makersDeviceName(readable, unit.client),
         registry.list().map((device) => device.name),
       );
+    if (asked.area !== undefined) await deps.rooms.check(asked.area);
     const accepted = await registry.accept(unit.id, {
       ...place,
-      into: { id: idOf(asked.id, name), name, area: asked.area, about: asked.about, by: deps.by },
+      into: { id: idOf(asked.id, name), name, about: asked.about, by: deps.by },
     });
-    const device = await keptAs(accepted);
+    // Once it is in: a room that is new is not to stay behind where it was refused.
+    const device = await keptAs(asked.area === undefined ? accepted : await stands(accepted.id, asked.area));
     const given = belongs === undefined ? await sharedFromTheStart(device) : await registry.belongs(device.id, belongs);
     return { ok: true, result: { device: await shown(given), board } };
+  };
+  /** Has a device stand in the room that is meant, which somebody may rename at that moment. */
+  const stands = async (id: string, said: string): Promise<DeviceRecord> => {
+    const device = await registry.place(id, await deps.rooms.meant(said));
+    const { area } = device;
+    return area === null || (await deps.rooms.names()).includes(area) ? device : await registry.place(id, await deps.rooms.meant(said));
   };
   /** The devices a person approved the description for that a unit says it has. */
   const sameAs = ({ manifest }: JoinUnit): readonly string[] =>
@@ -469,6 +480,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
             devices: await Promise.all(registry.list().map(shown)),
             ...definedOnly({ door: await deps.door() }),
             takers: await takers(),
+            rooms: await deps.rooms.names(),
           },
         };
       case "show": {
@@ -642,8 +654,12 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (!begun) return refuseKeyed("CONFLICT", "error.chat.notAfresh");
         return { ok: true, result: { device: await shown(device) } };
       }
-      case "area":
-        return await changed(registry.place(payload.id, payload.area));
+      case "area": {
+        const { id, area } = payload;
+        // Before a room is added for it.
+        if (registry.get(id) === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        return await changed(area === null ? registry.place(id, null) : stands(id, area));
+      }
       case "about":
         return await changed(registry.tell(payload.id, payload.about));
       case "belongs": {

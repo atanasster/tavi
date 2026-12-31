@@ -1,5 +1,6 @@
 import type { WorkspaceSettingsRepositoryPort } from "./internal-contracts.js";
 import {
+  DEFAULT_WORKSPACE_ID,
   HUB_MODE_KEY,
   IdSchema,
   PersonSchema,
@@ -14,10 +15,14 @@ import {
   type WorkspaceSettingsRecord,
   parseOrThrow,
   homeHistoryKept,
+  movedRooms,
+  NO_HOME,
+  placesOf,
 } from "@tavi/contracts";
 import { isRecord } from "@tavi/contracts/util";
 
 import type { Database } from "./sqlite-loader.js";
+import { moveDevices } from "./store/device-registry.js";
 import { forgetHomeHistory } from "./store/home-history.js";
 
 interface WorkspaceSettingsRow {
@@ -119,7 +124,9 @@ export class SqliteWorkspaceSettingsRepository implements WorkspaceSettingsRepos
       const stored = this.#store.handle
         .prepare("SELECT settings_json FROM tavi_workspace_settings WHERE workspace_id = ?")
         .get(workspaceId) as { readonly settings_json: string } | undefined;
-      const document = { ...unknownKeys(stored === undefined ? {} : storedDocument(stored.settings_json)), ...settings };
+      const kept = stored === undefined ? {} : storedDocument(stored.settings_json);
+      const before = knownSettings(kept).home;
+      const document = { ...unknownKeys(kept), ...settings };
       this.#store.handle
         .prepare(
           `INSERT INTO tavi_workspace_settings (workspace_id, settings_json, revision, actor, updated_at)
@@ -129,7 +136,10 @@ export class SqliteWorkspaceSettingsRepository implements WorkspaceSettingsRepos
         )
         .run({ workspaceId, settingsJson: JSON.stringify(document), revision: current + 1, actor, now });
       // What is not remembered of the home any more goes with the setting that said so, whether an owner runs or not.
-      forgetHomeHistory(this.#store.handle, workspaceId, homeHistoryKept(settings.sensorHome));
+      forgetHomeHistory(this.#store.handle, workspaceId, homeHistoryKept(placesOf(settings.home ?? NO_HOME)));
+      // And a device that stands in a room goes on standing there when it is called another name, and nowhere once it is gone.
+      // The devices are the household's, whose home is this workspace's.
+      if (workspaceId === DEFAULT_WORKSPACE_ID) moveDevices(this.#store.handle, movedRooms(before, settings.home));
       return this.get(workspaceId);
     });
   }

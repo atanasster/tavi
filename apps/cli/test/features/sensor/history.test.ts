@@ -7,7 +7,9 @@ import {
   instantForLocalTime,
   type HomeHistoryStretch,
   type HomeReadingKind,
-  type HomeSensors,
+  type HomePlaces,
+  NO_HOME,
+  withPlaces,
 } from "@tavi/contracts";
 import { DatabaseClient } from "@tavi/runtime";
 import { createSensorHub, joinedStretches, type SensorHub } from "@tavi/sensors";
@@ -31,8 +33,12 @@ const ZONE = "Europe/Sofia";
 const QUICK = "ha:sensor.quick";
 const STEADY = "ha:sensor.steady";
 const DYING = "ha:sensor.dying";
-const HOME: HomeSensors = {
-  rooms: [{ name: "Kitchen" }, { name: "Bedroom" }, { name: "Hall" }],
+const HOME: HomePlaces = {
+  rooms: [
+    { id: "r1", name: "Kitchen" },
+    { id: "r2", name: "Bedroom" },
+    { id: "r3", name: "Hall" },
+  ],
   sensors: [
     { sensor: QUICK, is: "temperature", room: "Kitchen" },
     { sensor: STEADY, is: "temperature", room: "Bedroom" },
@@ -66,18 +72,18 @@ async function owner(databasePath: string) {
     },
     tick: () => timers.forEach((run) => run()),
     /** The home as a person has it now: saved, and the owner told. */
-    async wants(home: HomeSensors | undefined): Promise<void> {
+    async wants(home: HomePlaces | undefined): Promise<void> {
       const { revision } = await repositories.workspaceSettings.get("default");
       await repositories.workspaceSettings.set({
         workspaceId: "default",
-        settings: home === undefined ? {} : { sensorHome: home },
+        settings: home === undefined ? {} : { home: withPlaces(NO_HOME, home) },
         expectedRevision: revision,
         actor: "operator",
         now: new Date(clock.wall).toISOString(),
       });
       await history?.named("default", home, true);
     },
-    async start(home: HomeSensors | undefined = HOME) {
+    async start(home: HomePlaces | undefined = HOME) {
       // Another process: its monotonic clock begins again.
       clock.mono = 5_000;
       const made = createSensorHub({ monotonicMs: () => clock.mono, wallMs: () => clock.wall });
@@ -284,7 +290,7 @@ describe("a week of a home, written down", () => {
 
 describe("what an owner remembers of a home's readings", () => {
   const AT = Date.parse("2026-12-03T12:00:00.000Z");
-  const opened = async (home?: HomeSensors) => {
+  const opened = async (home?: HomePlaces) => {
     const made = await owner(join(directories.create("tavi-home-history-"), "tavi.sqlite"));
     made.clock.wall = AT;
     await made.start(home);

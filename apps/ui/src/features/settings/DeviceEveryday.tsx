@@ -101,9 +101,6 @@ export function DeviceRooms({
   const now = isOne ? placed[0] : (area ?? undefined);
   /** Those that the last room chosen did not take. */
   const [left, setLeft] = useState<readonly DeviceReading[]>([]);
-  // Where it stands may be a place that is no room, as "By the window": that is not the room's to change.
-  const isPlace = isOne && area !== null && area !== now && !rooms.includes(area);
-  const place = useSetting(area ?? "", async (next) => await stand(next === "" ? null : next));
   const help = isOne
     ? now === undefined
       ? area === null
@@ -116,9 +113,9 @@ export function DeviceRooms({
   const save = async (room: string | null): Promise<Outcome<unknown>> => {
     const put = isOne ? await changeHome({ action: "room", room }) : undefined;
     if (put?.ok === false) return put;
-    // The room may have another of the same kind: what was left out for that has a room of its own to choose below.
+    // It may have two of a kind, or more kinds than the home keeps: what was left out for that has a room of its own to choose below.
     setLeft(room === null || put === undefined ? [] : leftOut(room, put.value.readings));
-    return room === area || isPlace ? { ok: true, value: undefined } : await stand(room);
+    return room === area ? { ok: true, value: undefined } : await stand(room);
   };
   return (
     <>
@@ -136,16 +133,6 @@ export function DeviceRooms({
           <p className="setting-help">{t("settings.device.leftOut", { readings: left.map((one) => called(one, readings)).join(", ") })}</p>
         )}
       </div>
-      {isPlace ? (
-        <TextRow
-          label={t("settings.hardware.place")}
-          setting={place}
-          name="place"
-          autoComplete="off"
-          maxLength={NAME_MAX}
-          valid={() => true}
-        />
-      ) : null}
       {isOne
         ? null
         : placeable.map((one) => {
