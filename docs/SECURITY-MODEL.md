@@ -90,8 +90,13 @@ The first match wins:
    round that asks you.
 
 A `critical` call is asked even when a rule or grant allows it, and so is an
-`askWhenTainted` call in a tainted chat. A run nobody attends refuses what
-steps 3 to 5 would ask. A schedule's fire never creates or changes schedules
+`askWhenTainted` call in a tainted chat. One call is judged as if the chat had
+read nothing: the one that Tavi's own code takes from a person's whole
+message, typed or said to a device, with no model ("kitchen lights off", [HOME.md](HOME.md#plain-sentences-without-a-model)).
+Forwarded and quoted words, and a message with a file, are never read so. A device
+does such a change at once, with no turn, where these rules allow the call outright, nobody has to
+be asked about that light or plug, its chat has the tool, and no plugin checks calls (`tool.check`). A run
+nobody attends refuses what steps 3 to 5 would ask. A schedule's fire never creates or changes schedules
 or routines, and neither does a worker it spawns: such a call is denied
 whatever an allow rule or grant says. Its `--allow` list may name only their
 read-only tools (`schedules.list`, `schedules.history`, `routines.get`,

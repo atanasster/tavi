@@ -1,12 +1,12 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { gunzipSync } from "node:zlib";
 
 import type { HomeSensorFact, ThingHears, ThingTrait, ThingValue } from "@tavi/contracts";
-import { needsPosix, THING_PROVIDER_KEEPS, waitFor } from "@tavi/test-support";
+import { needsPosix, temporaryDirectories, THING_PROVIDER_KEEPS, waitFor } from "@tavi/test-support";
 import { WebSocket } from "ws";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -19,7 +19,8 @@ const WITHIN_MS = 10_000;
 /** The Matter server as Tavi runs it, and pretend things on this computer's own network. */
 describe.skipIf(needsPosix(import.meta.url))("things that speak Matter, with their server", () => {
   // Short, as a socket's path may be.
-  const folder = mkdtempSync("/tmp/tavi-matter-");
+  const directories = temporaryDirectories({ prefix: "tavi-matter-" });
+  const folder = directories.create();
   const children: ChildProcess[] = [];
   const run = (args: readonly string[]): ChildProcess => {
     const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "ignore"] });
@@ -71,7 +72,7 @@ describe.skipIf(needsPosix(import.meta.url))("things that speak Matter, with the
   }, 150_000);
   afterAll(() => {
     for (const child of children) child.kill("SIGKILL");
-    rmSync(folder, { recursive: true, force: true });
+    directories.cleanup();
   });
 
   for (const { name, holds } of THING_PROVIDER_KEEPS)

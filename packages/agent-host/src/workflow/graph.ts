@@ -46,7 +46,7 @@ export async function listCheckpoints(
   return rows;
 }
 
-/** The task graph: first, model, approve, tools, review and finalize, and the edges between them. */
+/** The task graph: first, model, approve, tools, review, settle and finalize, and the edges between them. */
 export function buildWorkflowGraph(
   nodes: {
     readonly firstNode: WorkflowNode;
@@ -54,11 +54,12 @@ export function buildWorkflowGraph(
     readonly approveNode: WorkflowNode;
     readonly toolsNode: WorkflowNode;
     readonly reviewNode: WorkflowNode;
+    readonly settleNode: WorkflowNode;
     readonly finalizeNode: WorkflowNode;
   },
   saver: BaseCheckpointSaver,
 ) {
-  const { firstNode, modelNode, approveNode, toolsNode, reviewNode, finalizeNode } = nodes;
+  const { firstNode, modelNode, approveNode, toolsNode, reviewNode, settleNode, finalizeNode } = nodes;
   const pendingOf = (state: unknown): number => {
     const parsed = AgentStateDataSchema.safeParse(state);
     return parsed.success ? parsed.data.pendingToolCalls.length : 0;
@@ -69,6 +70,7 @@ export function buildWorkflowGraph(
     .addNode("approve", approveNode)
     .addNode("tools", toolsNode)
     .addNode("review", reviewNode)
+    .addNode("settle", settleNode)
     .addNode("finalize", finalizeNode)
     // A new admission with calls to run before its first model step (`firstCalls`) starts at `first`; any other
     // starts at the model, as before.
@@ -101,7 +103,15 @@ export function buildWorkflowGraph(
     })
     .addEdge("approve", "tools")
     .addEdge("tools", "review")
-    .addEdge("review", "model")
+    // A first call that answers the turn by itself (`settles`) ends it, unless it did not run: then the model is asked.
+    .addConditionalEdges("review", (state) => {
+      const parsed = AgentStateDataSchema.safeParse(state);
+      return parsed.success && parsed.data.settling !== null ? "settle" : "model";
+    })
+    .addConditionalEdges("settle", (state) => {
+      const parsed = AgentStateDataSchema.safeParse(state);
+      return parsed.success && parsed.data.phase !== "running" ? "finalize" : "model";
+    })
     .addEdge("finalize", END);
 
   // The compiled graph type is an implementation detail of this factory.

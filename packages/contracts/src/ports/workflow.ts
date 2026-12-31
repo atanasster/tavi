@@ -119,9 +119,9 @@ export interface AdmitInput {
   readonly executionPolicy?: TaskExecutionPolicy /**
    * Tools the turn runs itself before its first model step, as if the model had called them (`FIRST_CALL_TOOLS`,
    * at most `MAX_FIRST_CALLS`): the same permission check, hooks, labels, history and image window. Set only by the
-   * owner — a device's "what do you see?", a message's photos — never from a client's payload. A call the turn is
-   * not offered is dropped; one that fails is shown to the model as its failed result. Not a model step. Ignored on
-   * a resume.
+   * owner — a device's "what do you see?", a message's photos, a plain "kitchen light off" — never from a client's
+   * payload. A call the turn is not offered is dropped; one that fails is shown to the model as its failed result. Not
+   * a model step: one that `settles` ends the turn with no such step at all. Ignored on a resume.
    */;
   readonly firstCalls?: readonly FirstCall[];
   /**

@@ -3509,7 +3509,7 @@ tavi home [<action>] [options]
 ```
 
 #### Actions
-- `list`: What there is, by room, and how each is; those that wait for a room come last, with their id. It is what `tavi home` alone does.
+- `list`: What there is, by room, and how each is; those that wait for a room come last, with their id. It is what `tavi home` alone does. It also says how many changes chats and devices made since Tavi started, [without a model](HOME.md#plain-sentences-without-a-model) and with one.
 - `on [<name>]`, `off [<name>]`: Switch one thing, or with `--room` the lights of a room. It waits two seconds for each to say that it did it, prints what became of each, and exits 1 where one did not.
 - `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.

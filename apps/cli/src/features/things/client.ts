@@ -53,7 +53,7 @@ function lineOf(thing: ThingNow): string {
   return `  ${terminalText(name ?? id)} (${what}): ${how.length === 0 ? "says nothing yet" : how.join(", ")}${isNew === true || name === undefined ? `  ${id}` : ""}\n`;
 }
 
-function printList({ things, down }: ThingsList, io: CliIo): void {
+function printList({ things, down, changed }: ThingsList, io: CliIo): void {
   const placed = things.filter(({ isNew }) => isNew !== true);
   const waiting = things.filter(({ isNew }) => isNew === true);
   if (things.length === 0) io.stdout("Nothing is in your home yet.\n");
@@ -62,6 +62,9 @@ function printList({ things, down }: ThingsList, io: CliIo): void {
   if (waiting.length > 0)
     io.stdout(`Waiting for a room: tavi home place <id> --room <room> --name <name>\n${waiting.map(lineOf).join("")}`);
   for (const by of down) io.stdout(`${by} cannot be reached now.\n`);
+  const { bySentence, byModel } = changed;
+  if (bySentence + byModel > 0)
+    io.stdout(`Changed from chats and boards since Tavi started: ${String(bySentence)} at once, ${String(byModel)} by the model.\n`);
 }
 
 const END_WORDS = {

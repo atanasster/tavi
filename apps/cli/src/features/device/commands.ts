@@ -236,13 +236,20 @@ async function weightsOf(locale: Locale): Promise<CommandWeights> {
 }
 
 /** The longest utterance read as a command: a command is a few words. */
-const MAX_COMMAND_CHARS = 120;
+export const MAX_COMMAND_CHARS = 120;
 
 /**
  * A number written with a separator between its digits ("0.5", "1,5", "1:30"): `commandText` makes the separator a
  * space, so its parts would read as two numbers.
  */
 const SEPARATED_DIGITS = /\d[.,:]\d/u;
+
+/** Which of the home's classes (`home.…`) `cut` is, which is `text` with the home's names cut out; undefined for any other, and where the model abstains. */
+export async function homeClassOf(text: string, cut: string, locale: Locale): Promise<string | undefined> {
+  if (SEPARATED_DIGITS.test(text) || cut === "") return undefined;
+  const cls = readCommandClass(await weightsOf(locale), cut)?.cls;
+  return cls?.startsWith("home.") === true ? cls : undefined;
+}
 
 /**
  * `text`'s command in `locale`, or undefined: the model abstained, its slots did not read cleanly, or it has a number

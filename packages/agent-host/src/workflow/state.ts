@@ -113,6 +113,7 @@ export const GraphState = new StateSchema({
   turnSteers: AgentStateDataSchema.shape.turnSteers,
   /** The calls a new admission runs before its first model step: written by the admission, emptied by `first`. */
   firstCalls: AgentStateDataSchema.shape.firstCalls,
+  settling: AgentStateDataSchema.shape.settling,
   pendingToolCalls: AgentStateDataSchema.shape.pendingToolCalls,
   pendingToolAttemptId: AgentStateDataSchema.shape.pendingToolAttemptId,
   toolDisclosureRequired: AgentStateDataSchema.shape.toolDisclosureRequired,

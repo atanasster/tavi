@@ -286,6 +286,7 @@ export function namedDeviceDependencies(
     | "captions"
     | "cards"
     | "heardOnce"
+    | "homeSaid"
   > & {
     readonly warn: DeviceChatDependencies["warn"];
   },
@@ -340,6 +341,8 @@ export function namedDeviceDependencies(
       captions: own.captions,
       cards: own.cards,
       heardOnce: own.heardOnce,
+      homeSaid: own.homeSaid,
+      warn: own.warn,
     }),
     sensors: sensorStateOf(device),
     sensorHub: async () => await sensorHubOf(device),

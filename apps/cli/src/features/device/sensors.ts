@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DOOR_SOUND_LABELS, SENSOR_EVENTS, isSensorKind, type DeviceChimeName, type VoiceSector } from "@tavi/contracts";
+import { DOOR_SOUND_LABELS, SENSOR_EVENTS, isSensorKind, type DeviceChimeName, type FirstCall, type VoiceSector } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { writeFileAtomicAsync } from "@tavi/node-kit";
@@ -28,6 +28,8 @@ export interface SensorState {
   readonly effects: Map<string, SensorEffect>;
   /** The answers the newest spoken commands were given, by operation key: a retry is answered alike and moves nothing. */
   readonly commands: Map<string, DeviceAnswer>;
+  /** Those about the home's lights that are being done now, by operation key: they wait for other devices and for the lamp. */
+  readonly saying: Map<string, Promise<DeviceAnswer | { readonly firstCall: FirstCall } | undefined>>;
   /** The last turn a sensor started, until a person's next utterance: stopped then if it is still the one running. */
   lastTurn: { readonly home: string; readonly operationKey: string } | undefined;
   /** The kinds the sidecar said it can report (`settings`' `capabilities`), when it said. */
@@ -61,6 +63,7 @@ function createSensorState(): SensorState {
     paused: false,
     effects: new Map(),
     commands: new Map(),
+    saying: new Map(),
     lastTurn: undefined,
     capabilities: undefined,
     lastActed: undefined,

@@ -48,6 +48,7 @@ export function createBeginAfresh(
               signedInBrowserApproved: new Overwrite(false),
               turnSteers: [],
               firstCalls: [],
+              settling: null,
               pendingToolCalls: [],
               toolDisclosureRequired: false,
               discoveredToolIds: [],

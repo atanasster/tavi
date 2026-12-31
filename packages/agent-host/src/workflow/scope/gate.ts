@@ -696,8 +696,9 @@ export function createGateScope(scope: OfferScope) {
     typedInto?: Set<string>,
     /** The task's origin as the step already read it (`StepFacts`). */
     originRead: () => Promise<string | null | undefined> = () => originOf(current.runId),
+    /** What whoever makes the calls has read: a model all there is, the owner that takes them from the person's own sentence nothing. */
+    label: ContentLabel = turnLabel(current),
   ): Promise<Record<string, GateVerdict>> => {
-    const label = turnLabel(current);
     const origin = await originRead();
     // The known-URL set, built once for the generation's calls and only if one needs it.
     let knownSet: ReadonlySet<string> | undefined;

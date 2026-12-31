@@ -1,0 +1,293 @@
+{
+ "here": "Living room",
+ "home": {
+  "rooms": [
+   {
+    "id": "r1",
+    "name": "Living room",
+    "also": [
+     "lounge",
+     "Хол"
+    ],
+    "picture": "sofa"
+   },
+   {
+    "id": "r2",
+    "name": "Kitchen",
+    "also": [
+     "Кухня"
+    ],
+    "picture": "pot"
+   },
+   {
+    "id": "r3",
+    "name": "Спалня",
+    "picture": "bed"
+   },
+   {
+    "id": "r4",
+    "name": "Kids' room",
+    "also": [
+     "Детска стая",
+     "nursery"
+    ]
+   },
+   {
+    "id": "r5",
+    "name": "Hall",
+    "also": [
+     "hallway",
+     "Коридор"
+    ]
+   },
+   {
+    "id": "r6",
+    "name": "Office",
+    "also": [
+     "Кабинет"
+    ],
+    "picture": "desk"
+   },
+   {
+    "id": "r7",
+    "name": "Balcony",
+    "also": [
+     "Балкон"
+    ]
+   }
+  ],
+  "things": [
+   {
+    "id": "fake:home/1",
+    "kind": "light",
+    "room": "Living room",
+    "name": "Floor lamp",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     },
+     {
+      "is": "colorTemp",
+      "mireds": [
+       153,
+       454
+      ]
+     },
+     {
+      "is": "color"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/2",
+    "kind": "light",
+    "room": "Living room",
+    "name": "Ceiling",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/3",
+    "kind": "plug",
+    "room": "Living room",
+    "name": "TV",
+    "holds": "screen",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "power"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/4",
+    "kind": "light",
+    "room": "Kitchen",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/5",
+    "kind": "light",
+    "room": "Kitchen",
+    "name": "Counter lights",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/6",
+    "kind": "plug",
+    "room": "Kitchen",
+    "name": "Fridge",
+    "holds": "alwaysOn",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "power"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/7",
+    "kind": "plug",
+    "room": "Kitchen",
+    "name": "Kettle",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "power"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/8",
+    "kind": "light",
+    "room": "Спалня",
+    "name": "Лампа",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     },
+     {
+      "is": "color"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/9",
+    "kind": "light",
+    "room": "Kids' room",
+    "name": "Night light",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/10",
+    "kind": "light",
+    "room": "Kids' room",
+    "name": "Голяма лампа",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     },
+     {
+      "is": "color"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/11",
+    "kind": "light",
+    "room": "Hall",
+    "name": "Lamp 2",
+    "has": [
+     {
+      "is": "onOff"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/12",
+    "kind": "light",
+    "room": "Hall",
+    "name": "Lamp 3",
+    "has": [
+     {
+      "is": "onOff"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/13",
+    "kind": "light",
+    "room": "Office",
+    "name": "Reading lamp",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "level"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/14",
+    "kind": "plug",
+    "room": "Office",
+    "name": "Heater",
+    "holds": "heater",
+    "has": [
+     {
+      "is": "onOff"
+     },
+     {
+      "is": "power"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/15",
+    "kind": "light",
+    "room": "Balcony",
+    "name": "Reading lamp",
+    "has": [
+     {
+      "is": "onOff"
+     }
+    ]
+   },
+   {
+    "id": "fake:home/16",
+    "kind": "light",
+    "room": "Balcony",
+    "name": "Bulb A19",
+    "foreign": true,
+    "has": [
+     {
+      "is": "onOff"
+     }
+    ]
+   }
+  ]
+ }
+}

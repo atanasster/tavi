@@ -29,6 +29,17 @@ export const COMMAND_CLASSES = [
   "camera.look",
   "world.presence",
   "world.door",
+  /** Of the home's lights and plugs, read with the home's names cut out (`things/names.ts`). */
+  "home.on",
+  "home.off",
+  "home.brighter",
+  "home.dimmer",
+  "home.level",
+  "home.color",
+  "home.what",
+  "home.is",
+  "home.power",
+  "home.undo",
 ] as const;
 export type CommandClass = (typeof COMMAND_CLASSES)[number];
 

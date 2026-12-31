@@ -10,6 +10,7 @@ import { createApproveNode } from "./nodes/approve.js";
 import { createFirstNode } from "./nodes/first.js";
 import { createModelNode } from "./nodes/model.js";
 import { createReviewNode, createFinalizeNode } from "./nodes/review.js";
+import { createSettleNode } from "./nodes/settle.js";
 import { createToolsNode } from "./nodes/tools.js";
 import type { WorkflowAdapterOptions } from "./options.js";
 import { createWorkflowScope } from "./scope.js";
@@ -41,6 +42,7 @@ export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
       approveNode: createApproveNode(scope),
       toolsNode: createToolsNode(scope),
       reviewNode: createReviewNode(scope),
+      settleNode: createSettleNode(scope),
       finalizeNode: createFinalizeNode(scope),
     },
     scope.saver,

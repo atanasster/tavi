@@ -13,6 +13,7 @@ import {
   type ToolRegistryPort,
 } from "@tavi/contracts";
 
+import type { WorkflowAdapterOptions } from "../src/workflow/options.js";
 import { inMemoryWorkflowAdapter } from "./support/in-memory-adapter.js";
 
 /**
@@ -50,9 +51,14 @@ async function turn(options: {
   readonly maxSteps?: number;
   /** No words of the person's, only what a channel quoted (a photo sent with no caption). */
   readonly inboundOnly?: boolean;
+  /** The words a call that settles the turn is answered with. */
+  readonly settledWords?: WorkflowAdapterOptions["settledWords"];
+  /** What somebody else wrote is in the chat, and looking is asked about then. */
+  readonly tainted?: boolean;
 }): Promise<Run> {
   const requests: ModelRequest[] = [];
   const handled: string[] = [];
+  const tainted = options.tainted === true;
   const definitions = [look, other];
   const registry: ToolRegistryPort = {
     register: () => {
@@ -67,6 +73,9 @@ async function turn(options: {
             inputSchema: schema,
             inputJsonSchema: z.toJSONSchema(schema, { io: "input" }) as Record<string, unknown>,
             modelName: id.replace(".", "_"),
+            ...(tainted
+              ? { assess: () => ({ display: { title: "Look" }, subjects: [], risk: "low" as const, reasons: [], askWhenTainted: true }) }
+              : {}),
             handler: async () => {
               handled.push(id);
               if (options.fails === true) throw new TaviError("UNAVAILABLE", "the camera did not answer within 5000 ms");
@@ -103,9 +112,11 @@ async function turn(options: {
     // The same ids on every adapter, so two runs' requests compare byte for byte.
     newId: (prefix) => (prefix === "first" ? "first-1" : `${prefix}-${String((counter += 1))}`),
     ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
+    ...(options.settledWords === undefined ? {} : { settledWords: options.settledWords }),
+    taintMode: () => "enforce" as const,
   });
   const result = await adapter.admit({
-    context,
+    context: tainted ? { ...context, inheritedTaint: true } : context,
     operationKey: "op-1",
     kind: "start",
     ...(options.inboundOnly === true
@@ -182,5 +193,47 @@ describe("firstCalls", () => {
     expect(run.requests).toHaveLength(1);
     const result = run.requests[0]?.messages.find((message) => message.role === "tool");
     expect(JSON.stringify(result)).toContain("the camera did not answer");
+  });
+});
+
+describe("a first call that settles its turn", () => {
+  const settling: FirstCall = { tool: "camera.look", input: {}, settles: { as: "done", lang: "bg" } };
+
+  it("ends it with the words for what it returned, and no model is asked", async () => {
+    const asked: unknown[] = [];
+    const run = await turn({
+      firstCalls: [settling],
+      settledWords: (settled) => {
+        asked.push(settled);
+        return "Готово.";
+      },
+    });
+    expect(run).toMatchObject({ status: "completed", finalText: "Готово.", handled: ["camera.look"], requests: [] });
+    expect(asked).toEqual([{ as: "done", lang: "bg", output: { note: "a picture" } }]);
+  });
+
+  it("leaves to the model one that failed, that nobody has words for, or whose words cannot be made", async () => {
+    const words = () => "Done.";
+    const none = () => undefined;
+    const broken = () => {
+      throw new Error("no words");
+    };
+    for (const options of [{ fails: true, settledWords: words }, { settledWords: none }, { settledWords: broken }, {}]) {
+      const run = await turn({ firstCalls: [settling], ...options });
+      expect(run).toMatchObject({ status: "completed", finalText: "A mug." });
+      expect(run.requests).toHaveLength(1);
+    }
+  });
+
+  it("is judged by the person's own sentence, whatever else is in the chat, and another first call is not", async () => {
+    const settled = await turn({ firstCalls: [settling], settledWords: () => "Done.", tainted: true });
+    expect(settled).toMatchObject({ status: "completed", finalText: "Done.", handled: ["camera.look"] });
+    const looked = await turn({ firstCalls: [{ tool: "camera.look", input: {} }], tainted: true });
+    expect(looked).toMatchObject({ status: "waiting", handled: [] });
+  });
+
+  it("settles nothing beside another call", async () => {
+    const run = await turn({ firstCalls: [settling, settling], settledWords: () => "Done." });
+    expect(run.finalText).toBe("A mug.");
   });
 });

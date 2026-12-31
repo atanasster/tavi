@@ -103,7 +103,7 @@ export function roomCalled({ rooms }: Pick<Home, "rooms">, said: string): HomePl
 }
 
 /** The one thing that `said` names: by its own name, or as `namesOf` calls it; in `room` where one was said. */
-function thingCalled(home: Home, said: string, room: string | undefined): HomeThing | Wrong {
+export function thingCalled(home: Home, said: string, room: string | undefined): HomeThing | Wrong {
   const names = namesOf(home);
   const key = plainName(said);
   const all = thingsOf(home);

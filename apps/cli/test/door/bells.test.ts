@@ -76,6 +76,15 @@ describe("a timer", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("plays a short tone at once for what needs no words, and none where there is no speaker", () => {
+    const { mine, said, state } = bells();
+    mine.take([{ kind: "chime", name: "done" }]);
+    expect(said).toEqual([expect.stringMatching(/^chime \d+ 0$/)]);
+    state.speaks = false;
+    mine.take([{ kind: "chime", name: "done" }]);
+    expect(said).toHaveLength(1);
+  });
+
   it("chimes and says so, and chimes on for a minute when nobody comes", async () => {
     const { mine, said, timer } = bells();
     timer(10);

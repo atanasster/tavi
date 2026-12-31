@@ -9,6 +9,7 @@ use [`tavi home`](CLI.md#tavi-home) in the terminal. The same list of rooms hold
 - [Adding a light or a plug](#adding-a-light-or-a-plug)
 - [Rooms and names](#rooms-and-names)
 - [What Tavi can change](#what-tavi-can-change)
+- [Plain sentences, without a model](#plain-sentences-without-a-model)
 - [When Tavi asks first](#when-tavi-asks-first)
 - [Who may switch what](#who-may-switch-what)
 - [A Matter server you run already](#a-matter-server-you-run-already)
@@ -74,6 +75,30 @@ seconds is named: "the shelf lamp did not answer". It may be switched off at the
 "Undo that", within half a minute, puts back what that chat changed last, but for what
 somebody changed since by hand.
 
+## Plain sentences, without a model
+
+"Turn on the kitchen lights", "set the floor lamp to 40%", "are the lights on?",
+"how much power is the TV using?" and "undo that" are done or answered without asking a model,
+so at once, in a chat, in a message from a channel and at a device. `tavi home` says how
+many changes came this way and how many from the model.
+
+Tavi does it alone only where the whole sentence is understood and leaves one meaning. All
+others are the model's, as before:
+
+- a name or a word that Tavi does not know, or that fits two things or two rooms;
+- a time, a condition or an exception ("in ten minutes", "all but the floor lamp"), and "don't";
+- everything in the home at once;
+- a chat, where no room is said: it stands in none. A device in no room is the same;
+- two devices that heard it, where no room is said.
+
+Where [Tavi asks first](#when-tavi-asks-first), it asks as always, with no model before it.
+
+A chat says one short line, "Done: floor lamp". A device gives a short tone and says nothing,
+and the line is in its chat. If the lamp has not answered after two seconds, the device says so.
+
+This is in English. Bulgarian is read the same way, but goes to the model until somebody who
+speaks it has read the sentences it was tried with.
+
 ## When Tavi asks first
 
 It depends on the thing, and on what is plugged in. Say it with
@@ -88,7 +113,8 @@ It depends on the thing, and on what is plugged in. Say it with
 
 What must stay on is left out of "everything off" and of a whole room, and Tavi says so.
 Tavi's own code decides this for every call, not the model. After reading something that
-somebody else wrote, such as a web page, Tavi asks about a light too.
+somebody else wrote, such as a web page, Tavi asks about a light too, but not where your
+[plain sentence](#plain-sentences-without-a-model) says it, as no model read that page for it.
 
 ## Who may switch what
 

@@ -35,6 +35,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import type { ChatFolders, RunEventBus } from "@tavi/runtime";
 import { operatorActor } from "../people/caller.js";
+import type { RuntimeWorldPort } from "../../runtime/types.js";
 import type { LocalChatModels } from "../models/local-chats.js";
 import { LOCAL_CHAIN_UNAVAILABLE } from "../router/task-routing.js";
 
@@ -146,6 +147,8 @@ export interface ReservedSubscription {
 }
 
 export interface RunDependencies {
+  /** What a message that plainly asks for something of the home's lights and plugs begins its turn with (`RuntimeWorldPort.homeCall`). */
+  readonly homeCall?: RuntimeWorldPort["homeCall"];
   /** The decorated port, so the run publishes to the task's stream. */
   readonly workflow: WorkflowPort | undefined;
   readonly repositories: Pick<PersistencePort["repositories"], "tasks" | "approvals" | "cancellations" | "executions">;
@@ -709,16 +712,27 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   const admittedContext: InvocationContext = seed?.label === undefined ? context : { ...context, inheritedLabel: seed.label };
   // Looked at before the first model step: the owner's own calls (a device's look), else the message's photos (a chat
   // whose model reads no images is handed their description). A failed read only leaves the model to look itself.
-  const firstCalls: readonly FirstCall[] =
-    owner.firstCalls ??
-    (deps.artifacts === undefined || request.attachments === undefined
-      ? []
-      : await photoFirstCalls(deps.artifacts, request.workspaceId, request.attachments).catch((error: unknown) => {
-          deps.log("warn", "a message's photos could not be looked at ahead of its turn; the model is left to look", {
-            reason: errorMessage(error),
-          });
-          return [];
-        }));
+  const firstCalls: FirstCall[] = [
+    ...(owner.firstCalls ??
+      (deps.artifacts === undefined || request.attachments === undefined
+        ? []
+        : await photoFirstCalls(deps.artifacts, request.workspaceId, request.attachments).catch((error: unknown) => {
+            deps.log("warn", "a message's photos could not be looked at ahead of its turn; the model is left to look", {
+              reason: errorMessage(error),
+            });
+            return [];
+          }))),
+  ];
+  // Typed, and all there is of it: a message with a file, about a notice or to an agent is more than a command, and an
+  // idea's words are a model's.
+  const isPlain =
+    Object.keys(owner).length === 0 &&
+    firstCalls.length === 0 &&
+    ![request.attachments, request.fromIdeaId, mention, notice, heartbeatPrompt].some((more) => more !== undefined);
+  const homeCall = isPlain
+    ? await deps.homeCall?.({ text: request.prompt, workspaceId: request.workspaceId, principalId: request.principal, chat: homeTaskId })
+    : undefined;
+  if (homeCall !== undefined) firstCalls.push(homeCall);
 
   return new Promise<IpcAnswer<RunResult>>((resolve) => {
     let answered = false;

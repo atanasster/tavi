@@ -198,7 +198,8 @@ import { asDescribed } from "../features/things/keep.js";
 import { createMatterWays, hasMatterServer, type MatterWays } from "../features/things/matter.js";
 import { createHomeThings, type HomeThings } from "../features/things/owner.js";
 import { createSensedThings, THING_SENSOR_KINDS, type SensedThings } from "../features/things/sensed.js";
-import { registerThingsTools } from "../features/things/tools.js";
+import { createHomeQuick, type HomeQuick } from "../features/things/quick.js";
+import { registerThingsTools, type ThingsToolDependencies } from "../features/things/tools.js";
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
 import type { HomePartDependencies } from "../features/device/home-part.js";
 import { statesNow, type StateNow } from "../features/sensor/states.js";
@@ -373,7 +374,7 @@ import {
 } from "../features/device/display-lan.js";
 import { type EmbodimentEvent, embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
-import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import {
   isPipeEndpoint,
   newPipeEndpoint,
@@ -403,7 +404,7 @@ import {
 import { composeTaviRuntime } from "../runtime/composition.js";
 import { lastingChat } from "../runtime/chat-scope.js";
 import { readerFor } from "../runtime/main-reader.js";
-import type { TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "../runtime/types.js";
+import type { RuntimeWorldPort, TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "../runtime/types.js";
 import { decideRound, type DecideRoundDependencies } from "../features/approvals/owner.js";
 import { approvalListRowOf, listNeeds, withChannels } from "../features/approvals/inbox.js";
 import { answerNeed } from "../features/approvals/needs-answer.js";
@@ -1102,6 +1103,7 @@ export async function serve(
         if (settlement.decisions.some(({ approved, scope }) => approved && scope === "always")) peersMayDiffer(runtime);
       },
       chats: chatsOfDevices(runtime, () => state.target.workspaceId),
+      homeCall: homeCallOf(runtime),
     };
     // They are looked after on any owner: none of them can say that it has gone quiet.
     runtime.heartbeat.signals.install(
@@ -3189,6 +3191,8 @@ interface OpenThings {
   readonly sensed: SensedThings;
   readonly adding: ThingAdding;
   readonly matter: MatterWays;
+  readonly quick: HomeQuick;
+  readonly changed: { bySentence: number; byModel: number };
 }
 const homeThings = new WeakMap<TaviRuntime, OpenThings>();
 const homeThingsOf = (runtime: TaviRuntime): OpenThings => {
@@ -3196,6 +3200,12 @@ const homeThingsOf = (runtime: TaviRuntime): OpenThings => {
   if (open === undefined) throw new Error("the home's things are not open yet");
   return open;
 };
+
+/** What a message typed in a chat or sent by a channel begins its turn with, where it plainly asks for something of them. */
+const homeCallOf =
+  (runtime: TaviRuntime): NonNullable<RuntimeWorldPort["homeCall"]> =>
+  async (said) =>
+    await homeThingsOf(runtime).quick.firstCall({ ...said, locales: SUPPORTED_LOCALES, chat: said.chat, deviceId: undefined });
 
 /** Hears of the home's lights and plugs by each way in there is, and lets chats read and change them. */
 function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: readonly ThingProvider[]): void {
@@ -3228,7 +3238,42 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       await turnMatterOn(dataDirectory);
     },
   });
-  homeThings.set(runtime, { things, sensed, adding, matter });
+  const changed = { bySentence: 0, byModel: 0 };
+  const asker: ThingsToolDependencies["asker"] = async (asking) => {
+    const home = wholeHomes.get(runtime);
+    if (home === undefined || asking.workspaceId !== workspaceId) return undefined;
+    const { deviceId, principalId } = asking;
+    const area = deviceId === undefined ? undefined : runtime.devices.get(deviceId)?.area;
+    const { repositories } = runtime.store.asPort();
+    const isShared = !(await mayAdminister(runtime.store, repositories.people, workspaceId, principalId));
+    return {
+      home,
+      ...(area === undefined || area === null ? {} : { here: area }),
+      isShared,
+      // What a room draws says when somebody is in: a device tells what a person lets it show, and so does this
+      // computer's own speaker where it answers for the household.
+      tellsPower: deviceId === undefined && !isShared,
+    };
+  };
+  const quick = createHomeQuick({
+    ...{ things, asker, warn },
+    rules: async ({ workspaceId: whose, principalId, deviceId, chat }) =>
+      await runtime.toolRulesInForce(
+        whose,
+        principalId,
+        deviceId === OWN_DEVICE ? OWN_DEVICE : chat === undefined ? undefined : { runId: chat },
+      ),
+    isOffered: async ({ workspaceId: whose, deviceId = "" }, toolId) => {
+      if (runtime.turnHooks.hasEvent("tool.check")) return false;
+      // The tools that somebody chose for the device, else for every one.
+      const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(whose);
+      return (runtime.devices.get(deviceId)?.voiceCore ?? settings.voiceCore)?.includes(toolId) !== false;
+    },
+    onSet: () => {
+      changed.bySentence += 1;
+    },
+  });
+  homeThings.set(runtime, { things, sensed, adding, matter, quick, changed });
   reportThings(runtime, async () => await reportOf(things, matter));
   for (const provider of providers) things.attach(provider);
   const close = (): void => {
@@ -3245,22 +3290,9 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       .catch((error: unknown) => runtime.logger.warn("what a thing can do could not be written down", { error: errorMessage(error) }));
   });
   registerThingsTools(runtime.tools, {
-    things,
-    asker: async (asking) => {
-      const home = wholeHomes.get(runtime);
-      if (home === undefined || asking.workspaceId !== workspaceId) return undefined;
-      const { deviceId, principalId } = asking;
-      const area = deviceId === undefined ? undefined : runtime.devices.get(deviceId)?.area;
-      const { repositories } = runtime.store.asPort();
-      const isShared = !(await mayAdminister(runtime.store, repositories.people, workspaceId, principalId));
-      return {
-        home,
-        ...(area === undefined || area === null ? {} : { here: area }),
-        isShared,
-        // What a room draws says when somebody is in: a device tells what a person lets it show, and so does this
-        // computer's own speaker where it answers for the household.
-        tellsPower: deviceId === undefined && !isShared,
-      };
+    ...{ things, asker },
+    onSet: (by) => {
+      changed[by === "model" ? "byModel" : "bySentence"] += 1;
     },
     deviceOf: async (context) => await deviceOfTurn(runtime, context),
   });
@@ -4160,8 +4192,17 @@ const heardOnceOf = new WeakMap<TaviRuntime, HeardOnce>();
 function heardBy(runtime: TaviRuntime, device = ""): NonNullable<DeviceCommandDependencies["heardOnce"]> {
   let heard = heardOnceOf.get(runtime);
   if (heard === undefined) heardOnceOf.set(runtime, (heard = heardOnce()));
-  const { elsewhere, letGo } = heard;
+  const { elsewhere, alone, letGo } = heard;
+  /** Those that may have heard the same: each other one that answers. */
+  const isOther = async (): Promise<boolean> => {
+    // This computer's own speaker, while its program is there.
+    if (device !== "" && devicePushes.has(runtime)) return true;
+    const others = runtime.devices.list().filter(({ id }) => id !== device);
+    for (const { id } of others) if (answersThere(await turnDeviceOf(runtime.devices, id))) return true;
+    return false;
+  };
   return {
+    alone: async (key) => await alone(key, await isOther()),
     // One that answers in no way leaves the words to another.
     elsewhere: async (key, text) =>
       (device === "" || answersThere(await turnDeviceOf(runtime.devices, device))) && elsewhere(device, key, text),
@@ -5525,6 +5566,7 @@ async function dispatchCommand(
           // Decided by the connection, not the payload.
           origin: isPage(caller) ? "web" : "ipc",
           author: actorOf(caller),
+          homeCall: homeCallOf(runtime),
           homeOf: async (workspaceId, principalId) => await repositories.tasks.homeOf(workspaceId, principalId),
           homeOn: async (workspaceId) => homeChatOn((await repositories.workspaceSettings.get(workspaceId)).settings),
           // A side chat begins from its parent's latest epoch summary and newest saved turns.
@@ -6582,6 +6624,10 @@ async function dispatchCommand(
         cards: cardsOf(runtime),
         ...definedOnly({ questions: displayQuestions.get(runtime) }),
         heardOnce: heardBy(runtime),
+        homeSaid: {
+          ask: async (said, alone) => await homeThingsOf(runtime).quick.atBoard({ ...said, workspaceId, deviceId: OWN_DEVICE }, alone),
+          late: (text, lang) => void devicePushes.get(runtime)?.({ kind: "effect", text, lang, effects: [] }),
+        },
         // A screen on the device's socket, or on a board's line, is someone at the device: it may answer what the
         // device was asked. One paired on the LAN may wake, stop and answer a question, never an approval.
         ...(displayConnections.has(connection)
@@ -6908,6 +6954,15 @@ async function dispatchCommand(
                 : {}),
               questions: namedScreensOf(runtime, named),
               heardOnce: heardBy(runtime, named.id),
+              homeSaid: {
+                ask: async (said, alone) => await homeThingsOf(runtime).quick.atBoard({ ...said, workspaceId, deviceId: named.id }, alone),
+                late: (text, _lang, key) =>
+                  void runtime.deviceCalls
+                    .say({ deviceId: named.id, workspaceId, text, key })
+                    .catch((error: unknown) =>
+                      runtime.logger.warn("a device could not say that a light did not answer", { error: errorMessage(error) }),
+                    ),
+              },
               embody: embodyOn(runtime, named),
               playback: playbackDepsOf(runtime, named),
               captions: captionsOf(runtime, named),

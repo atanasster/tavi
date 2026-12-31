@@ -33,6 +33,8 @@ const SLEEP_MAX_MS = 2 ** 31 - 1;
 /** Made, not recorded, and pitched where a small speaker is loudest; 0 is a rest. */
 const TIMER_NOTES = [1046.5, 1318.5, 1568, 0, 1046.5, 1318.5, 1568];
 const REMINDER_NOTES = [1318.5, 1046.5];
+/** Something was done that needs no words: short, and rising. */
+const DONE_NOTES = [1046.5, 1568];
 
 /** A reminder, as it is said. */
 interface Reminder {
@@ -73,7 +75,7 @@ export interface BoardBellsOptions {
 }
 
 export interface BoardBells {
-  /** Does what an answer of the owner's says of timers. */
+  /** Does what an answer of the owner's says of timers, and plays the tone of one that has no words. */
   readonly take: (effects: readonly DeviceEffect[]) => void;
   /** Says a reminder once it is quiet; one it was given before is let go. */
   readonly remind: (reminder: Reminder) => void;
@@ -288,7 +290,7 @@ export function boardBells({
           const drops = ring?.drops ?? [];
           ring = undefined;
           for (const drop of drops) drop();
-        }
+        } else if (effect.kind === "chime" && speaks()) mouth.say({ what: { sound: chime(DONE_NOTES) } });
       }
       look();
     },

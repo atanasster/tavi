@@ -392,16 +392,22 @@ export const ConversationUpdateSchema = z.union([z.array(WorkflowMessageSchema).
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
 
 /**
- * The tools a turn may run before its first model step (`AdmitInput.firstCalls`): each reads a picture the
- * person's words already asked for, so the first model call sees it. Read-only, and only these.
+ * The tools a turn may run before its first model step (`AdmitInput.firstCalls`), and only these: what the person's
+ * words plainly asked for already. Two read a picture, so the first model call sees it; the others read or switch the
+ * home's things, judged by the same rules and careful rows as a model's call of them.
  */
-export const FIRST_CALL_TOOLS = ["camera.look", "artifacts.view_image"] as const;
+export const FIRST_CALL_TOOLS = ["camera.look", "artifacts.view_image", "home.set", "home.things"] as const;
 export type FirstCallTool = (typeof FIRST_CALL_TOOLS)[number];
 /** The most first calls a turn runs. */
 export const MAX_FIRST_CALLS = 2;
+/** What a first call that is the whole of what was asked is answered with: what was done, what is on, what is drawn. */
+export const FIRST_CALL_ANSWERS = ["done", "on", "power"] as const;
+export type FirstCallAnswer = (typeof FIRST_CALL_ANSWERS)[number];
 export const FirstCallSchema = z.strictObject({
   tool: z.enum(FIRST_CALL_TOOLS),
   input: z.record(z.string().max(64), z.unknown()),
+  /** Its result ends the turn, in fixed words of `lang` and with no model step. Only of a turn's one call. */
+  settles: z.strictObject({ as: z.enum(FIRST_CALL_ANSWERS), lang: z.enum(SUPPORTED_LOCALES) }).optional(),
 });
 export type FirstCall = z.infer<typeof FirstCallSchema>;
 
@@ -458,6 +464,11 @@ export const AgentStateDataSchema = z.object({
     .array(FirstCallSchema)
     .max(MAX_FIRST_CALLS)
     .default(() => []),
+  /** The first call that answers the turn by itself, until it has: `settle` ends the turn on it, or leaves it to the model. */
+  settling: z
+    .strictObject({ callId: z.string().min(1).max(256), as: z.enum(FIRST_CALL_ANSWERS), lang: z.enum(SUPPORTED_LOCALES) })
+    .nullable()
+    .default(null),
   /** Tool calls awaiting dispatch or an approval decision. */
   pendingToolCalls: z
     .array(z.unknown())

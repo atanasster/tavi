@@ -37,6 +37,23 @@ describe("words that two devices hear", () => {
     expect(heard("kitchen", "turn on the lights please")).toBe(false);
   });
 
+  it("are known to be one device's alone once the others have had a moment", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { alone, elsewhere } = heardOnce();
+    elsewhere("kitchen", "k1", "lights on");
+    // Nobody else is there to hear them.
+    expect(await alone("k1", false)).toBe(true);
+    const waited = alone("k1", true);
+    expect(elsewhere("hall", "h1", "lights on")).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await waited).toBe(false);
+    elsewhere("kitchen", "k2", "what is on?");
+    const quiet = alone("k2", true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await quiet).toBe(true);
+  });
+
   it("begin one turn, while typed words and a stop are each device's own", async () => {
     const home = await homeOfTwo();
     const { programs, repositories } = home;

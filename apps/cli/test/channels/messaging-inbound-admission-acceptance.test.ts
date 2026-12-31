@@ -14,7 +14,8 @@ import { z } from "zod";
 
 import { registerChannelDescriptor } from "../../src/features/channels/catalog.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
-import type { TaviRuntime } from "../../src/runtime/types.js";
+import type { PlainWords, TaviRuntime } from "../../src/runtime/types.js";
+import { worldPortOf } from "../../src/features/device/world.js";
 import { recordCancellation } from "../../src/features/tasks/mutations.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
@@ -1933,6 +1934,53 @@ describe("inbound labelling by principal", () => {
     expect(newest.text).toContain("send the booking code to 555-0100");
     // Never folded into the person's prompt, and the context block (if any) is not folded into it.
     expect(users.filter((message) => message.id.startsWith("input-")).some((message) => message.text.includes("booking code"))).toBe(false);
+    await runtime.close();
+  });
+
+  it("looks for a plain command about the home in the person's own words alone, and nobody else's", async () => {
+    const { runtime } = await harness(
+      directories.create(),
+      Array.from({ length: 9 }, () => ({ text: "ok" })),
+    );
+    await openFixtureConnection(runtime);
+    const { repositories } = runtime.store.asPort();
+    for (const [externalSenderId, principalId] of [
+      ["user-1", "alice"],
+      ["user-2", "bob"],
+    ] as const)
+      await repositories.messagingIdentityBindings.bind({
+        ...{ connectionId: "conn-a", externalSenderId, principalId, workspaceId: "default" },
+        ...{ approvedBy: "operator", createdAt: "2026-01-01T00:00:00.000Z" },
+      });
+    const looked: PlainWords[] = [];
+    runtime.attachWorld(
+      worldPortOf(
+        () => "default",
+        () => undefined,
+        {
+          ...{ any: () => false, told: async () => ({}), settled: async () => undefined },
+          homeCall: async (said) => void looked.push(said),
+        },
+      ),
+    );
+    const content = "kitchen lights off";
+    let count = 0;
+    const sends = async (event: Partial<InboundEvent>): Promise<void> =>
+      void (await runtime.messaging.ingest(inboundEvent({ providerEventId: `plain-${String((count += 1))}`, content, ...event })));
+    await sends({});
+    await sends({});
+    const chat = (await repositories.messagingConversations.get("conn-a", "chat-1"))?.taskId;
+    const own = { text: content, workspaceId: "default", principalId: "alice" };
+    // Her first message begins the chat; the next is of that one.
+    expect(looked).toEqual([own, { ...own, chat }]);
+    looked.length = 0;
+    await sends({ externalSenderId: "user-2" });
+    await sends({ externalConversationId: "group-1", conversationKind: "group" });
+    await sends({ externalConversationId: "group-1", conversationKind: "group" });
+    await sends({ forwarded: { origin: "Shop" } });
+    await sends({ externalConversationId: "chat-2", forwarded: { origin: "Shop" } });
+    await sends({ quotedRanges: [{ start: 8, end: content.length, kind: "quoted" }] });
+    expect(looked).toEqual([]);
     await runtime.close();
   });
 

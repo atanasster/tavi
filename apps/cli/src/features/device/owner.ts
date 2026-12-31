@@ -66,7 +66,7 @@ import type { CoreKey } from "@tavi/contracts/locales/core";
 import { coreIn, loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import type { EmbodimentEvent } from "./embodiment.js";
 import type { PlaybackClock } from "./playback.js";
-import { definedOnly } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import type { DisplayCaptions } from "./display-captions.js";
@@ -92,6 +92,7 @@ import { type deviceDirectionsLog, roundedAzimuth, sectorToLearn, VOICE_DISMISS_
 import type { GoalRequest } from "./motion.js";
 import type { HappenedThere } from "./rules.js";
 import type { Loudness, LoudnessChange } from "./settings.js";
+import type { Quick } from "../things/quick.js";
 
 /**
  * A spoken device's `device` command, on the owner: an utterance is a fast
@@ -123,8 +124,20 @@ export interface DeviceCommandDependencies {
   /** Of what the devices of the home heard: whether another brought the words `key` first, and this one lets them go. */
   readonly heardOnce?: {
     elsewhere(key: string, text: string): Promise<boolean>;
+    /** Whether no other device brings them too, which is waited for a moment where there is another. */
+    alone(key: string): Promise<boolean>;
     letGo(key: string): void;
   };
+  /** What a plain sentence asks of the home's lights and plugs, done or told with no large model (`things/quick.ts`). */
+  readonly homeSaid?: {
+    ask(
+      said: { readonly text: string; readonly locales: readonly Locale[]; readonly principalId: string; readonly chat: string | undefined },
+      alone: () => Promise<boolean>,
+    ): Promise<Quick | undefined>;
+    /** Says what came of it after the device was answered: a lamp did not do it after all. */
+    late(text: string, locale: Locale, key: string): void;
+  };
+  readonly warn?: (message: string, fields: Readonly<Record<string, unknown>>) => void;
   /** The workspace's owner: who the device speaks for. Undefined when the workspace has none. */
   readonly principalId: string | undefined;
   readonly localeOf: (workspaceId: string) => Promise<Locale>;
@@ -688,16 +701,22 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     if (done !== undefined) return done;
   }
   if (matched === undefined) {
+    const looksOnly = command?.command.kind === "camera.look";
+    const quick = looksOnly
+      ? undefined
+      : await onceAtATime(
+          deps.sensors,
+          operationKey,
+          async () => await homeSaidOnDevice(deps, principalId, operationKey, input, [heardIn, locale]),
+        );
+    if (quick !== undefined && "ok" in quick) return quick;
     deps.pageSaid?.other();
     await yieldSensorTurn(deps);
     // "What do you see?", said and finished: the turn starts with the look, so the model is asked once, with the
     // picture. Only with a camera attached, the mute switch off and Home on a local model that reads images; else
     // the model looks itself, or says it cannot, as before.
     const looks =
-      command?.command.kind === "camera.look" &&
-      deps.camera.attached &&
-      !deps.sensors.muted &&
-      (await deps.homeSeesFrames?.(workspaceId, principalId)) === true;
+      looksOnly && deps.camera.attached && !deps.sensors.muted && (await deps.homeSeesFrames?.(workspaceId, principalId)) === true;
     let answer = await deps.startTurn({
       prompt: input.text,
       workspaceId,
@@ -705,7 +724,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       operationKey,
       locale: heardIn,
       ...(input.lang === undefined ? {} : { heardIn: input.lang }),
-      ...(looks ? { firstCalls: [{ tool: CAMERA_LOOK_TOOL_ID, input: {} }] } : {}),
+      ...(looks
+        ? { firstCalls: [{ tool: CAMERA_LOOK_TOOL_ID, input: {} }] }
+        : quick === undefined
+          ? {}
+          : { firstCalls: [quick.firstCall] }),
     });
     // A retry after a dropped connection: Home refuses the key again, and the turn it already holds is followed.
     if (!answer.ok && answer.error.code === "CONFLICT") {
@@ -772,6 +795,62 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // Said again after a dropped connection, it makes nothing louder a second time.
   if (isSet) remember(deps.sensors.commands, operationKey, done);
   return done;
+}
+
+type HomeSaid = DeviceAnswer | { readonly firstCall: FirstCall } | undefined;
+
+/** Does `work` once for `key`: a retry that comes meanwhile is told what the first is, and one after it what was remembered. */
+async function onceAtATime({ commands, saying }: SensorState, key: string, work: () => Promise<HomeSaid>): Promise<HomeSaid> {
+  const [remembered, running] = [commands.get(key), saying.get(key)];
+  if (remembered !== undefined) return remembered;
+  if (running !== undefined) return await running;
+  const said = work();
+  saying.set(key, said);
+  try {
+    return await said;
+  } finally {
+    saying.delete(key);
+  }
+}
+
+/**
+ * A plain sentence about the home's lights and plugs: done at once, with a tone and no words, or told in a line. The call a
+ * turn begins with, where a person has to be asked first; undefined where it is no such sentence.
+ */
+async function homeSaidOnDevice(
+  deps: DeviceCommandDependencies,
+  principalId: string,
+  operationKey: string,
+  { text, typed, lang }: Extract<DevicePayload, { readonly action: "utterance" }>,
+  locales: readonly Locale[],
+): Promise<HomeSaid> {
+  const { homeSaid } = deps;
+  if (homeSaid === undefined) return undefined;
+  const chat = await deps.homeOf(deps.workspaceId, principalId);
+  // Only what a microphone heard may another have heard.
+  const isHeard = typed !== true && lang !== undefined;
+  const quick = await homeSaid.ask(
+    { text, locales, principalId, chat },
+    async () => !isHeard || (await deps.heardOnce?.alone(operationKey)) !== false,
+  );
+  if (quick === undefined || "firstCall" in quick) return quick;
+  const { answer } = quick;
+  // Who typed it reads what came of it, and hears nothing.
+  const isTone = answer.isDone && typed !== true;
+  const said = isTone || !answer.isDone ? answer.text : await answer.line;
+  if (isTone)
+    void answer.late.then((words) => {
+      if (words !== undefined) homeSaid.late(words, answer.locale, `${operationKey}:late`);
+    });
+  return await answeredAtOnce(
+    deps,
+    principalId,
+    operationKey,
+    text,
+    "home",
+    { text: said, effects: isTone ? [{ kind: "chime", name: "done" }] : [], line: answer.line },
+    answer.locale,
+  );
 }
 
 /** A device command in `first`, else in `then`, and the language it was read in: none while nothing is known of the model. */
@@ -916,19 +995,22 @@ async function answeredAtOnce(
   operationKey: string,
   prompt: string,
   intent: string,
-  answer: { readonly text: string; readonly effects: readonly DeviceEffect[] },
+  /** `line`: what the chat keeps, where that is known only later, or is not what is said. */
+  answer: { readonly text: string; readonly effects: readonly DeviceEffect[]; readonly line?: Promise<string> },
   locale: Locale,
 ): Promise<DeviceAnswer> {
   const asked = deps.now();
   const home = await deps.homeOf(deps.workspaceId, principalId);
-  if (home !== undefined)
-    await recordFastIntentTurn(deps.transcripts, {
-      taskId: home,
-      admissionId: operationKey,
-      prompt,
-      answer,
-      createdAt: deps.now().toISOString(),
-    });
+  const createdAt = deps.now().toISOString();
+  const keep = async (text: string): Promise<void> => {
+    if (home !== undefined)
+      await recordFastIntentTurn(deps.transcripts, { taskId: home, admissionId: operationKey, prompt, answer: { text }, createdAt });
+  };
+  if (answer.line === undefined) await keep(answer.text);
+  else
+    void answer.line
+      .then(keep)
+      .catch((error: unknown) => deps.warn?.("what a device was told could not be written to its chat", { reason: errorMessage(error) }));
   deps.logStages?.({
     at: asked.toISOString(),
     key: operationKey,

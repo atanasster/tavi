@@ -1,10 +1,10 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 import type { ThingsList } from "@tavi/contracts";
-import { capture, delay, needsPosix, waitFor } from "@tavi/test-support";
+import { capture, delay, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../src/cli/exit.js";
@@ -20,7 +20,8 @@ const FIXTURES = join(import.meta.dirname, "../../../../packages/matter/test/fix
 /** A light's life in a home: a real owner, the real Matter server beside it, and a pretend lamp on this computer's network. */
 describe.skipIf(needsPosix(import.meta.url))("a light that speaks Matter", () => {
   // Short, as a socket's path may be.
-  const root = mkdtempSync("/tmp/tavi-light-");
+  const directories = temporaryDirectories({ prefix: "tavi-light-" });
+  const root = directories.create();
   const children: ChildProcess[] = [];
   const run = (...args: readonly string[]): ChildProcess => {
     const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "ignore"] });
@@ -59,7 +60,7 @@ describe.skipIf(needsPosix(import.meta.url))("a light that speaks Matter", () =>
     };
   afterAll(() => {
     for (const child of children) child.kill("SIGKILL");
-    rmSync(root, { recursive: true, force: true });
+    directories.cleanup();
   });
 
   it("is added, switched, still there from a backup on another computer, and let go of by a reset", { timeout: 180_000 }, async () => {

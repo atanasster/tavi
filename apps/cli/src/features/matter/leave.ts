@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 
 import { OWN_MATTER_SERVER, TaviError, type ThingHears } from "@tavi/contracts";
+import { errorMessage } from "@tavi/contracts/util";
 
 import { defaultStepSystem, userScopeRunner, type StepSystem } from "../onboard/steps.js";
 import { serviceManager } from "../start/manager.js";
@@ -105,7 +106,7 @@ export async function leaveMatter(
       }
     });
   } catch (error) {
-    return { left: [], notReached: [], why: TaviError.from(error).message };
+    return { left: [], notReached: [], why: errorMessage(error) };
   }
 }
 

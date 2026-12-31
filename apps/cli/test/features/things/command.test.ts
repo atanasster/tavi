@@ -28,7 +28,7 @@ async function house(start: Home = { rooms: [{ id: "r1", name: "Hall" }], things
   const ask = async (payload: ThingsPayload) =>
     await thingsCommand(
       {
-        ...{ things, adding, matter: { own }, by: "operator" },
+        ...{ things, adding, matter: { own }, by: "operator", changed: { bySentence: 2, byModel: 1 } },
         home: async () => home.now,
         changeHome: async (change) => {
           const next = change(home.now);

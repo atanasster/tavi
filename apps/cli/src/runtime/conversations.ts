@@ -34,6 +34,7 @@ import {
   turnPersonOf,
   turnReader,
 } from "@tavi/contracts";
+import type { PlainWords } from "./types.js";
 import { photoFirstCalls } from "../features/run/attachment-intake.js";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
@@ -823,11 +824,15 @@ export function composeConversations(composed: SchedulesContext) {
       };
       /**
        * The message's photos, looked at before its turn's first model step (`photoFirstCalls`); a chat whose model
-       * reads no images is handed their description. A failed read leaves the model to look.
+       * reads no images is handed their description. A failed read leaves the model to look. With none, what `own` plainly
+       * asks for of the home's lights and plugs: the words of a person alone with Tavi, and nothing else in the message.
        */
-      const photoCalls = async (): Promise<{ readonly firstCalls?: readonly FirstCall[] }> => {
+      const photoCalls = async (own?: PlainWords): Promise<{ readonly firstCalls?: readonly FirstCall[] }> => {
         const ids = (event.attachments ?? []).map((attachment) => attachment.artifactId);
-        if (ids.length === 0) return {};
+        if (ids.length === 0) {
+          const call = own === undefined ? undefined : await late.world?.homeCall?.(own);
+          return call === undefined ? {} : { firstCalls: [call] };
+        }
         try {
           const firstCalls = await photoFirstCalls(persistencePort.repositories.artifacts, actor.workspaceId, ids);
           return firstCalls.length === 0 ? {} : { firstCalls };
@@ -1041,7 +1046,15 @@ export function composeConversations(composed: SchedulesContext) {
           // the model sees the operator's mention in the message it was sent.
           ...(prompted.prompt === undefined ? {} : { prompt: prompted.prompt }),
           ...(prompted.inbound.length === 0 ? {} : { inbound: prompted.inbound }),
-          ...(await photoCalls()),
+          ...(await photoCalls(
+            member ||
+              owner.members !== undefined ||
+              groupReach.memoryReach !== undefined ||
+              prompted.inbound.length > 0 ||
+              prompted.prompt === undefined
+              ? undefined
+              : { text: prompted.prompt, workspaceId: actor.workspaceId, principalId: turnOf, chat: taskId },
+          )),
         });
       };
 
@@ -1364,7 +1377,11 @@ export function composeConversations(composed: SchedulesContext) {
             conversation: { connectionId: event.connectionId, externalConversationId: key },
             ...(mention === undefined ? (turn.prompt === undefined ? {} : { prompt: turn.prompt }) : { prompt: mention.content }),
             ...(turn.inbound.length === 0 ? {} : { inbound: turn.inbound }),
-            ...(await photoCalls()),
+            ...(await photoCalls(
+              mention !== undefined || groupReach.memoryReach !== undefined || turn.inbound.length > 0 || turn.prompt === undefined
+                ? undefined
+                : { text: turn.prompt, workspaceId: actor.workspaceId, principalId: actor.principalId },
+            )),
             // Once the task exists and before its first turn runs: the turn reads them as this chat's.
             onAdmitted: async (admitted) => await claimAttachments(admitted.taskId),
           });

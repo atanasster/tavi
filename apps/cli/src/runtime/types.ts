@@ -9,7 +9,7 @@ import type { DeviceCatalogs } from "../features/device/catalogs.js";
 import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceHolders } from "../features/device/holder.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
-import type { ReadChain, ThingProvider } from "@tavi/contracts";
+import type { FirstCall, ReadChain, ThingProvider } from "@tavi/contracts";
 import type { DeviceChats, ReachedChat } from "../features/chats/reach.js";
 import type { LeaveInChat } from "../features/chats/leave.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
@@ -506,6 +506,17 @@ export interface RuntimeWorldPort extends PresencePort {
   settled(settlement: ApprovalRoundSettlement): Promise<void>;
   /** The devices served by name, as chats write to them and they to chats. */
   readonly chats?: DeviceChats;
+  /** What a turn on `text` begins with, where it plainly asks for something of the home's lights and plugs. */
+  readonly homeCall?: (of: PlainWords) => Promise<FirstCall | undefined>;
+}
+
+/** Words of a person's own, typed in a chat. */
+export interface PlainWords {
+  readonly text: string;
+  readonly workspaceId: string;
+  readonly principalId: string;
+  /** Absent of a chat that they begin. */
+  readonly chat?: string | undefined;
 }
 
 export interface TaviRuntime {

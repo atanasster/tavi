@@ -30,6 +30,8 @@ export interface ThingsCommandDependencies {
   /** Whose changes these are, who may undo them. */
   readonly by: string;
   readonly adding: ThingAdding;
+  /** How many changes chats and boards made. */
+  readonly changed: ThingsList["changed"];
   /** The way in that new things are added by, which is turned on for it. */
   readonly matter: Pick<MatterWays, "own">;
 }
@@ -89,13 +91,13 @@ async function removed(
 }
 
 export async function thingsCommand(
-  { things, home: homeNow, changeHome, by, adding, matter }: ThingsCommandDependencies,
+  { things, home: homeNow, changeHome, by, adding, changed, matter }: ThingsCommandDependencies,
   payload: ThingsPayload,
 ): Promise<IpcAnswer<ThingsAnswer>> {
   try {
     switch (payload.action) {
       case "list":
-        return { ok: true, result: listOf(things, await homeNow()) };
+        return { ok: true, result: listOf(things, await homeNow(), changed) };
       case "set": {
         const { action: _action, ...asked } = payload;
         const home = (await homeNow()) ?? { rooms: [], things: [] };
@@ -112,7 +114,7 @@ export async function thingsCommand(
       case "change": {
         const { action: _action, id, ...said } = payload;
         await changeHome((home) => thingChanged(home, id, things.described(id), said));
-        return { ok: true, result: listOf(things, await homeNow()) };
+        return { ok: true, result: listOf(things, await homeNow(), changed) };
       }
       case "find": {
         const provider = await matter.own();
@@ -147,7 +149,7 @@ export async function thingsCommand(
           const { [name]: _before, ...rest } = home.matter ?? {};
           return { ...home, matter: url === null ? rest : { ...rest, [name]: url } };
         });
-        return { ok: true, result: listOf(things, await homeNow()) };
+        return { ok: true, result: listOf(things, await homeNow(), changed) };
       }
     }
   } catch (error) {

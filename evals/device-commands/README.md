@@ -13,6 +13,14 @@ utterances written apart from the model's training templates
 - `eval.ts` — the scoring, run by `tests/device-commands-eval.test.ts` against
   the owner's own matchers: a fast intent first, then the command model.
 
+- `home.en.json`, `home.bg.json` — what people say of a home's lights and plugs,
+  in groups that mean the same, each with the call it is; the last group means
+  none, and has more sentences than all others: other times, exceptions, "don't",
+  things the home does not have, questions that only sound alike. `home.json` is
+  the made-up home they are said in, from its living room. The owner cuts a
+  home's names out of a sentence before the model reads it (`<room>`, `<thing>`),
+  so that no home has to be trained for.
+
 ## The gate
 
 The even entries chose the abstain threshold when the model was trained
@@ -25,3 +33,9 @@ coverage bar until a native speaker has reviewed it.
 
 A template change makes the shipped weights stale, which the test says: train
 again and commit the weights with the templates.
+
+A home's sentences are held to the same on all of them, in both languages, and to
+95% coverage. Each command among them is tried again with words around it that
+change it ("don't", "in ten minutes", "except the floor lamp"), none of which may
+do anything. Bulgarian is read here and not acted on (`HOME_COMMANDS_IN`) until
+somebody who speaks it has read `home.bg.json`.

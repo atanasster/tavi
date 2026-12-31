@@ -94,6 +94,8 @@ export const ThingsListSchema = z.object({
   things: z.array(ThingNowSchema),
   /** The ways in that cannot be reached now. */
   down: z.array(z.string()),
+  /** How many changes chats and boards made since the start: read from a plain sentence, and made by the model. Never the words. */
+  changed: z.object({ bySentence: z.number().int().nonnegative(), byModel: z.number().int().nonnegative() }),
 });
 export type ThingsList = z.infer<typeof ThingsListSchema>;
 

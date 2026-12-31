@@ -1,0 +1,185 @@
+import type { Home, ThingDescription, ToolRule } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
+import { delay, fakeLamp, fakePlug, fakeThings } from "@tavi/test-support";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createHomeThings } from "../../../src/features/things/owner.js";
+import { createHomeQuick, type QuickAsk } from "../../../src/features/things/quick.js";
+
+const stops: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const stop of stops.splice(0)) await stop();
+});
+
+const lamp = [
+  { part: "1", is: "onOff" },
+  { part: "1", is: "level" },
+] as Home["things"][number]["has"];
+const plug = [
+  { part: "1", is: "onOff" },
+  { part: "2", is: "power" },
+] as Home["things"][number]["has"];
+const HOME: Home = {
+  rooms: [
+    { id: "r1", name: "Hall" },
+    { id: "r2", name: "Kitchen" },
+  ],
+  things: [
+    { id: "fake:home/1", kind: "light", room: "Hall", name: "Hall lamp", has: lamp },
+    { id: "fake:home/2", kind: "light", room: "Kitchen", has: lamp },
+    { id: "fake:home/3", kind: "plug", room: "Kitchen", name: "Heater", holds: "heater", has: plug },
+    { id: "fake:home/4", kind: "plug", room: "Kitchen", name: "TV", holds: "screen", has: plug },
+  ],
+};
+
+async function house({
+  isShared = false,
+  here = "Hall",
+  rules = [],
+  locales = ["en"],
+  isOffered = true,
+}: {
+  readonly isShared?: boolean;
+  readonly here?: string;
+  readonly rules?: readonly ToolRule[];
+  readonly locales?: readonly Locale[];
+  readonly isOffered?: boolean;
+} = {}) {
+  const things = createHomeThings({ monotonicMs: () => performance.now(), warn: () => undefined });
+  const has: ThingDescription[] = [fakeLamp("fake:home/1"), fakeLamp("fake:home/2"), fakePlug("fake:home/3"), fakePlug("fake:home/4")];
+  const fake = fakeThings("fake:home", has);
+  stops.push(things.attach(fake.provider));
+  await vi.waitFor(() => expect(things.state("fake:home/4")).toBe("there"));
+  for (const { id } of has) fake.says(id, "1", "onOff", false);
+  const [onSet, warn] = [vi.fn(), vi.fn()];
+  const quick = createHomeQuick({
+    ...{ things, onSet, warn, rules: async () => rules, isOffered: async () => isOffered },
+    asker: async ({ deviceId }) => ({ home: HOME, isShared, tellsPower: !isShared, ...(deviceId === undefined ? {} : { here }) }),
+    actsIn: new Set(locales),
+  });
+  const who = { workspaceId: "w", principalId: "p", chat: "chat-1", locales: ["en", "bg"] as const };
+  const says = async (text: string, alone = true, more: Partial<QuickAsk> = {}) =>
+    await quick.atBoard({ ...who, text, deviceId: "hall", ...more }, async () => alone);
+  const types = async (text: string, more: Partial<QuickAsk> = {}) => await quick.firstCall({ ...who, text, deviceId: undefined, ...more });
+  const isOn = (id: number) => things.said(`fake:home/${String(id)}`, "1", "onOff")?.value;
+  return { things, fake, quick, says, types, isOn, onSet, warn };
+}
+const answerOf = (quick: Awaited<ReturnType<Awaited<ReturnType<typeof house>>["says"]>>) => {
+  if (quick === undefined || !("answer" in quick)) throw new Error(`no answer: ${JSON.stringify(quick)}`);
+  return quick.answer;
+};
+
+describe("a plain sentence at a board", () => {
+  it("switches the lights of its room with a tone and no words, and leaves a line", async () => {
+    const { says, isOn, onSet } = await house();
+    const on = answerOf(await says("Turn on the lights, please."));
+    expect(on).toMatchObject({ text: "", isDone: true, locale: "en" });
+    expect(await on.line).toBe("Done: Hall lamp.");
+    expect(await on.late).toBeUndefined();
+    expect([isOn(1), isOn(2)]).toEqual([true, false]);
+    expect(onSet).toHaveBeenCalledTimes(1);
+    // Another room's, by its name.
+    expect(await answerOf(await says("kitchen light on")).line).toBe("Done: Kitchen light.");
+    expect(isOn(2)).toBe(true);
+    const back = answerOf(await says("undo that"));
+    expect(await back.line).toBe("Done: Kitchen light.");
+    expect([isOn(1), isOn(2)]).toEqual([true, false]);
+    // Once.
+    expect(await says("undo that")).toBeUndefined();
+  });
+
+  it("tells what is on", async () => {
+    const { says } = await house();
+    expect(answerOf(await says("are the lights on"))).toMatchObject({ text: "Hall lamp is off.", isDone: false });
+    await answerOf(await says("lights on")).line;
+    expect(answerOf(await says("what is on at home")).text).toBe("On: Hall lamp.");
+  });
+
+  it("is a turn that begins with the call where a person has to be asked", async () => {
+    const { says, isOn, onSet } = await house();
+    expect(await says("turn on the heater")).toEqual({
+      firstCall: {
+        tool: "home.set",
+        input: { thing: "Heater", trait: "onOff", value: true },
+        settles: { as: "done", lang: "en" },
+      },
+    });
+    expect([isOn(3), onSet.mock.calls.length]).toEqual([false, 0]);
+    // With no chat yet there is nowhere to write the line.
+    expect(await says("lights on", true, { chat: undefined })).toHaveProperty("firstCall");
+    const forbidden = await house({
+      rules: [{ ruleId: "r", workspaceId: "w", toolPattern: "home.set", decision: "deny", createdAt: "2026-01-01T00:00:00.000Z" } as never],
+    });
+    expect(await forbidden.says("lights on")).toHaveProperty("firstCall");
+    expect(forbidden.isOn(1)).toBe(false);
+    // Its chat has not that tool, or a plugin checks each call: the turn sees to it.
+    const without = await house({ isOffered: false });
+    for (const text of ["lights on", "are the lights on"]) expect(await without.says(text), text).toHaveProperty("firstCall");
+    expect(without.isOn(1)).toBe(false);
+  });
+
+  it("leaves to a turn what two boards heard with no room said", async () => {
+    const { says, isOn } = await house();
+    expect(await says("turn on the lights", false)).toBeUndefined();
+    expect(isOn(1)).toBe(false);
+    expect(answerOf(await says("turn on the kitchen lights", false)).isDone).toBe(true);
+  });
+
+  it("says so where the lamp did not do it", async () => {
+    const { says, fake } = await house();
+    fake.gone("fake:home/1");
+    await delay(5);
+    const known = answerOf(await says("lights on"));
+    expect(known).toMatchObject({ text: "No answer from Hall lamp.", isDone: false });
+    expect(await known.line).toBe("No answer from Hall lamp.");
+  });
+
+  it("switches nothing that it is asked about", async () => {
+    const { says, types } = await house();
+    for (const text of ["kitchen lights on?", "TV on?", "Lights off? "])
+      expect([await says(text), await types(text)], text).toEqual([undefined, undefined]);
+    expect(await types("Could you turn the kitchen lights on?")).toMatchObject({ tool: "home.set" });
+  });
+
+  it("leaves to the model what cannot be looked up, and says so without the words", async () => {
+    const { quick, warn } = await house();
+    const ask = { workspaceId: "w", principalId: "p", chat: "c", deviceId: "hall", locales: ["en"] as const, text: "lights on" };
+    const broken = async (): Promise<never> => {
+      throw new Error("the store is closed");
+    };
+    expect(await quick.atBoard(ask, broken)).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { error: "the store is closed" });
+  });
+
+  it("reads Bulgarian, and acts on it only once it may", async () => {
+    expect(await (await house()).says("включи лампата в коридора")).toBeUndefined();
+    const { says } = await house({ locales: ["en", "bg"] });
+    const answer = answerOf(await says("включи осветлението"));
+    expect(answer.locale).toBe("bg");
+    expect(await answer.line).toBe("Готово: Hall lamp.");
+  });
+});
+
+describe("a plain sentence in a chat", () => {
+  it("is the turn's first call, which names its room", async () => {
+    const { types } = await house();
+    const settles = { as: "done", lang: "en" };
+    const input = { room: "Kitchen", kind: "light", trait: "level", value: 40 };
+    expect(await types("set the kitchen lights to 40%")).toEqual({ tool: "home.set", input, settles });
+    // A typed chat stands in no room.
+    expect(await types("turn on the lights")).toBeUndefined();
+    expect(await types("how much power is the TV using")).toEqual({
+      tool: "home.things",
+      input: { thing: "TV" },
+      settles: { as: "power", lang: "en" },
+    });
+    for (const text of ["turn off everything", "turn off the garage lights", "write me a poem about the kitchen lights", "undo that"])
+      expect(await types(text), text).toBeUndefined();
+  });
+
+  it("leaves to the model what an admin alone may have done", async () => {
+    const { types } = await house({ isShared: true });
+    expect(await types("turn on the heater")).toBeUndefined();
+    expect(await types("turn on the kitchen lights")).toBeDefined();
+  });
+});

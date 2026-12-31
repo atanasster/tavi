@@ -5,6 +5,8 @@ import { deleteChatFolders } from "../features/folders/delete.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 import { OWN_DEVICE } from "../features/device/holder.js";
 import { effectiveVoiceCore } from "../features/device/voice-tools.js";
+import { settledWords } from "../features/things/settled.js";
+import { coreIn, loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import { chatCaptureProviderOf } from "../features/memory/providers.js";
 import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
 import { forgetChatHistory, forgetMemoryTaught } from "../features/tasks/history-owner.js";
@@ -396,6 +398,11 @@ export function composeWorkflow(composed: AskingContext) {
           const { settings } = await readMemos.workspaceSettings.get(workspaceId);
           // Only `auto` asks whether the chat's model is a local one.
           return toolProfileFor(settings, toolProfileOf(settings) === "auto" && (await runsLocal()));
+        },
+        // A plain sentence about the home's lights and plugs is answered with one line, and no model.
+        settledWords: async ({ as, lang, output }) => {
+          await loadCoreLocales([lang]);
+          return settledWords(coreIn(lang), lang, as, output);
         },
         // `tools.voiceCore`: the tools a `voice` chat is offered; unset, with those of the device's camera and motors.
         voiceCore: async (workspaceId) => effectiveVoiceCore((await readMemos.workspaceSettings.get(workspaceId)).settings, tools),

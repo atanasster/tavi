@@ -10,7 +10,7 @@
 
 export interface HeldOutEntry {
   readonly text: string;
-  /** The command class it means, or `none` for anything that must go to the model. */
+  /** The command class it means, or `none` for anything that must go to the model. One of a home's (`home.…`) is read with its names, in the sets of its own (`HomeHeldOut`). */
   readonly cls: string;
   /** The command it means, when its slots read cleanly; absent: abstaining is the only right answer for it. */
   readonly expect?: unknown;
@@ -38,5 +38,40 @@ export async function scoreCommands(entries: readonly HeldOutEntry[], read: (tex
     if (entry.expect !== undefined && same(got, entry.expect)) covered += 1;
     else wrong.push({ text: entry.text, got });
   }
-  return { entries: entries.length, commands: entries.filter((entry) => entry.cls !== "none").length, covered, wrong };
+  return {
+    entries: entries.length,
+    commands: entries.filter(({ cls }) => cls !== "none" && !cls.startsWith("home.")).length,
+    covered,
+    wrong,
+  };
+}
+
+/** One thing that people say of a home's lights and plugs in many ways, and the call it is; null where it is none, and is the model's to read. */
+export interface HomeHeldOut {
+  readonly means: { readonly tool: string; readonly input: unknown } | null;
+  readonly said: readonly string[];
+}
+
+/** Its keys in one order. */
+const sorted = (value: unknown): unknown =>
+  typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+
+/** Scores the home's sentences against `read`, which answers the call one is, or undefined when it goes to the model. */
+export async function scoreHome(
+  groups: readonly HomeHeldOut[],
+  read: (text: string) => Promise<{ readonly tool: string; readonly input: unknown } | undefined>,
+): Promise<CommandScore & { readonly missed: readonly string[] }> {
+  let covered = 0;
+  const wrong: { text: string; got: unknown }[] = [];
+  const missed: string[] = [];
+  for (const { means, said } of groups)
+    for (const text of said) {
+      const got = await read(text);
+      if (got === undefined) {
+        if (means !== null) missed.push(text);
+      } else if (got.tool === means?.tool && same(sorted(got.input), sorted(means.input))) covered += 1;
+      else wrong.push({ text, got });
+    }
+  const commands = groups.filter(({ means }) => means !== null).flatMap(({ said }) => said).length;
+  return { entries: groups.flatMap(({ said }) => said).length, commands, covered, wrong, missed };
 }

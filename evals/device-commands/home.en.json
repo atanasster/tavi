@@ -1,0 +1,1350 @@
+[
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "Turn on the lights.",
+      "Lights on",
+      "hey tavi, turn the lights on please",
+      "Could you switch the lights on?",
+      "can you put the lights on now",
+      "Tavi, lights on, please.",
+      "would you turn on the light",
+      "turn the lights back on",
+      "switch the lights on in here",
+      "Turn all the lights here on",
+      "okay lights on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "Turn off the lights.",
+      "Lights off!",
+      "please switch off the light",
+      "Could you turn the lights off now, please?",
+      "tavi can you kill the lights",
+      "switch all the lights in here off",
+      "shut off the lights",
+      "light off",
+      "turn the lights off again"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Kitchen",
+        "kind": "light",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the kitchen lights",
+      "Turn the kitchen light on",
+      "kitchen lights on",
+      "please put the kitchen lights on",
+      "switch the lights on in the kitchen",
+      "could you turn on the lights in the kitchen please",
+      "turn on all the kitchen lights",
+      "All the lights in the kitchen on",
+      "hey tavi switch on all of the lights in the kitchen"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Kitchen",
+        "kind": "light",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the kitchen lights",
+      "Turn the lights in the kitchen off.",
+      "kitchen light off",
+      "can you switch off the kitchen lights",
+      "turn off all the lights in the kitchen",
+      "kill the kitchen lights",
+      "shut the kitchen lights off please",
+      "switch off the lights in the kitchen"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Спалня",
+        "kind": "light",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the bedroom light",
+      "bedroom lights on",
+      "switch on the light in the bedroom",
+      "Tavi, turn the bedroom lamp on",
+      "put the light on in the bedroom"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Спалня",
+        "kind": "light",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the bedroom light",
+      "bedroom light off",
+      "would you switch the bedroom light off",
+      "turn the lamp in the bedroom off",
+      "switch off the lights in the bedroom please"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Hall",
+        "kind": "light",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the lights in the hallway",
+      "hall lights off",
+      "turn the hall lamps off",
+      "switch off all the lights in the hall"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the lounge lights",
+      "lounge lights on please",
+      "put the living room lights on",
+      "turn on the lights in the living room",
+      "switch all the living room lights on",
+      "can you turn the lights on in the lounge"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the lounge lights",
+      "switch the living room lights off",
+      "living room lights off now",
+      "turn off all the lights in the living room"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Kids' room",
+        "kind": "light",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the lights in the kids' room",
+      "kids room lights on",
+      "turn the nursery lights on",
+      "Put the lights on in the kids room"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Floor lamp",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the floor lamp",
+      "floor lamp on",
+      "switch the floor lamp on please",
+      "turn the floor lamp in the living room on",
+      "could you put the floor lamp on",
+      "turn the living room floor lamp on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Floor lamp",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the floor lamp",
+      "Floor lamp off, please.",
+      "switch off the floor lamp in the lounge",
+      "okay tavi turn the floor lamp off"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Ceiling",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the ceiling light",
+      "turn the ceiling off",
+      "ceiling light off",
+      "switch off the ceiling light in the living room"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Ceiling",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the ceiling light",
+      "ceiling lights on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Counter lights",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the counter lights",
+      "counter lights off",
+      "switch the counter lights off in the kitchen",
+      "can you turn off the kitchen counter lights"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Night light",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the night light",
+      "night light on please",
+      "switch on the night light in the kids' room"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Lamp 2",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off lamp 2",
+      "turn lamp two off",
+      "lamp 2 off",
+      "switch off lamp 2 in the hall"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Lamp 3",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on lamp 3",
+      "lamp three on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "TV",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the TV",
+      "TV off",
+      "switch the tv off please",
+      "turn the TV in the living room off"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "TV",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the TV",
+      "switch the tv on",
+      "could you turn the tv on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Kettle",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the kettle",
+      "put the kettle on",
+      "switch the kettle on please"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Heater",
+        "trait": "onOff",
+        "value": true
+      }
+    },
+    "said": [
+      "turn on the heater",
+      "switch the heater on",
+      "heater on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Heater",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the heater",
+      "switch off the heater in the office",
+      "heater off please"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Fridge",
+        "trait": "onOff",
+        "value": false
+      }
+    },
+    "said": [
+      "turn off the fridge",
+      "switch the fridge off"
+    ]
+  },
+  {
+    "means": null,
+    "said": [
+      "turn on the big lamp"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "level",
+        "value": "+20"
+      }
+    },
+    "said": [
+      "make the lights brighter",
+      "brighten the lights a bit",
+      "turn up the lights",
+      "turn the lights up a little please",
+      "lights a bit brighter",
+      "could you make the lights a little brighter"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Kitchen",
+        "kind": "light",
+        "trait": "level",
+        "value": "+20"
+      }
+    },
+    "said": [
+      "make the kitchen lights brighter",
+      "brighten the kitchen lights",
+      "turn the lights in the kitchen up a bit",
+      "kitchen lights brighter"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Floor lamp",
+        "trait": "level",
+        "value": "+20"
+      }
+    },
+    "said": [
+      "make the floor lamp brighter",
+      "floor lamp a bit brighter please",
+      "brighten up the floor lamp"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "level",
+        "value": "-20"
+      }
+    },
+    "said": [
+      "dim the lights",
+      "please dim the lights a bit",
+      "make the lights dimmer",
+      "turn the lights down",
+      "turn the lights down a little",
+      "can you make the lights a bit darker",
+      "lower the lights",
+      "lights dimmer",
+      "dim the lights in here"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Спалня",
+        "kind": "light",
+        "trait": "level",
+        "value": "-20"
+      }
+    },
+    "said": [
+      "dim the bedroom light",
+      "turn down the bedroom lights a bit",
+      "make the light in the bedroom less bright",
+      "bedroom light a bit dimmer"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Night light",
+        "trait": "level",
+        "value": "-20"
+      }
+    },
+    "said": [
+      "dim the night light",
+      "turn the night light down a bit",
+      "make the night light dimmer"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "level",
+        "value": 50
+      }
+    },
+    "said": [
+      "set the lights to 50 percent",
+      "set the lights to 50%",
+      "dim the lights to fifty percent",
+      "lights at 50 percent",
+      "lights to 50",
+      "turn the lights to 50 percent please",
+      "lights 50%",
+      "set the lights to half"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Kitchen",
+        "kind": "light",
+        "trait": "level",
+        "value": 30
+      }
+    },
+    "said": [
+      "set the kitchen lights to 30 percent",
+      "dim the kitchen lights to 30",
+      "turn the lights in the kitchen down to thirty percent",
+      "kitchen lights at 30%"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Спалня",
+        "kind": "light",
+        "trait": "level",
+        "value": 25
+      }
+    },
+    "said": [
+      "dim the bedroom light to twenty five percent",
+      "set the bedroom light to 25%",
+      "bedroom light 25 percent"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Night light",
+        "trait": "level",
+        "value": 10
+      }
+    },
+    "said": [
+      "set the night light to ten percent",
+      "turn the night light down to 10%",
+      "night light to 10 percent"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Floor lamp",
+        "trait": "level",
+        "value": 100
+      }
+    },
+    "said": [
+      "set the floor lamp to 100 percent",
+      "turn the floor lamp up to a hundred percent",
+      "floor lamp at 100%",
+      "set the floor lamp to one hundred percent",
+      "set the floor lamp to full"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Lamp 2",
+        "trait": "level",
+        "value": 20
+      }
+    },
+    "said": [
+      "set lamp 2 to 20 percent",
+      "lamp two to twenty percent"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Floor lamp",
+        "trait": "color",
+        "value": "red"
+      }
+    },
+    "said": [
+      "make the floor lamp red",
+      "turn the floor lamp red",
+      "set the floor lamp to red",
+      "change the floor lamp to red please",
+      "floor lamp red"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Спалня",
+        "kind": "light",
+        "trait": "color",
+        "value": "blue"
+      }
+    },
+    "said": [
+      "make the bedroom light blue",
+      "change the bedroom light to blue",
+      "set the light in the bedroom to blue",
+      "turn the bedroom light blue"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "color",
+        "value": "green"
+      }
+    },
+    "said": [
+      "make the lights green",
+      "turn all the living room lights green",
+      "set the lights to green"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "thing": "Floor lamp",
+        "trait": "colorTemp",
+        "value": "warm"
+      }
+    },
+    "said": [
+      "make the floor lamp warm white",
+      "set the floor lamp to warm",
+      "change the floor lamp to warm white"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "room": "Living room",
+        "kind": "light",
+        "trait": "colorTemp",
+        "value": "cool"
+      }
+    },
+    "said": [
+      "set the lights to cool white",
+      "make the lights cool"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "kind": "light"
+      }
+    },
+    "said": [
+      "which lights are on",
+      "what lights are on?",
+      "which lights are still on",
+      "tell me which lights are on",
+      "Tavi, what lights are on right now"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "room": "Kitchen",
+        "kind": "light"
+      }
+    },
+    "said": [
+      "which lights are on in the kitchen",
+      "what lights are on in the kitchen",
+      "which kitchen lights are on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "room": "Kitchen"
+      }
+    },
+    "said": [
+      "what's on in the kitchen",
+      "what is on in the kitchen",
+      "what is still on in the kitchen",
+      "What's turned on in the kitchen?"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {}
+    },
+    "said": [
+      "what's still on at home",
+      "what is on in the house",
+      "what is on at home right now"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "room": "Living room",
+        "kind": "light"
+      }
+    },
+    "said": [
+      "are the lights on",
+      "are the lights still on",
+      "are all the lights in the living room off",
+      "is the light in here on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "room": "Kitchen",
+        "kind": "light"
+      }
+    },
+    "said": [
+      "are the kitchen lights on",
+      "are the lights in the kitchen off?",
+      "is the kitchen light still on",
+      "did I leave the kitchen lights on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "thing": "Floor lamp"
+      }
+    },
+    "said": [
+      "is the floor lamp on",
+      "is the floor lamp still on",
+      "is the floor lamp in the living room off"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "thing": "Heater"
+      }
+    },
+    "said": [
+      "is the heater on?",
+      "is the heater still on",
+      "did i leave the heater on",
+      "is the heater in the office off",
+      "is the heater switched off"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "thing": "TV"
+      }
+    },
+    "said": [
+      "is the TV on",
+      "did I leave the TV on"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "thing": "TV"
+      }
+    },
+    "said": [
+      "how much power is the tv using",
+      "how much power does the TV use",
+      "how many watts is the tv drawing",
+      "how much electricity is the TV using right now"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "thing": "Fridge"
+      }
+    },
+    "said": [
+      "how much power is the fridge using",
+      "how many watts does the fridge use"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {}
+    },
+    "said": [
+      "how much power are we using",
+      "how much power are we using right now",
+      "how much electricity are we using",
+      "how much power is the house using"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.things",
+      "input": {
+        "room": "Kitchen"
+      }
+    },
+    "said": [
+      "how much power is the kitchen using",
+      "how much power is used in the kitchen"
+    ]
+  },
+  {
+    "means": {
+      "tool": "home.set",
+      "input": {
+        "undo": true
+      }
+    },
+    "said": [
+      "undo",
+      "undo that",
+      "Undo that, please.",
+      "tavi undo that",
+      "put it back",
+      "put it back how it was",
+      "change it back please",
+      "put them back the way they were",
+      "could you undo that",
+      "reverse that"
+    ]
+  },
+  {
+    "means": null,
+    "said": [
+      "make it brighter",
+      "turn off everything",
+      "everything off",
+      "turn everything off in the kitchen",
+      "turn off all the lights",
+      "switch all the lights on",
+      "all lights off",
+      "turn off the lights in the whole house",
+      "turn off the lights everywhere",
+      "turn off the lights in the kitchen and the bedroom",
+      "turn off the kitchen and bedroom lights",
+      "kitchen lights off living room lights on",
+      "turn off all the lights but the floor lamp",
+      "turn off all the lights except the floor lamp in the living room",
+      "turn off all the kitchen lights except the counter lights",
+      "don't turn off the lights",
+      "do not turn the lights off",
+      "please don't touch the lights",
+      "never turn off the hall lights",
+      "turn off the lights in ten minutes",
+      "turn off the lights at 11",
+      "turn the lights on at seven",
+      "turn on the lights at 7 pm",
+      "turn off the kitchen lights when I leave",
+      "turn off the lights if nobody is home",
+      "turn on the hall lights every evening",
+      "turn the floor lamp on tomorrow morning",
+      "turn off the lights in half an hour",
+      "turn off the lights after the movie",
+      "turn off half the lights",
+      "turn off one of the lights",
+      "turn off 2 lights",
+      "turn on a light",
+      "turn on a lamp in the living room",
+      "switch on another light",
+      "turn on the other lamp",
+      "turn on the lamp",
+      "turn off the lamp",
+      "turn on the right lamp",
+      "turn off the left light",
+      "turn on the lamp on the right",
+      "just the lamp",
+      "turn on just the ceiling light",
+      "turn on only the counter lights",
+      "turn off the small light",
+      "turn off the reading lamp",
+      "turn on the reading lamp in the garage",
+      "turn off the lights in the garage",
+      "turn off the lights in the garden",
+      "turn off the bathroom light",
+      "turn off lamp 4",
+      "turn lamp 2 and lamp 3 off",
+      "turn off lamps 2 and 3",
+      "turn on the plugs in the kitchen",
+      "turn off the outlets",
+      "turn the plug on",
+      "turn off the bulb",
+      "turn off bulb a19",
+      "turn on the floor lamp and make it red",
+      "turn on the lights and dim them",
+      "dim the lights by 20 percent",
+      "dim the lights 20 percent",
+      "turn the lights down 20 percent",
+      "turn the lights up 10 percent",
+      "lights down 30 percent",
+      "set the lights to 150 percent",
+      "set the lights 20 percent brighter",
+      "set the lights to 2700 kelvin",
+      "set the lights to 50 or 60 percent",
+      "set the lights to 50.5 percent",
+      "set half the lights to 50 percent",
+      "set 2 lights to 50 percent",
+      "make the red lamp blue",
+      "turn off the red light",
+      "turn on the green lights in the kitchen",
+      "turn the blue lamp off",
+      "make the lights warmer",
+      "make the lights red and green",
+      "make the lights match the sunset",
+      "make the living room red",
+      "make the lights blink",
+      "flash the lights",
+      "the lights are on",
+      "the kitchen light is off",
+      "the lights in the kitchen are still on",
+      "I turned off the lights",
+      "I already turned the kitchen lights off",
+      "who turned off the lights",
+      "why are the lights on",
+      "when did the lights go off",
+      "why is the heater on",
+      "should I turn off the heater",
+      "did you turn off the lights",
+      "have you turned off the heater",
+      "is it ok to leave the heater on",
+      "remind me to turn off the lights",
+      "remind me to turn the heater off at ten",
+      "put the floor lamp in the kitchen",
+      "put the lamp in the bedroom",
+      "put the floor lamp on the balcony",
+      "put the lamp on the balcony",
+      "move the floor lamp to the bedroom",
+      "where is the floor lamp",
+      "what is a floor lamp",
+      "how much is a floor lamp",
+      "which floor lamp should I buy",
+      "what lights should I buy for the kitchen",
+      "is there a light in the hall",
+      "is there a lamp on the balcony",
+      "how many lights are in the kitchen",
+      "how many lights are on",
+      "is the kitchen warm",
+      "is the kitchen light broken",
+      "is the TV on the wall",
+      "is the TV good",
+      "what's on TV",
+      "what is on TV tonight",
+      "what's on",
+      "what's on tonight",
+      "what is on my calendar",
+      "what's on the kitchen table",
+      "what's on the shopping list",
+      "what's in the kitchen",
+      "what's in the fridge",
+      "what is on sale",
+      "who is in the kitchen",
+      "what's the temperature in the kitchen",
+      "how much power does a kettle use",
+      "how much power does a TV use",
+      "how much power did the TV use yesterday",
+      "how much electricity did we use last month",
+      "how much power does the average fridge use",
+      "how much power does the battery have",
+      "how much power is left",
+      "how much does the fridge cost",
+      "undo my last edit",
+      "undo the last change to the shopping list",
+      "undo the reminder",
+      "no, the other one",
+      "cancel that",
+      "put it back on the shelf",
+      "put the kettle back",
+      "put it back in the fridge",
+      "turn it off",
+      "turn it on",
+      "turn that off",
+      "turn that light off",
+      "turn this lamp on",
+      "turn them off",
+      "turn it down",
+      "turn down the TV",
+      "turn the TV down",
+      "turn up the heater",
+      "turn the heating up",
+      "turn the volume up",
+      "turn left at the lights",
+      "turn right at the light",
+      "turn around",
+      "look at the floor lamp",
+      "look at the light",
+      "move back from the lamp",
+      "stop the kettle",
+      "light a candle",
+      "let there be light",
+      "bring the lamp",
+      "the light at the end of the tunnel",
+      "traffic lights are red",
+      "red light green light",
+      "lights camera action",
+      "I like the floor lamp",
+      "I like the kitchen",
+      "clean the kitchen",
+      "paint the kitchen green",
+      "paint the office blue",
+      "play music in the kitchen",
+      "play the kitchen playlist",
+      "turn on the music in the kitchen",
+      "turn on the radio",
+      "turn on the oven",
+      "turn on the kitchen",
+      "turn off the office",
+      "kitchen",
+      "the kitchen lights",
+      "kitchen lights",
+      "floor lamp",
+      "open the hall door",
+      "set a timer for 10 minutes in the kitchen",
+      "set the office to 21 degrees",
+      "set the thermostat to 50 percent",
+      "set the heater to 21",
+      "set the volume to 50 percent",
+      "the lights are too bright",
+      "it's too dark in here",
+      "it's dark",
+      "I can't see",
+      "I'm going to bed",
+      "good night",
+      "we're leaving",
+      "movie time",
+      "turn off the lights and lock the door",
+      "turn off the lights then the heater",
+      "turn on the lights for the party",
+      "turn on the lights for me and Sam",
+      "turn on the lights slowly",
+      "turn the lights on and off",
+      "turn the lights off and on again",
+      "turn on the lights with the switch",
+      "lights on or off",
+      "is the light on or should I turn it on",
+      "tell Maria to turn off the lights",
+      "write a poem about the kitchen lights",
+      "translate turn off the lights into Bulgarian",
+      "say lights off in French",
+      "how do you say turn off the light",
+      "what happens if I say turn off the lights",
+      "when I say good night turn off the lights",
+      "the kitchen lights off button is broken",
+      "<kind> on",
+      "turn on the <thing>",
+      "turn off the light switch",
+      "turn off the lights upstairs",
+      "turn off the lights downstairs",
+      "turn the light over",
+      "turn the lamp towards me",
+      "turn over the lamp",
+      "turn the floor lamp upside down",
+      "switch the floor lamp and the ceiling light",
+      "switch lamp 2 with lamp 3",
+      "lights out",
+      "hit the lights",
+      "get the lights",
+      "the lights",
+      "lights please",
+      "lights",
+      "light",
+      "lights kitchen",
+      "kitchen on",
+      "hall off",
+      "turn on kitchen",
+      "nursery off",
+      "on",
+      "off",
+      "turn off",
+      "turn on",
+      "undo the floor lamp",
+      "undo the lights",
+      "undo all of that",
+      "set the lights",
+      "set the kitchen lights",
+      "dim",
+      "brighter",
+      "brighter lights",
+      "dimmer light bulbs",
+      "which light is brighter",
+      "which lights are brighter",
+      "which is brighter the floor lamp or the ceiling light",
+      "is the floor lamp brighter",
+      "is the floor lamp red",
+      "is the light red",
+      "are the lights dim",
+      "is the light brighter now",
+      "is it on",
+      "are they on",
+      "is the kitchen on",
+      "are you on",
+      "how much power",
+      "how much power is on",
+      "how much electricity is on",
+      "how much power does it use",
+      "how much power do the lights use",
+      "how much power would the heater use",
+      "how much power should the fridge use",
+      "how much is the tv",
+      "how much is the TV on",
+      "what is the light in the kitchen",
+      "what is the light on in the hall",
+      "what's the light on the balcony",
+      "what's that light",
+      "what is that light in the hall",
+      "what light is that",
+      "what lights do we have",
+      "what on earth is in the kitchen",
+      "what's wrong with the lights",
+      "what's up with the kitchen lights",
+      "what's on the floor in the kitchen",
+      "what's on the balcony",
+      "what is on the counter",
+      "what's on in the office tonight",
+      "what's on in the living room tv",
+      "what's still in the kitchen",
+      "which light goes in the kitchen",
+      "which plug is the kettle on",
+      "which light should be on in the hall",
+      "which lights were on",
+      "which lights were on last night",
+      "which lights are off",
+      "what lights are off in the kitchen",
+      "is the heater on fire",
+      "is the TV on sale",
+      "is the kettle on the counter",
+      "is the lamp on the balcony",
+      "is the floor lamp on the balcony",
+      "is the TV on channel five",
+      "is the tv on mute",
+      "is the light on the floor lamp broken",
+      "did I leave the kettle in the kitchen",
+      "did I leave the lamp on the balcony",
+      "did I turn off the lights",
+      "did I turn the heater off",
+      "did I leave the kitchen",
+      "put on the kitchen playlist",
+      "put the lights on the tree",
+      "put the lights on the balcony",
+      "put lights on the balcony",
+      "put the TV on the wall",
+      "put the TV on channel 5",
+      "put the TV on mute",
+      "put it on",
+      "put it off",
+      "put that light on the list",
+      "put a light on the shopping list",
+      "put lights on my list",
+      "put the heater on the list",
+      "put the red lamp back",
+      "put the kettle on for 5 minutes",
+      "turn the TV to channel 5",
+      "turn the TV to 5",
+      "turn the tv blue",
+      "make the TV brighter",
+      "make the light",
+      "make light of it",
+      "make the kitchen brighter",
+      "make the kitchen warm",
+      "make the office cool",
+      "make lamp 2 lamp 3",
+      "make the lights on the balcony red and the hall green",
+      "set lamp 2",
+      "set lamp 2 to lamp 3",
+      "set the kitchen lights like the hall",
+      "set the lights to the same as the hall",
+      "set the lights as before",
+      "set the lights to 10 at night",
+      "set the lights to 10 percent at night",
+      "set the lights to 5 o'clock",
+      "set the lights to 0",
+      "set the lights to minus 5",
+      "set the lights to 5 volts",
+      "dim the lights at 9",
+      "dim the lights to 9 at 9",
+      "dim the lights in the evening",
+      "dim the lights for the movie",
+      "dim the lights by half",
+      "dim the lights by 5",
+      "lights to 9 pm",
+      "lights at 9",
+      "lights at nine",
+      "lights on at 9",
+      "lights at 9 pm",
+      "kitchen lights at 7",
+      "turn the lights on at 50",
+      "turn the lights off at 50 percent battery",
+      "turn the lights to the left",
+      "turn the floor lamp to the left",
+      "turn on the lights 10 percent",
+      "lower the floor lamp by ten centimeters",
+      "lower the blinds",
+      "raise the lights",
+      "bring the floor lamp back",
+      "bring up the lights at 6",
+      "change the light bulb",
+      "change the lights",
+      "change the kitchen lights",
+      "change the light in the hall",
+      "change it",
+      "change the floor lamp to the other one",
+      "switch to the kitchen lights",
+      "switch lights",
+      "switch the plug",
+      "turn on the lights I like",
+      "turn on my lights",
+      "turn on your light",
+      "turn off your lights",
+      "turn on the lamp I bought",
+      "turn on both lights",
+      "turn on every light",
+      "turn on every light in the kitchen",
+      "turn on the first light",
+      "turn on the last light",
+      "turn on the second lamp in the hall",
+      "turn on the next light",
+      "turn on some lights",
+      "turn off most lights",
+      "turn off the lights again tomorrow",
+      "turn off the lights again later",
+      "turn off the light later",
+      "turn off the lights soon",
+      "turn off the lights tonight",
+      "turn off the lights first",
+      "turn off the lights here and there",
+      "turn off these lights",
+      "turn off those lights",
+      "turn off the damn lights",
+      "you turned off the lights",
+      "they turned the lights on",
+      "the lights went off",
+      "the lights turned on",
+      "lights went on in the hall",
+      "someone left the kitchen lights on",
+      "somebody turned the heater on",
+      "I left the heater on",
+      "I want to turn off the lights",
+      "I don't want the lights on",
+      "I do not want the lights on",
+      "I wanted the lights on",
+      "I want the lights on at 7",
+      "I want the lights on more often",
+      "I want a light on the balcony",
+      "i want the kitchen lights in red and blue",
+      "we want the lights off",
+      "never mind turn off the lights",
+      "wait turn off the lights",
+      "stop turning off the lights",
+      "stop the lights",
+      "no turn off the lights",
+      "no lights on",
+      "not the lights",
+      "turn off not on the lights",
+      "turn off the kitchen lights not the hall",
+      "is there power in the kitchen",
+      "kill the TV show",
+      "kill the power in the kitchen",
+      "kill the kitchen",
+      "power off",
+      "power on",
+      "power the tv",
+      "reverse the lights",
+      "back",
+      "put them on",
+      "put them off",
+      "change them",
+      "undo them",
+      "undo tv",
+      "Kitchen lights on?",
+      "TV on?",
+      "Lights off?",
+      "Is it lights off?",
+      "a brighter light in the kitchen",
+      "a dimmer light in the kitchen"
+    ]
+  }
+]

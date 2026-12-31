@@ -28,7 +28,10 @@ const PER_TEMPLATE = 12;
 const THRESHOLDS = Array.from({ length: 70 }, (_, index) => 0.3 + index * 0.01);
 
 interface TemplateFile {
-  /** Words every command may carry (a wake word, "please", "now"): in each class's vocabulary. */
+  /**
+   * Words every command may carry (a wake word, "please", "now"): in each class's vocabulary, but for the home's own
+   * (`home.…`), which are read without them (`plainCommand`): "the right lamp" is not every lamp.
+   */
   readonly common: readonly string[];
   readonly slots: Readonly<Record<string, readonly string[]>>;
   readonly classes: Readonly<Record<string, readonly string[]>>;
@@ -80,7 +83,10 @@ function train(locale: string): void {
     scale: OPTIONS.scale,
     threshold: 1,
     vocabulary: Object.fromEntries(
-      Object.entries(vocabularyOf(examples)).map(([cls, words]) => [cls, [...new Set([...words, ...file.common])].sort()]),
+      Object.entries(vocabularyOf(examples)).map(([cls, words]) => [
+        cls,
+        [...new Set([...words, ...(cls.startsWith("home.") ? [] : file.common)])].sort(),
+      ]),
     ),
     templates: createHash("sha256").update(source).digest("hex"),
   };

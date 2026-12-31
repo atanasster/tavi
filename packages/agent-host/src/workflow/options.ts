@@ -18,6 +18,7 @@ import type {
   TaintMode,
   SourceKind,
   ApprovalScope,
+  FirstCallAnswer,
   ApprovalProvenance,
   AccessPolicyPort,
   AgentCommunicationServicePort,
@@ -420,6 +421,15 @@ export interface WorkflowAdapterOptions {
   readonly runsLocal?: (workspaceId: string, taskId: string) => Promise<boolean>;
   /** `tools.voiceCore`: the tools a `voice` chat is offered. Absent: `DEFAULT_VOICE_CORE`. */
   readonly voiceCore?: (workspaceId: string) => Promise<readonly string[]>;
+  /**
+   * The words a turn ends with when its first call answers it by itself (`FirstCall.settles`), from what that call
+   * returned. Absent, or undefined: the model is asked, with the result before it.
+   */
+  readonly settledWords?: (settled: {
+    readonly as: FirstCallAnswer;
+    readonly lang: Locale;
+    readonly output: unknown;
+  }) => string | undefined | Promise<string | undefined>;
   /**
    * Whether the person set `tools.voiceCore` themselves: a named device's chat is then held to it. Absent, or false: such
    * a chat may use what a typed one may, except on an owner under `tools.profile` `voice`.

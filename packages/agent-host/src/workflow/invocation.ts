@@ -395,6 +395,7 @@ export function createRunInvocation(
             turnSteers: [],
             // Its own first calls, or none: a turn never inherits an earlier admission's that did not run.
             firstCalls: (input.firstCalls ?? []).slice(0, MAX_FIRST_CALLS),
+            settling: null,
             // A rollover here begins a new epoch, and a rewind takes turns back: the discovered and routed tools go with them.
             ...(admissionOpened === undefined && admissionRollover === undefined && admissionRewind === undefined
               ? {}
