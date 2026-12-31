@@ -16,7 +16,7 @@ Run `tavi home check` at Tavi's computer. It looks at what lights and plugs need
 
 ## 2. Say which app has it
 
-Open **Settings → Home devices** and, under **Lights and plugs**, choose **Add**. Does the light work in another app already? Choose **No, it already works in another app** and pick the app: Tavi shows what to press there, and that app then shows a code of 11 digits. Is it just out of its box? With Bluetooth at Tavi's computer, on Linux, choose **Yes, it is new**; else add it with Tavi's phone app, or in its maker's app first. If you have Home Assistant, all it has comes at once: [Connect Home Assistant](../run-and-maintain/connect-home-assistant.md).
+Open **Settings → Home devices** and, under **Lights and plugs**, choose **Add**. Does the light work in another app already? Choose **No, it already works in another app** and pick the app: Tavi shows what to press there, and that app then shows a code of 11 digits. Is it just out of its box? With Bluetooth at Tavi's computer, on Linux, choose **Yes, it is new**; else add it with Tavi's phone app, or in its maker's app first. If you have Home Assistant, its lights, plugs and sensors come at once: [Connect Home Assistant](../run-and-maintain/connect-home-assistant.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/02-say-which-app-has-it-dark.webp">
@@ -43,7 +43,7 @@ The light blinks, and Tavi asks **Is this the one?** Choose **Yes, this one**, o
 
 ## 5. Say where it is
 
-Give it a room and a name, in the words you will use when you ask: "Kitchen" and "worktop light". A room that is new is added to your home. Of a plug, Tavi also asks what is plugged in, and it asks you before it turns a heater on or a fridge off. If the plug measures, it asks whether to remember what it uses ([See what your plugs use](../run-and-maintain/see-what-your-plugs-use.md)).
+Give it a room and a name, in the words you will use when you ask: "Kitchen" and "worktop light". A room that is new is added to your home. Of a plug, Tavi also asks what is plugged in, and before a chat turns a heater on or a fridge off, it asks you. If the plug measures, it asks whether to remember what it uses ([See what your plugs use](../run-and-maintain/see-what-your-plugs-use.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/05-say-where-it-is-dark.webp">
@@ -75,7 +75,7 @@ In any chat of yours, or to a Tavi device that hears, say "turn on the kitchen l
 
 ## What Tavi will and won't do
 
-Tavi speaks to a light directly, over your own network: nothing goes by a maker's cloud. A light counts as switched only once it says so itself. One that says nothing for two seconds is named, and is often switched off at the wall. A plug whose use nobody said is asked about before it is switched, until you choose **Always allow**. Others with an account here switch the lights of shared rooms and of their own, and only an admin adds, names or removes one. Plain sentences without a model are in English for now; in Bulgarian the model reads them. Tavi on Windows itself cannot add a light: run it in WSL, on a Mac or on Linux.
+Tavi speaks to a light directly, over your own network: nothing goes by a maker's cloud. A light counts as switched only once it says so itself. One that says nothing for two seconds is named, and is often switched off at the wall. When a chat is to switch a plug whose use nobody said, Tavi asks you first, until you choose **Always allow**. A switch that you press yourself is not asked about. Others with an account here switch the lights of shared rooms and of their own, and only an admin adds, names or removes one. Plain sentences without a model are in English for now; in Bulgarian the model reads them. Tavi on Windows itself cannot add a light: run it in WSL, on a Mac or on Linux.
 
 The keys to your lights are in Tavi's data folder and in every backup: make one with `tavi backup --out <dir>` once you have added a few ([Back up, export and restore your data](../run-and-maintain/back-up-and-restore.md)).
 

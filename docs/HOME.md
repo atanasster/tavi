@@ -152,7 +152,9 @@ speaks it has read the sentences it was tried with.
 
 ## When Tavi asks first
 
-It depends on the thing, and on what is plugged in. Say it with
+It depends on the thing, and on what is plugged in. This is for what a chat or a device is told in
+words: a switch that you press yourself on the page, on the phone or with `tavi home on` is not asked
+about. Say what is plugged in with
 `tavi home place <id> --holds <what>`:
 
 | What | Tavi asks |

@@ -26,7 +26,7 @@ For a copy anything can read, run `tavi export --out <folder>`. Every table is w
 
 ## 3. Stop Tavi before you restore
 
-Say you removed a to-do by mistake after the backup. A restore replaces the database, so it needs the data directory to itself: while `tavi serve` runs, a restore is refused. Stop `tavi serve` first (Ctrl-C in its terminal), or run `tavi stop` where Tavi runs in the background: that also ends the server for your lights and plugs, which a restore waits for too.
+Say you removed a to-do by mistake after the backup. A restore replaces the database, so it needs the data directory to itself: while `tavi serve` runs, a restore is refused. Stop `tavi serve` first (Ctrl-C in its terminal), or run `tavi stop` where Tavi runs in the background. If you have lights or plugs in Tavi, run `tavi stop` in either case: their server runs by itself, and a restore is refused while it does.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/back-up-and-restore/03-stop-tavi-before-you-restore-dark.svg">

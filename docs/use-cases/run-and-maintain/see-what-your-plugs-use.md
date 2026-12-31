@@ -16,11 +16,11 @@ Open **Settings → Home devices** and the plug's own window from its line's men
 **Power**, under the rooms, says what the home and each room draw now, what they used today and in seven days. For the first day it is still learning. Once there are seven days to go by, it also says what is usual by this time of day.
 
 <!-- cover -->
-![Power: the whole home, the kitchen and the bathroom, each with its watts, what it used today, what is usual by now and in seven days](../../assets/use-cases/run-and-maintain/see-what-your-plugs-use/02-see-it-by-room.webp)
+![Power: the whole home, the bathroom and the kitchen, each with its watts now; the bathroom also with what it used today, what is usual by now and in seven days, and the kitchen still learning](../../assets/use-cases/run-and-maintain/see-what-your-plugs-use/02-see-it-by-room.webp)
 
 ## 3. Ask for it
 
-In a chat of yours, ask "how much power is the washing machine using?". That is answered without a model. "What did it use this week?" and "what draws the most?" go to the model, which reads the same figures.
+In a chat of yours, ask "how much power is the washing machine using?". That is answered without a model. "What did it use this week?" and "what draws the most?" go to the model of that chat, which is given the figures. If that is a cloud model, they leave this computer.
 
 ![A chat: how much power is the washing machine using, answered in one line with its watts](../../assets/use-cases/run-and-maintain/see-what-your-plugs-use/03-ask-for-it.webp)
 
@@ -44,13 +44,13 @@ A device with a screen shows it once you let it. Say which room it stands in wit
 
 ## 6. Be told of what is not as usual
 
-With the heartbeat on ([Tune the heartbeat](../automation/heartbeat.md)), open **More** in **Center → Heartbeat**. **Things left on, and power that is not as usual** is one of its **Signal sources**, on from the start. After two weeks it can tell you of a heater still on from last night or a freezer that stopped, and after four of a day that used far more than others. Fixed rules on your Tavi find it, and the model only puts it into words.
+With the heartbeat on ([Tune the heartbeat](../automation/heartbeat.md)), open **More** in **Center → Heartbeat**. **Things left on, and power that is not as usual** is one of its **Signal sources**, on from the start. After two weeks it can tell you of a heater still on from last night or a freezer that stopped, and after four of a day that used far more than others. Fixed rules on your Tavi find it. The heartbeat's model only puts it into words, and is given the thing's name, its room and its figures for that.
 
 ![Center, Heartbeat, More: what it watches, with Things left on, and power that is not as usual turned on](../../assets/use-cases/run-and-maintain/see-what-your-plugs-use/06-be-told-of-what-is-not-as-usual.webp)
 
 ## What Tavi will and won't do
 
-What the home draws says when somebody is in. So it stays in Tavi's database on this computer, only an admin's chats are told of it, and a device says it only where you let its screen show power. The heartbeat may offer to turn something off and never does so by itself. **For a year** keeps every ten minutes for 30 days and every hour for a year; **For a month** keeps the 30 days alone. Choosing **No** deletes what was kept of that thing. A light that does not measure is in none of the sums.
+What the home draws says when somebody is in. So what is remembered is kept only in Tavi's database on this computer and in its backups. Only an admin's chats are told of it, and a device says it only where you let its screen show power. The heartbeat may offer to turn something off and never does so by itself. **For a year** keeps every ten minutes for 30 days and every hour for a year; **For a month** keeps the 30 days alone. Choosing **No** deletes what was kept of that thing. A light that does not measure is in none of the sums.
 
 ## Related
 

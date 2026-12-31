@@ -62,13 +62,14 @@ walkGuide("get-started/add-your-lights", {
       const page = await walk.page();
       await page.setViewportSize({ width: 1280, height: 920 });
       const row = page.getByRole("switch", { name: "worktop light" });
+      const wasOn = (await row.getAttribute("aria-checked")) === "true";
       await row.click();
       const isOn = () =>
         walk
           .taviJson<ThingsList>("home", "list")
           .things.find(({ name }) => name === "worktop light")
           ?.has.find(({ trait }) => trait === "onOff")?.value;
-      await expect.poll(isOn, { timeout: 15_000 }).toBe((await row.getAttribute("aria-checked")) === "true");
+      await expect.poll(isOn, { timeout: 15_000 }).toBe(!wasOn);
       await row.scrollIntoViewIfNeeded();
       await walk.shot();
       walk.tavi("home", "off", "--room", "Kitchen");

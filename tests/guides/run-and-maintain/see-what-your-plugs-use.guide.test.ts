@@ -79,6 +79,8 @@ walkGuide("run-and-maintain/see-what-your-plugs-use", {
     "ask-for-it": async (walk) => {
       const page = await walk.open("/");
       await send(page, "how much power is the washing machine using?");
+      // Tavi's own words, in which no model answers.
+      await page.getByText(/^washing machine: 1,850 watts now\.$/).waitFor();
       await walk.shot();
       walk.unwalked("what the model is asked: what it is told of the figures is held by the server's own tests, with no model to pay");
     },

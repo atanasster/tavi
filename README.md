@@ -112,7 +112,7 @@ fresh install, with the model's waits sped up.
   action asks you first. Commands, plugins and file parsers run in an OS
   sandbox ([SECURITY-MODEL](docs/SECURITY-MODEL.md)).
 - **At home too.** Switch the lights and plugs of any maker that speaks Matter, or
-  all that Home Assistant has, by room and name, and see what they use
+  those that Home Assistant has, by room and name, and see what they use
   ([guide](docs/use-cases/get-started/add-your-lights.md)).
 - **Built to be extended.** Almost every part is a plugin, including the ones
   that ship with Tavi.
