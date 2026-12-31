@@ -22,6 +22,12 @@ import { keptInMemory } from "./secrets.js";
 /** A home with a lamp, a bridge with two more and a plug that waits to be added, and all that the owner answers of them. */
 
 export const BRIDGE = "fake:home/9";
+/** Those with an account, the main admin first. */
+const PEOPLE = [
+  { id: "operator", name: "Ana" },
+  { id: "p-sam", name: "Sam" },
+  { id: "p-kim", name: "Kim" },
+];
 const behind = (part: number) => ({ ...fakeLamp(`${BRIDGE}-${String(part)}`, `Bulb ${String(part)}`), behind: BRIDGE });
 export const CODE = "3497-011-2332";
 
@@ -72,10 +78,11 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
     warn,
   });
   stops.push(async () => await systems.renew(undefined, false));
-  const ask = async (payload: ThingsPayload) =>
+  /** `as`: a member who asks; an admin does otherwise. */
+  const ask = async (payload: ThingsPayload, as?: string) =>
     await thingsCommand(
       {
-        ...{ things, adding, matter, by: "operator", changed: { bySentence: 2, byModel: 1 } },
+        ...{ things, adding, matter, by: as ?? "operator", changed: { bySentence: 2, byModel: 1 } },
         checks: async () => kept.failed,
         systems: { ...systems, find: async () => ({ found: kept.systems ?? [] }) },
         words: async () => coreEnglish,
@@ -89,6 +96,8 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
             ? { ok: false, error: { code: IPC_PASSWORD_NEEDED, message: "the password, please" } }
             : undefined,
         home: async () => home.now,
+        asker: { isAdmin: as === undefined, id: as ?? "operator", isHere: (one) => PEOPLE.some(({ id }) => id === one) },
+        takers: async () => ({ accountsOn: true, people: PEOPLE }),
         changeHome: async (change, moves) => {
           if (kept.isShut === true) throw new Error("the disk is full");
           const next = change(home.now);
@@ -102,8 +111,8 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
       },
       payload,
     );
-  const result = async <Result>(payload: ThingsPayload): Promise<Result> => {
-    const answer = await ask(payload);
+  const result = async <Result>(payload: ThingsPayload, as?: string): Promise<Result> => {
+    const answer = await ask(payload, as);
     if (!answer.ok) throw new Error(JSON.stringify(answer.error));
     return answer.result as Result;
   };

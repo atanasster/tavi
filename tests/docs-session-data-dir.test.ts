@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
+
 import { expect, it } from "vitest";
 
-import { withDataDir } from "../scripts/docs/session.mjs";
+import { env, withDataDir } from "../scripts/docs/session.mjs";
 
 /**
  * Every tavi command a guide walk runs gets the walk's own data directory. A command that hands the rest of its line
@@ -25,4 +27,9 @@ it("adds the data directory before the arguments another program gets", () => {
     "--",
     "x",
   ]);
+});
+
+it.skipIf(process.platform === "win32").each(["launchctl", "systemctl"])("sets up no service on the computer by its %s", (manager) => {
+  const { status, stderr } = spawnSync(manager, ["print", "gui/0/none"], { env, encoding: "utf8" });
+  expect([status, stderr]).toEqual([1, "no services in a walk\n"]);
 });

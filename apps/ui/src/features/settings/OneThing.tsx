@@ -2,9 +2,6 @@ import { useState } from "react";
 
 import {
   aboutHolds,
-  aimedAt,
-  brightnessOf,
-  deafIn,
   HOME_NAME_MAX,
   isMetered,
   PLUG_HOLDS,
@@ -24,7 +21,6 @@ import {
   type ThingsList,
   type ThingsPayload,
   type ThingsRemoved,
-  type ThingsSet,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -34,9 +30,10 @@ import type { Outcome } from "../../lib/ipc.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure, Notice } from "../../ui/Parts.js";
-import { ActionRow, ChoiceRow, SliderRow, SwitchRow, TextRow, ValueRow } from "../../ui/SettingRow.js";
+import { ActionRow, ChoiceRow, SwitchRow, TextRow, ValueRow } from "../../ui/SettingRow.js";
 import { Choices } from "./Choices.js";
 import { usePower } from "./HomePower.js";
+import { Brightness } from "./Brightness.js";
 import { BRINGS_OTHERS, LET_GO_WAIT_MS, takenOut, type AskThings } from "./use-things.js";
 
 type Change = (what: Omit<Extract<ThingsPayload, { readonly action: "change" }>, "action" | "id">) => Promise<Outcome<unknown>>;
@@ -131,13 +128,6 @@ export function OneThing({
   const name = useSetting(first.name ?? "", async (next) => await change({ name: next }));
   const room = useSetting(first.room ?? "", async (next) => await change({ room: next === "" ? null : next }));
   const holds = useSetting<string>(first.holds ?? "", async (next) => await change({ holds: next === "" ? null : (next as PlugHolds) }));
-  const bright = brightnessOf(line);
-  const level = useSetting(bright ?? 100, async (next) => {
-    const answer = await askThings<ThingsSet>({ action: "set", ...aimedAt(line), trait: "level", value: next });
-    if (!answer.ok) return answer;
-    const deaf = deafIn(answer.value, translateCore);
-    return deaf === undefined ? answer : { ok: false, message: deaf };
-  });
   /** Those that could take its place, of its kind: first what nobody placed yet, as a new one is. */
   const others = thingLines(list?.things ?? [])
     .map((one) => one.first)
@@ -226,15 +216,7 @@ export function OneThing({
           {[...(first.maker === undefined ? [] : [first.maker]), translateCore(`things.kind.${first.kind}`)].join(" · ")}
         </p>
         {isAway ? <Notice>{translateCore(`things.state.${all.find(({ state }) => state !== "there")?.state as "away"}`)}</Notice> : null}
-        {bright === undefined ? null : (
-          <SliderRow
-            label={translateCore("things.list.brightness")}
-            setting={level}
-            min={1}
-            max={100}
-            say={(value) => `${String(value)}%`}
-          />
-        )}
+        <Brightness line={line} askThings={askThings} />
         <TextRow label={translateCore("things.flow.name")} setting={name} name="name" maxLength={HOME_NAME_MAX} autoComplete="off" />
         <TextRow
           label={translateCore("things.flow.room")}

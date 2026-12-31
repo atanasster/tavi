@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { answersATurn, EVERYONE_AT_HOME, HOUSEHOLD_PRINCIPAL_ID, openInSharedChat, PAGE_ACCESS_LEVELS } from "@tavi/contracts";
+import { nowTimestamp } from "@tavi/contracts/util";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
@@ -105,7 +106,13 @@ async function recordsOf(asker: Asking, { repositories }: Household, principalId
   };
 }
 
-type Belongings = Chats & Awaited<ReturnType<typeof recordsOf>> & { readonly principalId: string; readonly word: string };
+/** A lamp in the main admin's own room; an admin has what is in a member's too, so of Sam's there is nothing to aim at. */
+const OF_ADMINS = { lamp: "admins-lamp", roomName: "Admin's study" };
+const OF_NOBODY = { lamp: "nobodys-lamp", roomName: "Nobody's study" };
+
+type Belongings = Chats &
+  Awaited<ReturnType<typeof recordsOf>> &
+  typeof OF_ADMINS & { readonly principalId: string; readonly word: string };
 
 const RUN = { approval: "client", prompt: "hi", principal: "operator" };
 const WHEN = { kind: "once", at: TOMORROW };
@@ -426,6 +433,13 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "apps catalog": HOUSEHOLD,
   "apps connect-cancel": () => [{ flowId: "00000000-0000-4000-8000-000000000000" }],
   "apps decline-connect": ({ waitId }) => [{ waitId }],
+  // What stands in the main admin's own room. That a member's own is an admin's too is in command.test.ts.
+  "things list": HOUSEHOLD,
+  "things set": ({ lamp, roomName }) => [
+    { id: `matter:home/${lamp}`, trait: "onOff", value: false },
+    { room: roomName, trait: "onOff", value: false },
+  ],
+  "things undo": HOUSEHOLD,
   // Who is told of which device is read in facts.test.ts.
   "hardware facts": () => [{ id: "nowhere" }],
   // Whose may be renamed, and who reads what one is for, is in purpose.test.ts.
@@ -439,7 +453,7 @@ const snapshotOf = ({ operationKey: _key, name: _name, conversationId: _chat, ..
 });
 
 /** The rows whose request is one, and is refused for what it says. */
-const REFUSED_FOR_WHAT_IT_SAYS = new Set(["artifacts upload"]);
+const REFUSED_FOR_WHAT_IT_SAYS = new Set(["artifacts upload", "things set"]);
 
 /** Every action a member's row gives, as `command action`. */
 const memberActions = (): string[] =>
@@ -678,10 +692,35 @@ async function kept(asker: Asking, { approving, reviewing, sessionId, recordId, 
 async function home() {
   const household = await twoPeople(directories.create(), running);
   const { theirs, mine, admin, sam } = household;
+  const { workspaceSettings } = household.runtime.store.asPort().repositories;
+  const { revision, settings } = await workspaceSettings.get("default");
+  const { lamp, roomName } = OF_ADMINS;
+  await workspaceSettings.set({
+    ...{ workspaceId: "default", expectedRevision: revision, actor: "operator", now: nowTimestamp() },
+    settings: {
+      ...settings,
+      home: {
+        rooms: [
+          { id: "r1", name: roomName, whose: "operator" },
+          { id: "r2", name: "Hall" },
+        ],
+        things: [
+          { id: `matter:home/${lamp}`, kind: "light", room: roomName, name: "Lamp", has: [{ part: "1", is: "onOff" }] },
+          { id: "matter:home/hall", kind: "light", room: "Hall", name: "Hall lamp", has: [{ part: "1", is: "onOff" }] },
+        ],
+      },
+    },
+  });
   return {
     household,
-    admins: { ...theirs, ...(await recordsOf(admin, household, "operator", theirs)), principalId: "operator", word: WORDS.operator },
-    sams: { ...mine, ...(await recordsOf(sam, household, SAM, mine)), principalId: SAM, word: WORDS[SAM] },
+    admins: {
+      ...theirs,
+      ...OF_ADMINS,
+      ...(await recordsOf(admin, household, "operator", theirs)),
+      principalId: "operator",
+      word: WORDS.operator,
+    },
+    sams: { ...mine, ...OF_NOBODY, ...(await recordsOf(sam, household, SAM, mine)), principalId: SAM, word: WORDS[SAM] },
   };
 }
 

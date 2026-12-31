@@ -58,6 +58,9 @@ change behaviour or stored data.
 - **"Kitchen lights off" is done at once, with no model**, typed, sent from a channel or said to a device: whatever is plainly one
   command about your lights and plugs, or a question whether they are on. All else is the model's, as before. In English for now
   ([your home](docs/HOME.md#plain-sentences-without-a-model)).
+- **Everybody at home switches the lights**: a member from their own chat, from their page or by a device of theirs. Heaters, pumps, what
+  must stay on and the whole home at once stay with admins. A room can be one person's, and then only they and admins see and switch it
+  ([who may switch what](docs/HOME.md#who-may-switch-what)).
 - **What the home draws**: `home.power` in a chat, `tavi home power`, the page and the phone say the watts of now and the kilowatt-hours
   of today and the last seven days, for the home, a room and a thing, and what is usual by this time of day. Only of the things you
   said it of: each that measures is asked about as it is added ([your home](docs/HOME.md#what-it-draws)).

@@ -121,6 +121,7 @@ async function planted(more: readonly object[] = []) {
     await boards.reported("plant", null, { kind: "device.reading", data: { reading, value }, ageMs: 0 });
   let taken: readonly HomeHistoryStretch[] = [];
   const screens = createHomeScreens({
+    closedTo: () => new Set(),
     history: {
       stretches: async (_workspace, of) => {
         const written = hub.recorder.take().filter(({ sensor, is }) => sensor === of.sensor && is === of.is);

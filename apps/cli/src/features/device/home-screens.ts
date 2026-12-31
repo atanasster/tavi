@@ -78,6 +78,8 @@ export interface HomeScreensDependencies {
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   /** A workspace's quiet hours, which its nights are; undefined where a person turned them off. */
   readonly quietHoursOf: (workspaceId: string) => Promise<SensorQuietHours | undefined>;
+  /** The rooms that are somebody else's than whoever the device answers as: what they draw is not told there. */
+  readonly closedTo: (deviceId: string) => ReadonlySet<string>;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
   /** Runs `act` once after `ms`, and answers how to call it off; absent, a real timer. */
   readonly after?: (ms: number, act: () => void) => () => void;
@@ -206,6 +208,7 @@ export function createHomeScreens({
   history,
   zoneOf,
   quietHoursOf,
+  closedTo,
   warn,
   after = realAfter,
   now = Date.now,
@@ -245,6 +248,12 @@ export function createHomeScreens({
     const untilMs = now() + HOME_ASKED_FOR_MS;
     setAsked(deviceId, { kinds: new Map([...(before?.kinds ?? []), ...kinds.map((kind) => [kind, untilMs] as const)]), subject, untilMs });
   };
+  /** `home` as whoever asks may be told of it: what a room draws says when somebody is in, and is theirs whose room it is. */
+  const toldOf = (home: HomeSensors, deviceId: string | undefined): HomeSensors => {
+    const closed = deviceId === undefined ? new Set<string>() : closedTo(deviceId);
+    if (closed.size === 0) return home;
+    return { ...home, sensors: home.sensors.filter(({ is, room }) => is !== HOME_POWER || room === undefined || !closed.has(room)) };
+  };
   /** Noted also while the device is away: its screen has the whole day as it comes back. */
   let presence: PresenceDays | undefined;
   /** The devices whose screen has it, or will as they come back: of one that is there, its workspace is known. */
@@ -269,7 +278,7 @@ export function createHomeScreens({
   const rememberedFor = (device: Pick<Watching, "deviceId" | "workspaceId">): readonly HomeRemembered[] =>
     !showsAny(device) || loaded === undefined || named === undefined
       ? []
-      : loaded.draws.homeRememberedOf(named.home, showsNow(device.deviceId));
+      : loaded.draws.homeRememberedOf(toldOf(named.home, device.deviceId), showsNow(device.deviceId));
 
   /** The last day of each reading that a screen shows, and what it is of: other ten minutes, or other readings, and it is made again. */
   let days: ReadonlyMap<string, ReturnType<HomeDraws["homeDayOf"]>> = new Map();
@@ -328,7 +337,8 @@ export function createHomeScreens({
       any ||= shows;
       // Not known until the sensors are read: `begin` comes back here once they are.
       if (shows && loaded === undefined) continue;
-      const home = shows && loaded !== undefined && named !== undefined ? homeFor(watch, loaded, named.home) : NOTHING;
+      const home =
+        shows && loaded !== undefined && named !== undefined ? homeFor(watch, loaded, toldOf(named.home, watch.deviceId)) : NOTHING;
       const told = JSON.stringify(home);
       if (told === watch.sent) continue;
       watch.sent = told;
@@ -415,19 +425,24 @@ export function createHomeScreens({
   const mayRemember = (workspaceId: string, deviceId: string | undefined): readonly HomeRemembered[] =>
     loaded === undefined || named?.workspaceId !== workspaceId
       ? []
-      : loaded.draws.homeRememberedOf(named.home, mayTell(deviceId), loaded.draws.ALL_OF_HOME);
+      : loaded.draws.homeRememberedOf(toldOf(named.home, deviceId), mayTell(deviceId), loaded.draws.ALL_OF_HOME);
 
   /** The rooms that a device's screen is sent. */
   const roomsOn = (deviceId: string): readonly string[] =>
     loaded === undefined || named === undefined
       ? []
-      : loaded.draws.homeOf(named.home, loaded.ledger, showsNow(deviceId)).rooms.map(({ name }) => name);
+      : loaded.draws.homeOf(toldOf(named.home, deviceId), loaded.ledger, showsNow(deviceId)).rooms.map(({ name }) => name);
 
   const heardAt = ({ sensor, is }: Pick<LiveSensor, "sensor" | "is">): number | undefined => loaded?.ledger.now(sensor, is)?.heardAt;
-  const behind = (workspaceId: string, may: readonly HomeShow[], { room, kinds }: HomeBehind): readonly LiveSensor[] =>
+  const behind = (
+    workspaceId: string,
+    deviceId: string | undefined,
+    may: readonly HomeShow[],
+    { room, kinds }: HomeBehind,
+  ): readonly LiveSensor[] =>
     named?.workspaceId !== workspaceId
       ? []
-      : named.home.sensors.flatMap(({ sensor, is, room: its }) =>
+      : toldOf(named.home, deviceId).sensors.flatMap(({ sensor, is, room: its }) =>
           its === undefined || (room !== undefined && its !== room) || !isReadingKind(is) || !kinds.includes(is) || !may.includes(is)
             ? []
             : [{ sensor, is, heardAt: heardAt({ sensor, is }) }],
@@ -468,7 +483,7 @@ export function createHomeScreens({
       if (loaded === undefined && named?.workspaceId === workspaceId) await load();
       if (loaded === undefined || named?.workspaceId !== workspaceId) return undefined;
       const may = mayTell(deviceId);
-      const { home } = named;
+      const home = toldOf(named.home, deviceId);
       const { ledger } = loaded;
       return {
         unplaced: unplacedOf(home, ledger, (sensor) => devices.get(deviceOfSensor(sensor) ?? "")?.name),
@@ -524,11 +539,11 @@ export function createHomeScreens({
       );
     },
     zoneOf,
-    behind: (workspaceId, deviceId, of) => behind(workspaceId, mayTell(deviceId), of),
+    behind: (workspaceId, deviceId, of) => behind(workspaceId, deviceId, mayTell(deviceId), of),
     lookedAt: (deviceId, workspaceId, looks) =>
       looks.flatMap(({ room, reading }) => {
         const shows = showsNow(deviceId);
-        return behind(workspaceId, shows, { room, kinds: reading === undefined ? shows : [reading] });
+        return behind(workspaceId, deviceId, shows, { room, kinds: reading === undefined ? shows : [reading] });
       }),
     heardAt,
     open(deviceId, workspaceId, page, kinds, subject) {

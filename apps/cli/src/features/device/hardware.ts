@@ -10,9 +10,7 @@ import {
   freeDeviceName,
   HOUSEHOLD_PRINCIPAL_ID,
   isHousehold,
-  keyedError,
   makersDeviceName,
-  personNameKey,
   type HardwareList,
   TaviError,
   type AskingUnit,
@@ -38,6 +36,7 @@ import {
   VoiceCoreSchema,
   gatewayOf,
 } from "@tavi/contracts";
+import { takerMeant, takersOf } from "../hub/takers.js";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { socketPathTooLong } from "../../server/device-endpoint.js";
@@ -260,29 +259,12 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     if (!isHousehold(holder)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.onlyItsHolder");
     return isMember ? refuseKeyed("NOT_AUTHORIZED", "error.hardware.adminsSet") : { ok: true, holder };
   };
-  /** Who a device could be given to beside the household: with no accounts, the main admin alone. */
-  const takers = async (): Promise<DeviceTakers> => {
-    const accountsOn = await deps.whose.accountsOn();
-    const people = await deps.repositories.people.list(DEFAULT_WORKSPACE_ID);
-    return {
-      accountsOn,
-      people: people
-        .filter(({ primary, state }) => primary || (accountsOn && state === "active"))
-        .map(({ principalId: id, name }) => ({ id, name })),
-    };
-  };
+  const takers = async (): Promise<DeviceTakers> => await takersOf(await deps.whose.accountsOn(), deps.repositories.people);
   /** One that comes while people have accounts is the household's by that: nobody's in particular is what it was before they had. */
   const sharedFromTheStart = async (device: DeviceRecord): Promise<DeviceRecord> =>
     (await deps.whose.accountsOn()) ? await registry.belongs(device.id, HOUSEHOLD_PRINCIPAL_ID) : device;
-  /** Whom a person means: `household`, or one of those by their id or name. One nobody has is refused when it is given. */
-  const meant = async (who: string): Promise<string> => {
-    const { people } = await takers();
-    if (isHousehold(who) || people.some(({ id }) => id === who)) return who;
-    const key = personNameKey(who);
-    const named = people.find(({ name }) => personNameKey(name) === key);
-    if (named === undefined) throw keyedError("NOT_FOUND", "error.hardware.nobodyToGive");
-    return named.id;
-  };
+  /** One nobody has is refused when it is given. */
+  const meant = async (who: string): Promise<string> => takerMeant(await takers(), who);
   const changed = async (device: Promise<DeviceRecord>): Promise<IpcAnswer<unknown>> => ({
     ok: true,
     result: { device: await shown(await device) },

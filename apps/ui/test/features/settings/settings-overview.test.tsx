@@ -155,6 +155,7 @@ describe("Settings' overview", () => {
     expect(rows(page)).toEqual([
       expect.stringMatching(/^Account/u),
       expect.stringMatching(/^Memory/u),
+      "Home devicesLights and plugs at home",
       expect.stringMatching(/^Permissions/u),
     ]);
     expect(asked).toEqual([]);

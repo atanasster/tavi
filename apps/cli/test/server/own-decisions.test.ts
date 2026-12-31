@@ -70,11 +70,18 @@ describe("a person's own decisions", () => {
       (await runtime.toolRulesInForce("default", principalId))
         .filter((rule) => rule.ruleId.startsWith("profile-member-") && rule.decision === "deny")
         .map(({ toolPattern }) => toolPattern);
-    // Who is in, and what of the home is open, are the admins' to ask as well.
-    expect([await denied(SAM), await denied("operator")]).toEqual([
-      ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.*"],
-      [],
-    ]);
+    // Who is in, what of the home is open and what it draws are the admins' to ask as well; its lights are everybody's.
+    const ofTheHost = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*"];
+    const [sams, admins, contacts] = [await denied(SAM), await denied("operator"), await denied("p-from-a-channel")];
+    expect(sams.filter((pattern) => !pattern.startsWith("home."))).toEqual(ofTheHost);
+    const ofTheHome = runtime.tools.list().flatMap(({ id }) => (id.startsWith("home.") ? [id] : []));
+    expect(ofTheHome).toEqual(expect.arrayContaining(["home.power", "home.things", "home.set"]));
+    expect(sams.filter((pattern) => pattern.startsWith("home."))).toEqual(
+      ofTheHome.filter((id) => id !== "home.things" && id !== "home.set"),
+    );
+    expect(admins).toEqual([]);
+    // Somebody who only writes in from a channel lives here no more than their account does.
+    expect(contacts).toEqual([...ofTheHost, "home.*"]);
     // Let hear of the faults of one device, they have the tool that tells them, and no other of the devices.
     const faults = { holder: { kind: "person", id: SAM }, device: "car" } as const;
     await repositories.devices.add(
@@ -88,7 +95,7 @@ describe("a person's own decisions", () => {
     const others = runtime.tools.list().flatMap(({ id }) => (id.startsWith("devices.") && id !== "devices.read" ? [id] : []));
     expect(held).toEqual(others);
     expect(others).toEqual(expect.arrayContaining(["devices.call", "devices.set", "devices.describe"]));
-    expect(await denied(SAM)).toContain("home.*");
+    expect(await denied(SAM)).toEqual(expect.arrayContaining(["home.power"]));
     await repositories.permits.set({ ...faults, can: [] }, "2026-05-01T10:00:00.000Z");
     const shown = await said(SAM, "put it on the countertop");
     expect(shown.outcome).toMatchObject({ status: "completed", finalText: expect.stringContaining("for its admins to use") });

@@ -365,7 +365,8 @@ describe("what a page may not loosen", () => {
 describe("the rules Tavi comes with", () => {
   it("are folded under their count, each a sentence with what it decides and why", async () => {
     // Tavi's own, with those that hold in chat apps and for a member.
-    const held = [...MESSAGING_HELD_TOOLS, ...MEMBER_HELD_TOOLS.map((toolPattern) => ({ toolPattern }))].map((of, index) =>
+    const ofMember = [...MEMBER_HELD_TOOLS, "home.power", "home.sensors"].map((toolPattern) => ({ toolPattern }));
+    const held = [...MESSAGING_HELD_TOOLS, ...ofMember].map((of, index) =>
       rule(`held-${String(index)}`, { source: "shipped", workspaceId: "*", decision: "deny", ...of }),
     );
     const { view } = await permissions({ rules: [...SHIPPED_TOOL_RULES, ...held] });

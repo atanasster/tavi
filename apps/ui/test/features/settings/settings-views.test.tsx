@@ -137,8 +137,13 @@ describe("the settings views", () => {
         <Settings view="overview" account={account} />
       </WorkspaceProvider>,
     );
-    expect([...overview.matchAll(/setting-name">([^<]*)/gu)].map(([, name]) => name)).toEqual(["Account", "Memory", "Permissions"]);
-    expect(listed({ accounts: true, view: "advanced" }, false)).toEqual(["Overview", "Account", "Memory", "Permissions"]);
+    expect([...overview.matchAll(/setting-name">([^<]*)/gu)].map(([, name]) => name)).toEqual([
+      "Account",
+      "Memory",
+      "Home devices",
+      "Permissions",
+    ]);
+    expect(listed({ accounts: true, view: "advanced" }, false)).toEqual(["Overview", "Account", "Memory", "Home devices", "Permissions"]);
   });
 
   it("lists nothing until it is known whose page it is, rather than a member's pages to an admin", () => {

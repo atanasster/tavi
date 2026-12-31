@@ -253,8 +253,11 @@ it: the limits below are on Tavi's own tools, not on such a server's.
 A member's agent has the tools an admin's has, except what reaches the computer
 Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
 `motion.*` and `sensors.*`, and what reads the home's devices and says who is
-in or changes the home, `devices.*` and `home.*`, are denied, no rule lifts that, and a member's chat has its own working folder with
-no folder of the computer attached. `reach.list` is theirs too, and lists only
+in, what the home's sensors say and what it draws, `devices.*` and `home.*`, are denied, no rule lifts that, and a member's chat has
+its own working folder with no folder of the computer attached. Two of the home's are theirs with an account: `home.things`, what is
+on, without what it draws unless an admin lets their device's screen show that, and `home.set`, for what nobody has to be asked about, a room at a time. Neither knows of a room that
+an admin said is somebody else's, or of what is in it, and what is asked of an admin is refused, not asked
+([HOME.md](HOME.md#who-may-switch-what)). `reach.list` is theirs too, and lists only
 their chats, since a member's chats reach no device but as follows. One thing an admin may let a
 member have: of a device that says which faults it has, those alone, by the code
 and the day ([DEVICE.md](DEVICE.md#the-faults-a-device-has)). Only then is
@@ -1402,8 +1405,8 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   is told of the home's sensors (`home.sensors`) only the kinds that a person lets
   its screen show. It is told which lights and plugs are on (`home.things`), and what
   they draw (also `home.power`) only where a person lets its screen show `power`, and may switch them (`home.set`): where others have accounts, only the
-  lights and the plugs that nobody has to be asked about, and never the whole home at
-  once ([HOME.md](HOME.md#when-tavi-asks-first)); its
+  lights and the plugs that nobody has to be asked about, never the whole home at
+  once, and nothing of a room that is one person's ([HOME.md](HOME.md#when-tavi-asks-first)); its
   own device's camera an admin approved by its manifest, and another device's it
   reaches only where an admin let it, asked about unless that was `look`; whoever is in
   the room or writes in that chat can have it take a picture, which only a local

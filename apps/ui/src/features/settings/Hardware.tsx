@@ -375,7 +375,7 @@ export function Hardware({
               ))}
             </SettingGroup>
           )}
-          <HomeThings say={say} />
+          <HomeThings say={say} takers={data?.takers} />
           {first === undefined && !isDoorOpen ? null : (
             <SettingGroup title={t("settings.hardware.wholeHome")} about={t("settings.hardware.wholeHomeHint")}>
               {first === undefined ? null : <HomeReadings id={first.id} />}

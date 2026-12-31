@@ -729,6 +729,7 @@ speak to a device in a shared room, and Tavi does not know who does, so it uses 
 | **Calendars** | Those set to **Everyone at home**, to read | As in that person's own chats |
 | **Mail** | None | As in that person's own chats |
 | **Your home's sensors, other devices** | What you let the device read and do | The same for an admin's; a member's reaches only itself |
+| **[Lights and plugs](HOME.md#who-may-switch-what)** | What nobody is asked about, in the rooms that are everybody's | As in that person's own chats, their own room among them |
 | **Folders of the computer, a signed-in browser** | None | As in that person's own chats |
 
 Whoever speaks to one person's device speaks as them, and everybody in the room hears it.

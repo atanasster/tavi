@@ -42,7 +42,9 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
     fails: false,
     held: Promise.resolve(),
   };
+  const closed = new Map<string, ReadonlySet<string>>();
   const screens = createHomeScreens({
+    closedTo: (deviceId) => closed.get(deviceId) ?? new Set(),
     history: {
       stretches: async (_workspace, of, from) => {
         history.read.push(of);
@@ -104,7 +106,7 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
     if (device !== undefined) for (const listener of changed) listener({ kind: "changed", device });
   };
   const loaded = async (): Promise<void> => await new Promise((resolve) => void setImmediate(resolve));
-  return { ledger, screens, pass, watch, show, remove, boards, loaded, waits, warned, reads, history, clock };
+  return { ledger, closed, screens, pass, watch, show, remove, boards, loaded, waits, warned, reads, history, clock };
 }
 
 const wet = (on: boolean) => ({ sensor: "ha:home/sink", fact: { is: "water", on }, ageMs: 0 }) as const;
@@ -164,6 +166,29 @@ describe("what a device's screen shows of the home", () => {
     expect(hall.got.at(-1)).toMatchObject({ alarms: [{ state: "alarm" }] });
     expect(JSON.stringify(hall.got)).not.toContain("Kitchen");
     expect(desk.got).toEqual([NOTHING]);
+  });
+
+  it("has nothing of what a room draws that is somebody else's, asked, shown or remembered, and still that it leaks", async () => {
+    const { ledger, closed, screens, watch, loaded } = setUp({ hall: [HOME_POWER, "temperature"], desk: [HOME_POWER] });
+    const measure = { title: "Power", unit: "W", digits: 0 } as const;
+    const drawn = { sensor: "room:kitchen", is: HOME_POWER, room: "Kitchen", measure, keep: "month" } as const;
+    const home = { ...HOME, sensors: [...HOME.sensors, drawn] };
+    ledger.heard({ sensor: "room:kitchen", fact: { is: HOME_POWER, value: 230 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    closed.set("hall", new Set(["Kitchen"]));
+    screens.named("default", home);
+    const [hall, desk] = [watch("hall"), watch("desk")];
+    await loaded();
+    expect(hall.got.at(-1)?.rooms).toMatchObject([{ name: "Kitchen", temperature: 21 }]);
+    expect(desk.got.at(-1)?.rooms).toMatchObject([{ name: "Kitchen", others: [{ now: 230 }] }]);
+    const ask = { room: "Kitchen", reading: HOME_POWER, ago: 0 } as const;
+    expect(JSON.stringify(await screens.view("default", "hall"))).not.toContain("230");
+    expect(JSON.stringify(hall.got)).not.toContain("230");
+    expect(await screens.remembered("default", "hall", ask)).toBeUndefined();
+    expect(await screens.remembered("default", "desk", ask)).toBeDefined();
+    expect(await screens.chart("hall", "default", ask)).toEqual({});
+    const drawnIn = { room: "Kitchen", kinds: [HOME_POWER] };
+    expect([screens.behind("default", "hall", drawnIn), screens.behind("default", "desk", drawnIn)]).toEqual([[], [expect.anything()]]);
   });
 
   it("goes at once with the kind that is turned off", async () => {

@@ -5,7 +5,9 @@ import { readAgentTree } from "../features/agents/tree.js";
 import {
   DEVICE_CHAT_TOOLS,
   deviceOfChat,
+  DEVICES_READ_TOOL_ID,
   isHousehold,
+  MEMBER_HOME_TOOLS,
   OWN_DEVICE_CHAT_TOOLS,
   PERMITS_FOR_MEMBERS,
   SHARED_DEVICE_CHAT_TOOLS,
@@ -22,7 +24,7 @@ import { ideaChatEnded } from "../features/ideas/owner.js";
 import { errorMessage } from "@tavi/contracts/util";
 import { withBuiltinAgents } from "../features/agents/builtin.js";
 import { inOperatorDirectChat } from "./chat-scope.js";
-import { MEMBER_PROFILE_RULES, memberRulesWithFaults, messagingGrantRules, messagingProfileRules } from "./messaging-rules.js";
+import { memberRulesBut, messagingGrantRules, messagingProfileRules } from "./messaging-rules.js";
 import type { ResearchToolsContext } from "./research-tools.js";
 
 /** The run event bus and live hub, aborts and admissions, and the messaging tool profile. */
@@ -41,6 +43,7 @@ export function composeRunEvents(composed: ResearchToolsContext) {
     options,
     ownerSession,
     persistencePort,
+    readMemos,
     sitePolicy,
     tools,
   } = composed;
@@ -158,14 +161,18 @@ export function composeRunEvents(composed: ResearchToolsContext) {
   ): Promise<readonly ToolRule[]> => {
     if (await mayUseHost(workspaceId, principalId)) return [];
     const deviceId = turn === undefined || turn === OWN_DEVICE ? turn : await deviceOf(turn);
+    const toolIds = tools.list().map(({ id }) => id);
+    // The lights and plugs that are theirs too are for whoever has an account, and for nobody who only writes in from a channel.
+    const ofHome = (await readMemos.hasAccount(workspaceId, principalId)) ? MEMBER_HOME_TOOLS : [];
     if (deviceId === undefined || holders.of(deviceId) !== principalId) {
       const given = await persistencePort.repositories.permits.list({ kind: "person", id: principalId });
       const hears = given.some(({ can }) => can.some((one) => PERMITS_FOR_MEMBERS.includes(one)));
-      return hears ? memberRulesWithFaults(tools.list().map(({ id }) => id)) : MEMBER_PROFILE_RULES;
+      // `devices.read` tells them the faults and no more.
+      return memberRulesBut([...(hears ? [DEVICES_READ_TOOL_ID] : []), ...ofHome], toolIds);
     }
     const theirs: readonly string[] =
       deviceId === OWN_DEVICE ? OWN_DEVICE_CHAT_TOOLS : isHousehold(principalId) ? SHARED_DEVICE_CHAT_TOOLS : DEVICE_CHAT_TOOLS;
-    return MEMBER_PROFILE_RULES.filter(({ toolPattern }) => !theirs.includes(toolPattern));
+    return memberRulesBut(ofHome, toolIds).filter(({ toolPattern }) => !theirs.includes(toolPattern));
   };
   return { abortRegistry, admissions, liveHub, memberProfileFor, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
 }

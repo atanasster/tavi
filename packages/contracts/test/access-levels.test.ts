@@ -63,6 +63,9 @@ describe("the level each page request needs", () => {
       ["hub", "status"],
       ["hub", "tailscale"],
       ["hub", "off"],
+      ["things", "power"],
+      ["things", "change"],
+      ["things", "room"],
     ] as const)
       expect(ask(command, action), `${command} ${action ?? ""}`).toBe("admin");
     for (const [command, action] of [["reset-instance"], ["permissions", "add"], ["people", "set-password"], ["hub", "on"]] as const)
@@ -78,6 +81,9 @@ describe("the level each page request needs", () => {
       ["workspace-settings", "get"],
       ["agents"],
       ["run"],
+      ["things", "list"],
+      ["things", "set"],
+      ["things", "undo"],
     ] as const)
       expect(ask(command, action), command).toBe("member");
   });

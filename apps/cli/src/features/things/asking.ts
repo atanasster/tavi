@@ -56,8 +56,8 @@ export interface ThingsAsker {
   readonly home: Home;
   /** The room that the device whose chat it is stands in. */
   readonly here?: string;
-  /** It answers for the household, and not for an admin: only what nobody has to be asked about. */
-  readonly isShared: boolean;
+  /** Else a member, or the household: of `home` they have what is theirs too, and change only what nobody is asked about. */
+  readonly isAdmin: boolean;
   /** It may be told what each draws, which says when somebody is in. */
   readonly tellsPower: boolean;
 }
@@ -83,6 +83,16 @@ export const changedBy = (principalId: string, chat: string): string => JSON.str
 
 const strictest = (cares: readonly ThingCare[]): ThingCare => (cares.includes("each") ? "each" : cares.includes("once") ? "once" : "free");
 
+/** What puts back what `by` changed last, as far as it is in `home` still; undefined where nothing of it is left. */
+export function undoMeant(things: Pick<HomeThings, "undoing">, home: Home, by: string, isApproved = false): ThingsMeant | undefined {
+  const all = new Map(thingsOf(home).map((thing) => [thing.id, thing]));
+  const changes = (things.undoing(by, isApproved) ?? []).flatMap((change) => {
+    const thing = all.get(change.id);
+    return thing === undefined ? [] : [{ ...change, thing }];
+  });
+  return changes.length === 0 ? undefined : { changes, leftOut: [], unable: [], unknown: [], isWhole: false };
+}
+
 /** `isApproved`: a person said yes to it, however long that took them. */
 export function meantBy(
   things: HomeThings,
@@ -96,33 +106,31 @@ export function meantBy(
   const { trait, value, undo, ...of } = parsed.data;
   const isAlone = [trait, value, ...Object.values(of)].every((one) => one === undefined);
   if (undo === true ? !isAlone : trait === undefined || value === undefined) return { wrong: "give trait and value, or undo alone" };
-  if (undo === true) {
-    const all = new Map(thingsOf(one.home).map((thing) => [thing.id, thing]));
-    const changes = (things.undoing(by, isApproved) ?? []).flatMap((change) => {
-      const thing = all.get(change.id);
-      return thing === undefined ? [] : [{ ...change, thing }];
-    });
-    if (changes.length === 0)
-      return { wrong: "nothing that this chat changed in the last half minute is as it left it, so there is nothing to undo" };
-    return {
-      changes,
-      leftOut: [],
-      unable: [],
-      unknown: [],
-      isWhole: false,
-    };
-  }
+  if (undo === true)
+    return (
+      undoMeant(things, one.home, by, isApproved) ?? {
+        wrong: "nothing that this chat changed in the last half minute is as it left it, so there is nothing to undo",
+      }
+    );
   return thingsMeant(one.home, things, { ...of, trait: trait as SetTrait, value }, one.here);
 }
 
+/** What of it only an admin has done: the whole home at once, or something that somebody is asked about. */
+export function adminsAlone({ isAdmin }: Pick<ThingsAsker, "isAdmin">, meant: ThingsMeant): "whole" | "thing" | undefined {
+  if (isAdmin) return undefined;
+  if (meant.isWhole) return "whole";
+  return careOfAll(meant) === "free" ? undefined : "thing";
+}
+const ADMINS_WORDS = {
+  whole: "the whole home is an admin's to change, from their own chat; one room can be changed here",
+  thing:
+    "an admin decides that, from their own chat: it is a plug whose use nobody said, one that heats, pumps or must stay on, or a switch in the wall",
+} as const;
 /** Why it may not be done at all; undefined where it may, though a person may be asked first. */
-export function refusal({ isShared }: ThingsAsker, { changes, isWhole }: ThingsMeant, care: ThingCare): string | undefined {
-  if (changes.length === 0) return "all that this means is to stay on: name one of them to turn it off";
-  if (!isShared) return undefined;
-  if (isWhole) return "the whole home is an admin's to change, from their own chat; one room can be changed here";
-  return care === "free"
-    ? undefined
-    : "an admin decides that, from their own chat: it is a plug whose use nobody said, or one that heats, pumps or must stay on";
+export function refusal(one: Pick<ThingsAsker, "isAdmin">, meant: ThingsMeant): string | undefined {
+  if (meant.changes.length === 0) return "all that this means is to stay on: name one of them to turn it off";
+  const only = adminsAlone(one, meant);
+  return only === undefined ? undefined : ADMINS_WORDS[only];
 }
 /** Those that somebody is asked about: "always allow" is of them alone. */
 export const askedOf = ({ changes }: Pick<ThingsMeant, "changes">) =>
@@ -168,7 +176,7 @@ export function assessChange(
     ...(meant === undefined || "wrong" in meant ? {} : { contentHash: shownAs(meant) }),
   };
   if (wrong !== undefined) return { ...base, hardDeny: clip(`${THINGS_SET_TOOL_ID} refused: ${wrong}`, 500) };
-  const no = refusal(one as ThingsAsker, meant as ThingsMeant, care);
+  const no = refusal(one as ThingsAsker, meant as ThingsMeant);
   if (no !== undefined) return { ...base, hardDeny: clip(`${THINGS_SET_TOOL_ID} refused: ${no}`, 500) };
   if (care === "free") return base;
   return { ...base, effect: "external", ...(care === "each" ? { attendedOnly: true } : {}) };

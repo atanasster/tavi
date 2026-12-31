@@ -237,6 +237,8 @@ for you come first.
   plugged in, **Blink it**, **Replace it with a new one** and **Remove**; and of one that measures, what
   it used today and in seven days, and **Remember what it uses**
   ([HOME.md](HOME.md#what-it-draws)). **Power**, under the rooms, says it of the whole home and by room.
+  Where others have accounts, **Whose rooms are they?** says of each room whether it is one person's
+  ([HOME.md](HOME.md#one-persons-room)).
 - **A device that asks to be added** is at the top of the page, and Settings has a dot for as
   long as it asks. It asks because somebody picked this Tavi on its screen
   ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)). The name is what it
@@ -1694,8 +1696,9 @@ word for it ("api key" finds Stored keys, "bot" finds Find an app), in the page'
 language, and opens the page with the setting marked. It finds your connected apps, home devices and people by
 their names too, and opens the page of each.
 
-A member's list has Account, Memory and Permissions only: the address of any
-other page opens Account, and a search finds nothing of the others. The pages:
+A member's list has Account, Memory, Home devices and Permissions only: the address of any
+other page opens Account, and a search finds nothing of the others. Their Home devices has the lights and
+plugs of the rooms that are theirs or everybody's, to switch and dim, and nothing to add or change. The pages:
 
 - **Account**: [your own](#signing-in) name, password, language, time zone and
   signed-in devices. Where nobody signs in it has the language Tavi speaks in the

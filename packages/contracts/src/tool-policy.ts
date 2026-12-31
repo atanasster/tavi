@@ -739,13 +739,18 @@ export const MESSAGING_HELD_TOOLS: readonly Pick<ToolRule, "toolPattern" | "argM
 /** What a member's chats are held back from: acting on Tavi's computer or a device beside it, and reading the home's devices. */
 export const MEMBER_HELD_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.*"] as const;
 /**
+ * Those of the home that somebody with an account has in every chat of theirs all the same: which lights and plugs of the
+ * rooms that are theirs too are on, and switching what nobody has to be asked about (`careOf`).
+ */
+export const MEMBER_HOME_TOOLS = ["home.things", "home.set"] as const;
+/**
  * Those of them that, in the own chat of a device served by name, reach only what an admin let that device: its camera,
  * its screens, and the devices it has a permit for. There its permits decide, whoever's the device is.
  */
 export const DEVICE_CHAT_TOOLS: readonly (typeof MEMBER_HELD_TOOLS)[number][] = ["camera.*", "display.*", "devices.*"];
 /**
  * And of the home, for one that is everybody's: of its sensors what an admin has it show, and of its things what nobody has
- * to be asked about (`careOf`). No member's own chat has either.
+ * to be asked about (`careOf`). A member's own chat has the second alone (`MEMBER_HOME_TOOLS`).
  */
 export const SHARED_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = [...DEVICE_CHAT_TOOLS, "home.*"];
 /**

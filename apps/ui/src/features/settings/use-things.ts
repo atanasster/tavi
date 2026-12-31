@@ -3,7 +3,7 @@ import type { ThingsAdding, ThingsList, ThingsPayload, ThingsRemoved } from "@ta
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { LIVE_POLL_MS, usePoll } from "../../hooks/use-poll.js";
 import { ask, type AskOptions, type Outcome } from "../../lib/ipc.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
 
 /** One request about the home's lights and plugs, sent; an admin who signed in a while ago gives their password for it first. */
@@ -12,6 +12,7 @@ export type AskThings = <T>(payload: ThingsPayload, options?: AskOptions) => Pro
 /** The home's lights, plugs, switches and meters, read again as they change, and whether one is being added now. */
 export function useThings() {
   const { client } = useWorkspace();
+  const admin = useAdmin();
   const { askProven, dialog } = useProven();
   const { data, error, loading, reload, replace } = useLoaded(
     () => ask<ThingsList>(client, "things", { action: "list" } satisfies ThingsPayload),
@@ -24,8 +25,9 @@ export function useThings() {
       // Refused where nothing was added since the start: then nothing is.
       return !job.ok && job.code === "NOT_FOUND" ? { ok: true, value: undefined } : job;
     },
-    [],
-    { serial: true },
+    [admin],
+    // Only an admin adds anything.
+    { serial: true, enabled: admin },
   );
   const look = (): void => {
     reload();

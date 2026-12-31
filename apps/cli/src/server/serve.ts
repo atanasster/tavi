@@ -39,6 +39,7 @@ import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { takeOverFormerMarks, uiPreferencesCommand } from "../features/ui/preferences.js";
 import type { Door } from "../features/door/owner.js";
 import { accountHolders, accountsAreOn, mayAdminister } from "../features/hub/mode.js";
+import { takersOf } from "../features/hub/takers.js";
 import type { UnitJoiner } from "../features/join/owner.js";
 import type { Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
@@ -204,6 +205,7 @@ import { createHomeQuick, type HomeQuick } from "../features/things/quick.js";
 import { POWER_SIGNALS_SOURCE, powerSignalsSource, somebodyIn, type PowerWatch } from "../features/things/power-signals.js";
 import { wordedAway } from "../features/things/worded-by.js";
 import { createHomePower, METERS_QUIET, type HomePower } from "../features/things/power.js";
+import { closedRooms, homeFor } from "../features/things/shared-rooms.js";
 import { createRoomPower, withRoomPower, type RoomPower } from "../features/things/room-power.js";
 import { registerThingsTools, type ThingsToolDependencies } from "../features/things/tools.js";
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
@@ -2005,6 +2007,11 @@ function homeScreensOf(runtime: TaviRuntime): HomeScreens {
       },
       zoneOf: async (workspaceId) => await deviceReader(runtime).zoneOf(workspaceId),
       quietHoursOf: async (workspaceId) => await deviceQuietHoursOf(runtime, workspaceId),
+      closedTo: (deviceId) => {
+        const [home, holder, { isAdmin, isHere }] = [wholeHomes.get(runtime), runtime.holders.of(deviceId), runtime.atHome()];
+        if (home === undefined || (holder !== undefined && isAdmin(holder))) return new Set();
+        return closedRooms(home, holder ?? HOUSEHOLD_PRINCIPAL_ID, isHere);
+      },
       warn: (message, fields) => runtime.logger.warn(message, fields),
     });
   homeScreens.set(runtime, made);
@@ -3290,14 +3297,17 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
     const { deviceId, principalId } = asking;
     const area = deviceId === undefined ? undefined : runtime.devices.get(deviceId)?.area;
     const { repositories } = runtime.store.asPort();
-    const isShared = !(await mayAdminister(runtime.store, repositories.people, workspaceId, principalId));
+    const isAdmin = await mayAdminister(runtime.store, repositories.people, workspaceId, principalId);
+    const theirs = isAdmin ? home : homeFor(home, principalId, runtime.atHome().isHere);
+    // A device of everybody's that stands in one person's room is not where that room is switched from.
+    const isTheirs = home === theirs || theirs.rooms.some(({ name }) => name === area) || !home.rooms.some(({ name }) => name === area);
     return {
-      home,
-      ...(area === undefined || area === null ? {} : { here: area }),
-      isShared,
+      home: theirs,
+      ...(area === undefined || area === null || !isTheirs ? {} : { here: area }),
+      isAdmin,
       // What a room draws says when somebody is in: a device tells it where a person lets its screen show it. This
       // computer's own speaker has no such choice: at once it says none of it, and in a turn what the chat may be told.
-      tellsPower: deviceId === undefined ? !isShared : letsPower(runtime, deviceId),
+      tellsPower: deviceId === undefined ? isAdmin : letsPower(runtime, deviceId),
     };
   };
   const quick = createHomeQuick({
@@ -6002,7 +6012,10 @@ async function dispatchCommand(
       }
       // A camera listed or taken off is in camera.look's description from the next turn.
       if (answer.ok && value.key === "cameraListed" && value.action !== "get") await offerCameraTool(runtime, state);
-      return answer;
+      const home = answer.ok && caller.role !== "admin" ? answer.result?.settings.home : undefined;
+      if (home === undefined || !answer.ok || answer.result === undefined) return answer;
+      const theirs = homeFor(home, principalOf(workspaceOf(value)) ?? HOUSEHOLD_PRINCIPAL_ID, runtime.atHome().isHere);
+      return { ...answer, result: { ...answer.result, settings: { ...answer.result.settings, home: theirs } } };
     },
     center: async (value) => {
       // A `watch` may wait up to 25 s: it ends early when its client goes
@@ -6234,6 +6247,12 @@ async function dispatchCommand(
         {
           ...homeThingsOf(runtime),
           home: async () => (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.home,
+          asker: {
+            isAdmin: caller.role === "admin",
+            id: principalOf(state.target.workspaceId) ?? HOUSEHOLD_PRINCIPAL_ID,
+            isHere: runtime.atHome().isHere,
+          },
+          takers: async () => await takersOf(await accountsAreOn(runtime.store), repositories.people),
           changeHome: async (edit, moved) => {
             await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), edit, moved);
             await refreshHome(runtime, state);

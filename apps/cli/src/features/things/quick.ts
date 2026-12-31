@@ -130,7 +130,7 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
       ask.chat === undefined ||
       care !== "free" ||
       !isWholly ||
-      refusal(one, meant, care) !== undefined ||
+      refusal(one, meant) !== undefined ||
       !isAllowed(inForce, call.tool, assessChange(t, one, meant))
     )
       return { firstCall: call };
@@ -183,7 +183,7 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
     if (asked.call.tool !== THINGS_SET_TOOL_ID) return asked.call;
     const meant = meantBy(things, one, by, asked.call.input);
     // What is an admin's to do is explained, and that is more than one line.
-    return "wrong" in meant || refusal(one, meant, careOfAll(meant)) !== undefined ? undefined : asked.call;
+    return "wrong" in meant || refusal(one, meant) !== undefined ? undefined : asked.call;
   };
 
   return {

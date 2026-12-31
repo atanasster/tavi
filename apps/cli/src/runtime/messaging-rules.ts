@@ -1,5 +1,4 @@
 import {
-  DEVICES_READ_TOOL_ID,
   type ToolRule,
   grantInForce,
   MEMBER_HELD_TOOLS,
@@ -36,8 +35,6 @@ export function messagingProfileRules(allowed: readonly string[], liftedInOwnCha
   }));
 }
 
-const DEVICE_TOOLS = "devices.*" satisfies (typeof MEMBER_HELD_TOOLS)[number];
-
 /** What a chat of someone who is not an admin is held back from: the host itself. No rule of theirs or anyone's lifts it. */
 const memberRule = (toolPattern: string): ToolRule => ({
   ruleId: `profile-member-${toolPattern}`,
@@ -50,18 +47,14 @@ const memberRule = (toolPattern: string): ToolRule => ({
   createdAt: "2026-12-24T00:00:00.000Z",
   note: coreEnglish("permissions.note.memberHost"),
 });
-export const MEMBER_PROFILE_RULES: readonly ToolRule[] = MEMBER_HELD_TOOLS.map(memberRule);
+const MEMBER_PROFILE_RULES: readonly ToolRule[] = MEMBER_HELD_TOOLS.map(memberRule);
 
-/**
- * The same for one whom an admin let hear of a device's faults, which `devices.read` tells them and no more: every other tool of
- * the devices that there is stays held, each by its name.
- */
-export const memberRulesWithFaults = (toolIds: readonly string[]): readonly ToolRule[] =>
-  MEMBER_PROFILE_RULES.flatMap((rule) =>
-    rule.toolPattern === DEVICE_TOOLS
-      ? toolIds.filter((id) => id.startsWith(DEVICE_TOOLS.slice(0, -1)) && id !== DEVICES_READ_TOOL_ID).map(memberRule)
-      : [rule],
-  );
+/** The same but for the tools `given` to them: every other of `toolIds` that is held with those stays held, each by its name. */
+export const memberRulesBut = (given: readonly string[], toolIds: readonly string[]): readonly ToolRule[] =>
+  MEMBER_PROFILE_RULES.flatMap((rule) => {
+    const isHeldBy = (id: string): boolean => id.startsWith(rule.toolPattern.slice(0, -1));
+    return given.some(isHeldBy) ? toolIds.filter((id) => isHeldBy(id) && !given.includes(id)).map(memberRule) : [rule];
+  });
 
 /**
  * A chat turn's rules with its chat's grants in force: in a

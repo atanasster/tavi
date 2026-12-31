@@ -287,8 +287,11 @@ describe("a search in Settings", () => {
 
   it("finds a member none of an admin's pages, nor an admin's part of a page of theirs", () => {
     for (const typed of ["key", "telegram", "models", "secrets", "reset", "invite", "e"])
-      for (const { view } of findSettings(typed, MEMBER)) expect(["account", "memory", "permissions"]).toContain(view);
+      for (const { view } of findSettings(typed, MEMBER)) expect(["account", "memory", "hardware", "permissions"]).toContain(view);
     expect(findSettings("secrets mask", MEMBER)).toEqual([]);
+    // The lights of the home are theirs too, by the words that an admin finds them by.
+    expect(findSettings("bulb", MEMBER).map(({ view, row }) => [view, row])).toEqual([["hardware", false]]);
+    expect(findSettings("humidity", MEMBER)).toEqual([]);
     expect(findSettings("ideas", { ...ADMIN, ideas: false }).some(({ sub }) => sub === "ideas")).toBe(false);
   });
 

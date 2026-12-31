@@ -66,7 +66,7 @@ export function SettingsOverview({
       ) : (
         <SettingGroup title={t("settings.overview.yours")}>
           {offeredSettings(offer).map((view) => (
-            <SettingsLink key={view} to={[view]} label={labelOf(view)} help={settingsAbout(view)} onOpen={onOpen} />
+            <SettingsLink key={view} to={[view]} label={labelOf(view)} help={settingsAbout(view, admin)} onOpen={onOpen} />
           ))}
         </SettingGroup>
       )}

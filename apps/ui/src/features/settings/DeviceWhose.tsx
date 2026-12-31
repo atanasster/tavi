@@ -21,7 +21,7 @@ import { ChoiceRow } from "../../ui/SettingRow.js";
 import { MAIN_ADMIN, usePerson } from "../shell/Workspace.js";
 
 /** Everybody at home, then each person, the reader as "me": the `<option>`s of a select, which reads them itself. */
-function useTakers({ people }: Pick<DeviceTakers, "people">): readonly ReactNode[] {
+export function useTakers({ people }: Pick<DeviceTakers, "people">): readonly ReactNode[] {
   const t = useT();
   const me = usePerson();
   return [

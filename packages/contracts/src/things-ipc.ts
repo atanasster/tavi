@@ -55,6 +55,8 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** The same of many at once, as they are ticked on one list: all of it, or nothing. */
   z.strictObject({ action: z.literal("change-all"), things: z.array(ThingChangeSchema).min(1).max(HOME_THINGS_MAX) }),
+  /** Whose a room is: `household` for everybody's, or a person's id or name. What switches in one person's room is theirs and the admins' alone. */
+  z.strictObject({ action: z.literal("room"), room: said, whose: z.string().trim().min(1).max(128) }),
   /** Whether this computer can bring things in: the first of `THING_CHECKS` that fails. Where none does, what speaks to them is started, which the first time takes a while. */
   z.strictObject({ action: z.literal("checks") }),
   /** What waits to be added now, as far as this computer can see. `quiet`: nothing is started for it. */
@@ -155,12 +157,19 @@ export const ThingNowSchema = z.object({
 export type ThingNow = z.infer<typeof ThingNowSchema>;
 
 export const ThingsListSchema = z.object({
-  rooms: z.array(z.object({ name: z.string(), also: z.array(z.string()).optional() })),
+  rooms: z.array(
+    z.object({
+      name: z.string(),
+      also: z.array(z.string()).optional(),
+      /** The one person whose room it is; nobody, of one that is everybody's. */
+      whose: z.object({ id: z.string(), name: z.string() }).optional(),
+    }),
+  ),
   things: z.array(ThingNowSchema),
   /** The ways in that cannot be reached now. */
   down: z.array(z.string()),
-  /** How many changes chats and boards made since the start: read from a plain sentence, and made by the model. Never the words. */
-  changed: z.object({ bySentence: z.number().int().nonnegative(), byModel: z.number().int().nonnegative() }),
+  /** How many changes chats and boards made since the start: read from a plain sentence, and made by the model. Never the words. Told to admins. */
+  changed: z.object({ bySentence: z.number().int().nonnegative(), byModel: z.number().int().nonnegative() }).optional(),
   /** Who puts what is noticed of the home into words: a model that runs somewhere else, or a heartbeat plugin that is given it. */
   wordedBy: z.object({ is: z.enum(["model", "plugin"]), name: z.string() }).optional(),
   /**
@@ -292,6 +301,7 @@ export const THINGS_ANSWERS = {
   undo: ThingsSetSchema,
   power: ThingsPowerSchema,
   change: ThingsListSchema,
+  room: ThingsListSchema,
   checks: ThingsChecksSchema,
   find: ThingsFoundSchema,
   add: ThingsAddingSchema,

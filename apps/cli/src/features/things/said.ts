@@ -2,6 +2,8 @@ import {
   homeShowOf,
   isThingTrait,
   plainOf,
+  THING_TRAITS,
+  type DeviceTakers,
   type Home,
   type HomeThing,
   type PlainValue,
@@ -98,7 +100,13 @@ export function toldOf(
 const isOfDevice = ({ id }: HomeThing): boolean => id.startsWith("device:");
 
 /** The home's things as a page and the terminal read them, those that only sense too, with those that nobody placed yet. */
-export function listOf(things: HomeThings, home: Home | undefined, about: Omit<ThingsList, "rooms" | "things" | "down">): ThingsList {
+export function listOf(
+  things: HomeThings,
+  home: Home | undefined,
+  about: Omit<ThingsList, "rooms" | "things" | "down">,
+  /** Who a room is, by the id that it is kept under. */
+  people: DeviceTakers["people"] = [],
+): ThingsList {
   const nowOf = (
     id: string,
     has: readonly { readonly part: string; readonly trait: ThingTrait; readonly mireds?: readonly [number, number] | undefined }[],
@@ -113,7 +121,10 @@ export function listOf(things: HomeThings, home: Home | undefined, about: Omit<T
       };
     });
   return {
-    rooms: (home?.rooms ?? []).map(({ name, also }) => ({ name, ...definedOnly({ also }) })),
+    rooms: (home?.rooms ?? []).map(({ name, also, whose }) => ({
+      name,
+      ...definedOnly({ also, whose: people.find(({ id }) => id === whose) }),
+    })),
     ...about,
     down: things.ways().flatMap(({ by, isDown }) => (isDown ? [by] : [])),
     things: [
@@ -141,6 +152,21 @@ export function listOf(things: HomeThings, home: Home | undefined, about: Omit<T
         }),
       ),
     ],
+  };
+}
+
+/**
+ * The same for a member, of the `home` that is theirs too: what is switched there and how it is. What it draws, what waits to be
+ * placed and the ways that things come by are the admins'. `people`: who of the household a room of it may be.
+ */
+export function listForMember(things: HomeThings, home: Home, people: DeviceTakers["people"]): ThingsList {
+  const { rooms, things: all } = listOf(things, home, {}, people);
+  return {
+    ...{ rooms, down: [] },
+    things: all.flatMap(({ id, kind, name, foreign, room, holds, isNew, state, has }) => {
+      const sets = has.filter(({ trait }) => THING_TRAITS[trait].isSet);
+      return isNew === true || sets.length === 0 ? [] : [{ id, kind, state, has: sets, ...definedOnly({ name, foreign, room, holds }) }];
+    }),
   };
 }
 

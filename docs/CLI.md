@@ -3514,6 +3514,7 @@ tavi home [<action>] [options]
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
 - `power`: What the home, its rooms and its things draw now, and what those that are remembered used today and over the last seven days ([What it draws](HOME.md#what-it-draws)). `about` is before what was worked out from the watts, for one that does not count.
 - `place <id>`: Say what a thing is called, which room it is in, what is plugged in there and whether what it draws is remembered. One that waits comes into the home by this.
+- `room <room>`: Say with `--whose` whether a room is one person's ([One person's room](HOME.md#one-persons-room)).
 - `check`: Whether this computer can bring things in. It names the first thing that is missing, with what to do about it, and exits 1; else it says whether it has Bluetooth for one that is on no network yet, and which Wi-Fi is kept.
 - `find`: New things that speak Matter and wait to be added, as far as this computer can see. The first time, it starts [their server](#tavi-matter).
 - `add <code>`: Add one ([Adding a light or a plug](HOME.md#adding-a-light-or-a-plug)): the digits printed on it, or what its QR code says, which begins with `MT:`. It says how far it is, takes up to three minutes, and exits 1 with why where it failed. One at a time.
@@ -3537,6 +3538,7 @@ tavi home [<action>] [options]
 - `--holds <what>` (`place`): What is plugged in: `lamp`, `screen`, `charger`, `alwaysOn` (a fridge, a router), `heater`, `pump` or `other` ([When Tavi asks first](HOME.md#when-tavi-asks-first)).
 - `--remember <year|month|no>` (`place`): For how long what it draws is remembered: by the hour for a year, or a month alone. `no` deletes what there is.
 - `--whole <yes|no>` (`place`): Whether it measures all that the home draws, so that the others are a part of it. One at most does.
+- `--whose <person|household>` (`room`): Who has it: the name of somebody with an account here, or `household` for everybody.
 - `--wifi <name>` (`add`): For one that is on no network yet: the home's Wi-Fi, whose password is asked for, or read from standard input. It needs Bluetooth on this computer.
 - `--keep-wifi` (`add`): Keep the Wi-Fi of `--wifi` for the next one, once this one came in by it.
 - `--kept-wifi` (`add`): Give it the Wi-Fi that is kept.

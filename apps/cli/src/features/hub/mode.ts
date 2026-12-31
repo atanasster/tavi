@@ -38,6 +38,24 @@ export async function accountHolders(
     .map((person) => person.principalId);
 }
 
+/** The people of the household as they were last read: for what is asked at every step, and can wait for nothing. */
+export interface PeopleAtHome {
+  /** Whoever set Tavi up, or somebody with an account; with the hub off, the first alone. */
+  readonly isHere: (principalId: string) => boolean;
+  /** As `mayAdminister` has it. */
+  readonly isAdmin: (principalId: string) => boolean;
+}
+export async function peopleAtHome(store: ModeStore, people: Pick<PeopleRepositoryPort, "list">): Promise<PeopleAtHome> {
+  const accountsOn = await accountsAreOn(store);
+  const here = (await people.list(DEFAULT_WORKSPACE_ID)).filter(({ primary, state }) => primary || (accountsOn && state === "active"));
+  const all = new Set(here.map(({ principalId }) => principalId));
+  const admins = new Set(here.filter(({ role }) => role === "admin").map(({ principalId }) => principalId));
+  return {
+    isHere: (principalId) => all.has(principalId),
+    isAdmin: (principalId) => !isHousehold(principalId) && (!accountsOn || admins.has(principalId)),
+  };
+}
+
 /** Who is at home, as it is kept: for whatever asks whom a device answers as while no owner runs. */
 export async function homeOnDisk(store: ModeStore, people: Pick<PeopleRepositoryPort, "list">): Promise<HomeNow> {
   const mainPerson = (await people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId ?? "operator";

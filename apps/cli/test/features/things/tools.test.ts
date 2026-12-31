@@ -38,7 +38,7 @@ async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
   const home: { now: Home } = { now: { rooms: [{ id: "r1", name: "Kitchen" }], things: [...plugs] } };
   registerThingsTools(tools, {
     things,
-    asker: async () => ({ home: home.now, isShared: false, tellsPower }),
+    asker: async () => ({ home: home.now, isAdmin: true, tellsPower }),
     deviceOf: async () => undefined,
     power: async () => power.now,
     opensPower: async (_context, room) => {

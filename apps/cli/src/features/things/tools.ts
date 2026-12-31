@@ -164,7 +164,7 @@ export function registerThingsTools(
       const meant = meantBy(things, one, byOf(context), input, approvedBy !== undefined);
       if ("wrong" in meant) throw refused("INVALID_INPUT", `${THINGS_SET_TOOL_ID}: ${meant.wrong}`);
       const care = careOfAll(meant);
-      const no = refusal(one, meant, care);
+      const no = refusal(one, meant);
       if (no !== undefined) throw refused("NOT_AUTHORIZED", `${THINGS_SET_TOOL_ID}: ${no}`);
       // What is plugged in, or what is there, may be another thing since the gate judged the call.
       const isLet =

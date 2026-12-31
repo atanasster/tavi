@@ -46,7 +46,7 @@ const asksForItsPrompt = (told: string[], gate: { open: Promise<unknown> }): Mod
 
 /** The requests whose chat is all they name. */
 const namesNoWorkspace = (command: string, payload: Record<string, unknown>): boolean =>
-  ["abort", "cancel", "subscribe", "unsubscribe", "people", "hub", "hardware"].includes(command) ||
+  ["abort", "cancel", "subscribe", "unsubscribe", "people", "hub", "hardware", "things"].includes(command) ||
   (command === "browser-live" && payload["action"] !== "watch") ||
   (command === "tasks" && payload["action"] === undefined);
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createHomeThings } from "../../../src/features/things/owner.js";
 import { createHomeQuick, type QuickAsk } from "../../../src/features/things/quick.js";
+import { homeFor } from "../../../src/features/things/shared-rooms.js";
 
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -33,17 +34,20 @@ const HOME: Home = {
 };
 
 async function house({
-  isShared = false,
+  isAdmin = true,
   here = "Hall",
   rules = [],
   locales = ["en"],
   isOffered = true,
+  closed,
 }: {
-  readonly isShared?: boolean;
+  readonly isAdmin?: boolean;
   readonly here?: string;
   readonly rules?: readonly ToolRule[];
   readonly locales?: readonly Locale[];
   readonly isOffered?: boolean;
+  /** A room that is one person's, who is not the one that speaks. */
+  readonly closed?: string;
 } = {}) {
   const things = createHomeThings({ monotonicMs: () => performance.now(), warn: () => undefined });
   const has: ThingDescription[] = [fakeLamp("fake:home/1"), fakeLamp("fake:home/2"), fakePlug("fake:home/3"), fakePlug("fake:home/4")];
@@ -52,9 +56,11 @@ async function house({
   await vi.waitFor(() => expect(things.state("fake:home/4")).toBe("there"));
   for (const { id } of has) fake.says(id, "1", "onOff", false);
   const [onSet, warn] = [vi.fn(), vi.fn()];
+  const whole = { ...HOME, rooms: HOME.rooms.map((room) => (room.name === closed ? { ...room, whose: "p-kim" } : room)) };
+  const home = homeFor(whole, "p", () => true);
   const quick = createHomeQuick({
     ...{ things, onSet, warn, rules: async () => rules, isOffered: async () => isOffered },
-    asker: async ({ deviceId }) => ({ home: HOME, isShared, tellsPower: !isShared, ...(deviceId === undefined ? {} : { here }) }),
+    asker: async ({ deviceId }) => ({ home, isAdmin, tellsPower: isAdmin, ...(deviceId === undefined || here === closed ? {} : { here }) }),
     actsIn: new Set(locales),
   });
   const who = { workspaceId: "w", principalId: "p", chat: "chat-1", locales: ["en", "bg"] as const };
@@ -86,6 +92,16 @@ describe("a plain sentence at a board", () => {
     expect([isOn(1), isOn(2)]).toEqual([true, false]);
     // Once.
     expect(await says("undo that")).toBeUndefined();
+  });
+
+  it("switches nothing of one person's room, from in there or from elsewhere, and does not say that it is there", async () => {
+    const { fake, says } = await house({ isAdmin: false, closed: "Hall" });
+    for (const words of ["lights off", "turn on the lights", "hall lamp on", "hall lights on"]) await says(words);
+    expect(fake.sent).toEqual([]);
+    expect(JSON.stringify((await says("what is on at home")) ?? "")).not.toContain("Hall");
+    // Of a room of everybody's it still does.
+    await answerOf(await says("kitchen light on")).line;
+    expect(fake.sent).toHaveLength(1);
   });
 
   it("tells what is on", async () => {
@@ -178,7 +194,7 @@ describe("a plain sentence in a chat", () => {
   });
 
   it("leaves to the model what an admin alone may have done", async () => {
-    const { types } = await house({ isShared: true });
+    const { types } = await house({ isAdmin: false });
     expect(await types("turn on the heater")).toBeUndefined();
     expect(await types("turn on the kitchen lights")).toBeDefined();
   });

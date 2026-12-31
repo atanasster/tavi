@@ -22,6 +22,7 @@ const HOME_ACTIONS = [
   "undo",
   "power",
   "place",
+  "room",
   "check",
   "find",
   "add",
@@ -61,6 +62,9 @@ Actions:
   place <id>                 Say what a thing is called, which room it is in
                              and what is plugged in there. One that waits
                              comes into the home by this
+  room <name>                Say whose room it is (--whose). In one person's,
+                             only they and admins switch the lights and plugs
+                             and are told which are on
   find                       New things that speak Matter and wait to be added,
                              as far as this computer can see
   add <code>                 Add one: the digits printed on it, or what its QR
@@ -117,6 +121,8 @@ Options:
   --keep-wifi                (add) Keep that Wi-Fi for the next one, once this
                              one came in by it
   --kept-wifi                (add) Use the one that is kept
+  --whose <person|household> (room) A person with an account here, by name, or
+                             household: everybody's, as each room is at first
   --together                 (place) Another in the room has this name, and
                              they are one light, which switch and dim together
   --with-others              (remove) All that came with it by one bridge too
@@ -148,6 +154,7 @@ export interface HomeCliOptions {
   readonly wifi?: string;
   readonly keepWifi?: true;
   readonly keptWifi?: true;
+  readonly whose?: string;
   readonly together?: true;
   readonly withOthers?: true;
   readonly forget?: true;
@@ -169,6 +176,7 @@ const FLAGS: Readonly<Record<HomeAction, readonly string[]>> = {
   undo: [],
   power: ["--room"],
   place: ["--room", "--name", "--holds", "--remember", "--whole"],
+  room: ["--whose"],
   check: [],
   find: [],
   add: ["--wifi"],
@@ -245,6 +253,8 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
   if (action === "broker" && switches.has("--forget") && (flags.has("--username") || flags.has("--prefix")))
     throw wrong("--forget goes with no other flag");
   if (action === "place" && !FLAGS.place.some((flag) => flags.has(flag))) throw wrong(`home place needs one of ${FLAGS.place.join(", ")}`);
+  if (action === "room" && (thing === undefined || !flags.has("--whose")))
+    throw wrong("home room needs a room and --whose, such as: tavi home room Bedroom --whose household");
   const [set] = sets;
   const remember = oneOf(flags, "--remember", [...HOME_HISTORY_KEEPS, "no"]);
   const whole = oneOf(flags, "--whole", ["yes", "no"]);
@@ -262,6 +272,7 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
         whole: whole === undefined ? undefined : whole === "yes" ? (true as const) : null,
         trait: set?.[1] ?? (action === "on" || action === "off" ? ("onOff" as const) : undefined),
         value: set === undefined ? (action === "on" || action === "off" ? action : undefined) : flags.get(set[0]),
+        whose: flags.get("--whose"),
         wifi: flags.get("--wifi"),
         keepWifi: switches.has("--keep-wifi") || undefined,
         keptWifi: switches.has("--kept-wifi") || undefined,

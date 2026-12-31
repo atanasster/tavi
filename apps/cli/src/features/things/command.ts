@@ -1,8 +1,10 @@
 import {
   isMatterServerName,
+  keyedError,
   matterUrlProblem,
   MATTER_SERVERS_MAX,
   metersMoved,
+  type DeviceTakers,
   type Home,
   type HomeHistoryMove,
   type ThingCheck,
@@ -17,13 +19,16 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { CoreT } from "@tavi/contracts/locales/core";
 
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
+import { takerMeant } from "../hub/takers.js";
 import type { ThingAdding } from "./adding.js";
+import { adminsAlone, undoMeant } from "./asking.js";
 import { thingChanged, thingReplaced, thingsChanged } from "./keep.js";
 import type { KeptWifi } from "./kept-wifi.js";
 import type { MatterWays } from "./matter.js";
-import { thingsMeant, type ThingsMeant } from "./meant.js";
+import { roomCalled, thingsMeant, type ThingsMeant } from "./meant.js";
 import type { HomeThings, ThingEnd } from "./owner.js";
-import { listOf, shownNames } from "./said.js";
+import { listForMember, listOf, shownNames } from "./said.js";
+import { homeFor, roomGiven } from "./shared-rooms.js";
 import type { HomeSystems } from "./systems.js";
 
 /** The `things` command: what a page, the phone app and the terminal ask of the home's lights, plugs, switches and meters. */
@@ -31,6 +36,10 @@ import type { HomeSystems } from "./systems.js";
 export interface ThingsCommandDependencies {
   readonly things: HomeThings;
   readonly home: () => Promise<Home | undefined>;
+  /** Whoever asks: an admin, or a member, who has of the home what is theirs too (`homeFor`). */
+  readonly asker: { readonly isAdmin: boolean; readonly id: string; readonly isHere: (principalId: string) => boolean };
+  /** Who a room could be given to. */
+  readonly takers: () => Promise<DeviceTakers>;
   /** `moved`: what was remembered of one that another took the place of, for it to go on as that one's. */
   readonly changeHome: (
     edit: (home: Home | undefined) => Home | undefined,
@@ -137,6 +146,8 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
   const {
     things,
     home: homeNow,
+    asker,
+    takers,
     changeHome,
     by,
     adding,
@@ -151,10 +162,26 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
     systems,
     words,
   } = dependencies;
+  /** The home as whoever asks has it. */
+  const theirs = async (): Promise<Home> => {
+    const home = (await homeNow()) ?? { rooms: [], things: [] };
+    return asker.isAdmin ? home : homeFor(home, asker.id, asker.isHere);
+  };
   const listNow = async (): Promise<IpcAnswer<ThingsList>> => {
+    const { accountsOn, people } = await takers();
+    if (!asker.isAdmin) {
+      const me = people.filter(({ id }) => id === asker.id);
+      return { ok: true, result: listForMember(things, await theirs(), me) };
+    }
     const home = await homeNow();
     const about = { changed, ...systems.about(home), ...definedOnly({ wordedBy: await wordedBy() }) };
-    return { ok: true, result: listOf(things, home, about) };
+    return { ok: true, result: listOf(things, home, about, accountsOn ? people : []) };
+  };
+  const held = (meant: ThingsMeant): IpcRefusal | undefined => {
+    const only = adminsAlone(asker, meant);
+    return only === undefined
+      ? undefined
+      : refuseKeyed("NOT_AUTHORIZED", only === "whole" ? "error.home.adminsWhole" : "error.home.adminsThing");
   };
   try {
     switch (payload.action) {
@@ -164,16 +191,28 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
         return { ok: true, result: await power(await homeNow()) };
       case "set": {
         const { action: _action, ...asked } = payload;
-        const home = (await homeNow()) ?? { rooms: [], things: [] };
+        const home = await theirs();
         const meant = thingsMeant(home, things, asked, undefined);
         if ("wrong" in meant) return refuseKeyed("INVALID_INPUT", meant.key, meant.params);
-        return { ok: true, result: endsOf(home, await things.set(meant.changes, by), meant) };
+        return held(meant) ?? { ok: true, result: endsOf(home, await things.set(meant.changes, by), meant) };
       }
       case "undo": {
-        const back = things.undoing(by);
+        const home = await theirs();
+        const back = undoMeant(things, home, by);
         if (back === undefined) return refuseKeyed("NOT_FOUND", "error.home.nothingToUndo");
+        const refused = held(back);
+        if (refused !== undefined) return refused;
         things.undone(by);
-        return { ok: true, result: endsOf((await homeNow()) ?? { rooms: [], things: [] }, await things.set(back)) };
+        return { ok: true, result: endsOf(home, await things.set(back.changes)) };
+      }
+      case "room": {
+        const whose = takerMeant(await takers(), payload.whose);
+        await changeHome((home) => {
+          const place = roomCalled(home ?? { rooms: [] }, payload.room);
+          if ("wrong" in place) throw keyedError("INVALID_INPUT", place.key, place.params);
+          return home === undefined ? home : roomGiven(home, place, whose);
+        });
+        return await listNow();
       }
       case "change": {
         const { action: _action, id, ...said } = payload;

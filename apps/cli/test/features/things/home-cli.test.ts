@@ -113,6 +113,19 @@ describe("tavi home", () => {
     expect((await run("list")).out).toMatch(/Lamp.*fake:home\/1/u);
   });
 
+  it("gives a room to one person, says so on the list, and takes it back", async () => {
+    const { home, run } = await at();
+    await run("place", "fake:home/1", "--room", "Hall", "--name", "Lamp");
+    expect(await run("room", "Hall", "--whose", "Sam")).toMatchObject({
+      exit: EXIT.ok,
+      out: expect.stringContaining("Hall (Sam's room)\n  Lamp"),
+    });
+    expect(home.now.rooms).toMatchObject([{ name: "Hall", whose: "p-sam" }]);
+    expect((await run("room", "Hall", "--whose", "household")).out).not.toContain("Sam");
+    expect((await run("room", "Hall", "--whose", "Nobody")).exit).not.toBe(EXIT.ok);
+    expect(() => parseArgs(["home", "room", "Hall"])).toThrow("home room needs a room and --whose");
+  });
+
   it("puts a new one in the place of an old one, and says what became of that", async () => {
     const { home, run } = await at();
     await run("place", "fake:home/1", "--room", "Hall", "--name", "Lamp");

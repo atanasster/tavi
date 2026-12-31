@@ -18,6 +18,7 @@ import { FlightsSettings } from "./FlightsSettings.js";
 import { Hardware } from "./Hardware.js";
 import { SoloAccount } from "./HomeDefaults.js";
 import { InstructionsSettings } from "./InstructionsSettings.js";
+import { MemberThings } from "./MemberThings.js";
 import { MemorySettings } from "./MemorySettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
 import { MyAccount } from "./MyAccount.js";
@@ -162,7 +163,7 @@ export function Settings({
           <People key={sub ?? ""} account={account} personId={sub} add={addPerson} onOpen={onOpen} />
         );
       case "hardware":
-        return <Hardware key={workspaceId} sub={sub} add={addDevice} onOpen={onOpen} />;
+        return admin ? <Hardware key={workspaceId} sub={sub} add={addDevice} onOpen={onOpen} /> : <MemberThings key={workspaceId} />;
       case "access":
         return accounts ? (
           <Access />

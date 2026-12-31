@@ -1256,7 +1256,8 @@ export const settings = {
   "settings.household.cancelInvite": "Cancel invite",
   "settings.household.cancelLabel": "Cancel invite for {name}",
   "settings.household.cancelled": "{name}'s invite is cancelled: its link no longer works.",
-  "settings.household.membersMay": "Their own Home, chats, memory and reminders. They manage their own devices.",
+  "settings.household.membersMay":
+    "Their own Home, chats, memory and reminders. They manage their own devices, and switch the lights at home.",
   "settings.household.adminsMay": "All of that, plus people, access, models, connected apps and plugins.",
   "settings.household.privateAbout":
     "Tavi shows nobody another person's private chats or memory, admins included. Its files stay on this computer, in the care of whoever runs it.",
@@ -1477,6 +1478,7 @@ export const settings = {
   "settings.deed.filesWrite": "Write files in its folders",
   "settings.deed.heartbeat": "Change your heartbeat",
   "settings.deed.home": "Read and switch what is in your home",
+  "settings.deed.homePower": "Read what your home draws",
   "settings.deed.homeSet": "Switch lights and plugs in your home",
   "settings.deed.homeThings": "Read which lights and plugs are on in your home",
   "settings.deed.homeSensors": "Read your home's sensors",

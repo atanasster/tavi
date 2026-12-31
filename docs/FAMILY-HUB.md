@@ -62,6 +62,8 @@ matters to you.
 | Their own chats, files, memory, reminders, schedules and heartbeat | yes | yes |
 | Their own name, password, language, time zone and devices | yes | yes |
 | Deciding what their own chats ask | yes | yes |
+| Switching the lights at home, but for those in [somebody else's room](HOME.md#one-persons-room) | yes | yes |
+| Heaters, pumps, plugs that must stay on, and the whole home at once | | yes |
 | Models, apps, channels, plugins, credentials and other settings of the home | | yes |
 | Inviting and removing people, and [Access](WEB-UI.md#access) | | yes |
 | The screen, camera and folders of Tavi's computer, in their chats | | yes |

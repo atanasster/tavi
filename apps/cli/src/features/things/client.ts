@@ -1,9 +1,11 @@
 import {
   areFirstHeld,
   weekOf,
+  type HomePlace,
   type PowerSum,
   type ThingsPower,
   englishOf,
+  HOUSEHOLD_PRINCIPAL_ID,
   textRef,
   type ThingAddFail,
   type ThingAddStage,
@@ -71,18 +73,23 @@ const HA_WORDS = {
   off: "is not listened to: tavi plugins enable tavi.sensors",
 } as const satisfies Record<NonNullable<ThingsList["homeAssistant"]>["how"], string>;
 
-function printList({ things, down, changed, homeAssistant, mqtt }: ThingsList, io: CliIo): void {
+function printList({ rooms, things, down, changed, homeAssistant, mqtt }: ThingsList, io: CliIo): void {
+  const whose = new Map(rooms.flatMap(({ name, whose: person }) => (person === undefined ? [] : [[name, person.name] as const])));
+  const headOf = (room: string): string =>
+    `${terminalText(room)}${whose.has(room) ? ` (${terminalText(whose.get(room) ?? "")}'s room)` : ""}`;
   const placed = things.filter(({ isNew }) => isNew !== true);
   const waiting = things.filter(({ isNew }) => isNew === true);
   if (things.length === 0) io.stdout("Nothing is in your home yet.\n");
   for (const [room, its] of groupedBy(placed, (one) => one.room))
-    io.stdout(`${room === undefined ? "In no room" : terminalText(room)}\n${its.map(lineOf).join("")}`);
+    io.stdout(`${room === undefined ? "In no room" : headOf(room)}\n${its.map(lineOf).join("")}`);
+  // A room with nothing in it yet, whose it is all the same.
+  for (const { name } of rooms) if (whose.has(name) && !placed.some(({ room }) => room === name)) io.stdout(`${headOf(name)}\n`);
   if (waiting.length > 0)
     io.stdout(`Waiting for a room: tavi home place <id> --room <room> --name <name>\n${waiting.map(lineOf).join("")}`);
   if (homeAssistant !== undefined) io.stdout(`Home Assistant at ${terminalText(homeAssistant.url)} ${HA_WORDS[homeAssistant.how]}.\n`);
   if (mqtt !== undefined) io.stdout(`The MQTT broker at ${terminalText(mqtt.url)} ${HA_WORDS[mqtt.how]}.\n`);
   for (const by of down.filter((way) => !isSystem(way))) io.stdout(`${by} cannot be reached now.\n`);
-  const { bySentence, byModel } = changed;
+  const { bySentence, byModel } = changed ?? { bySentence: 0, byModel: 0 };
   if (bySentence + byModel > 0)
     io.stdout(`Changed from chats and boards since Tavi started: ${String(bySentence)} at once, ${String(byModel)} by the model.\n`);
 }
@@ -138,6 +145,13 @@ function printSet({ ends, leftOut, unknown }: ThingsSet, io: CliIo): number {
 const isAllDone = ({ ends, unknown }: Pick<ThingsSet, "ends" | "unknown">): boolean =>
   unknown.length === 0 && ends.every(({ how }) => how === "done");
 
+/** The rooms as a name is looked for among them: a list has no ids of theirs, so these are made up. */
+const roomsToSearch = (rooms: ThingsList["rooms"]): HomePlace[] =>
+  rooms.map(({ name, also }, at) => ({
+    ...{ id: `r${String(at + 1)}`, name },
+    ...definedOnly({ also: also === undefined ? undefined : [...also] }),
+  }));
+
 function payloadOf({
   action,
   thing = "",
@@ -152,6 +166,7 @@ function payloadOf({
   withOthers,
   together,
   url,
+  whose,
 }: HomeCliOptions): ThingsPayload {
   if (action === "undo" || action === "power" || action === "find" || action === "forget-wifi" || action === "disconnect")
     return { action };
@@ -160,6 +175,7 @@ function payloadOf({
   if (action === "blink") return { action, id: thing };
   if (action === "remove") return { action, id: thing, ...definedOnly({ withOthers }) };
   if (action === "server") return { action, name: thing, url: url ?? null };
+  if (action === "room") return { action, room: thing, whose: whose ?? HOUSEHOLD_PRINCIPAL_ID };
   if (action === "place") return { action: "change", id: thing, ...definedOnly({ name, room, holds, remember, whole, together }) };
   if (trait === undefined || value === undefined) return { action: "list" };
   return { action: "set", trait, value, ...definedOnly({ thing: thing === "" ? undefined : thing, room, kind }) };
@@ -338,10 +354,7 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
         const power = result as ThingsPower;
         if (format === "json") emitJson(io, power);
         else {
-          const meant =
-            room === undefined || room === "all"
-              ? undefined
-              : roomCalled({ rooms: power.places.map((one, at) => ({ id: `r${String(at + 1)}`, ...one })) }, room);
+          const meant = room === undefined || room === "all" ? undefined : roomCalled({ rooms: roomsToSearch(power.places) }, room);
           if (meant !== undefined && "wrong" in meant) {
             io.stderr(`tavi home: ${terminalText(englishOf(textRef(meant.key, meant.params)))}\n`);
             return EXIT.usage;
@@ -350,7 +363,7 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
         }
         return EXIT.ok;
       }
-      if (!["list", "place", "server", "forget-wifi", "disconnect", "broker"].includes(action)) {
+      if (!["list", "place", "server", "forget-wifi", "disconnect", "broker", "room"].includes(action)) {
         const set = result as ThingsSet;
         if (format === "text") return printSet(set, io);
         emitJson(io, set);
@@ -358,12 +371,7 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
       }
       let list = result as ThingsList;
       if (action === "list" && room !== undefined && room !== "all") {
-        const rooms = list.rooms.map((one, at) => ({
-          id: `r${String(at + 1)}`,
-          name: one.name,
-          ...definedOnly({ also: one.also === undefined ? undefined : [...one.also] }),
-        }));
-        const meant = roomCalled({ rooms }, room);
+        const meant = roomCalled({ rooms: roomsToSearch(list.rooms) }, room);
         if ("wrong" in meant) {
           io.stderr(`tavi home: ${terminalText(englishOf(textRef(meant.key, meant.params)))}\n`);
           return EXIT.usage;

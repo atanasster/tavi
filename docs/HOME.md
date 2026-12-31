@@ -203,9 +203,30 @@ says, to whoever asks it, what the home and each thing draw and used.
 |---|---|---|
 | An admin, in their chats, and `tavi home` | Everything | Everything, as the table above |
 | A device in a room, where others have accounts | What is on, and what it draws where its screen may show that | What nobody is asked about, a room at a time |
-| A member, a contact, a group chat | Nothing | Nothing |
+| A member, in their chats and on their page | What is on | What nobody is asked about, a room at a time |
+| Somebody who writes in from a channel and has no account, a group chat | Nothing | Nothing |
 
-In a home of one person, their devices may switch what they may.
+What nobody is asked about is every light, a plug that is said to hold a lamp, a screen or a
+charger, turning a heater or a pump off, and turning on what is always on. The rest, a switch in
+the wall among it, and the whole home at once, is an admin's, as is adding, naming and removing. In a home of one person, their
+devices may switch what they may.
+
+A member has theirs in Settings → **Home devices**, where what only an admin switches says so.
+
+### One person's room
+
+Every room is everybody's until an admin says that it is one person's: **Whose rooms are they?** in
+Settings → **Home devices**, or in a terminal:
+
+```bash
+tavi home room Bedroom --whose Sam          # Sam's, and the admins'
+tavi home room Bedroom --whose household    # everybody's again
+```
+
+Then no other member sees or switches what is in it, nor does a device of the household, one that
+stands in that room included; and none of them is told what the room draws. Sam's own devices do,
+and admins do. It is everybody's again once Sam has no account here. What the room's sensors say, how
+warm it is or that something leaks, still goes by what an admin lets each device show.
 
 ## Home Assistant
 

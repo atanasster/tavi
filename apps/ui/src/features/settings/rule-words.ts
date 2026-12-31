@@ -48,6 +48,7 @@ const DEEDS: Readonly<Record<string, UiKey>> = {
   "fs.write": "settings.deed.filesWrite",
   "heartbeat.propose": "settings.deed.heartbeat",
   "home.*": "settings.deed.home",
+  "home.power": "settings.deed.homePower",
   "home.sensors": "settings.deed.homeSensors",
   "home.set": "settings.deed.homeSet",
   "home.things": "settings.deed.homeThings",

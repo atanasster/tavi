@@ -90,6 +90,8 @@ export const HomePlaceSchema = z.strictObject({
   name: HomeNameSchema,
   also: z.array(HomeNameSchema).max(HOME_ROOM_ALSO_MAX).optional(),
   picture: z.enum(HOME_PICTURES).optional(),
+  /** One person's, by their id: what switches there is theirs and the admins' alone. Absent: everybody's at home. */
+  whose: z.string().min(1).max(128).optional(),
   /**
    * What is comfortable in a room where it is not as in the rest of the home: a kind that is not in it is as there.
    * `outside`: nothing is, and it is called neither cool nor damp.

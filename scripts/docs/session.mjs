@@ -14,7 +14,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, platform, tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 
 import { missed, root } from "./browser.mjs";
 import { screenOf } from "./terminal-svg.mjs";
@@ -81,6 +81,9 @@ env["TAVI_DATA_DIR"] = join(process.execPath, "tavi-docs-walk-without-data-dir")
 // The owner's zone is the browser's, so a picture does not change with the machine that takes it.
 env["TZ"] = "Europe/London";
 env["LANG"] = "en_US.UTF-8";
+
+// No service of a walk is left on the computer, where it would be started again and again after its folder is gone.
+env["PATH"] = [join(root, "scripts/docs/no-services"), env["PATH"] ?? ""].join(delimiter);
 
 /** `arg` as one word of a `sh -c` line. */
 const shellQuote = (arg) => `'${arg.replace(/'/g, `'\\''`)}'`;

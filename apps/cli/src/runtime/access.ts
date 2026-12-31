@@ -3,7 +3,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { DEFAULT_WORKSPACE_ID, HOUSEHOLD_PRINCIPAL_ID, isLocalConnectionId } from "@tavi/contracts";
 import { AccessPolicy, SkillService } from "@tavi/runtime";
 import { deviceHolders } from "../features/device/holder.js";
-import { accountHolders, accountsAreOn } from "../features/hub/mode.js";
+import { accountHolders, accountsAreOn, peopleAtHome } from "../features/hub/mode.js";
 import { workspacePrincipals } from "../features/memory/vectors.js";
 import type { BrowserContext } from "./browser.js";
 
@@ -15,6 +15,7 @@ export async function composeAccess(composed: BrowserContext) {
   late.access = access;
   /** As it was last read: whom a device answers as is asked at every step, and is no I/O. */
   let accountsOn = false;
+  let atHome = await peopleAtHome(store, persistencePort.repositories.people);
   const holders = deviceHolders(
     devices,
     () => ({
@@ -61,6 +62,7 @@ export async function composeAccess(composed: BrowserContext) {
       .catch(() => undefined)
       .then(async () => {
         accountsOn = access.resolveWorkspace(DEFAULT_WORKSPACE_ID) !== undefined && (await accountsAreOn(store));
+        atHome = await peopleAtHome(store, persistencePort.repositories.people);
         for (const workspaceId of workspaceIds) {
           const bindings = await persistencePort.repositories.messagingIdentityBindings.list(workspaceId);
           // The app's own connection binds whoever's task it opens, the task's own principal: never a grant of its own.
@@ -96,7 +98,18 @@ export async function composeAccess(composed: BrowserContext) {
 
   // Checkpoints per channel (docs/ASYNC-PERSISTENCE.md): TAVI_CHECKPOINT_BLOBS, else on with the device profile only.
   const checkpointSaver = new AsyncCheckpointSaver(store.checkpoints, undefined, { channelBlobs: memoryProfile.checkpointBlobs });
-  return { access, checkpointSaver, holders, peopleChanged, peopleKey, refreshPeople, skills, vectorWorkspaces, workerPeople };
+  return {
+    access,
+    atHome: () => atHome,
+    checkpointSaver,
+    holders,
+    peopleChanged,
+    peopleKey,
+    refreshPeople,
+    skills,
+    vectorWorkspaces,
+    workerPeople,
+  };
 }
 
 export type AccessContext = BrowserContext & Awaited<ReturnType<typeof composeAccess>>;

@@ -176,7 +176,7 @@ const CENTER_SECTION_NAMES: ReadonlySet<string> = new Set(CENTER_SECTIONS.map((s
 export const DEFAULT_SETTINGS_VIEW: SettingsView = "overview";
 
 /** The settings views with something of a person's own; the rest are the household's, an admin's to open. */
-const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["overview", "account", "memory", "permissions"];
+const OWN_SETTINGS_VIEWS: readonly SettingsView[] = ["overview", "account", "memory", "hardware", "permissions"];
 
 /** The settings view shown for the one an address names: a member's own, whatever it names. */
 export const settingsViewFor = (view: SettingsView, admin: boolean): SettingsView =>

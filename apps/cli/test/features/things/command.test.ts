@@ -1,4 +1,5 @@
 import {
+  type PlugHolds,
   IPC_PASSWORD_NEEDED,
   type Home,
   type ThingsAdding,
@@ -471,5 +472,107 @@ describe("the systems that a home runs already", () => {
     await result({ action: "broker", url: null });
     expect([home.now.mqtt, stored.size]).toEqual([undefined, 0]);
     expect(await ask({ action: "broker", url: null })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  });
+});
+
+describe("what a member has of the home", () => {
+  const LAMP = "fake:home/1";
+  const PLUG = "fake:home/5";
+  const [SAM, KIM] = ["p-sam", "p-kim"];
+  /** A lamp in the hall and one in the study, and a plug in the hall that holds `holds`. */
+  const shared = async (holds?: PlugHolds) => {
+    const its = await house({ rooms: [], things: [] });
+    await its.result({ action: "add", code: CODE });
+    await vi.waitFor(() => expect(its.things.state(PLUG)).toBe("there"));
+    await its.result({ action: "change", id: LAMP, room: "Hall", name: "Lamp" });
+    await its.result({ action: "change", id: `${BRIDGE}-1`, room: "Study", name: "Desk" });
+    await its.result({ action: "change", id: PLUG, room: "Hall", name: "Plug", ...(holds === undefined ? {} : { holds }) });
+    const namesOf = async (as?: string) => (await its.result<ThingsList>({ action: "list" }, as)).things.map(({ name }) => name);
+    const sets = async (as: string, id: string, value: boolean) => await its.ask({ action: "set", id, trait: "onOff", value }, as);
+    return { ...its, namesOf, sets };
+  };
+
+  it("is what is switched, with none of what it draws, what waits or what brings it", async () => {
+    const { result } = await shared("lamp");
+    const list = await result<ThingsList>({ action: "list" }, SAM);
+    expect(Object.keys(list).toSorted()).toEqual(["down", "rooms", "things"]);
+    expect(list.things.map(({ name, isNew }) => [name, isNew])).toEqual([
+      ["Lamp", undefined],
+      ["Desk", undefined],
+      ["Plug", undefined],
+    ]);
+    expect(list.things.at(-1)).toEqual({
+      ...{ id: PLUG, kind: "plug", state: "there", room: "Hall", name: "Plug", holds: "lamp" },
+      has: [{ part: "1", trait: "onOff", value: true }],
+    });
+  });
+
+  it.each([
+    [undefined, false, false],
+    ["lamp", false, true],
+    ["heater", false, true],
+    ["heater", true, false],
+    ["alwaysOn", false, false],
+    ["alwaysOn", true, true],
+  ] as const)("of a plug that holds %s, turned to %s: %s", async (holds, value, isDone) => {
+    const { fake, sets } = await shared(holds);
+    expect(await sets(SAM, PLUG, value)).toMatchObject(
+      isDone ? { ok: true } : { ok: false, error: { code: "NOT_AUTHORIZED", i18n: { key: "error.home.adminsThing" } } },
+    );
+    expect(fake.sent).toHaveLength(isDone ? 1 : 0);
+  });
+
+  it("is a room at a time", async () => {
+    const { ask, fake } = await shared();
+    const whole = { action: "set", room: "all", trait: "onOff", value: false } as const;
+    expect(await ask(whole, SAM)).toMatchObject({ ok: false, error: { i18n: { key: "error.home.adminsWhole" } } });
+    expect(fake.sent).toEqual([]);
+    expect(await ask(whole)).toMatchObject({ ok: true });
+  });
+
+  it("puts back no more than it may change", async () => {
+    const { ask, fake, sets } = await shared("alwaysOn");
+    fake.says(PLUG, "1", "onOff", false);
+    expect(await sets(SAM, PLUG, true)).toMatchObject({ ok: true });
+    expect(await ask({ action: "undo" }, SAM)).toMatchObject({ ok: false, error: { i18n: { key: "error.home.adminsThing" } } });
+    expect(await ask({ action: "undo" }, KIM)).toMatchObject({ ok: false, error: { i18n: { key: "error.home.nothingToUndo" } } });
+  });
+
+  it("puts nothing back in a room that is somebody else's by now", async () => {
+    const { ask, fake, result, sets } = await shared();
+    expect(await sets(SAM, `${BRIDGE}-1`, false)).toMatchObject({ ok: true });
+    await result({ action: "room", room: "Study", whose: "kim" });
+    const sent = fake.sent.length;
+    expect(await ask({ action: "undo" }, SAM)).toMatchObject({ ok: false, error: { i18n: { key: "error.home.nothingToUndo" } } });
+    expect(fake.sent).toHaveLength(sent);
+  });
+
+  it("has nothing of somebody else's room, which an admin gives and takes back", async () => {
+    const { ask, home, namesOf, result, sets } = await shared("lamp");
+    const list = await result<ThingsList>({ action: "room", room: "study", whose: "kim" });
+    expect(list.rooms).toEqual([{ name: "Hall" }, { name: "Study", whose: { id: KIM, name: "Kim" } }]);
+    expect([await namesOf(SAM), await namesOf(KIM)]).toEqual([
+      ["Lamp", "Plug"],
+      ["Lamp", "Desk", "Plug"],
+    ]);
+    // Kim is told that the room is theirs.
+    expect((await result<ThingsList>({ action: "list" }, KIM)).rooms).toEqual(list.rooms);
+    // Not even that it is there.
+    expect(await sets(SAM, `${BRIDGE}-1`, false)).toMatchObject({ ok: false, error: { i18n: { key: "error.home.noThing" } } });
+    expect(await ask({ action: "set", room: "Study", trait: "onOff", value: false }, SAM)).toMatchObject({
+      ok: false,
+      error: { i18n: { key: "error.home.notInRoom" } },
+    });
+    expect(await sets(KIM, `${BRIDGE}-1`, false)).toMatchObject({ ok: true });
+    expect(await ask({ action: "room", room: "Study", whose: "nobody we know" })).toMatchObject({
+      ok: false,
+      error: { i18n: { key: "error.hardware.nobodyToGive" } },
+    });
+    expect(await ask({ action: "room", room: "Attic", whose: "kim" })).toMatchObject({ ok: false });
+    // One of somebody who has no account any more is everybody's again.
+    home.now = { ...home.now, rooms: home.now.rooms.map((room) => (room.name === "Study" ? { ...room, whose: "p-gone" } : room)) };
+    expect(await namesOf(SAM)).toContain("Desk");
+    await result({ action: "room", room: "Study", whose: "household" });
+    expect(home.now.rooms.every((room) => !("whose" in room))).toBe(true);
   });
 });

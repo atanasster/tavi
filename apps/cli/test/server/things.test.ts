@@ -3,7 +3,7 @@ import { capture, fakeLamp, fakePlug, fakeSwitch, fakeThings, temporaryDirectori
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../src/cli/exit.js";
-import { THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../../src/features/things/ids.js";
+import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../../src/features/things/ids.js";
 import { main } from "../../src/main.js";
 import { homeWith, PANEL, usesTool } from "../support/device-calls.js";
 import { householdOf, SAM, withSam } from "../support/household.js";
@@ -188,19 +188,42 @@ describe("the lights and plugs of a home, by a device in one of its rooms", () =
     expect(last()).not.toContain("watts");
   });
 
-  it("does nothing of the home in a member's chat, their own device's among them", async () => {
-    const { fake, runtime, say, told } = await home(true);
+  it("switches in a member's chat what nobody is asked about, and nothing that is an admin's", async () => {
+    const { fake, last, runtime, say, told } = await home(true);
     await runtime.devices.belongs(DEVICE, SAM);
-    for (const [words, call] of [
-      ["Lights off", [THINGS_SET_TOOL_ID, { trait: "onOff", value: false }]],
-      ["What is on?", [THINGS_TOOL_ID, {}]],
+    await say("What is on?", [THINGS_TOOL_ID, {}]);
+    expect(last()).toContain("floor lamp");
+    expect(last()).not.toContain("watts");
+    await say("Make it dark in here", [THINGS_SET_TOOL_ID, { trait: "onOff", value: false }]);
+    expect(fake.sent.map(({ to }) => to)).toEqual([[ID(1), ID(2), ID(3)]]);
+    for (const [words, input] of [
+      ["Heater on", { thing: "radiator", trait: "onOff", value: true }],
+      ["Everything off", { room: "all", trait: "onOff", value: false }],
     ] as const) {
-      const before = told.length;
-      await say(words, call);
-      expect(told.slice(before).join("\n"), words).not.toContain("floor lamp");
-      expect(told.slice(before).join("\n"), words).toContain("are for its admins to use");
+      await say(words, [THINGS_SET_TOOL_ID, input]);
+      expect(last(), words).toContain("from their own chat");
     }
+    const before = told.length;
+    await say("How much power?", [THINGS_POWER_TOOL_ID, {}]);
+    expect(told.slice(before).join("\n")).toContain("are for its admins to use");
+    expect(fake.sent).toHaveLength(1);
+  });
+
+  it("switches nothing in one person's room for anybody but them, wherever the device stands", async () => {
+    const { ask, fake, last, runtime, say } = await home(true);
+    await ask("things", { action: "room", room: "Bedroom", whose: "sam" });
+    const off = [THINGS_SET_TOOL_ID, { room: "Bedroom", trait: "onOff", value: false }] as const;
+    await say("Bedroom off", off);
+    expect(last()).toContain("the home has no room");
+    await say("What is on?", [THINGS_TOOL_ID, {}]);
+    expect(last()).not.toContain("bedside");
+    await runtime.devices.place(DEVICE, "Bedroom");
+    await say("Lights off here", [THINGS_SET_TOOL_ID, { trait: "onOff", value: false }]);
+    expect(last()).toContain("which room?");
     expect(fake.sent).toEqual([]);
+    await runtime.devices.belongs(DEVICE, SAM);
+    await say("My lights off", [THINGS_SET_TOOL_ID, { trait: "onOff", value: false }]);
+    expect(fake.sent.map(({ to }) => to)).toEqual([[ID(4)]]);
   });
 });
 
@@ -241,23 +264,34 @@ describe("tavi home", () => {
     ]);
   });
 
-  it("is an admin's: a member's page neither reads nor changes it", async () => {
+  it("gives a member's page what is theirs too, to read and to switch, and the rest to admins", async () => {
     const fake = fakes();
     const mine = await householdOf(directories.create(), running, { prepare: withSam, runtime: { thingProviders: [fake.provider] } });
     const [admin, sam] = [await mine.signIn("Laptop"), await mine.join("Sam")];
-    const asks = [
-      { action: "list" },
-      { action: "set", id: ID(1), trait: "onOff", value: false },
-      { action: "undo" },
+    const asAdmin: Ask = async (payload) => await answered(mine.bridge.ask("things", payload, admin.caller));
+    await places(asAdmin);
+    await asAdmin({ action: "room", room: "Bedroom", whose: "operator" });
+    const { rooms, things } = (await answered(mine.bridge.ask("things", { action: "list" }, sam.caller))) as ThingsList;
+    expect(rooms).toEqual([{ name: "Living room" }, { name: "Kitchen" }]);
+    expect(things.map(({ name }) => name)).toEqual(["floor lamp", "shelf", "ceiling", "kettle", "radiator", "fridge"]);
+    const set = { action: "set", trait: "onOff", value: false };
+    expect(await mine.bridge.ask("things", { ...set, id: ID(1) }, sam.caller)).toMatchObject({ ok: true });
+    expect(await mine.bridge.ask("things", { action: "undo" }, sam.caller)).toMatchObject({ ok: true });
+    const sent = fake.sent.length;
+    for (const payload of [
+      { ...set, id: ID(5) },
+      { ...set, room: "all" },
       { action: "change", id: ID(1), room: "Hall" },
-    ];
-    for (const payload of asks)
-      expect(await mine.bridge.ask("things", payload, sam.caller), payload.action).toMatchObject({
+      { action: "room", room: "Bedroom", whose: SAM },
+      { action: "power" },
+      { action: "remove", id: ID(1) },
+    ])
+      expect(await mine.bridge.ask("things", payload, sam.caller), JSON.stringify(payload)).toMatchObject({
         ok: false,
         error: { code: "NOT_AUTHORIZED" },
       });
-    expect(await mine.bridge.ask("things", { action: "list" }, admin.caller)).toMatchObject({ ok: true, result: { rooms: [] } });
-    expect(fake.sent).toEqual([]);
+    expect(await mine.bridge.ask("things", { ...set, id: ID(4) }, sam.caller)).toMatchObject({ ok: false });
+    expect(fake.sent).toHaveLength(sent);
   });
 
   it("says in a person's words what cannot be done", async () => {

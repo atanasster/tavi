@@ -1,0 +1,4 @@
+#!/bin/sh
+# In place of the computer's own: a walk through a guide sets up no service on it.
+echo "no services in a walk" >&2
+exit 1

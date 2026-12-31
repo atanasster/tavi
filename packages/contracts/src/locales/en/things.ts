@@ -254,6 +254,9 @@ export const things = {
   "error.home.noBroker": "Your home has no MQTT broker here",
   "error.home.badBroker": "{url} is not the address of an MQTT broker, such as mqtt://192.168.1.20:1883 or mqtts://…",
   "error.home.badPrefix": "{prefix} is no place for things to say what they are: one level of a topic, with no wildcard",
+  "error.home.adminsThing":
+    "An admin decides that, from their own page or chat: it heats, pumps or is to stay on, it is a switch in the wall, or nobody said what is plugged in",
+  "error.home.adminsWhole": "The whole home is an admin's to switch. Switch one room, or one thing",
 
   "things.assistant.title": "Home Assistant",
   "things.assistant.lead": "Bring your lights and plugs into Tavi.",

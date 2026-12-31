@@ -1263,7 +1263,8 @@ export const settings = {
   "settings.household.cancelInvite": "Отмени поканата",
   "settings.household.cancelLabel": "Отмени поканата на {name}",
   "settings.household.cancelled": "Поканата на {name} е отменена: връзката ѝ вече не работи.",
-  "settings.household.membersMay": "Свое „Начало“, чатове, памет и напомняния. Управляват своите устройства.",
+  "settings.household.membersMay":
+    "Свое „Начало“, чатове, памет и напомняния. Управляват своите устройства и пускат и гасят лампите вкъщи.",
   "settings.household.adminsMay": "Всичко това, а също хората, достъпът, моделите, свързаните приложения и плъгините.",
   "settings.household.privateAbout":
     "Tavi не показва на никого чужди лични чатове или памет, дори на администраторите. Файловете му остават на този компютър, на грижите на човека, който го поддържа.",
@@ -1487,6 +1488,7 @@ export const settings = {
   "settings.deed.filesWrite": "Да записвам файлове в папките си",
   "settings.deed.heartbeat": "Да променям пулса си",
   "settings.deed.home": "Да чета и превключвам нещата у дома",
+  "settings.deed.homePower": "Да чета колко ток се ползва у дома",
   "settings.deed.homeSet": "Да превключвам лампи и контакти у дома",
   "settings.deed.homeThings": "Да чета кои лампи и контакти у дома са включени",
   "settings.deed.homeSensors": "Да чета сензорите у дома",

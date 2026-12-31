@@ -73,15 +73,15 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.access.tailscale", help: "settings.access.tailscaleAbout", words: "settings.find.tailscale", where: "accounts" },
   ]),
   ...on("hardware", undefined, [
-    { label: "settings.things.title", words: "settings.find.lights" },
-    { label: "settings.device.remember", help: "settings.device.rememberHint", words: "settings.find.readings" },
-    { label: "settings.device.comfortable", help: "settings.device.comfortableHint", words: "settings.find.comfort" },
-    { label: "settings.hardware.doorLabel", help: "settings.hardware.doorHelp", words: "settings.find.homeDevices" },
-    { label: "settings.hardware.server.title", words: "settings.find.serverName" },
-    { label: "settings.hardware.name", words: "settings.find.deviceName", each: true },
-    { label: "settings.device.room", words: "settings.find.room", each: true },
-    { label: "settings.device.volume", words: "settings.find.volume", each: true },
-    { label: "settings.device.brightness", words: "settings.find.brightness", each: true },
+    { label: "settings.things.title", words: "settings.find.lights", admin: true },
+    { label: "settings.device.remember", help: "settings.device.rememberHint", words: "settings.find.readings", admin: true },
+    { label: "settings.device.comfortable", help: "settings.device.comfortableHint", words: "settings.find.comfort", admin: true },
+    { label: "settings.hardware.doorLabel", help: "settings.hardware.doorHelp", words: "settings.find.homeDevices", admin: true },
+    { label: "settings.hardware.server.title", words: "settings.find.serverName", admin: true },
+    { label: "settings.hardware.name", words: "settings.find.deviceName", each: true, admin: true },
+    { label: "settings.device.room", words: "settings.find.room", each: true, admin: true },
+    { label: "settings.device.volume", words: "settings.find.volume", each: true, admin: true },
+    { label: "settings.device.brightness", words: "settings.find.brightness", each: true, admin: true },
   ]),
   ...on("models", undefined, [
     { label: "settings.modelsPage.default", help: "settings.modelsPage.defaultPurpose", words: "settings.find.models" },
@@ -154,12 +154,20 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   ]),
 ];
 
-/** What else people call a page, and one line about it, for those whose own name says too little. */
-const PAGES: Readonly<Record<Exclude<SettingsView, "overview">, { readonly help: UiKey; readonly words?: UiKey }>> = {
+interface PageWords {
+  readonly help: UiKey;
+  readonly words?: UiKey;
+}
+/** What else people call a page, and one line about it, for those whose own name says too little; to a `member`, who has another part of it. */
+const PAGES: Readonly<Record<Exclude<SettingsView, "overview">, PageWords & { readonly member?: PageWords }>> = {
   account: { help: "settings.about.account", words: "settings.find.account" },
   memory: { help: "settings.about.memory", words: "settings.find.memory" },
   people: { help: "settings.about.people", words: "settings.find.people" },
-  hardware: { help: "settings.about.hardware", words: "settings.find.hardware" },
+  hardware: {
+    help: "settings.about.hardware",
+    words: "settings.find.hardware",
+    member: { help: "settings.things.aboutYours", words: "settings.find.lights" },
+  },
   access: { help: "settings.about.access", words: "settings.find.access" },
   models: { help: "settings.about.models", words: "settings.find.models" },
   instructions: { help: "settings.about.instructions", words: "settings.find.instructions" },
@@ -181,8 +189,11 @@ const SUB_PAGES: Readonly<Record<string, UiKey>> = {
   "apps/incoming": "settings.find.incoming",
 };
 
+const wordsOf = (view: Exclude<SettingsView, "overview">, admin: boolean): PageWords =>
+  (admin ? undefined : PAGES[view].member) ?? PAGES[view];
+
 /** One line on what a page of Settings holds. */
-export const settingsAbout = (view: Exclude<SettingsView, "overview">): string => translateNow(PAGES[view].help);
+export const settingsAbout = (view: Exclude<SettingsView, "overview">, admin = true): string => translateNow(wordsOf(view, admin).help);
 
 /** The pages of Settings that `offer` has, the overview apart. */
 export const offeredSettings = (offer: SettingsOffer): readonly Exclude<SettingsView, "overview">[] =>
@@ -241,7 +252,8 @@ export function findSettings(typed: string, offer: SettingsOffer, named: readonl
     found.push({ entry, rank: isCalled(name, wanted) ? 0 : 1 });
   };
   for (const view of views) {
-    consider({ view, label: labelOf(view), where: [], row: false }, PAGES[view].help, PAGES[view].words);
+    const { help, words } = wordsOf(view, offer.admin);
+    consider({ view, label: labelOf(view), where: [], row: false }, help, words);
     for (const { value: sub, label } of (SETTINGS_SUBS as Partial<Record<SettingsView, readonly { value: string; label: string }[]>>)[
       view
     ] ?? [])
