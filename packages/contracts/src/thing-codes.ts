@@ -30,6 +30,8 @@ const checks = (digits: string): boolean =>
   [...digits].reverse().reduce((sum, digit, at) => TURNS[sum]?.[PLACES[at % 8]?.[Number(digit)] ?? 0] ?? 0, 0) === 0;
 
 const DIGITS = /^(?:\d{11}|\d{21})$/;
+/** The longest that is taken for a code: that of a pack is as long as all that are in it. */
+export const THING_CODE_MAX = 1_024;
 const QR = /^MT:[0-9A-Z.-]{19,200}(?:\*[0-9A-Z.*-]*)?$/;
 
 /** The code in what somebody typed, pasted or scanned; undefined for anything else, and for digits of which one is wrong. */
@@ -37,10 +39,19 @@ export function readThingCode(said: string): string | undefined {
   const text = said.trim();
   if (/^mt:/i.test(text)) {
     const qr = text.toUpperCase();
-    return QR.test(qr) ? qr : undefined;
+    return qr.length <= THING_CODE_MAX && QR.test(qr) ? qr : undefined;
   }
   const digits = text.replace(/[\s.\-\u2010-\u2015]/gu, "");
   return DIGITS.test(digits) && checks(digits) ? digits : undefined;
+}
+
+/** The codes of each thing that a square code is of: the one on a pack is of all that are in it. */
+export function thingCodesIn(code: string): readonly string[] {
+  if (!code.startsWith("MT:")) return [code];
+  return code
+    .slice(3)
+    .split("*")
+    .flatMap((one) => (one === "" ? [] : [`MT:${one}`]));
 }
 
 /** The apps a thing may be in already, those that a home is likely to have first; and how many minutes a code of theirs lives, where they say. */
@@ -49,7 +60,10 @@ export const THING_APPS = [
   { id: "google", minutes: 3 },
   { id: "alexa", minutes: 15 },
   { id: "smartthings", minutes: 15 },
+  { id: "govee" },
   { id: "tapo", minutes: 15 },
+  { id: "aqara" },
+  { id: "ikea" },
   { id: "other" },
 ] as const satisfies readonly { readonly id: string; readonly minutes?: number }[];
 export type ThingApp = (typeof THING_APPS)[number]["id"];

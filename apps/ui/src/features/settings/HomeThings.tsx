@@ -37,12 +37,14 @@ const addThing = lazyModule(() => import("./AddThing.js").then((module) => modul
 const oneThing = lazyModule(() => import("./OneThing.js").then((module) => module.OneThing));
 
 const whoseRooms = lazyModule(() => import("./WhoseRooms.js").then((module) => module.WhoseRooms));
+const roomNames = lazyModule(() => import("./RoomNames.js").then((module) => module.RoomNames));
 
 /** `add`: from its beginning, or from one of those that wait, all of them, or Home Assistant. */
 type Open =
   | { readonly what: "add"; readonly from?: Parameters<typeof addThing.Route>[0]["beginning"] }
   | { readonly what: "one"; readonly id: string }
-  | { readonly what: "whose" };
+  | { readonly what: "whose" }
+  | { readonly what: "names" };
 
 /** The home's lights and plugs by room, each with its switch: pressed, it tells the thing itself, with no model asked. */
 export function HomeThings({
@@ -99,6 +101,20 @@ export function HomeThings({
             ]}
           />
         )}
+        {(list?.rooms.length ?? 0) > 0 ? (
+          <ActionRow
+            label={translateCore("things.names.title")}
+            help={translateCore("things.names.about")}
+            deeds={[
+              {
+                label: t("settings.things.open"),
+                name: translateCore("things.list.open", { name: translateCore("things.names.title") }),
+                asks: true,
+                onPress: () => setOpen({ what: "names" }),
+              },
+            ]}
+          />
+        ) : null}
         {takers?.accountsOn === true && (list?.rooms.length ?? 0) > 0 ? (
           <ActionRow
             label={t("settings.things.whose")}
@@ -143,6 +159,11 @@ export function HomeThings({
       {open?.what === "whose" && takers !== undefined && list !== undefined ? (
         <ViewBoundary resetKey="whose-rooms" what="panel" onRetry={whoseRooms.retry}>
           <whoseRooms.Route rooms={list.rooms} takers={takers} askThings={askThings} onList={replace} onClose={close} />
+        </ViewBoundary>
+      ) : null}
+      {open?.what === "names" && list !== undefined ? (
+        <ViewBoundary resetKey="room-names" what="panel" onRetry={roomNames.retry}>
+          <roomNames.Route rooms={list.rooms} askThings={askThings} onList={replace} onClose={close} />
         </ViewBoundary>
       ) : null}
       {things.some(isMetered) ? <HomePower things={things} /> : null}

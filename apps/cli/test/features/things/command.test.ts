@@ -56,6 +56,46 @@ describe("before a thing is added", () => {
   });
 });
 
+it("the room of the home's Tavi devices is where a new thing most likely is, as long as they all stand in one", async () => {
+  const { kept, result } = await house({
+    rooms: [
+      { id: "r1", name: "Hall" },
+      { id: "r2", name: "Study" },
+    ],
+    things: [],
+  });
+  const near = async (...standIn: readonly (string | null)[]) => {
+    kept.standIn = standIn;
+    return (await result<ThingsList>({ action: "list" })).near;
+  };
+  expect(await near()).toBeUndefined();
+  expect(await near("Hall", null, "Hall")).toBe("Hall");
+  expect(await near("Hall", "Study")).toBeUndefined();
+  // A room that the home has no more.
+  expect(await near("Attic")).toBeUndefined();
+});
+
+it("a room has other names, none of them another room's", async () => {
+  const { ask, home, result } = await house({
+    rooms: [
+      { id: "r1", name: "Hall", picture: "sofa" },
+      { id: "r2", name: "Study", also: ["Office"] },
+    ],
+    things: [],
+  });
+  await result({ action: "room-names", room: "hall", also: ["Хол", " the lounge ", "hall", "THE LOUNGE"] });
+  expect(home.now.rooms[0]).toEqual({ id: "r1", name: "Hall", picture: "sofa", also: ["Хол", "THE LOUNGE"] });
+  expect(await ask({ action: "room-names", room: "Hall", also: ["office"] })).toMatchObject({
+    ok: false,
+    error: { code: "CONFLICT", i18n: { key: "things.names.taken", params: { name: "office", room: "Study" } } },
+  });
+  // Its article makes no other name of it.
+  expect(await ask({ action: "room-names", room: "Hall", also: ["The Study"] })).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+  expect(await ask({ action: "room-names", room: "Attic", also: [] })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  await result({ action: "room-names", room: "Hall", also: [] });
+  expect(home.now.rooms[0]).toEqual({ id: "r1", name: "Hall", picture: "sofa" });
+});
+
 describe("the Wi-Fi of a new thing", () => {
   const wifi = { name: "Home", password: "secret" };
   const added = async (of: Awaited<ReturnType<typeof house>>, payload: Partial<Extract<ThingsPayload, { action: "add" }>>) => {

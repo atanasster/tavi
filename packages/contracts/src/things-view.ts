@@ -208,7 +208,17 @@ export interface ToCheck {
   readonly room: string;
   readonly things: readonly ThingNow[];
 }
-export function toCheck(waiting: readonly ThingNow[], rooms: ThingsList["rooms"]): readonly ToCheck[] {
+/**
+ * The room that a new thing is offered first: that of the home's Tavi devices, for what Tavi let in just now. What another system
+ * has was somewhere before, and says so itself where it knows.
+ */
+export const roomOffered = ({ id, isNew, room }: Pick<ThingNow, "id" | "isNew" | "room">, near: string | undefined): string =>
+  room ?? (isNew === true && !staysElsewhere(id) ? near : undefined) ?? "";
+/** The name that its maker gave a thing, as one of the home may be: what is offered beside the name of its kind. */
+export const makersNameOf = ({ foreign, name }: Pick<ThingNow, "foreign" | "name">): string | undefined =>
+  foreign === true && name !== undefined ? homeNameOf(name) : undefined;
+
+export function toCheck(waiting: readonly ThingNow[], { rooms, near }: Pick<ThingsList, "rooms" | "near">): readonly ToCheck[] {
   const areas = new Map<string, ThingNow[]>();
   for (const thing of waiting) if (thing.area !== undefined) areas.set(thing.area, [...(areas.get(thing.area) ?? []), thing]);
   return [
@@ -218,7 +228,9 @@ export function toCheck(waiting: readonly ThingNow[], rooms: ThingsList["rooms"]
       room: placeCalled(rooms, area)?.name ?? homeNameOf(area) ?? "",
       things,
     })),
-    ...waiting.flatMap((thing) => (thing.area === undefined ? [{ area: undefined, key: thing.id, room: "", things: [thing] }] : [])),
+    ...waiting.flatMap((thing) =>
+      thing.area === undefined ? [{ area: undefined, key: thing.id, room: roomOffered(thing, near), things: [thing] }] : [],
+    ),
   ];
 }
 /**
@@ -245,7 +257,7 @@ export function roomWrong(
  * gave it; one with none gets the name of its kind.
  */
 export function bringing(
-  { things, rooms: known }: Pick<ThingsList, "things" | "rooms">,
+  { things, rooms: known, near }: Pick<ThingsList, "things" | "rooms" | "near">,
   ticked: ReadonlySet<string>,
   rooms: Readonly<Record<string, string>>,
   words: Readonly<Record<ThingKind, string>>,
@@ -253,7 +265,7 @@ export function bringing(
   const named = things.filter(({ isNew }) => isNew !== true);
   return toCheck(
     things.filter(({ id, isNew }) => isNew === true && ticked.has(id)),
-    known,
+    { rooms: known, near },
   ).flatMap((group) => {
     const room = (rooms[group.key] ?? group.room).trim();
     return group.things.map((thing) => {

@@ -3364,6 +3364,9 @@ tavi service unit --model-server llama --model-file /var/lib/models/model.gguf -
 - `--serve-arg`, `--credential`, `--after-unit`, `--device-dir` and `--device-group` are the owner's, and refused.
 
 `--matter` renders the one that keeps the server for your home's lights and plugs running ([`tavi matter serve`](#tavi-matter)), which `tavi home find` and `tavi home add` set up by themselves. It may write its own folder of the data directory alone, has 1 GB at most (`--memory-max` sets another), and is for systemd and launchd. Default label `dev.tavi.matter`.
+With `--offline` it asks nothing of the internet. To have that where Tavi set the server up by itself, write the unit over
+its file, `~/Library/LaunchAgents/dev.tavi.matter.plist` or `~/.config/systemd/user/dev.tavi.matter.service`, and start it
+again: a file that you wrote is left as it is.
 
 `--door` renders the one that keeps the door for the home's boards running ([`tavi door serve`](#tavi-door)), the same way but with no `--port`: `tavi door on` chooses that. A systemd system unit may open the serial ports that [boards are plugged into](DEVICE.md#a-board-on-a-cable) and no other device; its account needs their group too (`sudo usermod -aG dialout <user>`). A systemd unit gives the door 4 GB at most (`--memory-max` sets another), apart from the owner's own limits. Default label `dev.tavi.door`; any `--kind`.
 

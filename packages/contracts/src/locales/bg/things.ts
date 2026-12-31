@@ -8,7 +8,10 @@ export const things = {
   "things.app.google": "Google Home",
   "things.app.alexa": "Amazon Alexa",
   "things.app.smartthings": "SmartThings",
+  "things.app.govee": "Govee",
   "things.app.tapo": "Tapo",
+  "things.app.aqara": "Aqara",
+  "things.app.ikea": "IKEA",
   "things.app.other": "Друго приложение",
   "things.app.apple.steps":
     "Отвори приложението Home и задръж лампата или контакта\nОтвори настройките и слез до края\nДокосни Turn On Pairing Mode\nДокосни Copy Code и се върни тук",
@@ -18,8 +21,14 @@ export const things = {
     "Отвори приложението Alexa и докосни Devices\nДокосни лампата или контакта\nДокосни Other Assistants and Apps, после Add Another\nКопирай кода и се върни тук",
   "things.app.smartthings.steps":
     "Отвори приложението SmartThings и докосни лампата или контакта\nОтвори настройките горе\nДокосни Share with other services, после Share device\nКопирай кода и остави страницата отворена. После се върни тук",
+  "things.app.govee.steps":
+    "Отвори приложението Govee Home и докосни лампата или контакта\nОтвори настройките горе\nДокосни Matter, което може да е под Other\nКопирай кода от 11 цифри и се върни тук",
   "things.app.tapo.steps":
     "Отвори приложението Tapo и докосни лампата или контакта\nОтвори настройките горе\nДокосни Matter или Bind to Matter\nКопирай кода и се върни тук",
+  "things.app.aqara.steps":
+    "Отвори приложението Aqara Home и докосни лампата или контакта\nДокосни трите точки горе, после Matter\nДокосни Matter Pairing Code\nКопирай кода и се върни тук",
+  "things.app.ikea.steps":
+    "Отвори приложението IKEA Home smart, отвори настройките и докосни своя хъб\nДокосни Integrations, после Matter Bridge, и го включи. Може първо да трябва да се разреши сред пробните функции\nКопирай кода и се върни тук. Той довежда всичко, което хъбът има",
   "things.app.other.steps":
     "Отвори приложението, в което е, и намери лампата или контакта\nОтвори настройките\nПотърси Matter, споделяне или сдвояване с друго приложение или асистент\nПоискай код, копирай го и се върни тук",
 
@@ -102,7 +111,8 @@ export const things = {
   "things.flow.lives": { one: "Кодът важи {count} минута.", other: "Кодът важи {count} минути." },
   "things.flow.haveCode": "Имам кода",
   "things.flow.code": "Кодът му",
-  "things.flow.codeNew": "11-те цифри до квадратния код: върху самото нещо, кутията или листовката. Един код за цял пакет добавя всички.",
+  "things.flow.codeNew":
+    "11-те цифри до квадратния код: върху самото нещо, кутията или листовката. Квадратният код на цял пакет добавя всичко в него.",
   "things.flow.codeFrom": "11-те цифри, които приложението показва.",
   "things.flow.codeWrong": "Това не е цял код или някоя цифра е грешна. Погледни го пак.",
   "things.flow.scan": "Снимай квадратния код",
@@ -152,6 +162,7 @@ export const things = {
   "things.flow.room": "Стая",
   "things.flow.name": "Име",
   "things.flow.nameAbout": "Как ще го наричаш, когато питаш.",
+  "things.flow.makersName": "Ползвай името, с което дойде: {name}",
   "things.flow.next": "Напред",
   "things.flow.twice": "{name}, два пъти?",
   "things.flow.one": "Една лампа са",
@@ -160,6 +171,10 @@ export const things = {
   "things.flow.twoAbout": "Дай друго име на това",
   "things.flow.several": { one: "Доведе {count} нещо", other: "Доведе {count} неща" },
   "things.flow.severalAbout": "Кажи къде е всяко. Оставените чакат в списъка.",
+  "things.flow.missing": {
+    one: "Още {count} от пакета не дойде. Виж дали има ток и добави пак същия код.",
+    other: "Още {count} от пакета не дойдоха. Виж дали имат ток и добави пак същия код.",
+  },
   "things.flow.severalOne": "Всички са една лампа",
   "things.flow.holds": "Какво е включено в него?",
   "things.flow.remember": "Да се помни ли колко ток ползва?",
@@ -182,6 +197,12 @@ export const things = {
   "things.flow.later": "По-късно",
   "things.flow.back": "Назад",
 
+  // What else the rooms are called.
+  "things.names.title": "Други имена на стаите",
+  "things.names.about": "Как още наричаш стаята, например с кратко име или на друг език. Tavi я познава по всяко от тях.",
+  "things.names.hint": "До {count}, със запетая между тях",
+  "things.names.taken": "{name} вече е стаята {room}",
+  "things.names.isKind": "Така се нарича и вид неща: {name}. Друго име ще се различава по-лесно.",
   "things.list.title": "Лампи и контакти",
   "things.list.none": "Още няма. Добави от който и да е производител, ново или от друго приложение, в което е.",
   "things.list.new": "Кажи къде е",

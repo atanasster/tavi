@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import { HOME_THINGS_MAX, HomeThingIdSchema } from "./home.js";
+import { HOME_ROOM_ALSO_MAX, HOME_THINGS_MAX, HomeThingIdSchema } from "./home.js";
 import { HOME_HISTORY_KEEPS, HomeNameSchema } from "./home-sensors.js";
 import { AskedAgainSchema } from "./password-input.js";
+import { THING_CODE_MAX } from "./thing-codes.js";
 import { PLUG_HOLDS, SET_TRAITS, THING_ADD_FAILS, THING_ADD_STAGES, THING_KINDS, THING_REFUSALS, THING_TRAIT_NAMES } from "./things.js";
 
 /**
@@ -74,7 +75,7 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("add"),
     code: z.union([
-      z.string().trim().min(1).max(256),
+      z.string().trim().min(1).max(THING_CODE_MAX),
       z.strictObject({ passcode: z.number().int().min(1).max(99_999_998), address: z.union([z.ipv4(), z.ipv6()]) }),
     ]),
     wifi: z
@@ -86,6 +87,8 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
     password: AskedAgainSchema,
   }),
   z.strictObject({ action: z.literal("forget-wifi") }),
+  /** What else a room is called, in place of what it was called too. */
+  z.strictObject({ action: z.literal("room-names"), room: HomeNameSchema, also: z.array(z.string().max(64)).max(HOME_ROOM_ALSO_MAX) }),
   /** How adding goes; with no `job`, of the last one, for whoever left meanwhile. */
   z.strictObject({ action: z.literal("adding"), job: z.string().max(64).optional() }),
   z.strictObject({ action: z.literal("stop"), job: z.string().max(64) }),
@@ -175,6 +178,8 @@ export const ThingsListSchema = z.object({
     }),
   ),
   things: z.array(ThingNowSchema),
+  /** The room that a new thing is most likely in: that of the home's Tavi devices, where they all stand in one. Told to admins. */
+  near: z.string().optional(),
   /** The ways in that cannot be reached now. */
   down: z.array(z.string()),
   /** How many changes chats and boards made since the start: read from a plain sentence, and made by the model. Never the words. Told to admins. */
@@ -282,6 +287,8 @@ export const ThingsAddingSchema = z.object({
   why: z.enum(THING_ADD_FAILS).optional(),
   /** The ids of what came, once it is done. */
   things: z.array(z.string()).optional(),
+  /** So many of a pack that has one code for all of it did not come. */
+  missing: z.number().int().positive().optional(),
 });
 export type ThingsAdding = z.infer<typeof ThingsAddingSchema>;
 
@@ -315,6 +322,7 @@ export const THINGS_ANSWERS = {
   find: ThingsFoundSchema,
   add: ThingsAddingSchema,
   "forget-wifi": ThingsListSchema,
+  "room-names": ThingsListSchema,
   adding: ThingsAddingSchema,
   stop: ThingsAddingSchema,
   blink: ThingsBlinkedSchema,

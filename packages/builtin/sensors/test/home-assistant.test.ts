@@ -212,6 +212,15 @@ describe("what a Home Assistant holds, as things", () => {
     expect(fact("sensor.office", "71.6", "temperature", "°F")).toEqual({ is: "temperature", value: 22 });
     expect(fact("sensor.office", "300", "illuminance", "lx")).toEqual({ is: "of:illuminanceLux", value: 300 });
     expect(fact("sensor.sink_battery", "8", "battery")).toEqual({ is: "battery", pct: 8 });
+    const air = { is: "of:pressureHpa", value: 1013.2 };
+    expect(fact("sensor.office", "1013.2", "pressure", "hPa")).toEqual(air);
+    expect(fact("sensor.office", "101.32", "atmospheric_pressure", "kPa")).toEqual(air);
+    expect(fact("sensor.office", "29.92", "pressure", "inHg")).toEqual(air);
+    // Somebody's blood, a chimney's draught, a boiler's water, and a unit that nobody knows.
+    expect(fact("sensor.cuff", "120", "pressure", "mmHg")).toBeUndefined();
+    expect(fact("sensor.chimney", "0.4", "pressure", "mbar")).toBeUndefined();
+    expect(fact("sensor.boiler", "1.6", "pressure", "bar")).toBeUndefined();
+    expect(fact("sensor.office", "3", "atmospheric_pressure", "furlongs")).toBeUndefined();
     for (const [entity, state, its] of [
       ["binary_sensor.sink", "unavailable", "moisture"],
       ["sensor.sink_battery", "unknown", "battery"],

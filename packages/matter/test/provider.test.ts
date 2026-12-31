@@ -143,6 +143,50 @@ describe("a new thing", () => {
     expect(heard).toContain("thing matter:attic/7");
   });
 
+  it("of a pack comes by its own code of the one that is on it, and those that did not are counted", async () => {
+    const pack = { code: "MT:AAAAAAAAAAAAAAAAAAA*BBBBBBBBBBBBBBBBBBB*CCCCCCCCCCCCCCCCCCC" };
+    const refused = refuses(1, "not-discovered");
+    const { add, asked } = await server({ commissions: [answers(lamp(7)), refused, refused, answers(lamp(9))] });
+    expect(await add(pack)).toMatchObject({ ok: true, things: [{ id: "matter:attic/7" }, { id: "matter:attic/9" }], missing: 1 });
+    const codes = asked.flatMap(({ command, args }) => (command === "commission_with_code" ? [String(args["code"])[3]] : []));
+    expect(codes).toEqual(["A", "B", "B", "C"]);
+    const none = await server({ commissions: [refused] });
+    expect(await none.add(pack)).toEqual({ ok: false, stage: "finding", why: "notFound" });
+  });
+
+  it("of a pack that is added again is not looked for where it is in the home, nor counted as one that did not come", async () => {
+    const pack = { code: "MT:AAAAAAAAAAAAAAAAAAA*BBBBBBBBBBBBBBBBBBB" };
+    const refused = refuses(1, "not-discovered");
+    const { add, asked } = await server({ commissions: [answers(lamp(7)), refused, refused, answers(lamp(9))] });
+    expect(await add(pack)).toMatchObject({ things: [{ id: "matter:attic/7" }], missing: 1 });
+    const again = await add(pack);
+    expect(again).toMatchObject({ ok: true, things: [{ id: "matter:attic/7" }, { id: "matter:attic/9" }] });
+    expect(again).not.toHaveProperty("missing");
+    const codes = asked.flatMap(({ command, args }) => (command === "commission_with_code" ? [String(args["code"])[3]] : []));
+    expect(codes).toEqual(["A", "B", "B", "B"]);
+  });
+
+  it("of a pack that is stopped with none of it there is stopped, whatever became of the first", async () => {
+    const refused = refuses(1, "not-discovered");
+    const { add, commands } = await server({ commissions: [refused, refused, new Promise<Said>(() => undefined)] });
+    const controller = new AbortController();
+    const adding = add({ code: "MT:AAAAAAAAAAAAAAAAAAA*BBBBBBBBBBBBBBBBBBB" }, controller.signal);
+    await waitFor(() => commands().length === 3, 2_000);
+    controller.abort();
+    expect(await adding).toMatchObject({ ok: false, why: "stopped" });
+  });
+
+  it("of a pack that came before it was stopped is there, and no other is begun", async () => {
+    const { promise } = Promise.withResolvers<Said>();
+    const { add, commands } = await server({ commissions: [answers(lamp(7)), promise] });
+    const controller = new AbortController();
+    const adding = add({ code: "MT:AAAAAAAAAAAAAAAAAAA*BBBBBBBBBBBBBBBBBBB*CCCCCCCCCCCCCCCCCCC" }, controller.signal);
+    await waitFor(() => commands().length === 2, 2_000);
+    controller.abort();
+    expect(await adding).toMatchObject({ ok: true, things: [{ id: "matter:attic/7" }], missing: 2 });
+    expect(commands()).toHaveLength(2);
+  });
+
   it("that nobody waits for any longer is not tried beside itself", async () => {
     const { add, commands } = await server({ commissions: [new Promise<Said>(() => undefined)] });
     expect(await add()).toEqual({ ok: false, stage: "finding", why: "failed" });

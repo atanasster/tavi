@@ -4,6 +4,7 @@ import {
   isThingTrait,
   keptOf,
   placeCalled,
+  saidName,
   PLAIN_VALUES,
   type Home,
   type HomePlace,
@@ -81,12 +82,9 @@ export function namesOf(home: Home): ReadonlyMap<string, string> {
 const quoted = (said: string): string => JSON.stringify(said);
 const listed = (names: readonly string[]): string => names.slice(0, 20).join(", ");
 
-/** Its article is no part of a name. */
-const plainName = (said: string): string => deviceKey(said).replace(/^the /, "");
-
 /** The one room that `said` names: by any of its names, as somebody inflects it, or by what it is for ("bedroom" of "Спалня"). */
 export function roomCalled({ rooms }: Pick<Home, "rooms">, said: string): HomePlace | Wrong {
-  const exact = placeCalled(rooms, said) ?? placeCalled(rooms, plainName(said));
+  const exact = placeCalled(rooms, said) ?? placeCalled(rooms, saidName(said));
   if (exact !== undefined) return exact;
   const all = rooms.flatMap((room) => [room.name, ...(room.also ?? [])].map((name) => ({ name, picture: room.picture ?? "room", room })));
   const [found, ...more] = [...new Set(roomsSaid(all, said).map(({ room }) => room))];
@@ -106,7 +104,7 @@ export function roomCalled({ rooms }: Pick<Home, "rooms">, said: string): HomePl
 /** What `said` names: by its own name, or as `namesOf` calls it; in `room` where one was said. Several only where they are one to say. */
 export function thingCalled(home: Home, said: string, room: string | undefined): readonly HomeThing[] | Wrong {
   const names = namesOf(home);
-  const key = plainName(said);
+  const key = saidName(said);
   const all = thingsOf(home);
   const its = ({ id, name }: HomeThing): readonly string[] =>
     [name, names.get(id)].flatMap((one) => (one === undefined ? [] : [deviceKey(one)]));

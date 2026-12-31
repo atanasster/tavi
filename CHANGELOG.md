@@ -42,7 +42,7 @@ change behaviour or stored data.
 
 ### Added
 
-- **Lights, plugs and switches of any maker that speak Matter**, by the rooms and names of your home, with no maker's account:
+- **Lights, plugs and switches of any maker**, those that speak Matter, by the rooms and names of your home, with no maker's account:
   `tavi home add` with the code on the thing, then "turn the living room lights off" in a chat, or `tavi home off --room`. Sensors and
   buttons that speak it are added the same way. Tavi runs the server for them itself, and its keys are in `tavi backup`
   ([your home](docs/HOME.md)).
@@ -57,6 +57,11 @@ change behaviour or stored data.
   In a terminal, `tavi home check`, `replace` and `forget-wifi`, and `--keep-wifi` to keep the Wi-Fi for the next one.
 - **A new light comes in by the phone's own page**, from the phone app: the phone finds it and gives it the Wi-Fi, so Tavi's computer
   needs no Bluetooth and never hears the password ([your home](docs/HOME.md)).
+- **One code on a pack adds each light in it**, and Tavi says how many did not come. While you place a new thing, the room that your
+  Tavi devices stand in is offered, and the name that its maker gave it is one press away. There are steps for Govee's, Aqara's and
+  IKEA's apps. **Other names of your rooms**, under Settings → **Home devices**, are what else you call a room.
+- **Air pressure** comes from Matter and Home Assistant too. `tavi service unit --matter --offline` writes a service whose Matter
+  server asks nothing of the internet.
 - **"Kitchen lights off" is done at once, with no model**, typed, sent from a channel or said to a device: whatever is plainly one
   command about your lights and plugs, or a question whether they are on. All else is the model's, as before. In English for now
   ([your home](docs/HOME.md#plain-sentences-without-a-model)).

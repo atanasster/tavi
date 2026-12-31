@@ -6310,6 +6310,7 @@ async function dispatchCommand(
           wifi: createKeptWifi(() => createDoorSecretStore(runtime.dataDirectory)),
           unproven: unprovenOf(state, caller),
           words: async () => coreIn(await workspaceLocaleOf(repositories.workspaceSettings)(state.target.workspaceId)),
+          standIn: () => runtime.devices.list().map(({ area }) => area),
           wordedBy: async () => {
             const { workspaceId } = state.target;
             const isShared = await accountsAreOn(runtime.store);

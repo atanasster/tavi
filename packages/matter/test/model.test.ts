@@ -110,6 +110,10 @@ describe("what a node of a Matter server is to Tavi", () => {
     // 10000 × log10(lux) + 1.
     expect(facts([262], { "1024/0": 20_001 })).toMatchObject([{ value: 100 }]);
     expect(facts([770], { "1026/0": null })).toEqual([]);
+    // Tenths of a kilopascal.
+    expect(facts([773], { "1027/0": 1_013 })).toEqual([{ is: "of:pressureHpa", value: 1_013 }]);
+    // Three bar are water's.
+    expect(facts([773], { "1027/0": 3_000 })).toEqual([]);
   });
 
   it("has a colour from a light that knows only its place in the standard's space", () => {

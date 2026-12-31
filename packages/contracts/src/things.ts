@@ -69,6 +69,13 @@ const BYTE_MAX = 254;
 /** The electrical ones are whole thousandths, and further than any home's meter goes. */
 const milli = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 /** A value as the standard has it: a level of 1 to 254, mireds, hue and saturation of 0 to 254, mW, mWh, mV and mA. */
+/**
+ * The air's pressure in hectopascals, from below any sea to above any house; undefined of a pressure that is something else's.
+ * What measures it says only that it is one: it may as well be in a pipe, a pump or a cuff.
+ */
+export const airPressure = (hectopascals: number): number | undefined =>
+  hectopascals >= 300 && hectopascals <= 1_100 ? hectopascals : undefined;
+
 export const THING_VALUES = {
   onOff: z.boolean(),
   level: z.number().int().min(1).max(BYTE_MAX),
@@ -218,8 +225,11 @@ export type ThingAddStage = (typeof THING_ADD_STAGES)[number];
 export const THING_ADD_FAILS = ["notFound", "badCode", "full", "noBluetooth", "notJoined", "stopped", "failed"] as const;
 export type ThingAddFail = (typeof THING_ADD_FAILS)[number];
 export type ThingAdded =
-  /** `byWifi`: it was on no network, and came onto the home's by the Wi-Fi it was given. */
-  | { readonly ok: true; readonly things: readonly ThingDescription[]; readonly byWifi?: true }
+  /**
+   * `byWifi`: it was on no network, and came onto the home's by the Wi-Fi it was given. `missing`: so many of a pack that has one
+   * code for all of it did not come.
+   */
+  | { readonly ok: true; readonly things: readonly ThingDescription[]; readonly byWifi?: true; readonly missing?: number }
   | { readonly ok: false; readonly stage: ThingAddStage; readonly why: ThingAddFail };
 
 /** One that a phone brought onto the home's network itself: the number that lets the home in, good for some minutes, and where it is there. */

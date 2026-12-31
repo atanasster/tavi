@@ -4,7 +4,10 @@ export const things = {
   "things.app.google": "Google Home",
   "things.app.alexa": "Amazon Alexa",
   "things.app.smartthings": "SmartThings",
+  "things.app.govee": "Govee",
   "things.app.tapo": "Tapo",
+  "things.app.aqara": "Aqara",
+  "things.app.ikea": "IKEA",
   "things.app.other": "Another app",
   // What to do in each, a step a line, in the names its buttons have.
   "things.app.apple.steps":
@@ -15,8 +18,14 @@ export const things = {
     "Open the Alexa app, and tap Devices\nTap the light or plug\nTap Other Assistants and Apps, then Add Another\nCopy the code, then come back here",
   "things.app.smartthings.steps":
     "Open the SmartThings app, and tap the light or plug\nOpen its settings, at the top\nTap Share with other services, then Share device\nCopy the code, and leave that page open. Then come back here",
+  "things.app.govee.steps":
+    "Open the Govee Home app, and tap the light or plug\nOpen its settings, at the top\nTap Matter, which may be under Other\nCopy the code of 11 digits, then come back here",
   "things.app.tapo.steps":
     "Open the Tapo app, and tap the light or plug\nOpen its settings, at the top\nTap Matter, or Bind to Matter\nCopy the code, then come back here",
+  "things.app.aqara.steps":
+    "Open the Aqara Home app, and tap the light or plug\nTap the three dots at the top, then Matter\nTap Matter Pairing Code\nCopy the code, then come back here",
+  "things.app.ikea.steps":
+    "Open the IKEA Home smart app, open its settings, and tap your hub\nTap Integrations, then Matter Bridge, and turn it on. You may first have to turn it on among the trial features\nCopy the code, then come back here. It brings everything that the hub has",
   "things.app.other.steps":
     "Open the app that has it, and find the light or plug\nOpen its settings\nLook for Matter, for sharing, or for pairing with another app or assistant\nHave it show a code, copy it, then come back here",
 
@@ -102,7 +111,7 @@ export const things = {
   "things.flow.haveCode": "I have the code",
   "things.flow.code": "Its code",
   "things.flow.codeNew":
-    "The 11 digits beside the square code, on the thing, its box or its leaflet. One code for a whole pack adds them all.",
+    "The 11 digits beside the square code, on the thing, its box or its leaflet. A square code for a whole pack adds all of it.",
   "things.flow.codeFrom": "The 11 digits that the app shows.",
   "things.flow.codeWrong": "That is not a whole code, or one of its digits is wrong. Look at it again.",
   "things.flow.scan": "Scan the square code",
@@ -154,6 +163,7 @@ export const things = {
   "things.flow.room": "Room",
   "things.flow.name": "Name",
   "things.flow.nameAbout": "What you will call it when you ask.",
+  "things.flow.makersName": "Use the name it came with: {name}",
   "things.flow.next": "Next",
   "things.flow.twice": "{name}, twice?",
   "things.flow.one": "They are one light",
@@ -162,6 +172,10 @@ export const things = {
   "things.flow.twoAbout": "Give this one another name",
   "things.flow.several": { one: "It brought {count} thing", other: "It brought {count} things" },
   "things.flow.severalAbout": "Say where each is. What you leave waits in your list.",
+  "things.flow.missing": {
+    one: "{count} more of the pack did not come. See that it has power, and add the same code again.",
+    other: "{count} more of the pack did not come. See that they have power, and add the same code again.",
+  },
   "things.flow.severalOne": "They are all one light",
   "things.flow.holds": "What is plugged in?",
   "things.flow.remember": "Remember its power?",
@@ -184,7 +198,12 @@ export const things = {
   "things.flow.later": "Later",
   "things.flow.back": "Back",
 
-  // The things in their rooms, and one by itself.
+  // What else the rooms are called.
+  "things.names.title": "Other names of your rooms",
+  "things.names.about": "What else you call a room, such as a short name or its name in another language. Tavi knows it by each of them.",
+  "things.names.hint": "Up to {count}, with a comma between them",
+  "things.names.taken": "{name} is the room {room} already",
+  "things.names.isKind": "{name} is also what a kind of thing is called: another name would be told apart more easily.",
   "things.list.title": "Lights and plugs",
   "things.list.none": "Nothing yet. Add one from any maker, new or from another app that has it.",
   "things.list.new": "Say where it is",

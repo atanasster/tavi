@@ -58,6 +58,8 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
     failed?: ThingCheck;
     asks?: boolean;
     wordedBy?: ThingsList["wordedBy"];
+    /** The rooms of the home's Tavi devices. */
+    standIn?: readonly (string | null)[];
     power?: ThingsPower;
     saved?: number;
     systems?: ThingsSystems["found"];
@@ -108,6 +110,7 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
         power: async () => kept.power ?? { places: [], rooms: [], things: [] },
         savePower: async () => void (kept.saved = moved.length),
         wordedBy: async () => kept.wordedBy,
+        standIn: () => kept.standIn ?? [],
       },
       payload,
     );

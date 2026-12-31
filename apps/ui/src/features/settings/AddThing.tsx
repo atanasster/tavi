@@ -23,6 +23,7 @@ import {
   type ThingsSet,
   type ThingsSystems,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import { useNow, usePoll } from "../../hooks/use-poll.js";
 import { translateCore, useT } from "../../lib/i18n.js";
@@ -58,17 +59,18 @@ type Step =
   | { readonly at: "lost"; readonly hasCable?: true }
   | { readonly at: "going"; readonly job: ThingsAdding }
   | { readonly at: "failed"; readonly stage: ThingAddStage; readonly why: ThingAddFail }
-  | { readonly at: "which"; readonly id: string }
+  /** `missing`: so many more of its pack did not come. */
+  | { readonly at: "which"; readonly id: string; readonly missing?: number }
   | { readonly at: "notThis"; readonly id: string }
   /** Of all that waits, or of what came just now. */
-  | { readonly at: "check"; readonly ids?: readonly string[] }
+  | { readonly at: "check"; readonly ids?: readonly string[]; readonly missing?: number }
   | { readonly at: "plugs"; readonly ids: readonly string[] }
   | { readonly at: "assistant" }
   | { readonly at: "place"; readonly ids: readonly string[] }
   | { readonly at: "holds"; readonly id: string }
   /** What was placed, and which of it measures. */
   | { readonly at: "remember"; readonly ids: readonly string[]; readonly meters: readonly string[] }
-  | { readonly at: "yours"; readonly ids: readonly string[] };
+  | { readonly at: "yours"; readonly ids: readonly string[]; readonly missing?: number };
 
 const unplaced = (things: readonly ThingNow[]): readonly string[] => things.flatMap(({ id, isNew }) => (isNew === true ? [id] : []));
 const lines = (said: string): readonly string[] => said.split("\n");
@@ -120,9 +122,16 @@ export function AddThing({
       setFirst(areFirstHeld(now.value.things, unplaced(now.value.things)));
     }
     const came = (job.things ?? []).filter((id) => !now.ok || now.value.things.some((one) => one.id === id));
-    const [one, ...more] = came;
-    if (one === undefined) go({ at: "yours", ids: [] });
-    else go(more.length === 0 ? { at: "which", id: one } : { at: "check", ids: came });
+    // Of a pack that is added again, some have their room already.
+    const [one, ...more] = came.filter((id) => !now.ok || now.value.things.some((its) => its.id === id && its.isNew === true));
+    go({
+      ...(one === undefined
+        ? { at: "yours", ids: came.slice(0, 1) }
+        : more.length === 0
+          ? { at: "which", id: one }
+          : { at: "check", ids: [one, ...more] }),
+      ...definedOnly({ missing: job.missing }),
+    });
   };
   /** The Home Assistants of the network: whoever knows where theirs is does not wait for it. */
   const lookForSystems = async (): Promise<void> => {
@@ -286,7 +295,11 @@ export function AddThing({
                 <Notice>
                   {translateCore("things.flow.found", {
                     name: found.map(({ title: name, maker }) => name ?? maker ?? translateCore("things.flow.foundOne")).join(", "),
-                  })}
+                  })}{" "}
+                  {/* It is new, and on the network already: neither is asked. */}
+                  <Button size="sm" onClick={() => go({ at: "code", hasCable: true })}>
+                    {translateCore("things.flow.add")}
+                  </Button>
                 </Notice>
               )}
             </div>
@@ -411,6 +424,9 @@ export function AddThing({
               </Button>
             </Actions>
           </>
+        ) : null}
+        {"missing" in step && step.missing !== undefined ? (
+          <Notice role="status">{translateCore("things.flow.missing", { count: step.missing })}</Notice>
         ) : null}
         {step.at === "which" ? (
           <Which

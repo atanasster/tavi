@@ -21,6 +21,7 @@ import type { CoreT } from "@tavi/contracts/locales/core";
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isBeside } from "../hub/addresses.js";
 import { takerMeant } from "../hub/takers.js";
+import { roomAlsoCalled } from "../sensor/home-rooms.js";
 import type { ThingAdding } from "./adding.js";
 import { adminsAlone, undoMeant } from "./asking.js";
 import { thingChanged, thingReplaced, thingsChanged } from "./keep.js";
@@ -65,6 +66,8 @@ export interface ThingsCommandDependencies {
   readonly wifi: KeptWifi;
   /** Why an admin gives their password again before something is let into the home, or out of it: nothing, for one who gave it so lately that it holds for `leavesMs` more. */
   readonly unproven: (password: string | undefined, leavesMs?: number) => Promise<IpcRefusal | undefined>;
+  /** Where each of the home's Tavi devices stands: the name of its room, or null. */
+  readonly standIn: () => readonly (string | null)[];
   /** The model that puts what is noticed of the home into words, where it runs somewhere else. */
   readonly wordedBy: () => Promise<ThingsList["wordedBy"]>;
 }
@@ -161,6 +164,7 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
     unproven,
     power,
     savePower,
+    standIn,
     wordedBy,
     systems,
     words,
@@ -177,7 +181,11 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
       return { ok: true, result: listForMember(things, await theirs(), me) };
     }
     const home = await homeNow();
-    const about = { changed, ...systems.about(home), ...definedOnly({ wordedBy: await wordedBy() }) };
+    const [near, another] = new Set(standIn().filter((room) => home?.rooms.some(({ name }) => name === room) === true));
+    const about = {
+      ...{ changed, ...systems.about(home) },
+      ...definedOnly({ wordedBy: await wordedBy(), near: another === undefined ? (near ?? undefined) : undefined }),
+    };
     return { ok: true, result: listOf(things, home, about, accountsOn ? people : []) };
   };
   const held = (meant: ThingsMeant): IpcRefusal | undefined => {
@@ -217,6 +225,9 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
         });
         return await listNow();
       }
+      case "room-names":
+        await changeHome((home = { rooms: [], things: [] }) => roomAlsoCalled(home, payload.room, payload.also));
+        return await listNow();
       case "change": {
         const { action: _action, id, ...said } = payload;
         await changeHome((home) => thingChanged(home, id, things.described(id), said));

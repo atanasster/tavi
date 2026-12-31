@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readThingCode, THING_APPS } from "../src/index.js";
+import { readThingCode, THING_APPS, thingCodesIn, ThingsPayloadSchema } from "../src/index.js";
 import { CORE_CANVAS_EN } from "../src/locales/core-canvas-en.js";
 
 describe("the code of a new thing", () => {
@@ -9,6 +9,17 @@ describe("the code of a new thing", () => {
       expect(readThingCode(said), said).toBe("34970112332");
     expect(readThingCode("MT:Y.K9042C00KA0648G00")).toBe("MT:Y.K9042C00KA0648G00");
     expect(readThingCode("mt:y.k9042c00ka0648g00")).toBe("MT:Y.K9042C00KA0648G00");
+  });
+
+  it("on a pack is one of each thing in it", () => {
+    const [one, other] = ["Y.K9042C00KA0648G00", "Y.K90AFN00KA0648G00"];
+    const pack = readThingCode(`mt:${one}*${other}`) ?? "";
+    expect(thingCodesIn(pack)).toEqual([`MT:${one}`, `MT:${other}`]);
+    expect(thingCodesIn("34970112332")).toEqual(["34970112332"]);
+    const of = (many: number): string => `MT:${Array(many).fill(one).join("*")}`;
+    const isAsked = (code: string): boolean => ThingsPayloadSchema.safeParse({ action: "add", code }).success;
+    for (const many of [40, 60])
+      expect([readThingCode(of(many)) !== undefined, isAsked(of(many))], String(many)).toEqual([many === 40, many === 40]);
   });
 
   it("with one digit wrong, or two in the other's place, is none", () => {

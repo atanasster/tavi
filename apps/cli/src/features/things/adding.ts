@@ -1,5 +1,5 @@
 import type { ThingAdded, ThingAddStage, ThingProvider, ThingsAdding, ThingSecret } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 
 /**
@@ -48,7 +48,10 @@ export function createThingAdding(warn: (message: string, fields: Readonly<Recor
               warn("what is kept for the next thing was not", { error: errorMessage(error) }),
             );
           its.now = added.ok
-            ? { job, stage: "finishing", how: "done", things: added.things.map(({ id }) => id) }
+            ? {
+                ...{ job, stage: "finishing", how: "done", things: added.things.map(({ id }) => id) },
+                ...definedOnly({ missing: added.missing }),
+              }
             : { job, stage: added.stage, how: "failed", why: added.why };
         } catch (error) {
           warn("a thing could not be added", { by: provider.id, error: errorMessage(error) });

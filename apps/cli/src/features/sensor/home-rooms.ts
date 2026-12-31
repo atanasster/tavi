@@ -9,6 +9,7 @@ import {
   NO_HOME,
   placeCalled,
   placesOf,
+  saidName,
   withPlaces,
   type Home,
   type HomeComfortable,
@@ -24,6 +25,39 @@ export function roomIn({ rooms }: Pick<Home, "rooms">, said: string): { readonly
   if (there !== undefined) return { name: there.name, rooms };
   if (rooms.length >= HOME_ROOMS_MAX) throw keyedError("CONFLICT", "error.home.full", { most: String(HOME_ROOMS_MAX) });
   return { name, rooms: [...rooms, newPlace(rooms, name)] };
+}
+
+/**
+ * The other names of a room called `name` as they are kept, each once and none of them its own; and the first of all its names
+ * that is one of `others`', by which a person could mean either.
+ */
+export function namesKept(
+  others: Home["rooms"],
+  name: string,
+  also: readonly string[],
+): { readonly also: readonly string[]; readonly taken?: { readonly name: string; readonly room: string } } {
+  const kept = new Map(also.map((one) => [saidName(one), one]));
+  kept.delete(saidName(name));
+  const names = [...kept.values()];
+  for (const one of [name, ...names]) {
+    const other = others.find((room) => [room.name, ...(room.also ?? [])].some((its) => saidName(its) === saidName(one)));
+    if (other !== undefined) return { also: names, taken: { name: one, room: other.name } };
+  }
+  return { also: names };
+}
+
+/** The home with what else its room `said` is called: no other room may have one of those names. */
+export function roomAlsoCalled(home: Home, said: string, names: readonly string[]): Home {
+  const room = placeCalled(home.rooms, said);
+  if (room === undefined) throw keyedError("NOT_FOUND", "error.home.notInRoom", { room: said });
+  const typed = names.map((name) => name.trim()).filter((name) => name !== "");
+  if (!typed.every((name) => HomeNameSchema.safeParse(name).success)) throw keyedError("INVALID_INPUT", "error.home.badRoom");
+  const others = home.rooms.filter((one) => one !== room);
+  const { also, taken } = namesKept(others, room.name, typed);
+  if (taken !== undefined) throw keyedError("CONFLICT", "things.names.taken", taken);
+  const { also: _before, ...rest } = room;
+  const next = also.length === 0 ? rest : { ...rest, also: [...also] };
+  return { ...home, rooms: home.rooms.map((one) => (one === room ? next : one)) };
 }
 
 /** The home with its sensors as `edit` has them, and all else that is in it as it was. */

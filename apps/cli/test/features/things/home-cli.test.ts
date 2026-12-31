@@ -90,6 +90,16 @@ describe("tavi home", () => {
     expect(out).toContain("fake:home/5");
   });
 
+  it("says how many of a pack did not come", async () => {
+    const { fake, run } = await at();
+    const add = fake.provider.add.bind(fake.provider);
+    vi.spyOn(fake.provider, "add").mockImplementation(async (...given) => {
+      const added = await add(...given);
+      return added.ok ? { ...added, missing: 2 } : added;
+    });
+    expect((await run("add", CODE)).out).toContain("2 more of the pack did not come.");
+  });
+
   it("says why one did not come in, and what is likely", async () => {
     const { run } = await at();
     const { exit, err } = await run("add", "0000");

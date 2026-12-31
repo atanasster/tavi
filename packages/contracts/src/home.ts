@@ -260,6 +260,9 @@ export const newPlace = (rooms: readonly HomePlace[], name: string): HomePlace =
   name,
 });
 
+/** A name as people say it: its article is no part of it. */
+export const saidName = (said: string): string => deviceKey(said).replace(/^the /, "");
+
 /** The room that `said` names, by any of its names; one that is written just so before one that is not. */
 export const placeCalled = <Place extends Pick<HomePlace, "name"> & { readonly also?: readonly string[] | undefined }>(
   rooms: readonly Place[],

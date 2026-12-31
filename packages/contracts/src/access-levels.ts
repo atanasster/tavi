@@ -479,7 +479,16 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     // A member reads and switches what is everybody's, and nothing that somebody is asked about.
     ...{ list: "member", set: "member", undo: "member" },
     ...{ power: "admin", change: "admin", room: "admin", find: "admin", add: "admin", adding: "admin" },
-    ...{ stop: "admin", blink: "admin", remove: "admin", server: "admin", checks: "admin", replace: "admin", "forget-wifi": "admin" },
+    ...{
+      stop: "admin",
+      blink: "admin",
+      remove: "admin",
+      server: "admin",
+      checks: "admin",
+      replace: "admin",
+      "forget-wifi": "admin",
+      "room-names": "admin",
+    },
     ...{ "change-all": "admin", systems: "admin", connect: "admin", connecting: "admin", disconnect: "admin", broker: "admin" },
   },
 };

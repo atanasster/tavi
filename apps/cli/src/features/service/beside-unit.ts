@@ -126,11 +126,13 @@ export interface BesideUnitInput extends Omit<RenderServiceUnitInput, "serveArgs
   readonly ownerLabel: string;
   /** The web UI's port on this computer; without it the hub's, 8790 unless another is chosen. */
   readonly port?: number;
+  /** Of the Matter server: it asks nothing of the internet. */
+  readonly isOffline?: true;
   readonly systemd?: Pick<SystemdServiceOptions, "scope" | "user" | "group" | "allowRoot" | "memoryHigh" | "memoryMax">;
 }
 
 export function renderBesideUnit(input: BesideUnitInput): string {
-  const { which, kind, label, nodePath, executablePath, dataDirectory, logDirectory, ownerLabel, port, lowMemory } = input;
+  const { which, kind, label, nodePath, executablePath, dataDirectory, logDirectory, ownerLabel, port, isOffline, lowMemory } = input;
   const {
     flag,
     name,
@@ -147,7 +149,12 @@ export function renderBesideUnit(input: BesideUnitInput): string {
     folderMode = "0750",
   }: Beside = BESIDE[which];
   assertUnitText({ nodePath, executablePath, dataDirectory, label, ownerLabel, logDirectory });
-  const args = [...command, "--data-dir", dataDirectory, ...(port === undefined ? [] : ["--port", String(port)])];
+  const args = [
+    ...command,
+    ...(isOffline === true ? ["--offline"] : []),
+    ...["--data-dir", dataDirectory],
+    ...(port === undefined ? [] : ["--port", String(port)]),
+  ];
   if (kind === "task" && logDirectory !== undefined) throw new TaviError("INVALID_INPUT", noTaskLogs(which));
   if (kind === "task") return renderLogonTask(input, args, description);
   const environment = {

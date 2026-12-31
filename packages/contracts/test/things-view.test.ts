@@ -8,9 +8,11 @@ import {
   isListToCheck,
   kindWords,
   leftToSay,
+  makersNameOf,
   rememberedOf,
   staysElsewhere,
   sumsTogether,
+  roomOffered,
   roomWrong,
   tickedFirst,
   toCheck,
@@ -82,20 +84,30 @@ describe("the list of what another system has", () => {
   });
 
   it("goes by the rooms there, each with the one here that is called so, and what has none comes last by itself", () => {
-    expect(toCheck([BULB, LAMP, HEATER], ROOMS)).toEqual([
+    expect(toCheck([BULB, LAMP, HEATER], { rooms: ROOMS, near: "Hall" })).toEqual([
       { area: "Living Room", key: "area Living Room", room: "Living room", things: [LAMP, HEATER] },
       { area: undefined, key: BULB.id, room: "", things: [BULB] },
     ]);
-    expect(toCheck([LAMP], [])[0]?.room).toBe("Living Room");
+    expect(toCheck([LAMP], { rooms: [] })[0]?.room).toBe("Living Room");
     expect([...tickedFirst([BULB, LAMP])]).toEqual([LAMP.id]);
     expect([...tickedFirst([BULB])]).toEqual([BULB.id]);
     // What measures its room waits for somebody to say which that is.
     expect([...tickedFirst([BULB, thing("ha:home/warm", { kind: "sensor", needsRoom: true })])]).toEqual([BULB.id]);
     // A room there may be called more than one here can be.
     const long = `Upstairs ${"bedroom ".repeat(5)}`;
-    expect(toCheck([thing("ha:home/far", { area: long })], [])[0]?.room).toBe("Upstairs bedroom bedroom bedroom");
+    expect(toCheck([thing("ha:home/far", { area: long })], { rooms: [] })[0]?.room).toBe("Upstairs bedroom bedroom bedroom");
     expect(homeNameOf("Горната спалня на децата до банята")).toBe("Горната спалня на децата до баня");
     expect(homeNameOf(" \n ")).toBeUndefined();
+  });
+
+  it("offers the room of the home's Tavi devices for what Tavi let in itself, and its maker's name cut to what a name may be", () => {
+    const [one, two] = [thing("matter:home/1"), thing("matter:home/2", { room: "Attic", isNew: undefined })];
+    expect(toCheck([one, BULB], { rooms: ROOMS, near: "Hall" }).map(({ room }) => room)).toEqual(["Hall", ""]);
+    expect([roomOffered(one, undefined), roomOffered(two, "Hall")]).toEqual(["", "Attic"]);
+    const words = kindWords(canvasCoreEnglish);
+    expect(bringing({ things: [one], rooms: ROOMS, near: "Hall" }, new Set([one.id]), {}, words)[0]).toMatchObject({ room: "Hall" });
+    expect(makersNameOf({ foreign: true, name: "Living room ceiling light, left panel" })).toBe("Living room ceiling light, left");
+    expect(makersNameOf({ name: "Lamp" })).toBeUndefined();
   });
 
   it("says what is wrong with a room before it is sent, of what is ticked alone", () => {

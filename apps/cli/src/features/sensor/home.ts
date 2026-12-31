@@ -1,5 +1,4 @@
 import {
-  deviceKey,
   BOARD_SENSOR_SOURCE,
   HOME_COMFORT_KINDS,
   HOME_COMFORTABLE,
@@ -35,7 +34,7 @@ import { EXIT } from "../../cli/exit.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import type { SensorCliOptions } from "./parse.js";
-import { comfortableIn, sensorsEdited } from "./home-rooms.js";
+import { comfortableIn, namesKept, sensorsEdited } from "./home-rooms.js";
 import { readHome, saveHome } from "./setting.js";
 
 /**
@@ -108,15 +107,9 @@ function editedRoom(home: Home, edit: HomeEdit): Home {
     return { ...home, rooms: others };
   }
   const name = nameOf("--rename", edit.rename) ?? before.name;
-  const also =
-    edit.also?.flatMap((one) => nameOf("--also", one) ?? []) ??
-    // One of its other names that is its name now is no other name.
-    (before.also ?? []).filter((one) => deviceKey(one) !== deviceKey(name));
+  const { also, taken } = namesKept(others, name, edit.also?.flatMap((one) => nameOf("--also", one) ?? []) ?? before.also ?? []);
   if (also.length > HOME_ROOM_ALSO_MAX) throw new Refused(`a room has at most ${String(HOME_ROOM_ALSO_MAX)} other names`);
-  for (const called of [name, ...also]) {
-    const taken = placeCalled(others, called);
-    if (taken !== undefined) throw new Refused(`${JSON.stringify(called)} is the room ${JSON.stringify(taken.name)} already`);
-  }
+  if (taken !== undefined) throw new Refused(`${JSON.stringify(taken.name)} is the room ${JSON.stringify(taken.room)} already`);
   const { also: _also, ...rest } = before;
   const next: HomePlace = { ...rest, name, ...(also.length === 0 ? {} : { also: [...also] }), ...definedOnly({ picture }) };
   return {

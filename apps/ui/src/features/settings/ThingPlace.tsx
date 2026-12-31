@@ -4,8 +4,10 @@ import {
   aboutHolds,
   HOME_NAME_MAX,
   kindWords,
+  makersNameOf,
   nameOffered,
   PLUG_HOLDS,
+  roomOffered,
   staysTogether,
   type HomeHistoryKeep,
   type PlugHolds,
@@ -37,7 +39,7 @@ export function ThingPlace({
   const roomsId = useId();
   const first = things[0];
   const kept = first?.foreign === true ? undefined : first?.name;
-  const [room, setRoom] = useState(first?.room ?? "");
+  const [room, setRoom] = useState(first === undefined ? "" : roomOffered(first, list?.near));
   const [typed, setTyped] = useState<string | undefined>(kept);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -52,6 +54,7 @@ export function ThingPlace({
     wasTwice.current = isTwice;
   }, [isTwice]);
   if (first === undefined) return null;
+  const makers = makersNameOf(first);
   const others = list?.things.filter(({ id }) => !things.some((one) => one.id === id)) ?? [];
   const name = typed ?? nameOffered(kindWords(translateCore), { ...first, room: room.trim() }, others);
   const save = async (together: boolean): Promise<void> => {
@@ -136,6 +139,11 @@ export function ThingPlace({
           onChange={({ target }) => setTyped(target.value)}
         />
       </Field>
+      {makers !== undefined && makers !== name ? (
+        <Button size="sm" onClick={() => setTyped(makers)}>
+          {translateCore("things.flow.makersName", { name: makers })}
+        </Button>
+      ) : null}
       <div className="actions">
         <Button type="submit" variant="primary" disabled={busy || name.trim() === ""}>
           {busy ? t("ui.parts.saving") : translateCore("things.flow.next")}

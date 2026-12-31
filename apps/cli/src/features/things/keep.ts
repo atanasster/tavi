@@ -56,8 +56,6 @@ function sensorsOf(home: Home, id: string, reads: readonly ThingReads[], were: r
 const batteryOf = ({ id, battery }: ThingDescription): string | undefined =>
   battery === undefined ? undefined : partSensorId(id, battery);
 
-/** What a maker calls it, as far as it can be a name in the home. */
-
 export interface ThingChanged {
   /** Null takes it back. Left out: as it is. */
   readonly name?: string | null | undefined;

@@ -84,6 +84,23 @@ describe("the web UI's unit", () => {
   });
 });
 
+describe("tavi service unit --matter", () => {
+  const matterUnit = async (...args: string[]) => {
+    const io = capture();
+    const code = await main(["service", "unit", "--data-dir", "/var/lib/tavi/data", ...args], { io: io.io });
+    return { code, out: io.out(), err: io.err() };
+  };
+
+  it("asks nothing of the internet where that is wished", async () => {
+    const own = ["--matter", "--kind", "systemd", "--user", "ana"];
+    expect((await matterUnit(...own)).out).toContain('"matter" "serve" "--data-dir" "/var/lib/tavi/data"\n');
+    expect((await matterUnit(...own, "--offline")).out).toContain('"matter" "serve" "--offline" "--data-dir" "/var/lib/tavi/data"\n');
+    const other = await matterUnit("--ui", "--offline");
+    expect(other).toMatchObject({ code: EXIT.usage });
+    expect(other.err).toContain("--offline is for the Matter server's unit");
+  });
+});
+
 describe("tavi service unit --door", () => {
   const doorUnit = async (...args: string[]) => {
     const io = capture();

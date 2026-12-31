@@ -58,7 +58,7 @@ export function CheckThings({
   const fields = useRef(new Map<string, HTMLInputElement>());
   /** What the last one that was asked to blink answered. */
   const [blink, setBlink] = useState<{ readonly id: string; readonly says: string }>();
-  const groups = toCheck(waiting, list.rooms);
+  const groups = toCheck(waiting, list);
   const typedOf = ({ key, room }: ToCheck): string => rooms[key] ?? room;
   const wrongOf = (group: ToCheck) => roomWrong(group, ticked, typedOf(group));
   const things = bringing(list, ticked, rooms, kindWords(translateCore));

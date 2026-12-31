@@ -81,6 +81,14 @@ The door for the home's boards (beside the owner's unit, as the same account):
                              --port: \`tavi door on\` chooses that. --label
                              defaults to dev.tavi.door
 
+The server for the home's lights and plugs (beside the owner's unit, as the same
+account; systemd and launchd):
+  --matter                   Render the unit that keeps \`tavi matter serve\` running
+                             instead. It takes the flags --ui takes, but for
+                             --port. --label defaults to dev.tavi.matter
+  --offline                  It asks nothing of the internet; \`tavi matter --help\`
+                             says what that costs
+
 systemd only (a non-root, hardened unit):
   --user <name>              The account serve runs as (default: $SUDO_USER, else a
                              \`tavi\` system user the unit says how to create)
@@ -201,7 +209,7 @@ export interface ServiceCommandOptions {
   /** `--display`: render the screen's unit, from `rendererPath`, started after `ownerLabel`. */
   readonly display?: { readonly rendererPath: string; readonly ownerLabel: string };
   /** `--ui`, `--door` or `--matter`: render the unit of what runs beside the owner, started after `ownerLabel`. */
-  readonly beside?: { readonly which: BesideKind; readonly ownerLabel: string; readonly port?: number };
+  readonly beside?: { readonly which: BesideKind; readonly ownerLabel: string; readonly port?: number; readonly isOffline?: true };
   /** `--model-server`: render the model server's unit, started before `ownerLabel`. */
   readonly modelServer?: {
     readonly server: ModelServer;
@@ -256,7 +264,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--server-arg",
       "--port",
     ],
-    switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio", "--ui", "--door", "--matter"],
+    switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio", "--ui", "--door", "--matter", "--offline"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit", "--server-arg"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
@@ -343,6 +351,8 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     throw new UsageError("the Matter server runs on macOS and Linux only, and has no Windows task", SERVICE_USAGE);
   if ([device, display, modelServer !== undefined, ui, door, matter].filter(Boolean).length > 1)
     throw new UsageError("--device, --display, --model-server, --ui, --door and --matter render different units: give one", SERVICE_USAGE);
+  const isOffline = args.switches.has("--offline");
+  if (isOffline && !matter) throw new UsageError("--offline is for the Matter server's unit (--matter)", SERVICE_USAGE);
   const beside: BesideKind | undefined = ui ? "ui" : door ? "door" : matter ? "matter" : undefined;
   const portFlag = flags.get("--port");
   if (portFlag !== undefined && !ui) throw new UsageError("--port is for the web UI's unit (--ui)", SERVICE_USAGE);
@@ -521,7 +531,13 @@ export function parseService(argv: readonly string[]): ParsedCommand {
         ? { display: { rendererPath: renderer ?? DEFAULT_DISPLAY_RENDERER_PATH, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL } }
         : {}),
       ...(beside !== undefined
-        ? { beside: { which: beside, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL, ...(port === undefined ? {} : { port }) } }
+        ? {
+            beside: {
+              ...{ which: beside, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL },
+              ...(port === undefined ? {} : { port }),
+              ...(isOffline ? { isOffline } : {}),
+            },
+          }
         : {}),
       ...(modelServer === undefined
         ? {}

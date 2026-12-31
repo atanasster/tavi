@@ -1,4 +1,5 @@
 import {
+  airPressure,
   homeKindOf,
   THING_TRAITS,
   THING_VALUES,
@@ -29,7 +30,7 @@ export interface MatterNode {
 
 export const CLUSTER = {
   ...{ identify: 3, onOff: 6, level: 8, descriptor: 29, node: 40, powerSource: 47, bridged: 57, switch: 59, booleanState: 69 },
-  ...{ smokeCoAlarm: 92, color: 768, illuminance: 1024, temperature: 1026, humidity: 1029, occupancy: 1030, co2: 1037 },
+  ...{ smokeCoAlarm: 92, color: 768, illuminance: 1024, temperature: 1026, pressure: 1027, humidity: 1029, occupancy: 1030, co2: 1037 },
 } as const;
 const { onOff, level, color, press } = THING_TRAITS;
 /** Beside those that a trait is: a colour by its place in the standard's own space, and which of them is in force. */
@@ -107,10 +108,14 @@ function traitsOf(attributes: Attributes, endpoint: number): readonly ThingHas[]
 }
 
 const LUX = { unit: "lx", digits: 0 } as const;
+const HPA = { unit: "hPa", digits: 0 } as const;
 /** What one part senses. */
 function readsOf(attributes: Attributes, endpoint: number): readonly ThingReads[] {
   const has = (cluster: number, attribute = 0): boolean => at(attributes, endpoint, cluster, attribute) !== undefined;
   const types = typesOf(attributes, endpoint);
+  const pressure = numberAt(attributes, endpoint, CLUSTER.pressure, 0);
+  // One that has not measured yet may be the air's.
+  const isOfAir = has(CLUSTER.pressure) && (pressure === undefined || airPressure(pressure) !== undefined);
   const kinds: readonly HomeSensorKind[] = [
     ...(has(CLUSTER.temperature) ? (["temperature"] as const) : []),
     ...(has(CLUSTER.humidity) ? (["humidity"] as const) : []),
@@ -125,6 +130,7 @@ function readsOf(attributes: Attributes, endpoint: number): readonly ThingReads[
   return [
     ...kinds.map((is) => ({ part, is })),
     ...(has(CLUSTER.illuminance) ? [{ part, is: homeKindOf("illuminanceLux"), measure: LUX }] : []),
+    ...(isOfAir ? [{ part, is: homeKindOf("pressureHpa"), measure: HPA }] : []),
   ];
 }
 
@@ -267,16 +273,19 @@ export function factsOf(attributes: Attributes, endpoint: number): readonly Home
   const number = (cluster: number, attribute = 0): number | undefined => numberAt(attributes, endpoint, cluster, attribute);
   const types = typesOf(attributes, endpoint);
   const state = at(attributes, endpoint, CLUSTER.booleanState, 0);
-  const [temperature, humidity, co2, lux] = [CLUSTER.temperature, CLUSTER.humidity, CLUSTER.co2, CLUSTER.illuminance].map((one) =>
-    number(one),
-  );
+  const [temperature, humidity, co2, lux, pressure] = [
+    ...[CLUSTER.temperature, CLUSTER.humidity, CLUSTER.co2, CLUSTER.illuminance, CLUSTER.pressure],
+  ].map((one) => number(one));
   const [occupancy, smoke, co] = [number(CLUSTER.occupancy), number(CLUSTER.smokeCoAlarm, 1), number(CLUSTER.smokeCoAlarm, 2)];
+  const air = pressure === undefined ? undefined : airPressure(pressure);
   return [
     ...(temperature === undefined ? [] : [{ is: "temperature", value: rounded(temperature / 100) } as const]),
     ...(humidity === undefined ? [] : [{ is: "humidity", value: rounded(humidity / 100) } as const]),
     ...(co2 === undefined ? [] : [{ is: "co2", value: Math.round(co2) } as const]),
     // 10000 × log10(lux) + 1; nothing is too dark to measure.
     ...(lux === undefined ? [] : [{ is: homeKindOf("illuminanceLux"), value: lux === 0 ? 0 : rounded(10 ** ((lux - 1) / 10_000)) }]),
+    // The standard counts it in tenths of a kilopascal, which are hectopascals.
+    ...(air === undefined ? [] : [{ is: homeKindOf("pressureHpa"), value: air }]),
     ...(occupancy === undefined ? [] : [{ is: "presence", there: (occupancy & 1) === 1 } as const]),
     // Closed is true of a contact, and of a leak it is water. A rain or a freeze sensor's is neither, and says nothing here.
     ...(typeof state === "boolean" && types.includes(TYPE.contact) ? [{ is: "contact", open: !state } as const] : []),

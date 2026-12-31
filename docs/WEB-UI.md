@@ -225,9 +225,8 @@ for you come first.
 - The same page lists the serial ports of Tavi's own computer that nothing of yours is on,
   on macOS and Linux, for a board with no network of its own, such as an Arduino Uno.
   **See what it is** has Tavi listen there: that restarts many boards, so Tavi opens no port
-  before you say which. The door's program must run: turn home devices on, or run `tavi door serve`. Such a board is too small to send its
-  description: **Give its description** takes the file made with its sketch
-  ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
+  before you say which. The door's program must run: turn home devices on, or run `tavi door serve`. The board says what it is, which
+  takes a few seconds, and then waits for you as any other does ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
 - **Lights and plugs** has **Add a light or plug**, for one from any maker
   ([HOME.md](HOME.md#adding-a-light-or-a-plug)). The window asks one thing at a time: whether it is
   new, which app has it, its code (typed, or read off a photo in the page), and the Wi-Fi of one that is

@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
+
 import {
   THING_TRAITS,
+  thingCodesIn,
   type SetTrait,
   type ThingAddFail,
   type ThingAdded,
@@ -415,6 +418,10 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
     return end;
   };
 
+  /** What came by which code since Tavi started: the code itself is kept no longer than it takes to add what it is of. */
+  const cameBy = new Map<string, string>();
+  const digestOf = (code: string): string => createHash("sha256").update(code).digest("hex");
+
   return {
     id,
     find: async (signal) => {
@@ -433,14 +440,15 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
       const wifi = "code" in secret ? secret.wifi : undefined;
       // People type the digits as they are printed, in groups.
       const typed = (code: string): string => (/^[\d\s-]+$/u.test(code) ? code.replace(/[\s-]/gu, "") : code.trim());
-      const by = "code" in secret ? typed(secret.code) : secret.handed;
+      const all = "code" in secret ? thingCodesIn(typed(secret.code)) : [secret.handed];
       let stage: ThingAddStage = "finding";
       const goes = (to: ThingAddStage): void => {
         if (stage === to || signal.aborted) return;
         stage = to;
         says(to);
       };
-      const ends = (why: ThingAddFail): ThingAdded => ({ ok: false, stage, why: signal.aborted ? "stopped" : why });
+      type Failed = Extract<ThingAdded, { readonly ok: false }>;
+      const ends = (why: ThingAddFail): Failed => ({ ok: false, stage, why: signal.aborted ? "stopped" : why });
       const { promise: stops, resolve: stop } = Promise.withResolvers<"stops">();
       const isOver = (): void => stop("stops");
       signal.addEventListener("abort", isOver, { once: true });
@@ -455,23 +463,56 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
           if (recordOf(await over.ask("server_info"))["bluetooth_enabled"] !== true) return ends("noBluetooth");
           await over.ask("set_wifi_credentials", { id: WIFI, ssid: wifi.name, credentials: wifi.password });
         }
-        // One in five of the tries of this server failed for no reason that was found, and the next was well.
-        for (let isLast = false; ; isLast = true) {
-          const end = await commissioned(over, by, wifi !== undefined, stops, () => goes("securing"));
-          if (end === "stops" || end === "late") return ends("failed");
-          if ("node" in end) {
-            goes("finishing");
-            const name = String(recordOf(end.node)["node_id"] ?? "");
-            const things = behind(name).flatMap((thing): readonly ThingDescription[] => {
-              const known = told.get(thing);
-              return known === undefined ? [] : [known.thing.description];
-            });
-            return { ok: true, things, ...(end.byWifi ? { byWifi: true } : {}) };
+        const its = over;
+        /** Brings one in: the node that it is, or why not. `isOver`: the server may be at it still, or nobody wants the next. */
+        const addOne = async (
+          by: string | ThingHandedOver,
+        ): Promise<{ readonly node: unknown; readonly byWifi: boolean } | { readonly failed: Failed; readonly isOver: boolean }> => {
+          // One in five of the tries of this server failed for no reason that was found, and the next was well.
+          for (let isLast = false; ; isLast = true) {
+            const end = await commissioned(its, by, wifi !== undefined, stops, () => goes("securing"));
+            if (end === "stops" || end === "late") return { failed: ends("failed"), isOver: true };
+            if ("node" in end) return end;
+            const failed: Failed = { ok: false, ...failOf(end.error) };
+            const isRefused = end.error instanceof MatterRefused;
+            if (isLast || !isRefused || HOPELESS.has(failed.why)) return { failed, isOver: !isRefused };
           }
-          const failed = failOf(end.error);
-          // Where the server itself did not say no, it may be at it still.
-          if (isLast || !(end.error instanceof MatterRefused) || HOPELESS.has(failed.why)) return { ok: false, ...failed };
+        };
+        const came: ThingDescription[] = [];
+        const takeAll = (node: string): void => {
+          for (const thing of behind(node)) {
+            const known = told.get(thing);
+            if (known !== undefined) came.push(known.thing.description);
+          }
+        };
+        let first: Failed | undefined;
+        let [added, byWifi] = [0, false];
+        // Of a pack, those that come are kept whatever becomes of the others.
+        for (const by of all) {
+          const was = typeof by === "string" ? cameBy.get(digestOf(by)) : undefined;
+          // One that is in already offers itself no more: looking for it would only take the time of the others.
+          if (was !== undefined && nodes.has(was)) {
+            added += 1;
+            takeAll(was);
+            continue;
+          }
+          goes("finding");
+          const end = await addOne(by);
+          if ("failed" in end) {
+            first ??= end.failed;
+            if (end.isOver) break;
+            continue;
+          }
+          goes("finishing");
+          added += 1;
+          byWifi ||= end.byWifi;
+          const node = String(recordOf(end.node)["node_id"] ?? "");
+          if (typeof by === "string") cameBy.set(digestOf(by), node);
+          takeAll(node);
         }
+        if (added === 0) return signal.aborted ? ends("stopped") : (first ?? ends("badCode"));
+        const missing = all.length - added;
+        return { ok: true, things: came, ...(byWifi ? { byWifi: true } : {}), ...(missing === 0 ? {} : { missing }) };
       } catch {
         return ends("failed");
       } finally {

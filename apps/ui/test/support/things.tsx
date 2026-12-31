@@ -38,6 +38,7 @@ export function thingsOwner({
   unchecked,
   comes = [],
   adds = [],
+  near,
   found = [],
   ends = "done",
   needsPassword = false,
@@ -60,7 +61,9 @@ export function thingsOwner({
   /** What an added code brings. */
   comes?: ThingNow[];
   /** How adding goes, a look each; done once they are over. */
-  adds?: readonly Pick<ThingsAdding, "stage" | "how" | "why">[];
+  adds?: readonly Pick<ThingsAdding, "stage" | "how" | "why" | "missing">[];
+  /** The room of the home's Tavi devices. */
+  near?: string;
   found?: readonly { key: string; title?: string; by: "network" }[];
   /** What becomes of what is switched. */
   ends?: ThingsSet["ends"][number]["how"];
@@ -87,16 +90,18 @@ export function thingsOwner({
     wifi: undefined as string | undefined,
     homeAssistant,
     connecting: undefined as string | undefined,
+    also: new Map<string, readonly string[]>(),
   };
   const looks = [...adds];
   const signs = [...connects];
   const seen = [...[checks].flat()] as ThingsChecks[];
   const list = (): ThingsList => ({
-    rooms: rooms.map((name) => ({ name })),
+    rooms: rooms.map((name) => ({ name, ...(state.also.has(name) ? { also: [...(state.also.get(name) ?? [])] } : {}) })),
     things: state.things,
     down: [],
     changed: { bySentence: 0, byModel: 0 },
     ...(wordedBy === undefined ? {} : { wordedBy }),
+    ...(near === undefined ? {} : { near }),
     ...(state.homeAssistant === undefined ? {} : { homeAssistant: state.homeAssistant }),
   });
   const refused = (code: string, message: string) => ({ ok: false, error: { code, message } });
@@ -107,6 +112,9 @@ export function thingsOwner({
       case "checks":
         if (unchecked !== undefined) return refused("UNAVAILABLE", unchecked);
         return { ok: true, result: (seen.length > 1 ? seen.shift() : seen[0]) ?? { hasBluetooth: true } };
+      case "room-names":
+        state.also.set(payload.room, payload.also);
+        return { ok: true, result: list() };
       case "find":
         return { ok: true, result: { found } };
       case "add":

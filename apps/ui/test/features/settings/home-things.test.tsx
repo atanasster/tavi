@@ -215,6 +215,65 @@ describe("a new light, from its box", () => {
   });
 });
 
+describe("what is known of a new one already", () => {
+  it("one that was found waiting is asked for its code alone", async () => {
+    const one = await page({ found: [{ key: "a", title: "Bulb L530", by: "network" }] });
+    await one.openAdd();
+    expect(one.dialog().textContent).toContain("Found nearby, waiting to be added: Bulb L530");
+    await one.inDialog("Add it");
+    expect(one.title()).toBe("Its code");
+    expect(one.dialog().querySelector('input[name="network"]')).toBeNull();
+    await one.type("code", CODE);
+    await one.inDialog("Add it");
+    expect(one.state.asked.at(-1)).toEqual({ action: "add", code: CODE });
+  });
+
+  it("the room of the home's Tavi devices and its maker's name are offered", async () => {
+    const one = await page({ near: "Kitchen", comes: [thing("a", { isNew: true, foreign: true, name: "Bulb L530" })] });
+    await addNew(one);
+    await pass();
+    await one.inDialog("Yes, this one");
+    const value = (name: string) => one.dialog().querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value;
+    expect([value("room"), value("name")]).toEqual(["Kitchen", "Kitchen light"]);
+    await one.inDialog("Use the name it came with: Bulb L530");
+    expect(value("name")).toBe("Bulb L530");
+    expect(one.dialog().textContent).not.toContain("Use the name it came with");
+  });
+
+  it("says how many of a pack did not come", async () => {
+    const one = await page({
+      comes: [thing("a", { isNew: true }), thing("b", { isNew: true })],
+      adds: [{ stage: "finishing", how: "done", missing: 1 }],
+    });
+    await addNew(one);
+    await pass();
+    expect(one.title()).toBe("It brought 2 things");
+    expect(one.dialog().textContent).toContain("1 more of the pack did not come.");
+  });
+});
+
+it("of a pack that is added again, what has its room is not asked about", async () => {
+  const placed = thing("a", { name: "Hall light", room: "Kitchen" });
+  const one = await page({ comes: [placed], adds: [{ stage: "finishing", how: "done", missing: 1 }] });
+  await addNew(one);
+  await pass();
+  expect(one.title()).toBe("It is yours");
+  expect(one.dialog().textContent).toContain("1 more of the pack did not come.");
+});
+
+it("a room is given its other names, and one that is a kind of thing is pointed out", async () => {
+  const one = await page();
+  await one.press("Open Other names of your rooms");
+  await vi.waitFor(async () => {
+    await settle();
+    expect(one.view.querySelector("dialog")).not.toBeNull();
+  });
+  await fill(one.dialog().querySelector("input"), " the lounge, , Lamp ");
+  await one.inDialog("Save");
+  expect(one.state.asked.at(-1)).toEqual({ action: "room-names", room: "Kitchen", also: ["the lounge", "Lamp"] });
+  expect(one.dialog().textContent).toContain("Lamp is also what a kind of thing is called");
+});
+
 describe("one that another app has", () => {
   it("shows that app's steps and how long its code lives, and asks for no Wi-Fi", async () => {
     const one = await page({ comes: [thing("a", { isNew: true })] });

@@ -1,4 +1,5 @@
 import {
+  airPressure,
   homeKindOf,
   keptOf,
   plainOf,
@@ -58,6 +59,14 @@ const READINGS: Readonly<Record<string, { readonly is: HomeSensorKind; readonly 
   illuminance: { is: homeKindOf("illuminanceLux"), measure: { unit: "lx", digits: 0 } },
   aqi: { is: homeKindOf("airQualityIndex"), measure: { unit: "1", digits: 0 } },
 };
+const AIR_PRESSURE = { is: homeKindOf("pressureHpa"), measure: { unit: "hPa", digits: 0 } } as const;
+/** How many hectopascals each unit is. */
+const HECTOPASCALS: Readonly<Record<string, number>> = {
+  ...{ hPa: 1, mbar: 1, Pa: 0.01, kPa: 10, cbar: 10, bar: 1000 },
+  ...{ mmHg: 1.333_22, inHg: 33.863_9, psi: 68.947_6 },
+};
+/** What the air's pressure is said in: by its class alone it may be that of a boiler or a tyre, which are said in others. */
+const SAID_OF_AIR: ReadonlySet<string> = new Set(["hPa", "mbar", "mmHg", "inHg"]);
 /** How many of the standard's thousandths each unit is. */
 const MILLIWATTS: Readonly<Record<string, number>> = { mW: 1, W: 1e3, kW: 1e6, MW: 1e9 };
 const MILLIWATT_HOURS: Readonly<Record<string, number>> = { mWh: 1, Wh: 1e3, kWh: 1e6, MWh: 1e9 };
@@ -113,7 +122,10 @@ export function readEntity(entity: string, state: EntityState): EntityOf {
       // What is not counted up is what one day or one hour used.
       if (its === "energy" && Object.hasOwn(MILLIWATT_HOURS, unitOf(state)))
         return ["total", "total_increasing"].includes(String(state.attributes["state_class"])) ? { has: [{ trait: "energy" }] } : NOTHING;
-      const reads = Object.hasOwn(READINGS, its) ? READINGS[its] : undefined;
+      const isOfAir =
+        (its === "atmospheric_pressure" && Object.hasOwn(HECTOPASCALS, unitOf(state))) ||
+        (its === "pressure" && SAID_OF_AIR.has(unitOf(state)));
+      const reads = isOfAir ? AIR_PRESSURE : Object.hasOwn(READINGS, its) ? READINGS[its] : undefined;
       return reads === undefined ? NOTHING : { has: [], reads };
     }
     default:
@@ -182,6 +194,10 @@ export function factOf(entity: string, state: EntityState): HomeSensorFact | und
   const value = numberOf(state);
   if (value === undefined || is === "door" || is === "window" || is === "presence" || is === "smoke" || is === "co" || is === "water")
     return undefined;
+  if (is === AIR_PRESSURE.is) {
+    const air = airPressure(rounded(value * (HECTOPASCALS[unitOf(state)] ?? 1)));
+    return air === undefined ? undefined : { is, value: air };
+  }
   return { is, value: rounded(is === "temperature" && unitOf(state) === "°F" ? ((value - 32) * 5) / 9 : value) };
 }
 

@@ -22,13 +22,18 @@ use [`tavi home`](CLI.md#tavi-home) in the terminal. The same list of rooms hold
 
 Tavi adds lights, plugs, switches and sensors that speak Matter, from any maker, and
 reaches them over your own network with no maker's account. A thing has a code of eleven
-digits on it or in its box, and a QR code that says the same.
+digits on it or in its box, and a QR code that says the same. One QR code on a pack of
+several brings each of them, one after the other, and Tavi says how many did not come.
+(Matter is a trademark of the Connectivity Standards Alliance. Tavi is not certified by or
+affiliated with it.)
 
 On the web page an admin opens Settings → **Home devices** → **Add a light or plug**, and in
 the phone app **Add** → **A light or a plug**. Both ask whether it is new or in another app
 already, show what to press in that app, and name each stage while it is added; that goes on
 if you leave. Then the thing blinks, and you say where it is, what it is called and, of a
-plug, what is plugged in. Setup offers the same as **Add your lights**. In a terminal:
+plug, what is plugged in. Where all your Tavi devices stand in one room, that room is
+offered, and the name that its maker gave it is one press away. What is found waiting on your
+network has **Add it** beside it, and asks for its code alone. Setup offers the same as **Add your lights**. In a terminal:
 
 ```bash
 tavi home check                 # whether this computer can add one, and what to do if not
@@ -60,6 +65,13 @@ with its name, its room and what it holds; one that a bridge brings is replaced 
 own app.
 
 An admin who signed in a while ago gives their password again before one is added, replaced or taken out.
+
+Tavi puts no new firmware on what other makers made: most things are updated in their maker's
+own app, so keep that app for those that have one.
+
+**Other names of your rooms** on the same page gives a room the other words that you say for
+it: "the lounge" for the living room, or its name in another language. "Lounge lights off"
+then means that room.
 
 A door sensor, a thermometer, a leak detector or a button that is added this way is one of
 [your home's sensors](DEVICE.md#the-homes-sensors-on-its-screen) once it has a room.

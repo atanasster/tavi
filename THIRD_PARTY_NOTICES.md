@@ -46,7 +46,8 @@ holds every installed and bundled dependency to a permissive licence.
   Corepack, none of it changed, with its licences in `node/LICENSE`.
 
 - **The Open Home Foundation's Matter server** (`matter-server`) and **matter.js** — Apache-2.0. The `matter` pack installs
-  them from npm unchanged, and `tavi matter serve` runs the server as a program of its own.
+  them from npm unchanged, with their licences and notices, and `tavi matter serve` runs the server as a program of its own.
+  Matter is a trademark of the Connectivity Standards Alliance. Tavi is not certified by or affiliated with it.
 
 ## Fonts and data shipped as assets
 

@@ -240,6 +240,7 @@ async function addThing(
           ? "It is added. It has nothing yet that Tavi can use.\n"
           : `It is added. Say where it is: tavi home place <id> --room <room> --name <name>\n${came.map(lineOf).join("")}`,
       );
+      if (now.missing !== undefined) io.stdout(`${englishOf(textRef("things.flow.missing", { count: now.missing }))}\n`);
       if (isFirst)
         io.stdout(
           "A backup (tavi backup) holds the keys to your lights and plugs from now on: make one, or a broken disk means adding each again.\n",
