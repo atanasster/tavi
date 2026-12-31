@@ -742,7 +742,7 @@ export const MEMORY_NOT_AUTHORITATIVE_GUIDANCE =
  * The working-folder lines: where relative paths resolve, the scratch
  * directory, the chat's own folder when the primary is a host folder, and
  * each attachment by label, absolute path and mode — a file in an attachment
- * is reached by its absolute path. Derived from the folder alone, never
+ * is reached by its absolute path or by its label. Derived from the folder alone, never
  * the clock or the call, so it is byte-identical across a turn's calls.
  */
 export function folderFacts(folder: ChatFolder | undefined, unavailable: string | undefined): readonly string[] {
@@ -762,7 +762,7 @@ export function folderFacts(folder: ChatFolder | undefined, unavailable: string 
     lines.push(`- The chat's own folder, where approved downloads and reports are copied, is ${path(folder.managed)}.`);
   if (folder.attachments.length > 0) {
     lines.push(
-      `- Attached folders, reached by absolute path: ${folder.attachments.map((attachment) => `${path(attachment.label)} at ${path(attachment.path)} (${attachment.mode === "rw" ? "read-write" : "read-only"})`).join("; ")}.`,
+      `- Attached folders, reached by absolute path, or by label as <label>/<path> in a file tool's path and \`sandbox.run\`'s \`cwd\` (not in a command's own arguments), unless your working folder has an entry of that name: ${folder.attachments.map((attachment) => `${path(attachment.label)} at ${path(attachment.path)} (${attachment.mode === "rw" ? "read-write" : "read-only"})`).join("; ")}.`,
     );
   }
   if (folder.managedUnavailable !== undefined) lines.push(`- The chat's own folder is unavailable: ${path(folder.managedUnavailable)}.`);

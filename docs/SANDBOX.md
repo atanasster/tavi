@@ -282,7 +282,8 @@ tool is registered. The model never chooses its own sandbox policy.
   spaces given beside `args` is refused with how to pass it.
 - It works in the calling chat's working folder, the same folder the file
   tools use: a command runs there unless it names another `cwd` (a relative
-  one is in the working folder), so a file written with `fs.write` can be run
+  one is in the working folder, or in an attached folder when it begins with
+  that folder's label and the working folder has no entry of that name), so a file written with `fs.write` can be run
   with `sandbox.run`. A `cwd` outside the chat's folder and its attached
   folders is refused. A call with no working folder (outside a chat's turn) is
   refused.

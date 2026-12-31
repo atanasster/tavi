@@ -386,7 +386,9 @@ const GlobSchema = z.strictObject({
     .min(1)
     .max(512)
     .describe("A glob over paths relative to the searched directory: * and ? match any characters (including /)"),
-  path: PathSchema.optional().describe("The directory to search (default: your working folder)"),
+  path: PathSchema.optional().describe(
+    "The directory to search (default: your working folder, or the attached folder whose label the pattern begins with)",
+  ),
 });
 const GrepSchema = z.strictObject({
   pattern: z.string().min(1).max(512).describe("A regular expression to search file contents for"),
@@ -1258,9 +1260,21 @@ export function registerFsTools(registry: ToolRegistry, options: FsToolOptions):
     handler: async ({ input, context, signal }) => {
       const parsed = GlobSchema.parse(input);
       const scope = await readScopeOf(context);
-      const absolute = await confine(scope, parsed.path ?? ".", false);
+      // With no directory named, a pattern that begins with an attached folder's label searches that folder, as a
+      // path so written is read: `docs/*.md` is `*.md` in `docs`.
+      const cut = parsed.pattern.indexOf("/");
+      const head = cut === -1 ? "" : parsed.pattern.slice(0, cut);
+      const labelled =
+        parsed.path === undefined &&
+        cut < parsed.pattern.length - 1 &&
+        // A label is read as one only when it is spelled out: `a*` is a pattern, whatever a folder is called.
+        !/[*?]/u.test(head) &&
+        scope.attachments.some((entry) => entry.label === head) &&
+        labelledTarget(scope.primary, scope.attachments, head) !== undefined;
+      const pattern = labelled ? parsed.pattern.slice(cut + 1) : parsed.pattern;
+      const absolute = await confine(scope, labelled ? head : (parsed.path ?? "."), false);
       const { files, truncated } = await walk(scope, absolute, signal, Date.now() + budgetMs);
-      const matches = files.filter((file) => globMatches(parsed.pattern, file.split(sep).join("/"))).slice(0, MAX_MATCHES);
+      const matches = files.filter((file) => globMatches(pattern, file.split(sep).join("/"))).slice(0, MAX_MATCHES);
       // A downloaded file's name is what a web page chose.
       const untrusted = matches.some((file) => scope.inDownloads(join(absolute, file)));
       return {
@@ -1690,13 +1704,39 @@ export function clipDiff(diff: string, limit: number): { readonly text: string; 
  * there before is looked for elsewhere now. What it comes to is confined as any path is.
  */
 function relativeTarget(path: string, scope: Confinement): string {
+  return labelledTarget(scope.primary, scope.attachments, path) ?? resolve(scope.primary, path);
+}
+
+/** A folder as a label finds it. */
+interface Labelled {
+  readonly path: string;
+  readonly label: string;
+}
+
+/**
+ * Where a relative path written `<label>/<rest>` points in the attached folder of that label, whatever the primary
+ * folder holds; undefined when it begins with no label. For a check that must hold whichever way the words are read.
+ */
+export function labelledIn(attachments: readonly Labelled[], path: string): string | undefined {
+  if (isAbsolute(path)) return undefined;
   const [first = "", ...rest] = normalize(path)
     .split(sep)
     .filter((part) => part !== "" && part !== ".");
-  const attachment = first === ".." ? undefined : scope.attachments.find((entry) => entry.label === first);
-  if (attachment === undefined || lstatSync(join(scope.primary, first), { throwIfNoEntry: false }) !== undefined)
-    return resolve(scope.primary, path);
-  return resolve(attachment.path, ...rest);
+  const attachment = first === ".." ? undefined : attachments.find((entry) => entry.label === first);
+  return attachment === undefined ? undefined : resolve(attachment.path, ...rest);
+}
+
+/**
+ * Where a relative path written `<label>/<rest>` points, as the file tools and `sandbox.run`'s `cwd` read it: in the
+ * attached folder, unless the primary folder has an entry of the label's name. Undefined for any other path.
+ */
+export function labelledTarget(primary: string, attachments: readonly Labelled[], path: string): string | undefined {
+  const target = labelledIn(attachments, path);
+  if (target === undefined) return undefined;
+  const [first = ""] = normalize(path)
+    .split(sep)
+    .filter((part) => part !== "" && part !== ".");
+  return lstatSync(join(primary, first), { throwIfNoEntry: false }) === undefined ? target : undefined;
 }
 
 /**

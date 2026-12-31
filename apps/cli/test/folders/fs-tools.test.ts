@@ -447,6 +447,16 @@ describe("file tools", () => {
     await expect(call("fs.read", { path: "shared-2/link.md" })).rejects.toThrow(/outside your working folder/);
     await expect(call("fs.read", { path: "shared-2/../outside/secret.md" })).rejects.toThrow(/outside your working folder|does not exist/);
     await expect(call("fs.read", { path: "docs/../../outside/secret.md" })).rejects.toThrow(/outside your working folder|does not exist/);
+    // A glob with no directory named searches the folder its pattern begins with the label of; with one named, it is
+    // a pattern like any other.
+    expect(await call("fs.glob", { pattern: "docs/*.md" })).toMatchObject({ path: "docs", matches: ["guide.md"] });
+    expect(await call("fs.glob", { pattern: "*.md", path: "docs" })).toMatchObject({ path: "docs", matches: ["guide.md"] });
+    expect(await call("fs.glob", { pattern: "docs/*.md", path: "docs" })).toMatchObject({ matches: [] });
+    expect(await call("fs.glob", { pattern: "doc*/*.md" })).toMatchObject({ path: ".", matches: [] });
+    // The label alone, or with nothing after it, is a pattern of the working folder.
+    expect(await call("fs.glob", { pattern: "docs" })).toMatchObject({ path: ".", matches: [] });
+    expect(await call("fs.glob", { pattern: "docs/" })).toMatchObject({ path: ".", matches: [] });
+    expect(await call("fs.glob", { pattern: "shared-2/*link*" })).toMatchObject({ path: "shared-2" });
     // Out of the folder and back is a path of the working folder, as it was.
     expect(await call("fs.write", { path: "docs/../mine.md", content: "mine" })).toMatchObject({ path: "mine.md" });
     expect(readFileSync(join(managed, "mine.md"), "utf8")).toBe("mine");
@@ -455,6 +465,7 @@ describe("file tools", () => {
     expect(await call("fs.write", { path: "docs/own.md", content: "own" })).toMatchObject({ path: "docs/own.md" });
     expect(readFileSync(join(managed, "docs", "own.md"), "utf8")).toBe("own");
     await expect(call("fs.read", { path: "docs/guide.md" })).rejects.toThrow(/does not exist/);
+    expect(await call("fs.glob", { pattern: "docs/*.md" })).toMatchObject({ path: ".", matches: ["docs/own.md"] });
     // The attached file is then shown whole: its label's words now name the working folder's file.
     expect(await call("fs.read", { path: join(docs, "guide.md") })).toMatchObject({ path: join(docs, "guide.md"), content: "read me\n" });
     // Listing and searching go by the same words.

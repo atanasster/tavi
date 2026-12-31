@@ -48,6 +48,7 @@ import { clip } from "@tavi/contracts/util";
 
 import { sandboxArgv } from "../sandbox/command-line.js";
 import { cardKind, cardReason, cardWords } from "./card-words.js";
+import { labelledIn } from "../folders/fs-tools.js";
 import { folderFileDetail, type FolderFileReading } from "../folders/promotion.js";
 import { GENERAL_WORKER_AGENT_ID } from "../agents/tools.js";
 
@@ -1122,8 +1123,23 @@ function deletesWritableRoot(
       ...folder.attachments.filter((each) => each.mode === "rw").map((each) => each.path),
     ].flatMap((path) => [posix.resolve(path), resolvedPath(posix.resolve(path))]),
   );
-  const cwd = resolvedPath(posix.resolve(folder.primary, requestedCwd ?? "."));
+  // A `cwd` that begins with an attached folder's label runs there or in the primary's folder of that name, by what
+  // the primary holds when it runs (`cwdFor`): read both ways, so the answer holds whichever it is by then.
+  // (Spelled as the platform spells a path, which on Windows the lines below, read as a POSIX shell's, do not follow:
+  // as for an absolute `cwd` there.)
+  const inLabel = requestedCwd === undefined ? undefined : labelledIn(folder.attachments, requestedCwd);
+  const cwds = [posix.resolve(folder.primary, requestedCwd ?? "."), ...(inLabel === undefined ? [] : [inLabel])].map(resolvedPath);
   const relativeKnown = !forms.some((form) => CHANGES_DIRECTORY.test(form));
+  return cwds.some((cwd) => deletesRootFrom(argvs, folder, roots, cwd, relativeKnown));
+}
+
+function deletesRootFrom(
+  argvs: readonly (readonly string[])[],
+  folder: ChatFolder,
+  roots: ReadonlySet<string>,
+  cwd: string,
+  relativeKnown: boolean,
+): boolean {
   for (const [program, ...rest] of argvs) {
     if (program !== "rm") continue;
     const dash = rest.indexOf("--");

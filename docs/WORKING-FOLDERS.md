@@ -162,7 +162,7 @@ The turn's runtime facts state the folder in the system prompt
 ```text
 - Your working folder is "/Users/you/code/site"; relative paths resolve there; use `$TMPDIR` for scratch.
 - The chat's own folder, where approved downloads and reports are copied, is "/Users/you/.tavi/chats/default/task-mv2ekb9l-1".
-- Attached folders, reached by absolute path: "reference" at "/Users/you/code/reference" (read-only); "out" at "/Users/you/code/out" (read-write).
+- Attached folders, reached by absolute path, or by label as <label>/<path> in a file tool's path and `sandbox.run`'s `cwd` (not in a command's own arguments), unless your working folder has an entry of that name: "reference" at "/Users/you/code/reference" (read-only); "out" at "/Users/you/code/out" (read-write).
 ```
 
 Paths and labels, and the reason a folder is unavailable (which names it), are
@@ -202,8 +202,10 @@ confinement from `context.folder` (`confinementFor`,
   reached by its absolute path, or by `<label>/<rel>`, the words results show
   it in: those resolve into the attached folder unless the primary has an
   entry of that name itself, which comes first (results then show the
-  attached file by its absolute path). Only the file tools read a label so:
-  `sandbox.run`'s `cwd` and a glob pattern do not. Either way the resolved path
+  attached file by its absolute path). `sandbox.run`'s `cwd` reads a label the
+  same way, and so does an `fs.glob` pattern with no directory named
+  (`docs/*.md` is `*.md` in `docs`); paths inside a command's own arguments
+  are the shell's, and do not. Either way the resolved path
   is confined as any other, so a read-only attachment is not written and a
   link out of one is not followed.
 - Containment is checked on the resolved path. The data directory stays closed
@@ -260,7 +262,8 @@ Linux (`packages/builtin/sandbox/src/policy-compile.ts`):
 | `allowRead` | The chat's own folders (primary, managed, attachments), toolchain roots under `$HOME` that exist and are on the owner's `PATH` (`~/.nvm/versions`, `~/.fnm`, `~/.local/state/fnm_multishells`, `~/.volta`, mise's `installs` and `shims`, asdf's `installs`, `shims`, `plugins`, `lib` and `bin`, `~/.cargo/bin` with `~/.rustup/toolchains`, `settings.toml` and `update-hashes`, pyenv's `versions`, `shims`, `libexec`, `bin`, `plugins` and `version`, `~/.bun/bin`, `~/go/bin`, `~/.sdkman/candidates`, `~/.ghcup/bin` and `~/.ghcup/ghc`, fnm's multishell links with its installs in `~/.local/share/fnm` or `~/Library/Application Support/fnm`, `~/.local/bin`); the environment then names their managers' homes (`RUSTUP_HOME`, `PYENV_ROOT`, `ASDF_DATA_DIR`, `MISE_DATA_DIR` with `MISE_CACHE_DIR` in the chat's `.home/`, `VOLTA_HOME`, `FNM_DIR`), the owner's own setting kept and re-opened when it lies in `$HOME` (never `$HOME` itself, the data directory, a credential home or an `--fs-root`), and every `serve --sandbox-read` folder. |
 
 The network stays off. `cwd` defaults to the primary. A relative `cwd`
-resolves there, and any `cwd` must resolve to an existing folder among the
+resolves there, or in an attached folder when it begins with that folder's
+label and the primary has no entry of that name, and any `cwd` must resolve to an existing folder among the
 chat's own folders. Nothing is ever spawned in a `cwd` that is gone. A folder
 whose path contains a glob character is refused (`UNAVAILABLE`).
 

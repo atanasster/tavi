@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { CHAT_FOLDER_RESET_COMMAND, type ChatFolder, type InvocationContext, TaviError } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
-import { canonical, within } from "../folders/fs-tools.js";
+import { canonical, labelledTarget, within } from "../folders/fs-tools.js";
 import type { SandboxBase } from "./sandbox-policy.js";
 
 /** The chat's folders as the shell reaches them: where it runs, its own `.home/` and `.tmp/`, and which are the person's. */
@@ -46,13 +46,15 @@ export function ensureOwnFolder(path: string): void {
 
 /**
  * The folder the command runs in: the primary folder when the call names
- * none, a relative one resolved there. Checked on the resolved path, through
+ * none, a relative one resolved there or, written `<label>/<rest>`, in that
+ * attached folder, as the file tools read a path. Checked on the resolved path, through
  * every link, against the chat's folders, and refused unless it is an
  * existing folder: nothing is spawned in a dead cwd.
  */
 export function cwdFor(folder: ChatFolder, requested: string | undefined): string {
   const { primary, managed, attachments } = foldersOf(folder);
-  const wanted = requested === undefined ? primary : resolve(primary, requested);
+  const labelled = folder.attachments.map((attachment) => ({ path: canonical(attachment.path), label: attachment.label }));
+  const wanted = requested === undefined ? primary : (labelledTarget(primary, labelled, requested) ?? resolve(primary, requested));
   let real: string;
   try {
     real = realpathSync.native(wanted);

@@ -989,6 +989,21 @@ describe("sandbox.run's handler", () => {
     );
     await expect(call({ command: "ls", cwd: "peek" }, context)).rejects.toThrow(/working folder or an attached folder/);
     await expect(call({ command: "ls", cwd: "missing" }, context)).rejects.toThrow(/does not exist/);
+    // An attached folder by its label, as the file tools read one; the primary's own folder of that name comes first.
+    mkdirSync(join(unattached, "deep"));
+    const attached = contextIn(folderOf(project, mine, [{ path: unattached, mode: "ro", label: "ref" }]));
+    seen.length = 0;
+    await call({ command: "ls", cwd: "ref" }, attached);
+    await call({ command: "ls", cwd: "ref/deep" }, attached);
+    await expect(call({ command: "ls", cwd: "ref/../.." }, attached)).rejects.toThrow(
+      /working folder or an attached folder|does not exist/,
+    );
+    // A link out of the attached folder leads nowhere by its label either.
+    symlinkSync(theirs, join(unattached, "leak"));
+    await expect(call({ command: "ls", cwd: "ref/leak" }, attached)).rejects.toThrow(/working folder or an attached folder/);
+    mkdirSync(join(project, "ref"));
+    await call({ command: "ls", cwd: "ref" }, attached);
+    expect(seen.map((run) => run.command.cwd)).toEqual([unattached, join(unattached, "deep"), join(project, "ref")]);
     rmSync(project, { recursive: true });
     await expect(call({ command: "ls" }, context)).rejects.toThrow(/\/folder reset/);
     expect(seen).toHaveLength(3);

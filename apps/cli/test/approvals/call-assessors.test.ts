@@ -572,6 +572,23 @@ describe("sandbox.run assessment", () => {
       };
       expect(assessSandboxRun({ command: "sh", args: ["-c", "rm -rf ."], cwd: "sub/up" }, { folder }).hardDeny).toMatch(/working folder/);
       expect(assessSandboxRun({ command: "sh", args: ["-c", "rm -rf ."], cwd: "sub" }, { folder }).hardDeny).toBeUndefined();
+      // A cwd that is an attached folder's label runs there: deleting it whole is refused, and stays refused when the
+      // primary has a folder of that name now, which may be gone by the time the line runs.
+      const out = realpathSync(temp.create("tavi-cwd-label-"));
+      mkdirSync(join(out, "deep"));
+      const attached = { ...folder, attachments: [{ path: out, mode: "rw" as const, label: "out" }] };
+      const rm = (cwd: string, line = "rm -rf .") =>
+        assessSandboxRun({ command: "sh", args: ["-c", line], cwd }, { folder: attached }).hardDeny;
+      expect(rm("out")).toMatch(/working folder/);
+      expect(rm("out/deep", "rm -rf ..")).toMatch(/working folder/);
+      expect(rm("out/deep")).toBeUndefined();
+      expect(rm("out", "rm -rf $PWD")).toMatch(/working folder/);
+      expect(assessSandboxRun({ command: "sh", cwd: "out", stdin: "rm -rf ." }, { folder: attached }).hardDeny).toMatch(/working folder/);
+      mkdirSync(join(root, "out"));
+      expect(rm("out")).toMatch(/working folder/);
+      // Read-only, it is no root a line can delete.
+      const readOnly = { ...folder, attachments: [{ path: out, mode: "ro" as const, label: "out" }] };
+      expect(assessSandboxRun({ command: "sh", args: ["-c", "rm -rf ."], cwd: "out" }, { folder: readOnly }).hardDeny).toBeUndefined();
     }
   });
 
