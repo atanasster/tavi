@@ -9,16 +9,18 @@ import { isHousehold, type Home, type HomePlace } from "@tavi/contracts";
 export const closedRooms = ({ rooms }: Home, person: string, isHere: (principalId: string) => boolean): ReadonlySet<string> =>
   new Set(rooms.filter(({ whose }) => whose !== undefined && whose !== person && isHere(whose)).map(({ name }) => name));
 
+export const withoutRooms = (home: Home, closed: ReadonlySet<string>): Home =>
+  closed.size === 0
+    ? home
+    : {
+        ...home,
+        rooms: home.rooms.filter(({ name }) => !closed.has(name)),
+        things: home.things.filter(({ room }) => room === undefined || !closed.has(room)),
+      };
+
 /** The home as `person` has it, who is no admin. */
-export function homeFor(home: Home, person: string, isHere: (principalId: string) => boolean): Home {
-  const closed = closedRooms(home, person, isHere);
-  if (closed.size === 0) return home;
-  return {
-    ...home,
-    rooms: home.rooms.filter(({ name }) => !closed.has(name)),
-    things: home.things.filter(({ room }) => room === undefined || !closed.has(room)),
-  };
-}
+export const homeFor = (home: Home, person: string, isHere: (principalId: string) => boolean): Home =>
+  withoutRooms(home, closedRooms(home, person, isHere));
 
 /** The home once its room `place` is `whose`: a person's, or everybody's. */
 export const roomGiven = (home: Home, place: HomePlace, whose: string): Home => ({

@@ -1065,13 +1065,15 @@ const kindsSaid = (kinds: readonly HomeShow[]): string => kinds.map((kind) => (k
 const showsLine = ({ id, shows, showsAsked }: ServedDeviceInfo): string => {
   const alone = showsAsked.length === 0 ? "" : " by itself";
   const lines = [
-    `${id} shows ${shows.length === 0 ? `nothing of your home's sensors${alone}` : `of your home: ${kindsSaid(shows)}`}`,
+    `${id} shows ${shows.length === 0 ? `nothing of your home${alone}` : `of your home: ${kindsSaid(shows)}`}`,
     ...(showsAsked.length === 0 ? [] : [`once somebody asks it, and for five minutes: ${kindsSaid(showsAsked)}`]),
   ];
   const learns = shows.includes("presence") ? "Everybody who sees its screen learns" : "Everybody who asks it learns";
   const all = [...shows, ...showsAsked];
   if (all.includes("presence-day")) lines.push(`${learns} when somebody was home over the last 24 hours, and when nobody was.`);
   else if (all.includes("presence")) lines.push(`${learns} whether somebody is home now.`);
+  if (all.includes("lights"))
+    lines.push("Whoever is at its screen sees which lights of its room are on, and switches them if that is a touch screen.");
   if (all.includes(HOME_POWER))
     lines.push("Whoever asks it is told what the home, its rooms and its things draw and used, which says when somebody is in.");
   return `${lines.join("\n")}\n`;

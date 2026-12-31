@@ -49,14 +49,16 @@ import type { HomeHistory } from "../sensor/history.js";
 import { REAL_DEVICE_TIME } from "./device-time.js";
 import type { HomeNight, HomeSubject, HomeView, UnplacedState } from "./home-ask.js";
 import type { LiveSensor } from "./home-live.js";
+import type { HomeUsed } from "../things/on-screens.js";
 import type { DeviceRegistry } from "./registry.js";
 
 /**
  * What the screens of the devices served by name show of the home's sensors (`device.home`): of each, the kinds that a
  * person turned on for it, as they are now, and of those that are remembered the last day in short and the charts that are
  * asked for. What it shows only when it is asked for is there for five minutes once somebody did, and the page that answers
- * them is opened. A leak is on the glass at once; a kind that is turned off is gone from it as soon as that is saved. The last day
- * of who was in is noted here, in memory, for as long as a device shows it. Nothing of it is written anywhere or logged.
+ * them is opened. Of the home's meters it has also what they say together, and of its lights those of the room that the
+ * device stands in, which a finger there switches. A leak is on the glass at once; a kind that is turned off is gone from it
+ * as soon as that is saved. The last day of who was in is noted here, in memory, for as long as a device shows it. Nothing of it is written anywhere or logged.
  */
 
 /** Sensors speak several at a time: what they say together is sent as one. */
@@ -64,10 +66,25 @@ const TOGETHER_MS = 200;
 /** How often it is looked at with nothing said, for a sensor falls silent without a word. */
 const EVERY_MS = 60_000;
 
+/** A meter says another figure every few seconds, and some glass blinks with each. */
+const WATTS_EVERY_MS = 5_000;
+/** What was used is read out of weeks of it. */
+const USED_EVERY_MS = 60_000;
+
 /** Last night is within so much, also where the clock was changed. */
 const NIGHT_WITHIN_MS = 50 * 3_600_000;
 
 const NOTHING: DeviceHome = { rooms: [], doors: [], alarms: [] };
+
+type PowerOnScreen = Pick<DeviceHome, "power" | "draws">;
+/** What a screen has of the home's lights and meters, without what is of a room that is closed to its device. */
+interface ThingsOnScreens {
+  readonly lights: (deviceId: string) => Pick<DeviceHome, "lights" | "lightsIn">;
+  readonly power: (deviceId: string, used: HomeUsed) => PowerOnScreen;
+  readonly used: (deviceId: string, workspaceId: string) => Promise<HomeUsed>;
+  /** Hears of each thing that says how it is. */
+  readonly onChange: (listener: () => void) => void;
+}
 
 export interface HomeScreensDependencies {
   readonly devices: Pick<DeviceRegistry, "get" | "list" | "onChange">;
@@ -80,6 +97,7 @@ export interface HomeScreensDependencies {
   readonly quietHoursOf: (workspaceId: string) => Promise<SensorQuietHours | undefined>;
   /** The rooms that are somebody else's than whoever the device answers as: what they draw is not told there. */
   readonly closedTo: (deviceId: string) => ReadonlySet<string>;
+  readonly things: ThingsOnScreens;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
   /** Runs `act` once after `ms`, and answers how to call it off; absent, a real timer. */
   readonly after?: (ms: number, act: () => void) => () => void;
@@ -105,8 +123,8 @@ interface HomeDraws {
 
 /** The glass of a device that watches. */
 interface HomeGlass {
-  /** Whether one of its boards has the pages of a home, as it said last. */
-  readonly has: () => boolean;
+  /** Whether one of its boards has that page of a home, as it said last. */
+  readonly has: (page: HomePage) => boolean;
   readonly open: (page: HomePage) => void;
 }
 
@@ -145,6 +163,12 @@ export interface HomeScreens {
   heardAt(sensor: Pick<LiveSensor, "sensor" | "is">): number | undefined;
   /** Shows `kinds` on the device for five minutes, where it does so when it is asked, and opens the page: false where no screen of its has any. */
   open(deviceId: string, workspaceId: string, page: HomePage, kinds: readonly HomeShow[], subject: HomeSubject | undefined): boolean;
+  /** Whether a person lets the device show `kind`, always or when it is asked. */
+  lets(deviceId: string, workspaceId: string, kind: HomeShow): boolean;
+  /** Whether it shows `kind` now. */
+  shows(deviceId: string, workspaceId: string, kind: HomeShow): boolean;
+  /** The device has the pages of what the home draws and of its room's lights from now on, or has them no more (`HomeGlass.has`). */
+  pagesChanged(): void;
   /** What was asked for there last, for five minutes: also by a finger on a chart. */
   subject(deviceId: string): HomeSubject | undefined;
 }
@@ -209,6 +233,7 @@ export function createHomeScreens({
   zoneOf,
   quietHoursOf,
   closedTo,
+  things,
   warn,
   after = realAfter,
   now = Date.now,
@@ -309,8 +334,80 @@ export function createHomeScreens({
     if (failed && daysAre === are) daysAre = "";
   };
 
+  /** What the home used, for each device that shows what it draws, and when it was read. */
+  let used: ReadonlyMap<string, HomeUsed> = new Map();
+  let usedAt = -Infinity;
+  let isReading = false;
+  /** What was made of it and of the watts for each, which change with every word of a meter. */
+  const powers = new Map<string, { readonly at: number; readonly its: PowerOnScreen }>();
+  let callOffPower: (() => void) | undefined;
+  let callOffUsed: (() => void) | undefined;
+  /** Another home, or another choice of what is shown: what was made before is not waited for. */
+  const powerAnew = (): void => {
+    usedAt = -Infinity;
+    powers.clear();
+  };
+  const isWithin = (at: number, ms: number): boolean => now() >= at && now() - at < ms;
+  /** What it draws is sent only to a device that has the page of it, and so are the lights. */
+  const showsThing = ({ deviceId, glass }: Watching, kind: typeof HOME_POWER | "lights"): boolean =>
+    showsNow(deviceId).includes(kind) && glass?.has({ page: kind === "lights" ? kind : "power" }) === true;
+  const makeUsed = async (): Promise<void> => {
+    const showing = [...watching.values()].filter((watch) => watch.open && showsAny(watch) && showsThing(watch, HOME_POWER));
+    if (showing.length === 0) {
+      used = new Map();
+      callOffPower?.();
+      callOffUsed?.();
+      callOffPower = callOffUsed = undefined;
+    }
+    if (showing.length === 0 || isReading) return;
+    if (isWithin(usedAt, USED_EVERY_MS) && showing.every(({ deviceId }) => used.has(deviceId))) return;
+    isReading = true;
+    usedAt = now();
+    // A home whose meters say the same watts all day has used more of them all the same.
+    callOffUsed?.();
+    callOffUsed = after(USED_EVERY_MS, () => {
+      callOffUsed = undefined;
+      tell();
+    });
+    const made = new Map<string, HomeUsed>(showing.map(({ deviceId }) => [deviceId, {}]));
+    // Those that the same rooms are closed to are told the same.
+    const read = new Map<string, HomeUsed>();
+    try {
+      for (const { deviceId, workspaceId } of showing) {
+        const of = JSON.stringify([workspaceId, [...closedTo(deviceId)].sort()]);
+        const its = read.get(of) ?? (await things.used(deviceId, workspaceId));
+        read.set(of, its);
+        made.set(deviceId, its);
+      }
+    } finally {
+      // What could not be read is not known, and is read again in its turn.
+      used = made;
+      isReading = false;
+      powers.clear();
+      tell();
+    }
+  };
+  const powerOn = (deviceId: string): PowerOnScreen => {
+    const before = powers.get(deviceId);
+    if (before !== undefined && isWithin(before.at, WATTS_EVERY_MS)) {
+      callOffPower ??= after(WATTS_EVERY_MS, () => {
+        callOffPower = undefined;
+        tell();
+      });
+      return before.its;
+    }
+    const its = things.power(deviceId, used.get(deviceId) ?? {});
+    powers.set(deviceId, { at: now(), its });
+    return its;
+  };
+
   const homeFor = (watch: Watching, { draws, ledger }: NonNullable<typeof loaded>, home: HomeSensors): DeviceHome => {
-    const now = draws.homeOf(home, ledger, showsNow(watch.deviceId), presence);
+    const shows = showsNow(watch.deviceId);
+    const now: DeviceHome = {
+      ...draws.homeOf(home, ledger, shows, presence),
+      ...(showsThing(watch, HOME_POWER) ? powerOn(watch.deviceId) : {}),
+      ...(showsThing(watch, "lights") ? things.lights(watch.deviceId) : {}),
+    };
     const remembered = rememberedFor(watch);
     if (remembered.length === 0) return now;
     return {
@@ -324,6 +421,7 @@ export function createHomeScreens({
   };
   const tell = (): void => {
     makeDays().catch((error: unknown) => warn("the last day of the home's readings could not be made", { reason: errorMessage(error) }));
+    makeUsed().catch((error: unknown) => warn("what the home used could not be read for a screen", { reason: errorMessage(error) }));
     callOffSoon?.();
     callOffSoon = undefined;
     callOffNext();
@@ -361,6 +459,7 @@ export function createHomeScreens({
       loaded = await sensors();
       presence = loaded.draws.createPresenceDays({ wallMs: now });
       loaded.ledger.onChange(soon);
+      things.onChange(soon);
       tell();
     } catch (error) {
       warn("the home's sensors could not be read for a screen", { reason: errorMessage(error) });
@@ -372,6 +471,7 @@ export function createHomeScreens({
     tell();
   };
   devices.onChange(({ kind, device }) => {
+    powerAnew();
     // What another device under its id is asked is another's.
     if (kind !== "changed") {
       askedFor.get(device.id)?.callOff();
@@ -414,9 +514,9 @@ export function createHomeScreens({
       (draws, at) => draws.homeChartFrom(at),
       (draws, stretches, { reading, measure }, at, zone) => draws.homeChartOf(stretches, { reading, measure, ago: ask.ago, now: at, zone }),
     );
-  /** What whoever asks may be told: in a device's own chat what is said is heard, and seen, by everybody there. */
+  /** What whoever asks may be told of the sensors, of which a light is none: in a device's own chat what is said is heard, and seen, by everybody there. */
   const mayTell = (deviceId: string | undefined): readonly HomeShow[] =>
-    deviceId === undefined ? [...HOME_SHOWS, ...ofDevices()] : mayShow(deviceId);
+    (deviceId === undefined ? [...HOME_SHOWS, ...ofDevices()] : mayShow(deviceId)).filter((kind) => kind !== "lights");
   /** The kinds in the home that only a device's own description has. What the rooms draw is an admin's to be told, by `home.power`. */
   const ofDevices = (): readonly HomeShow[] =>
     showsInOrder((named?.home.sensors ?? []).map(({ is }) => is).filter(isOtherKind)).filter((is) => is !== HOME_POWER);
@@ -465,6 +565,7 @@ export function createHomeScreens({
     },
     named(workspaceId, home) {
       named = home === undefined ? undefined : { workspaceId, home };
+      powerAnew();
       begin();
     },
     async chart(deviceId, workspaceId, ask) {
@@ -548,7 +649,7 @@ export function createHomeScreens({
     heardAt,
     open(deviceId, workspaceId, page, kinds, subject) {
       const watch = watching.get(deviceId);
-      if (watch?.open !== true || watch.workspaceId !== workspaceId || watch.glass?.has() !== true) return false;
+      if (watch?.open !== true || watch.workspaceId !== workspaceId || watch.glass?.has(page) !== true) return false;
       keepFor(deviceId, kinds, subject);
       // A home may have more rooms than its screen was sent.
       if (subject !== undefined && !roomsOn(deviceId).includes(subject.room)) return false;
@@ -556,6 +657,12 @@ export function createHomeScreens({
       tell();
       watch.glass.open(page);
       return true;
+    },
+    lets: (deviceId, workspaceId, kind) => named?.workspaceId === workspaceId && mayShow(deviceId).includes(kind),
+    shows: (deviceId, workspaceId, kind) => named?.workspaceId === workspaceId && showsNow(deviceId).includes(kind),
+    pagesChanged() {
+      powerAnew();
+      tell();
     },
     subject(deviceId) {
       const asked = askedFor.get(deviceId);

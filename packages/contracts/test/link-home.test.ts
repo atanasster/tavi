@@ -4,16 +4,20 @@ import {
   DeviceHomeSchema,
   HOME_ALARMS_MAX,
   HOME_DOORS_MAX,
+  HOME_DRAWS_MAX,
+  HOME_LIGHTS_MAX,
   HOME_OTHERS_SHOWN,
   HOME_READING_KINDS,
   HOME_ROOMS_SHOWN,
   HOME_TITLE_MAX,
+  HOME_WATTS_MOST,
   LINK_HOME_PIECE_BYTES,
   LINK_HOME_PIECES_MAX,
   LinkServerMessageSchema,
   linkHomePieces,
   utf8Bytes,
   withoutOthers,
+  withoutThings,
 } from "../src/index.js";
 
 describe("a home as it is sent to a board", () => {
@@ -53,6 +57,10 @@ describe("a home as it is sent to a board", () => {
           since: at,
           battery: 100,
         })),
+        power: { watts: -HOME_WATTS_MOST, today: -9_999.99, usual: -9_999.99 },
+        draws: Array.from({ length: HOME_DRAWS_MAX }, (_, which) => ({ name: name(which), watts: HOME_WATTS_MOST })),
+        lightsIn: name(0),
+        lights: Array.from({ length: HOME_LIGHTS_MAX }, (_, which) => ({ id: at - which, name: name(which), on: true, level: 100 })),
       });
       const pieces = linkHomePieces(home);
       expect(pieces.length).toBeLessThanOrEqual(LINK_HOME_PIECES_MAX);
@@ -61,8 +69,10 @@ describe("a home as it is sent to a board", () => {
         expect(utf8Bytes(JSON.stringify(piece))).toBeLessThanOrEqual(LINK_HOME_PIECE_BYTES);
       }
       expect(pieces.flatMap(({ measures = [] }) => measures)).toEqual(home.measures);
-      // A board from before there were other kinds takes sixteen.
-      expect(linkHomePieces(withoutOthers(home)).length).toBeLessThanOrEqual(16);
+      expect(pieces.flatMap(({ lights = [] }) => lights)).toEqual(home.lights);
+      // A board that says nothing of lights and meters takes twenty, and one from before there were other kinds sixteen.
+      expect(linkHomePieces(withoutThings(home)).length).toBeLessThanOrEqual(20);
+      expect(linkHomePieces(withoutOthers(withoutThings(home))).length).toBeLessThanOrEqual(16);
       expect(pieces.flatMap(({ rooms = [] }) => rooms)).toEqual(home.rooms);
       expect(pieces.flatMap(({ alarms = [] }) => alarms)).toEqual(home.alarms);
     },

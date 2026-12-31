@@ -290,13 +290,14 @@ Actions:
                              each home for as the rest of your home. With none of
                              them, says how they are and which voices there are
   shows <id> [--kinds <a,b>|none] [--asked <a,b>|none]
-                             What of your home's sensors its screen shows, each
+                             What of your home its screen shows, each
                              kind by itself: temperature, humidity, co2, noise,
                              doors, alarms, presence (who is in now) and
                              presence-day (and when somebody was, over the last
-                             day), power (what each room draws by its meters),
-                             and what else a device of yours measures, as
-                             of:soilMoisture. --kinds are there always, and
+                             day), lights (those of its room, which a touch
+                             screen switches), power (what the home and each room
+                             draw by their meters), and what else a device of
+                             yours measures, as of:soilMoisture. --kinds are there always, and
                              --asked for five minutes once somebody asks the
                              device about them. Nothing until you say so, since
                              anyone in the room can read it, and a kind in

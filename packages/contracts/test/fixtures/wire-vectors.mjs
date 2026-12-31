@@ -122,6 +122,7 @@ export function deviceWireVectors({
   const notice = { action: "notice", noticeId: "fire-0001", answer: "done" };
   const card = { action: "card", cardId: "card-0001", answer: "yes" };
   const chart = { action: "chart", room: "Kitchen", reading: "temperature", ago: 1 };
+  const switched = { action: "switch", light: 7, on: true };
   const accept = { action: "accept", id: "call_1", refused: "not_ready" };
   const result = { action: "result", id: "call_2", outcome: "interrupted", reason: "person" };
   const progress = { action: "progress", id: "call_4", pct: 50 };
@@ -227,6 +228,10 @@ export function deviceWireVectors({
           alarms: [{ name: "Under the sink", is: "water", state: "fine", heard: 1796544000, battery: 80 }],
           kept: ["temperature"],
           comfortable: { temperature: [20, 23.5] },
+          power: { watts: 1948, today: 4.21, usual: 3.8 },
+          draws: [{ name: "Radiator", watts: 1840 }],
+          lightsIn: "Kitchen",
+          lights: [{ id: 7, name: "Ceiling", on: false }],
           days: [{ room: "Kitchen", reading: "temperature", day: Array.from({ length: 48 }, (_, half) => (half < 4 ? null : 200 + half)) }],
         },
       },
@@ -289,6 +294,8 @@ export function deviceWireVectors({
       frame: { type: "request", requestId: "p2", command: "device", payload: { action: "arrange", do: "remove", page: 3 } },
     },
     { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "p2", ok: true, result: { taken: true } } },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "t1", command: "device", payload: switched } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "t1", ok: true, result: { taken: true } } },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "h1", command: "device", payload: chart } },
     {
       from: "owner",
@@ -436,6 +443,7 @@ export function deviceWireVectors({
       ...refusedAt9("n1", notice, "noticeId", 12),
       ...refusedAt9("c1", card, "cardId", 13),
       ...refusedAt9("h1", chart, "reading", 16),
+      ...refusedAt9("t1", switched, "light", 21),
       ...refusedAt9("a1", accept, "id", 15),
       ...refusedAt9("e1", result, "id", 15),
       ...refusedAt9("p1", progress, "id", 15),

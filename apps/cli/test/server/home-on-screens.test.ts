@@ -28,7 +28,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient, DatabaseClient, type IpcClient } from "@tavi/runtime";
-import { capture, delay, fakePlug, fakeThings, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, fakeLamp, fakePlug, fakeThings, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -93,8 +93,8 @@ async function watcher(directory: string, id: string, speaks?: number): Promise<
       opened.push(HomePageSchema.parse(definedOnly({ page, room, reading, ago, days })));
     }
     if (kind !== "device.home") return;
-    const { rooms, doors, alarms, kept, days, measures } = rest as unknown as DeviceHome;
-    homes.push({ rooms, doors, alarms, ...definedOnly({ kept, days, measures }) });
+    const { rooms, doors, alarms, kept, days, measures, power, draws, lightsIn, lights } = rest as unknown as DeviceHome;
+    homes.push({ rooms, doors, alarms, ...definedOnly({ kept, days, measures, power, draws, lightsIn, lights }) });
   });
   await client.request("device", { action: "watch", camera: false } as never, `watch-${id}`);
   charts.set(homes, async (ask) => {
@@ -144,7 +144,7 @@ describe("a home's sensors on a device's screen", () => {
     // Named and read, and still told to nobody.
     await delay(500);
     expect(hall).toEqual([nothing]);
-    expect(await tavi("device", "shows", "hall")).toBe("hall shows nothing of your home's sensors\n");
+    expect(await tavi("device", "shows", "hall")).toBe("hall shows nothing of your home\n");
     expect(await tavi("device", "shows", "hall", "--kinds", "alarms,temperature")).toBe("hall shows of your home: temperature, alarms\n");
     await waitFor(() => hall.at(-1)?.alarms[0]?.state === "fine");
     expect(hall.at(-1)).toMatchObject({
@@ -177,7 +177,7 @@ describe("a home's sensors on a device's screen", () => {
     expect(hall.at(-1)?.rooms[0]?.was).toContain("1");
 
     // Who is in now goes with when somebody was, and what is said of one list is taken out of the other.
-    expect(await tavi("device", "shows", "hall", "--asked", "presence")).toContain("hall shows nothing of your home's sensors by itself\n");
+    expect(await tavi("device", "shows", "hall", "--asked", "presence")).toContain("hall shows nothing of your home by itself\n");
     await waitFor(() => hall.at(-1)?.rooms.length === 0);
     expect(JSON.parse(await tavi("device", "shows", "hall", "--format", "json"))).toEqual({ shows: [], asked: ["presence"] });
     // Its doors were turned on only now.
@@ -504,6 +504,93 @@ describe("a home's sensors on a device's screen", () => {
     expect(year).toContain("3.7");
     expect(pages.get(hall)?.at(-1)).toEqual({ page: "span", room: "Pantry", reading: "temperature", days: 30 });
     expect(logged.join("\n")).not.toMatch(/Pantry|21\.5/u);
+  });
+
+  it("have the lights of the device's room and what the home draws beside them, and a finger switches one of these and no other", async () => {
+    const directory = directories.create();
+    const LAMPS = ["fake:home/1", "fake:home/2"] as const;
+    const PLUG = "fake:home/3";
+    const fake = fakeThings("fake:home", [...LAMPS.map((id) => fakeLamp(id)), fakePlug(PLUG)]);
+    const model = createFixtureModel({
+      turns: [
+        { text: "", toolCalls: [{ id: "t1", name: "home.power", input: {} }] },
+        { text: "It is on your screen." },
+        { text: "", toolCalls: [{ id: "t2", name: "home.things", input: { room: "hall" } }] },
+        { text: "There they are." },
+      ],
+    });
+    const logged: string[] = [];
+    const handle = await serve(
+      fixtureServeOptions(directory, {
+        logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) },
+        thingProviders: [fake.provider],
+      }),
+      { dataDirectory: directory, drainDeadlineMs: 2_000 },
+      { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
+      { modelOverride: model },
+    );
+    running.push(() => handle.shutdown("test cleanup"));
+    const tavi = async (...argv: string[]): Promise<string> => {
+      const io = capture();
+      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
+      return io.out();
+    };
+    for (const id of ["panel", "older", "oldest"]) await tavi("device", "add", id);
+    await tavi("home", "place", LAMPS[0], "--room", "Hall", "--name", "Ceiling");
+    await tavi("home", "place", LAMPS[1], "--room", "Kitchen", "--name", "Counter");
+    await tavi("home", "place", PLUG, "--room", "Kitchen", "--name", "Kettle");
+    for (const id of ["panel", "older", "oldest"]) await tavi("device", "area", id, "Hall");
+    fake.says(PLUG, "2", "power", 1_840_000);
+    const [panel, older, oldest] = [
+      await watcher(directory, "panel"),
+      await watcher(directory, "older", 20),
+      await watcher(directory, "oldest", 17),
+    ];
+    const device = devices.get(panel);
+    if (device === undefined) throw new Error("nobody watches");
+    await device.request("device", { action: "settings", capabilities: { kinds: [], home: true, things: true } } as never, "settings");
+    let nth = 0;
+    const touches = async (light: number, on: boolean): Promise<unknown> => {
+      const answer = await device.request("device", { action: "switch", light, on } as never, `switch-${String((nth += 1))}`);
+      if (!answer.ok) throw new Error(answer.error?.code);
+      return answer.result;
+    };
+    for (const id of ["panel", "older", "oldest"])
+      expect(await tavi("device", "shows", id, "--kinds", "lights", "--asked", "power")).toContain(
+        "switches them if that is a touch screen",
+      );
+    await waitFor(() => panel.at(-1)?.lights !== undefined);
+    const ceiling = panel.at(-1)?.lights?.[0]?.id ?? 0;
+    expect(panel.at(-1)).toMatchObject({ lightsIn: "Hall", lights: [{ name: "Ceiling", on: true }] });
+    expect(panel.at(-1)).not.toHaveProperty("power");
+    expect(await touches(ceiling, false)).toEqual({ taken: true });
+    await waitFor(() => panel.at(-1)?.lights?.[0]?.on === false);
+    expect(fake.sent).toEqual([{ to: [LAMPS[0]], trait: "onOff", value: false }]);
+    // One of another room, or that never was.
+    expect(await touches(ceiling === 1 ? 2 : ceiling - 1, true)).toEqual({ taken: false });
+
+    const say = async (id: string, text: string): Promise<void> => {
+      const answer = await device.request("device", { action: "utterance", utteranceId: id, text } as never, id);
+      expect(answer.ok, JSON.stringify(answer)).toBe(true);
+    };
+    await say("u1", "How much are we using, all of us?");
+    await waitFor(() => pages.get(panel)?.length === 1);
+    expect(pages.get(panel)).toEqual([{ page: "power" }]);
+    expect(panel.at(-1)).toMatchObject({ power: { watts: 1_840 }, draws: [{ name: "Kettle", watts: 1_840 }] });
+    await waitFor(() => spoken.get(panel)?.filter((kind) => kind === "task.completed").length === 1);
+    await say("u2", "Which ones could I switch in here?");
+    await waitFor(() => pages.get(panel)?.length === 2);
+    expect(pages.get(panel)?.[1]).toEqual({ page: "lights" });
+
+    // Turned off for the screen, it is switched there no more; and a device from before has neither.
+    await tavi("device", "shows", "panel", "--kinds", "none", "--asked", "none");
+    await waitFor(() => panel.at(-1)?.lights === undefined);
+    expect(await touches(ceiling, true)).toEqual({ taken: false });
+    expect(fake.sent).toHaveLength(1);
+    expect(older.length).toBeGreaterThan(0);
+    expect(oldest.length).toBeGreaterThan(0);
+    expect([...older, ...oldest].some((home) => "lights" in home || "power" in home)).toBe(false);
+    expect(logged.join("\n")).not.toMatch(/Ceiling|Kettle/u);
   });
 
   it("have what each room draws among them, where a person turned that on: asked for, it opens, and only there is it told", async () => {

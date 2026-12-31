@@ -908,13 +908,14 @@ export const settings = {
   "settings.device.when.always": "Винаги",
   "settings.device.when.asked": "При въпрос",
   "settings.device.when.never": "Никога",
-  "settings.device.screenShowsHint": "От сензорите в дома, за всички стаи. Всеки до екрана може да го прочете.",
+  "settings.device.screenShowsHint": "От дома. Всеки до екрана може да го прочете.",
   "settings.device.screenNothing":
-    "В дома още няма сензори. Избери стая за устройство, което измерва, и тук ще посочиш какво от него да показва този екран.",
+    "В дома още няма какво да се покаже. Избери стая за устройство, което измерва, или за лампа, и тук ще посочиш какво да показва този екран.",
   "settings.device.kind.doors": "Врати и прозорци",
   "settings.device.kind.alarms": "Аларми за вода, дим и CO",
   "settings.device.kind.presence": "Има ли някого",
   "settings.device.kind.presence-day": "Кога е имало някого през последния ден",
+  "settings.device.kind.lights": "Лампите в стаята му",
   "settings.device.screenShows": "Какво показва от дома",
   "settings.device.leftOut":
     "Не са в тази стая: {readings}. Устройството има две от един вид или в дома няма място за него. Можеш да опиташ с друга стая за всяко по-долу.",

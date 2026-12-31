@@ -467,6 +467,26 @@
       "valid": true
     },
     {
+      "name": "a light switched at the device (device protocol 21; a connection below it that sends it is refused INVALID_INPUT)",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "switch",
+        "light": 7,
+        "on": true
+      },
+      "valid": true
+    },
+    {
+      "name": "a light switched by its name",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "switch",
+        "light": "Ceiling",
+        "on": true
+      },
+      "valid": false
+    },
+    {
       "name": "a page put back",
       "definition": "DevicePayload",
       "value": {

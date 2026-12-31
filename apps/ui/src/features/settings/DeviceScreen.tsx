@@ -1,6 +1,7 @@
 import {
   HOME_ASKED_FOR_MS,
   HOME_POWER,
+  isReadingKind,
   kindsToShow,
   SCREEN_ASKS,
   SCREEN_SHOWS_WHEN,
@@ -22,8 +23,7 @@ type Translate = ReturnType<typeof useT>;
 type OnScreen = HardwareHome["screens"][number];
 
 const kindName = (t: Translate, kind: HomeShow, name: string | undefined): string =>
-  name ??
-  (kind === "doors" || kind === "alarms" || kind === "presence" || kind === "presence-day" ? t(`settings.device.kind.${kind}`) : kind);
+  name ?? (isReadingKind(kind) ? kind : t(`settings.device.kind.${kind}`));
 
 /** The screen of device `id`, where it has one that shows something of the home. */
 export const screenOf = (home: HardwareHome | undefined, id: string): OnScreen | undefined =>
@@ -46,9 +46,12 @@ export function DeviceScreen({
   return (
     <SettingGroup
       title={t("settings.device.screenShows")}
-      about={`${t("settings.device.screenShowsHint")} ${t("settings.device.whenHint", { minutes: HOME_ASKED_FOR_MS / 60_000 })}${
-        kinds.some(({ kind }) => kind === HOME_POWER) ? ` ${translateCore("things.power.onScreen")}` : ""
-      }`}
+      about={[
+        t("settings.device.screenShowsHint"),
+        t("settings.device.whenHint", { minutes: HOME_ASKED_FOR_MS / 60_000 }),
+        ...(kinds.some(({ kind }) => kind === "lights") ? [translateCore("things.lights.onScreen")] : []),
+        ...(kinds.some(({ kind }) => kind === HOME_POWER) ? [translateCore("things.power.onScreen")] : []),
+      ].join(" ")}
     >
       {kinds.map(({ kind, name }) => (
         <When

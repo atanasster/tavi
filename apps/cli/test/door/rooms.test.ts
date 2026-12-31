@@ -190,7 +190,10 @@ describe("a device made of boards", () => {
     await waitFor(() => sessions.length === 2 && sessions.every(({ asked }) => asked.length === 2));
     expect(sessions.map(({ folder }) => folder)).toEqual(["/devices/hall", "/devices/kitchen"]);
     expect(sessions[0]?.asked).toEqual([
-      { action: "settings", capabilities: { kinds: ["button.pressed"], hints: false, cards: false, home: false, manifests: [] } },
+      {
+        action: "settings",
+        capabilities: { kinds: ["button.pressed"], hints: false, cards: false, home: false, things: false, manifests: [] },
+      },
       { action: "watch", camera: true, cameras: [{ id: "door", maxEdge: 640, source: "ear" }] },
     ]);
   });
@@ -285,7 +288,7 @@ describe("a device made of boards", () => {
     expect(sessions[0]?.closed).toBe(true);
     expect(sessions[1]?.asked[0]).toEqual({
       action: "settings",
-      capabilities: { kinds: [], hints: false, cards: true, home: false, manifests: [] },
+      capabilities: { kinds: [], hints: false, cards: true, home: false, things: false, manifests: [] },
     });
     expect(log).toEqual(["door: hall: no settings now"]);
     refusals = 1;
@@ -293,6 +296,24 @@ describe("a device made of boards", () => {
     sessions[1]?.drop();
     await waitFor(() => sessions[3]?.asked.length === 2);
     expect(sessions[2]?.closed).toBe(true);
+  });
+
+  it("switches a light from a board with the pages of them alone, and for a stuck finger no more than so often", async () => {
+    const { sessions, join, clock } = door();
+    const plain = join([{ type: "cap", cap: "home" }]);
+    const panel = join([{ type: "cap", cap: "home", things: true }]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    expect(sessions[0]?.asked[0]).toMatchObject({ action: "settings", capabilities: { home: true, things: true } });
+    const touch = { type: "switch", light: 7, on: true } as const;
+    plain.reader.message(touch);
+    expect(plain.got.at(-1)).toEqual({ type: "error", error: "unknown", fatal: false });
+    for (let times = 0; times < 20; times++) panel.reader.message(touch);
+    const switched = () => sessions[0]?.asked.filter(({ action }) => action === "switch");
+    await waitFor(() => switched()?.length === 16);
+    clock.ms += 300;
+    panel.reader.message(touch);
+    await waitFor(() => switched()?.length === 17);
+    expect(switched()?.at(-1)).toEqual({ action: "switch", light: 7, on: true });
   });
 
   it("is tried at once when a board joins while its owner is away", async () => {

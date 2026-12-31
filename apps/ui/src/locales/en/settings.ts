@@ -907,13 +907,14 @@ export const settings = {
   "settings.device.when.always": "Always",
   "settings.device.when.asked": "When somebody asks",
   "settings.device.when.never": "Never",
-  "settings.device.screenShowsHint": "Of your home's sensors, in every room. Anybody beside the screen can read it.",
+  "settings.device.screenShowsHint": "Of your home. Anybody beside the screen can read it.",
   "settings.device.screenNothing":
-    "Your home has no sensors yet. Give a device that measures a room, and choose here what this screen shows of it.",
+    "Your home has nothing for a screen yet. Give a device that measures, or a light, a room, and choose here what this screen shows.",
   "settings.device.kind.doors": "Doors and windows",
   "settings.device.kind.alarms": "Water, smoke and CO alarms",
   "settings.device.kind.presence": "Whether somebody is in",
   "settings.device.kind.presence-day": "When somebody was in, over the last day",
+  "settings.device.kind.lights": "The lights of its room",
   "settings.device.screenShows": "What it shows of your home",
   "settings.device.leftOut":
     "Not in that room: {readings}. The device has two of a kind, or the home has no place for it. You can try another room for each below.",

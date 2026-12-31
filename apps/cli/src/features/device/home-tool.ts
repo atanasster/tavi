@@ -118,17 +118,31 @@ export async function opensPageOf(
   return isMakers && meant.charted ? `the chart of it in ${room}` : pageSaid(view.home, meant);
 }
 
-/** Opens the page or the chart of what the room called `room` draws on the screen of `deviceId`, and says which that is: undefined where it may not show it, or has no screen. */
+/** Opens the page or the chart of what the home draws, or the room called `room`, on the screen of `deviceId`, and says which that is: undefined where it may not show it, or has no screen. */
 export async function opensPowerOf(
   screens: Pick<HomeScreens, "open" | "view">,
   { workspaceId }: Pick<InvocationContext, "workspaceId">,
-  { deviceId, room }: { readonly deviceId: string; readonly room: string },
+  { deviceId, room }: { readonly deviceId: string; readonly room: string | undefined },
 ): Promise<string | undefined> {
   const view = await screens.view(workspaceId, deviceId);
   if (view === undefined) return undefined;
+  if (room === undefined) {
+    const isOpen = view.may.includes(HOME_POWER) && screens.open(deviceId, workspaceId, { page: "power" }, [HOME_POWER], undefined);
+    return isOpen ? "what the home draws now, and what draws it" : undefined;
+  }
   const meant = opened(screens, deviceId, workspaceId, view, { room, what: quantityOf(HOME_POWER) });
   return meant === undefined ? undefined : pageSaid(view.home, meant);
 }
+
+/** Opens the page of the lights of the room that `deviceId` stands in on its screen, and says so: undefined where it may not show it, or has no screen. */
+export const opensLightsOf = (
+  screens: Pick<HomeScreens, "lets" | "open">,
+  { workspaceId }: Pick<InvocationContext, "workspaceId">,
+  deviceId: string,
+): string | undefined =>
+  screens.lets(deviceId, workspaceId, "lights") && screens.open(deviceId, workspaceId, { page: "lights" }, ["lights"], undefined)
+    ? "the lights of this room, which a finger switches there"
+    : undefined;
 
 /** What was opened of `asked`: what was asked is answered also where nothing is, for it only has no page. */
 function opened(

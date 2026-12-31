@@ -30,7 +30,7 @@ function cellar({
   let now = home;
   const watches = homeWatches({
     registry: { manifests: async () => boards.map((part) => ({ part, approved: canonicalJson(HATCH), waiting: null })) as never },
-    home: async () => ({ home: now, reads: true }),
+    home: async () => ({ home: now, reads: true, gives: [] }),
     changeHome: async (edit) => void (now = edit(now)),
     states: async () => states,
     now: () => new Date(AT).toISOString(),

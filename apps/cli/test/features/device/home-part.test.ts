@@ -1,4 +1,5 @@
 import {
+  HOME_POWER,
   canonicalJson,
   HOME_OTHERS_MAX,
   readDeviceManifest,
@@ -45,6 +46,7 @@ function pool({
   home: named = { rooms: [], sensors: [] } as HomePlaces,
   level = "behaviour" as SettingLevel,
   screen,
+  gives = [],
   makes = (value: number): SettingEnd => ({ how: "said", value, status: "applied" }),
 }: {
   readonly manifest?: object;
@@ -54,6 +56,8 @@ function pool({
   readonly level?: SettingLevel;
   /** Another device of theirs, with what it shows. */
   readonly screen?: { readonly shows: readonly HomeShow[]; readonly showsAsked: readonly HomeShow[] };
+  /** What the home's lights and meters give a screen to show. */
+  readonly gives?: readonly HomeShow[];
   readonly makes?: (value: number) => SettingEnd;
 } = {}) {
   const device = { id: "pool", parts: (boards ?? []).map((part) => ({ part })) } as unknown as DeviceRecord;
@@ -109,7 +113,7 @@ function pool({
         return [end];
       },
     },
-    home: async () => ({ home, reads: true }),
+    home: async () => ({ home, reads: true, gives }),
     changeHome: async (edit) => void (home = edit(home)),
     call: async (_device, _board, tool) => {
       calls.push(tool);
@@ -136,6 +140,15 @@ function pool({
   };
 }
 const refused = (key: string) => expect.objectContaining({ i18n: expect.objectContaining({ key }) });
+
+describe("a screen of a home with lights and a meter that hangs in no room", () => {
+  it("has both to choose, and keeps the one as the other is chosen", async () => {
+    const { asks, screen } = pool({ gives: ["lights", HOME_POWER], screen: { shows: [HOME_POWER], showsAsked: [] } });
+    const answer = await asks({ action: "screen", screen: "panel", on: true, kinds: ["lights"] });
+    expect(answer).toMatchObject({ has: [{ kind: "lights" }, { kind: HOME_POWER }] });
+    expect(screen()?.shows).toEqual(["lights", HOME_POWER]);
+  });
+});
 
 describe("a reading put right", () => {
   it("that cannot be measured now goes by its last report, and never twice by the same", async () => {

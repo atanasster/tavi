@@ -197,6 +197,21 @@ parts of all of it.
 A meter of the whole home is in no room's figure. A device whose screen may show power also
 says, to whoever asks it, what the home and each thing draw and used.
 
+A board with the pages for it has two more, while the plugin `tavi.sensors` is on:
+
+- **What the home draws**, with `power`: the watts of now, the kilowatt-hours of today beside what
+  is usual by this time of day, and what draws the most. "How much power do we use?" opens it.
+- **The lights of its room**, with `lights`: `tavi device shows kitchen --kinds power,lights`.
+  Each light and each plug that holds a lamp is a row, up to twelve, with whether it is on and how
+  bright. On a touch screen a finger switches one, or all of them, at once and with no model.
+  "Show me the lights" opens it.
+
+Give the device its room first (`tavi device area kitchen Kitchen`): it shows and switches the
+lights of that room and no other. A finger may do what the device may
+([who may switch what](#who-may-switch-what)), so anybody who stands there can switch a light. One
+that does not answer says so, and one that did not do as it was told is shown as it was after
+five seconds.
+
 ## Who may switch what
 
 | Who | Reads | Switches |

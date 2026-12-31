@@ -392,6 +392,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
       case "faults":
       case "applied":
         return { recorded: false };
+      case "switch":
       case "seen":
       case "arrange":
         return { taken: false };

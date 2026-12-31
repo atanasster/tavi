@@ -231,6 +231,7 @@ export const things = {
   "things.power.rest": "the rest",
   "things.power.onScreen":
     "Power says when somebody is in. A device that shows it also says, when it is asked, what the whole home and each thing draw and used.",
+  "things.lights.onScreen": "Whoever is at a touch screen switches the lights of its room there.",
   "things.power.without": { one: "without {count} that is not remembered", other: "without {count} that are not remembered" },
   "things.power.forgetTitle": "Delete what is remembered of it?",
   "things.power.forget": "Delete",

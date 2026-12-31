@@ -1459,6 +1459,108 @@
       }
     },
     {
+      "name": "pages for what the home draws and for lights",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "home",
+        "any": true,
+        "things": true
+      }
+    },
+    {
+      "name": "what a home draws, and its lights",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "power": {
+          "watts": 1948,
+          "today": 4.21,
+          "usual": 3.8
+        },
+        "draws": [
+          {
+            "name": "Radiator",
+            "watts": 1840
+          },
+          {
+            "name": "Хладилник",
+            "watts": 92
+          }
+        ],
+        "lightsIn": "Хол",
+        "lights": [
+          {
+            "id": 4294967295,
+            "name": "Таван",
+            "on": true,
+            "level": 60
+          },
+          {
+            "id": 7,
+            "name": "Лампион",
+            "on": false
+          },
+          {
+            "id": 8,
+            "name": "Shelf"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a home that gives to the grid, and is not known otherwise",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "power": {
+          "watts": -2400,
+          "today": -10000
+        }
+      }
+    },
+    {
+      "name": "a meter that does not say it now",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "power": {
+          "watts": null
+        }
+      }
+    },
+    {
+      "name": "a light switched",
+      "from": "client",
+      "message": {
+        "type": "switch",
+        "light": 4294967295,
+        "on": true
+      }
+    },
+    {
+      "name": "the lights are asked for",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "lights"
+      }
+    },
+    {
+      "name": "what the home draws is asked for",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "power"
+      }
+    },
+    {
       "name": "a home in one piece",
       "from": "hub",
       "message": {
@@ -4629,6 +4731,175 @@
       "error": "malformed"
     },
     {
+      "name": "a light with no number",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "lightsIn": "Hall",
+        "lights": [
+          {
+            "name": "Ceiling",
+            "on": true
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a light brighter than it can be",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "lightsIn": "Hall",
+        "lights": [
+          {
+            "id": 1,
+            "name": "Ceiling",
+            "on": true,
+            "level": 101
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "what is drawn, in parts of a watt",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "power": {
+          "watts": 9.5
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home that does not say what it draws",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "power": {
+          "today": 4
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "thirteen lights",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "lightsIn": "Hall",
+        "lights": [
+          {
+            "id": 1,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 2,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 3,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 4,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 5,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 6,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 7,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 8,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 9,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 10,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 11,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 12,
+            "name": "Ceiling",
+            "on": true
+          },
+          {
+            "id": 13,
+            "name": "Ceiling",
+            "on": true
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a light switched to nothing",
+      "from": "client",
+      "message": {
+        "type": "switch",
+        "light": 7
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "no light switched",
+      "from": "client",
+      "message": {
+        "type": "switch",
+        "light": 0,
+        "on": true
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "pages for lights, or not",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "home",
+        "things": false
+      },
+      "error": "malformed"
+    },
+    {
       "name": "a home's piece past its last",
       "from": "hub",
       "message": {
@@ -4752,7 +5023,7 @@
       "message": {
         "type": "home",
         "n": 0,
-        "of": 21
+        "of": 23
       },
       "error": "malformed"
     },

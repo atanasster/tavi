@@ -15,9 +15,11 @@ import {
   isOtherKind,
   quantityOf,
   readingTitle,
+  isThingPage,
   pageWithoutOthers,
   type HomePage,
   withoutOthers,
+  withoutThings,
   linkChartPieces,
   linkHomePieces,
   type DeviceHome,
@@ -50,6 +52,8 @@ export interface Screen {
   readonly shows: (kind: LinkCapabilityKind) => boolean;
   /** Its pages of the home have also what Tavi has no word for, and what is comfortable in each room. */
   readonly takesAny: () => boolean;
+  /** And what the home draws, and the lights of its room. */
+  readonly takesThings: () => boolean;
   /** False when it could not be sent. */
   readonly send: (message: LinkServerMessage) => boolean;
 }
@@ -60,6 +64,7 @@ type Live = Extract<LinkServerMessage, { readonly type: "live" }>;
 type Remind = Extract<LinkServerMessage, { readonly type: "remind" }>;
 type Answer = Extract<LinkClientMessage, { readonly type: "answer" }>;
 type Open = Extract<LinkClientMessage, { readonly type: "open" }>;
+type Switch = Extract<LinkClientMessage, { readonly type: "switch" }>;
 type Notice = Omit<Extract<DevicePayload, { readonly action: "notice" }>, "action">;
 
 export interface BoardScreensOptions {
@@ -92,6 +97,8 @@ export interface BoardScreens {
   readonly answer: (screen: Screen, answer: Answer) => boolean;
   /** A person opened a chart on a board; false when that board shows no home. */
   readonly open: (screen: Screen, open: Open) => boolean;
+  /** A person switched a light on a board; false when that board shows none. */
+  readonly switched: (screen: Screen, wanted: Switch) => boolean;
   /** The pages a person asked the device for: what a board says of them, and that the owner watches or a board is gone. */
   readonly pages: Omit<BoardPages, "pages" | "fill">;
   /** A card is up that a press on the confirm button says yes to: never one of what cannot be undone. */
@@ -170,7 +177,8 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
     (!isOtherKind(day.reading) || screen.takesAny()) && screen.send({ type: "spark", ...day });
   const sendHome = (screen: Screen): void => {
     if (!screen.shows("home")) return;
-    for (const piece of linkHomePieces(screen.takesAny() ? titled(home) : withoutOthers(home))) screen.send(piece);
+    const its = screen.takesThings() ? home : withoutThings(home);
+    for (const piece of linkHomePieces(screen.takesAny() ? titled(its) : withoutOthers(its))) screen.send(piece);
   };
   /** What Tavi has a word for after all is called that in the household's language, which the owner does not send with it. */
   const titled = ({ measures, ...now }: DeviceHome): DeviceHome => ({
@@ -267,12 +275,12 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
           return;
         }
         case "device.home": {
-          const { rooms, doors, alarms, kept, measures, comfortable, days: last } = event;
+          const { rooms, doors, alarms, kept, measures, comfortable, days: last, power, draws, lightsIn, lights } = event;
           return homeCame({
             rooms,
             doors,
             alarms,
-            ...definedOnly({ kept, measures, comfortable, days: last }),
+            ...definedOnly({ kept, measures, comfortable, days: last, power, draws, lightsIn, lights }),
           });
         }
         case "device.page": {
@@ -281,7 +289,7 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
           const near = pageWithoutOthers(asked);
           const hasNear = near === asked || withoutOthers(home).rooms.some(({ name }) => name === near.room);
           const sent = screens().filter((screen) => {
-            if (!screen.shows("home")) return false;
+            if (!screen.shows("home") || (isThingPage(asked) && !screen.takesThings())) return false;
             if (screen.takesAny()) return screen.send({ type: "page", ...asked });
             // Only with what was asked for on it does it stand in for the answer.
             return hasNear && screen.send({ type: "page", ...near }) && near === asked;
@@ -369,6 +377,15 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
       settleCard(id, answer);
       return true;
     },
+    switched: (screen, { light, on }) => {
+      if (!screen.shows("home") || !screen.takesThings()) return false;
+      // Whether it did it is for the light to say (`device.home`); a board that hears nothing says so itself.
+      void ask({ action: "switch", light, on }).then((taken) => {
+        if (taken?.taken === false)
+          log("a light touched on a screen was not switched: it is there no more, or this device may not switch it");
+      });
+      return true;
+    },
     open: (screen, open) => {
       if (!screen.shows("home")) return false;
       const waits = opening.get(screen);
@@ -409,8 +426,9 @@ function whole<Message extends LinkServerMessage>(message: unknown): Message | u
 const NO_HOME: DeviceHome = { rooms: [], doors: [], alarms: [] };
 
 /** A home that nobody hears any more: nothing is said to be closed, dry or empty that was so as the owner went. */
-const unheard = ({ rooms, doors, alarms, ...rest }: DeviceHome, now: number): DeviceHome => ({
+const unheard = ({ rooms, doors, alarms, lights, power: _power, draws: _draws, ...rest }: DeviceHome, now: number): DeviceHome => ({
   ...rest,
+  ...(lights === undefined ? {} : { lights: lights.map(({ id, name }) => ({ id, name })) }),
   rooms: rooms.map(({ who: _who, was: _was, others, ...room }) => ({
     ...room,
     ...(others === undefined ? {} : { others: others.map((one) => (one.now === null ? one : { ...one, lost: one.lost ?? now })) }),

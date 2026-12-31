@@ -26,7 +26,7 @@ import {
 } from "./device-pages.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { HOME_CHART_ASK, HomeChartSchema, type HomeChart } from "./home-charts.js";
-import { DeviceHomeSchema, HomeDaySchema, HomePageSchema, type DeviceHome } from "./home-sensors.js";
+import { DEVICE_SWITCH, DeviceHomeSchema, HomeDaySchema, HomePageSchema, type DeviceHome } from "./home-sensors.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import {
   AcceptMessageSchema,
@@ -78,7 +78,7 @@ export const LINK_DEFAULT_LINE = 512;
 export const LINK_TUNNEL_MAX_BYTES = 64 * 1_024;
 /** One message of a home's sensors, in UTF-8 bytes, and the most that one home takes. */
 export const LINK_HOME_PIECE_BYTES = LINK_MAX_LINE;
-export const LINK_HOME_PIECES_MAX = 20;
+export const LINK_HOME_PIECES_MAX = 22;
 /** The most that one chart takes. */
 export const LINK_CHART_PIECES_MAX = 3;
 export const LINK_HOME_MESSAGE = "n is less than of";
@@ -169,8 +169,8 @@ export const LinkCapabilitySchema = z.discriminatedUnion("cap", [
   bare("remind"),
   bare("live"),
   bare("card"),
-  /** It has pages for the home's sensors, and is told how those are that a person lets it show. `any`: also what Tavi has no word for, and what is comfortable in each room. */
-  cap("home", { any: z.literal(true).optional() }),
+  /** It has pages for the home's sensors, and is told how those are that a person lets it show. `any`: also what Tavi has no word for, and what is comfortable in each room. `things`: also what the home draws, and the lights of its room. */
+  cap("home", { any: z.literal(true).optional(), things: z.literal(true).optional() }),
   /** It has a page for each thing it was asked for, `holds` of them on one at the most, and says which are looked at (`seen`). */
   cap("pages", { holds: z.number().int().min(1).max(DEVICE_PAGE_HOLDS_MAX) }),
   /** It has a manifest, which says what it is: declared last. */
@@ -274,6 +274,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   }),
   /** The person opened the chart of one of the home's readings: its pieces (`chart`) say `id`. */
   z.strictObject({ type: z.literal("open"), id: u32, ...HOME_CHART_ASK }),
+  /** The person switched one of the lights that the home has: that it is so, the next `home` says. */
+  z.strictObject({ type: z.literal("switch"), ...DEVICE_SWITCH }),
   /** What is looked at, as that changes and once it is welcomed: only then is it told its pages. A page counts once it has stayed for a moment. */
   z.strictObject({ type: z.literal("seen"), ...DEVICE_SEEN }),
   /** What a person did with the pages there. */
@@ -378,7 +380,7 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   }),
   /**
    * What it shows of the home's sensors, in place of all it showed: in pieces, one after another from `n` 0 to the last of
-   * `of`, each with whole rooms, doors and alarms in their order. It holds once the last has come. Nothing in it: nothing
+   * `of`, each with whole rooms, doors, alarms and so on in their order. It holds once the last has come. Nothing in it: nothing
    * is to be shown.
    */
   z
@@ -396,6 +398,10 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
       rooms: DeviceHomeSchema.shape.rooms.optional(),
       doors: DeviceHomeSchema.shape.doors.optional(),
       alarms: DeviceHomeSchema.shape.alarms.optional(),
+      power: DeviceHomeSchema.shape.power,
+      draws: DeviceHomeSchema.shape.draws,
+      lightsIn: DeviceHomeSchema.shape.lightsIn,
+      lights: DeviceHomeSchema.shape.lights,
     })
     .refine(({ n, of }) => n < of, LINK_HOME_MESSAGE),
   /** The last day of a reading of the home's that is kept, in place of the one before. */
@@ -446,12 +452,14 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
 export type LinkServerMessage = z.infer<typeof LinkServerMessageSchema>;
 
 type HomePiece = Extract<LinkServerMessage, { readonly type: "home" }>;
-/** What a home is sent as: as few messages of `LINK_HOME_PIECE_BYTES` as hold it, each with whole measures, rooms, doors and alarms. */
+/** What a home is sent as: as few messages of `LINK_HOME_PIECE_BYTES` as hold it, each with whole ones of what it lists. */
 export function linkHomePieces(home: DeviceHome): readonly HomePiece[] {
   // The longest numbers there are, so that a piece is no longer once it is known which of how many it is.
   const none: HomePiece = { type: "home", n: LINK_HOME_PIECES_MAX - 1, of: LINK_HOME_PIECES_MAX };
-  const pieces: HomePiece[] = [{ ...none, ...definedOnly({ kept: home.kept, comfortable: home.comfortable }) }];
-  for (const list of ["measures", "rooms", "doors", "alarms"] as const)
+  const pieces: HomePiece[] = [
+    { ...none, ...definedOnly({ kept: home.kept, comfortable: home.comfortable, power: home.power, lightsIn: home.lightsIn }) },
+  ];
+  for (const list of ["measures", "rooms", "doors", "alarms", "draws", "lights"] as const)
     for (const one of home[list] ?? []) {
       const last = pieces.at(-1) ?? none;
       const longer: HomePiece = { ...last, [list]: [...(last[list] ?? []), one] };

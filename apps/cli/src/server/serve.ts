@@ -85,7 +85,7 @@ import { peersOf } from "../features/device/peers.js";
 import { createHomeLive, type HomeLive } from "../features/device/home-live.js";
 import { createReads } from "../features/device/reads.js";
 import { createHomeScreens, type HomeScreens } from "../features/device/home-screens.js";
-import { HOME_TOOL_ID, opensPageOf, opensPowerOf, registerHomeTool } from "../features/device/home-tool.js";
+import { HOME_TOOL_ID, opensLightsOf, opensPageOf, opensPowerOf, registerHomeTool } from "../features/device/home-tool.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import {
@@ -205,7 +205,8 @@ import { createHomeQuick, type HomeQuick } from "../features/things/quick.js";
 import { POWER_SIGNALS_SOURCE, powerSignalsSource, somebodyIn, type PowerWatch } from "../features/things/power-signals.js";
 import { wordedAway } from "../features/things/worded-by.js";
 import { createHomePower, METERS_QUIET, type HomePower } from "../features/things/power.js";
-import { closedRooms, homeFor } from "../features/things/shared-rooms.js";
+import { kindsOfThings, lightsIn, powerShown } from "../features/things/on-screens.js";
+import { closedRooms, homeFor, withoutRooms } from "../features/things/shared-rooms.js";
 import { createRoomPower, withRoomPower, type RoomPower } from "../features/things/room-power.js";
 import { registerThingsTools, type ThingsToolDependencies } from "../features/things/tools.js";
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
@@ -342,9 +343,13 @@ import {
   SENSOR_EVENT_KINDS,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
+  type DeviceHome,
+  HOME_THINGS_SINCE,
+  isThingPage,
   OTHERS_SINCE,
   pageWithoutOthers,
   withoutOthers,
+  withoutThings,
   type IpcCommand,
   type IpcPayload,
   type RunResult,
@@ -1988,6 +1993,24 @@ function homeHistoryOf(runtime: TaviRuntime): HomeHistory {
   return made;
 }
 
+/** The rooms that are somebody else's than whoever the device answers as. */
+function closedTo(runtime: TaviRuntime, deviceId: string): ReadonlySet<string> {
+  const [home, holder, { isAdmin, isHere }] = [wholeHomes.get(runtime), runtime.holders.of(deviceId), runtime.atHome()];
+  if (home === undefined || (holder !== undefined && isAdmin(holder))) return new Set();
+  return closedRooms(home, holder ?? HOUSEHOLD_PRINCIPAL_ID, isHere);
+}
+/** And the home as its screen may have it. */
+function homeOn(runtime: TaviRuntime, deviceId: string): Home | undefined {
+  const home = wholeHomes.get(runtime);
+  return home === undefined ? undefined : withoutRooms(home, closedTo(runtime, deviceId));
+}
+
+/** The lights of the room that the device stands in. */
+function lightsBeside(runtime: TaviRuntime, deviceId: string): Pick<DeviceHome, "lights" | "lightsIn"> {
+  const home = homeOn(runtime, deviceId);
+  return home === undefined ? {} : lightsIn(homeThingsOf(runtime).things, home, runtime.devices.get(deviceId)?.area ?? undefined);
+}
+
 /** What the screens of each owner's devices show of the home's sensors. */
 const homeScreens = new WeakMap<TaviRuntime, HomeScreens>();
 function homeScreensOf(runtime: TaviRuntime): HomeScreens {
@@ -2007,10 +2030,18 @@ function homeScreensOf(runtime: TaviRuntime): HomeScreens {
       },
       zoneOf: async (workspaceId) => await deviceReader(runtime).zoneOf(workspaceId),
       quietHoursOf: async (workspaceId) => await deviceQuietHoursOf(runtime, workspaceId),
-      closedTo: (deviceId) => {
-        const [home, holder, { isAdmin, isHere }] = [wholeHomes.get(runtime), runtime.holders.of(deviceId), runtime.atHome()];
-        if (home === undefined || (holder !== undefined && isAdmin(holder))) return new Set();
-        return closedRooms(home, holder ?? HOUSEHOLD_PRINCIPAL_ID, isHere);
+      closedTo: (deviceId) => closedTo(runtime, deviceId),
+      things: {
+        lights: (deviceId) => lightsBeside(runtime, deviceId),
+        power: (deviceId, used) => {
+          const home = homeOn(runtime, deviceId);
+          return home === undefined ? {} : powerShown(home, homeThingsOf(runtime).power.watts, used);
+        },
+        used: async (deviceId, workspaceId) => {
+          const { home: { today, usual } = {} } = await powerNow(runtime, workspaceId, homeOn(runtime, deviceId));
+          return definedOnly({ today, usual });
+        },
+        onChange: (listener) => void homeThingsOf(runtime).things.onChange(listener),
       },
       warn: (message, fields) => runtime.logger.warn(message, fields),
     });
@@ -2040,6 +2071,12 @@ function homeLiveOf(runtime: TaviRuntime): HomeLive {
   return made;
 }
 
+/** The home as a device that speaks `protocolVersion` is told of it. */
+const homeIn = (protocolVersion: number, home: DeviceHome): DeviceHome => {
+  const its = protocolVersion < HOME_THINGS_SINCE ? withoutThings(home) : home;
+  return protocolVersion < OTHERS_SINCE ? withoutOthers(its) : its;
+};
+
 /** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.home`, `device.card`) and have it do (`device.say`, `device.show`), and the pictures its own chat asks for. */
 function watchNamedDevice(
   runtime: TaviRuntime,
@@ -2052,6 +2089,8 @@ function watchNamedDevice(
   screen: () => boolean,
   /** And one with the pages of a home's sensors. */
   pages: () => boolean,
+  /** And with those of what the home draws and of the lights of its room. */
+  lights: () => boolean,
   /** How many things a page of its screen has room for, where it has pages for what is asked. */
   holds: () => number | undefined,
   camera: DeviceCamera,
@@ -2110,10 +2149,10 @@ function watchNamedDevice(
                     connection.sendEvent(subscriptionId, {
                       ...envelope(),
                       kind: "device.home",
-                      ...(protocolVersion < OTHERS_SINCE ? withoutOthers(home) : home),
+                      ...homeIn(protocolVersion, home),
                     }),
                   {
-                    has: pages,
+                    has: (page) => (isThingPage(page) ? protocolVersion >= HOME_THINGS_SINCE && lights() : pages()),
                     open: (page) =>
                       connection.sendEvent(subscriptionId, {
                         ...envelope(),
@@ -3359,6 +3398,13 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
     opensPower: async (context, room) => {
       const deviceId = await deviceOfTurn(runtime, context);
       return deviceId === undefined ? undefined : await opensPowerOf(homeScreensOf(runtime), context, { deviceId, room });
+    },
+    opensLights: async (context) => {
+      const deviceId = await deviceOfTurn(runtime, context);
+      // A room with none has no page of them.
+      return deviceId === undefined || lightsBeside(runtime, deviceId).lights === undefined
+        ? undefined
+        : opensLightsOf(homeScreensOf(runtime), context, deviceId);
     },
   });
 }
@@ -6311,7 +6357,11 @@ async function dispatchCommand(
         now: () => runtime.clock.now(),
         home: async () => {
           const { home } = (await repositories.workspaceSettings.get(state.target.workspaceId)).settings;
-          return { home: home === undefined ? undefined : withRoomPower(placesOf(home), home), reads: await sensorsOn(runtime) };
+          return {
+            home: home === undefined ? undefined : withRoomPower(placesOf(home), home),
+            reads: await sensorsOn(runtime),
+            gives: kindsOfThings(home),
+          };
         },
         changeHome: async (edit) => {
           await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), (home) => sensorsEdited(home, edit));
@@ -7009,6 +7059,7 @@ async function dispatchCommand(
                   protocolVersion,
                   () => sensorStateOf(named).cardsTaken,
                   () => sensorStateOf(named).homeTaken,
+                  () => sensorStateOf(named).thingsTaken,
                   () => sensorStateOf(named).pagesHold,
                   deviceCameraOf(named),
                   withCamera ? cameras : [],
@@ -7037,8 +7088,17 @@ async function dispatchCommand(
               },
               takeFaults: async ({ action: _action, part = null, ...piece }) => await faultsOf(runtime).taken(named.id, part, piece),
               chart: async ({ action: _action, ...chart }) => await homeScreensOf(runtime).chart(named.id, workspaceId, chart),
+              switchLight: async ({ light, on }) => {
+                // Only what it shows is switched there.
+                if (!homeScreensOf(runtime).shows(named.id, workspaceId, "lights")) return false;
+                const principalId = runtime.holders.of(named.id);
+                if (principalId === undefined) return false;
+                const chat = async (): Promise<string | undefined> => await deviceChatOf(deviceChats, named, workspaceId, principalId);
+                return await homeThingsOf(runtime).quick.atScreen({ workspaceId, principalId, deviceId: named.id }, chat, light, on);
+              },
               ...pagesOn(named.id),
               pagesHoldChanged: () => runtime.devicePages.holdsChanged(named.id),
+              thingsTakenChanged: () => homeScreensOf(runtime).pagesChanged(),
               takeSetting: async ({ action: _action, part = null, ...said }) => await settingsOf(runtime).said(named.id, part, said),
               loudness: async (change) => {
                 const device = named.record();

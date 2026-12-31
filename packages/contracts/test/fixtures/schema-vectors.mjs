@@ -244,6 +244,13 @@ export const SCHEMA_VECTORS = {
       value: { action: "seen", things: [4], light: "lit" },
       valid: true,
     },
+    {
+      name: "a light switched at the device (device protocol 21; a connection below it that sends it is refused INVALID_INPUT)",
+      schema: "DevicePayload",
+      value: { action: "switch", light: 7, on: true },
+      valid: true,
+    },
+    { name: "a light switched by its name", schema: "DevicePayload", value: { action: "switch", light: "Ceiling", on: true }, valid: false },
     { name: "a page put back", schema: "DevicePayload", value: { action: "arrange", do: "back", page: 3 }, valid: true },
     { name: "an empty page that is up", schema: "DevicePayload", value: { action: "arrange", do: "new" }, valid: true },
     { name: "a screen with room for four things on a page", schema: "DevicePayload", value: { action: "display", capabilities, pages: 4 }, valid: true },

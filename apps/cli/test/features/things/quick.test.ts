@@ -1,5 +1,6 @@
 import type { Home, ThingDescription, ToolRule } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
+import { sha256Hex } from "@tavi/node-kit";
 import { delay, fakeLamp, fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -173,6 +174,62 @@ describe("a plain sentence at a board", () => {
     const answer = answerOf(await says("включи осветлението"));
     expect(answer.locale).toBe("bg");
     expect(await answer.line).toBe("Готово: Hall lamp.");
+  });
+});
+
+describe("a finger on a light on a board's screen", () => {
+  const who = { workspaceId: "w", principalId: "p", deviceId: "hall" };
+  const chat = async (): Promise<string> => "chat-1";
+  const NUMBER = 1;
+  const lightOf = (id: string): number => Number.parseInt(sha256Hex(id).slice(0, 8), 16);
+
+  it("switches it at once, for a member too, and is undone by a word to the same board", async () => {
+    const { quick, isOn, onSet, says } = await house({ isAdmin: false });
+    expect(await quick.atScreen(who, chat, lightOf("fake:home/1"), true)).toBe(true);
+    await vi.waitFor(() => expect(isOn(1)).toBe(true));
+    expect(onSet).toHaveBeenCalledTimes(1);
+    expect(await answerOf(await says("undo that")).line).toBe("Done: Hall lamp.");
+    expect(isOn(1)).toBe(false);
+  });
+
+  it("switches nothing of another room, of a room that is somebody else's, or that somebody is asked about", async () => {
+    const { quick, fake } = await house();
+    const kitchen = await house({ here: "Kitchen" });
+    const closed = await house({ closed: "Hall" });
+    for (const [at, number] of [
+      [quick, lightOf("fake:home/2")],
+      [quick, NUMBER],
+      [kitchen.quick, lightOf("fake:home/3")],
+      [closed.quick, lightOf("fake:home/1")],
+    ] as const)
+      expect(await at.atScreen(who, chat, number, true)).toBe(false);
+    expect([fake.sent, kitchen.fake.sent, closed.fake.sent]).toEqual([[], [], []]);
+  });
+
+  it("goes by the rules of whoever the board answers as, and by what its chat may use", async () => {
+    const rules = [
+      { ruleId: "r", workspaceId: "w", toolPattern: "home.set", decision: "deny", createdAt: "2026-01-01T00:00:00.000Z" } as never,
+    ];
+    for (const more of [{ rules }, { isOffered: false }]) {
+      const { quick, fake } = await house(more);
+      expect(await quick.atScreen(who, chat, lightOf("fake:home/1"), true)).toBe(false);
+      expect(fake.sent).toEqual([]);
+    }
+  });
+});
+
+describe("two touches of one light", () => {
+  it("are told to it in their order, however long the first is judged", async () => {
+    const { quick, fake } = await house();
+    const light = Number.parseInt(sha256Hex("fake:home/1").slice(0, 8), 16);
+    const who = { workspaceId: "w", principalId: "p", deviceId: "hall" };
+    const slow = async (): Promise<string> => {
+      await delay(30);
+      return "chat-1";
+    };
+    const both = [quick.atScreen(who, slow, light, true), quick.atScreen(who, async () => "chat-1", light, false)];
+    expect(await Promise.all(both)).toEqual([true, true]);
+    await vi.waitFor(() => expect(fake.sent.map(({ value }) => value)).toEqual([true, false]));
   });
 });
 

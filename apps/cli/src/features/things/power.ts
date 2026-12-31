@@ -64,6 +64,8 @@ export interface HomePower {
   drawn(id: string, part: string): void;
   /** What `home` draws and drew, by the days of `zone`. */
   report(workspaceId: string, home: Home | undefined, zone: string): Promise<ThingsPower>;
+  /** What it draws now, in watts: undefined where it does not say, or does not answer. */
+  watts(thing: HomeThing): number | undefined;
   /** What each of `meters` drew from `from` on, in milliwatts: undefined where it could not be read. */
   drew(
     workspaceId: string,
@@ -197,6 +199,7 @@ export function createHomePower({ things, store, recorder, monotonicMs, warn, ti
         })),
       };
     },
+    watts: wattsOf,
     async drew(workspaceId, meters, from, step) {
       const all = await Promise.all(
         meters.map(async ({ sensor }) => await history.stretches(workspaceId, { sensor, is: "power" }, from, step)),

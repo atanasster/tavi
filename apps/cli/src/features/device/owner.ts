@@ -274,10 +274,14 @@ export interface DeviceCommandDependencies {
   readonly answerCard?: (cardId: string, answer: DeviceCardAnswer) => Promise<boolean>;
   /** The chart of one of the home's readings that a named device's screen shows; absent for a device with no such screen. */
   readonly chart?: (ask: Extract<DevicePayload, { readonly action: "chart" }>) => Promise<HomeChart>;
+  /** Switches a light that a named device's screen shows, as the person there wants it: false where it shows no such one. */
+  readonly switchLight?: (wanted: Extract<DevicePayload, { readonly action: "switch" }>) => Promise<boolean>;
   /** What is looked at on its pages, and what the person did with these there: false where it has none such. */
   readonly seen?: (seen: Extract<DevicePayload, { readonly action: "seen" }>) => boolean;
   /** And that one has room for another number of things, or that it has pages, or none, from now on. */
   readonly pagesHoldChanged?: () => void;
+  /** Or that it has the pages of what the home draws and of its room's lights, or has them no more. */
+  readonly thingsTakenChanged?: () => void;
   readonly arrange?: (arrange: Extract<DevicePayload, { readonly action: "arrange" }>) => boolean;
   /** What somebody says of the pages there. */
   readonly pageSaid?: {
@@ -455,6 +459,11 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       deps.sensors.hintsTaken = input.capabilities.hints === true;
       deps.sensors.cardsTaken = input.capabilities.cards === true;
       deps.sensors.homeTaken = input.capabilities.home === true;
+      const takesThings = input.capabilities.things === true;
+      if (deps.sensors.thingsTaken !== takesThings) {
+        deps.sensors.thingsTaken = takesThings;
+        deps.thingsTakenChanged?.();
+      }
       if (deps.sensors.pagesHold !== input.capabilities.pages) {
         deps.sensors.pagesHold = input.capabilities.pages;
         deps.pagesHoldChanged?.();
@@ -511,6 +520,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "accept" || input.action === "progress" || input.action === "result")
     return { ok: true, result: { recorded: deps.answerCall?.(input) ?? false } };
   if (input.action === "chart") return { ok: true, result: (await deps.chart?.(input)) ?? {} };
+  if (input.action === "switch") return { ok: true, result: { taken: (await deps.switchLight?.(input)) ?? false } };
   if (input.action === "seen") return { ok: true, result: { taken: deps.seen?.(input) ?? false } };
   if (input.action === "arrange") return { ok: true, result: { taken: deps.arrange?.(input) ?? false } };
   if (input.action === "catalog") return { ok: true, result: { recorded: deps.takeCatalog?.(input) ?? false } };

@@ -90,7 +90,7 @@ async function planted(more: readonly object[] = []) {
         return changes.map(({ value }) => ({ how: "said", value, status: "applied" }));
       },
     },
-    home: async () => ({ home, reads: true }),
+    home: async () => ({ home, reads: true, gives: [] }),
     changeHome: async (edit) => void (home = edit(home)),
     call: async (_device, _board, tool) => {
       calls.push(tool);
@@ -122,6 +122,7 @@ async function planted(more: readonly object[] = []) {
   let taken: readonly HomeHistoryStretch[] = [];
   const screens = createHomeScreens({
     closedTo: () => new Set(),
+    things: { lights: () => ({}), power: () => ({}), used: async () => ({}), onChange: () => undefined },
     history: {
       stretches: async (_workspace, of) => {
         const written = hub.recorder.take().filter(({ sensor, is }) => sensor === of.sensor && is === of.is);
@@ -143,7 +144,12 @@ async function planted(more: readonly object[] = []) {
 /** What a board is sent of a home; `any`: it has pages for what Tavi has no word for. */
 function sent(home: DeviceHome, any: boolean, page?: HomePage): readonly LinkServerMessage[] {
   const got: LinkServerMessage[] = [];
-  const board = { shows: () => true, takesAny: () => any, send: (message: LinkServerMessage) => (got.push(message), true) };
+  const board = {
+    shows: () => true,
+    takesAny: () => any,
+    takesThings: () => true,
+    send: (message: LinkServerMessage) => (got.push(message), true),
+  };
   const screens = boardScreens({
     ...{ onCard: () => {}, onPage: () => {}, onAsks: () => {}, log: () => {}, ask: (async () => undefined) as never },
     ...{ screens: () => [board], nowMs: () => 0, wallMs: () => AT },

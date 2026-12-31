@@ -141,7 +141,7 @@
   "sessionAbout": "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. The session also uses what device protocol 10 added: an utterance's source, answered ignored, and a device.hints event. oldestSession: the same opening in the oldest version the owner takes (device.json's minProtocolVersion), answered in that version, its events in the same envelope, and a field a later version added (source, capabilities.hints) refused INVALID_INPUT. screenSession: a screen renderer's connection, whose hello says client display (device protocol 10 and later): a request that is not device display, device input or unsubscribe is answered NOT_AUTHORIZED, before it attaches. refusedHellos: a hello naming a version outside that range, which the owner answers by closing the connection. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
   "files": {
     "device.json": {
-      "protocolVersion": 20,
+      "protocolVersion": 21,
       "minProtocolVersion": 9,
       "sessionId": "dev-session-1",
       "endpoint": "/run/tavi-device/device.sock",
@@ -158,11 +158,11 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 20,
+        "protocolVersion": 21,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":20,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":21,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
     },
     {
       "from": "owner",
@@ -170,14 +170,14 @@
       "valid": true,
       "frame": {
         "type": "ready",
-        "protocolVersion": 20,
+        "protocolVersion": 21,
         "sessionId": "dev-session-1",
         "features": [
           "device",
           "unsubscribe"
         ]
       },
-      "line": "{\"type\":\"ready\",\"protocolVersion\":20,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+      "line": "{\"type\":\"ready\",\"protocolVersion\":21,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
     },
     {
       "from": "device",
@@ -492,6 +492,25 @@
               23.5
             ]
           },
+          "power": {
+            "watts": 1948,
+            "today": 4.21,
+            "usual": 3.8
+          },
+          "draws": [
+            {
+              "name": "Radiator",
+              "watts": 1840
+            }
+          ],
+          "lightsIn": "Kitchen",
+          "lights": [
+            {
+              "id": 7,
+              "name": "Ceiling",
+              "on": false
+            }
+          ],
           "days": [
             {
               "room": "Kitchen",
@@ -550,7 +569,7 @@
           ]
         }
       },
-      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":5,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.home\",\"rooms\":[{\"name\":\"Kitchen\",\"picture\":\"pot\",\"temperature\":21.4,\"lost\":{\"temperature\":1796544000},\"who\":\"nobody\",\"was\":\"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}],\"doors\":[{\"name\":\"Front door\",\"open\":true,\"since\":1796544000}],\"alarms\":[{\"name\":\"Under the sink\",\"is\":\"water\",\"state\":\"fine\",\"heard\":1796544000,\"battery\":80}],\"kept\":[\"temperature\"],\"comfortable\":{\"temperature\":[20,23.5]},\"days\":[{\"room\":\"Kitchen\",\"reading\":\"temperature\",\"day\":[null,null,null,null,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247]}]}}"
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":5,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.home\",\"rooms\":[{\"name\":\"Kitchen\",\"picture\":\"pot\",\"temperature\":21.4,\"lost\":{\"temperature\":1796544000},\"who\":\"nobody\",\"was\":\"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}],\"doors\":[{\"name\":\"Front door\",\"open\":true,\"since\":1796544000}],\"alarms\":[{\"name\":\"Under the sink\",\"is\":\"water\",\"state\":\"fine\",\"heard\":1796544000,\"battery\":80}],\"kept\":[\"temperature\"],\"comfortable\":{\"temperature\":[20,23.5]},\"power\":{\"watts\":1948,\"today\":4.21,\"usual\":3.8},\"draws\":[{\"name\":\"Radiator\",\"watts\":1840}],\"lightsIn\":\"Kitchen\",\"lights\":[{\"id\":7,\"name\":\"Ceiling\",\"on\":false}],\"days\":[{\"room\":\"Kitchen\",\"reading\":\"temperature\",\"day\":[null,null,null,null,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247]}]}}"
     },
     {
       "from": "owner",
@@ -710,6 +729,36 @@
         }
       },
       "line": "{\"type\":\"response\",\"requestId\":\"p2\",\"ok\":true,\"result\":{\"taken\":true}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "t1",
+        "command": "device",
+        "payload": {
+          "action": "switch",
+          "light": 7,
+          "on": true
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"t1\",\"command\":\"device\",\"payload\":{\"action\":\"switch\",\"light\":7,\"on\":true}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "t1",
+        "ok": true,
+        "result": {
+          "taken": true
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"t1\",\"ok\":true,\"result\":{\"taken\":true}}"
     },
     {
       "from": "device",
@@ -1648,6 +1697,37 @@
       "valid": true,
       "frame": {
         "type": "request",
+        "requestId": "t1",
+        "command": "device",
+        "payload": {
+          "action": "switch",
+          "light": 7,
+          "on": true
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"t1\",\"command\":\"device\",\"payload\":{\"action\":\"switch\",\"light\":7,\"on\":true}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "t1",
+        "ok": false,
+        "error": {
+          "code": "INVALID_INPUT",
+          "message": "light is device protocol 21; this connection agreed 9"
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"t1\",\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"light is device protocol 21; this connection agreed 9\"}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
         "requestId": "a1",
         "command": "device",
         "payload": {
@@ -1822,12 +1902,12 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 20,
+        "protocolVersion": 21,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1",
         "client": "display"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":20,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\",\"client\":\"display\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":21,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\",\"client\":\"display\"}"
     },
     {
       "from": "owner",
@@ -1835,14 +1915,14 @@
       "valid": true,
       "frame": {
         "type": "ready",
-        "protocolVersion": 20,
+        "protocolVersion": 21,
         "sessionId": "dev-session-1",
         "features": [
           "device",
           "unsubscribe"
         ]
       },
-      "line": "{\"type\":\"ready\",\"protocolVersion\":20,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+      "line": "{\"type\":\"ready\",\"protocolVersion\":21,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
     },
     {
       "from": "device",
@@ -1893,11 +1973,11 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 21,
+        "protocolVersion": 22,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":21,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":22,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
     }
   ],
   "tooLong": {

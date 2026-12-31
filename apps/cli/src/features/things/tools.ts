@@ -31,7 +31,7 @@ import {
   type ThingsAsking,
 } from "./asking.js";
 import { FIRST_CALL_ID, THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "./ids.js";
-import { thingsOf } from "./meant.js";
+import { roomCalled, thingsOf } from "./meant.js";
 import type { HomeThings } from "./owner.js";
 
 /**
@@ -48,8 +48,10 @@ export interface ThingsToolDependencies {
   readonly deviceOf: (context: InvocationContext) => Promise<string | undefined>;
   /** What the home draws and drew. */
   readonly power: (home: Home) => Promise<ThingsPower>;
-  /** Opens the page of what a room draws on the screen of the device whose own chat asks, and says which it opened. */
-  readonly opensPower?: (context: InvocationContext, room: string) => Promise<string | undefined>;
+  /** Opens the page of what the home draws, or a room of it, on the screen of the device whose own chat asks, and says which it opened. */
+  readonly opensPower?: (context: InvocationContext, room: string | undefined) => Promise<string | undefined>;
+  /** And that of the lights of the room that the device stands in. */
+  readonly opensLights?: (context: InvocationContext) => Promise<string | undefined>;
 }
 
 /** So many chats are remembered between the step they are offered the tools in and its calls. */
@@ -61,7 +63,7 @@ const byOf = ({ chatTaskId, runId, principalId }: InvocationContext): string => 
 
 export function registerThingsTools(
   registry: ToolRegistry,
-  { things, asker, onSet, deviceOf, power, opensPower }: ThingsToolDependencies,
+  { things, asker, onSet, deviceOf, power, opensPower, opensLights }: ThingsToolDependencies,
 ): void {
   /** Who asked last in each chat, for the calls of that step to be judged by. */
   const askers = new Map<string, ThingsAsker>();
@@ -103,7 +105,7 @@ export function registerThingsTools(
     sink: "none",
     version: "1.0.0",
     description:
-      'The lights, plugs, switches and meters of the person\'s home, by room: which are on, how bright, and what each draws now. Use it for "what is on?", "is the heater on?", and for the names home.set takes.',
+      'The lights, plugs, switches and meters of the person\'s home, by room: which are on, how bright, and what each draws now. With kind light and no room, or for this device\'s own room, it also opens the page of that room\'s lights on its screen. Use it for "what is on?", "show me the lights", "is the heater on?", and for the names home.set takes.',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: ThingsSchema,
@@ -111,9 +113,18 @@ export function registerThingsTools(
     handler: async ({ input, context }) => {
       const parsed = ThingsSchema.safeParse(input);
       if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
-      const told = toldThings(things, await askerNow(context), parsed.data);
+      const one = await askerNow(context);
+      const told = toldThings(things, one, parsed.data);
       if ("wrong" in told) throw refused("NOT_FOUND", String(told["wrong"]));
-      return told;
+      const { room, kind = "light", thing } = parsed.data;
+      const place = room === undefined ? undefined : roomCalled(one.home, room);
+      // Whoever says no room is shown the lights beside them, though they are told of all.
+      const isHere =
+        room === undefined
+          ? parsed.data.kind === "light" && one.here !== undefined
+          : place !== undefined && !("wrong" in place) && place.name === one.here;
+      const onScreenNow = isHere && kind === "light" && thing === undefined ? await opensLights?.(context) : undefined;
+      return { ...told, ...definedOnly({ onScreenNow }) };
     },
   });
 
@@ -122,7 +133,7 @@ export function registerThingsTools(
     sink: "none",
     version: "1.0.0",
     description:
-      'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Of a room it also opens the page or the chart on this device\'s screen. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?", "show me the living room\'s power".',
+      'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Of the home or a room it also opens the page or the chart on this device\'s screen. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?", "show me the living room\'s power".',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: PowerSchema,
@@ -138,9 +149,10 @@ export function registerThingsTools(
       const told = toldPower(home, await power(home), parsed.data, cardWords(context)("things.power.rest"));
       if ("wrong" in told) throw refused("NOT_FOUND", String(told["wrong"]));
       const { room } = told;
+      const isPage = parsed.data.thing === undefined;
       // It was read for a while: its page is not opened for somebody who did not wait.
       if (signal.aborted) throw refused("CANCELLED", `${THINGS_POWER_TOOL_ID} was cancelled`);
-      const onScreenNow = typeof room === "string" ? await opensPower?.(context, room) : undefined;
+      const onScreenNow = isPage ? await opensPower?.(context, typeof room === "string" ? room : undefined) : undefined;
       return { ...told, ...definedOnly({ onScreenNow }) };
     },
   });

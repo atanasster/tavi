@@ -1715,6 +1715,132 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "power": {
+                  "type": "object",
+                  "properties": {
+                    "watts": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "today": {
+                      "type": "number",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    },
+                    "usual": {
+                      "type": "number",
+                      "minimum": -10000,
+                      "maximum": 10000
+                    }
+                  },
+                  "required": [
+                    "watts"
+                  ],
+                  "additionalProperties": false,
+                  "x-tavi-since": 21
+                },
+                "draws": {
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+                        "maxLength": 64,
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          },
+                          {
+                            "rule": "utf8-bytes",
+                            "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                          }
+                        ]
+                      },
+                      "watts": {
+                        "type": "integer",
+                        "minimum": -1000000,
+                        "maximum": 1000000
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "watts"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "x-tavi-since": 21
+                },
+                "lightsIn": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+                  "maxLength": 64,
+                  "x-tavi-rules": [
+                    {
+                      "rule": "text.whole",
+                      "text": "The string holds no half of a surrogate pair."
+                    },
+                    {
+                      "rule": "utf8-bytes",
+                      "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                    }
+                  ],
+                  "x-tavi-since": 21
+                },
+                "lights": {
+                  "maxItems": 12,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4294967295
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+                        "maxLength": 64,
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          },
+                          {
+                            "rule": "utf8-bytes",
+                            "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                          }
+                        ]
+                      },
+                      "on": {
+                        "type": "boolean"
+                      },
+                      "level": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "x-tavi-since": 21
                 }
               },
               "required": [
@@ -1768,19 +1894,31 @@
                   "const": "device.page"
                 },
                 "page": {
-                  "type": "string",
-                  "enum": [
-                    "house",
-                    "rooms",
-                    "air",
-                    "room",
-                    "line",
-                    "span",
-                    "week",
-                    "rank",
-                    "doors",
-                    "alarms",
-                    "who"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "house",
+                        "rooms",
+                        "air",
+                        "room",
+                        "line",
+                        "span",
+                        "week",
+                        "rank",
+                        "doors",
+                        "alarms",
+                        "who"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "power",
+                        "lights"
+                      ],
+                      "x-tavi-since": 21
+                    }
                   ]
                 },
                 "room": {

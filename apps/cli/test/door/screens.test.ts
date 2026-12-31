@@ -20,7 +20,7 @@ function device() {
   const log: string[] = [];
   const changes = { asks: 0, pages: 0 };
   /** `answer`: what a chart it is asked for is, or undefined as it is away. */
-  const owner = { away: false, recorded: true, answer: undefined as HomeChart | undefined };
+  const owner = { away: false, recorded: true, taken: true, answer: undefined as HomeChart | undefined };
   const wire = { open: true };
   const clock = { ms: 0, wall: NOON };
   const boards: Screen[] = [];
@@ -31,6 +31,7 @@ function device() {
     ask: (async (payload: DevicePayload) => {
       asked.push(payload);
       if (payload.action === "chart") return owner.answer;
+      if (payload.action === "switch") return { taken: owner.taken };
       return owner.away ? undefined : { recorded: owner.recorded };
     }) as never,
     log: (line) => log.push(line),
@@ -40,11 +41,14 @@ function device() {
   });
   const join = (...kinds: LinkCapabilityKind[]) => joinAs(false, ...kinds);
   /** `any`: its pages of the home have also what Tavi has no word for. */
-  const joinAs = (any: boolean, ...kinds: LinkCapabilityKind[]) => {
+  const joinAs = (any: boolean, ...kinds: LinkCapabilityKind[]) => joinWith({ any }, ...kinds);
+  /** `things`: also what the home draws, and the lights of its room. */
+  const joinWith = ({ any = false, things = false }, ...kinds: LinkCapabilityKind[]) => {
     const got: LinkServerMessage[] = [];
     const board = {
       shows: (kind: LinkCapabilityKind) => kinds.includes(kind),
       takesAny: () => any,
+      takesThings: () => things,
       send: (message: LinkServerMessage) => {
         expect(LinkServerMessageSchema.safeParse(message).success).toBe(true);
         if (!wire.open) return false;
@@ -65,7 +69,7 @@ function device() {
     clock.ms += ms;
     clock.wall += ms;
   };
-  return { screens, asked, log, changes, owner, wire, clock, join, joinAs, event, settings, pass, press };
+  return { screens, asked, log, changes, owner, wire, clock, join, joinAs, joinWith, event, settings, pass, press };
 }
 
 const NOTICE = {
@@ -453,6 +457,42 @@ describe("the home's sensors", () => {
     screens.open(other.board, { type: "open", id: 1, ...ask });
     await waitFor(() => other.got.length === 2);
     expect(other.got.at(-1)).toMatchObject({ type: "chart", id: 1 });
+  });
+
+  it("have what the home draws and the lights of the room, on a board with pages for them, and a finger's switch goes to the owner", async () => {
+    const { screens, asked, owner, log, changes, join, joinWith, event } = device();
+    const [mine, before] = [joinWith({ things: true }, "home"), join("home")];
+    const lights = [
+      { id: 7, name: "Ceiling", on: true, level: 60 },
+      { id: 8, name: "Shelf" },
+    ];
+    const drawn = { power: { watts: 1_948, today: 4.21 }, draws: [{ name: "Kettle", watts: 1_840 }], lightsIn: "Hall", lights };
+    event("device.home", { rooms: [], doors: [], alarms: [], ...drawn });
+    expect(mine.got.at(-1)).toMatchObject({ type: "home", ...drawn });
+    expect(JSON.stringify(before.got)).not.toMatch(/watts|lights/u);
+    event("device.page", { page: "lights" });
+    expect(mine.got.at(-1)).toEqual({ type: "page", page: "lights" });
+    expect(before.got.some(({ type }) => type === "page")).toBe(false);
+    expect(changes.pages).toBe(1);
+
+    expect(screens.switched(mine.board, { type: "switch", light: 7, on: false })).toBe(true);
+    expect(screens.switched(before.board, { type: "switch", light: 7, on: false })).toBe(false);
+    expect(asked).toEqual([{ action: "switch", light: 7, on: false }]);
+    owner.taken = false;
+    screens.switched(mine.board, { type: "switch", light: 9, on: true });
+    await waitFor(() => log.length === 1);
+    expect(log[0]).not.toMatch(/Ceiling|Shelf|9/u);
+
+    // Once the owner is away nobody knows which is on, nor what is drawn.
+    screens.lost();
+    expect(mine.got.at(-1)).toMatchObject({
+      lightsIn: "Hall",
+      lights: [
+        { id: 7, name: "Ceiling" },
+        { id: 8, name: "Shelf" },
+      ],
+    });
+    expect(JSON.stringify(mine.got.at(-1))).not.toMatch(/watts|"on"|level/u);
   });
 
   it("are not said to be closed, dry or empty once the owner is away", () => {

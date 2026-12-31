@@ -61,7 +61,7 @@ export const HOME_ALARM_KINDS = ["water", "smoke", "co"] as const satisfies read
 export type HomeAlarmKind = (typeof HOME_ALARM_KINDS)[number];
 
 /** What a person lets a device's screen show, each by itself: anybody in the room can read it. */
-export const HOME_SHOWS = ["temperature", "humidity", "co2", "noise", "doors", "alarms", "presence", "presence-day"] as const;
+export const HOME_SHOWS = ["temperature", "humidity", "co2", "noise", "doors", "alarms", "presence", "presence-day", "lights"] as const;
 export type HomeShow = (typeof HOME_SHOWS)[number] | HomeOtherKind;
 /** These once each: those that Tavi knows in their order, and after them the others as they came. */
 export const showsInOrder = (kinds: readonly HomeShow[]): HomeShow[] => [
@@ -82,6 +82,9 @@ export const DeviceShowsSchema = z
   .array(HomeShowSchema)
   .max(HOME_SHOWS.length + HOME_OTHERS_SHOWN)
   .refine((kinds) => kinds.filter(isOtherKind).length <= HOME_OTHERS_SHOWN, DEVICE_SHOWS_MESSAGE);
+
+/** The device protocol that has what the home draws and the lights of a device's room: an earlier one is sent the home `withoutThings`. */
+export const HOME_THINGS_SINCE = 21;
 
 /** When a screen shows a kind: always, for some minutes once somebody asks for it, or never. */
 export const SCREEN_SHOWS_WHEN = ["always", "asked", "never"] as const;
@@ -109,6 +112,8 @@ export const HOME_ASKED_FOR_MS = 5 * 60_000;
 export const HOME_ROOMS_SHOWN = 12;
 export const HOME_DOORS_MAX = 16;
 export const HOME_ALARMS_MAX = 16;
+export const HOME_LIGHTS_MAX = 12;
+export const HOME_DRAWS_MAX = 8;
 
 export const HOME_NAME_MAX = 32;
 const NAME_BYTES = 64;
@@ -345,6 +350,33 @@ export const HomeAlarmSchema = z.strictObject({
 });
 export type HomeAlarm = z.infer<typeof HomeAlarmSchema>;
 
+/** Whole watts, and kilowatt-hours to the hundredth: less than nothing is what goes back to the grid. */
+export const HOME_WATTS_MOST = 1_000_000;
+export const HOME_KWH_MOST = 10_000;
+const homeWatts = z.number().int().min(-HOME_WATTS_MOST).max(HOME_WATTS_MOST);
+const homeKWh = z.number().min(-HOME_KWH_MOST).max(HOME_KWH_MOST);
+/**
+ * What the home's meters say together: now, today, and what is usual by this time of day. `null`: its meter does not say it now.
+ * With no `usual` that is not known yet, and with no `today` nothing is remembered.
+ */
+export const HomePowerNowSchema = z.strictObject({ watts: homeWatts.nullable(), today: homeKWh.optional(), usual: homeKWh.optional() });
+export type HomePowerNow = z.infer<typeof HomePowerNowSchema>;
+/** One thing that draws something now. */
+export const HomeDrawSchema = z.strictObject({ name: HomeNameSchema, watts: homeWatts });
+export type HomeDraw = z.infer<typeof HomeDrawSchema>;
+/** One light of the room that the device stands in, by a number that it is switched by (`DEVICE_SWITCH`). */
+export const HomeLightSchema = z.strictObject({
+  id: z.number().int().min(1).max(4_294_967_295),
+  name: HomeNameSchema,
+  /** Absent where it does not answer, or did not say yet. */
+  on: z.boolean().optional(),
+  /** How bright, of one that is on and can be dimmed. */
+  level: z.number().int().min(1).max(100).optional(),
+});
+export type HomeLight = z.infer<typeof HomeLightSchema>;
+/** What a person at a screen switches: one light that it shows. */
+export const DEVICE_SWITCH = { light: HomeLightSchema.shape.id, on: z.boolean() } as const;
+
 export const HOME_KEPT_MESSAGE = "each kind of reading is kept once";
 
 /** How another kind of reading is said on a screen: what it is called there, and its unit as people write it. */
@@ -375,8 +407,19 @@ export const DeviceHomeSchema = z.strictObject({
     .array(HomeDaySchema)
     .max(HOME_ROOMS_SHOWN * (HOME_READING_KINDS.length + HOME_OTHERS_SHOWN))
     .optional(),
+  power: sinceDeviceProtocol(HOME_THINGS_SINCE, HomePowerNowSchema.optional()),
+  /** What draws the most now, the most of all first. */
+  draws: sinceDeviceProtocol(HOME_THINGS_SINCE, z.array(HomeDrawSchema).max(HOME_DRAWS_MAX).optional()),
+  /** The room that the lights are of. */
+  lightsIn: sinceDeviceProtocol(HOME_THINGS_SINCE, HomeNameSchema.optional()),
+  lights: sinceDeviceProtocol(HOME_THINGS_SINCE, z.array(HomeLightSchema).max(HOME_LIGHTS_MAX).optional()),
 });
 export type DeviceHome = z.infer<typeof DeviceHomeSchema>;
+
+/** The home for a screen from before there were pages for what it draws and for its lights. */
+export function withoutThings({ power: _power, draws: _draws, lightsIn: _in, lights: _lights, ...home }: DeviceHome): DeviceHome {
+  return home;
+}
 
 /** The home for a screen that knows only the readings that Tavi has a word for, from before there were others: none is left with nothing in it. */
 export function withoutOthers({ measures: _measures, rooms, kept, days, ...home }: DeviceHome): DeviceHome {
@@ -393,13 +436,16 @@ export function withoutOthers({ measures: _measures, rooms, kept, days, ...home 
 
 /** The pages of a home that a device may be told to open: each as `HomePageSchema` says it. */
 export const HOME_PAGES = ["house", "rooms", "air", "room", "line", "span", "week", "rank", "doors", "alarms", "who"] as const;
+/** And those that a device has from `HOME_THINGS_SINCE` on: what the home draws, and the lights of its room. */
+export const HOME_THING_PAGES = ["power", "lights"] as const;
+export const isThingPage = ({ page }: Pick<HomePage, "page">): boolean => (HOME_THING_PAGES as readonly string[]).includes(page);
 /**
  * The page that answers what a person just asked: `room` one room, `line` a day of one of its readings, `span` its last 7 or
  * 30 days, `week` its usual week, and `rank` how warm the rooms are beside each other. A device with no room of that name, or
  * no such reading, leaves up what it shows.
  */
 export const HomePageSchema = z.strictObject({
-  page: z.enum(HOME_PAGES),
+  page: z.union([z.enum(HOME_PAGES), sinceDeviceProtocol(HOME_THINGS_SINCE, z.enum(HOME_THING_PAGES))]),
   room: HomeNameSchema.optional(),
   reading: HomeToldKindSchema.optional(),
   /** Of a `line`, the day so many days ago; absent, the last 24 hours. */

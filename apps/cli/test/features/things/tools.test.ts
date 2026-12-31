@@ -4,7 +4,7 @@ import { fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { figureChoices } from "../../../src/features/device/answer-figures.js";
-import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID } from "../../../src/features/things/ids.js";
+import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../../../src/features/things/ids.js";
 import { createHomeThings, THING_UNDO_MS } from "../../../src/features/things/owner.js";
 import { registerThingsTools } from "../../../src/features/things/tools.js";
 
@@ -26,7 +26,7 @@ const OFFER = { workspaceId: "default", principalId: "operator", taskId: "chat" 
 async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
   const power: { now: ThingsPower } = { now: { places: [], rooms: [], things: [] } };
   const clock = { nowMs: 1_000 };
-  const opened: string[] = [];
+  const opened: (string | undefined)[] = [];
   const things = createHomeThings({ monotonicMs: () => clock.nowMs, warn: () => undefined });
   const fake = fakeThings(
     "fake:home",
@@ -38,12 +38,16 @@ async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
   const home: { now: Home } = { now: { rooms: [{ id: "r1", name: "Kitchen" }], things: [...plugs] } };
   registerThingsTools(tools, {
     things,
-    asker: async () => ({ home: home.now, isAdmin: true, tellsPower }),
+    asker: async () => ({ home: home.now, here: "Kitchen", isAdmin: true, tellsPower }),
     deviceOf: async () => undefined,
     power: async () => power.now,
     opensPower: async (_context, room) => {
       opened.push(room);
-      return `the page of ${room}`;
+      return room === undefined ? "all of it" : `the page of ${room}`;
+    },
+    opensLights: async () => {
+      opened.push("lights");
+      return "the lights";
     },
   });
   const tool = tools.get(THINGS_SET_TOOL_ID);
@@ -203,13 +207,22 @@ describe("home.power", () => {
     ]);
   });
 
-  it("opens the page of a room on the screen of the device that asks, and of nothing else", async () => {
+  it("opens the page of the home or a room on the screen of the device that asks, and of no one thing", async () => {
     const { asks, opened } = await measured();
     expect(await asks({ room: "the kitchen" })).toMatchObject({ onScreenNow: "the page of Kitchen" });
-    expect(await asks({})).not.toHaveProperty("onScreenNow");
+    expect(await asks({})).toMatchObject({ onScreenNow: "all of it" });
     expect(await asks({ thing: "washer" })).not.toHaveProperty("onScreenNow");
     await expect(asks({ room: "the kitchen" }, AbortSignal.abort())).rejects.toThrow("cancelled");
-    expect(opened).toEqual(["Kitchen"]);
+    expect(opened).toEqual(["Kitchen", undefined]);
+  });
+
+  it("opens the lights beside a device whose room is asked for, or where only lights are, and no other room's", async () => {
+    const { opened, tools } = await kitchen([plug(1)]);
+    const asks = async (input: unknown): Promise<unknown> => await tools.get(THINGS_TOOL_ID)?.handler({ input, context } as never);
+    for (const input of [{ room: "kitchen" }, { kind: "light" }]) expect(await asks(input)).toMatchObject({ onScreenNow: "the lights" });
+    expect(opened).toEqual(["lights", "lights"]);
+    for (const input of [{}, { kind: "plug" }, { room: "kitchen", kind: "plug" }])
+      expect(await asks(input)).not.toHaveProperty("onScreenNow");
   });
 
   it("names all that draws, with the rest as one, also while the meter of the whole home does not say it", async () => {

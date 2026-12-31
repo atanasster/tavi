@@ -5,6 +5,7 @@ import { callAccept, callProgress, callResult, catalogPiece } from "./device-cal
 import { faultPiece } from "./device-faults.js";
 import { settingApplied } from "./device-settings.js";
 import { HOME_CHART_ASK, HomeChartSchema } from "./home-charts.js";
+import { DEVICE_SWITCH, HOME_THINGS_SINCE } from "./home-sensors.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { utf8Bytes } from "./content-label.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
@@ -46,7 +47,13 @@ import { RecognitionHintsSchema } from "./recognition-hints.js";
 
 /** The payload fields a later device protocol version added, by action and the version: refused from a connection below it. */
 export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  settings: { "capabilities.hints": 10, "capabilities.cards": 13, "capabilities.manifests": 14, "capabilities.pages": 17 },
+  settings: {
+    "capabilities.hints": 10,
+    "capabilities.cards": 13,
+    "capabilities.manifests": 14,
+    "capabilities.pages": 17,
+    "capabilities.things": HOME_THINGS_SINCE,
+  },
   wake: { source: 10 },
   utterance: { source: 10, typed: 15 },
   partial: { source: 10 },
@@ -63,6 +70,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   card: { cardId: 13 },
   manifest: { text: 14 },
   chart: { reading: 16 },
+  switch: { light: HOME_THINGS_SINCE },
   seen: { light: 17 },
   arrange: { do: 17 },
   watch: { "cameras.source": 14 },
@@ -928,6 +936,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   sinceDeviceProtocol(13, z.strictObject({ action: z.literal("card"), cardId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_CARD_ANSWERS) })),
   /** The person at a named device opened the chart of one of the home's readings that its screen shows (device protocol 16). */
   sinceDeviceProtocol(16, z.strictObject({ action: z.literal("chart"), ...HOME_CHART_ASK })),
+  /** The person at a named device switched one of the lights that its screen shows (device protocol 21): done where nobody has to be asked. */
+  sinceDeviceProtocol(HOME_THINGS_SINCE, z.strictObject({ action: z.literal("switch"), ...DEVICE_SWITCH })),
   /** What is looked at on the device's screens, and how these are (device protocol 17): only that is read, and it is kept nowhere. */
   sinceDeviceProtocol(17, z.strictObject({ action: z.literal("seen"), ...DEVICE_SEEN })),
   /** What the person at the device did with its pages (device protocol 17): answered once the list (`device.pages`) says so. */
@@ -980,6 +990,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
         cards: sinceDeviceProtocol(13, z.boolean().optional()),
         /** Device protocol 16: it has a screen with the pages of a home's sensors, which can be told to open one (`device.page`). */
         home: sinceDeviceProtocol(16, z.boolean().optional()),
+        /** Device protocol 21: that screen has the pages of what the home draws and of the lights of its room too. */
+        things: sinceDeviceProtocol(HOME_THINGS_SINCE, z.boolean().optional()),
         /** Device protocol 17: it has a page for each thing it was asked for, and so many of them on one at the most (`device.pages`). */
         pages: sinceDeviceProtocol(17, z.number().int().min(1).max(DEVICE_PAGE_HOLDS_MAX).optional()),
         /** Device protocol 14: the manifests it has, one for each board that has one. The answer says which to send (`device manifest`). */
@@ -1246,6 +1258,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   notice: DeviceNoticeResultSchema,
   card: DeviceCardResultSchema,
   chart: HomeChartSchema,
+  switch: DevicePagesResultSchema,
   seen: DevicePagesResultSchema,
   arrange: DevicePagesResultSchema,
   accept: DeviceCallAnswerResultSchema,
@@ -1297,10 +1310,12 @@ export const DEVICE_ANSWER_SCHEMAS = {
  * - 19: how a sensor of a device's own is that says a state and no number, a door, a leak or somebody's presence
  *   (`device sensor` of the kind `device.state`).
  * - 20: the faults a device says it has, of the lists its manifest declares (`device faults`).
+ * - 21: what the home draws, and the lights of the room that a device stands in (`device.home`'s `power`, `draws` and `lights`),
+ *   with a page for each (`device.page`), and one of those lights switched there (`device switch`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 20;
+export const DEVICE_PROTOCOL_VERSION = 21;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

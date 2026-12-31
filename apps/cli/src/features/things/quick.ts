@@ -1,7 +1,8 @@
 import { evaluateGate, type FirstCall, type ToolRule } from "@tavi/contracts";
 import { coreIn, loadCoreLocales } from "@tavi/contracts/locales/core-server";
-import type { Locale } from "@tavi/contracts/i18n";
+import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import { errorMessage } from "@tavi/contracts/util";
+import { serialLock, type SerialLock } from "@tavi/node-kit";
 
 import {
   assessChange,
@@ -17,6 +18,7 @@ import {
 import { THINGS_SET_TOOL_ID } from "./ids.js";
 import type { ThingsMeant } from "./meant.js";
 import type { HomeThings, ThingEnd } from "./owner.js";
+import { lightSwitched } from "./on-screens.js";
 import { settledWords } from "./settled.js";
 import { homeAsked, type HomeAsked } from "./spoken.js";
 
@@ -55,14 +57,18 @@ export interface HomeQuick {
   readonly firstCall: (ask: QuickAsk) => Promise<FirstCall | undefined>;
   /** What a board does about them. `alone`: whether no other board heard them, asked only where it matters. */
   readonly atBoard: (ask: QuickAsk, alone: () => Promise<boolean>) => Promise<Quick | undefined>;
+  /** Switches the light that a board's screen shows by that number: false where nobody but a person who is asked could, or it is there no more. */
+  readonly atScreen: (ask: ThingsAsking, chat: () => Promise<string | undefined>, light: number, on: boolean) => Promise<boolean>;
 }
+/** Who stands at the screen: a finger is of whoever the board answers as. */
+type ScreenAsk = Omit<QuickAsk, "text" | "locales">;
 
 export interface HomeQuickDependencies {
   readonly things: HomeThings;
   readonly asker: (of: ThingsAsking) => Promise<ThingsAsker | undefined>;
-  readonly rules: (of: QuickAsk) => Promise<readonly ToolRule[]>;
+  readonly rules: (of: ScreenAsk) => Promise<readonly ToolRule[]>;
   /** Whether a turn of the board's chat would have that tool at all, with no plugin asked about its calls. */
-  readonly isOffered: (of: QuickAsk, toolId: string) => Promise<boolean>;
+  readonly isOffered: (of: ScreenAsk, toolId: string) => Promise<boolean>;
   readonly warn: (message: string, fields: Readonly<Record<string, unknown>>) => void;
   /** Hears of each change that is told with no large model. */
   readonly onSet?: () => void;
@@ -176,6 +182,29 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
     return { answer: { text: "", isDone: true, locale, line, late: ending.then((end) => end.late) } };
   };
 
+  const touched = async (ask: ScreenAsk, light: number, on: boolean): Promise<boolean> => {
+    const one = await asker(ask);
+    const meant = one?.here === undefined ? undefined : lightSwitched(one.home, one.here, light, on);
+    if (one === undefined || meant === undefined || refusal(one, meant) !== undefined) return false;
+    if (!(await isOffered(ask, THINGS_SET_TOOL_ID))) return false;
+    // Nobody reads the card of it: it is never asked about.
+    await loadCoreLocales([DEFAULT_LOCALE]);
+    if (!isAllowed(await rules(ask), THINGS_SET_TOOL_ID, assessChange(coreIn(DEFAULT_LOCALE), one, meant))) return false;
+    onSet?.();
+    // Whether it did it, the light says on the screen.
+    things
+      .set(meant.changes, changedBy(ask.principalId, ask.chat ?? ""))
+      .catch((error: unknown) => warn("a light could not be told what a finger said", { error: errorMessage(error) }));
+    return true;
+  };
+  /** One touch of a screen after another: the last is what the light is told last, however long each takes to be judged. */
+  const inTurn = new Map<string | undefined, SerialLock>();
+  const atScreen: HomeQuick["atScreen"] = async (ask, chat, light, on) => {
+    const turn = inTurn.get(ask.deviceId) ?? serialLock();
+    inTurn.set(ask.deviceId, turn);
+    return await turn(async () => await touched({ ...ask, chat: await chat() }, light, on));
+  };
+
   const begun = async (ask: QuickAsk): Promise<FirstCall | undefined> => {
     const found = await read(ask);
     if (found === undefined) return undefined;
@@ -189,5 +218,6 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
   return {
     firstCall: async (ask) => await elseModel(begun(ask)),
     atBoard,
+    atScreen,
   };
 }

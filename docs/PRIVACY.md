@@ -215,7 +215,8 @@ the process that takes them from the board keeps none. A board with a small
 screen is sent your reminders and what waits for your approval, for anyone in
 the room to read. A board that carries a screen of its own shows what the device
 says and the cards its chat makes, once you approved it with one, and nothing
-private.
+private. What your home draws and the names of its room's lights are sent to a
+board only once you let that device show them.
 
 The readings of your home's sensors are kept in memory too, until you have some
 of them [remembered](DEVICE.md#what-is-remembered-of-the-home)

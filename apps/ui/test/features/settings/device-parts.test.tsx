@@ -66,7 +66,7 @@ describe("Settings → Home devices, a device's screen", () => {
   it("says so where the home has nothing to show yet, or the device no such screen", async () => {
     const screens = [{ id: "hall", name: "Hall", shows: [], asked: [] }];
     expect((await hardware({ at: "hall/screen", home: { ...HOME, has: [], screens } })).view.textContent).toContain(
-      "Your home has no sensors yet.",
+      "Your home has nothing for a screen yet.",
     );
     expect((await hardware({ at: "greenhouse/screen", home: HOME })).view.textContent).toContain("has no screen that shows your home");
   });

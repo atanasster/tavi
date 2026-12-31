@@ -83,6 +83,9 @@ const ANSWER_EVERY_MS = 1_000;
 /** And so many times it may have its pages changed: quicker than a finger does it, since one that was let go would come back there. */
 const ARRANGES_BURST = 32;
 const ARRANGE_EVERY_MS = 200;
+/** A finger may switch a light so many times in a row, and a stuck one this often after. */
+const SWITCHES_BURST = 16;
+const SWITCH_EVERY_MS = 300;
 /** How often the time the boards show is looked at. */
 const CLOCK_CHECK_MS = 60_000;
 /** How often the owner is asked again what language and time zone the household keeps, for a board that shows the time. */
@@ -842,6 +845,7 @@ export function openRooms({
         pieces,
         senses,
         shows: (kind) => slots.some(({ capability }) => capability.cap === kind),
+        takesThings: () => slots.some(({ capability }) => hasThings(capability)),
         takesAny: () => slots.some(({ capability }) => capability.cap === "home" && capability.any === true),
         send: (message) => board.connection.send(message),
         speakers: slots.flatMap(({ slot, capability }) => (capability.cap === "audio.out" ? [speakerOf(board.connection, slot)] : [])),
@@ -895,6 +899,7 @@ export function openRooms({
           : openGateway({ place: `${device.deviceId}/${board.part}`, max: carries, send: mine.send, take: onCarried, times });
       const maySay = allowance(SAYS_BURST, SAY_EVERY_MS, nowMs);
       const mayAnswer = allowance(ANSWERS_BURST, ANSWER_EVERY_MS, nowMs);
+      const maySwitch = allowance(SWITCHES_BURST, SWITCH_EVERY_MS, nowMs);
       const mayArrange = allowance(ARRANGES_BURST, ARRANGE_EVERY_MS, nowMs);
       let healthAt: number | undefined;
       const refuse = (error: LinkErrorCode): void => void board.connection.send({ type: "error", error, fatal: false });
@@ -961,6 +966,10 @@ export function openRooms({
                 return;
               case "open":
                 if (!room.screens.open(mine, message)) refuse("unknown");
+                return;
+              case "switch":
+                if (!maySwitch()) return;
+                if (!room.screens.switched(mine, message)) refuse("unknown");
                 return;
               case "seen":
                 if (!room.screens.pages.seen(mine, message)) refuse("unknown");
@@ -1124,6 +1133,7 @@ function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
       hints: has(boards, "audio.in"),
       cards: has(boards, "card"),
       home: has(boards, "home"),
+      things: [...boards].some(({ slots }) => slots.some(({ capability }) => hasThings(capability))),
       ...(holds.length === 0 ? {} : { pages: Math.min(...holds) }),
       manifests,
     },
@@ -1131,6 +1141,8 @@ function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
   };
 }
 
+/** Whether it has the pages of what the home draws and of the lights of its room. */
+const hasThings = (capability: LinkCapability): boolean => capability.cap === "home" && capability.things === true;
 const has = (boards: ReadonlySet<RoomBoard>, kind: LinkCapabilityKind): boolean =>
   [...boards].some(({ slots }) => slots.some(({ capability }) => capability.cap === kind));
 

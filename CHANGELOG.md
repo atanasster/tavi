@@ -64,6 +64,9 @@ change behaviour or stored data.
 - **What the home draws**: `home.power` in a chat, `tavi home power`, the page and the phone say the watts of now and the kilowatt-hours
   of today and the last seven days, for the home, a room and a thing, and what is usual by this time of day. Only of the things you
   said it of: each that measures is asked about as it is added ([your home](docs/HOME.md#what-it-draws)).
+- **A device's screen has a page of what the home draws and one of its room's lights**, which a finger switches with no model asked. Turn
+  them on for each device: `tavi device shows kitchen --kinds power,lights`, its page in Settings → **Home devices**, or the phone app.
+  They need a board with those pages in its firmware ([your home](docs/HOME.md#on-a-devices-screen)).
 - **The heartbeat notices unusual power**, for an admin: something left on, a freezer that stopped, a thing that draws far more than it
   ever did, a day or a night that used far more. Fixed rules find it, only among the things whose power you said to remember; the
   heartbeat's model only words it, and the question about remembering names that model where it runs somewhere else. Turn it off as

@@ -162,7 +162,7 @@ describe("the page of a device that was asked about by its name", () => {
 });
 
 describe("the page of what a room draws", () => {
-  const opens = async (room: string, may: readonly HomeShow[] = [HOME_POWER], hasScreen = true): Promise<unknown[]> => {
+  const opens = async (room: string | undefined, may: readonly HomeShow[] = [HOME_POWER], hasScreen = true): Promise<unknown[]> => {
     const opened: unknown[] = [];
     const watts: DeviceHome = {
       ...{ rooms: [{ name: "Kitchen", picture: "room", others: [{ reading: HOME_POWER, now: 230, digits: 0 }] }], doors: [], alarms: [] },
@@ -181,6 +181,12 @@ describe("the page of what a room draws", () => {
 
   it("is that room's, in Tavi's own words", async () => {
     expect(await opens("Kitchen")).toEqual(["the page of Kitchen", { page: "room", room: "Kitchen" }]);
+  });
+
+  it("is of the whole home where no room is named", async () => {
+    expect(await opens(undefined)).toEqual(["what the home draws now, and what draws it", { page: "power" }]);
+    expect(await opens(undefined, [])).toEqual([undefined]);
+    expect((await opens(undefined, [HOME_POWER], false))[0]).toBeUndefined();
   });
 
   it("is none where the device may not show it, has no such room, or no screen", async () => {

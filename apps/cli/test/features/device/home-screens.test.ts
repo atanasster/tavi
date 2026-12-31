@@ -4,9 +4,12 @@ import {
   type DeviceRecord,
   type HomeHistoryOf,
   type HomeHistoryStretch,
+  type HomeLight,
   type HomePage,
+  type HomePowerNow,
   type HomeSensors,
   type HomeShow,
+  isThingPage,
 } from "@tavi/contracts";
 import * as draws from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
@@ -29,7 +32,7 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
   const ledger = draws.createHomeLedger({ monotonicMs: () => clock.ms, wallMs: () => clock.wall });
   const waits = new Set<{ readonly at: number; readonly act: () => void }>();
   const warned: string[] = [];
-  const boards = { home: true };
+  const boards = { home: true, things: true };
   const changed: ((event: { readonly kind: "changed" | "removed"; readonly device: DeviceRecord }) => void)[] = [];
   const record = (id: string) =>
     shows[id] === undefined
@@ -43,8 +46,26 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
     held: Promise.resolve(),
   };
   const closed = new Map<string, ReadonlySet<string>>();
+  const things = {
+    watts: 100,
+    used: { today: 1 } as Pick<HomePowerNow, "today" | "usual">,
+    reads: 0,
+    fails: false,
+    lights: [{ id: 7, name: "Ceiling", on: false }] as HomeLight[],
+    changes: () => {},
+  };
   const screens = createHomeScreens({
     closedTo: (deviceId) => closed.get(deviceId) ?? new Set(),
+    things: {
+      lights: () => ({ lightsIn: "Kitchen", lights: things.lights }),
+      power: (_deviceId, used) => ({ power: { watts: things.watts, ...used } }),
+      used: async () => {
+        things.reads++;
+        if (things.fails) throw new Error("the disk is full");
+        return things.used;
+      },
+      onChange: (listener) => void (things.changes = listener),
+    },
     history: {
       stretches: async (_workspace, of, from) => {
         history.read.push(of);
@@ -92,7 +113,10 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
   const watch = (id: string, workspaceId = "default") => {
     const got: DeviceHome[] = [];
     const pages: HomePage[] = [];
-    const glass = { has: () => boards.home, open: (page: HomePage) => void pages.push(page) };
+    const glass = {
+      has: (page: HomePage) => (isThingPage(page) ? boards.things : boards.home),
+      open: (page: HomePage) => void pages.push(page),
+    };
     return { got, pages, stop: screens.watch(id, workspaceId, (home) => got.push(home), glass) };
   };
   const remove = (id: string): void => {
@@ -106,7 +130,7 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
     if (device !== undefined) for (const listener of changed) listener({ kind: "changed", device });
   };
   const loaded = async (): Promise<void> => await new Promise((resolve) => void setImmediate(resolve));
-  return { ledger, closed, screens, pass, watch, show, remove, boards, loaded, waits, warned, reads, history, clock };
+  return { ledger, closed, things, screens, pass, watch, show, remove, boards, loaded, waits, warned, reads, history, clock };
 }
 
 const wet = (on: boolean) => ({ sensor: "ha:home/sink", fact: { is: "water", on }, ageMs: 0 }) as const;
@@ -546,6 +570,113 @@ describe("what a device's screen shows of the home", () => {
     expect(await screens.months("default", "hall", ask)).toBe("month");
     screens.named("default", homeOf());
     expect([(await screens.view("default", "hall"))?.remembered, await screens.months("default", "hall", ask)]).toEqual([[], undefined]);
+  });
+});
+
+describe("the lights and meters of a home on a screen", () => {
+  it("are each there where a person turned them on, a light at once and the watts every five seconds", async () => {
+    const { things, screens, pass, watch, loaded, show, waits } = setUp({ hall: [HOME_POWER, "lights"], desk: ["temperature"] });
+    screens.named("default", HOME);
+    const [hall, desk] = [watch("hall"), watch("desk")];
+    await loaded();
+    await loaded();
+    expect(hall.got.at(-1)).toMatchObject({ power: { watts: 100, today: 1 }, lightsIn: "Kitchen", lights: [{ id: 7, on: false }] });
+    expect(desk.got.at(-1)).not.toHaveProperty("power");
+    expect(desk.got.at(-1)).not.toHaveProperty("lights");
+    things.lights = [{ id: 7, name: "Ceiling", on: true }];
+    things.watts = 160;
+    things.changes();
+    pass(200);
+    expect(hall.got.at(-1)).toMatchObject({ power: { watts: 100 }, lights: [{ on: true }] });
+    pass(5_000);
+    expect(hall.got.at(-1)).toMatchObject({ power: { watts: 160 } });
+    expect(things.reads).toBe(1);
+    show("hall", ["temperature"]);
+    expect(hall.got.at(-1)).not.toHaveProperty("power");
+    expect(hall.got.at(-1)).not.toHaveProperty("lights");
+    hall.stop();
+    desk.stop();
+    expect(waits.size).toBe(0);
+  });
+
+  it("have what was used read again each minute, and nothing in its place while it cannot be", async () => {
+    const { things, screens, pass, watch, loaded, warned } = setUp({ hall: [HOME_POWER] });
+    screens.named("default", HOME);
+    const hall = watch("hall");
+    await loaded();
+    await loaded();
+    things.fails = true;
+    pass(61_000);
+    await loaded();
+    expect(hall.got.at(-1)?.power).toEqual({ watts: 100 });
+    expect([things.reads, warned]).toEqual([2, ["what the home used could not be read for a screen"]]);
+    things.fails = false;
+    things.used = { today: 2, usual: 1.5 };
+    pass(61_000);
+    await loaded();
+    expect(hall.got.at(-1)?.power).toEqual({ watts: 100, today: 2, usual: 1.5 });
+  });
+
+  it("have their own pages, opened only on a board that has them, and are no part of what the sensors' tool may tell", async () => {
+    const { screens, watch, loaded, boards } = setUp({ hall: ["lights"] }, { hall: [HOME_POWER] });
+    screens.named("default", HOME);
+    const hall = watch("hall");
+    await loaded();
+    boards.things = false;
+    expect(screens.open("hall", "default", { page: "power" }, [HOME_POWER], undefined)).toBe(false);
+    boards.things = true;
+    expect(hall.got.at(-1)).not.toHaveProperty("power");
+    expect(screens.open("hall", "default", { page: "power" }, [HOME_POWER], undefined)).toBe(true);
+    expect([hall.pages, hall.got.at(-1)?.power?.watts]).toEqual([[{ page: "power" }], 100]);
+    expect((await screens.view("default", "hall"))?.may).toEqual([HOME_POWER]);
+    expect([screens.lets("hall", "default", "lights"), screens.lets("hall", "other", "lights")]).toEqual([true, false]);
+    // Asked for, it is there and is switched there, and no longer than that.
+    const some = setUp({ hall: [] }, { hall: ["lights"] });
+    some.screens.named("default", HOME);
+    some.watch("hall");
+    await some.loaded();
+    const shows = (): boolean => some.screens.shows("hall", "default", "lights");
+    expect([some.screens.lets("hall", "default", "lights"), shows()]).toEqual([true, false]);
+    some.screens.open("hall", "default", { page: "lights" }, ["lights"], undefined);
+    expect([shows(), some.screens.shows("hall", "other", "lights")]).toEqual([true, false]);
+    some.pass(301_000);
+    expect(shows()).toBe(false);
+    const only = setUp({ hall: ["lights"] });
+    only.screens.named("default", HOME);
+    expect([only.screens.tells("default", "hall"), only.screens.tells("default", undefined)]).toEqual([false, true]);
+  });
+});
+
+describe("a screen without the pages of the lights and the meters", () => {
+  it("is sent neither, and has what the home used not read for it, until one of its boards has them", async () => {
+    const { things, screens, watch, loaded, boards } = setUp({ hall: [HOME_POWER, "lights", "temperature"] });
+    boards.things = false;
+    screens.named("default", HOME);
+    const hall = watch("hall");
+    await loaded();
+    await loaded();
+    expect(hall.got.at(-1)).not.toHaveProperty("power");
+    expect(hall.got.at(-1)).not.toHaveProperty("lights");
+    expect(things.reads).toBe(0);
+    boards.things = true;
+    screens.pagesChanged();
+    await loaded();
+    expect(hall.got.at(-1)).toMatchObject({ power: { watts: 100, today: 1 }, lightsIn: "Kitchen" });
+    boards.things = false;
+    screens.pagesChanged();
+    expect(hall.got.at(-1)).not.toHaveProperty("lights");
+  });
+
+  it("has what was used read once for all that the same rooms are closed to", async () => {
+    const { closed, things, screens, pass, watch, loaded } = setUp({ hall: [HOME_POWER], desk: [HOME_POWER], bed: [HOME_POWER] });
+    closed.set("bed", new Set(["Study"]));
+    screens.named("default", HOME);
+    for (const id of ["hall", "desk", "bed"]) watch(id);
+    for (let times = 0; times < 5; times++) await loaded();
+    const before = things.reads;
+    pass(61_000);
+    await loaded();
+    expect(things.reads - before).toBe(2);
   });
 });
 

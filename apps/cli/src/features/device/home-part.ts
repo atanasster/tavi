@@ -47,8 +47,8 @@ import type { DeviceSettings, StandingSetting } from "./settings.js";
 export interface HomePartDependencies {
   readonly registry: Pick<DeviceRegistry, "get" | "list" | "manifests" | "show">;
   readonly settings: Pick<DeviceSettings, "standing" | "want">;
-  /** The home as its people named it, and whether its sensors are read. */
-  readonly home: () => Promise<{ readonly home: HomePlaces | undefined; readonly reads: boolean }>;
+  /** The home as its people named it, whether its sensors are read, and what its lights and meters give a screen to show. */
+  readonly home: () => Promise<{ readonly home: HomePlaces | undefined; readonly reads: boolean; readonly gives: readonly HomeShow[] }>;
   /** Keeps what `edit` makes of it, however many change it at once, and takes that into force. */
   readonly changeHome: (edit: (home: HomePlaces) => HomePlaces) => Promise<void>;
   readonly call: (deviceId: string, board: string | null, tool: string, maxMs: number) => Promise<DeviceCallEnd>;
@@ -383,12 +383,13 @@ export function homePart({
         asked.action === "room" && asked.reading !== undefined ? [await declared(device, { ...asked, reading: asked.reading })] : readings;
       if (asked.action === "screen") {
         const kinds = asked.kinds ?? [...new Set(readings.flatMap(({ is }): HomeShow[] => (is === undefined ? [] : [is])))];
-        const { home: now = NOTHING } = await home();
+        const { home: now = NOTHING, gives } = await home();
         // Only now: what it shows is written whole, and another may have changed it meanwhile.
         const screen = registry.get(asked.screen);
         if (screen === undefined) throw keyedError("NOT_FOUND", "error.hardware.unknown", { id: asked.screen });
         // One that nothing in the home measures any more keeps no place from one that something does.
-        const isThere = (kind: HomeShow): boolean => !isOtherKind(kind) || now.sensors.some(({ is }) => is === kind);
+        const isThere = (kind: HomeShow): boolean =>
+          !isOtherKind(kind) || gives.includes(kind) || now.sensors.some(({ is }) => is === kind);
         const always = asked.on && asked.asked !== true;
         // Whether somebody was in says also who is in now: without that it goes too.
         const isMeant = (kind: HomeShow): boolean =>
@@ -412,7 +413,7 @@ export function homePart({
         });
       } else if (asked.action !== "home") await changeHome((before) => edited(before, device, meant, asked));
       const standing = (await settings.standing(device)).filter((one) => isCorrecting(one) && !one.held && isSetFromAfar(one.level));
-      const { home: its = NOTHING, reads } = await home();
+      const { home: its = NOTHING, reads, gives } = await home();
       const shows = await Promise.all(
         registry.list().map(async (one) => (offersOf(one, await approvedOf(registry, one)).includes("shows") ? [one] : [])),
       );
@@ -439,7 +440,10 @@ export function homePart({
           comfortable === undefined && outside === undefined ? [] : [{ room: name, ...definedOnly({ comfortable, outside }) }],
         ),
         screens: shows.flat().map(({ id, name, shows: always, showsAsked }) => ({ id, name, shows: always, asked: showsAsked })),
-        has: showsInOrder(its.sensors.flatMap(({ is }) => (is === "presence" ? [is, "presence-day"] : [homeShowOf(is)]))).map((kind) => ({
+        has: showsInOrder([
+          ...its.sensors.flatMap(({ is }) => (is === "presence" ? ([is, "presence-day"] as const) : [homeShowOf(is)])),
+          ...gives,
+        ]).map((kind) => ({
           kind,
           ...definedOnly({ title: its.sensors.find((one) => one.is === kind)?.measure?.title }),
         })),

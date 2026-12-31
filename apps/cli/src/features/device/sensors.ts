@@ -42,6 +42,8 @@ export interface SensorState {
   cardsTaken: boolean;
   /** Whether it said that it has a screen with the pages of a home (`settings`' `capabilities.home`). */
   homeTaken: boolean;
+  /** And that this has the pages of what the home draws and of the lights of its room (`capabilities.things`). */
+  thingsTaken: boolean;
   /** How many things a page of its screen has room for, where it said that it has pages for what is asked (`settings`' `capabilities.pages`). */
   pagesHold: number | undefined;
   /** The last request acted on from a direction, rounded to 5°, on the monotonic clock: what a "stop" or "not you" soon after dismisses. */
@@ -70,6 +72,7 @@ function createSensorState(): SensorState {
     hintsTaken: undefined,
     cardsTaken: false,
     homeTaken: false,
+    thingsTaken: false,
     pagesHold: undefined,
     lastVoice: undefined,
     ignoredSpeech: { total: 0, sectors: new Map(), beams: 0 },
