@@ -342,7 +342,7 @@ describe("tavi reminders", () => {
     expect(added.code, added.err).toBe(EXIT.ok);
     const [head, readBack] = added.out.trim().split("\n");
     expect(head).toMatch(/^Added rem-[\w-]+: Take your pills$/);
-    expect(readBack).toMatch(/^every day at 21:00 Europe\/Berlin; next \w{3} \d{1,2} \w{3,4} 21:00$/);
+    expect(readBack).toMatch(/^every day at 21:00 Europe\/Berlin; next \w{3} \d{1,2} \w{3,4}( \d{4})? 21:00$/);
     const reminderId = /^Added (rem-[\w-]+):/.exec(head ?? "")?.[1] ?? "";
 
     const future = daysAhead(20);

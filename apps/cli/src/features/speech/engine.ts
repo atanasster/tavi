@@ -16,6 +16,8 @@ import { createOwnerSandboxHost } from "../sandbox/host.js";
  */
 
 type SpeechAddOn = typeof import("@tavi/speech");
+/** For whoever has it opened: the package itself is this module's and the door's to name. */
+export type { Speech, SpeechLanguage, SpeechOptions, SpeechSetup } from "@tavi/speech";
 
 /** Where it runs. */
 export const speechRunsOn = (platform: NodeJS.Platform): boolean => platform === "darwin" || platform === "linux";

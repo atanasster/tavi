@@ -593,6 +593,7 @@ const NO_ROW: Readonly<Record<string, readonly string[]>> = {
     "web_fetch",
   ],
   "takes the chat it runs in, and no other": [
+    "audio.speak",
     "findings.add",
     "findings.check",
     "findings.list",

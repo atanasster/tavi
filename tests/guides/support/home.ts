@@ -3,12 +3,12 @@
  * behind them, and the server that lets such in.
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { networkInterfaces, tmpdir } from "node:os";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-import { waitFor } from "@tavi/test-support";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { onTestFinished } from "vitest";
 
 import { root } from "../../../scripts/docs/browser.mjs";
@@ -49,9 +49,10 @@ export async function serveThings(dataDir: string): Promise<void> {
  * 15 and of one thing in all the walks, as they may run together: a code says no more of which thing it is of than that.
  */
 export async function pretendThing(nth: number, name: string, parts: string): Promise<string> {
-  const folder = mkdtempSync(join(realpathSync(tmpdir()), "tavi-guide-thing-"));
+  const folders = temporaryDirectories({ prefix: "tavi-guide-thing-", leftovers: "warn" });
+  const folder = realpathSync(folders.create());
   // Said before the thing is run: what is said last is done first, and a thing writes there until it ended.
-  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  onTestFinished(() => folders.cleanup());
   const network = homeNetwork();
   const child = run([join(FIXTURES, "pretend.mjs"), folder, String(5_660 + nth), String(20_202_040 + nth), String(nth * 256 + 7), parts], {
     PRETEND_NAME: name,

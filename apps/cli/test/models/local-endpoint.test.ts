@@ -136,156 +136,95 @@ describe("real prompt → model → tool → model result over real HTTP", () =>
 
       // Every function name on the wire satisfies the provider's pattern, which
       // the canonical dotted id does not. This is the check OpenAI rejected.
-      // The composition also registers the governed memory tools,
-      // the governed agent-delegation tools (agents.wait,
-      // agents.request/agents.reply and agents.read_payload),
-      // the governed sandbox/browser tools,
-      // `http.request`, and the deterministic collectors
-      // plus their pipeline, and the brief's renderer, so the
-      // fixture tool is one of thirty-two offered, not the only one — assert
-      // all forty-eight tools by name rather than just "at least one", so an
-      // accidental removal of
-      // registerMemoryTools/registerAgentTools/registerSandboxTools/
-      // registerBrowserTools/registerMessagingTools/registerHttpTools/
-      // registerCollectorTools/registerReportTools from the composition would
-      // still fail this test.
-      // The browser's own tools are offered only while Chromium is installed: CI has none.
-      const chromium = await chromiumInstalled();
-      const offered = (endpoint.requests[0]?.body as { tools?: { function?: { name?: string } }[] }).tools ?? [];
-      for (const entry of offered) {
-        expect(entry.function?.name ?? "").toMatch(/^[a-zA-Z0-9_-]+$/);
-      }
-      expect(offered.map((entry) => entry.function?.name)).toEqual(
-        expect.arrayContaining([
-          "fixture_echo",
-          "memory_search",
-          "memory_get",
-          "memory_propose",
-          "agents_spawn",
-          "agents_send",
-          "agents_status",
-          "agents_cancel",
-          "agents_wait",
-          "agents_read_payload",
-          "sandbox_run",
-          ...(chromium
-            ? ["browser_create_session", "browser_navigate", "browser_observe", "browser_act", "browser_capture", "browser_close"]
-            : []),
-          "messaging_send_to",
-          "collect_daily",
-          "projects_get",
-          "reports_generate",
-          "reports_history",
-          "operator_ask_user",
-          "routines_create",
-          "routines_update",
-          "routines_get",
-          "routines_list",
-          "routines_pause",
-          "routines_resume",
-          "routines_archive",
-          "routines_reevaluate",
-          "routines_run",
-          "routines_preview",
-          "routines_history",
-          "routines_inspect",
-          "routines_cancel_run",
-          "routines_retry_delivery",
-          "routines_resume_delivery",
-          "routines_targets",
-          "routines_add_target",
-          "routines_undo",
-          "routines_revoke_grant",
-          "reminders_create",
-          "reminders_list",
-          "reminders_update",
-          "reminders_cancel",
-          "reminders_snooze",
-        ]),
-      );
-      // `agents.request` and `agents.reply` are offered only where the workspace's grant
-      // holds a peer-messaging permission (`agentMessageGrant`): with none here, each
-      // could only be refused.
-      for (const peer of ["agents_request", "agents_reply"]) expect(offered.map((entry) => entry.function?.name)).not.toContain(peer);
-      // The per-project collectors are offered only where a project is
-      // registered; this deployment has none, so a model here cannot reach for
-      // `news.search` and spend a turn on the refusal.
-      // `web_fetch` and `http.request` reach only `--http-allow-host` hosts; with
-      // none configured they could reach nothing, so a named site goes to the browser.
-      for (const hidden of ["ga4_report", "gsc_query", "gcp_billing", "stripe_subscriptions", "news_search", "web_fetch", "http_request"]) {
-        expect(offered.map((entry) => entry.function?.name)).not.toContain(hidden);
-      }
-      // plan.update, sessions.search and artifacts.view_image are
-      // default tools; the file tools work in the chat's own folder with no root.
-      for (const added of [
-        "plan_update",
-        "sessions_search",
+      const offered =
+        (endpoint.requests[0]?.body as { tools?: { function?: { name?: string; description?: string } }[] }).tools?.map((entry) => ({
+          name: entry.function?.name ?? "",
+          description: entry.function?.description ?? "",
+        })) ?? [];
+      const names = offered.map((entry) => entry.name);
+      for (const name of names) expect(name).toMatch(/^[a-zA-Z0-9_-]+$/);
+      // Every tool by name, rather than just "at least one", so an accidental removal of a feature's tools from the
+      // composition fails here. The browser's own are offered only while Chromium is installed: CI has none.
+      const browser = [
+        "browser_act",
+        "browser_batch",
+        "browser_capture",
+        "browser_close",
+        "browser_create_session",
+        "browser_extract",
+        "browser_find",
+        "browser_navigate",
+        "browser_observe",
+        "browser_read",
+        "browser_structured",
+        "browser_vision_act",
+      ];
+      const always = [
+        "agents_read_payload",
+        "agents_spawn",
+        "agents_status",
+        "agents_wait",
+        "artifacts_read",
         "artifacts_view_image",
-        "fs_read",
-        "fs_list",
+        "collect_daily",
+        "fixture_capture",
+        "fixture_echo",
+        "fs_edit",
         "fs_glob",
         "fs_grep",
+        "fs_list",
+        "fs_read",
         "fs_write",
-        "fs_edit",
-      ])
-        expect(offered.map((entry) => entry.function?.name)).toContain(added);
-      // browser.read joined the browser tools, which a site-naming prompt is offered
-      // while Chromium is installed.
-      if (chromium) expect(offered.map((entry) => entry.function?.name)).toContain("browser_read");
-      // The browser agent's tools: batched, reading, finding and seeing browser
-      // actions, the task's findings, and a flight search.
-      for (const added of [
-        ...(chromium ? ["browser_batch", "browser_extract", "browser_find", "browser_vision_act"] : []),
-        "findings_add",
-        "findings_check",
-        "findings_list",
-        "travel_flights_search",
-      ])
-        expect(offered.map((entry) => entry.function?.name)).toContain(added);
-      // The channels the agent can reach.
-      expect(offered.map((entry) => entry.function?.name)).toContain("messaging_channels");
-      // The plugin-authoring guide, and plugins.validate in the chat's folders, as the file tools.
-      expect(offered.map((entry) => entry.function?.name)).toContain("plugins_authoring_guide");
-      expect(offered.map((entry) => entry.function?.name)).toContain("plugins_validate");
-      // Configuring the heartbeat by chat; its own heartbeat.report is offered to heartbeat turns only.
-      for (const added of ["heartbeat_status", "heartbeat_propose"]) expect(offered.map((entry) => entry.function?.name)).toContain(added);
-      expect(offered.map((entry) => entry.function?.name)).not.toContain("heartbeat_report");
-      // The PDF tools, and pdf.overlay.
-      for (const added of ["pdf_read", "pdf_view", "pdf_fields", "pdf_render", "pdf_fill", "pdf_overlay"])
-        expect(offered.map((entry) => entry.function?.name)).toContain(added);
-      // Site profiles' structured-data read.
-      if (chromium) expect(offered.map((entry) => entry.function?.name)).toContain("browser_structured");
-      // The video tools, where the person's FFmpeg is found, as the owner offers them.
-      const video = ["video_info", "video_frames", "video_view", "video_pose", "video_transcribe"];
-      if ("missing" in findFfmpeg()) for (const absent of video) expect(offered.map((entry) => entry.function?.name)).not.toContain(absent);
-      else for (const added of video) expect(offered.map((entry) => entry.function?.name)).toContain(added);
-      // A local chat's own answer is its reply: messaging.send is offered only in a turn a channel message started.
-      expect(offered.map((entry) => entry.function?.name)).not.toContain("messaging_send");
-      // Schedules from a chat (F1), forgetting a memory (F2), the skill tools (E4–E6) and the to-do list (F9).
-      for (const added of [
-        "schedules_create",
-        "schedules_list",
-        "schedules_history",
-        "schedules_update",
-        "schedules_pause",
-        "schedules_resume",
-        "schedules_run_now",
-        "schedules_cancel",
+        "math_eval",
         "memory_forget",
+        "memory_get",
+        "memory_list",
+        "memory_propose",
+        "memory_search",
+        "messaging_channels",
+        "messaging_send_to",
+        "operator_ask_user",
+        "plan_update",
+        "reminders_create",
+        "reminders_list",
+        "sandbox_run",
+        "sessions_search",
+        "skills_propose",
         "skills_read",
         "skills_search",
-        "skills_propose",
         "todos_add",
-        "todos_list",
         "todos_complete",
-        "todos_update",
-        "todos_remove",
+        "todos_list",
+        "tools_search",
+        "travel_flights_search",
         "weather_forecast",
+      ];
+      // Not offered, and so not here: what could only be refused or reach nothing. `agents.request` and `agents.reply`, with no
+      // grant that holds a peer-messaging permission; a project's collectors, with no project; `web_fetch` and `http.request`,
+      // with no host allowed; `messaging.send`, as a local chat's own answer is its reply; `heartbeat.report`, which only a
+      // heartbeat's turn has.
+      expect([...names].sort()).toEqual([...always, ...((await chromiumInstalled()) ? browser : [])].sort());
+
+      // The rarely used families wait behind `tools.search`, which says so of each that has a tool here.
+      const waiting = offered.find(({ name }) => name === "tools_search")?.description ?? "";
+      for (const family of [
+        "routines.*",
+        "heartbeat.status, heartbeat.propose",
+        "pdf.*",
+        // `audio.transcribe` is there with or without FFmpeg, so a voice message can be answered with what is missing.
+        "audio.*",
+        "projects.*",
+        "reports.*",
+        "reminders.update, reminders.cancel, reminders.snooze",
+        "todos.update, todos.remove",
+        "schedules.*",
+        "findings.*",
+        "plugins.*",
+        "agents.send, agents.request, agents.reply, agents.cancel",
       ])
-        expect(offered.map((entry) => entry.function?.name)).toContain(added);
-      // Twelve of them are the browser's, offered only while Chromium is installed; audio.transcribe is offered
-      // with or without FFmpeg, so a voice message can be answered with what is missing.
-      expect(offered).toHaveLength(88 + (chromium ? 12 : 0) + ("missing" in findFfmpeg() ? 0 : video.length));
+        expect(waiting).toContain(`\n- ${family}: `);
+      // The video tools, where the person's FFmpeg is found.
+      expect(waiting.includes("\n- video.*: ")).toBe(!("missing" in findFfmpeg()));
     } finally {
       await endpoint.close();
     }

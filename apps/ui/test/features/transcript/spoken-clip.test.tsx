@@ -91,11 +91,11 @@ describe("the clip on an audio.speak card", () => {
     expect(document.activeElement).toBe(player);
     expect(buttons(shown).map((button) => button.textContent)).toEqual(["Download"]);
     const links: { download: string; href: string }[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    const saving = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       links.push({ download: this.download, href: this.href });
     });
     await press(buttons(shown)[0]);
-    click.mockRestore();
+    saving.mockRestore();
     expect(links).toEqual([{ download: "good-morning.wav", href: "blob:clip-2" }]);
     expect(asked).toEqual(["audio/good-morning.wav"]);
     unmountAll();
@@ -133,7 +133,7 @@ describe("the clip on an audio.speak card", () => {
       return { ok: true as const, value: { bytes: await new Promise<Uint8Array<ArrayBuffer>>((resolve) => (answer = resolve)) } };
     };
     const links: string[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    const saving = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
       links.push(this.download);
     });
     const shown = await mount(<FolderFileContext.Provider value={read}>{body(card())}</FolderFileContext.Provider>);
@@ -157,7 +157,7 @@ describe("the clip on an audio.speak card", () => {
       answer(new Uint8Array([1, 2]));
       await Promise.resolve();
     });
-    click.mockRestore();
+    saving.mockRestore();
     expect(made.length).toBe(2);
   });
 

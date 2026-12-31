@@ -973,9 +973,10 @@ describe("tavi schedules", () => {
     const text = capture();
     expect(await main(["schedules", "agenda", "--data-dir", directory], { io: text.io })).toBe(EXIT.ok);
     expect(text.stdout()).toMatch(/^Agenda \(/);
-    // Its time as `list` says one, and its own cadence in words (its zone said only when it is not the agenda's).
+    // Its time as `list` says one (with its year once that is another), and its own cadence in words (its zone said only when it is
+    // not the agenda's).
     expect(text.stdout()).toMatch(
-      /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d\d:\d\d +schedule +morning-brief +Daily 07:00( · Europe\/Sofia)? +sched-/m,
+      /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}(?: \d{4})? \d\d:\d\d +schedule +morning-brief +Daily 07:00( · Europe\/Sofia)? +sched-/m,
     );
 
     expect(text.stderr()).not.toMatch(/the agenda lists the first/);

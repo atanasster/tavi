@@ -269,11 +269,19 @@ const AUDIO_MENTION = /\(audio\/[a-z0-9.+-]+, |\.(?:wav|mp3|ogg|oga|opus|m4a|aac
  * it does: "гласуването" is a vote, not a voice. Left out, as ordinary talk has them: "read it to me", "say it".
  */
 const SPEAK_GAP = String.raw`(?:[^.?!\n]|\.(?=\S)){0,60}?`;
+/**
+ * The Bulgarian words, as literals: the build writes a literal's Cyrillic as escapes, which it cannot do in `String.raw`, and
+ * one letter left as it is doubles what the whole file takes in memory (`scripts/tsdown-preset.mjs`).
+ */
+const SPEAK_VERB_BG =
+  /(?<!\p{L})(?:(?:про|из)?чет|прочит|каж|изговор|произнес|запиш|запаз|съхран|направ|създа|генерир|превърн|преобразув|конвертир|експортир)\p{L}*/u;
+const SPEAK_SOUND_BG =
+  /(?<![\p{L}\d])(?:на (?:висок )?глас|гласно|аудио\p{L}*|звуков\p{L}*|звукозапис\p{L}*|гласов(?:[аои]|ия|ият|ата|ото|ите)?|реч|подкаст\p{L}*|mp3|wav)(?![\p{L}\d])/u;
+const SPEAK_NAMED_BG = /(?<!\p{L})(?:озвуч|текст в реч|синтез на реч|аудио (?:версия|файл))/u;
 const SPEAK_WORDS = new RegExp(
   String.raw`\b(?:read|say|speak|narrate|record|turn|convert|make|save|create|generate|produce|export)(?:s|ing)?\b${SPEAK_GAP}\b(?:aloud|out loud|audio|audiobook|voice-?over|mp3|wav|narration|speech|podcast)\b` +
     String.raw`|\b(?:text[- ]to[- ]speech|tts|audio (?:version|file))\b` +
-    String.raw`|(?<!\p{L})(?:(?:про|из)?чет|прочит|каж|изговор|произнес|запиш|запаз|съхран|направ|създа|генерир|превърн|преобразув|конвертир|експортир)\p{L}*${SPEAK_GAP}(?<![\p{L}\d])(?:на (?:висок )?глас|гласно|аудио\p{L}*|звуков\p{L}*|звукозапис\p{L}*|гласов(?:[аои]|ия|ият|ата|ото|ите)?|реч|подкаст\p{L}*|mp3|wav)(?![\p{L}\d])` +
-    String.raw`|(?<!\p{L})(?:озвуч|текст в реч|синтез на реч|аудио (?:версия|файл))`,
+    `|${SPEAK_VERB_BG.source}${SPEAK_GAP}${SPEAK_SOUND_BG.source}|${SPEAK_NAMED_BG.source}`,
   "iu",
 );
 

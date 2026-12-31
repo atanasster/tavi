@@ -20,7 +20,7 @@ export interface TurnSize {
 }
 
 export const TURN_SIZES: Readonly<Record<ToolProfile, TurnSize>> = {
-  full: { toolChars: 136_000, textChars: 12_000, tooSmall: 16_384, enough: 65_536 },
+  full: { toolChars: 142_000, textChars: 12_000, tooSmall: 16_384, enough: 65_536 },
   compact: { toolChars: 10_500, textChars: 6_000, tooSmall: 2_048, enough: 16_384 },
   voice: { toolChars: 3_000, textChars: 4_300, tooSmall: 1_024, enough: 8_192 },
 };

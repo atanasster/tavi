@@ -201,7 +201,8 @@ const COMPOSITION: readonly CompositionOwner[] = [
       "features/browser/signing.ts": ["./identity"],
     },
   },
-  { packages: ["@tavi/speech"], owners: { "features/door/speech.ts": "any" } },
+  // The engine is opened in one place, for the door's boards and for a chat that has a text read aloud.
+  { packages: ["@tavi/speech"], owners: { "features/speech/engine.ts": "any", "features/door/speech.ts": "any" } },
   { packages: ["@tavi/matter"], owners: { "features/things/matter.ts": "any" } },
   { packages: ["@tavi/plugin-desktop"], owners: { "features/desktop/host.ts": "any" } },
   { packages: ["@tavi/plugin-flights"], owners: { "features/flights/host.ts": "any" } },
@@ -211,7 +212,7 @@ const COMPOSITION: readonly CompositionOwner[] = [
   { packages: ["@tavi/plugin-site-skills"], owners: { "features/browser/site-skills-host.ts": "any" } },
   { packages: ["@tavi/plugin-local"], owners: { "runtime/channels.ts": "any" } },
   // A spoken reply is cut into sentences where the device's speech stream is made, and a reminder's words are made
-  // fit to be said where it is sent to a device, as those a chat has one say are.
+  // fit to be said where it is sent to a device, as those a chat has one say and what is read into a file are.
   {
     packages: ["@tavi/plugin-device"],
     owners: {
@@ -219,6 +220,7 @@ const COMPOSITION: readonly CompositionOwner[] = [
       "features/device/notices.ts": ["./speech"],
       "features/device/cards.ts": ["./speech"],
       "features/device/calls.ts": ["./speech"],
+      "features/speech/tools.ts": ["./speech"],
     },
   },
   // The channels and the browser view are what the catalog ships; composition takes them from its BUILTIN_CHANNELS.

@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import type { ChatFolder, InvocationContext } from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
+import { delay } from "@tavi/test-support";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { folderFileReader, folderFileTaint, folderSaver, type FsToolOptions } from "../../src/features/folders/fs-tools.js";
@@ -435,7 +436,7 @@ describe.skipIf(DATA === "")("audio.speak against hostile input, on the real eng
       "an engine process in a network namespace of its own",
     ).toBe(true);
     await speaks.close();
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await delay(1_500);
     const left = spawnSync("pgrep", ["-f", `child\\.mjs.*${join(DATA, "speech")}`], { encoding: "utf8" }).stdout.trim();
     expect(left, "no engine outlives its owner").toBe("");
   }, 120_000);

@@ -1,4 +1,5 @@
 import { serialLock } from "@tavi/node-kit";
+import { delay } from "@tavi/test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WholeFaultList } from "../../src/features/device/fault-lists.js";
@@ -24,7 +25,7 @@ describe("a board's lists of faults at its door", () => {
       boardFaults(
         async ({ list: id, from = "", ageS, n, last, codes }) => {
           owner.given.push(`${id}${from} ${String(ageS)}s ${String(n)}${last ? "." : ""} ${codes.join(",")}`);
-          if (owner.slowMs > 0) await new Promise((resolve) => setTimeout(resolve, owner.slowMs));
+          if (owner.slowMs > 0) await delay(owner.slowMs);
           return owner.takes;
         },
         () => Date.now(),

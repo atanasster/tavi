@@ -1,12 +1,20 @@
 import { type ConfinementPort, englishOf, TEXT_REF_PARAM_MAX, type TextRef, textRef } from "@tavi/contracts";
 import { clip, errorMessage } from "@tavi/contracts/util";
-import type { Speech, SpeechLanguage, SpeechOptions, SpeechSetup } from "@tavi/speech";
 
 import { packInstalled } from "../../shared/optional-import.js";
 import { type Espeak, espeakInstall, espeakOf, findEspeak } from "../door/espeak.js";
 import { readSpeechSetup } from "../door/speech.js";
 import { SPEECH_SETUP_FILE, speechDirectory, whyNot } from "../door/speech-files.js";
-import { loadSpeechAddOn, openSpeechEngine, type SandboxCheck, speechRunsOn } from "./engine.js";
+import {
+  loadSpeechAddOn,
+  openSpeechEngine,
+  speechRunsOn,
+  type SandboxCheck,
+  type Speech,
+  type SpeechLanguage,
+  type SpeechOptions,
+  type SpeechSetup,
+} from "./engine.js";
 
 /** Words from outside (a cause, a list of names) as a keyed text holds them: one too long would lose the whole text its translation. */
 const held = (text: string): string => clip(text, TEXT_REF_PARAM_MAX);
