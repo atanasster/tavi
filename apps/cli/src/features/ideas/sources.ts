@@ -23,6 +23,7 @@ import { admitUnattended } from "@tavi/agent-host/unattended-admission";
 
 import { mailboxToolPrefix } from "../apps/mailbox-catalog.js";
 import { channelGrantsOf } from "../channels/catalog.js";
+import { THINGS_POWER_TOOL_ID } from "../things/ids.js";
 
 /**
  * What the ideas host gives a provider: the
@@ -52,6 +53,8 @@ const PROVEN_BY: Readonly<Partial<Record<IdeaCapability, (toolId: string) => boo
   pdf: (id) => id === "pdf.read",
   image: (id) => id === "artifacts.view_image",
   video: (id) => id === "video.view",
+  // What the home's plugs use: silent where none of them measures (`powerToolSilentIn`).
+  home: (id) => id === THINGS_POWER_TOOL_ID,
 };
 
 /** The MCP presets that prove a capability, once their server's tools are registered. */

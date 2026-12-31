@@ -262,9 +262,9 @@ export const ideas = {
   "ideas.health-home.load-shift.title": "I can shift your appliances to cheaper off-peak hours",
   "ideas.health-home.load-shift.label": "Shift energy use",
   "ideas.health-home.load-shift.pitch":
-    "I can look at your Home Assistant devices and tariff and suggest when to run what. Nothing changes until you approve it.",
+    "I can look at what your plugs use and at your tariff, and suggest when to run what. Nothing changes until you approve it.",
   "ideas.health-home.load-shift.prompt":
-    "Look at my Home Assistant devices and my tariff [details], and suggest which loads to shift to off-peak hours.",
+    "Look at what my plugs use and at my tariff [details], and suggest what to run in the off-peak hours.",
 
   "ideas.health-home.recycling.title": "I can tell you which bin something goes in",
   "ideas.health-home.recycling.label": "Which bin?",

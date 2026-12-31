@@ -163,7 +163,7 @@ export const IDEA_CAPABILITIES = [
   "mailbox", // a mail account the agent may search
   "calendar", // the Google Calendar MCP preset
   "travel", // flights and trips
-  "home", // smart home: the Home Assistant MCP preset
+  "home", // smart home: a plug here that says what it uses, or the Home Assistant MCP preset
   "messaging", // a chat channel the agent is reached on
 ] as const;
 export type IdeaCapability = (typeof IDEA_CAPABILITIES)[number];

@@ -1,7 +1,14 @@
+import type { WorkspaceSettings } from "@tavi/contracts";
+
 /** The tools that read and change the home's lights, plugs, switches and meters, and say what they draw. */
 export const THINGS_TOOL_ID = "home.things";
 export const THINGS_SET_TOOL_ID = "home.set";
 export const THINGS_POWER_TOOL_ID = "home.power";
+/** What the home draws, where nothing with a room here says it: that tool then proves nothing to Ideas. */
+export function powerToolSilentIn({ home }: Pick<WorkspaceSettings, "home">): ReadonlySet<string> {
+  const isSaid = home?.things.some(({ room, has }) => room !== undefined && has.some(({ is }) => is === "power")) === true;
+  return isSaid ? new Set() : new Set([THINGS_POWER_TOOL_ID]);
+}
 /** How the id of a call begins that a turn makes before its first model step (`AdmitInput.firstCalls`). */
 export const FIRST_CALL_ID = "first";
 

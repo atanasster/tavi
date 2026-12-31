@@ -13,6 +13,7 @@ import {
 import { clip } from "@tavi/contracts/util";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
 import { flightToolsSilentIn } from "../features/flights/ids.js";
+import { powerToolSilentIn } from "../features/things/ids.js";
 import { HeartbeatProviderRegistry, HeartbeatProviderStates, HeartbeatSignalRegistry } from "@tavi/agent-host/heartbeat-host";
 import { IdeasHost, IdeasProviderRegistry } from "@tavi/agent-host/ideas-host";
 import { OnboardingProviderRegistry } from "@tavi/agent-host/onboarding-host";
@@ -91,7 +92,7 @@ export function composeHosts(composed: FoldersContext) {
     const census = ideasCensus(
       tools.list().map((tool) => ({ id: tool.id, ...(tool.proves === undefined ? {} : { proves: tool.proves }) })),
       {
-        silentTools: flightToolsSilentIn(settings),
+        silentTools: new Set([...flightToolsSilentIn(settings), ...powerToolSilentIn(settings)]),
         presets,
         // A mailbox or a calendar is proven by a signed-in account's tools only.
         ...accountCensusTools(connections),

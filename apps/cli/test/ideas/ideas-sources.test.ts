@@ -1,4 +1,11 @@
-import { trustedLabel, untrustedLabel, type MemoryServicePort, type ModelPort } from "@tavi/contracts";
+import {
+  trustedLabel,
+  untrustedLabel,
+  WorkspaceSettingsSchema,
+  type MemoryServicePort,
+  type ModelPort,
+  type WorkspaceSettings,
+} from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -14,6 +21,7 @@ import {
   ideasTaskExcerpt,
 } from "../../src/features/ideas/sources.js";
 import { mailboxToolPrefix } from "../../src/features/apps/mailbox-catalog.js";
+import { powerToolSilentIn } from "../../src/features/things/ids.js";
 
 /** What the ideas host gives a provider: the census, memory and recent chats, each as narrow as it serves. */
 
@@ -84,6 +92,20 @@ describe("ideas sources", () => {
         calendarTools: new Set(["gmail.mine.list_events"]),
       }),
     ).toEqual([]);
+  });
+
+  it("counts the smart home by a thing of the home that says what it draws, with no Home Assistant, and not by a light alone", () => {
+    const homeWith = (...has: readonly string[]) =>
+      WorkspaceSettingsSchema.parse({
+        home: {
+          rooms: [{ id: "r1", name: "Kitchen" }],
+          things: [{ id: "matter:home/4", room: "Kitchen", name: "kettle", kind: "plug", has: has.map((is) => ({ is })) }],
+        },
+      });
+    const census = (settings: WorkspaceSettings) => ideasCensus([{ id: "home.power" }], { silentTools: powerToolSilentIn(settings) });
+    expect(census(homeWith("onOff", "power"))).toEqual(["home"]);
+    expect(census(homeWith("onOff"))).toEqual([]);
+    expect(census(WorkspaceSettingsSchema.parse({}))).toEqual([]);
   });
 
   it("counts a Google account's mailbox and calendar only once it is signed in, not while its setup waits", () => {
