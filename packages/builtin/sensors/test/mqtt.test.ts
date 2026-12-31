@@ -1,7 +1,7 @@
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 
 import type { ThingProvider } from "@tavi/contracts";
-import { delay, waitFor } from "@tavi/test-support";
+import { delay, THING_PROVIDER_KEEPS, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -243,6 +243,29 @@ const config = (more: Record<string, unknown>, device?: string): string =>
   });
 
 describe("the way in by an MQTT broker", () => {
+  // It only listens, so what the others keep of switching is not asked of it.
+  for (const { name, isSwitching, holds: keeps } of THING_PROVIDER_KEEPS)
+    if (isSwitching !== true)
+      it(name, async () => {
+        const reads = (one: string, reading: string, unit: string, device: string): Record<string, string> => ({
+          [`homeassistant/sensor/${one}/config`]: config(
+            {
+              ...{ object_id: one, state_topic: `z/${one}`, device_class: reading, unit_of_measurement: unit },
+              availability_topic: `z/${one}/there`,
+            },
+            device,
+          ),
+        });
+        const broker = await scriptedBroker({
+          ...reads("plug", "power", "W", "0xaa"),
+          ...reads("hall", "temperature", "°C", "0xbb"),
+          ...{ "z/plug": "7.5", "z/hall": "21.5", "z/plug/there": "online", "z/hall/there": "online" },
+        });
+        servers.push(broker);
+        const topics: Record<string, string> = { "mqtt:home/0xaa": "z/plug/there", "mqtt:home/0xbb": "z/hall/there" };
+        await keeps({ provider: providerAt(broker.url), unplugs: (id) => broker.send(topics[id] ?? "", "offline") });
+      });
+
   it("makes one thing of what is of one device, and tells it again as more of it is found", async () => {
     const plug = "0x00158d00aa";
     const broker = await scriptedBroker({

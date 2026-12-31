@@ -165,7 +165,7 @@ export const fakePlug = (id: string, title = "Smart Plug"): ThingDescription => 
   ],
 });
 
-/** What a way in is tried with: two lamps of its own at least, that are dimmed. */
+/** What a way in is tried with: two things at least, and two lamps that are dimmed where it switches. */
 export interface ThingProviderTried {
   readonly provider: ThingProvider;
   /** Has one of its things lose its power, where that can be done here. */
@@ -208,21 +208,27 @@ function listening(provider: ThingProvider) {
   );
   const valueOf = <Trait extends ThingTrait>(id: string, part: string, trait: Trait) =>
     said.values.get(`${id} ${part} ${trait}`) as ThingValue<Trait> | undefined;
-  return { said, valueOf, ends: async () => (controller.abort(), await ran) };
+  /** Whether it has said of each of its things that is there how it is; one that only senses has nothing to say so of. */
+  const isTold = (): boolean =>
+    said.isUp &&
+    said.things.size > 1 &&
+    [...said.things.values()].every(
+      ({ id, has, there }) => !there || has.every(({ part, trait }) => said.values.has(`${id} ${part} ${trait}`)),
+    );
+  return { said, valueOf, isTold, ends: async () => (controller.abort(), await ran) };
 }
 
 /** What every way for things to come in keeps, whatever it speaks: each is a test of its own, run on one made for it. */
-export const THING_PROVIDER_KEEPS: readonly { readonly name: string; readonly holds: (tried: ThingProviderTried) => Promise<void> }[] = [
+export const THING_PROVIDER_KEEPS: readonly {
+  readonly name: string;
+  /** It is about switching: not of a way in that only reads. */
+  readonly isSwitching?: true;
+  readonly holds: (tried: ThingProviderTried) => Promise<void>;
+}[] = [
   {
     name: "says of each of its things what it is and how it is, under ids that begin with its own",
     holds: async ({ provider, withinMs = 2_000 }) => {
-      const { said, ends } = listening(provider);
-      const isTold = (): boolean =>
-        said.isUp &&
-        said.things.size > 1 &&
-        [...said.things.values()].every(
-          ({ id, has, there }) => !there || has.every(({ part, trait }) => said.values.has(`${id} ${part} ${trait}`)),
-        );
+      const { said, isTold, ends } = listening(provider);
       await waitFor(isTold, withinMs);
       for (const { id, has, reads } of said.things.values()) {
         assert.ok(id.startsWith(`${provider.id}/`), id);
@@ -238,6 +244,7 @@ export const THING_PROVIDER_KEEPS: readonly { readonly name: string; readonly ho
   },
   {
     name: "tells several at once, and each says by itself that it did it",
+    isSwitching: true,
     holds: async ({ provider, withinMs = 2_000 }) => {
       const { said, valueOf, ends } = listening(provider);
       const lamps = () => [...said.things.values()].filter(({ has }) => has.some(({ trait }) => trait === "level"));
@@ -272,6 +279,7 @@ export const THING_PROVIDER_KEEPS: readonly { readonly name: string; readonly ho
   },
   {
     name: "refuses one that it does not have, and what one cannot do, without failing for the rest",
+    isSwitching: true,
     holds: async ({ provider, withinMs = 2_000 }) => {
       const { said, valueOf, ends } = listening(provider);
       await waitFor(() => said.things.size > 1 && said.values.size > 1, withinMs);
@@ -297,8 +305,8 @@ export const THING_PROVIDER_KEEPS: readonly { readonly name: string; readonly ho
     name: "says when one does not answer any more",
     holds: async ({ provider, unplugs, withinMs = 2_000 }) => {
       if (unplugs === undefined) return;
-      const { said, ends } = listening(provider);
-      await waitFor(() => said.things.size > 1 && said.values.size > 1, withinMs);
+      const { said, isTold, ends } = listening(provider);
+      await waitFor(isTold, withinMs);
       const [first = ""] = said.things.keys();
       await unplugs(first);
       await waitFor(() => said.away.has(first), withinMs);
@@ -308,8 +316,8 @@ export const THING_PROVIDER_KEEPS: readonly { readonly name: string; readonly ho
   {
     name: "says nothing more once it is let go, and ends",
     holds: async ({ provider, withinMs = 2_000 }) => {
-      const { said, ends } = listening(provider);
-      await waitFor(() => said.things.size > 1 && said.values.size > 1, withinMs);
+      const { said, isTold, ends } = listening(provider);
+      await waitFor(isTold, withinMs);
       const lamp = [...said.things.values()].find(({ has }) => has.some(({ trait }) => trait === "onOff"));
       const part = lamp?.has.find(({ trait }) => trait === "onOff")?.part ?? "";
       await ends();
