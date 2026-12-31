@@ -1071,7 +1071,7 @@ export function reminderReadBack(reminder: ReminderSchedule, now: Date, t: Canva
                 .map((day) => DAY_NAMES[day] ?? String(day))
                 .join(", ")}`;
       const next = nextReminderFire(reminder, now);
-      return `${days} at ${list([...when.times].sort())} ${timezone}${when.until === undefined ? "" : ` until ${when.until}`}${next === null ? "" : `; next ${formatReminderTime(next.at, timezone)}`}`;
+      return `${days} at ${list([...when.times].sort())} ${timezone}${when.until === undefined ? "" : ` until ${when.until}`}${next === null ? "" : `; next ${formatReminderTime(next.at, timezone, now)}`}`;
     }
   }
 }

@@ -127,15 +127,15 @@ async function ownTodo(deps: TodoToolDependencies, context: InvocationContext, t
 const dueOf = (value: string, timezone: string): string => (DATE.test(value) ? value : instantOf(value, timezone));
 
 /** The due in words: "due Fri 30 Oct 17:00 Europe/Berlin; I'll remind you then", "due 2026-10-30", or "no due date". */
-export function todoReadBack(todo: Todo): string {
+export function todoReadBack(todo: Todo, now: Date = new Date()): string {
   const status = todo.status === "done" ? "done" : "open";
   if (todo.due === undefined) return `${status}, on ${todo.list}, no due date`;
   if (!todoDueIsTime(todo.due)) return `${status}, on ${todo.list}, due ${todo.due}`;
-  const when = `${formatReminderTime(new Date(todo.due), todo.timezone)} ${todo.timezone}`;
+  const when = `${formatReminderTime(new Date(todo.due), todo.timezone, now)} ${todo.timezone}`;
   return `${status}, on ${todo.list}, due ${when}; ${todo.remindAt === null ? "no reminder is still to come" : "I'll remind you then"}`;
 }
 
-function view(todo: Todo) {
+function view(todo: Todo, now: Date) {
   return {
     todoId: todo.todoId,
     text: todo.text,
@@ -143,7 +143,7 @@ function view(todo: Todo) {
     status: todo.status,
     ...(todo.notes === undefined ? {} : { notes: todo.notes }),
     ...(todo.due === undefined ? {} : { due: todo.due }),
-    readBack: todoReadBack(todo),
+    readBack: todoReadBack(todo, now),
   };
 }
 
@@ -251,7 +251,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
       });
       return labelledByStored(
         {
-          ...view(added.todo),
+          ...view(added.todo, deps.now()),
           created: added.created,
           ...(added.duplicate === true ? { duplicate: true, note: "That to-do was already on the list; it is the one returned" } : {}),
         },
@@ -268,7 +268,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
       });
       return labelledByStored(
         {
-          todos: listed.todos.map(view),
+          todos: listed.todos.map((todo) => view(todo, deps.now())),
           ...(listed.nextCursor === undefined ? {} : { more: true, nextCursor: listed.nextCursor }),
         },
         listed.todos,
@@ -277,7 +277,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
     complete: async (input, context, contextLabel) => {
       const current = await ownTodo(deps, context, input.todoId);
       const status = input.reopen === true ? "open" : "done";
-      if (current.status === status) return labelledByStored({ ...view(current), changed: false }, [current]);
+      if (current.status === status) return labelledByStored({ ...view(current, deps.now()), changed: false }, [current]);
       const relabel = relabelOf(current, contextLabel);
       const changed = await store.updateTodo({
         todoId: current.todoId,
@@ -286,7 +286,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
         ...(relabel === undefined ? {} : { label: relabel }),
         now: deps.now().toISOString(),
       });
-      return labelledByStored({ ...view(changed), changed: true }, [changed]);
+      return labelledByStored({ ...view(changed, deps.now()), changed: true }, [changed]);
     },
     update: async (input, context, contextLabel) => {
       const current = await ownTodo(deps, context, input.todoId);
@@ -299,7 +299,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
         (nextDue === undefined ||
           (nextDue ?? undefined) === current.due ||
           (nextDue !== null && current.due !== undefined && Date.parse(nextDue) === Date.parse(current.due)));
-      if (unchanged) return labelledByStored({ ...view(current), changed: false }, [current]);
+      if (unchanged) return labelledByStored({ ...view(current, deps.now()), changed: false }, [current]);
       const relabel = relabelOf(current, contextLabel);
       const changed = await store.updateTodo({
         todoId: current.todoId,
@@ -307,7 +307,7 @@ export function registerTodoTools(registry: ToolRegistry, deps: TodoToolDependen
         ...definedOnly({ text: input.text, list: input.list, notes: input.notes, due: nextDue, label: relabel }),
         now: deps.now().toISOString(),
       });
-      return labelledByStored({ ...view(changed), changed: true }, [changed]);
+      return labelledByStored({ ...view(changed, deps.now()), changed: true }, [changed]);
     },
     remove: async (input, context) => {
       const current = await ownTodo(deps, context, input.todoId);

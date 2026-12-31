@@ -112,17 +112,17 @@ function codeWord(prefix: "cli.reminders.status" | "cli.reminders.outcome", code
 }
 
 /** A reminder's cadence in words: "once Mon 5 Oct 10:00", "event Mon 5 Oct 10:00 (1 day before at 20:00, 1 hour before)", "daily 21:00". */
-function reminderCadence(reminder: Pick<Reminder, "when" | "timezone">, t: CoreT): string {
+function reminderCadence(reminder: Pick<Reminder, "when" | "timezone">, now: Date, t: CoreT): string {
   const { when, timezone } = reminder;
   switch (when.kind) {
     case "once":
-      return t("cli.reminders.once", { when: reminderWhenText(new Date(when.at), timezone, t) });
+      return t("cli.reminders.once", { when: reminderWhenText(new Date(when.at), timezone, t, now) });
     case "event": {
       const notices = when.notify.map((notice) => {
         const offset = parseReminderOffset(notice);
         return offset === undefined ? notice : describeReminderOffset(offset, t);
       });
-      return t("cli.reminders.event", { when: reminderWhenText(new Date(when.at), timezone, t), notices: notices.join(", ") });
+      return t("cli.reminders.event", { when: reminderWhenText(new Date(when.at), timezone, t, now), notices: notices.join(", ") });
     }
     case "repeat": {
       const days =
@@ -145,45 +145,45 @@ const LIST_WIDTH = 80;
 const LIST_INDENT = "    ";
 
 /** A reminder's row: id, status, next fire. */
-function reminderRow(reminder: ReminderView, timezone: string, t: CoreT): readonly string[] {
+function reminderRow(reminder: ReminderView, timezone: string, now: Date, t: CoreT): readonly string[] {
   return [
     reminder.reminderId,
     codeWord("cli.reminders.status", reminder.status, t),
-    reminder.nextFireAt === null ? "-" : reminderWhenText(new Date(reminder.nextFireAt), timezone, t),
+    reminder.nextFireAt === null ? "-" : reminderWhenText(new Date(reminder.nextFireAt), timezone, t, now),
   ];
 }
 
 /** What a reminder says under its row: its text, and its cadence unless that only repeats the next fire. */
-function reminderDetail(reminder: ReminderView, width: number, t: CoreT): readonly string[] {
+function reminderDetail(reminder: ReminderView, width: number, now: Date, t: CoreT): readonly string[] {
   const { when, nextFireAt } = reminder;
   const repeatsNext = when.kind === "once" && nextFireAt !== null && Date.parse(when.at) === Date.parse(nextFireAt);
   return [
     ...indentedLines(reminder.text, LIST_INDENT, width),
-    ...(repeatsNext ? [] : indentedLines(reminderCadence(reminder, t), LIST_INDENT, width)),
+    ...(repeatsNext ? [] : indentedLines(reminderCadence(reminder, now, t), LIST_INDENT, width)),
   ];
 }
 
 /** `tavi reminders list`: a header, padded columns, and each reminder's words on wrapped lines below its row, as `tavi permissions` lists rules. */
-function reminderTable(reminders: readonly ReminderView[], timezone: string, width: number, t: CoreT): readonly string[] {
+function reminderTable(reminders: readonly ReminderView[], timezone: string, width: number, now: Date, t: CoreT): readonly string[] {
   // In the order they run: what has no next run comes last.
   const ordered = [...reminders].sort((a, b) => (a.nextFireAt ?? "\uffff").localeCompare(b.nextFireAt ?? "\uffff"));
   const [header = "", ...rows] = alignedColumns([
     [t("cli.reminders.column.reminder"), t("cli.reminders.column.status"), t("cli.reminders.column.next")],
-    ...ordered.map((reminder) => reminderRow(reminder, timezone, t)),
+    ...ordered.map((reminder) => reminderRow(reminder, timezone, now, t)),
   ]);
   // A row too wide for the terminal folds at its columns: the fold costs the alignment, not the words.
   const fitted = (row: string): readonly string[] => (stringWidth(row) > width ? indentedLines(row, "", width) : [row]);
   return [
     ...fitted(header),
-    ...ordered.flatMap((reminder, index) => [...fitted(rows[index] ?? ""), ...reminderDetail(reminder, width, t)]),
+    ...ordered.flatMap((reminder, index) => [...fitted(rows[index] ?? ""), ...reminderDetail(reminder, width, now, t)]),
   ];
 }
 
-function fireLine(fire: ReminderFire, timezone: string, t: CoreT): string {
+function fireLine(fire: ReminderFire, timezone: string, now: Date, t: CoreT): string {
   const notice = fire.noticeOffset === undefined ? "" : ` (${fire.noticeOffset})`;
   const late = fire.late === true ? t("cli.reminders.late") : "";
   const seen = fire.acknowledgedAt === undefined ? "" : t("cli.reminders.seen");
-  return `  ${reminderWhenText(new Date(fire.fireAt), timezone, t)}\t${codeWord("cli.reminders.outcome", fire.outcome, t)}${late}${notice}${seen}`;
+  return `  ${reminderWhenText(new Date(fire.fireAt), timezone, t, now)}\t${codeWord("cli.reminders.outcome", fire.outcome, t)}${late}${notice}${seen}`;
 }
 
 /** `tavi reminders show`: the reminder, its read-back, its next fires and its recent ones. */
@@ -206,10 +206,10 @@ function reminderShowText(answer: ReminderGetAnswer, now: Date, t: CoreT): strin
     reminder.originTaskId === undefined ? added : t("cli.reminders.addedIn", { who: added, task: reminder.originTaskId }),
     reminder.upcoming.length === 0
       ? t("cli.reminders.nextNone")
-      : `${t("cli.reminders.next")}\n${reminder.upcoming.map((fire) => `  ${reminderWhenText(new Date(fire.at), zone, t)}${fire.noticeOffset === undefined ? "" : ` (${fire.noticeOffset})`}`).join("\n")}`,
+      : `${t("cli.reminders.next")}\n${reminder.upcoming.map((fire) => `  ${reminderWhenText(new Date(fire.at), zone, t, now)}${fire.noticeOffset === undefined ? "" : ` (${fire.noticeOffset})`}`).join("\n")}`,
     fires.length === 0
       ? t("cli.reminders.firedNever")
-      : `${t("cli.reminders.fired")}\n${fires.map((fire) => fireLine(fire, zone, t)).join("\n")}`,
+      : `${t("cli.reminders.fired")}\n${fires.map((fire) => fireLine(fire, zone, now, t)).join("\n")}`,
   ];
   return lines.join("\n");
 }
@@ -226,7 +226,7 @@ export function remindersResultText(
     case "list": {
       const answer = result as RemindersListAnswer;
       if (answer.reminders.length === 0) return t("cli.reminders.none", { zone: answer.timezone });
-      return `${t("cli.reminders.heading", { zone: answer.timezone })}\n${reminderTable(answer.reminders, answer.timezone, columns ?? LIST_WIDTH, t).join("\n")}${answer.nextCursor === undefined ? "" : `\n${t("cli.reminders.more")}`}`;
+      return `${t("cli.reminders.heading", { zone: answer.timezone })}\n${reminderTable(answer.reminders, answer.timezone, columns ?? LIST_WIDTH, now, t).join("\n")}${answer.nextCursor === undefined ? "" : `\n${t("cli.reminders.more")}`}`;
     }
     case "show":
       return reminderShowText(result as ReminderGetAnswer, now, t);
@@ -247,7 +247,7 @@ export function remindersResultText(
       const answer = result as ReminderSnoozeAnswer;
       return t("cli.reminders.snoozed", {
         id: answer.reminder.reminderId,
-        when: reminderWhenText(new Date(answer.followUp.fireAt), answer.reminder.timezone, t),
+        when: reminderWhenText(new Date(answer.followUp.fireAt), answer.reminder.timezone, t, now),
         text: answer.reminder.text,
       });
     }

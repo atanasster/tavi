@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { RoutineCreateSchema, hostTimeZone, routineDefaults, type ScheduleRecord } from "@tavi/contracts";
+import { RoutineCreateSchema, hostTimeZone, routineDefaults, type AgendaAnswer, type ScheduleRecord } from "@tavi/contracts";
 import { DatabaseClient, RoutineService } from "@tavi/runtime";
 import { SqliteStore } from "../support/database-fixture.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -1234,6 +1234,7 @@ describe("tavi schedules", () => {
         ["sched-brief", { at: "07:30", daysOfWeek: [1, 2, 3, 4, 5], timezone: zone }],
         ["sched-desk", { everyHours: 2, between: { from: "08:00", to: "18:00" }, daysOfWeek: [1, 2, 3, 4, 5], timezone: zone }],
       ]),
+      new Date("2026-11-03T06:00:00.000Z"),
     );
     expect(text).toMatch(/^Tue 3 Nov 07:30 +schedule +morning-brief +Mon–Fri 07:30 +sched-brief$/m);
     expect(text).toMatch(/^Tue 3 Nov 10:00 +schedule +desk-check +Mon–Fri every 2 h 08:00–18:00 +sched-desk$/m);
@@ -1243,7 +1244,7 @@ describe("tavi schedules", () => {
   });
 
   it("says a due to-do on the agenda is a to-do", () => {
-    const text = agendaText({
+    const agenda: AgendaAnswer = {
       timezone: "Europe/London",
       truncated: false,
       skipped: [],
@@ -1259,8 +1260,12 @@ describe("tavi schedules", () => {
           reminder: { cadence: "once" },
         },
       ],
-    });
-    expect(text).toMatch(/^Fri 6 Nov 17:00 +to-do +Call the plumber +Once +todo-plumber$/m);
+    };
+    expect(agendaText(agenda, new Map(), new Date("2026-11-03T06:00:00.000Z"))).toMatch(
+      /^Fri 6 Nov 17:00 +to-do +Call the plumber +Once +todo-plumber$/m,
+    );
+    // Asked in another year, whatever the computer's own clock says, the time says its year.
+    expect(agendaText(agenda, new Map(), new Date("2025-12-31T06:00:00.000Z"))).toMatch(/^Fri 6 Nov 2026 17:00 +to-do /m);
   });
 
   it("keeps the zone of an item in another zone, and lines up wide titles", () => {

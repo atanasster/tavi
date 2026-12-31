@@ -202,7 +202,9 @@ function triggerSummary(
     }
   }
   const withNext =
-    next === undefined ? summary : t("approval.card.schedule.next", { cadence: summary, time: reminderWhenText(next, setup.timezone, t) });
+    next === undefined
+      ? summary
+      : t("approval.card.schedule.next", { cadence: summary, time: reminderWhenText(next, setup.timezone, t, now) });
   return withNext.charAt(0).toUpperCase() + withNext.slice(1);
 }
 /** Where a new routine's reports go, as its card says it. */

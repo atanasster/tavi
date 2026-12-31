@@ -294,11 +294,11 @@ function specKey(spec: ScheduleSpec): string {
 }
 
 /** When a schedule runs, in words and in its own zone: "every Mon, Fri at 07:00 (Europe/Sofia); next Wed 28 Oct, 07:00". */
-function scheduleReadBack(schedule: ScheduleRecord): string {
+function scheduleReadBack(schedule: ScheduleRecord, now: Date): string {
   return `${cadenceReadBack(schedule.spec)}; ${
     schedule.enabled
-      ? `next ${schedule.nextRunAt === undefined || schedule.nextRunAt === null ? "not armed" : formatReminderTime(new Date(schedule.nextRunAt), schedule.spec.timezone)}`
-      : (schedulePausedText(schedule, new Date()) ?? "paused")
+      ? `next ${schedule.nextRunAt === undefined || schedule.nextRunAt === null ? "not armed" : formatReminderTime(new Date(schedule.nextRunAt), schedule.spec.timezone, now)}`
+      : (schedulePausedText(schedule, now) ?? "paused")
   }`;
 }
 
@@ -369,11 +369,11 @@ function fireSummary(fire: ScheduleFireRecord, timezone: string) {
 }
 
 /** A schedule as a tool answers it: what it runs and when, without its whole prompt in a list. */
-function summary(schedule: ScheduleRecord, withPrompt: boolean) {
+function summary(schedule: ScheduleRecord, withPrompt: boolean, now: Date) {
   return {
     scheduleId: schedule.scheduleId,
     name: schedule.name,
-    readBack: scheduleReadBack(schedule),
+    readBack: scheduleReadBack(schedule, now),
     delivery: deliveryText(schedule.deliverTo),
     enabled: schedule.enabled,
     ...(schedule.pausedReason === undefined ? {} : { pausedReason: schedule.pausedReason }),
@@ -550,7 +550,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
       const next = nextOccurrence(spec, options.now());
       return next === undefined
         ? t("approval.card.schedule.noRunLeft", { cadence })
-        : t("approval.card.schedule.next", { cadence, time: reminderWhenText(next, spec.timezone, t) });
+        : t("approval.card.schedule.next", { cadence, time: reminderWhenText(next, spec.timezone, t, options.now()) });
     } catch {
       // A zone the write refuses: the card says what was asked, and the call is refused when it runs.
       return cadence;
@@ -671,7 +671,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
           throw new TaviError("CONFLICT", `a routine's schedule is named ${parsed.name}: choose another name`);
         if (same && !existing.enabled)
           throw new TaviError("CONFLICT", `${parsed.name} exists and is paused: start it again with schedules.resume`);
-        if (same) return { ...summary(existing, false), replayed: true };
+        if (same) return { ...summary(existing, false, options.now()), replayed: true };
         throw new TaviError("CONFLICT", `a schedule named ${parsed.name} exists: change it with schedules.update, or choose another name`);
       }
       const created = await writeSchedule(
@@ -697,7 +697,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
         await writeChecksFor(context),
       );
       await remember(workspaceId);
-      return summary(created, false);
+      return summary(created, false, options.now());
     },
   });
 
@@ -724,7 +724,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
         schedules: schedules.map((schedule, index) => {
           const last = lastFires[index]?.[0];
           return {
-            ...summary(schedule, false),
+            ...summary(schedule, false, options.now()),
             ...(owners[index] !== undefined ? { routine: true } : {}),
             ...(last === undefined ? {} : { lastRun: fireSummary(last, timezone) }),
             ...(schedule.consecutiveFailures === 0 ? {} : { failures: schedule.consecutiveFailures }),
@@ -812,7 +812,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
         await writeChecksFor(context),
       );
       await remember(context.workspaceId);
-      return summary(updated, false);
+      return summary(updated, false, options.now());
     },
   });
 
@@ -854,7 +854,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
         if (enabled) requireArmedApproval(schedule, approvedContentHash, "starts again");
         const changed = await setScheduleEnabled(options.repositories.schedules, schedule, enabled, options.now());
         await remember(context.workspaceId);
-        return summary(changed, false);
+        return summary(changed, false, options.now());
       },
     });
   }

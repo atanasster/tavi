@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { modFolderLabels, type ModEnvelope, type ModHookDeclaration, type ModHookInput } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
@@ -62,19 +62,24 @@ describe("TurnHookRegistry", () => {
   });
 
   it("charges a hook that calls next twice for its own time once", async () => {
+    // The clock is the test's: twice 40 of 100 is too near on a computer that is busy.
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const wait = async (ms: number): Promise<void> => await new Promise((resolve) => setTimeout(resolve, ms));
     const failures: TurnHookFailure[] = [];
     const registry = new TurnHookRegistry({ budgetMs: 100, onFailure: (failure) => failures.push(failure) });
     registry.register("acme.twice", declare("tool.check"), "tool.check", undefined, async (e, next) => {
-      await sleep(40);
+      await wait(40);
       const [a] = await Promise.all([next(e), next(e)]);
-      await sleep(40);
+      await wait(40);
       return a;
     });
     const slowCore = async () => {
-      await sleep(150);
+      await wait(150);
       return { decision: "allow" as const };
     };
-    expect((await registry.dispatch("tool.check", check(), slowCore)).result).toEqual({ decision: "allow" });
+    const [{ result }] = await Promise.all([registry.dispatch("tool.check", check(), slowCore), vi.advanceTimersByTimeAsync(500)]);
+    expect(result).toEqual({ decision: "allow" });
     expect(failures).toEqual([]);
   });
 

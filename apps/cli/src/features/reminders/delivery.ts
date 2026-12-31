@@ -118,11 +118,14 @@ export async function reminderReplyTarget(
 /** "Mon 5 Oct 10:00" in `t`'s words; where the schedule tools have always read it from. */
 export { reminderWhenText };
 
-/** "⏰ Dentist appointment — Mon 5 Oct 10:00 (late: was due 09:00)": what a fire says, in `t`'s words. */
+/**
+ * "⏰ Dentist appointment — Mon 5 Oct 10:00 (late: was due 09:00)": what a fire says, in `t`'s words. The event's year is
+ * said when it is not the fire's own, so the message reads the same whenever it is sent or edited.
+ */
 export function reminderMessageText(reminder: Reminder, fire: ReminderFire, late: boolean, t: CoreT = coreEnglish): string {
   const event =
     reminder.when.kind === "event" && fire.occurrence === "notice"
-      ? ` — ${reminderWhenText(new Date(reminder.when.at), reminder.timezone, t)}`
+      ? ` — ${reminderWhenText(new Date(reminder.when.at), reminder.timezone, t, new Date(fire.fireAt))}`
       : "";
   const overdue = late ? t("channel.reminder.late", { time: formatReminderClock(new Date(fire.fireAt), reminder.timezone) }) : "";
   return `⏰ ${reminder.text}${event}${overdue}`;

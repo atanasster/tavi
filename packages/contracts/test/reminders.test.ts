@@ -227,11 +227,11 @@ describe("the read-back", () => {
     expect(
       reminderReadBack({ when: { kind: "event", at: "2026-11-20T08:00:00.000Z", notify: ["-1d@20:00"] }, timezone: BERLIN }, now),
     ).toBe("Fri 20 Nov 09:00 Europe/Berlin; I'll remind you Thu 19 Nov 20:00");
-    expect(formatReminderTime(new Date("2026-10-05T08:00:00.000Z"), "UTC")).toBe("Mon 5 Oct 08:00");
+    expect(formatReminderTime(new Date("2026-10-05T08:00:00.000Z"), "UTC", new Date("2026-10-01T08:00:00.000Z"))).toBe("Mon 5 Oct 08:00");
   });
 
   it('spells September "Sep", as the rest of the app does, whatever the ICU version', () => {
-    expect(formatReminderTime(new Date("2026-09-30T19:00:00.000Z"), BERLIN)).toBe("Wed 30 Sep 21:00");
+    expect(formatReminderTime(new Date("2026-09-30T19:00:00.000Z"), BERLIN, new Date("2026-09-29T08:00:00.000Z"))).toBe("Wed 30 Sep 21:00");
     expect(
       reminderReadBack({ when: { kind: "once", at: "2026-09-30T19:00:00.000Z" }, timezone: BERLIN }, new Date("2026-09-29T10:00:00.000Z")),
     ).toBe("Wed 30 Sep 21:00 Europe/Berlin; I'll remind you then");

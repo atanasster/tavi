@@ -638,16 +638,16 @@ export function fireLines(fires: ScheduleShowResult["recentFires"], timezone: st
  * agenda's zone named once in the heading and left out of a cadence in that
  * zone (no trailing newline). A plain schedule's cadence is its own, as the
  * web app labels it (`Mon–Fri 07:30`, `Mon–Fri every 2 h 08:00–18:00`), when
- * `specs` has it. `--format json` is the form to parse.
+ * `specs` has it; a time in another year than `now`'s says its year. `--format json` is the form to parse.
  */
-export function agendaText(answer: AgendaAnswer, specs: ReadonlyMap<string, ScheduleSpec> = new Map()): string {
+export function agendaText(answer: AgendaAnswer, specs: ReadonlyMap<string, ScheduleSpec> = new Map(), now: Date = new Date()): string {
   if (answer.items.length === 0) return `Nothing scheduled (${answer.timezone})`;
   const lines = alignedColumns(
     answer.items.map((item) => [
-      formatReminderTime(new Date(item.at), answer.timezone),
+      formatReminderTime(new Date(item.at), answer.timezone, now),
       item.todo === true ? "to-do" : item.kind,
       item.triggerId === undefined ? item.title : `${item.title} (${item.triggerId})`,
-      `${cadenceText(item, answer.timezone, item.kind === "schedule" ? specs.get(item.id) : undefined)}${item.overdue === true ? " · overdue" : ""}`,
+      `${cadenceText(item, answer.timezone, item.kind === "schedule" ? specs.get(item.id) : undefined, now)}${item.overdue === true ? " · overdue" : ""}`,
       item.id,
     ]),
   );
@@ -659,11 +659,11 @@ export function agendaText(answer: AgendaAnswer, specs: ReadonlyMap<string, Sche
  * label words: its schedule's own spec when known, else the occurrence's (a
  * reminder's in its own terms); its zone said only when it is not the agenda's.
  */
-function cadenceText(item: AgendaAnswer["items"][number], agendaZone: string, spec: ScheduleSpec | undefined): string {
+function cadenceText(item: AgendaAnswer["items"][number], agendaZone: string, spec: ScheduleSpec | undefined, now: Date): string {
   const { reminder, cadence } = item;
   if (reminder?.cadence === "event") {
     const offset = reminder.notice === undefined ? undefined : parseReminderOffset(reminder.notice);
-    const event = reminder.eventAt === undefined ? "" : ` (event ${formatReminderTime(new Date(reminder.eventAt), agendaZone)})`;
+    const event = reminder.eventAt === undefined ? "" : ` (event ${formatReminderTime(new Date(reminder.eventAt), agendaZone, now)})`;
     return `${offset === undefined ? "Notice" : describeReminderOffset(offset)}${event}`;
   }
   let shown = spec;
