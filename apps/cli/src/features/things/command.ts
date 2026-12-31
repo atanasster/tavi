@@ -3,9 +3,8 @@ import {
   matterUrlProblem,
   MATTER_SERVERS_MAX,
   type Home,
-  type ThingsAdding,
-  type ThingsBlinked,
-  type ThingsFound,
+  type ThingCheck,
+  type ThingsAnswer,
   type ThingsList,
   type ThingsPayload,
   type ThingsRemoved,
@@ -13,9 +12,10 @@ import {
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
-import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { ThingAdding } from "./adding.js";
-import { thingChanged } from "./keep.js";
+import { thingChanged, thingReplaced } from "./keep.js";
+import type { KeptWifi } from "./kept-wifi.js";
 import type { MatterWays } from "./matter.js";
 import { thingsMeant, type ThingsMeant } from "./meant.js";
 import type { HomeThings, ThingEnd } from "./owner.js";
@@ -33,9 +33,12 @@ export interface ThingsCommandDependencies {
   /** How many changes chats and boards made. */
   readonly changed: ThingsList["changed"];
   /** The way in that new things are added by, which is turned on for it. */
-  readonly matter: Pick<MatterWays, "own">;
+  readonly matter: Pick<MatterWays, "own" | "running" | "about">;
+  readonly checks: () => Promise<ThingCheck | undefined>;
+  readonly wifi: KeptWifi;
+  /** Why an admin gives their password again before something is let into the home, or out of it: nothing, for one who gave it lately. */
+  readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
 }
-type ThingsAnswer = ThingsList | ThingsSet | ThingsFound | ThingsAdding | ThingsBlinked | ThingsRemoved;
 /** How long one looks for new things at most. */
 const FIND_WITHIN_MS = 30_000;
 
@@ -58,7 +61,18 @@ const endsOf = (
   };
 };
 
-/** Lets go of a thing where it came from, and takes it out of the home. */
+/** Lets go of a thing where it came from: whether it was told, or why it cannot be now. */
+async function letGo(things: HomeThings, id: string, nameOf: (id: string) => string): Promise<IpcAnswer<boolean>> {
+  const provider = things.provider(id);
+  const state = things.state(id);
+  // What brings it holds it still, also where it has not said so since the start, and would bring it anew.
+  if (provider !== undefined && state === "down") return refuseKeyed("UNAVAILABLE", "error.home.notHeld", { id: nameOf(id) });
+  // One that was taken out where it came from, or came by a way that there is no more, is only the home's to forget.
+  const isHeld = provider !== undefined && things.described(id) !== undefined && state !== "gone";
+  return { ok: true, result: isHeld && (await provider.remove(id)) };
+}
+
+/** Lets go of a thing, and takes it out of the home. */
 async function removed(
   {
     things,
@@ -66,32 +80,34 @@ async function removed(
     changeHome,
   }: { readonly homeNow: ThingsCommandDependencies["home"] } & Pick<ThingsCommandDependencies, "things" | "changeHome">,
   id: string,
-  withOthers: boolean,
+  { withOthers = false, by }: { readonly withOthers?: boolean | undefined; readonly by?: string },
 ): Promise<IpcAnswer<ThingsRemoved>> {
   const home = (await homeNow()) ?? { rooms: [], things: [] };
-  const description = things.described(id);
-  if (description === undefined && !home.things.some((one) => one.id === id)) return refuseKeyed("NOT_FOUND", "error.home.noThing", { id });
+  if (things.described(id) === undefined && !home.things.some((one) => one.id === id))
+    return refuseKeyed("NOT_FOUND", "error.home.noThing", { id });
   const names = shownNames(home);
   const nameOf = (one: string): string => names.get(one) ?? things.described(one)?.title ?? one;
   const others = things.with(id);
+  if (others.length > 0 && by !== undefined) return refuseKeyed("INVALID_INPUT", "error.home.behindBridge", { id: nameOf(id) });
   if (others.length > 0 && !withOthers)
     return refuseKeyed("CONFLICT", "error.home.bringsOthers", { id: nameOf(id), names: others.map(nameOf).join(", ") });
   const goes = new Set([id, ...others]);
-  let isTold = false;
-  const provider = things.provider(id);
-  const state = things.state(id);
-  // What brings it holds it still, also where it has not said so since the start, and would bring it anew.
-  if (provider !== undefined && state === "down") return refuseKeyed("UNAVAILABLE", "error.home.notHeld", { id: nameOf(id) });
-  // One that was taken out where it came from, or came by a way that there is no more, is only the home's to forget.
-  if (provider !== undefined && description !== undefined && state !== "gone") isTold = await provider.remove(id);
+  // Seen to be possible before the old one is gone.
+  if (by !== undefined) thingReplaced(home, id, by, things.described(by));
+  const told = await letGo(things, id, nameOf);
+  if (!told.ok) return told;
   const named = [...goes].map(nameOf);
   if (home.things.some((one) => goes.has(one.id)))
-    await changeHome((now) => (now === undefined ? now : { ...now, things: now.things.filter((one) => !goes.has(one.id)) }));
-  return { ok: true, result: { isTold, names: named } };
+    await changeHome((now) => {
+      if (now === undefined) return now;
+      if (by !== undefined) return thingReplaced(now, id, by, things.described(by));
+      return { ...now, things: now.things.filter((one) => !goes.has(one.id)) };
+    });
+  return { ok: true, result: { isTold: told.result, names: named } };
 }
 
 export async function thingsCommand(
-  { things, home: homeNow, changeHome, by, adding, changed, matter }: ThingsCommandDependencies,
+  { things, home: homeNow, changeHome, by, adding, changed, matter, checks, wifi: kept, unproven }: ThingsCommandDependencies,
   payload: ThingsPayload,
 ): Promise<IpcAnswer<ThingsAnswer>> {
   try {
@@ -116,15 +132,38 @@ export async function thingsCommand(
         await changeHome((home) => thingChanged(home, id, things.described(id), said));
         return { ok: true, result: listOf(things, await homeNow(), changed) };
       }
+      case "checks": {
+        const failed = await checks();
+        // It says why it could not be started, where that is what is wrong.
+        if (failed === undefined) await matter.own();
+        const about = failed === undefined ? await matter.about() : undefined;
+        const wifi = (await kept.get())?.name;
+        return { ok: true, result: { hasBluetooth: about?.hasBluetooth === true, ...definedOnly({ failed, wifi }) } };
+      }
       case "find": {
-        const provider = await matter.own();
+        const provider = payload.quiet === true ? matter.running() : await matter.own();
+        if (provider === undefined) return { ok: true, result: { found: [] } };
         return { ok: true, result: { found: [...(await provider.find(AbortSignal.timeout(FIND_WITHIN_MS)))] } };
       }
       case "add": {
-        const { code, wifi } = payload;
-        const job = adding.add(await matter.own(), { code, ...definedOnly({ wifi }) });
+        const refused = await unproven(payload.password);
+        if (refused !== undefined) return refused;
+        const { code, wifi: asked } = payload;
+        const given = asked === "kept" ? await kept.get() : asked;
+        if (asked === "kept" && given === undefined) return refuseKeyed("NOT_FOUND", "error.home.noWifiKept");
+        const wifi = given === undefined ? undefined : { name: given.name, password: given.password };
+        const isToKeep = typeof asked === "object" && asked.keep === true;
+        const job = adding.add(
+          await matter.own(),
+          { code, ...definedOnly({ wifi }) },
+          // Only once something came in by it: one that needed none says nothing of a password that was mistyped.
+          isToKeep && wifi !== undefined ? async ({ byWifi }) => void (byWifi === true && (await kept.keep(wifi))) : undefined,
+        );
         return job === undefined ? refuseKeyed("CONFLICT", "error.home.addsAlready") : { ok: true, result: job };
       }
+      case "forget-wifi":
+        await kept.forget();
+        return { ok: true, result: listOf(things, await homeNow(), changed) };
       case "adding":
       case "stop": {
         const job = payload.action === "stop" ? await adding.stop(payload.job) : adding.look(payload.job);
@@ -135,8 +174,13 @@ export async function thingsCommand(
         if (provider === undefined) return refuseKeyed("UNAVAILABLE", "error.home.notHeld", { id: payload.id });
         return { ok: true, result: { blinks: await provider.blink(payload.id) } };
       }
+      case "replace":
+        return (await unproven(payload.password)) ?? (await removed({ things, homeNow, changeHome }, payload.id, { by: payload.by }));
       case "remove":
-        return await removed({ things, homeNow, changeHome }, payload.id, payload.withOthers === true);
+        return (
+          (await unproven(payload.password)) ??
+          (await removed({ things, homeNow, changeHome }, payload.id, { withOthers: payload.withOthers }))
+        );
       case "server": {
         const { name, url } = payload;
         if (!isMatterServerName(name)) return refuseKeyed("INVALID_INPUT", "error.home.badServer", { name });

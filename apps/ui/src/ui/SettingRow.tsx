@@ -106,6 +106,7 @@ export function SwitchRow({
   name,
   setting,
   disabled = false,
+  isOut = false,
   state,
   more = [],
   details,
@@ -116,6 +117,8 @@ export function SwitchRow({
     readonly name?: string;
     readonly setting: Setting<boolean>;
     readonly disabled?: boolean;
+    /** It cannot be switched now, and what else there is to do about it can be done. */
+    readonly isOut?: boolean;
     /** What else there is to know of how it is now, before its switch. */
     readonly state?: ReactNode;
     readonly more?: readonly MenuItem[];
@@ -131,7 +134,7 @@ export function SwitchRow({
             on={setting.value}
             label={name ?? words.label}
             describedBy={ids.described}
-            disabled={disabled}
+            disabled={disabled || isOut}
             onToggle={() => setting.set(!setting.value)}
           />
           {more.length === 0 ? null : (

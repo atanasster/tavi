@@ -167,7 +167,9 @@ profiles (`<data>/browser-profiles/`) are in your data directory. `tavi backup`
 copies the database and files; credentials only with `--include-credentials`,
 and never the credentials key or the browser profiles. It copies the keys to
 your home's lights and plugs (`<data>/matter/`), which open on any computer:
-whoever has the backup and is on your network can switch them. Each person has a browser
+whoever has the backup and is on your network can switch them. Your Wi-Fi's password is
+among the credentials only if you said to keep it for the next light; `tavi home forget-wifi`
+deletes it. Each person has a browser
 profile of their own, so nobody's agent browses with another's sign-ins. The database holds the
 hash of each person's password, so keep a backup as privately as the data
 directory; `tavi export` leaves the hashes out. A key kept in the OS

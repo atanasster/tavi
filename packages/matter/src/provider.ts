@@ -349,23 +349,29 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
     }
   };
 
-  /** Says that the thing was found, once the server sees it on the network: it tells nothing of how adding goes. */
-  const sees = async (over: MatterWire, code: string, says: () => void): Promise<void> => {
+  /**
+   * Whether the server sees the thing on the network, and says so as it does: it tells nothing of how adding goes. Undefined
+   * where it could not look.
+   */
+  const sees = async (over: MatterWire, code: string, says: () => void): Promise<boolean | undefined> => {
     try {
       const read = recordOf(await over.ask("parse_onboarding_payload", { code }));
       const wants = read["type"] === "qr" ? recordOf(listOf(read["payloads"])[0])["discriminator"] : read["short_discriminator"];
       const found = listOf(await over.ask("discover_commissionable_nodes", {}, FIND_MS)).map((one) =>
         Number(recordOf(one)["long_discriminator"]),
       );
-      if (found.some((one) => (read["type"] === "qr" ? one : one >> 8) === wants)) says();
+      const isThere = found.some((one) => (read["type"] === "qr" ? one : one >> 8) === wants);
+      if (isThere) says();
+      return isThere;
     } catch {
       // Adding says itself what is wrong.
+      return undefined;
     }
   };
 
   /** What the server does for one new thing cannot be called off: the next waits until it is over. */
   let commissioning: Promise<unknown> = Promise.resolve();
-  type Commissioned = { readonly node: unknown } | { readonly error: unknown } | "stops" | "late";
+  type Commissioned = { readonly node: unknown; readonly byWifi: boolean } | { readonly error: unknown } | "stops" | "late";
   /** Has the server bring one in. What still comes in after nobody waits for it is let go of: a person was told that it did not. */
   const commissioned = async (
     over: MatterWire,
@@ -375,12 +381,13 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
     onSeen: () => void,
   ): Promise<Commissioned> => {
     let isAtIt = true;
-    void sees(over, code, () => {
+    const looked = sees(over, code, () => {
       if (isAtIt) onSeen();
     });
     const how = { code, network_only: !hasWifi, ...(hasWifi ? { wifi_credentials_id: WIFI } : {}) };
     const went = over.ask("commission_with_code", how, addMs + SETTLES_MS, onNode).then<Commissioned, Commissioned>(
-      (node) => ({ node }),
+      // One that was on the network before had no use for it.
+      async (node) => ({ node, byWifi: hasWifi && (await looked) === false }),
       (error: unknown) => ({ error }),
     );
     const { promise: late, resolve } = Promise.withResolvers<"late">();
@@ -445,7 +452,7 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
               const known = told.get(thing);
               return known === undefined ? [] : [known.thing.description];
             });
-            return { ok: true, things };
+            return { ok: true, things, ...(end.byWifi ? { byWifi: true } : {}) };
           }
           const failed = failOf(end.error);
           // Where the server itself did not say no, it may be at it still.

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { HomeThingIdSchema } from "./home.js";
 import { HomeNameSchema } from "./home-sensors.js";
+import { AskedAgainSchema } from "./password-input.js";
 import { PLUG_HOLDS, SET_TRAITS, THING_ADD_FAILS, THING_ADD_STAGES, THING_KINDS, THING_REFUSALS, THING_TRAIT_NAMES } from "./things.js";
 
 /**
@@ -40,21 +41,43 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
     name: HomeNameSchema.nullable().optional(),
     room: said.nullable().optional(),
     holds: z.enum(PLUG_HOLDS).nullable().optional(),
+    /** Another of its kind in the room has this name, and the two are one thing to say: they switch and dim together. */
+    together: z.literal(true).optional(),
   }),
-  /** What waits to be added now, as far as this computer can see. */
-  z.strictObject({ action: z.literal("find") }),
-  /** Begins to add what has this code, the one in digits or what its QR code says; one at a time. The Wi-Fi is for one that is on no network. */
+  /** Whether this computer can bring things in: the first of `THING_CHECKS` that fails. Where none does, what speaks to them is started, which the first time takes a while. */
+  z.strictObject({ action: z.literal("checks") }),
+  /** What waits to be added now, as far as this computer can see. `quiet`: nothing is started for it. */
+  z.strictObject({ action: z.literal("find"), quiet: z.literal(true).optional() }),
+  /**
+   * Begins to add what has this code, the one in digits or what its QR code says; one at a time. The Wi-Fi is for one that is on
+   * no network: said now, and kept for the next one where `keep` says so and this one came in by it; or the one that was `kept`.
+   */
   z.strictObject({
     action: z.literal("add"),
     code: z.string().trim().min(1).max(256),
-    wifi: z.strictObject({ name: z.string().min(1).max(32), password: z.string().max(64) }).optional(),
+    wifi: z
+      .union([
+        z.strictObject({ name: z.string().min(1).max(32), password: z.string().max(64), keep: z.literal(true).optional() }),
+        z.literal("kept"),
+      ])
+      .optional(),
+    password: AskedAgainSchema,
   }),
-  /** How adding goes, and an end to it. */
-  z.strictObject({ action: z.enum(["adding", "stop"]), job: z.string().max(64) }),
+  z.strictObject({ action: z.literal("forget-wifi") }),
+  /** How adding goes; with no `job`, of the last one, for whoever left meanwhile. */
+  z.strictObject({ action: z.literal("adding"), job: z.string().max(64).optional() }),
+  z.strictObject({ action: z.literal("stop"), job: z.string().max(64) }),
   /** Has it show which one it is. */
   z.strictObject({ action: z.literal("blink"), id: HomeThingIdSchema }),
   /** Lets go of it and takes it out of the home; `withOthers` where a bridge brings others that go with it. */
-  z.strictObject({ action: z.literal("remove"), id: HomeThingIdSchema, withOthers: z.literal(true).optional() }),
+  z.strictObject({
+    action: z.literal("remove"),
+    id: HomeThingIdSchema,
+    withOthers: z.literal(true).optional(),
+    password: AskedAgainSchema,
+  }),
+  /** `by`, of the same kind, takes the place of `id`, as a new bulb does of one that died: its room, its name and what it holds. `id` is let go of. */
+  z.strictObject({ action: z.literal("replace"), id: HomeThingIdSchema, by: HomeThingIdSchema, password: AskedAgainSchema }),
   /** A Matter server that the home runs already, by the name it is to have in the ids of its things. Null forgets it, and it goes on running. */
   z.strictObject({ action: z.literal("server"), name: z.string().max(64), url: z.string().max(512).nullable() }),
 ]);
@@ -117,6 +140,21 @@ export const ThingsSetSchema = z.object({
 });
 export type ThingsSet = z.infer<typeof ThingsSetSchema>;
 
+/**
+ * What this computer needs before it can bring things in, in the order they are looked at: a system that Tavi can do it on, a
+ * network with IPv6, one that passes on what is said to everybody on it, and the add-on.
+ */
+export const THING_CHECKS = ["notHere", "noIpv6", "noMulticast", "noAddOn"] as const;
+export type ThingCheck = (typeof THING_CHECKS)[number];
+export const ThingsChecksSchema = z.object({
+  failed: z.enum(THING_CHECKS).optional(),
+  /** Whether one that is on no network yet can be brought onto it from here. */
+  hasBluetooth: z.boolean(),
+  /** The Wi-Fi that is kept for the next one. */
+  wifi: z.string().optional(),
+});
+export type ThingsChecks = z.infer<typeof ThingsChecksSchema>;
+
 export const ThingsFoundSchema = z.object({
   found: z.array(
     z.object({
@@ -144,6 +182,25 @@ export type ThingsAdding = z.infer<typeof ThingsAddingSchema>;
 export const ThingsBlinkedSchema = z.object({ blinks: z.boolean() });
 export type ThingsBlinked = z.infer<typeof ThingsBlinkedSchema>;
 
-/** `isTold`: it was told that it is this home's no more. Else it still believes that it is, until somebody resets it. */
+/** `isTold`: what was let go of was told that it is this home's no more. Else it still believes that it is, until somebody resets it. */
 export const ThingsRemovedSchema = z.object({ isTold: z.boolean(), names: z.array(z.string()) });
 export type ThingsRemoved = z.infer<typeof ThingsRemovedSchema>;
+
+/** What each action is answered with. */
+export const THINGS_ANSWERS = {
+  list: ThingsListSchema,
+  set: ThingsSetSchema,
+  undo: ThingsSetSchema,
+  change: ThingsListSchema,
+  checks: ThingsChecksSchema,
+  find: ThingsFoundSchema,
+  add: ThingsAddingSchema,
+  "forget-wifi": ThingsListSchema,
+  adding: ThingsAddingSchema,
+  stop: ThingsAddingSchema,
+  blink: ThingsBlinkedSchema,
+  remove: ThingsRemovedSchema,
+  replace: ThingsRemovedSchema,
+  server: ThingsListSchema,
+} as const satisfies Record<ThingsPayload["action"], z.ZodType>;
+export type ThingsAnswer<Action extends ThingsPayload["action"] = ThingsPayload["action"]> = z.infer<(typeof THINGS_ANSWERS)[Action]>;

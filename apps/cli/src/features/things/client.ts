@@ -1,4 +1,5 @@
 import {
+  areFirstHeld,
   englishOf,
   textRef,
   type ThingAddFail,
@@ -6,6 +7,7 @@ import {
   type ThingNow,
   type ThingsAdding,
   type ThingsBlinked,
+  type ThingsChecks,
   type ThingsFound,
   type ThingsList,
   type ThingsPayload,
@@ -47,10 +49,10 @@ function valueWords({ trait, value }: ThingNow["has"][number]): string | undefin
 
 /** One thing as `tavi home` prints it: `  floor lamp (light): on, 40%`. */
 function lineOf(thing: ThingNow): string {
-  const { id, kind, name, holds, has, state, isNew } = thing;
+  const { id, kind, name, holds, has, state } = thing;
   const how = [STATE_WORDS[state], ...has.map(valueWords)].filter((words) => words !== undefined);
   const what = holds === undefined ? kind : `${kind}, holds ${holds}`;
-  return `  ${terminalText(name ?? id)} (${what}): ${how.length === 0 ? "says nothing yet" : how.join(", ")}${isNew === true || name === undefined ? `  ${id}` : ""}\n`;
+  return `  ${terminalText(name ?? id)} (${what}): ${how.length === 0 ? "says nothing yet" : how.join(", ")}  ${id}\n`;
 }
 
 function printList({ things, down, changed }: ThingsList, io: CliIo): void {
@@ -90,34 +92,33 @@ function printSet({ ends, leftOut, unknown }: ThingsSet, io: CliIo): number {
 const isAllDone = ({ ends, unknown }: Pick<ThingsSet, "ends" | "unknown">): boolean =>
   unknown.length === 0 && ends.every(({ how }) => how === "done");
 
-function payloadOf({ action, thing = "", room, kind, trait, value, name, holds, withOthers, url }: HomeCliOptions): ThingsPayload {
-  if (action === "undo" || action === "find") return { action };
+function payloadOf({
+  action,
+  thing = "",
+  room,
+  kind,
+  trait,
+  value,
+  name,
+  holds,
+  withOthers,
+  together,
+  url,
+}: HomeCliOptions): ThingsPayload {
+  if (action === "undo" || action === "find" || action === "forget-wifi") return { action };
+  if (action === "check") return { action: "checks" };
+  if (action === "replace") return { action, id: thing, by: url ?? "" };
   if (action === "blink") return { action, id: thing };
   if (action === "remove") return { action, id: thing, ...definedOnly({ withOthers }) };
   if (action === "server") return { action, name: thing, url: url ?? null };
-  if (action === "place") return { action: "change", id: thing, ...definedOnly({ name, room, holds }) };
+  if (action === "place") return { action: "change", id: thing, ...definedOnly({ name, room, holds, together }) };
   if (trait === undefined || value === undefined) return { action: "list" };
   return { action: "set", trait, value, ...definedOnly({ thing: thing === "" ? undefined : thing, room, kind }) };
 }
 
-const STAGE_WORDS: Readonly<Record<ThingAddStage, string>> = {
-  finding: "Looking for it",
-  securing: "Making sure that it is the one with this code",
-  joining: "Bringing it onto the home's network",
-  finishing: "Asking what it can do",
-};
-const FAIL_WORDS: Readonly<Record<ThingAddFail, string>> = {
-  notFound:
-    "It was not found. Is it on, near, and waiting to be added? One that another app has already is to be shared from there, and that app shows a new code",
-  badCode: "The code is not its code. Look at it again, or scan the QR code and give what it says",
-  full: "It is in as many homes as it can be. Take it out of one of them first",
-  noBluetooth:
-    "One that is on no network yet is reached by Bluetooth, which this computer has none of. Add it with your phone's own app first, and share it from there",
-  notJoined:
-    "It did not come onto the network. Is the Wi-Fi's password right, and is it one that the thing can use? Many use 2.4 GHz alone",
-  stopped: "It was stopped",
-  failed: "It did not work, and it did not say why. Turn it off and on, and try again",
-};
+/** Why adding failed, with what is likely, each on a line. */
+const failWords = (why: ThingAddFail): string =>
+  `${englishOf(textRef(`things.fail.${why}`))}\n${englishOf(textRef(`things.fail.${why}.why`)).replaceAll(/^/gmu, "  ")}\n`;
 /** How often the owner is asked how it goes. */
 const ADDING_LOOK_MS = 500;
 
@@ -135,8 +136,14 @@ async function wifiPassword(name: string, io: CliIo): Promise<string> {
 const STDIN_WITHIN_MS = 10_000;
 
 /** Adds a thing and says how it goes, until it is there or it failed. */
-async function addThing({ dataDirectory, thing = "", wifi, format }: ResolvedDataDirectory<HomeCliOptions>, io: CliIo): Promise<number> {
-  const network = wifi === undefined ? undefined : { name: wifi, password: await wifiPassword(wifi, io) };
+async function addThing(
+  { dataDirectory, thing = "", wifi, keepWifi, keptWifi, format }: ResolvedDataDirectory<HomeCliOptions>,
+  io: CliIo,
+): Promise<number> {
+  const network =
+    wifi === undefined
+      ? keptWifi && ("kept" as const)
+      : { name: wifi, password: await wifiPassword(wifi, io), ...definedOnly({ keep: keepWifi }) };
   return await runFamily(dataDirectory, "things", io, {
     label: "tavi home add",
     mutates: true,
@@ -151,27 +158,27 @@ async function addThing({ dataDirectory, thing = "", wifi, format }: ResolvedDat
       let now = begun as ThingsAdding;
       let said: ThingAddStage | undefined;
       while (now.how === "going") {
-        if (said !== now.stage && format !== "json") io.stdout(`${STAGE_WORDS[now.stage]}\n`);
+        if (said !== now.stage && format !== "json") io.stdout(`${englishOf(textRef(`things.stage.${now.stage}`))}\n`);
         said = now.stage;
         await sleep(ADDING_LOOK_MS);
         now = (await ask({ action: "adding", job: now.job })) as ThingsAdding;
       }
       if (format === "json") emitJson(io, now);
       if (now.how === "failed") {
-        if (format !== "json") io.stderr(`${FAIL_WORDS[now.why ?? "failed"]}.\n`);
+        if (format !== "json") io.stderr(failWords(now.why ?? "failed"));
         return EXIT.taskFailed;
       }
       if (format === "json") return EXIT.ok;
       const { things } = (await ask({ action: "list" })) as ThingsList;
       const came = things.filter(({ id }) => now.things?.includes(id) === true);
       // Said once, with the first of them.
-      const isFirst = !things.some(({ id }) => id.startsWith("matter:home/") && now.things?.includes(id) !== true);
+      const isFirst = areFirstHeld(things, now.things ?? []);
       io.stdout(
         came.length === 0
           ? "It is added. It has nothing yet that Tavi can use.\n"
           : `It is added. Say where it is: tavi home place <id> --room <room> --name <name>\n${came.map(lineOf).join("")}`,
       );
-      if (isFirst && came.length > 0)
+      if (isFirst)
         io.stdout(
           "A backup (tavi backup) holds the keys to your lights and plugs from now on: make one, or a broken disk means adding each again.\n",
         );
@@ -195,9 +202,21 @@ function printFound({ found }: ThingsFound, io: CliIo): void {
   for (const { title, maker } of found)
     io.stdout(`  ${terminalText([maker, title].filter(Boolean).join(" ") || "one that does not say what it is")}\n`);
 }
-function printRemoved({ isTold, names }: ThingsRemoved, io: CliIo): void {
-  io.stdout(`${terminalText(names.join(", "))}: taken out of your home\n`);
+function printRemoved({ isTold, names }: ThingsRemoved, isReplaced: boolean, io: CliIo): void {
+  io.stdout(`${terminalText(names.join(", "))}: ${isReplaced ? "the new one has its name and its room" : "taken out of your home"}\n`);
   if (!isTold) io.stdout("It did not answer, so it still believes that it is yours: reset it before another home can have it.\n");
+}
+
+function printChecks({ failed, hasBluetooth, wifi }: ThingsChecks, io: CliIo): number {
+  if (failed !== undefined) {
+    io.stdout(`${englishOf(textRef(`things.check.${failed}`))} ${englishOf(textRef(`things.check.${failed}.do`))}\n`);
+    return EXIT.taskFailed;
+  }
+  io.stdout("This computer can bring lights and plugs into your home.\n");
+  if (!hasBluetooth)
+    io.stdout("It has no Bluetooth, so a new one goes into its maker's app first, and is shared from there with a code.\n");
+  if (wifi !== undefined) io.stdout(`The Wi-Fi ${terminalText(wifi)} is kept for the next one: tavi home add <code> --kept-wifi\n`);
+  return EXIT.ok;
 }
 
 export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptions>, io: CliIo): Promise<number> {
@@ -205,18 +224,23 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
   if (action === "add") return await addThing(options, io);
   return await runFamily(dataDirectory, "things", io, {
     label: `tavi home ${action}`,
-    mutates: action !== "list" && action !== "find" && action !== "blink",
-    ...(action === "find" || action === "remove" ? { timeoutMs: ADD_BEGINS_WITHIN_MS } : {}),
+    mutates: !["list", "check", "find", "blink"].includes(action),
+    ...(["check", "find", "remove", "replace"].includes(action) ? { timeoutMs: ADD_BEGINS_WITHIN_MS } : {}),
     build: () => payloadOf(options),
     render: (result) => {
-      if (action === "find" || action === "blink" || action === "remove") {
+      if (action === "check") {
+        if (format === "text") return printChecks(result as ThingsChecks, io);
+        emitJson(io, result);
+        return (result as ThingsChecks).failed === undefined ? EXIT.ok : EXIT.taskFailed;
+      }
+      if (action === "find" || action === "blink" || action === "remove" || action === "replace") {
         if (format === "json") emitJson(io, result);
         else if (action === "find") printFound(result as ThingsFound, io);
-        else if (action === "remove") printRemoved(result as ThingsRemoved, io);
+        else if (action !== "blink") printRemoved(result as ThingsRemoved, action === "replace", io);
         else io.stdout((result as ThingsBlinked).blinks ? "It blinks now.\n" : "It cannot show which one it is.\n");
         return EXIT.ok;
       }
-      if (action !== "list" && action !== "place" && action !== "server") {
+      if (!["list", "place", "server", "forget-wifi"].includes(action)) {
         const set = result as ThingsSet;
         if (format === "text") return printSet(set, io);
         emitJson(io, set);

@@ -27,6 +27,8 @@ export * from "./home-sensors.js";
 export * from "./home.js";
 export * from "./things.js";
 export * from "./things-ipc.js";
+export * from "./thing-codes.js";
+export * from "./things-view.js";
 export * from "./html-text.js";
 export * from "./domain-sources.js";
 export * from "./robots.js";

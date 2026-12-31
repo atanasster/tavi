@@ -79,7 +79,7 @@ export function fakeThings(
       Object.values(waiting).flatMap((thing) =>
         all.has(thing.id) ? [] : [{ key: thing.id, by: "network" as const, ...(thing.title === undefined ? {} : { title: thing.title }) }],
       ),
-    add: async ({ code }, saysStage, signal) => {
+    add: async ({ code, wifi }, saysStage, signal) => {
       const thing = waiting[code];
       if (thing === undefined) return { ok: false, stage: "finding", why: "notFound" };
       for (const stage of ["securing", "joining", "finishing"] as const) {
@@ -89,7 +89,7 @@ export function fakeThings(
       }
       all.set(thing.id, thing);
       tells(thing);
-      return { ok: true, things: [thing] };
+      return { ok: true, things: [thing], ...(wifi === undefined ? {} : { byWifi: true }) };
     },
     start: async (its, signal) => {
       hears = its;

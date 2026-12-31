@@ -315,6 +315,11 @@
   outline: none;
 }
 
+/* The window's own padding is enough above what stands first. */
+.hardware-steps > :first-child {
+  margin-block-start: 0;
+}
+
 .hardware-code-entry {
   display: flex;
   align-items: center;
@@ -463,3 +468,53 @@
   overflow-wrap: anywhere;
 }
 
+
+/* One question's answers: each a line as wide as the window, with what it means under it. */
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choices > li > button {
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  height: auto;
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-0-5);
+  text-align: start;
+  white-space: normal;
+}
+
+/* Adding a light: how far it is, a stage a line. */
+.thing-stages {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.thing-stages > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.thing-stage-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--icon-size);
+}
+
+/* The one it is at. */
+[aria-current="step"] > .thing-stage-mark::before {
+  content: "";
+  inline-size: var(--size-dot-lg);
+  block-size: var(--size-dot-lg);
+  border-radius: var(--radius-round);
+  background: hsl(var(--primary));
+}

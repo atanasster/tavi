@@ -23,7 +23,8 @@ import {
   HomeReadingKindSchema,
 } from "./home-sensors.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
-import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
+import { HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
+import { AskedAgainSchema } from "./password-input.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { MATCH_CHOICES, MatchNumberSchema } from "./join.js";

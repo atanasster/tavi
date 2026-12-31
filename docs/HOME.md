@@ -21,7 +21,14 @@ Tavi adds lights, plugs, switches and sensors that speak Matter, from any maker,
 reaches them over your own network with no maker's account. A thing has a code of eleven
 digits on it or in its box, and a QR code that says the same.
 
+On the web page an admin opens Settings → **Home devices** → **Add a light or plug**, and in
+the phone app **Add** → **A light or a plug**. Both ask whether it is new or in another app
+already, show what to press in that app, and name each stage while it is added; that goes on
+if you leave. Then the thing blinks, and you say where it is, what it is called and, of a
+plug, what is plugged in. Setup offers the same as **Add your lights**. In a terminal:
+
 ```bash
+tavi home check                 # whether this computer can add one, and what to do if not
 tavi home find                  # what waits to be added
 tavi home add 1234-567-8901     # its digits, or what its QR code says (MT:…)
 ```
@@ -29,12 +36,22 @@ tavi home add 1234-567-8901     # its digits, or what its QR code says (MT:…)
 One that is in another app already is shared from there: that app shows a new code for
 it, and both can switch it from then on. One that is on no network yet is reached by
 Bluetooth, and needs your Wi-Fi: `--wifi <name>` asks for the password, gives it to the
-thing, and forgets it: it is written to no file. Tavi has Bluetooth on Linux, through the system's own
-service. Elsewhere put the thing on the Wi-Fi with your phone first and share it from there.
+thing, and forgets it. Only where you say so, with `--keep-wifi` or **Remember it for the next
+one**, is it kept for the next, once this one came in by it: with Tavi's other secrets on its
+computer, and shown to nobody. `--kept-wifi` uses it and `tavi home forget-wifi` deletes it. Tavi has
+Bluetooth on Linux, through the system's own service. Elsewhere add a new thing in its maker's app
+first and share it from there.
+
+A thing needs a network with IPv6, inside the home only, which also passes on what is said to
+everybody on it. Tavi looks at both before it begins, and says the first that is missing.
 
 `tavi home blink <id>` has one show which it is. `tavi home remove <id>` lets go of it, so
 that another home can have it; what a bridge brings goes together, once you say
-`--with-others`.
+`--with-others`. `tavi home replace <id> <new id>` puts a new one in the place of one that died,
+with its name, its room and what it holds; one that a bridge brings is replaced in the bridge's
+own app.
+
+An admin who signed in a while ago gives their password again before one is added, replaced or taken out.
 
 A door sensor, a thermometer, a leak detector or a button that is added this way is one of
 [your home's sensors](DEVICE.md#the-homes-sensors-on-its-screen) once it has a room.
@@ -58,6 +75,13 @@ A room alone means its lights: "kitchen off" leaves the kitchen's plugs as they 
 a device that stands in a room, no room at all means that one. A room goes by any of its
 names (`tavi sensor room <name> --also`), and by the word for it in a sentence. Where a
 word fits two rooms or two lamps, Tavi asks which.
+
+The bulbs of one ceiling light can be one light: give them one name in one room, with
+`--together`, or answer **They are one light** when the page asks. They are one line in every
+list then, and switch and dim together.
+
+The same rooms, with a switch for each thing and one for all the lights of a room, are on the page
+under Settings → **Home devices**, and in the phone app. A switch there asks no model.
 
 What a maker calls a thing is shown to you as its first name, and a model is not told it:
 it is told what kind of thing it is until you name it.

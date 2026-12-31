@@ -175,12 +175,12 @@ export function toldThings(
 ): Record<string, unknown> | { readonly wrong: string } {
   const place = room === undefined || room.toLowerCase() === EVERY_ROOM ? undefined : roomCalled(home, room);
   if (place !== undefined && "wrong" in place) return place;
-  const one = called === undefined ? undefined : thingCalled(home, called, place?.name);
-  if (one !== undefined && "wrong" in one) return one;
+  const those = called === undefined ? undefined : thingCalled(home, called, place?.name);
+  if (those !== undefined && "wrong" in those) return those;
   const names = namesOf(home);
   const all = thingsOf(home).filter(
     (thing) =>
-      (place === undefined || thing.room === place.name) && (kind === undefined || thing.kind === kind) && (one ?? thing) === thing,
+      (place === undefined || thing.room === place.name) && (kind === undefined || thing.kind === kind) && those?.includes(thing) !== false,
   );
   const byRoom = groupedBy(all.slice(0, TOLD_MAX), (thing) => thing.room);
   return {

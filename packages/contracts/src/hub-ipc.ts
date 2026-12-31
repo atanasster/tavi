@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PasswordInputSchema } from "./password-input.js";
+import { AskedAgainSchema, PasswordInputSchema } from "./password-input.js";
 import { PersonNameSchema } from "./people.js";
 
 /**
@@ -43,9 +43,6 @@ const ProxyEntrySchema = z.string().regex(/^[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?$/u
 /** The most proxies a person names. */
 const PROXIES_MAX = 64;
 export const HubProxiesSchema = z.array(ProxyEntrySchema).max(PROXIES_MAX).readonly();
-
-/** The admin's own password, for one who signed in on their device a while ago. */
-export const AskedAgainSchema = PasswordInputSchema.optional();
 
 export const HubPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),

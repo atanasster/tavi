@@ -38,6 +38,7 @@ import { DevicePage, type DeviceDeeds } from "./DevicePage.js";
 import { FindUnits } from "./FindUnits.js";
 import { awaySinceWords, lastHeard, mainReadings, presenceOf } from "./hardware-now.js";
 import { HomeReadings } from "./HomeReadings.js";
+import { HomeThings } from "./HomeThings.js";
 import { useProven } from "./household-api.js";
 import { ServerName } from "./ServerName.js";
 import { SettingsLink, SettingsUp, type OpenSettings } from "./SettingsLink.js";
@@ -374,6 +375,7 @@ export function Hardware({
               ))}
             </SettingGroup>
           )}
+          <HomeThings say={say} />
           {first === undefined && !isDoorOpen ? null : (
             <SettingGroup title={t("settings.hardware.wholeHome")} about={t("settings.hardware.wholeHomeHint")}>
               {first === undefined ? null : <HomeReadings id={first.id} />}

@@ -560,7 +560,7 @@ tavi onboard import [--from openclaw|hermes] [--dry-run] [--with-secrets] [--jso
 
 ### `tavi setup`
 
-Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `voice`, `service`, `ideas`; [`vision`](#tavi-setup-vision) and [`speech`](#tavi-setup-speech) are their own), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). Without a step it asks the language and [who uses Tavi](ONBOARDING.md#who-will-use-tavi-here) first; going back to just you wants a yes, for it signs everybody out. The only command that changes a step that is done. The `voice` step is for reading voice messages sent to Tavi; the voices that read a text aloud into an audio file are [`tavi setup speech --voices`](#tavi-setup-speech).
+Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `voice`, `lights`, `service`, `ideas`; [`vision`](#tavi-setup-vision) and [`speech`](#tavi-setup-speech) are their own), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). Without a step it asks the language and [who uses Tavi](ONBOARDING.md#who-will-use-tavi-here) first; going back to just you wants a yes, for it signs everybody out. The only command that changes a step that is done. The `voice` step is for reading voice messages sent to Tavi; the voices that read a text aloud into an audio file are [`tavi setup speech --voices`](#tavi-setup-speech).
 
 ```bash
 tavi setup [<step>] [--workspace <id>] [--data-dir <path>] [--plain] [--paste]
@@ -3514,10 +3514,13 @@ tavi home [<action>] [options]
 - `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
 - `place <id>`: Say what a thing is called, which room it is in and what is plugged in there. One that waits comes into the home by this.
+- `check`: Whether this computer can bring things in. It names the first thing that is missing, with what to do about it, and exits 1; else it says whether it has Bluetooth for one that is on no network yet, and which Wi-Fi is kept.
 - `find`: New things that speak Matter and wait to be added, as far as this computer can see. The first time, it starts [their server](#tavi-matter).
 - `add <code>`: Add one ([Adding a light or a plug](HOME.md#adding-a-light-or-a-plug)): the digits printed on it, or what its QR code says, which begins with `MT:`. It says how far it is, takes up to three minutes, and exits 1 with why where it failed. One at a time.
 - `blink <id>`: Have it show which one it is.
 - `remove <id>`: Let go of it, so that another home can have it. One of a [server that the home runs itself](HOME.md#a-matter-server-you-run-already) is taken out of that server, and so of whatever else uses it.
+- `replace <id> <new id>`: Put a new one in the place of another of its kind, as a new bulb in that of one that died: it gets its name, its room and what it holds, and the old one is let go of.
+- `forget-wifi`: Delete the Wi-Fi that `--keep-wifi` kept.
 - `server <name> [<address>]`: Bring the things of a [Matter server that the home runs already](HOME.md#a-matter-server-you-run-already), such as `ws://127.0.0.1:5580/ws`. A name is small letters, digits and dashes.
 
 #### Options
@@ -3529,6 +3532,9 @@ tavi home [<action>] [options]
 - `--name <name>` (`place`): What you call it, at most 32 characters.
 - `--holds <what>` (`place`): What is plugged in: `lamp`, `screen`, `charger`, `alwaysOn` (a fridge, a router), `heater`, `pump` or `other` ([When Tavi asks first](HOME.md#when-tavi-asks-first)).
 - `--wifi <name>` (`add`): For one that is on no network yet: the home's Wi-Fi, whose password is asked for, or read from standard input. It needs Bluetooth on this computer.
+- `--keep-wifi` (`add`): Keep the Wi-Fi of `--wifi` for the next one, once this one came in by it.
+- `--kept-wifi` (`add`): Give it the Wi-Fi that is kept.
+- `--together` (`place`): Another of its kind in that room has this name, and the two are one light: they switch and dim together.
 - `--with-others` (`remove`): All that came with it by one bridge too.
 - `--forget` (`server`): Hear of that server no more.
 - `--format <text|json>`: Output format.

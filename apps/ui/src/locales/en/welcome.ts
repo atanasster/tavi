@@ -316,6 +316,7 @@ export const welcome = {
   "welcome.pairing.expired": "The code is no longer valid.",
   "welcome.pairing.newCode": "Get a new code",
 
+  "welcome.lights.later": "Come back any time: this is on Home devices, in Settings, too.",
   "welcome.voice.progress": "{message} {percent}%",
   "welcome.voice.checking": "Checking what voice messages need here…",
   "welcome.voice.ready": "Voice messages are transcribed on this computer.",

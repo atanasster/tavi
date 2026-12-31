@@ -1,4 +1,13 @@
-import { deviceKey, KIND_WORDS, type Home, type HomePicture, type HomePlace, type HomeThing, type ThingKind } from "@tavi/contracts";
+import {
+  deviceKey,
+  KIND_WORDS,
+  togetherAs,
+  type Home,
+  type HomePicture,
+  type HomePlace,
+  type HomeThing,
+  type ThingKind,
+} from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { groupedBy } from "@tavi/contracts/util";
 
@@ -169,7 +178,7 @@ function nameAt(names: readonly Name[], words: readonly string[], at: number): N
   // One that is called "Lamp" is a lamp too: which is meant is seen by what else is in the room.
   if (kind !== undefined)
     return { ...kind, kind: { ...kind.kind, called: found.flatMap((one) => (one.is === "thing" ? [one.thing] : [])) } };
-  const own = (one: Name): unknown => (one.is === "room" ? one.room : one.is === "thing" ? one.thing : one.is);
+  const own = (one: Name): unknown => (one.is === "room" ? one.room : one.is === "thing" ? togetherAs(one.thing) : one.is);
   const [first] = found;
   if (first === undefined) return undefined;
   if (found.every((one) => own(one) === own(first))) return first;

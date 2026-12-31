@@ -134,6 +134,8 @@ export interface OnboardingLiveFacts {
     readonly ready: boolean;
     readonly missing: readonly string[];
   };
+  /** The home's lights and plugs: `count` of those that a person placed; `supported` where this computer can speak to more. */
+  readonly lights: { readonly supported: boolean; readonly count: number };
   /** An idea was tried, or the operator started a turn of their own. */
   readonly ideas: { readonly tried: boolean; readonly startedTurn: boolean };
   /**
@@ -371,6 +373,11 @@ function liveStep(
           : said("onboarding.voice.todo")),
       };
     }
+    case "lights":
+      if (facts.lights.count > 0) return { state: "done", ...said("onboarding.lights.some", { count: facts.lights.count }) };
+      return facts.lights.supported
+        ? { state: "todo", ...said("onboarding.lights.todo") }
+        : { state: "unavailable", ...said("onboarding.lights.unsupported") };
     case "ideas":
       return facts.ideas.tried || facts.ideas.startedTurn
         ? { state: "done", ...said("onboarding.step.done") }
@@ -501,6 +508,7 @@ const HOST_STEP_WORDS: Readonly<Record<OnboardingStepKind, readonly [CoreKey, Co
   tasks: ["onboarding.flow.tasks.title", "onboarding.flow.tasks.body"],
   channels: ["onboarding.flow.channels.title", "onboarding.flow.channels.body"],
   voice: ["onboarding.flow.voice.title", "onboarding.flow.voice.body"],
+  lights: ["onboarding.flow.lights.title", "onboarding.flow.lights.body"],
   service: ["onboarding.flow.service.title", "onboarding.flow.service.body"],
   ideas: ["onboarding.flow.ideas.title", "onboarding.flow.ideas.body"],
   info: ["onboarding.flow.info.title", "onboarding.flow.info.body"],
@@ -510,8 +518,8 @@ const HOST_STEP_WORDS: Readonly<Record<OnboardingStepKind, readonly [CoreKey, Co
 export function hostFallbackFlow(t: CoreT = coreEnglish): OnboardingFlow {
   return OnboardingFlowSchema.parse({
     abi: ONBOARDING_ABI,
-    // Bumped when a kind is added (2: tasks, 3: voice), so a checklist dismissed on this flow comes back once with it.
-    version: 3,
+    // Bumped when a kind is added (2: tasks, 3: voice, 4: lights), so a checklist dismissed on this flow comes back once with it.
+    version: 4,
     title: t("onboarding.flow.title"),
     steps: ONBOARDING_STEP_KINDS.filter((kind) => kind !== "info").map((kind) => ({
       id: kind,
@@ -519,7 +527,7 @@ export function hostFallbackFlow(t: CoreT = coreEnglish): OnboardingFlow {
       title: t(HOST_STEP_WORDS[kind][0]),
       body: t(HOST_STEP_WORDS[kind][1]),
       optional: kind !== "model",
-      ...(kind === "service" ? { surfaces: ["cli"] } : {}),
+      ...(kind === "service" ? { surfaces: ["cli"] } : kind === "lights" ? { surfaces: ["web"] } : {}),
       ...(kind === "ideas"
         ? { prompts: [{ label: t("onboarding.flow.ideas.promptLabel"), prompt: t("onboarding.flow.ideas.prompt") }] }
         : {}),

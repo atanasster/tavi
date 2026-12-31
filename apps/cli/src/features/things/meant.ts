@@ -13,6 +13,7 @@ import {
   type TextRefParams,
   type ThingKind,
   type ThingValue,
+  togetherAs,
 } from "@tavi/contracts";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core";
 
@@ -102,8 +103,8 @@ export function roomCalled({ rooms }: Pick<Home, "rooms">, said: string): HomePl
   return found;
 }
 
-/** The one thing that `said` names: by its own name, or as `namesOf` calls it; in `room` where one was said. */
-export function thingCalled(home: Home, said: string, room: string | undefined): HomeThing | Wrong {
+/** What `said` names: by its own name, or as `namesOf` calls it; in `room` where one was said. Several only where they are one to say. */
+export function thingCalled(home: Home, said: string, room: string | undefined): readonly HomeThing[] | Wrong {
   const names = namesOf(home);
   const key = plainName(said);
   const all = thingsOf(home);
@@ -118,11 +119,11 @@ export function thingCalled(home: Home, said: string, room: string | undefined):
     key,
   ).map(({ thing }) => thing);
   // In another room than was said only where it is called just so; a name in part, only where it is said of one.
-  const [found, ...more] = [inRoom, exact, [...new Set(alike)]].find((some) => some.length > 0) ?? [];
-  if (found === undefined)
+  const found = [inRoom, exact, [...new Set(alike)]].find((some) => some.length > 0) ?? [];
+  if (found.length === 0)
     return no(`nothing here is called ${quoted(said)}; there are: ${listed([...names.values()])}`, "error.home.nothingCalled", { said });
-  if (more.length > 0) {
-    const which = [found, ...more].map((one) => `${names.get(one.id) ?? ""} (${one.room ?? "in no room"})`);
+  if (new Set(found.map(togetherAs)).size > 1) {
+    const which = [...new Set(found.map((one) => `${names.get(one.id) ?? ""} (${one.room ?? "in no room"})`))];
     return no(`${String(which.length)} may be called ${quoted(said)}: ask the person which: ${listed(which)}`, "error.home.mayBe", {
       ...{ said, names: listed(which) },
     });
@@ -214,7 +215,7 @@ export function thingsMeant(home: Home, things: Pick<HomeThings, "said">, asked:
   } else {
     const found = thingCalled(home, asked.thing, place?.name);
     if ("wrong" in found) return found;
-    them = [found];
+    them = found;
   }
   const needs = trait === "level" && isNothing(value) ? "onOff" : trait;
   const able = them.flatMap((thing) => thing.has.flatMap(({ is, part = "" }) => (is === needs ? [{ thing, part }] : [])));

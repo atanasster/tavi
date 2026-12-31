@@ -25,8 +25,8 @@ afterEach(async () => {
   for (const stop of stops.splice(0).reverse()) await stop();
 });
 
-/** `commissions`: what it says to each try of adding, the last of them to all that follow. */
-async function server({ hasBluetooth = true, commissions = [answers(lamp(7))] as readonly (Said | Promise<Said>)[] } = {}) {
+/** `commissions`: what it says to each try of adding, the last of them to all that follow. `isSeen`: the new one is on the network. */
+async function server({ hasBluetooth = true, isSeen = false, commissions = [answers(lamp(7))] as readonly (Said | Promise<Said>)[] } = {}) {
   const asked: { readonly command: string; readonly args: Said }[] = [];
   const sockets = new Set<WebSocket>();
   const state = { nodes: [lamp(1)], after: undefined as Said | undefined };
@@ -43,6 +43,8 @@ async function server({ hasBluetooth = true, commissions = [answers(lamp(7))] as
       const now = (): Said | Promise<Said> => {
         if (command === "start_listening") return answers(state.nodes);
         if (command === "server_info") return answers({ bluetooth_enabled: hasBluetooth });
+        if (command === "parse_onboarding_payload") return answers({ type: "manual", short_discriminator: 15 });
+        if (command === "discover_commissionable_nodes") return answers(isSeen ? [{ long_discriminator: 3840 }] : []);
         if (command === "commission_with_code") return commissions[Math.min(tries++, commissions.length - 1)] ?? answers(null);
         return answers(null);
       };
@@ -83,7 +85,7 @@ async function server({ hasBluetooth = true, commissions = [answers(lamp(7))] as
 describe("a new thing", () => {
   it("is given the Wi-Fi for as long as it is added, and it is taken back whatever became of it", async () => {
     const good = await server();
-    expect(await good.add(WIFI)).toMatchObject({ ok: true, things: [{ id: "matter:attic/7" }] });
+    expect(await good.add(WIFI)).toMatchObject({ ok: true, things: [{ id: "matter:attic/7" }], byWifi: true });
     const steps = ["server_info", "set_wifi_credentials", "commission_with_code", "remove_wifi_credentials"];
     expect(good.commands()).toEqual(steps);
     expect(good.asked.find(({ command }) => command === "commission_with_code")?.args).toMatchObject({ network_only: false });
@@ -91,6 +93,12 @@ describe("a new thing", () => {
     const bad = await server({ commissions: [refuses(1, "invalid-payload")] });
     expect(await bad.add(WIFI)).toEqual({ ok: false, stage: "finding", why: "badCode" });
     expect(bad.commands()).toEqual(steps);
+  });
+
+  it("that was on the network already came by no Wi-Fi, whatever it was given", async () => {
+    const { add } = await server({ isSeen: true });
+    expect(await add(WIFI)).not.toHaveProperty("byWifi");
+    expect(await (await server()).add()).not.toHaveProperty("byWifi");
   });
 
   it("is given no Wi-Fi where it could not be reached to take it", async () => {

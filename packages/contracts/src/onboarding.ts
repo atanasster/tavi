@@ -25,6 +25,7 @@ export const ONBOARDING_STEP_KINDS = [
   "tasks",
   "channels",
   "voice",
+  "lights",
   "service",
   "ideas",
   "info",
@@ -176,7 +177,7 @@ export type OnboardingStatus = z.infer<typeof OnboardingStatusSchema>;
 export const ONBOARDING_ABI = "tavi.onboarding/1";
 
 /** Each kind at most once: every kind's step, `info` among them. */
-export const ONBOARDING_FLOW_STEPS_MAX = 10;
+export const ONBOARDING_FLOW_STEPS_MAX = 11;
 export const ONBOARDING_FEATURED_MAX = 4;
 export const ONBOARDING_PROMPTS_MAX = 3;
 export const ONBOARDING_BODY_MAX = 400;

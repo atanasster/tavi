@@ -1,6 +1,6 @@
-import { networkInterfaces } from "node:os";
 import { setTimeout } from "node:timers/promises";
 
+import { hearsAnybody, onIpv6 } from "./checks.js";
 import type { HomeThings } from "./owner.js";
 import type { MatterWays } from "./matter.js";
 
@@ -18,6 +18,8 @@ export interface ThingsReport {
   readonly hasBluetooth?: boolean;
   /** Whether this computer is on a network by IPv6, which is how what speaks Matter is reached. */
   readonly hasIpv6: boolean;
+  /** Whether what is said to everybody on one of those is heard, by which things are found. */
+  readonly hasMulticast: boolean;
 }
 
 const reports = new WeakMap<object, () => Promise<ThingsReport | undefined>>();
@@ -25,19 +27,22 @@ export const reportThings = (runtime: object, report: () => Promise<ThingsReport
 /** Undefined where the home has no way for things to come in, and where no owner runs. */
 export const thingsReport = async (runtime: object): Promise<ThingsReport | undefined> => await reports.get(runtime)?.();
 
-const onIpv6 = (interfaces: ReturnType<typeof networkInterfaces>): boolean =>
-  Object.values(interfaces).some((addresses) => addresses?.some(({ family, internal }) => family === "IPv6" && !internal) === true);
-
 /** The longest a server is waited for that has just gone. */
 const ABOUT_MS = 2_000;
 
 export async function reportOf(
   things: Pick<HomeThings, "ways">,
   matter: Pick<MatterWays, "about">,
-  interfaces = networkInterfaces(),
+  { networks, hears } = { networks: onIpv6, hears: hearsAnybody },
 ): Promise<ThingsReport | undefined> {
   const ways = things.ways();
   if (ways.length === 0) return undefined;
   const about = await Promise.race([matter.about().catch(() => undefined), setTimeout(ABOUT_MS, undefined, { ref: false })]);
-  return { ways, ...(about === undefined ? {} : { hasBluetooth: about.hasBluetooth }), hasIpv6: onIpv6(interfaces) };
+  const names = networks();
+  return {
+    ways,
+    ...(about === undefined ? {} : { hasBluetooth: about.hasBluetooth }),
+    hasIpv6: names.length > 0,
+    hasMulticast: await hears(names),
+  };
 }

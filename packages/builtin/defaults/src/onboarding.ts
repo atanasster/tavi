@@ -6,10 +6,10 @@ import { availableFor, defineOnboardingFlow, withAvailableFeatured } from "@tavi
 /**
  * The built-in onboarding flow, `tavi.onboarding`. One list of steps, which
  * the host shows per surface:
- * - the canvas walks model → ideas, the first question, and leaves about, apps, tasks, channels, voice, search and
- *   the service (`later`) for Home's checklist, so a new person has an answer after three screens (who will use it is asked first);
+ * - the canvas walks model → ideas, the first question, and leaves about, apps, tasks, channels, voice, the home's lights,
+ *   search and the service (`later`) for Home's checklist, so a new person has an answer after three screens (who will use it is asked first);
  * - the terminal walks model → about → tasks → channels → voice → service → ideas, and
- *   leaves apps and search to the canvas, where a browser sign-in is at home
+ *   leaves apps, lights and search to the canvas, where a browser sign-in is at home
  *   (its tasks step points at the commands that connect a task app).
  * The copy says what each step reads, changes and costs. The host
  * applies the recommendation rule — Ollama when it runs a tool-capable model —
@@ -17,7 +17,7 @@ import { availableFor, defineOnboardingFlow, withAvailableFeatured } from "@tavi
  */
 
 /** Bumped when a step is added: a dismissed checklist comes back once, with only the new steps. */
-export const BUILTIN_ONBOARDING_FLOW_VERSION = 3;
+export const BUILTIN_ONBOARDING_FLOW_VERSION = 4;
 
 /**
  * The built-in flow in `t`'s words: every title, body and first idea a person
@@ -81,6 +81,15 @@ export function builtinOnboardingFlow(t: CoreT = coreEnglish): OnboardingFlow {
         body: t("plugins.onboarding.voice.body"),
         optional: true,
         later: true,
+      },
+      {
+        id: "lights",
+        kind: "lights",
+        title: t("plugins.onboarding.lights.title"),
+        body: t("plugins.onboarding.lights.body"),
+        optional: true,
+        later: true,
+        surfaces: ["web"],
       },
       {
         id: "search",

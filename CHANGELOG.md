@@ -46,6 +46,10 @@ change behaviour or stored data.
   `tavi home add` with the code on the thing, then "turn the living room lights off" in a chat, or `tavi home off --room`. Sensors and
   buttons that speak it are added the same way. Tavi runs the server for them itself, and its keys are in `tavi backup`
   ([your home](docs/HOME.md)). `tavi sensor source add matter`, which read a server you ran, is gone: `tavi home server` names one.
+- **A light is added from the page and from the phone app**, new or shared from another app: Tavi first looks at what this computer
+  needs for it, names each stage and what is likely when one fails, and has the thing blink before it asks for its room and name.
+  Settings → **Home devices** and the phone list each room's lights and plugs with switches. Setup has a new step, **Add your lights**.
+  In a terminal, `tavi home check`, `replace` and `forget-wifi`, and `--keep-wifi` to keep the Wi-Fi for the next one.
 - **"Kitchen lights off" is done at once, with no model**, typed, sent from a channel or said to a device: whatever is plainly one
   command about your lights and plugs, or a question whether they are on. All else is the model's, as before. In English for now
   ([your home](docs/HOME.md#plain-sentences-without-a-model)).

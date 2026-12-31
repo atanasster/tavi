@@ -651,6 +651,7 @@ export const terminal = {
   "cli.onboard.step.tasks": "Tasks",
   "cli.onboard.step.channels": "Channels",
   "cli.onboard.step.voice": "Voice messages",
+  "cli.onboard.step.lights": "Lights and plugs",
   "cli.onboard.step.service": "Keep it running",
   "cli.onboard.step.ideas": "First idea",
   "cli.onboard.step.info": "Good to know",
@@ -1106,6 +1107,8 @@ export const terminal = {
     other: "{name}: {n} things do not answer; tavi home list shows which",
   },
   "cli.doctor.things.down": "Lights and plugs by {name} cannot be reached ({reason}); trying again",
+  "cli.doctor.things.noMulticast":
+    "the home's things: this computer hears nothing that is said to everybody on its network, by which lights and plugs are found: a firewall, or on a Mac the setting Local Network, keeps it out",
   "cli.doctor.things.noIpv6":
     "This computer is on no network by IPv6, which lights and plugs that speak Matter are reached by: turn it on in the network's settings",
   "cli.doctor.things.noBluetooth":

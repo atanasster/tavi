@@ -208,6 +208,9 @@ export const plugins = {
   "plugins.onboarding.voice.title": "Understand voice messages",
   "plugins.onboarding.voice.body":
     "Send Tavi a voice message and it is turned into text on this computer: nothing you say leaves it. That takes FFmpeg and whisper.cpp (on a Mac, Homebrew installs them as your user; on Linux, this step gives the commands to run), and Whisper's base speech model (about 148 MB, MIT licence) from Hugging Face, kept only when its checksum matches.",
+  "plugins.onboarding.lights.title": "Add your lights",
+  "plugins.onboarding.lights.body":
+    "Lights and plugs that speak Matter, from any maker: new from the box, or out of Apple Home, Google Home, Alexa and others, where they keep working. You need the code on each, or one that its app gives. They are switched inside your home, through nobody's cloud.",
   "plugins.onboarding.search.title": "Web search",
   "plugins.onboarding.search.body":
     "A search provider lets Tavi look things up. Most need a key of their own; Tavily can start without one, and SearXNG needs only its address.",

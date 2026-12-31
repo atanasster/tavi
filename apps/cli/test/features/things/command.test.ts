@@ -1,49 +1,87 @@
-import type { Home, ThingsAdding, ThingsList, ThingsPayload } from "@tavi/contracts";
-import { fakeLamp, fakePlug, fakeThings } from "@tavi/test-support";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { IPC_PASSWORD_NEEDED, type Home, type ThingsAdding, type ThingsList, type ThingsPayload } from "@tavi/contracts";
+import { fakeLamp, fakePlug } from "@tavi/test-support";
+import { describe, expect, it, vi } from "vitest";
 
-import { createThingAdding } from "../../../src/features/things/adding.js";
-import { thingsCommand } from "../../../src/features/things/command.js";
-import { createHomeThings } from "../../../src/features/things/owner.js";
+import { BRIDGE, CODE, houses } from "../../support/house-of-things.js";
 
 /** What a page and `tavi home` ask of the owner to add a thing, find out which one it is, and let go of it. */
 
-const stops: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const stop of stops.splice(0)) await stop();
+const house = houses();
+
+describe("before a thing is added", () => {
+  it("one thing is said that this computer lacks, and nothing is started for it", async () => {
+    const { kept, own, result } = await house();
+    kept.failed = "noIpv6";
+    expect(await result({ action: "checks" })).toEqual({ failed: "noIpv6", hasBluetooth: false });
+    expect(own).not.toHaveBeenCalled();
+    delete kept.failed;
+    kept.now = { name: "Home", password: "secret" };
+    // The password stays here.
+    expect(await result({ action: "checks" })).toEqual({ hasBluetooth: true, wifi: "Home" });
+    expect(own).toHaveBeenCalled();
+  });
+
+  it("a quiet look starts nothing", async () => {
+    const { own, result } = await house();
+    expect(await result({ action: "find", quiet: true })).toEqual({ found: [] });
+    expect(own).not.toHaveBeenCalled();
+    await result({ action: "checks" });
+    expect(await result({ action: "find", quiet: true })).toMatchObject({ found: [{ by: "network" }] });
+  });
+
+  it("the password is asked for again, of whoever signed in a while ago", async () => {
+    const { ask, fake, kept } = await house();
+    kept.asks = true;
+    for (const payload of [
+      { action: "add", code: CODE },
+      { action: "remove", id: "fake:home/1" },
+      { action: "replace", id: "fake:home/1", by: "fake:home/5" },
+    ] as const)
+      expect(await ask(payload)).toMatchObject({ ok: false, error: { code: IPC_PASSWORD_NEEDED } });
+    expect(fake.removed).toEqual([]);
+    expect(await ask({ action: "add", code: CODE, password: "right" })).toMatchObject({ ok: true });
+  });
 });
 
-const BRIDGE = "fake:home/9";
-const behind = (part: number) => ({ ...fakeLamp(`${BRIDGE}-${String(part)}`, `Bulb ${String(part)}`), behind: BRIDGE });
-const CODE = "3497-011-2332";
-
-async function house(start: Home = { rooms: [{ id: "r1", name: "Hall" }], things: [] }) {
-  const things = createHomeThings({ monotonicMs: () => 0, warn: () => undefined });
-  const fake = fakeThings("fake:home", [fakeLamp("fake:home/1"), behind(1), behind(2)], { [CODE]: fakePlug("fake:home/5") });
-  stops.push(things.attach(fake.provider));
-  await vi.waitFor(() => expect(things.state(`${BRIDGE}-2`)).toBe("there"));
-  const adding = createThingAdding(() => undefined);
-  const home = { now: start };
-  const own = vi.fn(async () => fake.provider);
-  const ask = async (payload: ThingsPayload) =>
-    await thingsCommand(
-      {
-        ...{ things, adding, matter: { own }, by: "operator", changed: { bySentence: 2, byModel: 1 } },
-        home: async () => home.now,
-        changeHome: async (change) => {
-          const next = change(home.now);
-          if (next !== undefined) home.now = next;
-        },
-      },
-      payload,
-    );
-  const result = async <Result>(payload: ThingsPayload): Promise<Result> => {
-    const answer = await ask(payload);
-    if (!answer.ok) throw new Error(JSON.stringify(answer.error));
-    return answer.result as Result;
+describe("the Wi-Fi of a new thing", () => {
+  const wifi = { name: "Home", password: "secret" };
+  const added = async (of: Awaited<ReturnType<typeof house>>, payload: Partial<Extract<ThingsPayload, { action: "add" }>>) => {
+    const { job } = await of.result<ThingsAdding>({ action: "add", code: CODE, ...payload });
+    return await vi.waitFor(async () => {
+      const now = await of.result<ThingsAdding>({ action: "adding", job });
+      expect(now.how).not.toBe("going");
+      return now;
+    });
   };
-  return { things, fake, home, own, ask, result };
-}
+  it("is kept for the next only where somebody says so, and only once one came in by it", async () => {
+    const one = await house();
+    await added(one, { wifi });
+    expect(one.kept.now).toBeUndefined();
+    await added(one, { code: "00000000000", wifi: { ...wifi, keep: true } });
+    expect(one.kept.now).toBeUndefined();
+    const other = await house();
+    // It was on the network by itself: whether the password is right, nobody knows.
+    const by = vi.spyOn(other.fake.provider, "add").mockResolvedValueOnce({ ok: true, things: [fakePlug("fake:home/5")] });
+    await added(other, { wifi: { ...wifi, keep: true } });
+    expect(other.kept.now).toBeUndefined();
+    by.mockRestore();
+    await added(other, { wifi: { ...wifi, keep: true } });
+    expect(other.kept.now).toEqual(wifi);
+    const add = vi.spyOn(other.fake.provider, "add");
+    await added(other, { wifi: "kept" });
+    expect(add.mock.calls[0]?.[0]).toEqual({ code: CODE, wifi });
+    await other.result({ action: "forget-wifi" });
+    expect(other.kept.now).toBeUndefined();
+    expect(await other.ask({ action: "add", code: CODE, wifi: "kept" })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  });
+
+  it("whoever left meanwhile finds how it goes with no number", async () => {
+    const of = await house();
+    expect(await of.ask({ action: "adding" })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    const { job } = await added(of, {});
+    expect(await of.result({ action: "adding" })).toMatchObject({ job, how: "done", things: ["fake:home/5"] });
+  });
+});
 
 describe("a new thing", () => {
   it("is found, and added in steps that anybody can ask after", async () => {
@@ -155,5 +193,74 @@ describe("a Matter server that the home runs", () => {
     await result({ action: "server", name: "attic", url: null });
     expect(Object.keys(home.now.matter ?? {})).toEqual(["b", "c", "d"]);
     expect(await ask({ action: "server", name: "attic", url: null })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  });
+});
+
+describe("a new bulb in the place of one that died", () => {
+  const start: Home = {
+    rooms: [{ id: "r1", name: "Hall" }],
+    things: [
+      { id: "fake:home/1", kind: "light", room: "Hall", name: "Hall lamp", has: [{ part: "1", is: "onOff" }] },
+      { id: "ha:light.other", kind: "light", room: "Hall", name: "Shelf", has: [{ is: "onOff" }] },
+    ],
+  };
+  it("gets its name, its room and its place in the list, and the old one is let go of", async () => {
+    const { fake, home, result } = await house(start);
+    await result({ action: "replace", id: "fake:home/1", by: `${BRIDGE}-1` });
+    expect(home.now.things.map(({ id, name, room }) => [id, name, room])).toEqual([
+      [`${BRIDGE}-1`, "Hall lamp", "Hall"],
+      ["ha:light.other", "Shelf", "Hall"],
+    ]);
+    expect(fake.removed).toEqual(["fake:home/1"]);
+  });
+
+  it("also where the new one had a place already", async () => {
+    const { home, result } = await house(start);
+    await result({ action: "change", id: `${BRIDGE}-1`, room: "Attic", name: "new one" });
+    await result({ action: "replace", id: "fake:home/1", by: `${BRIDGE}-1` });
+    expect(home.now.things.map(({ id, name }) => [id, name])).toEqual([
+      [`${BRIDGE}-1`, "Hall lamp"],
+      ["ha:light.other", "Shelf"],
+    ]);
+  });
+
+  it("is of its kind, or nothing is let go of", async () => {
+    const { ask, fake, home, result } = await house(start);
+    await result({ action: "add", code: CODE });
+    await vi.waitFor(async () => expect(await result({ action: "adding" })).toMatchObject({ how: "done" }));
+    for (const by of ["fake:home/5", "fake:home/1", "fake:home/77"])
+      expect(await ask({ action: "replace", id: "fake:home/1", by }), by).toMatchObject({ ok: false });
+    expect(fake.removed).toEqual([]);
+    expect(home.now).toEqual(start);
+  });
+
+  it("is not of what a bridge brings, which would bring it again", async () => {
+    const { ask, fake } = await house();
+    expect(await ask({ action: "replace", id: `${BRIDGE}-1`, by: "fake:home/1" })).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_INPUT", i18n: { key: "error.home.behindBridge" } },
+    });
+    expect(fake.removed).toEqual([]);
+  });
+});
+
+describe("a name that is there already", () => {
+  it("is of one light only where somebody says so", async () => {
+    const { ask, home, result } = await house();
+    const [one, other] = [`${BRIDGE}-1`, `${BRIDGE}-2`];
+    await result({ action: "change", id: one, room: "Hall", name: "Ceiling light" });
+    const second = { action: "change", id: other, room: "Hall", name: "ceiling light" } as const;
+    expect(await ask(second)).toMatchObject({ ok: false, error: { code: "DUPLICATE", i18n: { key: "error.home.nameTwice" } } });
+    await result({ ...second, together: true });
+    expect(home.now.things).toHaveLength(2);
+    // They are told together.
+    const set = await result<{ ends: { id: string }[] }>({ action: "set", thing: "ceiling light", trait: "level", value: 40 });
+    expect(set.ends.map(({ id }) => id).sort()).toEqual([one, other]);
+    // In no room it is said without one.
+    await result({ action: "change", id: one, room: null });
+    expect(await ask({ ...second, room: null })).toMatchObject({ ok: false, error: { i18n: { key: "error.home.nameTwiceNoRoom" } } });
+    // In another room it is another light, and what is plugged in stays to be said with nothing asked of the name.
+    await result({ ...second, room: "Attic" });
+    expect(await ask({ action: "set", thing: "ceiling light", trait: "level", value: 40 })).toMatchObject({ ok: false });
   });
 });

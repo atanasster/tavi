@@ -10,7 +10,17 @@ describeOnboardingProviderConformance("tavi.onboarding", () => createBuiltinOnbo
 
 describe("the built-in onboarding flow", () => {
   it("walks the canvas and the terminal in their own orders", () => {
-    expect(stepKinds(BUILTIN_ONBOARDING_FLOW, "web")).toEqual(["model", "about", "apps", "tasks", "channels", "voice", "search", "ideas"]);
+    expect(stepKinds(BUILTIN_ONBOARDING_FLOW, "web")).toEqual([
+      "model",
+      "about",
+      "apps",
+      "tasks",
+      "channels",
+      "voice",
+      "lights",
+      "search",
+      "ideas",
+    ]);
     expect(stepKinds(BUILTIN_ONBOARDING_FLOW, "cli")).toEqual(["model", "about", "tasks", "channels", "voice", "service", "ideas"]);
   });
 

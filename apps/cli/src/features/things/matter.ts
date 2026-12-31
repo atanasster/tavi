@@ -52,6 +52,8 @@ export interface MatterWays {
   renew(home: Home | undefined): Promise<void>;
   /** Tavi's own, turned on where it is not yet. */
   own(): Promise<ThingProvider>;
+  /** The same where it is on already. */
+  running(): ThingProvider | undefined;
   /** What Tavi's own says of itself, where it is on. */
   about(): Promise<{ readonly hasBluetooth: boolean } | undefined>;
 }
@@ -103,6 +105,7 @@ export function createMatterWays({ dataDirectory, things, turnOn, warn, platform
         return await attach(OWN_MATTER_SERVER, undefined);
       });
     },
+    running: () => running.get(OWN_MATTER_SERVER)?.provider,
     about: async () => await running.get(OWN_MATTER_SERVER)?.provider.about(),
   };
 }

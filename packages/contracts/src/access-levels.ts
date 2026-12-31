@@ -479,7 +479,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
   },
   things: {
     ...{ list: "admin", set: "admin", undo: "admin", change: "admin", find: "admin", add: "admin", adding: "admin" },
-    ...{ stop: "admin", blink: "admin", remove: "admin", server: "admin" },
+    ...{ stop: "admin", blink: "admin", remove: "admin", server: "admin", checks: "admin", replace: "admin", "forget-wifi": "admin" },
   },
 };
 

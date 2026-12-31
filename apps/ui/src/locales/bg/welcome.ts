@@ -320,6 +320,7 @@ export const welcome = {
   "welcome.pairing.expired": "Кодът вече не е валиден.",
   "welcome.pairing.newCode": "Вземи нов код",
 
+  "welcome.lights.later": "Можеш да се върнеш по всяко време: същото е и в „Настройки“ → „Домашни устройства“.",
   "welcome.voice.progress": "{message} {percent}%",
   "welcome.voice.checking": "Проверявам какво трябва тук за гласовите съобщения…",
   "welcome.voice.ready": "Гласовите съобщения се превръщат в текст на този компютър.",

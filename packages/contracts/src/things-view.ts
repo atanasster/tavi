@@ -1,0 +1,137 @@
+import { deviceKey } from "./device-registry.js";
+import { OWN_MATTER_SERVER } from "./home.js";
+import type { CanvasCoreT } from "./locales/core-canvas.js";
+import { THING_APPS, type ThingApp } from "./thing-codes.js";
+import type { PlugHolds, ThingKind } from "./things.js";
+import type { ThingNow, ThingsSet } from "./things-ipc.js";
+
+/** What the web page and the phone app show alike of the home's things: which are one, how each is, and the name one is offered. */
+
+/**
+ * What makes several of them one thing to say, as the three bulbs of a ceiling light: a person gave them one name, in one
+ * room.
+ */
+export const togetherAs = ({
+  id,
+  kind,
+  name,
+  foreign,
+  room,
+}: Pick<ThingNow, "id" | "kind"> & {
+  readonly name?: string | undefined;
+  readonly foreign?: true | undefined;
+  readonly room?: string | undefined;
+}): string => (name === undefined || foreign === true ? id : JSON.stringify([kind, room ?? null, deviceKey(name)]));
+
+/** One line of a list: a thing, or the several that are one. The first stands for them. */
+export interface ThingLine {
+  readonly first: ThingNow;
+  readonly all: readonly ThingNow[];
+}
+export function thingLines(things: readonly ThingNow[]): readonly ThingLine[] {
+  const lines = new Map<string, readonly ThingNow[]>();
+  for (const thing of things) lines.set(togetherAs(thing), [...(lines.get(togetherAs(thing)) ?? []), thing]);
+  return [...lines.values()].flatMap((all) => (all[0] === undefined ? [] : [{ first: all[0], all }]));
+}
+
+/** The home's rooms with what stands in each, and last what stands in none. What nobody placed yet is in none of them. */
+export function thingsByRoom(
+  rooms: readonly { readonly name: string }[],
+  things: readonly ThingNow[],
+): readonly { readonly room: string | undefined; readonly lines: readonly ThingLine[] }[] {
+  const placed = things.filter(({ isNew }) => isNew !== true);
+  return [...rooms.map(({ name }) => name), undefined].flatMap((room) => {
+    const lines = thingLines(placed.filter((thing) => thing.room === room));
+    return lines.length === 0 ? [] : [{ room, lines }];
+  });
+}
+
+const valueOf = ({ has }: ThingNow, trait: ThingNow["has"][number]["trait"]): unknown => has.find((one) => one.trait === trait)?.value;
+const reached = ({ all }: ThingLine): readonly ThingNow[] => all.filter(({ state }) => state === "there");
+export const canSwitch = ({ all }: ThingLine): boolean => all.some(({ has }) => has.some(({ trait }) => trait === "onOff"));
+/** On where one of them is: what cannot be reached is not. */
+export const isOnNow = (line: ThingLine): boolean => reached(line).some((thing) => valueOf(thing, "onOff") === true);
+/** How bright it is in percent, as the first that says so. */
+export const brightnessOf = (line: ThingLine): number | undefined =>
+  reached(line)
+    .map((thing) => valueOf(thing, "level"))
+    .find((level) => typeof level === "number");
+/** The watts they draw together, where one of them measures it. */
+export function wattsOf({ all }: ThingLine): number | undefined {
+  const watts = all.filter(({ state }) => state === "there").map((thing) => valueOf(thing, "power"));
+  const known = watts.filter((one) => typeof one === "number");
+  return known.length === 0 ? undefined : known.reduce((sum, one) => sum + one, 0);
+}
+
+/** Whom a change of `line` is for: the one, or the several by the name and the room that they share. */
+export const aimedAt = ({ first, all }: ThingLine): { readonly id: string } | { readonly thing: string; readonly room?: string } =>
+  all.length === 1 || first.name === undefined
+    ? { id: first.id }
+    : { thing: first.name, ...(first.room === undefined ? {} : { room: first.room }) };
+
+/** A name for one that has none yet: its kind in `words`, with a number where the room has one called so. */
+export function nameOffered(
+  words: Readonly<Record<ThingKind, string>>,
+  { id, kind, room }: Pick<ThingNow, "id" | "kind"> & { readonly room: string },
+  things: readonly ThingNow[],
+): string {
+  const taken = new Set(
+    things.flatMap((one) => (one.id === id || one.name === undefined || (one.room ?? "") !== room ? [] : [deviceKey(one.name)])),
+  );
+  const named = room === "" ? words[kind] : `${room} ${words[kind].toLocaleLowerCase()}`;
+  for (let number = 1; ; number += 1) {
+    const name = number === 1 ? named : `${named} ${String(number)}`;
+    if (!taken.has(deviceKey(name))) return name;
+  }
+}
+
+/** What one is called where it is shown: its name, or its kind where it has none. */
+export const titleOfThing = ({ name, kind }: Pick<ThingNow, "name" | "kind">, core: CanvasCoreT): string =>
+  name ?? core(`things.kind.${kind}`);
+
+export const kindWords = (core: CanvasCoreT): Readonly<Record<ThingKind, string>> => ({
+  light: core("things.kind.light"),
+  plug: core("things.kind.plug"),
+  switch: core("things.kind.switch"),
+  meter: core("things.kind.meter"),
+  sensor: core("things.kind.sensor"),
+});
+
+/** Below ten, its tenths tell a charger that rests from one that works. */
+export const wattsSaid = (watts: number, locale: string): string =>
+  `${new Intl.NumberFormat(locale, { maximumFractionDigits: watts < 10 ? 1 : 0 }).format(watts)}\u00a0W`;
+
+/** What is different about a plug that holds it; nothing for what is switched like any light. */
+export const aboutHolds = (holds: PlugHolds, core: CanvasCoreT): string | undefined =>
+  holds === "lamp" || holds === "screen" || holds === "charger" ? undefined : core(`things.holds.${holds}.about`);
+
+/** What is wrong where one of those that were told did not do it: one that was told something else meanwhile is well. */
+export function deafIn({ ends }: ThingsSet, core: CanvasCoreT): string | undefined {
+  const failed = ends.find(({ how }) => how === "unanswered" || how === "refused");
+  if (failed === undefined) return undefined;
+  return core(failed.how === "refused" ? "things.end.refused" : "things.end.unanswered");
+}
+
+/** For how many minutes the code of `app` works, where that is known. */
+export const minutesOf = (app: ThingApp): number | undefined => {
+  const it = THING_APPS.find(({ id }) => id === app);
+  return it !== undefined && "minutes" in it ? it.minutes : undefined;
+};
+
+/** Whether the several of `all` that are one stay so by a new name and room: a name that differs in its capitals alone is the same. */
+export const staysTogether = (
+  all: readonly ThingNow[],
+  { name, room }: { readonly name?: string | null | undefined; readonly room?: string | null | undefined },
+): boolean => {
+  const [first] = all;
+  if (first?.name === undefined || first.isNew === true || all.length < 2) return false;
+  return (
+    (typeof name !== "string" || deviceKey(name) === deviceKey(first.name)) && (room === undefined || (room ?? undefined) === first.room)
+  );
+};
+
+/** Whether `came` are the first that Tavi's own server holds, whose keys a backup has from then on. */
+export const areFirstHeld = (things: readonly Pick<ThingNow, "id">[], came: readonly string[]): boolean => {
+  const isHeld = (id: string): boolean => id.startsWith(`matter:${OWN_MATTER_SERVER}/`);
+  return came.some(isHeld) && !things.some(({ id }) => isHeld(id) && !came.includes(id));
+};

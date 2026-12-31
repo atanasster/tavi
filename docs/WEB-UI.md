@@ -228,6 +228,13 @@ for you come first.
   before you say which. The door's program must run: turn home devices on, or run `tavi door serve`. Such a board is too small to send its
   description: **Give its description** takes the file made with its sketch
   ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
+- **Lights and plugs** has **Add a light or plug**, for one from any maker
+  ([HOME.md](HOME.md#adding-a-light-or-a-plug)). The window asks one thing at a time: whether it is
+  new, which app has it, its code (typed, or read off a photo in the page), and the Wi-Fi of one that is
+  on none. Close it while one is being added and that goes on; **See how it goes** opens it again.
+  Below, each room has its lights and plugs with a switch, how bright they are and what they draw, and
+  **All lights** where there are several. A line's menu opens one: its name, its room, what is
+  plugged in, **Blink it**, **Replace it with a new one** and **Remove**.
 - **A device that asks to be added** is at the top of the page, and Settings has a dot for as
   long as it asks. It asks because somebody picked this Tavi on its screen
   ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)). The name is what it

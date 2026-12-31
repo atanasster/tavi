@@ -211,7 +211,8 @@ export type ThingAddStage = (typeof THING_ADD_STAGES)[number];
 export const THING_ADD_FAILS = ["notFound", "badCode", "full", "noBluetooth", "notJoined", "stopped", "failed"] as const;
 export type ThingAddFail = (typeof THING_ADD_FAILS)[number];
 export type ThingAdded =
-  | { readonly ok: true; readonly things: readonly ThingDescription[] }
+  /** `byWifi`: it was on no network, and came onto the home's by the Wi-Fi it was given. */
+  | { readonly ok: true; readonly things: readonly ThingDescription[]; readonly byWifi?: true }
   | { readonly ok: false; readonly stage: ThingAddStage; readonly why: ThingAddFail };
 
 /** What a new thing is let in by. The home's Wi-Fi is given only for one that is on no network yet. */

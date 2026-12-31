@@ -661,6 +661,7 @@ export const terminal = {
   "cli.onboard.step.tasks": "Задачи",
   "cli.onboard.step.channels": "Канали",
   "cli.onboard.step.voice": "Гласови съобщения",
+  "cli.onboard.step.lights": "Лампи и контакти",
   "cli.onboard.step.service": "Постоянна работа",
   "cli.onboard.step.ideas": "Първа идея",
   "cli.onboard.step.info": "Полезно е да знаеш",
@@ -1125,6 +1126,8 @@ export const terminal = {
     other: "{name}: {n} устройства не отговарят; tavi home list показва кои",
   },
   "cli.doctor.things.down": "Лампите и контактите през {name} са недостъпни ({reason}); опитва отново",
+  "cli.doctor.things.noMulticast":
+    "нещата в дома: този компютър не чува казаното до всички в мрежата, а така се намират лампи и контакти: спира го защитна стена или, на Mac, настройката Local Network",
   "cli.doctor.things.noIpv6":
     "Този компютър не е в никоя мрежа по IPv6, а така се стига до лампите и контактите с Matter: включи го в настройките на мрежата",
   "cli.doctor.things.noBluetooth":

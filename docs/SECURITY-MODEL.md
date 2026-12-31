@@ -375,7 +375,8 @@ out, what they asked and is not finished is stopped.
   the approval no longer holds. Sound does not reach it at all.
 - **Who may do it on a page.** Admins only. One who signed in more than fifteen
   minutes ago gives their password again to let a board in, approve what one says
-  it is, or take a board or a device out. Which devices may approve on their own
+  it is, take a board or a device out, or add, replace or take out one of the home's
+  lights and plugs. Which devices may approve on their own
   screen is said at the terminal alone (`tavi device approvals`).
 
 ### The messaging profile

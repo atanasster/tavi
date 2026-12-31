@@ -15,6 +15,7 @@ import { settings } from "./en/settings.js";
 import { routines } from "./en/routines.js";
 import { apps } from "./en/apps.js";
 import { ideas } from "./en/ideas.js";
+import { things } from "./en/things.js";
 import { takeover } from "./en/takeover.js";
 import { workers } from "./en/workers.js";
 import { pluginHost } from "./en/plugin-host.js";
@@ -43,6 +44,7 @@ export const en = {
   ...routines,
   ...apps,
   ...ideas,
+  ...things,
   ...takeover,
   ...workers,
   ...pluginHost,

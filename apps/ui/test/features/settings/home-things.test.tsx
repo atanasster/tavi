@@ -1,0 +1,517 @@
+// @vitest-environment jsdom
+import { THING_ADD_FAILS, THING_CHECKS, type ThingNow } from "@tavi/contracts";
+import { CORE_CANVAS_EN } from "@tavi/contracts/locales/core-canvas-en";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { HomeThings } from "../../../src/features/settings/HomeThings.js";
+import { LightsStep } from "../../../src/features/welcome/WelcomeLightsStep.js";
+import { button, clickSettled, fill, mountSettled, pageOf, settle, unmountAll } from "../../support/dom.js";
+import { pick } from "../../pick.js";
+import { CODE, failing, thing, thingsOwner } from "../../support/things.js";
+import { InWorkspace } from "../../support/workspace.js";
+
+const scanned = vi.hoisted(() => vi.fn<(photo: Blob) => Promise<string | undefined>>());
+vi.mock("../../../src/features/settings/scan-label.js", () => ({ scanLabel: scanned }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] }));
+afterEach(() => {
+  unmountAll();
+  vi.useRealTimers();
+});
+
+/** Lets `seconds` pass, and what was asked meanwhile be answered. */
+const pass = async (seconds = 1): Promise<void> => {
+  for (let second = 0; second < seconds; second += 1) {
+    await act(async () => void vi.advanceTimersByTime(1_000));
+    await settle();
+  }
+};
+
+async function page(given: Parameters<typeof thingsOwner>[0] = {}) {
+  const { client, state } = thingsOwner(given);
+  const said: string[] = [];
+  const view = await mountSettled(
+    <InWorkspace client={client}>
+      <HomeThings say={(note) => said.push(note)} />
+    </InWorkspace>,
+  );
+  const { press, dialog, inDialog } = pageOf(view);
+  // A line's words are more than its label.
+  const choose = async (label: string): Promise<void> => {
+    const line = [...dialog().querySelectorAll("button")].find((one) => one.querySelector("span")?.textContent === label);
+    await clickSettled(line);
+  };
+  const title = () => dialog().querySelector("h2")?.textContent;
+  const type = async (name: string, text: string) => await fill(dialog().querySelector(`input[name="${name}"]`), text);
+  /** The window's chunk is fetched the first time. */
+  const openAdd = async () => {
+    await press("Add a light or plug");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(view.querySelector("dialog")).not.toBeNull();
+    });
+    await settle();
+  };
+  const switchOf = (label: string) => view.querySelector<HTMLElement>(`[role="switch"][aria-label="${label}"]`);
+  return { view, state, said, press, dialog, inDialog, choose, title, type, openAdd, switchOf };
+}
+type Page = Awaited<ReturnType<typeof page>>;
+const addNew = async ({ openAdd, choose, type, inDialog }: Page) => {
+  await openAdd();
+  await choose("Yes, it is new");
+  await type("code", CODE);
+  await type("network", "Home");
+  await type("wifi-password", "secret");
+  await inDialog("Add it");
+};
+
+describe("a new light, from its box", () => {
+  it("goes from its code to a switch, with each stage named on the way", async () => {
+    const one = await page({
+      comes: [thing("matter:home/1", { isNew: true })],
+      adds: [
+        { stage: "securing", how: "going" },
+        { stage: "joining", how: "going" },
+      ],
+    });
+    await one.openAdd();
+    expect(one.title()).toBe("Is it new?");
+    await one.choose("Yes, it is new");
+    await one.type("code", "3497-011-2333");
+    await one.type("network", "Home");
+    await one.inDialog("Add it");
+    // Known at once, with nothing sent.
+    expect(one.dialog().textContent).toContain("one of its digits is wrong");
+    expect(one.state.asked.some(({ action }) => action === "add")).toBe(false);
+    await one.type("code", "3497-011-2332");
+    await one.type("wifi-password", "secret");
+    await one.inDialog("Add it");
+    expect(one.state.asked.at(-1)).toEqual({ action: "add", code: CODE, wifi: { name: "Home", password: "secret" } });
+    const now = () => one.dialog().querySelector('[aria-current="step"]')?.textContent;
+    expect(now()).toBe("Finding it");
+    await pass();
+    expect(now()).toBe("Making it safe");
+    await pass();
+    expect(now()).toBe("Bringing it onto your network");
+    await pass();
+    expect(one.title()).toBe("Is this the one?");
+    expect(one.dialog().textContent).toContain("It is blinking now.");
+    await one.inDialog("Yes, this one");
+    await one.type("room", "Kitchen");
+    expect(one.dialog().querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Kitchen light");
+    await one.inDialog("Next");
+    expect(one.title()).toBe("It is yours");
+    // The first of them all: what a backup holds from now on.
+    expect(one.dialog().textContent).toContain("tavi backup");
+    expect(one.dialog().textContent).toContain("“Turn off Kitchen light”");
+    await clickSettled(one.dialog().querySelector('[role="switch"]'));
+    expect(one.state.asked.at(-1)).toEqual({ action: "set", id: "matter:home/1", trait: "onOff", value: true });
+    await one.inDialog("Done");
+    expect(one.view.querySelector("dialog")).toBeNull();
+    expect(one.switchOf("Kitchen light")?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("asks what is plugged in, of a plug alone", async () => {
+    const one = await page({ things: [thing("a", { name: "Old", room: "Hall" })], comes: [thing("p", { kind: "plug", isNew: true })] });
+    await addNew(one);
+    await pass();
+    await one.inDialog("Yes, this one");
+    await one.type("room", "Hall");
+    await one.inDialog("Next");
+    expect(one.dialog().textContent).toContain("What is plugged in?");
+    expect(one.dialog().textContent).toContain("Tavi asks before it turns it on");
+    await one.choose("A heater");
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "p", holds: "heater" });
+    expect(one.title()).toBe("It is yours");
+    expect(one.dialog().textContent).not.toContain("tavi backup");
+  });
+
+  it("uses the Wi-Fi that is kept, and forgets it when told to", async () => {
+    const one = await page({ checks: { hasBluetooth: true, wifi: "Home" } });
+    await one.openAdd();
+    await one.choose("Yes, it is new");
+    expect(one.dialog().textContent).toContain("It joins Home, which your Tavi remembers.");
+    await one.type("code", CODE);
+    await one.inDialog("Add it");
+    expect(one.state.asked.at(-1)).toEqual({ action: "add", code: CODE, wifi: "kept" });
+    unmountAll();
+    const other = await page({ checks: { hasBluetooth: true, wifi: "Home" } });
+    await other.openAdd();
+    await other.choose("Yes, it is new");
+    await other.inDialog("Forget it");
+    expect(other.state.asked.at(-1)).toEqual({ action: "forget-wifi" });
+    expect(other.dialog().querySelector('input[name="network"]')).not.toBeNull();
+  });
+
+  it("without Bluetooth here goes into its maker's app first, unless it has a cable", async () => {
+    const one = await page({ checks: { hasBluetooth: false } });
+    await one.openAdd();
+    await one.choose("Yes, it is new");
+    expect(one.title()).toBe("Its maker's app first");
+    await one.inDialog("It has a cable to the router, as a bridge has");
+    expect(one.dialog().querySelector('input[name="network"]')).toBeNull();
+    await one.type("code", CODE);
+    await one.inDialog("Add it");
+    expect(one.state.asked.at(-1)).toEqual({ action: "add", code: CODE });
+  });
+
+  it("with a cable needs no Wi-Fi here either, and what was typed of its code stays", async () => {
+    const one = await page();
+    await one.openAdd();
+    await one.choose("Yes, it is new");
+    await one.type("code", CODE);
+    await one.inDialog("It has a cable to the router, as a bridge has");
+    expect(one.dialog().querySelector('input[name="network"]')).toBeNull();
+    await one.inDialog("I cannot find the code");
+    await one.inDialog("I have the code");
+    expect(one.dialog().querySelector('input[name="network"]')).toBeNull();
+    await one.type("code", CODE);
+    await one.inDialog("Add it");
+    expect(one.state.asked.at(-1)).toEqual({ action: "add", code: CODE });
+  });
+
+  it("a sensor is said to be with the sensors, and nothing is offered to switch", async () => {
+    const one = await page({ comes: [thing("s", { kind: "sensor", isNew: true, has: [] })] });
+    await addNew(one);
+    await pass();
+    await one.inDialog("Yes, this one");
+    await one.type("room", "Hall");
+    await one.inDialog("Next");
+    expect(one.dialog().textContent).toContain(CORE_CANVAS_EN["things.flow.senses"]);
+    expect(one.dialog().querySelector('[role="switch"]')).toBeNull();
+  });
+
+  it("says where a code is, and what becomes of one that has none", async () => {
+    const one = await page();
+    await one.openAdd();
+    await one.choose("Yes, it is new");
+    await one.inDialog("I cannot find the code");
+    expect(one.dialog().textContent).toContain("it cannot be added anywhere");
+    await one.inDialog("It is in an app");
+    expect(one.title()).toBe("Which app is it in?");
+  });
+
+  it("reads the code off a photo of the square code, and of no other", async () => {
+    const one = await page();
+    await one.openAdd();
+    await one.choose("Yes, it is new");
+    const photo = async (says: string | undefined) => {
+      scanned.mockResolvedValueOnce(says);
+      const input = one.dialog().querySelector<HTMLInputElement>('input[type="file"]');
+      Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "a.jpg", { type: "image/jpeg" })] });
+      await act(async () => void input?.dispatchEvent(new Event("change", { bubbles: true })));
+      await settle();
+      return one.dialog().querySelector<HTMLInputElement>('input[name="code"]')?.value;
+    };
+    expect(await photo("https://example.com")).toBe("");
+    expect(one.dialog().textContent).toContain("No code of a light or plug could be read");
+    expect(await photo("MT:Y.K9042C00KA0648G00")).toBe("MT:Y.K9042C00KA0648G00");
+  });
+});
+
+describe("one that another app has", () => {
+  it("shows that app's steps and how long its code lives, and asks for no Wi-Fi", async () => {
+    const one = await page({ comes: [thing("a", { isNew: true })] });
+    await one.openAdd();
+    await one.choose("No, it already works in another app");
+    await one.choose("Apple Home");
+    expect(one.title()).toBe("In Apple Home");
+    expect(one.dialog().textContent).toContain("Tap Turn On Pairing Mode");
+    expect(one.dialog().textContent).toContain("The code works for 5 minutes.");
+    await one.inDialog("I have the code");
+    expect(one.dialog().querySelector('input[name="network"]')).toBeNull();
+    expect(one.dialog().textContent).toContain("5:00 left");
+    await pass(3);
+    expect(one.dialog().textContent).toContain("4:57 left");
+    await act(async () => void vi.advanceTimersByTime(300_000));
+    expect(one.dialog().textContent).toContain("probably run out");
+    await one.type("code", CODE);
+    await one.inDialog("Add it");
+    expect(one.state.asked.at(-1)).toEqual({ action: "add", code: CODE });
+  });
+});
+
+describe("where it can go wrong", () => {
+  it.each(THING_CHECKS)("says one thing to do before anything is asked: %s", async (failed) => {
+    const one = await page({ checks: [failing(failed), { hasBluetooth: true }] });
+    await one.openAdd();
+    expect(one.title()).toBe("One thing first");
+    expect(one.dialog().textContent).toContain(CORE_CANVAS_EN[`things.check.${failed}`]);
+    expect(one.dialog().textContent).toContain(CORE_CANVAS_EN[`things.check.${failed}.do`]);
+    await one.inDialog("Check again");
+    expect(one.title()).toBe("Is it new?");
+  });
+
+  it.each(THING_ADD_FAILS)("names what is likely, and goes on from there: %s", async (why) => {
+    const one = await page({ adds: [{ stage: "joining", how: "failed", why }] });
+    await addNew(one);
+    await pass();
+    expect(one.title()).toBe(CORE_CANVAS_EN[`things.fail.${why}`]);
+    for (const line of CORE_CANVAS_EN[`things.fail.${why}.why`].split("\n")) expect(one.dialog().textContent).toContain(line);
+    await one.inDialog("Try again");
+    expect(one.title()).toBe("Is it new?");
+  });
+
+  it("stops when told to", async () => {
+    const one = await page({ adds: Array.from({ length: 9 }, () => ({ stage: "finding", how: "going" }) as const) });
+    await addNew(one);
+    await one.inDialog("Stop");
+    expect(one.state.asked.at(-1)).toEqual({ action: "stop", job: "add_1" });
+    await pass();
+    expect(one.title()).toBe("It was stopped");
+  });
+
+  it("goes on without the window, which is come back to", async () => {
+    const one = await page({
+      adds: Array.from({ length: 3 }, () => ({ stage: "joining", how: "going" }) as const),
+      comes: [thing("a", { isNew: true })],
+    });
+    await addNew(one);
+    await pass();
+    await clickSettled(one.dialog().querySelector(".modal-head button"));
+    expect(one.view.textContent).toContain("One is being added");
+    await one.press("See how it goes");
+    expect(one.title()).toBe("Adding it");
+    await pass(3);
+    expect(one.title()).toBe("Is this the one?");
+  });
+
+  it("begins again where this Tavi knows nothing of it any more, as after a new start", async () => {
+    const one = await page({ adds: Array.from({ length: 9 }, () => ({ stage: "joining", how: "going" }) as const) });
+    await addNew(one);
+    await pass();
+    one.state.adding = undefined;
+    await pass();
+    expect(one.title()).toBe("Is it new?");
+    await clickSettled(one.dialog().querySelector(".modal-head button"));
+    await pass(10);
+    expect(one.view.textContent).not.toContain("One is being added");
+  });
+
+  it("tries again after a look at how it goes, with what this computer has read anew", async () => {
+    const one = await page({
+      adds: [
+        { stage: "joining", how: "going" },
+        { stage: "joining", how: "failed", why: "notJoined" },
+      ],
+    });
+    await addNew(one);
+    await pass();
+    await clickSettled(one.dialog().querySelector(".modal-head button"));
+    await one.press("See how it goes");
+    await pass();
+    await one.inDialog("Try again");
+    await one.choose("Yes, it is new");
+    expect(one.title()).toBe(CORE_CANVAS_EN["things.flow.code"]);
+  });
+
+  it("one that came with others goes with them, once that is said", async () => {
+    const one = await page({ comes: [thing("a", { isNew: true })], others: ["Hall lamp"] });
+    await addNew(one);
+    await pass();
+    await one.inDialog("No, another");
+    await one.choose("It is not mine");
+    expect(one.dialog().querySelector('[role="alert"]')?.textContent).toContain("It came with Hall lamp");
+    await one.choose("Remove them all");
+    expect(one.state.asked.at(-1)).toEqual({ action: "remove", id: "a", withOthers: true });
+    expect(one.view.querySelector("dialog")).toBeNull();
+  });
+
+  it("a home that is full is no question of a name", async () => {
+    const one = await page({ comes: [thing("a", { isNew: true })], isFull: true });
+    await addNew(one);
+    await pass();
+    await one.inDialog("Yes, this one");
+    await one.inDialog("Next");
+    expect(one.dialog().textContent).toContain("as many as it can hold");
+    expect(one.dialog().textContent).not.toContain("twice?");
+  });
+
+  it("another one blinked: it is named for where it is, blinks again, or is taken out", async () => {
+    const one = await page({ comes: [thing("a", { isNew: true })] });
+    await addNew(one);
+    await pass();
+    await one.inDialog("No, another");
+    await one.choose("None did");
+    expect(one.state.asked.filter(({ action }) => action === "blink")).toHaveLength(2);
+    await one.inDialog("No, another");
+    await one.choose("It is not mine");
+    expect(one.state.asked.at(-1)).toEqual({ action: "remove", id: "a" });
+    expect(one.view.querySelector("dialog")).toBeNull();
+  });
+
+  it("a name that is there already is of one light, or of two", async () => {
+    const one = await page({
+      things: [thing("a", { name: "Sofa lamp", room: "Hall" })],
+      comes: [thing("b", { isNew: true }), thing("c", { isNew: true })],
+    });
+    await addNew(one);
+    await pass();
+    expect(one.title()).toBe("It brought 2 things");
+    await one.press("Say where it is: Light 1");
+    await one.type("room", "Hall");
+    await one.type("name", "Sofa lamp");
+    await one.inDialog("Next");
+    expect(document.activeElement?.textContent).toContain("Sofa lamp, twice?");
+    await one.choose("They are two");
+    expect(document.activeElement?.getAttribute("name")).toBe("name");
+    await one.type("name", "Shelf");
+    await one.inDialog("Next");
+    // The other is still to be placed.
+    await one.press("Say where it is: Light 1");
+    await one.type("room", "Hall");
+    await one.type("name", "Sofa lamp");
+    await one.inDialog("Next");
+    await one.choose("They are one light");
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "c", name: "Sofa lamp", room: "Hall", together: true });
+    await one.inDialog("Done");
+    expect(one.view.textContent).toContain("2 together");
+  });
+
+  it("all that came can be one light at once", async () => {
+    const one = await page({ comes: [thing("a", { isNew: true }), thing("b", { isNew: true }), thing("c", { isNew: true })] });
+    await addNew(one);
+    await pass();
+    await one.choose("They are all one light");
+    await one.type("room", "Kitchen");
+    await one.type("name", "Ceiling light");
+    await one.inDialog("Next");
+    expect(one.state.asked.filter(({ action }) => action === "change")).toEqual([
+      { action: "change", id: "a", name: "Ceiling light", room: "Kitchen" },
+      { action: "change", id: "b", name: "Ceiling light", room: "Kitchen", together: true },
+      { action: "change", id: "c", name: "Ceiling light", room: "Kitchen", together: true },
+    ]);
+    await one.inDialog("Done");
+    await clickSettled(one.switchOf("Ceiling light"));
+    expect(one.state.asked.at(-1)).toEqual({ action: "set", thing: "Ceiling light", room: "Kitchen", trait: "onOff", value: true });
+  });
+
+  it("the password is asked for again over the window, and what was typed stays", async () => {
+    const one = await page({ needsPassword: true });
+    await addNew(one);
+    const again = one.dialog().querySelector<HTMLInputElement>('input[type="password"]');
+    expect(one.view.querySelectorAll("dialog")).toHaveLength(2);
+    await fill(again, "mine");
+    await clickSettled(one.dialog().querySelector('button[type="submit"]'));
+    expect(one.state.asked.at(-1)).toMatchObject({ action: "add", code: CODE, password: "mine" });
+    expect(one.title()).toBe("Adding it");
+  });
+});
+
+describe("the rooms, with their switches", () => {
+  const HOME: ThingNow[] = [
+    thing("a", {
+      name: "Sofa lamp",
+      room: "Hall",
+      has: [
+        { part: "1", trait: "onOff", value: true },
+        { part: "1", trait: "level", value: 60 },
+      ],
+    }),
+    thing("b", { name: "Shelf", room: "Hall" }),
+    thing("p", {
+      kind: "plug",
+      name: "Kettle",
+      room: "Kitchen",
+      has: [
+        { part: "1", trait: "onOff", value: true },
+        { part: "1", trait: "power", value: 1234.5 },
+      ],
+    }),
+    thing("c", { name: "Porch", room: "Kitchen", state: "away" }),
+  ];
+  it("shows how each is, and switches a room's lights at once", async () => {
+    const one = await page({ things: HOME });
+    const text = one.view.textContent ?? "";
+    expect(text).toContain("On · 60%");
+    expect(text).toContain("1,235\u00a0W");
+    expect(text).toContain("Does not answer. Is it switched off at the wall?");
+    expect((one.switchOf("Porch") as HTMLButtonElement).disabled).toBe(true);
+    await clickSettled(one.switchOf("All lights: Hall"));
+    expect(one.state.asked.at(-1)).toEqual({ action: "set", room: "Hall", kind: "light", trait: "onOff", value: false });
+    expect(one.switchOf("Sofa lamp")?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("goes back to how it is where it did not answer, and says so", async () => {
+    const one = await page({ things: HOME, ends: "unanswered" });
+    await clickSettled(one.switchOf("Shelf"));
+    expect(one.switchOf("Shelf")?.getAttribute("aria-checked")).toBe("false");
+    expect(one.view.querySelector('[role="alert"]')?.textContent).toBe("It did not answer. Is it switched off at the wall?");
+  });
+
+  const openOne = async (one: Page, name: string) => {
+    await clickSettled(one.view.querySelector(`button[aria-label="More for ${name}"]`));
+    await one.press(`Open ${name}`);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(one.view.querySelector("dialog")).not.toBeNull();
+    });
+  };
+  it("one of them is renamed, said what it holds, and taken out", async () => {
+    const one = await page({ things: HOME, isTold: false });
+    await openOne(one, "Kettle");
+    await one.type("name", "Tea");
+    await one.inDialog("Save");
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "p", name: "Tea" });
+    await pick(one.dialog().querySelector(".select-trigger"), "alwaysOn");
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "p", holds: "alwaysOn" });
+    await one.inDialog("Remove");
+    expect(one.title()).toBe("Take Tea out of your home?");
+    await one.inDialog("Remove");
+    expect(one.state.things.some(({ id }) => id === "p")).toBe(false);
+    expect(one.said).toEqual(["Tea is taken out of your home. It could not be told: reset it before you add it anywhere again."]);
+  });
+
+  it("several that are one stay one, whatever they are called next", async () => {
+    const one = await page({ things: [thing("a", { name: "Ceiling", room: "Hall" }), thing("b", { name: "Ceiling", room: "Hall" })] });
+    await openOne(one, "Ceiling");
+    await one.type("name", "ceiling");
+    await one.inDialog("Save");
+    expect(one.state.asked).toEqual([
+      { action: "change", id: "a", name: "ceiling", together: true },
+      { action: "change", id: "b", name: "ceiling", together: true },
+    ]);
+  });
+
+  it("what a bridge brought is taken out with the bridge, once that is said", async () => {
+    const one = await page({ things: HOME, others: ["b"] });
+    await openOne(one, "Kettle");
+    await one.inDialog("Remove");
+    await one.inDialog("Remove");
+    expect(one.dialog().textContent).toContain("It came with b");
+    await one.inDialog("Remove them all");
+    expect(one.state.asked.at(-1)).toEqual({ action: "remove", id: "p", withOthers: true });
+    expect(one.view.querySelector("dialog")).toBeNull();
+  });
+
+  it("a dead one is replaced by one of its kind", async () => {
+    const one = await page({ things: [...HOME, thing("n", { isNew: true })], isTold: false });
+    await openOne(one, "Porch");
+    await one.press("Replace it with a new one");
+    const offered = [...one.dialog().querySelectorAll(".choices button")].map((line) => line.querySelector("span")?.textContent);
+    expect(offered).toEqual(["Light", "Sofa lamp", "Shelf"]);
+    await one.choose("Light");
+    expect(one.state.asked.at(-1)).toEqual({ action: "replace", id: "c", by: "n" });
+    expect(one.said[0]).toContain("reset it");
+    expect(one.view.querySelector("dialog")).toBeNull();
+  });
+});
+
+it("getting started offers the same window, and goes on once there is a light", async () => {
+  const { client } = thingsOwner({ comes: [thing("a", { isNew: true })] });
+  const done = vi.fn();
+  const view = await mountSettled(
+    <InWorkspace client={client}>
+      <LightsStep {...({ onDone: done } as unknown as Parameters<typeof LightsStep>[0])} />
+    </InWorkspace>,
+  );
+  expect(button(view, "Continue")).toBeUndefined();
+  await clickSettled(button(view, "Add a light or plug"));
+  await vi.waitFor(async () => {
+    await settle();
+    expect(view.querySelector("dialog h2")?.textContent).toBe("Is it new?");
+  });
+});

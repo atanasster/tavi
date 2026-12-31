@@ -3185,6 +3185,12 @@ function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () =>
 
 /** The home of the target workspace as it was read last, with all that is in it. */
 const wholeHomes = new WeakMap<TaviRuntime, Home>();
+/** Why what `caller` asks waits for their password again: nothing, for one who gave it lately, or who is at the host. */
+const unprovenOf =
+  (state: DispatchState, caller: Caller) =>
+  async (password: string | undefined): Promise<IpcRefusal | undefined> =>
+    caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined;
+
 /** What the owner has of the home's lights, plugs and sensors while it runs. */
 interface OpenThings {
   readonly things: HomeThings;
@@ -6147,7 +6153,11 @@ async function dispatchCommand(
     hub: async (value) => await (await accountsOf(state)).people.reach(value, caller),
     door: async (value) => await (await doorOf(runtime, state)).command(value, { caller, connection, requestId }),
     things: async (value) => {
-      const { thingsCommand } = await import("../features/things/command.js");
+      const [{ thingsCommand }, { firstFailing }, { createKeptWifi }] = await Promise.all([
+        import("../features/things/command.js"),
+        import("../features/things/checks.js"),
+        import("../features/things/kept-wifi.js"),
+      ]);
       return await thingsCommand(
         {
           ...homeThingsOf(runtime),
@@ -6157,6 +6167,9 @@ async function dispatchCommand(
             await refreshSensorSources(runtime, state);
           },
           by: `${caller.via} ${actorOf(caller)}`,
+          checks: firstFailing,
+          wifi: createKeptWifi(() => createDoorSecretStore(runtime.dataDirectory)),
+          unproven: unprovenOf(state, caller),
         },
         value,
       );
@@ -6200,8 +6213,7 @@ async function dispatchCommand(
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           hasSidecar: (id) => runtime.deviceCards.watched(id),
           states,
-          unproven: async (password) =>
-            caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined,
+          unproven: unprovenOf(state, caller),
           reports,
           door: async () => (await doorOf(runtime, state)).state(),
           server: async (name) => {

@@ -169,7 +169,7 @@ Exit codes: 0 no required step open, 3 one open, 4 an owner is needed,
 export const SETUP_USAGE = `tavi setup [<step>] [options]
 
 Goes through every setup step (or one: model, about, search, apps, tasks,
-channels, voice, service, ideas), showing what is set now and keeping it on Enter. The only
+channels, voice, lights, service, ideas), showing what is set now and keeping it on Enter. The only
 command that changes a step that is done. See also: tavi onboard.
 The voice step is for reading voice messages sent to Tavi; the voices that
 read a text aloud into an audio file are "tavi setup speech --voices", below.

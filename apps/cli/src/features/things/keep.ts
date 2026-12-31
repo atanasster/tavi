@@ -1,4 +1,5 @@
 import {
+  deviceKey,
   HOME_OTHERS_MAX,
   HOME_THINGS_MAX,
   homeFactOf,
@@ -61,7 +62,21 @@ export interface ThingChanged {
   readonly name?: string | null | undefined;
   readonly room?: string | null | undefined;
   readonly holds?: PlugHolds | null | undefined;
+  /** One of its kind in the room has this name too, and that is meant: they are one thing to say. */
+  readonly together?: true | undefined;
 }
+
+/** What `name` in `room` is the name of already, but for `id`: one that a person named so. */
+const alsoCalled = ({ things }: Home, id: string, name: string, room: string | undefined): HomeThing | undefined =>
+  things.find(
+    (one) =>
+      one.id !== id &&
+      one.foreign !== true &&
+      one.name !== undefined &&
+      deviceKey(one.name) === deviceKey(name) &&
+      one.room === room &&
+      one.has.some(({ is }) => isThingTrait(is)),
+  );
 
 const either = <Value>(said: Value | null | undefined, before: Value | undefined): Value | undefined =>
   said === undefined ? before : (said ?? undefined);
@@ -80,6 +95,13 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
     typeof said.room === "string" ? roomIn(home, said.room) : { name: either(said.room, before.room), rooms: home.rooms };
   const name = either(said.name?.trim() ?? said.name, before.name);
   if (stood === undefined && name === undefined) throw keyedError("INVALID_INPUT", "error.home.placeFirst", { id });
+  const isMoved = said.name !== undefined || said.room !== undefined;
+  const like = isMoved && name !== undefined ? alsoCalled(home, id, name, stood) : undefined;
+  if (like !== undefined && like.kind !== kind && said.together === true) throw keyedError("INVALID_INPUT", "error.home.notAlike");
+  if (like !== undefined && said.together !== true)
+    throw stood === undefined
+      ? keyedError("DUPLICATE", "error.home.nameTwiceNoRoom", { name: like.name ?? "" })
+      : keyedError("DUPLICATE", "error.home.nameTwice", { name: like.name ?? "", room: stood });
   const holds = either(said.holds, before.holds);
   if (holds !== undefined && kind !== "plug") throw keyedError("INVALID_INPUT", "error.home.notPlug", { id });
   const has =
@@ -119,4 +141,21 @@ export function asDescribed(home: Home, described: (id: string) => ThingDescript
     return { ...thing, ...definedOnly({ battery }), has };
   });
   return isNew ? { ...home, things } : home;
+}
+
+/** `home` with `by` in the place of `id`: its room, its name and what it holds, where it stood in the list. */
+export function thingReplaced(home: Home, id: string, by: string, brought: ThingDescription | undefined): Home {
+  const old = home.things.find((one) => one.id === id);
+  if (old === undefined) throw keyedError("NOT_FOUND", "error.home.noThing", { id });
+  const { room = null, name = null, foreign, holds } = old;
+  const without = { ...home, things: home.things.filter((one) => one.id !== id) };
+  const others = without.things.filter((one) => one.id !== by);
+  const came = thingChanged(without, by, brought, { room, name, together: true, ...definedOnly({ holds }) }).things.find(
+    (one) => one.id === by,
+  );
+  if (came === undefined || id === by || came.kind !== old.kind) throw keyedError("INVALID_INPUT", "error.home.notAlike");
+  return {
+    ...home,
+    things: others.toSpliced(home.things.filter((one) => one.id !== by).indexOf(old), 0, { ...came, ...definedOnly({ foreign }) }),
+  };
 }

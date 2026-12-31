@@ -19,6 +19,7 @@ import { connectedApps, IdeasStep } from "./IdeasStep.js";
 import { completeOnboarding, completeStep, dismissOnboarding, loadFlow, loadStatus, reachedStep, skipStep } from "./onboarding-api.js";
 import { LanguageChoice } from "../settings/LanguageChoice.js";
 import { AboutStep } from "./WelcomeAboutStep.js";
+import { LightsStep } from "./WelcomeLightsStep.js";
 import { ModelStep } from "./WelcomeModelStep.js";
 import { SearchStep } from "./WelcomeSearchStep.js";
 import { TasksStep } from "./WelcomeTasksStep.js";
@@ -396,6 +397,8 @@ function StepBody(props: StepProps) {
       return <ChannelsStep {...props} />;
     case "voice":
       return <VoiceStep {...props} />;
+    case "lights":
+      return <LightsStep {...props} />;
     case "ideas":
       return (
         <IdeasStep

@@ -218,7 +218,7 @@ describe("tavi home", () => {
     expect(await tavi("place", ID(1), "--room", "Living room", "--name", "floor lamp")).toMatchObject({ code: EXIT.ok });
     expect(await tavi("place", ID(5), "--room", "Living room", "--name", "kettle", "--holds", "other")).toMatchObject({ code: EXIT.ok });
     expect((await tavi("--room", "living room")).out).toBe(
-      "Living room\n  floor lamp (light): on, 100%, 2700 K\n  kettle (plug, holds other): on, 8 W, 1.5 kWh\n",
+      `Living room\n  floor lamp (light): on, 100%, 2700 K  ${ID(1)}\n  kettle (plug, holds other): on, 8 W, 1.5 kWh  ${ID(5)}\n`,
     );
     expect(await tavi("set", "floor lamp", "--level", "40")).toEqual({ code: EXIT.ok, out: "floor lamp: done\n", err: "" });
     expect(await tavi("off", "--room", "living room")).toMatchObject({ code: EXIT.ok, out: "floor lamp: done\n" });

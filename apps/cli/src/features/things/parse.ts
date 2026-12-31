@@ -5,8 +5,23 @@ import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
-/** `tavi home list|on|off|set|undo|place|find|add|blink|remove|server`: the home's lights, plugs, switches and meters, whoever made them. */
-const HOME_ACTIONS = ["list", "on", "off", "set", "undo", "place", "find", "add", "blink", "remove", "server"] as const;
+/** `tavi home <action>`: the home's lights, plugs, switches and meters, whoever made them. */
+const HOME_ACTIONS = [
+  "list",
+  "on",
+  "off",
+  "set",
+  "undo",
+  "place",
+  "check",
+  "find",
+  "add",
+  "forget-wifi",
+  "blink",
+  "replace",
+  "remove",
+  "server",
+] as const;
 type HomeAction = (typeof HOME_ACTIONS)[number];
 const SETS = { "--level": "level", "--white": "colorTemp", "--color": "color" } as const satisfies Readonly<Record<string, SetTrait>>;
 
@@ -35,7 +50,13 @@ Actions:
   add <code>                 Add one: the digits printed on it, or what its QR
                              code says, which begins with MT:. It takes up to
                              three minutes
+  check                      Whether this computer can bring things in, and
+                             what to do where it cannot
+  forget-wifi                Keep the home's Wi-Fi no longer (--keep-wifi)
   blink <id>                 Have it show which one it is
+  replace <id> <new id>      Put a new one in the place of one that died: it
+                             gets its name and its room, and the old one is
+                             let go of
   remove <id>                Let go of it, so that another home can have it
   server <name> [<address>]  Bring the things of a Matter server that the home
                              runs already, such as ws://127.0.0.1:5580/ws
@@ -59,6 +80,11 @@ Options:
   --wifi <name>              (add) For one that is on no network yet: the
                              home's Wi-Fi, whose password is asked for, or read
                              from standard input. It needs Bluetooth here
+  --keep-wifi                (add) Keep that Wi-Fi for the next one, once this
+                             one came in by it
+  --kept-wifi                (add) Use the one that is kept
+  --together                 (place) Another in the room has this name, and
+                             they are one light, which switch and dim together
   --with-others              (remove) All that came with it by one bridge too
   --forget                   (server) Hear of that server no more
   --format <text|json>       Output format (default: text)
@@ -77,9 +103,12 @@ export interface HomeCliOptions {
   readonly name?: string;
   readonly holds?: PlugHolds;
   readonly wifi?: string;
+  readonly keepWifi?: true;
+  readonly keptWifi?: true;
+  readonly together?: true;
   readonly withOthers?: true;
   readonly forget?: true;
-  /** A server's address. */
+  /** A server's address, or the id of the new one that replaces another. */
   readonly url?: string;
   readonly format?: "text" | "json";
   readonly dataDirectory?: string;
@@ -93,17 +122,23 @@ const FLAGS: Readonly<Record<HomeAction, readonly string[]>> = {
   set: ["--room", "--kind", ...Object.keys(SETS)],
   undo: [],
   place: ["--room", "--name", "--holds"],
+  check: [],
   find: [],
   add: ["--wifi"],
+  "forget-wifi": [],
   blink: [],
+  replace: [],
   remove: [],
   server: [],
 };
-const SWITCHES: Partial<Record<HomeAction, readonly string[]>> = { remove: ["--with-others"], server: ["--forget"] };
+const SWITCHES: Partial<Record<HomeAction, readonly string[]>> = {
+  ...{ place: ["--together"], add: ["--keep-wifi", "--kept-wifi"] },
+  ...{ remove: ["--with-others"], server: ["--forget"] },
+};
 /** What the one word after an action is; those that are not here take a name, and none is `null`. */
 const TAKES: Partial<Record<HomeAction, string | null>> = {
-  ...{ list: null, undo: null, find: null, place: "id", blink: "id", remove: "id" },
-  ...{ add: "code; one with spaces goes in quotes", server: "name and one address" },
+  ...{ list: null, undo: null, check: null, find: null, "forget-wifi": null, place: "id", blink: "id", remove: "id" },
+  ...{ add: "code; one with spaces goes in quotes", server: "name and one address", replace: "id and one new id" },
 };
 
 function oneOf<Choice extends string>(flags: ReadonlyMap<string, string>, name: string, choices: readonly Choice[]): Choice | undefined {
@@ -128,7 +163,7 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
     positional: (_token, taken) =>
       TAKES[action] === null
         ? `home ${action} takes no positional arguments`
-        : taken.length > (action === "server" ? 1 : 0)
+        : taken.length > (action === "server" || action === "replace" ? 1 : 0)
           ? `home ${action} takes one ${TAKES[action] ?? 'name; one of several words goes in quotes, such as "floor lamp"'}`
           : undefined,
   });
@@ -145,6 +180,10 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
     );
   if (["place", "blink", "remove"].includes(action) && thing === undefined)
     throw wrong(`home ${action} needs the thing's id, as tavi home list prints it`);
+  if (action === "replace" && (thing === undefined || url === undefined))
+    throw wrong("home replace needs the id of the one that died and that of the new one, as tavi home list prints them");
+  if (switches.has("--keep-wifi") && !flags.has("--wifi")) throw wrong("--keep-wifi goes with --wifi, whose password is asked for");
+  if (switches.has("--kept-wifi") && flags.has("--wifi")) throw wrong("home add takes --wifi or --kept-wifi, not both");
   if (action === "add" && thing === undefined)
     throw wrong("home add needs the code that is printed on it, such as: tavi home add 1234-567-8901");
   if (action === "server" && (thing === undefined || (url === undefined) !== switches.has("--forget")))
@@ -165,6 +204,9 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
         trait: set?.[1] ?? (action === "on" || action === "off" ? ("onOff" as const) : undefined),
         value: set === undefined ? (action === "on" || action === "off" ? action : undefined) : flags.get(set[0]),
         wifi: flags.get("--wifi"),
+        keepWifi: switches.has("--keep-wifi") || undefined,
+        keptWifi: switches.has("--kept-wifi") || undefined,
+        together: switches.has("--together") || undefined,
         withOthers: switches.has("--with-others") || undefined,
         forget: switches.has("--forget") || undefined,
         url,

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join, sep } from "node:path";
 
 import {
+  isThingTrait,
   memoryScopeKey,
   MCP_PLUGIN_PREFIX,
   TasksHomeSchema,
@@ -17,6 +18,7 @@ import type { OnboardingLiveFacts, OnboardingModelTarget } from "@tavi/agent-hos
 import { localAppData } from "../../shared/data-directory.js";
 import { resolveLiveTarget } from "../models/target.js";
 import { DEFAULT_SERVICE_LABEL } from "../service/unit.js";
+import { matterRunsOn } from "../things/matter.js";
 
 /**
  * Live facts for onboarding's status:
@@ -224,10 +226,19 @@ async function taskFacts(sources: OnboardingFactSources, workspaceId: string): P
   return { ...(settings.tasksHome === undefined ? {} : { home: settings.tasksHome }), apps };
 }
 
+/** The home's lights and plugs that a person placed, and whether this computer could speak to more. */
+async function lightFacts({ repositories }: OnboardingFactSources, workspaceId: string): Promise<OnboardingLiveFacts["lights"]> {
+  const home = await settle(async () => (await repositories.workspaceSettings.get(workspaceId)).settings.home, undefined);
+  return {
+    supported: matterRunsOn(process.platform),
+    count: home?.things.filter(({ has }) => has.some(({ is }) => isThingTrait(is))).length ?? 0,
+  };
+}
+
 /** Every family's live facts for one workspace. */
 export async function liveOnboardingFacts(sources: OnboardingFactSources, workspaceId: string): Promise<OnboardingLiveFacts> {
   const voiceSource = sources.voice;
-  const [model, about, search, apps, channels, service, ideas, tasks, voice] = await Promise.all([
+  const [model, about, search, apps, channels, service, ideas, tasks, lights, voice] = await Promise.all([
     modelFacts(sources, workspaceId),
     aboutFacts(sources, workspaceId),
     searchFacts(sources, workspaceId),
@@ -236,9 +247,10 @@ export async function liveOnboardingFacts(sources: OnboardingFactSources, worksp
     settle(sources.service, { supported: false, running: false, installed: false }),
     ideaFacts(sources, workspaceId),
     taskFacts(sources, workspaceId),
+    lightFacts(sources, workspaceId),
     voiceSource === undefined ? undefined : settle(voiceSource, undefined),
   ]);
-  return { model, about, search, apps, channels, service, ideas, tasks, ...(voice === undefined ? {} : { voice }) };
+  return { model, about, search, apps, channels, service, ideas, tasks, lights, ...(voice === undefined ? {} : { voice }) };
 }
 
 /** Where a unit for `label` lives, user scope first: read, never spawned for. */

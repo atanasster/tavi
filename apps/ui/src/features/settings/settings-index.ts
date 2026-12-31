@@ -73,6 +73,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.access.tailscale", help: "settings.access.tailscaleAbout", words: "settings.find.tailscale", where: "accounts" },
   ]),
   ...on("hardware", undefined, [
+    { label: "settings.things.title", words: "settings.find.lights" },
     { label: "settings.device.remember", help: "settings.device.rememberHint", words: "settings.find.readings" },
     { label: "settings.device.comfortable", help: "settings.device.comfortableHint", words: "settings.find.comfort" },
     { label: "settings.hardware.doorLabel", help: "settings.hardware.doorHelp", words: "settings.find.homeDevices" },

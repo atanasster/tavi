@@ -172,6 +172,7 @@ function thingsLines(report: Record<string, unknown>, t: CoreT): string[] {
       ];
     }),
     ...(report["hasIpv6"] === false ? [`✗ ${t("cli.doctor.things.noIpv6")}`] : []),
+    ...(report["hasIpv6"] !== false && report["hasMulticast"] === false ? [`✗ ${t("cli.doctor.things.noMulticast")}`] : []),
     ...(report["hasBluetooth"] === false ? [`– ${t("cli.doctor.things.noBluetooth")}`] : []),
   ];
 }

@@ -1,0 +1,204 @@
+import { useState } from "react";
+
+import {
+  aimedAt,
+  brightnessOf,
+  canSwitch,
+  deafIn,
+  isOnNow,
+  thingLines,
+  thingsByRoom,
+  titleOfThing,
+  wattsOf,
+  wattsSaid,
+  type ThingLine,
+  type ThingsPayload,
+  type ThingsSet,
+} from "@tavi/contracts";
+
+import { useSetting } from "../../hooks/use-setting.js";
+import { translateCore, useLocale, useT } from "../../lib/i18n.js";
+import type { Outcome } from "../../lib/ipc.js";
+import { LoadState, Notice } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow, SwitchRow } from "../../ui/SettingRow.js";
+import { lazyModule } from "../../ui/lazy-module.js";
+import { ViewBoundary } from "../../ui/ViewBoundary.js";
+import { useThings, type AskThings } from "./use-things.js";
+
+const addThing = lazyModule(() => import("./AddThing.js").then((module) => module.AddThing));
+const oneThing = lazyModule(() => import("./OneThing.js").then((module) => module.OneThing));
+
+type Open = { readonly what: "add" } | { readonly what: "place"; readonly id: string } | { readonly what: "one"; readonly id: string };
+
+/** The home's lights and plugs by room, each with its switch: pressed, it tells the thing itself, with no model asked. */
+export function HomeThings({ say }: { readonly say: (note: string) => void }) {
+  const t = useT();
+  const { list, error, loading, look, replace, isAdding, askThings, dialog } = useThings();
+  const [open, setOpen] = useState<Open>();
+  const close = (): void => {
+    setOpen(undefined);
+    look();
+  };
+  const things = list?.things ?? [];
+  const news = things.filter(({ isNew }) => isNew === true);
+  const byRoom = thingsByRoom(list?.rooms ?? [], things);
+  const line = open?.what === "one" ? thingLines(things).find(({ all }) => all.some(({ id }) => id === open.id)) : undefined;
+  return (
+    <>
+      <SettingGroup title={t("settings.things.title")} list>
+        <LoadState error={error} reload={look} loading={loading && list === undefined} />
+        <ActionRow
+          label={translateCore("things.flow.title")}
+          {...(list !== undefined && things.length === 0 ? { help: translateCore("things.list.none") } : {})}
+          deeds={[
+            {
+              label: t("settings.things.add"),
+              name: translateCore("things.flow.title"),
+              asks: true,
+              onPress: () => setOpen({ what: "add" }),
+            },
+          ]}
+        />
+        {isAdding && open?.what !== "add" ? (
+          <ActionRow
+            label={translateCore("things.list.adding")}
+            deeds={[{ label: translateCore("things.list.see"), asks: true, onPress: () => setOpen({ what: "add" }) }]}
+          />
+        ) : null}
+        {news.map((thing) => (
+          <ActionRow
+            key={thing.id}
+            label={titleOfThing(thing, translateCore)}
+            help={translateCore("things.list.newAbout")}
+            deeds={[
+              {
+                label: translateCore("things.list.new"),
+                name: `${translateCore("things.list.new")}: ${titleOfThing(thing, translateCore)}`,
+                asks: true,
+                onPress: () => setOpen({ what: "place", id: thing.id }),
+              },
+            ]}
+          />
+        ))}
+      </SettingGroup>
+      {byRoom.map(({ room, lines }) => (
+        <SettingGroup key={room ?? ""} title={room ?? translateCore("things.list.noRoom")} list>
+          <RoomLights room={room} lines={lines} askThings={askThings} look={look} />
+          {lines.map((one) => (
+            <ThingRow
+              key={one.first.id}
+              line={one}
+              askThings={askThings}
+              look={look}
+              onOpen={() => setOpen({ what: "one", id: one.first.id })}
+            />
+          ))}
+        </SettingGroup>
+      ))}
+      {open?.what === "add" || open?.what === "place" ? (
+        <ViewBoundary resetKey="add-thing" what="panel" onRetry={addThing.retry}>
+          <addThing.Route
+            things={things}
+            list={list}
+            askThings={askThings}
+            placing={open.what === "place" ? open.id : undefined}
+            onList={replace}
+            onClose={close}
+          />
+        </ViewBoundary>
+      ) : null}
+      {line === undefined ? null : (
+        <ViewBoundary resetKey={line.first.id} what="panel" onRetry={oneThing.retry}>
+          <oneThing.Route
+            line={line}
+            list={list}
+            askThings={askThings}
+            onList={replace}
+            onGone={(note) => {
+              close();
+              say(note);
+            }}
+            onClose={close}
+          />
+        </ViewBoundary>
+      )}
+      {open?.what === "one" && list !== undefined && line === undefined ? <Notice>{translateCore("things.state.gone")}</Notice> : null}
+      {dialog}
+    </>
+  );
+}
+
+/** Switches what `payload` names, and says what is wrong where one of them did not do it. */
+async function switched(
+  askThings: AskThings,
+  payload: Omit<Extract<ThingsPayload, { readonly action: "set" }>, "action">,
+): Promise<Outcome<unknown>> {
+  const answer = await askThings<ThingsSet>({ action: "set", ...payload });
+  if (!answer.ok) return answer;
+  const deaf = deafIn(answer.value, translateCore);
+  return deaf === undefined ? answer : { ok: false, message: deaf };
+}
+
+/** A switch over all the lights of a room, where it has several. */
+function RoomLights({
+  room,
+  lines,
+  askThings,
+  look,
+}: {
+  readonly room: string | undefined;
+  readonly lines: readonly ThingLine[];
+  readonly askThings: AskThings;
+  readonly look: () => void;
+}) {
+  const lights = lines.filter((line) => line.first.kind === "light" && canSwitch(line));
+  const setting = useSetting(lights.some(isOnNow), async (on) => {
+    const answer = await switched(askThings, { ...(room === undefined ? {} : { room }), kind: "light", trait: "onOff", value: on });
+    look();
+    return answer;
+  });
+  if (room === undefined || lights.length < 2) return null;
+  return (
+    <SwitchRow
+      label={translateCore("things.list.allLights")}
+      name={`${translateCore("things.list.allLights")}: ${room}`}
+      setting={setting}
+      {...(setting.saving ? { state: translateCore("things.list.sending") } : {})}
+    />
+  );
+}
+
+function ThingRow({
+  line,
+  askThings,
+  look,
+  onOpen,
+}: {
+  readonly line: ThingLine;
+  readonly askThings: AskThings;
+  readonly look: () => void;
+  readonly onOpen: () => void;
+}) {
+  const locale = useLocale();
+  const { first, all } = line;
+  const setting = useSetting(isOnNow(line), async (on) => {
+    const answer = await switched(askThings, { ...aimedAt(line), trait: "onOff", value: on });
+    look();
+    return answer;
+  });
+  const title = titleOfThing(first, translateCore);
+  const isThere = all.some(({ state }) => state === "there");
+  const [brightness, watts] = [brightnessOf(line), wattsOf(line)];
+  const help = isThere
+    ? [
+        ...(canSwitch(line) ? [translateCore(setting.value ? "things.list.on" : "things.list.off")] : []),
+        ...(setting.value && brightness !== undefined ? [`${String(brightness)}%`] : []),
+        ...(all.length > 1 ? [translateCore("things.list.several", { count: all.length })] : []),
+      ].join(" · ")
+    : translateCore(first.state === "there" ? "things.state.away" : `things.state.${first.state}`);
+  const more = [{ label: translateCore("things.list.open", { name: title }), onSelect: onOpen }];
+  const state = setting.saving ? translateCore("things.list.sending") : watts === undefined ? undefined : wattsSaid(watts, locale);
+  if (!canSwitch(line)) return <ActionRow label={title} help={help} deeds={[]} more={more} {...(state === undefined ? {} : { state })} />;
+  return <SwitchRow label={title} help={help} setting={setting} isOut={!isThere} more={more} {...(state === undefined ? {} : { state })} />;
+}

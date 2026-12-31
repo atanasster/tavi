@@ -206,6 +206,9 @@ export const plugins = {
   "plugins.onboarding.voice.title": "Разбирай гласови съобщения",
   "plugins.onboarding.voice.body":
     "Изпрати на Tavi гласово съобщение и то става текст на този компютър: нищо от казаното не излиза оттук. Трябват FFmpeg и whisper.cpp (на Mac Homebrew ги инсталира от твоя потребител; на Linux тази стъпка дава командите), и базовият говорен модел на Whisper (около 148 МБ, лиценз MIT) от Hugging Face, запазен само ако контролната сума съвпада.",
+  "plugins.onboarding.lights.title": "Добави лампите си",
+  "plugins.onboarding.lights.body":
+    "Лампи и контакти с Matter от всеки производител: нови от кутията или от Apple Home, Google Home, Alexa и други, където ще продължат да работят. Трябва ти кодът върху всяко или код от приложението му. Включват се вътре в дома ти, без чужд облак.",
   "plugins.onboarding.search.title": "Търсене в мрежата",
   "plugins.onboarding.search.body":
     "Доставчикът на търсене позволява на Tavi да проверява неща. Повечето искат собствен ключ; Tavily може да започне и без, а на SearXNG му трябва само адресът.",

@@ -64,6 +64,7 @@ function facts(overrides: Partial<OnboardingFacts> = {}): OnboardingFacts {
     apps: { available: [{ id: "gmail", label: "Gmail" }], connected: [] },
     channels: { available: true, connections: [] },
     service: { supported: true, running: false, installed: false },
+    lights: { supported: true, count: 0 },
     ideas: { tried: false, startedTurn: false },
     ...overrides,
   };
@@ -72,6 +73,14 @@ function facts(overrides: Partial<OnboardingFacts> = {}): OnboardingFacts {
 const stateOf = (status: OnboardingStatus, kind: OnboardingStepKind) => status.steps.find((step) => step.kind === kind)?.state;
 
 describe("onboarding status", () => {
+  it("the lights are done with the first that has a place, and offered only where this computer can speak to them", () => {
+    const of = (lights: OnboardingFacts["lights"]) =>
+      deriveStatus(facts({ order: ["model", "lights"], lights })).steps.find(({ kind }) => kind === "lights");
+    expect(of({ supported: true, count: 0 })).toMatchObject({ state: "todo", detail: "None yet" });
+    expect(of({ supported: false, count: 0 })).toMatchObject({ state: "unavailable" });
+    expect(of({ supported: false, count: 2 })).toMatchObject({ state: "done", detail: "2 lights and plugs" });
+  });
+
   it("is a first run with everything open on an empty install, the ideas step blocked by the model", () => {
     const status = deriveStatus(facts());
     expect(status.firstRun).toBe(true);
@@ -516,7 +525,7 @@ describe("flow resolution", () => {
     const none = await resolveFlow(new OnboardingProviderRegistry(), null, request, context());
     expect(none.providerId).toBe("host");
     expect(none.fallback).toBeUndefined();
-    expect(flowOrder(none.flow, "web")).toEqual(["model", "about", "search", "apps", "tasks", "channels", "voice", "ideas"]);
+    expect(flowOrder(none.flow, "web")).toEqual(["model", "about", "search", "apps", "tasks", "channels", "voice", "lights", "ideas"]);
     expect(flowOrder(hostFallbackFlow(), "cli")).toContain("service");
   });
 });

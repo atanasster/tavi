@@ -177,6 +177,13 @@ describe("what tavi doctor says of the home's lights and plugs", () => {
     expect(said).toContainEqual(expect.stringMatching(/^– .*Bluetooth/u));
   });
 
+  it("names a network that passes on nothing said to all, which without IPv6 is no second fault", () => {
+    const deaf = (more: object) =>
+      lines({ ways: [{ by: "home", things: 0 }], hasMulticast: false, ...more }).filter((line) => line.includes("✗"));
+    expect(deaf({ hasIpv6: true })).toHaveLength(deaf({ hasIpv6: true, hasMulticast: true }).length + 1);
+    expect(deaf({ hasIpv6: false })).toHaveLength(deaf({ hasIpv6: true, hasMulticast: true }).length + 1);
+  });
+
   it("is nothing for a home with none", () => {
     expect(lines({ ways: [], hasIpv6: false }).filter((line) => /IPv6|Matter/u.test(line))).toEqual([]);
   });

@@ -1,0 +1,219 @@
+import { useState } from "react";
+
+import {
+  aboutHolds,
+  aimedAt,
+  brightnessOf,
+  deafIn,
+  HOME_NAME_MAX,
+  PLUG_HOLDS,
+  staysTogether,
+  thingLines,
+  titleOfThing,
+  type PlugHolds,
+  type ThingLine,
+  type ThingsBlinked,
+  type ThingsList,
+  type ThingsPayload,
+  type ThingsRemoved,
+  type ThingsSet,
+} from "@tavi/contracts";
+
+import { useSetting } from "../../hooks/use-setting.js";
+import { translateCore, translateNow, useT } from "../../lib/i18n.js";
+import type { Outcome } from "../../lib/ipc.js";
+import { Confirm } from "../../ui/Confirm.js";
+import { Modal } from "../../ui/Modal.js";
+import { Failure, Notice } from "../../ui/Parts.js";
+import { ActionRow, ChoiceRow, SliderRow, TextRow } from "../../ui/SettingRow.js";
+import { Choices } from "./Choices.js";
+import { BRINGS_OTHERS, LET_GO_WAIT_MS, takenOut, type AskThings } from "./use-things.js";
+
+type Asking = "replace" | "remove" | undefined;
+
+/** One light or plug, or the several that are one: its name, its room, what it holds, and taking it out or putting a new one in its place. */
+export function OneThing({
+  line,
+  list,
+  askThings,
+  onList,
+  onGone,
+  onClose,
+}: {
+  readonly line: ThingLine;
+  readonly list: ThingsList | undefined;
+  readonly askThings: AskThings;
+  readonly onList: (list: ThingsList) => void;
+  /** It is in the home no more, and what is to be said of that. */
+  readonly onGone: (note: string) => void;
+  readonly onClose: () => void;
+}) {
+  const t = useT();
+  const { first, all } = line;
+  const title = titleOfThing(first, translateCore);
+  const [asking, setAsking] = useState<Asking>();
+  const [note, setNote] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  /** It came with others, and it was said that they go with it. */
+  const [bringsOthers, setBringsOthers] = useState(false);
+  /** Says the same of each of them, one after the other: they stay one. */
+  const change = async (what: Omit<Extract<ThingsPayload, { readonly action: "change" }>, "action" | "id">): Promise<Outcome<unknown>> => {
+    const areOne = staysTogether(all, what);
+    let last: Outcome<ThingsList> | undefined;
+    for (const [at, { id }] of all.entries()) {
+      last = await askThings<ThingsList>({ action: "change", id, ...what, ...(areOne || at > 0 ? { together: true } : {}) });
+      if (!last.ok) return last;
+    }
+    if (last?.ok === true) onList(last.value);
+    return { ok: true, value: undefined };
+  };
+  const name = useSetting(first.name ?? "", async (next) => await change({ name: next }));
+  const room = useSetting(first.room ?? "", async (next) => await change({ room: next === "" ? null : next }));
+  const holds = useSetting<string>(first.holds ?? "", async (next) => await change({ holds: next === "" ? null : (next as PlugHolds) }));
+  const bright = brightnessOf(line);
+  const level = useSetting(bright ?? 100, async (next) => {
+    const answer = await askThings<ThingsSet>({ action: "set", ...aimedAt(line), trait: "level", value: next });
+    if (!answer.ok) return answer;
+    const deaf = deafIn(answer.value, translateCore);
+    return deaf === undefined ? answer : { ok: false, message: deaf };
+  });
+  /** Those that could take its place, of its kind: first what nobody placed yet, as a new one is. */
+  const others = thingLines(list?.things ?? [])
+    .map((one) => one.first)
+    .filter(({ id, kind, state }) => kind === first.kind && state !== "gone" && !all.some((one) => one.id === id))
+    .toSorted((one, other) => Number(other.isNew === true) - Number(one.isNew === true));
+  const isAway = all.some(({ state }) => state !== "there");
+  const about = aboutHolds(first.holds ?? "lamp", translateCore);
+  const ask = (what: Asking): void => {
+    setProblem(undefined);
+    setBringsOthers(false);
+    setAsking(what);
+  };
+  /** What is said of one that is gone: one that was not told holds on to this home until it is reset. */
+  const goneWords = (isTold: boolean): string => translateCore(isTold ? "things.list.removed" : "things.list.untold", { name: title });
+  const remove = async (): Promise<boolean> => {
+    const ids = all.map(({ id }) => id);
+    const gone = await takenOut(askThings, ids, bringsOthers);
+    if (gone.ok) {
+      onGone(goneWords(gone.value.isTold));
+      return true;
+    }
+    setBringsOthers(gone.code === BRINGS_OTHERS);
+    setProblem(gone.message);
+    return false;
+  };
+  const replace = async (by: string): Promise<void> => {
+    setBusy(true);
+    const answer = await askThings<ThingsRemoved>({ action: "replace", id: first.id, by }, { timeoutMs: LET_GO_WAIT_MS });
+    setBusy(false);
+    if (answer.ok) onGone(goneWords(answer.value.isTold));
+    else setProblem(answer.message);
+  };
+  if (asking === "remove")
+    return (
+      <Confirm
+        title={translateNow("settings.things.removeTitle", { name: title })}
+        message={translateCore("things.list.removeAbout")}
+        more={isAway ? <p>{translateCore("things.list.removeAway")}</p> : undefined}
+        action={translateCore(bringsOthers ? "things.list.removeAll" : "things.list.remove")}
+        onClose={() => ask(undefined)}
+        onConfirm={remove}
+      >
+        <Failure message={problem} />
+      </Confirm>
+    );
+  if (asking === "replace")
+    return (
+      <Modal title={translateCore("things.list.replace")} busy={busy} onClose={() => ask(undefined)}>
+        <p>{translateCore("things.list.replaceAbout")}</p>
+        <Failure message={problem} />
+        {others.length === 0 ? (
+          <Notice>{translateCore("things.list.replaceNone")}</Notice>
+        ) : (
+          <Choices
+            disabled={busy}
+            choices={others.map((one) => ({
+              label: titleOfThing(one, translateCore),
+              detail: one.room ?? translateCore("things.list.newAbout"),
+              onChoose: () => void replace(one.id),
+            }))}
+          />
+        )}
+      </Modal>
+    );
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="setting-rows">
+        <p role="status" className="muted">
+          {[...(first.maker === undefined ? [] : [first.maker]), translateCore(`things.kind.${first.kind}`)].join(" · ")}
+        </p>
+        {isAway ? <Notice>{translateCore(`things.state.${all.find(({ state }) => state !== "there")?.state as "away"}`)}</Notice> : null}
+        {bright === undefined ? null : (
+          <SliderRow
+            label={translateCore("things.list.brightness")}
+            setting={level}
+            min={1}
+            max={100}
+            say={(value) => `${String(value)}%`}
+          />
+        )}
+        <TextRow label={translateCore("things.flow.name")} setting={name} name="name" maxLength={HOME_NAME_MAX} autoComplete="off" />
+        <TextRow
+          label={translateCore("things.flow.room")}
+          setting={room}
+          name="room"
+          maxLength={HOME_NAME_MAX}
+          autoComplete="off"
+          valid={() => true}
+        />
+        {first.kind === "plug" ? (
+          <ChoiceRow label={translateCore("things.flow.holds")} setting={holds} {...(about === undefined ? {} : { help: about })}>
+            <option value="">{t("settings.things.notSaid")}</option>
+            {PLUG_HOLDS.map((one) => (
+              <option key={one} value={one}>
+                {translateCore(`things.holds.${one}`)}
+              </option>
+            ))}
+          </ChoiceRow>
+        ) : null}
+        <ActionRow
+          label={translateCore("things.list.blink")}
+          {...(note === undefined ? {} : { help: note })}
+          deeds={[
+            {
+              label: translateCore("things.list.blink"),
+              onPress: () =>
+                void Promise.all(all.map(async ({ id }) => await askThings<ThingsBlinked>({ action: "blink", id }))).then((answers) =>
+                  setNote(
+                    translateCore(
+                      answers.some((answer) => answer.ok && answer.value.blinks) ? "things.list.blinks" : "things.flow.blinkNot",
+                    ),
+                  ),
+                ),
+            },
+          ]}
+        />
+        {all.length > 1 ? null : (
+          <ActionRow
+            label={translateCore("things.list.replace")}
+            help={translateCore("things.list.replaceAbout")}
+            deeds={[
+              {
+                label: t("settings.things.replace"),
+                name: translateCore("things.list.replace"),
+                asks: true,
+                onPress: () => ask("replace"),
+              },
+            ]}
+          />
+        )}
+        <ActionRow
+          label={translateNow("settings.things.remove")}
+          help={translateCore("things.list.removeAbout")}
+          deeds={[{ label: translateCore("things.list.remove"), asks: true, danger: true, onPress: () => ask("remove") }]}
+        />
+      </div>
+    </Modal>
+  );
+}

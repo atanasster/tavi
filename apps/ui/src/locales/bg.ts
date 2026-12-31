@@ -17,6 +17,7 @@ import { settings } from "./bg/settings.js";
 import { routines } from "./bg/routines.js";
 import { apps } from "./bg/apps.js";
 import { ideas } from "./bg/ideas.js";
+import { things } from "./bg/things.js";
 import { takeover } from "./bg/takeover.js";
 import { workers } from "./bg/workers.js";
 import { pluginHost } from "./bg/plugin-host.js";
@@ -41,6 +42,7 @@ export const bg = {
   ...routines,
   ...apps,
   ...ideas,
+  ...things,
   ...takeover,
   ...workers,
   ...pluginHost,

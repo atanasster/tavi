@@ -6,6 +6,7 @@ import {
   ONBOARDING_ABI,
   TaviError,
   type ConnectableApp,
+  type Home,
   type ModelConfigPort,
   type ModelConnection,
   type OnboardingFlow,
@@ -40,6 +41,7 @@ const EMPTY: OnboardingLiveFacts = {
   apps: { available: [{ id: "gmail", label: "Gmail" }], connected: [] },
   channels: { available: true, connections: [] },
   service: { supported: true, running: false, installed: false },
+  lights: { supported: true, count: 0 },
   ideas: { tried: false, startedTurn: false },
 };
 
@@ -76,7 +78,7 @@ describe("onboarding command", () => {
     const status = await call({ action: "status" });
     expect(status).toMatchObject({ workspaceId: "default", providerId: null, firstRun: true, complete: false });
     // Every step the flow has, on every surface: the terminal's service step too, said to be done there.
-    expect(status.open).toEqual(["model", "about", "search", "apps", "tasks", "channels", "voice", "service", "ideas"]);
+    expect(status.open).toEqual(["model", "about", "search", "apps", "tasks", "channels", "voice", "lights", "service", "ideas"]);
     expect(status.steps.find((step) => step.kind === "service")).toMatchObject({ elsewhere: "cli", title: "Keep it running" });
     expect((await repositories.onboarding.install()).firstSeenAt).toBe(NOW.toISOString());
   });
@@ -396,6 +398,24 @@ describe("live onboarding facts", () => {
     secret.value = "bbbb";
     const rotated = await liveOnboardingFacts(live, "default");
     expect(rotated.model.main?.credentialRevision).not.toBe(first.model.main?.credentialRevision);
+  });
+
+  it("counts what is switched among the lights, and no sensor", async () => {
+    const { sources: live, repositories } = await sources(modelConfig({ connection: CONNECTION, model: "m" }), { value: "x" });
+    expect((await liveOnboardingFacts(live, "default")).lights.count).toBe(0);
+    const { settings, revision } = await repositories.workspaceSettings.get("default");
+    const home: Home = {
+      rooms: [],
+      things: [
+        { id: "matter:home/1", kind: "light", name: "Lamp", has: [{ part: "1", is: "onOff" }] },
+        { id: "ha:binary_sensor.door", kind: "sensor", name: "Door", has: [{ part: "1", is: "door" }] },
+      ],
+    };
+    await repositories.workspaceSettings.set({
+      ...{ workspaceId: "default", settings: { ...settings, home }, expectedRevision: revision },
+      ...{ actor: "operator", now: NOW.toISOString() },
+    });
+    expect((await liveOnboardingFacts(live, "default")).lights.count).toBe(1);
   });
 
   it("names a provider-managed connection's plugin, with no revision", async () => {
