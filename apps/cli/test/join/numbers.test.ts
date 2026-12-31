@@ -1,7 +1,7 @@
 import { X509Certificate } from "node:crypto";
 import type { TLSSocket } from "node:tls";
 
-import type { JoinTicket } from "@tavi/contracts";
+import { LINK_VERSION, type JoinTicket } from "@tavi/contracts";
 import { matchCommit, matchNonce, matchOf } from "@tavi/joining";
 import { NODE_JOIN } from "@tavi/joining/node";
 import { freePort, waitFor } from "@tavi/test-support";
@@ -259,7 +259,13 @@ describe("a unit that asks at the door, over TLS", () => {
     expect(shown).toEqual(new X509Certificate(tls.certificate).raw);
     // Renewed while the unit is on the line.
     listener.present(household().tls);
-    client.send({ type: "asks", link: 1, unit: place.unit, port: place.port, commit: matchCommit(NODE_JOIN, place.unit, unitNonce) });
+    client.send({
+      type: "asks",
+      link: LINK_VERSION,
+      unit: place.unit,
+      port: place.port,
+      commit: matchCommit(NODE_JOIN, place.unit, unitNonce),
+    });
     await waitFor(() => client.messages.length === 1);
     const serverNonce = String(client.messages[0]?.["nonce"]);
     client.send({ type: "reveal", nonce: unitNonce });

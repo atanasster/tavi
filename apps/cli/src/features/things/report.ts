@@ -1,6 +1,5 @@
 import { setTimeout } from "node:timers/promises";
 
-import { hearsAnybody, onIpv6 } from "./checks.js";
 import type { HomeThings } from "./owner.js";
 import type { MatterWays } from "./matter.js";
 
@@ -33,11 +32,13 @@ const ABOUT_MS = 2_000;
 export async function reportOf(
   things: Pick<HomeThings, "ways">,
   matter: Pick<MatterWays, "about">,
-  { networks, hears } = { networks: onIpv6, hears: hearsAnybody },
+  checks?: { readonly networks: () => readonly string[]; readonly hears: (names: readonly string[]) => Promise<boolean> },
 ): Promise<ThingsReport | undefined> {
   const ways = things.ways();
   if (ways.length === 0) return undefined;
   const about = await Promise.race([matter.about().catch(() => undefined), setTimeout(ABOUT_MS, undefined, { ref: false })]);
+  const { hearsAnybody, onIpv6 } = await import("./checks.js");
+  const { networks, hears } = checks ?? { networks: onIpv6, hears: hearsAnybody };
   const names = networks();
   return {
     ways,

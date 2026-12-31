@@ -285,7 +285,13 @@ describe("signing in to the web UI in a browser", () => {
     ] as const) {
       await page.goto(`${bridge.origin}/settings/${view}`);
       await heading(page, title);
-      expect(await page.locator(".settings-nav .settings-item").allInnerTexts()).toEqual(["Overview", "Account", "Memory", "Permissions"]);
+      expect(await page.locator(".settings-nav .settings-item").allInnerTexts()).toEqual([
+        "Overview",
+        "Account",
+        "Memory",
+        "Home devices",
+        "Permissions",
+      ]);
       await page.waitForLoadState("networkidle");
     }
     await page.goto(`${bridge.origin}/welcome`);

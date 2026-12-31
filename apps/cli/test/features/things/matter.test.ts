@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { doctorSummary } from "../../../src/features/doctor/client.js";
 import type { DoctorDocument } from "../../../src/features/doctor/reports.js";
-import { leaveMatter, matterLeftLines, mayLeaveMatter } from "../../../src/features/matter/leave.js";
+import { leaveMatter, mayLeaveMatter } from "../../../src/features/matter/leave.js";
+import { matterLeftLines } from "../../../src/features/matter/left.js";
 import { createMatterWays } from "../../../src/features/things/matter.js";
 import { computer, PARTS } from "../../start/computer.js";
 

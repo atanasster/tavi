@@ -5,7 +5,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { CredentialKeychain, ResetResult } from "@tavi/runtime";
-import { leaveMatter, matterLeftLines, type MatterLeft } from "../matter/leave.js";
+import { matterLeftLines, type MatterLeft } from "../matter/left.js";
 import { externalMemoryIndexNote } from "../memory/providers.js";
 import type { ResetCommandOptions } from "./parse.js";
 import { terminalText } from "../../shared/terminal-text.js";
@@ -55,7 +55,9 @@ export async function resetDataDirectoryAndKey(
   dataDirectory: string,
   memoryProviders: readonly string[],
   keychain?: CredentialKeychain,
-  leave: typeof leaveMatter = leaveMatter,
+  // Loaded here alone: it runs the Matter server, by the installer's steps, and an owner at its start wants neither.
+  leave: (dataDirectory: string) => Promise<MatterLeft | undefined> = async (folder) =>
+    await (await import("../matter/leave.js")).leaveMatter(folder),
 ): Promise<DataDirectoryReset> {
   const { resetDataDirectory } = await import("@tavi/runtime");
   const { credentialKeyItemOf, forgetCredentialKeyItem } = await import("../credentials/store.js");
