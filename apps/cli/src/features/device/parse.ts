@@ -15,6 +15,7 @@ import {
   type SettingLevel,
   type SettingValue,
   gatewayOf,
+  HOME_POWER,
   HOME_SHOWS,
   type HomeShow,
   DEVICE_MISSED_DAYS,
@@ -141,6 +142,8 @@ const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, readonly string[] | undefin
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
 export const DEFAULT_MIC_TEST_SECONDS = 3;
+/** What the kind of what the rooms draw is called in a terminal. */
+export const POWER_SAID = "power";
 const MAX_MIC_TEST_SECONDS = 30;
 /** The most WAV files one `simulate` takes. */
 const MAX_SIMULATED_UTTERANCES = 50;
@@ -291,12 +294,14 @@ Actions:
                              kind by itself: temperature, humidity, co2, noise,
                              doors, alarms, presence (who is in now) and
                              presence-day (and when somebody was, over the last
-                             day), and what else a device of yours measures, as
-                             of:soilMoisture. --kinds are there always, and --asked for five
-                             minutes once somebody asks the device about them.
-                             Nothing until you say so, since anyone in the room
-                             can read it, and a kind in neither is never sent to
-                             it. With no flag, says which they are
+                             day), power (what each room draws by its meters),
+                             and what else a device of yours measures, as
+                             of:soilMoisture. --kinds are there always, and
+                             --asked for five minutes once somebody asks the
+                             device about them. Nothing until you say so, since
+                             anyone in the room can read it, and a kind in
+                             neither is never sent to it. With no flag, says
+                             which they are
   pages <id> [--page <number> --name <name>|none | --remove <number>]
                              The pages on its screen of what somebody asked it
                              for, each with its number and what is on it. With
@@ -757,6 +762,12 @@ interface PageChange {
   readonly page: number;
   readonly to: { readonly name: string | null } | "remove";
 }
+/** What the rooms draw is called by a word, though it is a kind that only one home's own description has. */
+const showsFlag = (flags: ReadonlyMap<string, string>, name: string): readonly HomeShow[] | undefined =>
+  choicesFlag(flags, name, [...HOME_SHOWS, POWER_SAID], DEVICE_USAGE, OTHER_KINDS)?.map((kind) =>
+    kind === POWER_SAID ? HOME_POWER : kind,
+  );
+
 /** What `device pages` changes: undefined where it only shows them. */
 function pageChangeOf(flags: ReadonlyMap<string, string>): PageChange | undefined {
   const [page, name, remove] = [flags.get("--page"), flags.get("--name")?.trim(), flags.get("--remove")];
@@ -1135,8 +1146,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         replaces: flags.get("--replace"),
         deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
         speaks: action === "speech" ? speechOf(flags) : undefined,
-        shows: action === "shows" ? choicesFlag(flags, "--kinds", HOME_SHOWS, DEVICE_USAGE, OTHER_KINDS) : undefined,
-        showsAsked: action === "shows" ? choicesFlag(flags, "--asked", HOME_SHOWS, DEVICE_USAGE, OTHER_KINDS) : undefined,
+        shows: action === "shows" ? showsFlag(flags, "--kinds") : undefined,
+        showsAsked: action === "shows" ? showsFlag(flags, "--asked") : undefined,
         permitTo: flags.get("--to"),
         permits: permitsOf(flags),
         rule: action === "rule" ? ruleSaid(flags, DEVICE_USAGE) : undefined,

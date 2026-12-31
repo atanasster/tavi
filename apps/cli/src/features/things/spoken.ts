@@ -44,6 +44,8 @@ const ON: ReadonlySet<string> = new Set(["on", "включен", "включен
 const TO: ReadonlySet<string> = new Set(["to", "на", "до"]);
 /** A number up to it, with no "percent", may be an hour. */
 const HOURS = 24;
+/** Whoever wants to see it wants its page, which a line said aloud is not. */
+const SHOW: ReadonlySet<string> = new Set(["show", "покажи", "покажете"]);
 const PERCENT: ReadonlySet<string> = new Set(["percent", "процента", "процент"]);
 /** By so much, and not to so much: "dim them 20 percent". */
 const BY: ReadonlySet<string> = new Set(
@@ -120,6 +122,7 @@ function readAs(cls: string, cut: CutSentence, { home, here, canUndo }: HomeAski
   if (cls === "home.what" || cls === "home.is" || cls === "home.power") {
     // Whether they are on is asked of one room, or of one thing; which are, of the whole home too.
     if (cls === "home.what" && !words.some((word) => ON.has(word))) return undefined;
+    if (cls === "home.power" && words.some((word) => SHOW.has(word))) return undefined;
     if (cls === "home.power" && thing === undefined && room === undefined && !words.some((word) => WE.has(word))) return undefined;
     if (cls === "home.what" && kind === undefined && room === undefined && !isHere && !words.some((word) => WHOLE.has(word)))
       return undefined;

@@ -1,4 +1,5 @@
 import {
+  HOME_POWER,
   DEFAULT_HOME_ASSISTANT_TOKEN_REF,
   HOME_HISTORY_KEEPS,
   HOME_PICTURES,
@@ -372,10 +373,10 @@ const HOME_ACTIONS = {
 /** A kind that only the description of a device of theirs has. */
 export const OTHER_KINDS = {
   says: "or a device's own such as of:soilMoisture",
-  /** One that Tavi has a word for is said by that word: nothing goes by another. */
+  /** One that Tavi has a word for is said by that word, as what the rooms draw is (`POWER_SAID`): nothing goes by another. */
   is: (said: string): said is HomeOtherKind => {
     const kind = HomeOtherKindSchema.safeParse(said);
-    return kind.success && homeReadingOf(quantityOf(kind.data)) === undefined;
+    return kind.success && kind.data !== HOME_POWER && homeReadingOf(quantityOf(kind.data)) === undefined;
   },
 } as const;
 

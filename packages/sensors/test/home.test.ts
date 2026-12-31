@@ -319,6 +319,24 @@ describe("what a device is sent of a home", () => {
     expect(homeRememberedOf(kept, HOME_SHOWS, ALL_OF_HOME)).toHaveLength(20);
   });
 
+  it("is remembered of a kind that the home keeps, or of a sensor that is kept by itself, for as long as that is", () => {
+    const watts = { sensor: "power:Hall", is: "of:homePower", measure: { unit: "W", digits: 0 }, room: "Hall" } as const;
+    const warm = { sensor: "ha:sensor.hall", is: "temperature", room: "Hall" } as const;
+    const kept = (sensors: HomeSensors["sensors"], history?: HomeSensors["history"]) =>
+      homeRememberedOf({ rooms: [{ name: "Hall" }], sensors, ...(history === undefined ? {} : { history }) }, [
+        "temperature",
+        "of:homePower",
+      ]);
+    expect(kept([warm, watts])).toEqual([]);
+    expect(kept([warm, watts], { kinds: ["of:homePower"], keep: "year" })).toEqual([]);
+    expect(kept([warm, { ...watts, keep: "year" }])).toEqual([
+      { room: "Hall", reading: "of:homePower", sensor: "power:Hall", measure: watts.measure, keep: "year" },
+    ]);
+    expect(kept([warm, watts], { kinds: ["temperature"], keep: "month" })).toEqual([
+      { room: "Hall", reading: "temperature", sensor: "ha:sensor.hall" },
+    ]);
+  });
+
   it("has somebody in a room once any of its sensors says so, and nobody only where each does", () => {
     const { home } = ledger();
     const [near, far] = ["ha:binary_sensor.near", "ha:binary_sensor.far"];

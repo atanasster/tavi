@@ -221,6 +221,9 @@ export const things = {
   "things.power.usedUsual": "{today} днес, досега обикновено е {usual}. {week} за седем дни",
   "things.power.week": "{week} за седем дни",
   "things.power.about": "около {used}",
+  "things.power.rest": "останалото",
+  "things.power.onScreen":
+    "По тока личи кога има някого. Устройство, което го показва, казва при въпрос и колко харчат и са ползвали целият дом и всяко нещо.",
   "things.power.without": { one: "без {count}, което не се помни", other: "без {count}, които не се помнят" },
   "things.power.forgetTitle": "Да се изтрие ли запомненото за него?",
   "things.power.forget": "Изтрий",

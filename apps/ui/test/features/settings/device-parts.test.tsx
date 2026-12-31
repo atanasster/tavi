@@ -54,6 +54,15 @@ describe("Settings → Home devices, a device's screen", () => {
     ]);
   });
 
+  it("says what a device tells of once its screen shows what the rooms draw, and only where a meter is in the home", async () => {
+    const says = "says, when it is asked, what the whole home and each thing draw";
+    const has = [{ kind: "temperature" } as const, { kind: "of:homePower" } as const];
+    const { view } = await hardware({ at: "hall/screen", home: { ...HOME, has } });
+    expect(view.textContent).toContain(says);
+    expect(rowIn(view, "Power").textContent).toContain("Never");
+    expect((await hardware({ at: "hall/screen", home: HOME })).view.textContent).not.toContain(says);
+  });
+
   it("says so where the home has nothing to show yet, or the device no such screen", async () => {
     const screens = [{ id: "hall", name: "Hall", shows: [], asked: [] }];
     expect((await hardware({ at: "hall/screen", home: { ...HOME, has: [], screens } })).view.textContent).toContain(

@@ -22,6 +22,8 @@ import {
   type HomeAlarmKind,
   type HomeComfortable,
   type HomeDoor,
+  HOME_POWER,
+  type HomeHistoryKeep,
   type HomeKnownReading,
   type HomeMeasure,
   type HomeReadingKind,
@@ -34,6 +36,7 @@ import {
   type NamedSensor,
   type StateSilence,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import type { HomeRecorder } from "./history.js";
 import type { PresenceDays, PresencePlace } from "./presence-day.js";
@@ -342,20 +345,25 @@ export interface HomeRemembered {
   readonly sensor: string;
   /** Of a kind that Tavi has no word for. */
   readonly measure?: HomeMeasure;
+  /** For how long, where that is its own and not the home's. */
+  readonly keep?: HomeHistoryKeep;
 }
 export function homeRememberedOf(
   home: HomeSensors,
   shows: readonly HomeShow[],
   { rooms }: Pick<HomeExtent, "rooms"> = ON_A_SCREEN,
 ): readonly HomeRemembered[] {
-  const kinds = readingsInOrder(shows).filter((kind) => home.history?.kinds.includes(kind) === true);
+  const kinds = readingsInOrder(shows);
   return roomsShown(home, shows, rooms).flatMap(({ name }) =>
     kinds.flatMap((reading) => {
       // The one whose reading the room shows (`homeOf`).
       const sensor = home.sensors.find(({ room, is }) => room === name && is === reading);
-      return sensor === undefined
-        ? []
-        : [{ room: name, reading, sensor: sensor.sensor, ...(sensor.measure === undefined ? {} : { measure: sensor.measure }) }];
+      if (sensor === undefined) return [];
+      // What a room draws is remembered of its meters, and of the room only where that is of each of them.
+      const isKept = sensor.keep !== undefined || (reading !== HOME_POWER && home.history?.kinds.includes(reading) === true);
+      if (!isKept) return [];
+      const { measure, keep } = sensor;
+      return [{ room: name, reading, sensor: sensor.sensor, ...definedOnly({ measure, keep }) }];
     }),
   );
 }

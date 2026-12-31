@@ -170,15 +170,31 @@ alone. `no` deletes what there is, and going from a year to a month what is olde
   `--whole yes`: it alone is the home's figure then, and the other meters are parts of it.
 - A new thing in the place of an old one (`tavi home replace`) goes on with its history.
 
-What the home draws says when somebody is in, so only an admin's chats are told of it. A
-device's chat is not, nor a group chat.
+What the home draws says when somebody is in, so only an admin's chats are told of it, and a
+device's where you let its screen show it. A group chat is not.
+
+### On a device's screen
+
+```bash
+tavi device shows kitchen --kinds power     # or --asked power: only once somebody asks
+```
+
+The meters of a room are then one more reading of it, in watts, beside its temperature, on every
+page that has the room. It is also in Settings → **Home devices** and in the phone app, under
+what the screen shows. "Show me the living room's power" opens that room, and its chart where
+each of its meters is remembered: a chart of some of them would be taken for the room's. "How
+much power do we use?" is answered with the days as bars, or with what draws the most now as
+parts of all of it.
+
+A meter of the whole home is in no room's figure. A device whose screen may show power also
+says, to whoever asks it, what the home and each thing draw and used.
 
 ## Who may switch what
 
 | Who | Reads | Switches |
 |---|---|---|
 | An admin, in their chats, and `tavi home` | Everything | Everything, as the table above |
-| A device in a room, where others have accounts | What is on, not what it draws | What nobody is asked about, a room at a time |
+| A device in a room, where others have accounts | What is on, and what it draws where its screen may show that | What nobody is asked about, a room at a time |
 | A member, a contact, a group chat | Nothing | Nothing |
 
 In a home of one person, their devices may switch what they may.

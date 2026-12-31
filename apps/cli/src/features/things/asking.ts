@@ -211,7 +211,11 @@ const toldSum = (
   ...(days.length === 0 ? {} : { last7DaysKWh: Math.round(days.reduce((sum, { kWh }) => sum + (kWh ?? 0), 0) * 100) / 100 }),
   ...(isShort || days.length === 0
     ? {}
-    : { byDay: days.map(({ day, kWh }) => ({ day: `${WEEKDAYS[new Date(day).getUTCDay()] ?? ""} ${day}`, kWh: kWh ?? "not known" })) }),
+    : {
+        // With its unit in the name of the column: a screen draws it (`answer-figures.ts`).
+        byDay: days.map(({ day, kWh }) => ({ day, weekday: WEEKDAYS[new Date(day).getUTCDay()] ?? "", "used (kWh)": kWh })),
+        ...(days.some(({ kWh }) => kWh === null) ? { nullIs: "a day that is not known, and not nothing" } : {}),
+      }),
   ...(isLearning === true ? { stillLearning: "it is remembered for less than a day, so its kWh say little yet" } : {}),
   ...(isWorkedOut === true && !isShort ? { workedOut: "some kWh are worked out from the watts, as a meter does not count them" } : {}),
   ...(unremembered === undefined
@@ -223,6 +227,8 @@ export function toldPower(
   home: Home,
   { home: all, rooms, things }: ThingsPower,
   { room, thing: called }: z.infer<typeof PowerSchema>,
+  /** What all that is not named among the most is called, on a screen too. */
+  theRest = "the rest",
 ): Record<string, unknown> | { readonly wrong: string } {
   const place = room === undefined || room.toLowerCase() === EVERY_ROOM ? undefined : roomCalled(home, room);
   if (place !== undefined && "wrong" in place) return place;
@@ -258,14 +264,21 @@ export function toldPower(
       things: itsOwn.map((one) => ({ name: nameOf(one.id), ...toldSum(one, true) })),
     };
   }
-  const most = (by: (one: PowerSum) => number | undefined): readonly string[] =>
-    things
-      .filter(({ whole }) => whole !== true)
-      .map((one) => ({ id: one.id, room: one.room, value: by(one) ?? 0 }))
+  /** With the rest of the home's beside them, so that they are parts of all of it. `least`: less than that is only how they were rounded. */
+  const most = (by: (one: PowerSum) => number | undefined, column: string, least: number): readonly Record<string, unknown>[] => {
+    const drawing = things.filter(({ whole }) => whole !== true).map((one) => ({ id: one.id, room: one.room, value: by(one) ?? 0 }));
+    // A meter of the whole home may not say it now: then all that is known is what the others do.
+    const known = (all === undefined ? undefined : by(all)) ?? drawing.reduce((sum, { value }) => sum + value, 0);
+    const named = drawing
       .filter(({ value }) => value > 0)
       .toSorted((one, other) => other.value - one.value)
-      .slice(0, MOST_NAMED)
-      .map(({ id, room: its, value }) => `${nameOf(id)}${its === undefined ? "" : ` (${its})`}: ${String(value)}`);
+      .slice(0, MOST_NAMED);
+    const rest = known - named.reduce((sum, { value }) => sum + value, 0);
+    return [
+      ...named.map(({ id, room: its, value }) => ({ name: nameOf(id), ...definedOnly({ room: its }), [column]: value })),
+      ...(named.length === 0 || rest < least ? [] : [{ name: theRest, [column]: Math.round(rest / least) / Math.round(1 / least) }]),
+    ];
+  };
   return {
     note,
     ...(all === undefined
@@ -275,8 +288,8 @@ export function toldPower(
           ...(all.isWhole === true ? { meter: "the whole home has one of its own, and the rooms are parts of it" } : {}),
         }),
     rooms: rooms.map((one) => ({ ...(one.room === undefined ? { inNoRoom: true } : { room: one.room }), ...toldSum(one, true) })),
-    mostWattsNow: most(({ watts }) => watts),
-    mostKWhToday: most(({ today }) => today),
+    mostNow: most(({ watts }) => watts, "draws (W)", 1),
+    mostToday: most(({ today }) => today, "used today (kWh)", 0.01),
   };
 }
 

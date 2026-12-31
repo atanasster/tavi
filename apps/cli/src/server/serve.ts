@@ -84,7 +84,7 @@ import { peersOf } from "../features/device/peers.js";
 import { createHomeLive, type HomeLive } from "../features/device/home-live.js";
 import { createReads } from "../features/device/reads.js";
 import { createHomeScreens, type HomeScreens } from "../features/device/home-screens.js";
-import { HOME_TOOL_ID, opensPageOf, registerHomeTool } from "../features/device/home-tool.js";
+import { HOME_TOOL_ID, opensPageOf, opensPowerOf, registerHomeTool } from "../features/device/home-tool.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import {
@@ -200,6 +200,7 @@ import { createHomeThings, type HomeThings } from "../features/things/owner.js";
 import { createSensedThings, THING_SENSOR_KINDS, type SensedThings } from "../features/things/sensed.js";
 import { createHomeQuick, type HomeQuick } from "../features/things/quick.js";
 import { createHomePower, METERS_QUIET, type HomePower } from "../features/things/power.js";
+import { createRoomPower, withRoomPower, type RoomPower } from "../features/things/room-power.js";
 import { registerThingsTools, type ThingsToolDependencies } from "../features/things/tools.js";
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
 import type { HomePartDependencies } from "../features/device/home-part.js";
@@ -344,6 +345,7 @@ import {
   type SubscribeResult,
   type TaskLabelAnswer,
   type TaskSidebarResult,
+  HOME_POWER,
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
@@ -1984,9 +1986,14 @@ function homeScreensOf(runtime: TaviRuntime): HomeScreens {
       devices: runtime.devices,
       sensors: async () => {
         const [hub, draws] = await Promise.all([sensorHubOf(runtime), import("@tavi/sensors")]);
-        return { ledger: hub.home, draws };
+        return { ledger: homeThingsOf(runtime).rooms.over(hub.home), draws };
       },
-      history: homeHistoryOf(runtime),
+      history: {
+        stretches: async (workspaceId, of, ...since) =>
+          of.is === HOME_POWER
+            ? await homeThingsOf(runtime).rooms.stretches(workspaceId, of.sensor, ...since)
+            : await homeHistoryOf(runtime).stretches(workspaceId, of, ...since),
+      },
       zoneOf: async (workspaceId) => await deviceReader(runtime).zoneOf(workspaceId),
       quietHoursOf: async (workspaceId) => await deviceQuietHoursOf(runtime, workspaceId),
       warn: (message, fields) => runtime.logger.warn(message, fields),
@@ -3204,6 +3211,8 @@ interface OpenThings {
   readonly matter: MatterWays;
   readonly quick: HomeQuick;
   readonly power: HomePower;
+  /** What each room draws. */
+  readonly rooms: RoomPower;
   readonly changed: { bySentence: number; byModel: number };
 }
 const homeThings = new WeakMap<TaviRuntime, OpenThings>();
@@ -3269,9 +3278,9 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       home,
       ...(area === undefined || area === null ? {} : { here: area }),
       isShared,
-      // What a room draws says when somebody is in: a device tells what a person lets it show, and so does this
-      // computer's own speaker where it answers for the household.
-      tellsPower: deviceId === undefined && !isShared,
+      // What a room draws says when somebody is in: a device tells it where a person lets its screen show it. This
+      // computer's own speaker has no such choice: at once it says none of it, and in a turn what the chat may be told.
+      tellsPower: deviceId === undefined ? !isShared : letsPower(runtime, deviceId),
     };
   };
   const quick = createHomeQuick({
@@ -3292,7 +3301,8 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       changed.bySentence += 1;
     },
   });
-  homeThings.set(runtime, { things, sensed, adding, matter, quick, power, changed });
+  const rooms = createRoomPower({ home: () => wholeHomes.get(runtime), things, drew: power.drew, monotonicMs });
+  homeThings.set(runtime, { things, sensed, adding, matter, quick, power, rooms, changed });
   reportThings(runtime, async () => await reportOf(things, matter));
   for (const provider of providers) things.attach(provider);
   const close = (): void => {
@@ -3319,11 +3329,20 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
     },
     deviceOf: async (context) => await deviceOfTurn(runtime, context),
     power: async (home) => await powerNow(runtime, workspaceId, home),
+    opensPower: async (context, room) => {
+      const deviceId = await deviceOfTurn(runtime, context);
+      return deviceId === undefined ? undefined : await opensPowerOf(homeScreensOf(runtime), context, { deviceId, room });
+    },
   });
 }
 /** What the home draws and drew, by the days of its own time zone. */
 const powerNow = async (runtime: TaviRuntime, workspaceId: string, home: Home | undefined): Promise<ThingsPower> =>
   await homeThingsOf(runtime).power.report(workspaceId, home, await deviceReader(runtime).zoneOf(workspaceId));
+/** Whether a person lets that device show what the rooms draw, always or once it is asked. */
+function letsPower(runtime: TaviRuntime, deviceId: string): boolean {
+  const device = runtime.devices.get(deviceId);
+  return device !== undefined && [...device.shows, ...device.showsAsked].includes(HOME_POWER);
+}
 /** The device whose own chat a turn is of, or whose chat it is a worker of. */
 async function deviceOfTurn(runtime: TaviRuntime, { chatTaskId, runId }: InvocationContext): Promise<string | undefined> {
   const chat = await runtime.store.asPort().repositories.tasks.get(chatTaskId ?? runId);
@@ -3370,7 +3389,10 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   await open?.power.renew(workspaceId, settings.home);
   open?.sensed.renew(on, new Set((settings.home?.things ?? []).map(({ id }) => id)));
   await open?.matter.renew(settings.home);
-  homeScreensOf(runtime).named(workspaceId, on ? home : undefined);
+  homeScreensOf(runtime).named(
+    workspaceId,
+    !on || home === undefined || settings.home === undefined ? undefined : withRoomPower(home, settings.home),
+  );
   if (on && home !== undefined && !runtime.tools.has(HOME_TOOL_ID))
     registerHomeTool(runtime.tools, {
       screens: homeScreensOf(runtime),
@@ -6222,7 +6244,7 @@ async function dispatchCommand(
         now: () => runtime.clock.now(),
         home: async () => {
           const { home } = (await repositories.workspaceSettings.get(state.target.workspaceId)).settings;
-          return { home: home === undefined ? undefined : placesOf(home), reads: await sensorsOn(runtime) };
+          return { home: home === undefined ? undefined : withRoomPower(placesOf(home), home), reads: await sensorsOn(runtime) };
         },
         changeHome: async (edit) => {
           await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), (home) => sensorsEdited(home, edit));

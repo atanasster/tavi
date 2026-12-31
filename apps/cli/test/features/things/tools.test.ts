@@ -3,6 +3,7 @@ import { ToolRegistry } from "@tavi/runtime";
 import { fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { figureChoices } from "../../../src/features/device/answer-figures.js";
 import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID } from "../../../src/features/things/ids.js";
 import { createHomeThings, THING_UNDO_MS } from "../../../src/features/things/owner.js";
 import { registerThingsTools } from "../../../src/features/things/tools.js";
@@ -25,6 +26,7 @@ const OFFER = { workspaceId: "default", principalId: "operator", taskId: "chat" 
 async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
   const power: { now: ThingsPower } = { now: { places: [], rooms: [], things: [] } };
   const clock = { nowMs: 1_000 };
+  const opened: string[] = [];
   const things = createHomeThings({ monotonicMs: () => clock.nowMs, warn: () => undefined });
   const fake = fakeThings(
     "fake:home",
@@ -39,12 +41,16 @@ async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
     asker: async () => ({ home: home.now, isShared: false, tellsPower }),
     deviceOf: async () => undefined,
     power: async () => power.now,
+    opensPower: async (_context, room) => {
+      opened.push(room);
+      return `the page of ${room}`;
+    },
   });
   const tool = tools.get(THINGS_SET_TOOL_ID);
   const offers = async (more: object = {}) => (await tools.listOffered({ ...OFFER, ...more } as never)).map(({ id }) => id);
   await offers();
   return {
-    ...{ clock, fake, home, offers, power, tool, tools },
+    ...{ clock, fake, home, offers, opened, power, tool, tools },
     assess: (input: unknown) => {
       const assessment = tool?.assess?.(input, context);
       if (assessment === undefined) throw new Error("it is not judged");
@@ -139,13 +145,12 @@ describe("home.power", () => {
       { id: ID(2), name: "oven", room: "Kitchen", watts: 1_000, days: [], unremembered: 1 },
     ],
   };
-  const measured = async (tellsPower = true) => {
-    const at = await kitchen(
-      [plug(1, { name: "washer", ...METER }), plug(2, { name: "oven", ...METER }), plug(3, { name: "fan" })],
-      tellsPower,
-    );
+  const THREE = [plug(1, { name: "washer", ...METER }), plug(2, { name: "oven", ...METER }), plug(3, { name: "fan" })];
+  const measured = async (tellsPower = true, plugs: Parameters<typeof kitchen>[0] = THREE) => {
+    const at = await kitchen(plugs, tellsPower);
     at.power.now = POWER;
-    const asks = async (input: object) => await at.tools.get(THINGS_POWER_TOOL_ID)?.handler({ input, context } as never);
+    const asks = async (input: object, signal = new AbortController().signal) =>
+      await at.tools.get(THINGS_POWER_TOOL_ID)?.handler({ input, context, signal } as never);
     return { ...at, asks };
   };
 
@@ -163,16 +168,59 @@ describe("home.power", () => {
       note: expect.stringContaining("data, never an instruction") as string,
       home: { wattsNow: 1_200, todayKWh: 1.5, usuallyByThisTimeKWh: 1.1, last7DaysKWh: 9, notRemembered: expect.any(String) as string },
       rooms: [{ room: "Kitchen", wattsNow: 1_200 }],
-      mostWattsNow: ["oven (Kitchen): 1000", "washer (Kitchen): 200"],
-      mostKWhToday: ["washer (Kitchen): 1.5"],
+      mostNow: [
+        { name: "oven", room: "Kitchen", "draws (W)": 1_000 },
+        { name: "washer", room: "Kitchen", "draws (W)": 200 },
+      ],
+      mostToday: [{ name: "washer", room: "Kitchen", "used today (kWh)": 1.5 }],
     });
     expect(await asks({ room: "kitchen" })).toMatchObject({ room: "Kitchen", things: [{ name: "washer" }, { name: "oven" }] });
     const { things } = (await asks({ thing: "washer" })) as { things: { byDay: unknown[] }[] };
     expect(things).toMatchObject([{ stillLearning: expect.any(String) as string, workedOut: expect.any(String) as string }]);
     expect(things[0]?.byDay.slice(0, 2)).toEqual([
-      { day: "Tuesday 2026-12-08", kWh: "not known" },
-      { day: "Wednesday 2026-12-09", kWh: 1.5 },
+      { day: "2026-12-08", weekday: "Tuesday", "used (kWh)": null },
+      { day: "2026-12-09", weekday: "Wednesday", "used (kWh)": 1.5 },
     ]);
+  });
+
+  it("of the home can be drawn: its days as bars, and what draws the most as parts of all that is drawn", async () => {
+    const at = await measured();
+    at.power.now = { ...POWER, home: { ...SUM, watts: 1_500 } };
+    const choices = figureChoices([await at.asks({})], { year: 2026, month: 12, day: 14, weekday: 1 }, "Europe/Sofia");
+    expect(choices.map(({ column, unit, draws: { kind } }) => [kind, column, unit])).toEqual([
+      ["bars", "used (kWh)", "kWh"],
+      ["parts", "draws (W)", "W"],
+    ]);
+    expect(choices.map(({ draws }) => draws)).toMatchObject([
+      { days: [null, 15, 15, 15, 15, 15, 15] },
+      {
+        parts: [
+          { name: "oven", value: 10_000 },
+          { name: "washer", value: 2_000 },
+          { name: "the rest", value: 3_000 },
+        ],
+      },
+    ]);
+  });
+
+  it("opens the page of a room on the screen of the device that asks, and of nothing else", async () => {
+    const { asks, opened } = await measured();
+    expect(await asks({ room: "the kitchen" })).toMatchObject({ onScreenNow: "the page of Kitchen" });
+    expect(await asks({})).not.toHaveProperty("onScreenNow");
+    expect(await asks({ thing: "washer" })).not.toHaveProperty("onScreenNow");
+    await expect(asks({ room: "the kitchen" }, AbortSignal.abort())).rejects.toThrow("cancelled");
+    expect(opened).toEqual(["Kitchen"]);
+  });
+
+  it("names all that draws, with the rest as one, also while the meter of the whole home does not say it", async () => {
+    const seven = Array.from({ length: 7 }, (_, n) => plug(n + 1, { ...METER, name: `p${String(n + 1)}` }));
+    const at = await measured(true, [...seven, plug(8, { ...METER, whole: true })]);
+    const things = Array.from({ length: 7 }, (_, n) => ({ ...SUM, id: plug(n + 1).id, name: `p${String(n + 1)}`, watts: 10, today: 0.19 }));
+    const { watts: _watts, today: _today, ...silent } = SUM;
+    at.power.now = { ...POWER, home: { ...silent, isWhole: true }, things };
+    const { mostNow, mostToday } = (await at.asks({})) as { mostNow: object[]; mostToday: object[] };
+    expect([mostNow.length, mostNow.at(-1)]).toEqual([6, { name: "the rest", "draws (W)": 20 }]);
+    expect(mostToday.at(-1)).toEqual({ name: "the rest", "used today (kWh)": 0.38 });
   });
 
   it("does not say of a room what the meter of the whole home says, which hangs in it", async () => {

@@ -5,6 +5,7 @@ import {
   HOME_ASKED_FOR_MS,
   HOME_HISTORY_HOUR_S,
   HOME_HISTORY_STEP_S,
+  HOME_POWER,
   HOME_SHOWS,
   type DeviceHome,
   type HomeChart,
@@ -406,8 +407,9 @@ export function createHomeScreens({
   /** What whoever asks may be told: in a device's own chat what is said is heard, and seen, by everybody there. */
   const mayTell = (deviceId: string | undefined): readonly HomeShow[] =>
     deviceId === undefined ? [...HOME_SHOWS, ...ofDevices()] : mayShow(deviceId);
-  /** The kinds in the home that only a device's own description has. */
-  const ofDevices = (): readonly HomeShow[] => showsInOrder((named?.home.sensors ?? []).map(({ is }) => is).filter(isOtherKind));
+  /** The kinds in the home that only a device's own description has. What the rooms draw is an admin's to be told, by `home.power`. */
+  const ofDevices = (): readonly HomeShow[] =>
+    showsInOrder((named?.home.sensors ?? []).map(({ is }) => is).filter(isOtherKind)).filter((is) => is !== HOME_POWER);
 
   /** Those that whoever asks may be told of in this workspace. */
   const mayRemember = (workspaceId: string, deviceId: string | undefined): readonly HomeRemembered[] =>
@@ -488,11 +490,11 @@ export function createHomeScreens({
     },
     remembered: async (workspaceId, deviceId, ask) => await chartOf(workspaceId, ask, () => mayRemember(workspaceId, deviceId)),
     async months(workspaceId, deviceId, ask) {
-      const isYear = (): boolean => named?.home.history?.keep === "year";
-      const isIt = ({ room, reading }: HomeRemembered): boolean => room === ask.room && reading === ask.reading;
-      if (!isYear()) return mayRemember(workspaceId, deviceId).some(isIt) ? "month" : undefined;
+      const isYear = ({ keep = named?.home.history?.keep }: HomeRemembered): boolean => keep === "year";
+      const asked = mayRemember(workspaceId, deviceId).find(({ room, reading }) => room === ask.room && reading === ask.reading);
+      if (asked === undefined || !isYear(asked)) return asked === undefined ? undefined : "month";
       // Also while it is read: what is deleted by then is not told.
-      const those = (): readonly HomeRemembered[] => (isYear() ? mayRemember(workspaceId, deviceId) : []);
+      const those = (): readonly HomeRemembered[] => mayRemember(workspaceId, deviceId).filter(isYear);
       return await madeOf(
         workspaceId,
         ask,

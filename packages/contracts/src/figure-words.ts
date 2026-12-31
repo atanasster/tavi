@@ -85,7 +85,8 @@ const QUANTITIES = {
   airQualityIndex: { en: "Air quality", bg: "Качество на въздуха" },
   noiseDb: { en: "Noise", bg: "Шум" },
   pressureHpa: { en: "Air pressure", bg: "Налягане" },
-} as const satisfies Record<(typeof ENV_QUANTITIES)[number], Record<Locale, string>>;
+  homePower: { en: "Power", bg: "Ток" },
+} as const satisfies Record<(typeof ENV_QUANTITIES)[number] | "homePower", Record<Locale, string>>;
 
 /** What a reading is called: by Tavi where it knows the quantity, else as its maker has it (`title`), and with neither the quantity in words, "Soil moisture" of `soilMoisture`. */
 export function readingTitle(locale: Locale, quantity: string, title?: string): string {

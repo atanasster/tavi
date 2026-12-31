@@ -9,7 +9,7 @@ import {
   type HomeHistoryStretch,
   type PowerSum,
 } from "@tavi/contracts";
-import { definedOnly } from "@tavi/contracts/util";
+import { definedOnly, groupedBy } from "@tavi/contracts/util";
 
 /** What was used day by day, worked out of what is remembered of a meter. */
 
@@ -123,6 +123,25 @@ export function meterDays({ now, starts, byNow: tills }: PowerDays, parts: reado
     return drawn > (counts ? COUNTS_WITHIN_S : 0) && its.every(({ counted = [] }) => counted.length === 0);
   });
   return { days, byNow, since, isWorkedOut };
+}
+
+/**
+ * What several meters drew together, in stretches of one length. When in it each drew most is not known: the most of all of them
+ * is where one drew its most and the others as they did on average, and so is the least. A time that one was not heard for adds
+ * nothing of it.
+ */
+export function stretchesTogether(meters: readonly (readonly HomeHistoryStretch[])[]): readonly HomeHistoryStretch[] {
+  const [alone, another] = meters;
+  if (alone !== undefined && another === undefined) return alone;
+  return [...groupedBy(meters.flat(), ({ at }) => at)]
+    .toSorted(([one], [other]) => one - other)
+    .map(([at, its]) => {
+      const covered = Math.max(...its.map((one) => one.covered));
+      const share = (one: HomeHistoryStretch): number => (one.mean * one.covered) / covered;
+      const mean = its.reduce((sum, one) => sum + share(one), 0);
+      const withIts = (end: "low" | "high") => its.map((one) => mean - share(one) + one[end]);
+      return { at, low: Math.min(mean, ...withIts("low")), high: Math.max(mean, ...withIts("high")), mean, covered };
+    });
 }
 
 const middleOf = (values: readonly number[]): number => {

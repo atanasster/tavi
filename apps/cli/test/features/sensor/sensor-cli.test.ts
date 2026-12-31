@@ -554,6 +554,8 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     });
     expect(parseArgs(["sensor", "history", "--kinds", "none"])).toMatchObject({ sensor: { kinds: [] } });
     expect(() => parseArgs(["sensor", "history", "--kinds", "presence"])).toThrow(/--kinds takes temperature, humidity, co2, noise/);
+    // What the rooms draw is remembered of each meter, and not by its kind.
+    expect(() => parseArgs(["sensor", "history", "--kinds", "of:homePower"])).toThrow(/--kinds takes temperature/);
     expect(() => parseArgs(["sensor", "history", "--keep", "forever"])).toThrow(/--keep must be one of month, year/);
 
     const dataDirectory = directories.create();

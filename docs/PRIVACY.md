@@ -233,7 +233,8 @@ deletes what was remembered of it.
 What a plug or a meter draws is remembered in the same way, and only of those you said it of
 ([HOME.md](HOME.md#what-it-draws)): each ten minutes for 30 days, and each hour for a year
 where you said a year. It shows when somebody was in, and when they cooked or slept, so an
-admin's chats alone are told of it. An answer about it goes to the model that answers in that
+admin's chats are told of it, and a device's only where you let its screen show `power`
+([HOME.md](HOME.md#on-a-devices-screen)): then whoever asks that device is told. An answer about it goes to the model that answers in that
 chat. "No", or taking the thing out of the home, deletes it.
 
 Small boards reach Tavi over your home network, through a door that is off

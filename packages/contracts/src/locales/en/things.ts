@@ -224,6 +224,9 @@ export const things = {
   "things.power.usedUsual": "{today} today, by now it is usually {usual}. {week} in seven days",
   "things.power.week": "{week} in seven days",
   "things.power.about": "about {used}",
+  "things.power.rest": "the rest",
+  "things.power.onScreen":
+    "Power says when somebody is in. A device that shows it also says, when it is asked, what the whole home and each thing draw and used.",
   "things.power.without": { one: "without {count} that is not remembered", other: "without {count} that are not remembered" },
   "things.power.forgetTitle": "Delete what is remembered of it?",
   "things.power.forget": "Delete",

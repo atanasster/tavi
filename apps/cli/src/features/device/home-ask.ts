@@ -1,5 +1,6 @@
 import {
   HOME_COMFORT_KINDS,
+  HOME_POWER,
   HOME_READING_KINDS,
   HOME_SHOWS,
   fromDigits,
@@ -32,6 +33,11 @@ import { ALARM_SENSORS } from "./reach.js";
  * the page of a screen that answers it, and the answer itself in plain numbers. No clock, no sensor and no screen in it:
  * those are `home-screens.ts`, and nothing here is logged.
  */
+
+/** What else people call a reading that is Tavi's own to name. */
+const ALSO_CALLED: Readonly<Partial<Record<HomeOtherKind, readonly string[]>>> = {
+  [HOME_POWER]: ["power", "electricity", "watts", "consumption", "ток", "електричество", "ватове", "консумация"],
+};
 
 const HOME_ASKED = [...HOME_READING_KINDS, "doors", "alarms", "presence"] as const;
 /** What it is about: one of those, or what else a device of theirs measures. */
@@ -171,6 +177,8 @@ function whatSaid({ home }: HomeView, said: string): Asked {
   // As an answer called it, or as its device does: that is said of no other.
   const itself = measures.find(({ reading }) => [called(home, reading), quantityOf(reading)].some((name) => plain(name) === asked));
   if (itself !== undefined && measures.filter(({ title }) => plain(title) === asked).length <= 1) return itself.reading;
+  const also = measures.find(({ reading }) => ALSO_CALLED[reading]?.includes(asked) === true);
+  if (also !== undefined && !measures.some((one) => one !== also && plain(one.title) === asked)) return also.reading;
   const inBulgarian = ({ reading, title }: Measured): string => readingTitle("bg", quantityOf(reading), title);
   const isTitle = measures.filter((one) => plain(one.title) === asked || plain(inBulgarian(one)) === asked);
   // "Air" is no "Air pressure": a word of Tavi's own comes before a part of a device's.

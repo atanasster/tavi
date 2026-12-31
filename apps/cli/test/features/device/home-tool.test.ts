@@ -1,9 +1,15 @@
-import { HOME_SHOWS, type DeviceHome, type HomeChart, type HomeShow, type InvocationContext } from "@tavi/contracts";
+import { HOME_POWER, HOME_SHOWS, type DeviceHome, type HomeChart, type HomeShow, type InvocationContext } from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
 import type { HomeSubject } from "../../../src/features/device/home-ask.js";
-import { HOME_TOOL_ID, opensPageOf, registerHomeTool, type HomeToolDependencies } from "../../../src/features/device/home-tool.js";
+import {
+  HOME_TOOL_ID,
+  opensPageOf,
+  opensPowerOf,
+  registerHomeTool,
+  type HomeToolDependencies,
+} from "../../../src/features/device/home-tool.js";
 
 /** `home.sensors`: what it says of now and of before, why it says nothing of before, and what is on the screen for it. */
 
@@ -152,6 +158,35 @@ describe("the page of a device that was asked about by its name", () => {
     expect(await open({}, "other")).toBeUndefined();
     expect(await shows([]).open({ quantity: "temperatureC" })).toBeUndefined();
     expect(opened).toEqual([]);
+  });
+});
+
+describe("the page of what a room draws", () => {
+  const opens = async (room: string, may: readonly HomeShow[] = [HOME_POWER], hasScreen = true): Promise<unknown[]> => {
+    const opened: unknown[] = [];
+    const watts: DeviceHome = {
+      ...{ rooms: [{ name: "Kitchen", picture: "room", others: [{ reading: HOME_POWER, now: 230, digits: 0 }] }], doors: [], alarms: [] },
+      measures: [{ reading: HOME_POWER, title: "Power", unit: "W" }],
+    };
+    const screens = {
+      view: async (workspaceId: string) =>
+        workspaceId === "default" ? { home: may.length === 0 ? { ...watts, rooms: [] } : watts, may, remembered: [] } : undefined,
+      open: (_deviceId: string, _workspaceId: string, page: unknown) => {
+        opened.push(page);
+        return hasScreen;
+      },
+    };
+    return [await opensPowerOf(screens, { workspaceId: "default" }, { deviceId: "hall", room }), ...opened];
+  };
+
+  it("is that room's, in Tavi's own words", async () => {
+    expect(await opens("Kitchen")).toEqual(["the page of Kitchen", { page: "room", room: "Kitchen" }]);
+  });
+
+  it("is none where the device may not show it, has no such room, or no screen", async () => {
+    expect(await opens("Kitchen", [])).toEqual([undefined]);
+    expect(await opens("Attic")).toEqual([undefined]);
+    expect((await opens("Kitchen", [HOME_POWER], false))[0]).toBeUndefined();
   });
 });
 

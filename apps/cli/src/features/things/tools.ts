@@ -9,6 +9,7 @@ import {
   type ThingsPower,
   type ToolOfferContext,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
 
 import { cardWords } from "../approvals/card-words.js";
@@ -47,6 +48,8 @@ export interface ThingsToolDependencies {
   readonly deviceOf: (context: InvocationContext) => Promise<string | undefined>;
   /** What the home draws and drew. */
   readonly power: (home: Home) => Promise<ThingsPower>;
+  /** Opens the page of what a room draws on the screen of the device whose own chat asks, and says which it opened. */
+  readonly opensPower?: (context: InvocationContext, room: string) => Promise<string | undefined>;
 }
 
 /** So many chats are remembered between the step they are offered the tools in and its calls. */
@@ -56,7 +59,10 @@ const refused = (code: TaviErrorCode, message: string): TaviError => new TaviErr
 /** Whose change it is: another person's, or another chat's, is not theirs to undo. */
 const byOf = ({ chatTaskId, runId, principalId }: InvocationContext): string => changedBy(principalId, chatTaskId ?? runId);
 
-export function registerThingsTools(registry: ToolRegistry, { things, asker, onSet, deviceOf, power }: ThingsToolDependencies): void {
+export function registerThingsTools(
+  registry: ToolRegistry,
+  { things, asker, onSet, deviceOf, power, opensPower }: ThingsToolDependencies,
+): void {
   /** Who asked last in each chat, for the calls of that step to be judged by. */
   const askers = new Map<string, ThingsAsker>();
   // Never in a group: what is on says who is in.
@@ -116,7 +122,7 @@ export function registerThingsTools(registry: ToolRegistry, { things, asker, onS
     sink: "none",
     version: "1.0.0",
     description:
-      'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?".',
+      'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Of a room it also opens the page or the chart on this device\'s screen. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?", "show me the living room\'s power".',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: PowerSchema,
@@ -124,14 +130,18 @@ export function registerThingsTools(registry: ToolRegistry, { things, asker, onS
       const one = await askerIn(context);
       return one !== undefined && one.tellsPower && one.home.things.some(isMeter);
     },
-    handler: async ({ input, context }) => {
+    handler: async ({ input, context, signal }) => {
       const parsed = PowerSchema.safeParse(input);
       if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_POWER_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
       const { home, tellsPower } = await askerNow(context);
       if (!tellsPower) throw refused("NOT_AUTHORIZED", "what the home draws says when somebody is in, and is not told here");
-      const told = toldPower(home, await power(home), parsed.data);
+      const told = toldPower(home, await power(home), parsed.data, cardWords(context)("things.power.rest"));
       if ("wrong" in told) throw refused("NOT_FOUND", String(told["wrong"]));
-      return told;
+      const { room } = told;
+      // It was read for a while: its page is not opened for somebody who did not wait.
+      if (signal.aborted) throw refused("CANCELLED", `${THINGS_POWER_TOOL_ID} was cancelled`);
+      const onScreenNow = typeof room === "string" ? await opensPower?.(context, room) : undefined;
+      return { ...told, ...definedOnly({ onScreenNow }) };
     },
   });
 

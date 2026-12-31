@@ -1,4 +1,4 @@
-import { HOME_SHOWS, type DeviceHome, type HomeShow } from "@tavi/contracts";
+import { HOME_POWER, HOME_SHOWS, type DeviceHome, type HomeShow } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -332,6 +332,16 @@ describe("what Tavi has no word for", () => {
     ["Temperature", "temperature"],
   ])("is meant by %s", (said, is) => {
     expect(about(said)).toBe(is);
+  });
+
+  it.each(["power", "Electricity", "watts", "тока", "консумация"])("is what a room draws by %s", (what) => {
+    const power = { ...home, measures: [...(home.measures ?? []), { reading: HOME_POWER, title: "Power", unit: "W" }] };
+    expect(homeMeant({ ...view, home: power, may: [...may, HOME_POWER] }, { what }, undefined).what).toBe(HOME_POWER);
+    // A device's own reading of that very name is what is meant by it.
+    const own = { ...power, measures: [...power.measures, { reading: "of:mains", title: what } as const] };
+    const meantOf = () => homeMeant({ ...view, home: own, may: [...may, HOME_POWER, "of:mains"] }, { what }, undefined).what;
+    if (what === "power") expect(meantOf).toThrow();
+    else expect(meantOf()).toBe("of:mains");
   });
 
   it("is asked for again by the names there are, where it has none like that", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { figureTyped, figureWords, kindsToShow, lengthsToChoose, unitWords, whenShown } from "../src/index.js";
+import { figureTyped, figureWords, HOME_POWER, kindsToShow, lengthsToChoose, unitWords, whenShown } from "../src/index.js";
 
 const said = (value: number, unit?: string, locale: "bg" | "en" = "en"): string =>
   figureWords(locale, value, unit).replaceAll("\u00a0", " ");
@@ -69,6 +69,8 @@ describe("what a screen may show", () => {
       { kind: "of:turbidity", name: "Cloudiness" },
       { kind: "of:soilMoisture", name: "Soil moisture" },
     ]);
+    // What the rooms draw is Tavi's own to name.
+    expect(kindsToShow("bg", [{ kind: HOME_POWER }], [])).toEqual([{ kind: HOME_POWER, name: "Ток" }]);
     // Two that their makers call the same are told apart.
     const same = (["of:a", "of:b"] as const).map((kind) => ({ kind, title: "Level" }));
     expect(kindsToShow("en", same, []).map(({ name }) => name)).toEqual(["Level (a)", "Level (b)"]);

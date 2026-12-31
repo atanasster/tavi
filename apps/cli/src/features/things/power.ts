@@ -8,6 +8,8 @@ import {
   TaviError,
   type Home,
   type HomeHistoryRepositoryPort,
+  type HomeHistoryStep,
+  type HomeHistoryStretch,
   type HomeThing,
   type QuietHabit,
   type ThingsPower,
@@ -32,7 +34,7 @@ const SILENT_MS = 3 * TAKEN_EVERY_MS;
 /** What is no other figure to a person: a watt, or a twentieth of it. */
 const SAME_MILLIWATTS = 1_000;
 const SAME_SHARE = 0.05;
-const isOther = (before: number, now: number): boolean =>
+export const isOther = (before: number, now: number): boolean =>
   Math.abs(now - before) >= Math.max(SAME_MILLIWATTS, SAME_SHARE * Math.max(Math.abs(before), Math.abs(now)));
 
 const NO_HABIT: QuietHabit = { longestMs: 0, secondMs: 0, followedMs: 0 };
@@ -62,6 +64,13 @@ export interface HomePower {
   drawn(id: string, part: string): void;
   /** What `home` draws and drew, by the days of `zone`. */
   report(workspaceId: string, home: Home | undefined, zone: string): Promise<ThingsPower>;
+  /** What each of `meters` drew from `from` on, in milliwatts: undefined where it could not be read. */
+  drew(
+    workspaceId: string,
+    meters: readonly { readonly sensor: string }[],
+    from: number,
+    step?: HomeHistoryStep,
+  ): Promise<readonly (readonly HomeHistoryStretch[])[] | undefined>;
   /** Takes what was written so far to the store: before one goes on as another. */
   save(): Promise<void>;
   stop(): Promise<void>;
@@ -187,6 +196,13 @@ export function createHomePower({ things, store, recorder, monotonicMs, warn, ti
           ...sum([one]),
         })),
       };
+    },
+    async drew(workspaceId, meters, from, step) {
+      const all = await Promise.all(
+        meters.map(async ({ sensor }) => await history.stretches(workspaceId, { sensor, is: "power" }, from, step)),
+      );
+      const known = all.filter((one) => one !== undefined);
+      return known.length < all.length ? undefined : known;
     },
     save: async () => await history.save(),
     async stop() {

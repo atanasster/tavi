@@ -1,5 +1,6 @@
 import {
   HOME_ASKED_FOR_MS,
+  HOME_POWER,
   kindsToShow,
   SCREEN_ASKS,
   SCREEN_SHOWS_WHEN,
@@ -10,7 +11,7 @@ import {
 } from "@tavi/contracts";
 
 import { useSetting } from "../../hooks/use-setting.js";
-import { useLocale, useT } from "../../lib/i18n.js";
+import { translateCore, useLocale, useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { Empty } from "../../ui/Empty.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
@@ -45,7 +46,9 @@ export function DeviceScreen({
   return (
     <SettingGroup
       title={t("settings.device.screenShows")}
-      about={`${t("settings.device.screenShowsHint")} ${t("settings.device.whenHint", { minutes: HOME_ASKED_FOR_MS / 60_000 })}`}
+      about={`${t("settings.device.screenShowsHint")} ${t("settings.device.whenHint", { minutes: HOME_ASKED_FOR_MS / 60_000 })}${
+        kinds.some(({ kind }) => kind === HOME_POWER) ? ` ${translateCore("things.power.onScreen")}` : ""
+      }`}
     >
       {kinds.map(({ kind, name }) => (
         <When

@@ -1,4 +1,13 @@
-import type { DeviceHome, DeviceRecord, HomeHistoryOf, HomeHistoryStretch, HomePage, HomeSensors, HomeShow } from "@tavi/contracts";
+import {
+  HOME_POWER,
+  type DeviceHome,
+  type DeviceRecord,
+  type HomeHistoryOf,
+  type HomeHistoryStretch,
+  type HomePage,
+  type HomeSensors,
+  type HomeShow,
+} from "@tavi/contracts";
 import * as draws from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
 
@@ -489,6 +498,29 @@ describe("what a device's screen shows of the home", () => {
     screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "year" } });
     expect(await screens.months("default", "desk", ask)).toBeUndefined();
     expect(await screens.months("other", undefined, ask)).toBeUndefined();
+  });
+
+  it("tells what a room draws only where a device's screen may show it, and has its past for as long as that is kept", async () => {
+    const { screens } = setUp({ hall: [HOME_POWER], desk: ["temperature"] });
+    const watts = { sensor: "power:Kitchen", is: HOME_POWER, measure: { unit: "W", digits: 0 }, room: "Kitchen" } as const;
+    const homeOf = (keep?: "month" | "year"): HomeSensors => ({
+      ...HOME,
+      sensors: [...HOME.sensors, keep === undefined ? watts : { ...watts, keep }],
+      history: { kinds: ["temperature"], keep: "month" },
+    });
+    screens.named("default", homeOf("year"));
+    expect(await screens.view("default", "hall")).toMatchObject({
+      may: [HOME_POWER],
+      remembered: [{ room: "Kitchen", reading: HOME_POWER, keep: "year" }],
+    });
+    // A chat of no device is told by a tool of its own, and only an admin's.
+    for (const deviceId of [undefined, "desk"]) expect((await screens.view("default", deviceId))?.may).not.toContain(HOME_POWER);
+    const ask = { room: "Kitchen", reading: HOME_POWER, ago: 0 } as const;
+    expect(await screens.months("default", "hall", ask)).toMatchObject({ months: [], outOf: 13 });
+    screens.named("default", homeOf("month"));
+    expect(await screens.months("default", "hall", ask)).toBe("month");
+    screens.named("default", homeOf());
+    expect([(await screens.view("default", "hall"))?.remembered, await screens.months("default", "hall", ask)]).toEqual([[], undefined]);
   });
 });
 

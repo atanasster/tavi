@@ -28,7 +28,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient, DatabaseClient, type IpcClient } from "@tavi/runtime";
-import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, fakePlug, fakeThings, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
@@ -539,5 +539,82 @@ describe("a home's sensors on a device's screen", () => {
     expect(year).toContain("3.7");
     expect(pages.get(hall)?.at(-1)).toEqual({ page: "span", room: "Pantry", reading: "temperature", days: 30 });
     expect(logged.join("\n")).not.toMatch(/Pantry|21\.5/u);
+  });
+
+  it("have what each room draws among them, where a person turned that on: asked for, it opens, and only there is it told", async () => {
+    const directory = directories.create();
+    const PLUGS = ["fake:home/1", "fake:home/2"] as const;
+    const fake = fakeThings(
+      "fake:home",
+      PLUGS.map((id) => fakePlug(id)),
+    );
+    const requests: ModelRequest[] = [];
+    const ask = (id: string) => ({ text: "", toolCalls: [{ id, name: "home.power", input: { room: "living room" } }] });
+    const answers = createFixtureModel({ turns: [{ text: "I cannot say." }, ask("p1"), { text: "Two hundred and thirty watts." }] });
+    const model = {
+      ...answers,
+      stream: async (...given: Parameters<typeof answers.stream>) => {
+        requests.push(given[0]);
+        return await answers.stream(...given);
+      },
+    };
+    const logged: string[] = [];
+    const handle = await serve(
+      fixtureServeOptions(directory, {
+        logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) },
+        thingProviders: [fake.provider],
+      }),
+      { dataDirectory: directory, drainDeadlineMs: 2_000 },
+      { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
+      { modelOverride: model },
+    );
+    running.push(() => handle.shutdown("test cleanup"));
+    const tavi = async (...argv: string[]): Promise<string> => {
+      const io = capture();
+      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
+      return io.out();
+    };
+    await tavi("device", "add", "hall");
+    for (const [n, id] of PLUGS.entries())
+      await tavi("home", "place", id, "--room", "Living room", "--name", ["TV", "lamp"][n] ?? "", "--remember", "month");
+    fake.says(PLUGS[0], "2", "power", 200_000);
+    fake.says(PLUGS[1], "2", "power", 30_000);
+    const hall = await watcher(directory, "hall");
+    const device = devices.get(hall);
+    if (device === undefined) throw new Error("nobody watches");
+    await device.request("device", { action: "settings", capabilities: { kinds: [], home: true } } as never, "settings");
+    const say = async (id: string, text: string): Promise<void> => {
+      const answer = await device.request("device", { action: "utterance", utteranceId: id, text } as never, id);
+      expect(answer.ok, JSON.stringify(answer)).toBe(true);
+    };
+    const ends = async (count: number): Promise<void> =>
+      await waitFor(() => spoken.get(hall)?.filter((kind) => kind === "task.completed").length === count);
+    await say("u1", "Show me the living room's power.");
+    await ends(1);
+    expect(JSON.stringify(requests[0]?.tools)).not.toContain("home_power");
+    expect(hall.every(({ rooms }) => rooms.length === 0)).toBe(true);
+
+    expect(await tavi("device", "shows", "hall", "--asked", "power")).toMatch(
+      /five minutes: power\nWhoever asks it is told what the home, .* which says when somebody is in\.\n$/u,
+    );
+    await delay(500);
+    expect(hall.every(({ rooms }) => rooms.length === 0)).toBe(true);
+    await say("u2", "Show me the living room's power.");
+    await waitFor(() => pages.get(hall)?.length === 1);
+    expect(pages.get(hall)).toEqual([{ page: "line", room: "Living room", reading: "of:homePower" }]);
+    const others = [{ reading: "of:homePower", now: 230, digits: 0 }];
+    expect(hall.at(-1)).toMatchObject({
+      ...{ rooms: [{ name: "Living room", others }], kept: ["of:homePower"] },
+      measures: [{ reading: "of:homePower", title: "Power", unit: "W" }],
+    });
+    await ends(2);
+    expect(JSON.stringify(requests.at(-1)?.messages)).toContain("onScreenNow");
+    // Its chart is of both: of these ten minutes, some seconds of which they drew 16 W.
+    const last = async (): Promise<number> =>
+      (await charts.get(hall)?.({ room: "Living room", reading: "of:homePower", ago: 0 }))?.day?.at(-1) ?? 0;
+    await waitFor(async () => (await last()) > 30);
+    fake.says(PLUGS[0], "2", "power", 0);
+    await waitFor(() => hall.at(-1)?.rooms[0]?.others?.[0]?.now === 30);
+    expect(logged.join("\n")).not.toMatch(/Living room|TV/u);
   });
 });

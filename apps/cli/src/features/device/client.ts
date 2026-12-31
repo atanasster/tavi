@@ -2,6 +2,8 @@ import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readFileSync, t
 import { join, resolve } from "node:path";
 
 import {
+  HOME_POWER,
+  type HomeShow,
   TaviError,
   type DeviceMotionStatus,
   type DeviceSettingsResult,
@@ -86,7 +88,7 @@ import type { AskOwner, JoiningHost } from "./join-unit.js";
 import { factsLines } from "./facts-text.js";
 import { faultLines } from "./faults-text.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
-import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
+import { POWER_SAID, DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
 import { namedDeviceFolder } from "./named.js";
 import { controllerCheckSocket, controllerSocket } from "../door/motion-tunnel.js";
@@ -1059,16 +1061,19 @@ const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): read
   `  tools: ${voiceCore === null ? "as the rest of your home" : `only ${voiceCore.join(", ")}`}`,
 ];
 
+const kindsSaid = (kinds: readonly HomeShow[]): string => kinds.map((kind) => (kind === HOME_POWER ? POWER_SAID : kind)).join(", ");
 const showsLine = ({ id, shows, showsAsked }: ServedDeviceInfo): string => {
   const alone = showsAsked.length === 0 ? "" : " by itself";
   const lines = [
-    `${id} shows ${shows.length === 0 ? `nothing of your home's sensors${alone}` : `of your home: ${shows.join(", ")}`}`,
-    ...(showsAsked.length === 0 ? [] : [`once somebody asks it, and for five minutes: ${showsAsked.join(", ")}`]),
+    `${id} shows ${shows.length === 0 ? `nothing of your home's sensors${alone}` : `of your home: ${kindsSaid(shows)}`}`,
+    ...(showsAsked.length === 0 ? [] : [`once somebody asks it, and for five minutes: ${kindsSaid(showsAsked)}`]),
   ];
   const learns = shows.includes("presence") ? "Everybody who sees its screen learns" : "Everybody who asks it learns";
   const all = [...shows, ...showsAsked];
   if (all.includes("presence-day")) lines.push(`${learns} when somebody was home over the last 24 hours, and when nobody was.`);
   else if (all.includes("presence")) lines.push(`${learns} whether somebody is home now.`);
+  if (all.includes(HOME_POWER))
+    lines.push("Whoever asks it is told what the home, its rooms and its things draw and used, which says when somebody is in.");
   return `${lines.join("\n")}\n`;
 };
 
@@ -1110,8 +1115,8 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       ...factsLines(facts).map((line) => `  ${line}`),
       ...awayLines(device),
       ...(device.language === null && device.voice === null && device.voiceCore === null ? [] : speechLines(device).slice(1)),
-      ...(device.shows.length === 0 ? [] : [`  its screen shows of your home: ${device.shows.join(", ")}`]),
-      ...(device.showsAsked.length === 0 ? [] : [`  and once somebody asks: ${device.showsAsked.join(", ")}`]),
+      ...(device.shows.length === 0 ? [] : [`  its screen shows of your home: ${kindsSaid(device.shows)}`]),
+      ...(device.showsAsked.length === 0 ? [] : [`  and once somebody asks: ${kindsSaid(device.showsAsked)}`]),
       ...device.parts.flatMap(({ part, seenAt, goneAt, cable, controllers = [] }) => {
         const report = device.reports.find(({ board }) => board === part);
         const now = nowText(report);

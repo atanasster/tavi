@@ -50,6 +50,8 @@ export const homeReadingOf = (quantity: unknown): HomeKnownReading | undefined =
 /** What a source calls a kind of reading: the other way round. */
 export const homeQuantityOf = (kind: HomeReadingKind): string => (isOtherKind(kind) ? quantityOf(kind) : HOME_READINGS[kind]);
 export const homeKindOf = (quantity: string): HomeReadingKind => homeReadingOf(quantity) ?? `of:${quantity}`;
+/** What the meters of a room say together, in watts: a reading of the room that is no sensor's. */
+export const HOME_POWER = "of:homePower" as const satisfies HomeOtherKind;
 /** So many other kinds a home may name, and so many of them one device shows: a board keeps room for each. */
 export const HOME_OTHERS_MAX = 8;
 export const HOME_OTHERS_SHOWN = 4;
@@ -160,6 +162,8 @@ export interface NamedSensor {
   readonly name?: string;
   /** What says how full its battery is: another sensor of its source, or a part of the same thing. */
   readonly battery?: string;
+  /** Remembered for so long whatever the home remembers of its kind (`HOME_POWER`). */
+  readonly keep?: HomeHistoryKeep;
 }
 
 /** For how long the history of a reading is kept: thirty days, and by the hour for a year. */
