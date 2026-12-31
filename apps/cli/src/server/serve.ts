@@ -1603,6 +1603,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "door",
   "hardware",
   "things",
+  "catalogue",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -6330,6 +6331,25 @@ async function dispatchCommand(
               },
             );
           },
+        },
+        value,
+      );
+    },
+    catalogue: async (value) => {
+      const { catalogueCommand } = await import("../features/catalogue/command.js");
+      return await catalogueCommand(
+        {
+          home: async () => (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.home,
+          asker: {
+            isAdmin: caller.role === "admin",
+            id: principalOf(state.target.workspaceId) ?? HOUSEHOLD_PRINCIPAL_ID,
+            isHere: runtime.atHome().isHere,
+          },
+          devices: () => runtime.devices.list(),
+          approved: async (device) => await approvedOf(runtime.devices, device),
+          holderOf: ({ id }) => runtime.holders.of(id) ?? HOUSEHOLD_PRINCIPAL_ID,
+          answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
+          things: homeThingsOf(runtime).things,
         },
         value,
       );

@@ -1,6 +1,9 @@
 import {
   areFirstHeld,
   weekOf,
+  type Capability,
+  type Catalogue,
+  type CataloguePayload,
   type HomePlace,
   type PowerSum,
   type ThingsPower,
@@ -300,6 +303,42 @@ async function brokerOf({ thing: url, username, prefix }: HomeCliOptions, io: Cl
   return { action: "broker", url: url ?? null, ...definedOnly({ username, prefix, secret: secret === "" ? undefined : secret }) };
 }
 
+/** `level 1 to 100 %`, `temperature (Cel)`, `grip`: a capability by its name, with its bounds and its unit where it has them. */
+function capabilityWords({ name, part, min, max, unit, values }: Capability): string {
+  const bounds = min !== undefined && max !== undefined ? ` ${String(min)} to ${String(max)}${unit === undefined ? "" : ` ${unit}`}` : "";
+  const of = bounds !== "" ? bounds : values !== undefined ? `: ${values.join(" | ")}` : unit === undefined ? "" : ` (${unit})`;
+  return terminalText(`${name}${of}${part === undefined ? "" : ` [${part}]`}`);
+}
+const SORT_WORDS = { read: "reads", set: "sets ", do: "does " } as const;
+const IS_WORDS = { device: "a device of yours", thing: "a thing", group: "several that are one to say" } as const;
+
+function printCatalogue({ entries }: Catalogue, io: CliIo): void {
+  if (entries.length === 0) io.stdout("Nothing is there.\n");
+  for (const { id, is, name, room, types, capabilities } of entries) {
+    const what = [IS_WORDS[is], types.join(", "), room === undefined ? "" : `in ${room}`].filter((words) => words !== "");
+    io.stdout(`${terminalText(name ?? id)} (${terminalText(what.join("; "))})  ${terminalText(id)}\n`);
+    for (const [sort, of] of groupedBy(capabilities, (one) => one.sort))
+      io.stdout(`  ${SORT_WORDS[sort]}  ${of.map(capabilityWords).join(", ")}\n`);
+  }
+}
+
+/** `tavi home look`: all that the home has, as the owner's catalogue has it. */
+async function look({ dataDirectory, room, format = "text" }: ResolvedDataDirectory<HomeCliOptions>, io: CliIo): Promise<number> {
+  const asked: CataloguePayload = { action: "look", ...definedOnly({ room: room === "all" ? undefined : room }) };
+  return await runFamily(dataDirectory, "catalogue", io, {
+    label: "tavi home look",
+    mutates: false,
+    build: () => asked,
+    render: (result) => {
+      if (format === "json") emitJson(io, result);
+      else printCatalogue(result as Catalogue, io);
+      return EXIT.ok;
+    },
+    failed: configFailureReporter(format, io),
+    offline: async () => needsOwner(io),
+  });
+}
+
 function needsOwner(io: CliIo): number {
   io.stderr("tavi home: how your lights and plugs are is known while Tavi runs: start it with tavi serve\n");
   return EXIT.unavailable;
@@ -333,6 +372,7 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
   if (action === "add") return await addThing(options, io);
   if (action === "connect") return await connect(options, io);
   if (action === "bring") return await bring(options, io);
+  if (action === "look") return await look(options, io);
   const asked = action === "broker" ? await brokerOf(options, io) : payloadOf(options);
   return await runFamily(dataDirectory, "things", io, {
     label: `tavi home ${action}`,

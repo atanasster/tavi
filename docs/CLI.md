@@ -3514,6 +3514,7 @@ tavi home [<action>] [options]
 - `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
 - `power`: What the home, its rooms and its things draw now, and what those that are remembered used today and over the last seven days ([What it draws](HOME.md#what-it-draws)). `about` is before what was worked out from the watts, for one that does not count.
+- `look`: All that the home has as one list ([All of it as one list](HOME.md#all-of-it-as-one-list)): each board of your own devices, each thing, and those that are one to say, with what each can be read for (`reads`), set to (`sets`) and told to do (`does`). With `--format json`, each of these with its type, unit and bounds.
 - `place <id>`: Say what a thing is called, which room it is in, what is plugged in there and whether what it draws is remembered. One that waits comes into the home by this.
 - `room <room>`: Say with `--whose` whether a room is one person's ([One person's room](HOME.md#one-persons-room)).
 - `check`: Whether this computer can bring things in. It names the first thing that is missing, with what to do about it, and exits 1; else it says whether it has Bluetooth for one that is on no network yet, and which Wi-Fi is kept.
@@ -3530,7 +3531,7 @@ tavi home [<action>] [options]
 - `server <name> [<address>]`: Bring the things of a [Matter server that the home runs already](HOME.md#a-matter-server-you-run-already), such as `ws://127.0.0.1:5580/ws`. A name is small letters, digits and dashes.
 
 #### Options
-- `--room <room>` (`list`, `on`, `off`, `set`, `power`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new; with `bring`, the room there.
+- `--room <room>` (`list`, `on`, `off`, `set`, `power`, `look`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new; with `bring`, the room there.
 - `--kind <light|plug|switch>` (`on`, `off`, `set`): What of the room (default: `light`).
 - `--level <1-100|+20>` (`set`): How bright, in percent, or by how much more. Less is `--level=-20`.
 - `--white <kelvin|word>` (`set`): How warm a white: `2700`, or `warm`, `neutral` or `cool`.

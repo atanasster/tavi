@@ -237,6 +237,23 @@ lights of that room and no other. A finger may do what the device may
 that does not answer says so, and one that did not do as it was told is shown as it was after
 five seconds.
 
+## All of it as one list
+
+`tavi home look` lists all that the home has, your own devices among it: each board of a device,
+each light, plug, switch, meter and sensor, and those that are one to say, such as the lights of a
+room. Under each is what it can be read for, set to and told to do:
+
+```bash
+tavi home look                          # all of it
+tavi home look --room kitchen           # what stands in the kitchen, and what is measured there
+tavi home look --format json            # each with its type, unit and bounds, for a program
+```
+
+A device of a kind that nobody wrote code for is in the list like any other: what it says of
+itself is enough. A member has in it what is theirs and everybody's: no room that is one person's
+and not theirs, no device of another person's, and of a light or a plug what it can be set to,
+not what it draws.
+
 ## Who may switch what
 
 | Who | Reads | Switches |

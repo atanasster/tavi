@@ -42,6 +42,10 @@ change behaviour or stored data.
 
 ### Added
 
+- **All that a home has, as one list.** `tavi home look` lists each board of your own devices, each thing and those that are one
+  to say, with what each can be read for, set to and told to do, and its type, unit and bounds with `--format json`
+  ([All of it as one list](docs/HOME.md#all-of-it-as-one-list)). A page asks the same with the `catalogue` request. A device of a
+  kind no code was written for is in it like any other.
 - **Lights, plugs and switches of any maker**, those that speak Matter, by the rooms and names of your home, with no maker's account:
   `tavi home add` with the code on the thing, then "turn the living room lights off" in a chat, or `tavi home off --room`. Sensors and
   buttons that speak it are added the same way. Tavi runs the server for them itself, and its keys are in `tavi backup`

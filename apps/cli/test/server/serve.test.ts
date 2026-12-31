@@ -32,6 +32,7 @@ const PROBES: Record<IpcCommand, unknown> = {
   door: { action: "status" },
   hardware: { action: "list" },
   things: { action: "list" },
+  catalogue: { action: "look" },
   recover: { taskId: "task-probe", generation: 1 },
   doctor: {},
   approvals: { action: "list" },

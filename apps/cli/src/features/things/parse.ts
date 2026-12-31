@@ -21,6 +21,7 @@ const HOME_ACTIONS = [
   "set",
   "undo",
   "power",
+  "look",
   "place",
   "room",
   "check",
@@ -59,6 +60,9 @@ Actions:
   power                      What the home draws now, and what it used today
                              and over the last seven days, by room and thing.
                              Only of those whose power is remembered
+  look                       All that the home has, your own devices among
+                             it: what each can be read for, set to and told
+                             to do
   place <id>                 Say what a thing is called, which room it is in
                              and what is plugged in there. One that waits
                              comes into the home by this
@@ -95,9 +99,10 @@ Actions:
                              runs already, such as ws://127.0.0.1:5580/ws
 
 Options:
-  --room <room>              (list, on, off, set, power) Of this room; (place) the
-                             room it is in, which is added when it is new;
-                             (bring) the room there. all is the whole home
+  --room <room>              (list, on, off, set, power, look) Of this room;
+                             (place) the room it is in, which is added when
+                             it is new; (bring) the room there. all is the
+                             whole home
   --kind <kind>              (on, off, set) What of the room: light, plug or
                              switch (default: light)
   --level <1-100|+20>        (set) How bright, in percent, or by how much more;
@@ -175,6 +180,7 @@ const FLAGS: Readonly<Record<HomeAction, readonly string[]>> = {
   set: ["--room", "--kind", ...Object.keys(SETS)],
   undo: [],
   power: ["--room"],
+  look: ["--room"],
   place: ["--room", "--name", "--holds", "--remember", "--whole"],
   room: ["--whose"],
   check: [],
@@ -196,7 +202,18 @@ const SWITCHES: Partial<Record<HomeAction, readonly string[]>> = {
 };
 /** What the one word after an action is; those that are not here take a name, and none is `null`. */
 const TAKES: Partial<Record<HomeAction, string | null>> = {
-  ...{ list: null, undo: null, power: null, check: null, find: null, "forget-wifi": null, place: "id", blink: "id", remove: "id" },
+  ...{
+    list: null,
+    undo: null,
+    power: null,
+    look: null,
+    check: null,
+    find: null,
+    "forget-wifi": null,
+    place: "id",
+    blink: "id",
+    remove: "id",
+  },
   ...{ bring: null, disconnect: null, connect: "address", broker: "address" },
   ...{ add: "code; one with spaces goes in quotes", server: "name and one address", replace: "id and one new id" },
 };

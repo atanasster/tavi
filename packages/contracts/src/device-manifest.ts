@@ -249,6 +249,8 @@ const ROOM_UNITS: Readonly<Record<(typeof ENV_QUANTITIES)[number], readonly stri
   noiseDb: ["dB", "dB[SPL]", "dBA", "dB(A)"],
   pressureHpa: ["hPa", "mbar"],
 };
+/** The unit that one of a room's quantities is kept in, as UCUM writes it; nothing for a quantity that is none of them. */
+export const roomUnitOf = (quantity: string): string | undefined => (isRoomQuantity(quantity) ? ROOM_UNITS[quantity][0] : undefined);
 /** Whether a figure in `unit` is one of `quantity` as it stands: 70 in `[degF]` is not 70 °C. */
 export const isRoomUnit = (quantity: (typeof ENV_QUANTITIES)[number], unit: string): boolean => ROOM_UNITS[quantity].includes(unit);
 

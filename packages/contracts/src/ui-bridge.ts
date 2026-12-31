@@ -194,6 +194,8 @@ export const UI_BRIDGE_COMMANDS = [
   "hardware",
   // Its lights, plugs, switches and meters.
   "things",
+  // All that it has, of devices and of things, as whoever asks may have it.
+  "catalogue",
 ] as const satisfies readonly IpcCommand[];
 export type UiBridgeCommand = (typeof UI_BRIDGE_COMMANDS)[number];
 

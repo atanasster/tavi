@@ -440,6 +440,7 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
     { room: roomName, trait: "onOff", value: false },
   ],
   "things undo": HOUSEHOLD,
+  "catalogue look": ({ lamp, roomName }) => [{}, { entry: `matter:home/${lamp}` }, { room: roomName }],
   // Who is told of which device is read in facts.test.ts.
   "hardware facts": () => [{ id: "nowhere" }],
   // Whose may be renamed, and who reads what one is for, is in purpose.test.ts.
@@ -453,7 +454,7 @@ const snapshotOf = ({ operationKey: _key, name: _name, conversationId: _chat, ..
 });
 
 /** The rows whose request is one, and is refused for what it says. */
-const REFUSED_FOR_WHAT_IT_SAYS = new Set(["artifacts upload", "things set"]);
+const REFUSED_FOR_WHAT_IT_SAYS = new Set(["artifacts upload", "things set", "catalogue look"]);
 
 /** Every action a member's row gives, as `command action`. */
 const memberActions = (): string[] =>

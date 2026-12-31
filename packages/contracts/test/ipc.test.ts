@@ -142,9 +142,11 @@ describe("IPC v2 constants", () => {
     // The devices served by name, changed at the terminal.
     expect(IPC_COMMANDS).toContain("hardware");
     expect(IPC_COMMANDS).toContain("things");
+    // All that it has, of devices and of things, as one list.
+    expect(IPC_COMMANDS).toContain("catalogue");
     // What a person's chats are called by each other.
     expect(IPC_COMMANDS).toContain("chats");
-    expect(IPC_COMMANDS).toHaveLength(55);
+    expect(IPC_COMMANDS).toHaveLength(56);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {
