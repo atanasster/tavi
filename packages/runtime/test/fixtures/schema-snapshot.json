@@ -2398,7 +2398,7 @@
       "type": "table",
       "name": "tavi_home_series",
       "tbl_name": "tavi_home_series",
-      "sql": "CREATE TABLE tavi_home_series (\n  series        INTEGER PRIMARY KEY,\n  workspace_id  TEXT NOT NULL,\n  sensor        TEXT NOT NULL,\n  kind          TEXT NOT NULL,\n  keep          TEXT NOT NULL,\n  until         INTEGER NOT NULL DEFAULT 0,\n  longest_ms    INTEGER NOT NULL DEFAULT 0,\n  second_ms     INTEGER NOT NULL DEFAULT 0,\n  followed_ms   INTEGER NOT NULL DEFAULT 0,\n  UNIQUE (workspace_id, sensor, kind)\n)"
+      "sql": "CREATE TABLE tavi_home_series (\n  series        INTEGER PRIMARY KEY,\n  workspace_id  TEXT NOT NULL,\n  sensor        TEXT NOT NULL,\n  kind          TEXT NOT NULL,\n  keep          TEXT NOT NULL,\n  until         INTEGER NOT NULL DEFAULT 0,\n  longest_ms    INTEGER NOT NULL DEFAULT 0,\n  second_ms     INTEGER NOT NULL DEFAULT 0,\n  followed_ms   INTEGER NOT NULL DEFAULT 0, counter INTEGER,\n  UNIQUE (workspace_id, sensor, kind)\n)"
     },
     {
       "type": "table",
@@ -3839,6 +3839,10 @@
       },
       {
         "migration_id": "0066_device_faults",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0067_home_counter",
         "applied_at": "<timestamp>"
       }
     ]
