@@ -7,11 +7,11 @@ Give Tavi the one thing it needs to answer you: a model. Pick a provider, give i
 
 ## 1. Start setup
 
-Run `tavi onboard`. It first asks which language Tavi speaks; press Enter to keep English. Then it opens on the model, the only step Tavi needs, and lists the providers: **OpenRouter** (one key for many models), **Ollama** on this computer, **Anthropic**, **OpenAI**, or **Another provider…** for any OpenAI-compatible endpoint.
+Run `tavi onboard`. It first asks which language Tavi speaks; press Enter to keep English. Then it asks who will use it here, just you or your household ([Add a person to your Tavi](add-a-person.md) comes later). Then it opens on the model, the only step Tavi needs, and lists the providers: **OpenRouter** (one key for many models), **Ollama** on this computer, **Anthropic**, **OpenAI**, **Another provider…** for any OpenAI-compatible endpoint, or **A model on another computer at home** ([Use a model on another computer at home](use-a-model-at-home.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/first-model/01-start-setup-dark.svg">
-  <img src="../../assets/use-cases/get-started/first-model/01-start-setup.svg" alt="tavi onboard: Welcome to Tavi, the Language / Език question with English chosen, Tavi needs one model to answer you, and the five providers with OpenRouter recommended">
+  <img src="../../assets/use-cases/get-started/first-model/01-start-setup.svg" alt="tavi onboard: Welcome to Tavi, the Language / Език question with English chosen, Who will use Tavi here with just me chosen, Tavi needs one model to answer you, and the providers with OpenRouter recommended">
 </picture>
 
 ## 2. Choose OpenRouter
@@ -48,7 +48,7 @@ Run `tavi onboard status`. The **Choose the model Tavi thinks with** line is tic
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/first-model/05-check-that-it-is-set-up-dark.svg">
-  <img src="../../assets/use-cases/get-started/first-model/05-check-that-it-is-set-up.svg" alt="tavi onboard status: Choose the model ticked, OpenRouter and the model verified; About you, Tasks, Channels, Keep it running and First idea still open">
+  <img src="../../assets/use-cases/get-started/first-model/05-check-that-it-is-set-up.svg" alt="tavi onboard status: Choose the model ticked, OpenRouter and the model verified; the other eight steps still open">
 </picture>
 
 ## 6. See the connection

@@ -21,12 +21,13 @@ walkGuide("get-started/first-model", {
   model: true,
   steps: {
     "start-setup": async (walk) => {
-      // The language comes first: Enter keeps English.
+      // The language comes first, then who will use Tavi here: Enter keeps English, and just
+      // the person. Answered, the second is not asked again by the runs below.
       const screen = await walk.terminal({
         title: "tavi onboard",
         args: ["onboard"],
         tty: true,
-        input: [{ until: "Език", wait: 30 }, { text: "\r" }, { wait: 6 }],
+        input: [{ until: "Език", wait: 30 }, { text: "\r" }, { until: "Who will use", wait: 30 }, { text: "\r" }, { wait: 6 }],
       });
       const text = screen.join("\n");
       for (const provider of ["OpenRouter (recommended)", "Ollama", "Anthropic", "OpenAI", "Another provider"])
