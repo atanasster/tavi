@@ -216,3 +216,15 @@ export const CYRILLIC_LATIN: Readonly<Record<string, string>> = {
   ќ: "kj",
   ѕ: "dz",
 };
+
+/** `all` by what `keyOf` says of each, in the order that each key came first. */
+export function groupedBy<One, Key>(all: Iterable<One>, keyOf: (one: One) => Key): Map<Key, One[]> {
+  const groups = new Map<Key, One[]>();
+  for (const one of all) {
+    const key = keyOf(one);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [one]);
+    else group.push(one);
+  }
+  return groups;
+}

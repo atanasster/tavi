@@ -115,7 +115,7 @@ const alike = (left: string, right: string): boolean => {
   return left === right || shared >= Math.max(3, Math.ceil(Math.max(left.length, right.length) * 0.6));
 };
 /** Those of `rooms` that may be meant by `said`: they fit it equally well, and no other fits it better. */
-function roomsSaid<Room extends Pick<HomeRoom, "name" | "picture">>(rooms: readonly Room[], said: string): readonly Room[] {
+export function roomsSaid<Room extends Pick<HomeRoom, "name" | "picture">>(rooms: readonly Room[], said: string): readonly Room[] {
   const asked = plain(said);
   if (asked === "") return [];
   const words = asked.split(" ");

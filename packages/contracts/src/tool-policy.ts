@@ -737,19 +737,22 @@ export const MESSAGING_HELD_TOOLS: readonly Pick<ToolRule, "toolPattern" | "argM
 ];
 
 /** What a member's chats are held back from: acting on Tavi's computer or a device beside it, and reading the home's devices. */
-export const MEMBER_HELD_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"] as const;
+export const MEMBER_HELD_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.*"] as const;
 /**
  * Those of them that, in the own chat of a device served by name, reach only what an admin let that device: its camera,
  * its screens, and the devices it has a permit for. There its permits decide, whoever's the device is.
  */
 export const DEVICE_CHAT_TOOLS: readonly (typeof MEMBER_HELD_TOOLS)[number][] = ["camera.*", "display.*", "devices.*"];
-/** And of the home's sensors, what an admin has it show: for one that is everybody's, as no member's chat reads them. */
-export const SHARED_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = [...DEVICE_CHAT_TOOLS, "home.sensors"];
+/**
+ * And of the home, for one that is everybody's: of its sensors what an admin has it show, and of its things what nobody has
+ * to be asked about (`careOf`). No member's own chat has either.
+ */
+export const SHARED_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = [...DEVICE_CHAT_TOOLS, "home.*"];
 /**
  * What Tavi's own device has, for the household it answers as: the cameras, screens, motors and sensors of the room it is
  * in and of the home. The computer's desktop is no part of it, nor are the devices served by name, whose permits it has none of.
  */
-export const OWN_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = ["camera.*", "display.*", "motion.*", "sensors.*", "home.sensors"];
+export const OWN_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = ["camera.*", "display.*", "motion.*", "sensors.*", "home.*"];
 
 /**
  * Shipped defaults. Every one of them can be overridden by an operator deny or

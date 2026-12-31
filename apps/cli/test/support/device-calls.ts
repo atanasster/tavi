@@ -21,6 +21,7 @@ import { afterEach, expect } from "vitest";
 
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
+import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { householdOf } from "./household.js";
 import { withDevices } from "./named-devices.js";
 
@@ -52,7 +53,7 @@ afterEach(async () => {
 });
 
 /** Has a tool do what `next` says, once in each turn, then says what came of it. */
-const usesTool = (requests: ModelRequest[], name: string, next: () => object): ModelPort => ({
+export const usesTool = (requests: ModelRequest[], name: string, next: () => object): ModelPort => ({
   stream: async (request): Promise<ModelOutcome> => {
     requests.push(request);
     const { attemptId, messages } = request;
@@ -112,6 +113,7 @@ export async function homeWith(
   motionController?: (directory: string) => string,
   /** Whose the devices are. Absent, nobody said: with accounts on, the household's. */
   whose?: string,
+  more: Partial<TaviRuntimeOptions> = {},
 ) {
   const directory = directories.create();
   const requests: ModelRequest[] = [];
@@ -124,7 +126,7 @@ export async function homeWith(
         await registry.describe(id, null, text);
         await registry.approve(id, null, sha256Hex(text));
       }),
-    runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false },
+    runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false, ...more },
     overrides: {
       modelOverride: modelFor(requests, next),
       ...(motionController === undefined ? {} : { motionController: motionController(directory) }),

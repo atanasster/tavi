@@ -57,6 +57,7 @@ const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
   service: true,
   device: true,
   sensor: true,
+  home: true,
   camera: true,
   display: true,
   remote: true,

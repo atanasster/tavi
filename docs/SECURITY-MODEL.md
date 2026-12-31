@@ -248,7 +248,7 @@ it: the limits below are on Tavi's own tools, not on such a server's.
 A member's agent has the tools an admin's has, except what reaches the computer
 Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
 `motion.*` and `sensors.*`, and what reads the home's devices and says who is
-in, `devices.*` and `home.sensors`, are denied, no rule lifts that, and a member's chat has its own working folder with
+in or changes the home, `devices.*` and `home.*`, are denied, no rule lifts that, and a member's chat has its own working folder with
 no folder of the computer attached. `reach.list` is theirs too, and lists only
 their chats, since a member's chats reach no device but as follows. One thing an admin may let a
 member have: of a device that says which faults it has, those alone, by the code
@@ -1394,7 +1394,10 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   may approve. It is
   never offered the motion, device display or sensor tools, nor a home camera, and
   is told of the home's sensors (`home.sensors`) only the kinds that a person lets
-  its screen show; its
+  its screen show. It is told which lights and plugs are on (`home.things`), not what
+  they draw, and may switch them (`home.set`): where others have accounts, only the
+  lights and the plugs that nobody has to be asked about, and never the whole home at
+  once ([HOME.md](HOME.md#when-tavi-asks-first)); its
   own device's camera an admin approved by its manifest, and another device's it
   reaches only where an admin let it, asked about unless that was `look`; whoever is in
   the room or writes in that chat can have it take a picture, which only a local

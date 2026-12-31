@@ -477,6 +477,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     approvals: "terminal",
     plug: "terminal",
   },
+  things: { list: "admin", set: "admin", undo: "admin", change: "admin" },
 };
 
 /**

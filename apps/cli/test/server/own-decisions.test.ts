@@ -72,7 +72,7 @@ describe("a person's own decisions", () => {
         .map(({ toolPattern }) => toolPattern);
     // Who is in, and what of the home is open, are the admins' to ask as well.
     expect([await denied(SAM), await denied("operator")]).toEqual([
-      ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"],
+      ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.*"],
       [],
     ]);
     // Let hear of the faults of one device, they have the tool that tells them, and no other of the devices.
@@ -88,7 +88,7 @@ describe("a person's own decisions", () => {
     const others = runtime.tools.list().flatMap(({ id }) => (id.startsWith("devices.") && id !== "devices.read" ? [id] : []));
     expect(held).toEqual(others);
     expect(others).toEqual(expect.arrayContaining(["devices.call", "devices.set", "devices.describe"]));
-    expect(await denied(SAM)).toContain("home.sensors");
+    expect(await denied(SAM)).toContain("home.*");
     await repositories.permits.set({ ...faults, can: [] }, "2026-05-01T10:00:00.000Z");
     const shown = await said(SAM, "put it on the countertop");
     expect(shown.outcome).toMatchObject({ status: "completed", finalText: expect.stringContaining("for its admins to use") });

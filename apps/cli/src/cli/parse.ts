@@ -45,6 +45,7 @@ import { parseSearch, type SearchCommandOptions } from "../features/search/parse
 import { parseService, type ServiceCommandOptions } from "../features/service/parse.js";
 import { parseDevice, type DeviceCliOptions } from "../features/device/parse.js";
 import { parseSensor, type SensorCliOptions } from "../features/sensor/parse.js";
+import { type HomeCliOptions, parseHome } from "../features/things/parse.js";
 import { parseCamera, type CameraCliOptions } from "../features/camera/parse.js";
 import { parseDisplay, type DisplayCliOptions } from "../features/display/parse.js";
 import { parseRemote, type RemoteCommandOptions } from "../features/remote/parse.js";
@@ -144,6 +145,7 @@ export interface ParsedCommand {
     | "device"
     | "sensor"
     | "camera"
+    | "home"
     | "display"
     | "remote"
     | "sandbox"
@@ -213,6 +215,7 @@ export interface ParsedCommand {
   readonly service?: ServiceCommandOptions;
   readonly device?: DeviceCliOptions;
   readonly sensor?: SensorCliOptions;
+  readonly home?: HomeCliOptions;
   readonly camera?: CameraCliOptions;
   readonly display?: DisplayCliOptions;
   readonly remote?: RemoteCommandOptions;
@@ -349,6 +352,7 @@ function parseCommand(command: string | undefined, rest: readonly string[]): Par
   if (command === "service") return parseService(rest);
   if (command === "device") return parseDevice(rest);
   if (command === "sensor") return parseSensor(rest);
+  if (command === "home") return parseHome(rest);
   if (command === "camera") return parseCamera(rest);
   if (command === "display") return parseDisplay(rest);
   if (command === "remote") return parseRemote(rest);

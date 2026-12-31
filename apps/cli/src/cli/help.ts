@@ -83,6 +83,7 @@ Usage:
   tavi remote connect <target>  Use the owner on another computer from this one, over SSH
   tavi sandbox <action>         Check the sandbox on this host, and set it up where it needs root once
   tavi device <action>          Set up and check a spoken device: its folder, models, microphone and speaker
+  tavi home [<action>]          Your home's lights, plugs and switches: what is on, and switching them (list, on, off, set, undo, place)
   tavi sensor <action>          What the sensors learned (review), telling Tavi you are busy (report), home sensors (source)
   tavi camera <action>          The home's own cameras Tavi may look through when asked (add, list, remove)
   tavi display <action>         Screens on your network that show the device (pair, list, remove, set)

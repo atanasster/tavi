@@ -18,3 +18,12 @@ export {
   type TemporaryDirectoryOptions,
 } from "./temporary.js";
 export { DEFAULT_WAIT_INTERVAL_MS, DEFAULT_WAIT_TIMEOUT_MS, delay, until, waitFor, waitForValue, type WaitOptions } from "./wait.js";
+export {
+  fakeLamp,
+  fakePlug,
+  fakeSwitch,
+  fakeThings,
+  THING_PROVIDER_KEEPS,
+  type FakeThings,
+  type ThingProviderTried,
+} from "./things.js";

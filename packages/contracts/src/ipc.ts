@@ -2,6 +2,7 @@ import { SharedWithSchema } from "./chat-members.js";
 import { DevicePayloadSchema } from "./device-ipc.js";
 import { DisplayPayloadSchema } from "./display-lan.js";
 import { ChannelsPayloadSchema } from "./channels-ipc.js";
+import { ThingsPayloadSchema } from "./things-ipc.js";
 import { UiPreferencesPayloadSchema } from "./ui-preferences.js";
 import { PluginsPayloadSchema } from "./plugin-registry.js";
 import { McpPayloadSchema } from "./mcp-ipc.js";
@@ -470,6 +471,7 @@ export const IPC_COMMANDS = [
   "hub",
   "door",
   "hardware",
+  "things",
 ] as const;
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
 
@@ -1429,6 +1431,7 @@ export const IpcCommandPayloadSchemas = {
   hub: HubPayloadSchema,
   door: DoorPayloadSchema,
   hardware: HardwarePayloadSchema,
+  things: ThingsPayloadSchema,
 } as const satisfies Record<IpcCommand, z.ZodType>;
 
 /** A payload as a sender may hold it: arrays it only reads may be `readonly`. */

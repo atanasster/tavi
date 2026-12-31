@@ -9,7 +9,7 @@ import type { DeviceCatalogs } from "../features/device/catalogs.js";
 import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceHolders } from "../features/device/holder.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
-import type { ReadChain } from "@tavi/contracts";
+import type { ReadChain, ThingProvider } from "@tavi/contracts";
 import type { DeviceChats, ReachedChat } from "../features/chats/reach.js";
 import type { LeaveInChat } from "../features/chats/leave.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
@@ -156,6 +156,8 @@ export interface TaviRuntimeOptions {
    * health sample with no model lifecycle sync.
    */
   readonly deviceProfile?: boolean;
+  /** The ways the lights, plugs and switches of the home come in by. */
+  readonly thingProviders?: readonly ThingProvider[];
   /** `--persistence-mode`: `worker` (default) runs SQLite/ownership in worker threads; `in-process` runs on the main thread. */
   readonly persistenceMode?: "worker" | "in-process";
   /** `--tool-profile`: override `tools.profile` (`full`, `compact` or `voice`) for this owner's lifetime. */

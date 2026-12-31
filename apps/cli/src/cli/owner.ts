@@ -279,7 +279,8 @@ type OwnerFamily =
   | "people"
   | "hub"
   | "door"
-  | "hardware";
+  | "hardware"
+  | "things";
 
 /**
  * An action with no IPC counterpart, under a live owner: refused with the

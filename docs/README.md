@@ -44,6 +44,7 @@ with the [README](../README.md) to install and run Tavi, then
 | [OPERATIONS](OPERATIONS.md) | The data directory, running the owner as a service, doctor, backups and storage |
 | [INSPECT](INSPECT.md) | `tavi inspect`: watching what the owner does, as ids and numbers |
 | [LOW-MEMORY](LOW-MEMORY.md) | Running Tavi on 2–4 GB SBCs and edge devices: `--low-memory`, `in-process` SQLite, `compact` tools, and Bun |
+| [HOME](HOME.md) | The lights, plugs, switches and meters of your home: rooms and names, what Tavi changes, when it asks first and who may switch what |
 | [DEVICE](DEVICE.md) | Tavi as a standalone spoken device: setting up a board, the fast intents it answers without a model, the device endpoint, taking turns and approving on the device, what its camera sees and how it moves |
 | [LINK](LINK.md) | What a small board and its server say to each other, for whoever writes a board's firmware: joining, the messages, the rules, and what Tavi serves of it today |
 | [JOIN](JOIN.md) | How a new board is brought into a home, byte by byte, for whoever writes a board's firmware or a program that adds boards: its setup code, the session that proves it, its network and its ticket |

@@ -447,6 +447,14 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return await sensorCliCommand(resolveCommand(parsed.sensor), io);
     }
+    case "home": {
+      const { homeCliCommand } = await import("./features/things/client.js");
+      if (parsed.home === undefined) {
+        io.stderr("home requires an action\n");
+        return EXIT.usage;
+      }
+      return await homeCliCommand(resolveCommand(parsed.home), io);
+    }
     case "camera": {
       const { cameraCliCommand } = await import("./features/camera/client.js");
       if (parsed.camera === undefined) {

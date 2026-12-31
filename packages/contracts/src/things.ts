@@ -32,7 +32,7 @@ export const isKindWord = (said: string): boolean =>
   Object.values(KIND_WORDS).some((kinds) => Object.values(kinds).some((words) => words.includes(said.trim().toLowerCase())));
 
 /**
- * What a person says is plugged into a plug, which decides how careful Tavi is with it. `alwaysOn`: a fridge,
+ * What a person says is plugged into a plug, which decides how careful Tavi is with it (`careOf`). `alwaysOn`: a fridge,
  * a freezer, a router, which are never to go off unasked.
  */
 export const PLUG_HOLDS = ["lamp", "screen", "charger", "alwaysOn", "heater", "pump", "other"] as const;
@@ -112,6 +112,41 @@ const KEPT: { readonly [Trait in SetTrait]: (value: PlainValue<Trait>) => ThingV
 export const plainOf = <Trait extends ThingTrait>(trait: Trait, value: ThingValue<Trait>): PlainValue<Trait> => PLAIN[trait](value);
 /** What a person or a model asks for, as the standard has it. */
 export const keptOf = <Trait extends SetTrait>(trait: Trait, value: PlainValue<Trait>): ThingValue<Trait> => KEPT[trait](value);
+
+/** Values of a trait that are the same thing to a person: what a lamp reports is what it rounded to. */
+const NEAR = 3;
+const HUES = BYTE_MAX + 1;
+export function isSameValue<Trait extends ThingTrait>(trait: Trait, one: ThingValue<Trait>, other: ThingValue<Trait>): boolean {
+  if (trait === "colorTemp") return Math.abs(Number(one) - Number(other)) <= Math.max(NEAR, Number(one) / 50);
+  if (trait !== "color") return trait === "onOff" ? one === other : Math.abs(Number(one) - Number(other)) <= (trait === "level" ? NEAR : 0);
+  const [a, b] = [one, other] as [ThingValue<"color">, ThingValue<"color">];
+  const apart = Math.abs(a.hue - b.hue);
+  // Hue goes round. With hardly any colour in it, it is no hue at all.
+  const hues = Math.min(a.saturation, b.saturation) <= NEAR ? 0 : Math.min(apart, HUES - apart);
+  return hues <= NEAR && Math.abs(a.saturation - b.saturation) <= NEAR;
+}
+
+/**
+ * How careful Tavi is before it sets something: `free` asks nobody, `once` until a person says that it is always allowed for
+ * that one, `each` asks every time.
+ */
+export type ThingCare = "free" | "once" | "each";
+interface Careful {
+  readonly kind: ThingKind;
+  readonly holds?: PlugHolds | undefined;
+}
+const FREE_HOLDS: ReadonlySet<PlugHolds> = new Set(["lamp", "screen", "charger"]);
+/** What starts to heat or to pump is asked about, and what is to stay on before it stops. */
+export function careOf({ kind, holds }: Careful, trait: SetTrait, value: ThingValue): ThingCare {
+  if (kind === "light") return "free";
+  const isOff = trait === "onOff" && value === false;
+  if (holds === "alwaysOn") return isOff ? "each" : "free";
+  if (holds === "heater" || holds === "pump") return isOff ? "free" : "each";
+  return holds !== undefined && FREE_HOLDS.has(holds) ? "free" : "once";
+}
+/** What is said of a room, or of the whole home, does not mean this one. */
+export const isLeftOut = ({ holds }: Careful, trait: SetTrait, value: ThingValue): boolean =>
+  holds === "alwaysOn" && trait === "onOff" && value === false;
 
 /** The part of a thing that has a trait, as its way in names it: an outlet of a strip, or a plug's meter beside its switch. */
 export const ThingPartNameSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
@@ -208,7 +243,7 @@ export interface ThingProvider {
   add(secret: ThingSecret, says: (stage: ThingAddStage) => void, signal: AbortSignal): Promise<ThingAdded>;
   /** Tells of its things until `signal`, reconnecting by itself. */
   start(hears: ThingHears, signal: AbortSignal): Promise<void>;
-  /** Sends one value to all of these at once. */
+  /** Sends one value to all of these at once. A lamp that is off is lit by a level, a white or a colour. */
   set<Trait extends SetTrait>(
     to: readonly { readonly id: string; readonly part: string }[],
     trait: Trait,

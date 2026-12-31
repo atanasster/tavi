@@ -627,6 +627,8 @@ const NO_ROW: Readonly<Record<string, readonly string[]>> = {
     "devices.describe",
     "devices.read",
     "devices.set",
+    "home.set",
+    "home.things",
     "messaging.send_to",
     "reach.list",
     "routines.add_target",

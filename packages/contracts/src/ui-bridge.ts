@@ -192,6 +192,8 @@ export const UI_BRIDGE_COMMANDS = [
   "hub",
   // The home's own small devices: an admin's, but for which of them may approve, which is the terminal's.
   "hardware",
+  // Its lights, plugs, switches and meters.
+  "things",
 ] as const satisfies readonly IpcCommand[];
 export type UiBridgeCommand = (typeof UI_BRIDGE_COMMANDS)[number];
 
@@ -219,7 +221,7 @@ export const UiOwnerAnswerSchema = z.object({
 export type UiOwnerAnswer = z.infer<typeof UiOwnerAnswerSchema>;
 
 /** What may be asked at `UI_ASK_PATH`: what the phone app does, and nothing that is answered in more than one message. */
-export const UI_ASK_COMMANDS = ["hardware"] as const satisfies readonly UiBridgeCommand[];
+export const UI_ASK_COMMANDS = ["hardware", "things"] as const satisfies readonly UiBridgeCommand[];
 
 /** `POST UI_ASK_PATH`'s body. */
 export const UiAskRequestSchema = z.strictObject({ command: z.enum(UI_ASK_COMMANDS), payload: z.unknown() });

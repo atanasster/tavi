@@ -38,7 +38,7 @@ import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle }
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { takeOverFormerMarks, uiPreferencesCommand } from "../features/ui/preferences.js";
 import type { Door } from "../features/door/owner.js";
-import { accountHolders, accountsAreOn } from "../features/hub/mode.js";
+import { accountHolders, accountsAreOn, mayAdminister } from "../features/hub/mode.js";
 import type { UnitJoiner } from "../features/join/owner.js";
 import type { Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
@@ -191,6 +191,10 @@ import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
 import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boards.js";
 import { changeHome, deviceRooms, type HomeChange } from "../features/sensor/change-home.js";
+import { THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../features/things/ids.js";
+import { asDescribed } from "../features/things/keep.js";
+import { createHomeThings, type HomeThings } from "../features/things/owner.js";
+import { registerThingsTools } from "../features/things/tools.js";
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
 import type { HomePartDependencies } from "../features/device/home-part.js";
 import { statesNow, type StateNow } from "../features/sensor/states.js";
@@ -256,7 +260,10 @@ import {
   parseCommandPayload,
   RESERVED_OPERATION_KEY_MESSAGE,
   DEFAULT_WORKSPACE_ID,
+  type Home,
   type HomePlaces,
+  type InvocationContext,
+  type ThingProvider,
   placesOf,
   HOUSEHOLD_PRINCIPAL_ID,
   DEVICES_READ_TOOL_ID,
@@ -1051,6 +1058,7 @@ export async function serve(
         return { ...watched, settings };
       },
     });
+    openHomeThings(runtime, state, runtimeOptions.thingProviders ?? []);
     const rate = createCallRate();
     registerDeviceSetTool(runtime.tools, { reach, rate, settings: settingsOf(runtime) });
     registerReachTools(
@@ -1332,6 +1340,9 @@ export async function serve(
       ...(runtime.devices.list().length > 0 ? [DEVICES_READ_TOOL_ID] : []),
       // Offered further only where a person named the home's sensors, and lets the device say something of them.
       ...(runtime.tools.has(HOME_TOOL_ID) ? [HOME_TOOL_ID] : []),
+      // Offered further only in a home with a light or a plug.
+      THINGS_TOOL_ID,
+      THINGS_SET_TOOL_ID,
     ]);
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
@@ -1562,6 +1573,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "hub",
   "door",
   "hardware",
+  "things",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -3165,6 +3177,59 @@ function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () =>
   });
 }
 
+/** The home of the target workspace as it was read last, with all that is in it. */
+const wholeHomes = new WeakMap<TaviRuntime, Home>();
+const homeThings = new WeakMap<TaviRuntime, HomeThings>();
+function homeThingsOf(runtime: TaviRuntime): HomeThings {
+  let things = homeThings.get(runtime);
+  if (things === undefined) {
+    things = createHomeThings({ monotonicMs, warn: (message, fields) => runtime.logger.warn(message, fields) });
+    homeThings.set(runtime, things);
+  }
+  return things;
+}
+
+/** Hears of the home's lights and plugs by each way in there is, and lets chats read and change them. */
+function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: readonly ThingProvider[]): void {
+  const { workspaceId } = state.target;
+  const things = homeThingsOf(runtime);
+  const attached = providers.map((provider) => things.attach(provider));
+  state.shutdown.signal.addEventListener("abort", () => void Promise.all(attached.map(async (leave) => await leave())), { once: true });
+  // What one can do may be another thing after its maker's update.
+  things.onChange(() => {
+    const home = wholeHomes.get(runtime);
+    if (home === undefined || asDescribed(home, things.described) === home) return;
+    void changeHome(homeChangeOf(runtime, workspaceId, "device"), (now) => (now === undefined ? now : asDescribed(now, things.described)))
+      .then(async () => await refreshSensorSources(runtime, state))
+      .catch((error: unknown) => runtime.logger.warn("what a thing can do could not be written down", { error: errorMessage(error) }));
+  });
+  registerThingsTools(runtime.tools, {
+    things,
+    asker: async (asking) => {
+      const home = wholeHomes.get(runtime);
+      if (home === undefined || asking.workspaceId !== workspaceId) return undefined;
+      const { deviceId, principalId } = asking;
+      const area = deviceId === undefined ? undefined : runtime.devices.get(deviceId)?.area;
+      const { repositories } = runtime.store.asPort();
+      const isShared = !(await mayAdminister(runtime.store, repositories.people, workspaceId, principalId));
+      return {
+        home,
+        ...(area === undefined || area === null ? {} : { here: area }),
+        isShared,
+        // What a room draws says when somebody is in: a device tells what a person lets it show, and so does this
+        // computer's own speaker where it answers for the household.
+        tellsPower: deviceId === undefined && !isShared,
+      };
+    },
+    deviceOf: async (context) => await deviceOfTurn(runtime, context),
+  });
+}
+/** The device whose own chat a turn is of, or whose chat it is a worker of. */
+async function deviceOfTurn(runtime: TaviRuntime, { chatTaskId, runId }: InvocationContext): Promise<string | undefined> {
+  const chat = await runtime.store.asPort().repositories.tasks.get(chatTaskId ?? runId);
+  return chat === undefined ? undefined : deviceOfChat(chat);
+}
+
 /** Once any sensor is read, the model may read the whole world state (`sensors.snapshot`); with none, it is not offered. */
 function offerSnapshotTool(runtime: TaviRuntime): void {
   if (loadedSensorHub(runtime) === undefined || runtime.tools.has(SENSORS_SNAPSHOT_TOOL_ID)) return;
@@ -3188,6 +3253,8 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
   const on = await sensorsOn(runtime);
   const home = settings.home === undefined ? undefined : placesOf(settings.home);
+  if (settings.home === undefined) wholeHomes.delete(runtime);
+  else wholeHomes.set(runtime, settings.home);
   if (on && home !== undefined) namedHomes.set(runtime, home);
   else namedHomes.delete(runtime);
   // Before anything is read, so that the first reading is written down too.
@@ -3206,10 +3273,7 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   if (on && home !== undefined && !runtime.tools.has(HOME_TOOL_ID))
     registerHomeTool(runtime.tools, {
       screens: homeScreensOf(runtime),
-      deviceOf: async (context) => {
-        const chat = await runtime.store.asPort().repositories.tasks.get(context.chatTaskId ?? context.runId);
-        return chat === undefined ? undefined : deviceOfChat(chat);
-      },
+      deviceOf: async (context) => await deviceOfTurn(runtime, context),
       fresh: async (sensors) => await homeLiveOf(runtime).fresh(sensors),
       now: () => Date.parse(runtime.clock.now()),
     });
@@ -5993,6 +6057,21 @@ async function dispatchCommand(
     "sign-in": async (value) => await (await accountsOf(state)).people.signIn(value, { connection, requestId }),
     hub: async (value) => await (await accountsOf(state)).people.reach(value, caller),
     door: async (value) => await (await doorOf(runtime, state)).command(value, { caller, connection, requestId }),
+    things: async (value) => {
+      const { thingsCommand } = await import("../features/things/command.js");
+      return await thingsCommand(
+        {
+          things: homeThingsOf(runtime),
+          home: async () => (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.home,
+          changeHome: async (edit) => {
+            await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), edit);
+            await refreshSensorSources(runtime, state);
+          },
+          by: `${caller.via} ${actorOf(caller)}`,
+        },
+        value,
+      );
+    },
     hardware: async (value) => {
       const [{ hardwareCommand }, { homePart }, { homeWatches }] = await Promise.all([
         import("../features/device/hardware.js"),

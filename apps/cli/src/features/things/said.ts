@@ -1,0 +1,138 @@
+import {
+  isThingTrait,
+  plainOf,
+  type Home,
+  type HomeThing,
+  type PlainValue,
+  type ThingNow,
+  type ThingsList,
+  type ThingTrait,
+  type ThingValue,
+} from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
+import type { CoreT } from "@tavi/contracts/locales/core";
+
+import { namesOf, thingsOf } from "./meant.js";
+import { isColored, type HomeThings } from "./owner.js";
+
+/** How things are, in the units and the words that people use. */
+
+/** What a thing is set to, on the card a person decides by. */
+export function stateWords(t: CoreT, trait: ThingTrait, value: ThingValue): string {
+  switch (trait) {
+    case "onOff":
+      return t(value === true ? "approval.home.on" : "approval.home.off");
+    case "colorTemp":
+      return `${String(plainOf("colorTemp", value as number))} K`;
+    case "color": {
+      const { hue, saturation } = plainOf("color", value as ThingValue<"color">);
+      return t("approval.home.color", { hue: String(hue), saturation: String(saturation) });
+    }
+    case "level":
+      return `${String(plainOf("level", value as number))}%`;
+    default:
+      return String(plainOf(trait, value as number));
+  }
+}
+
+/** A person reads no more of a watt than its tenth, and of a kilowatt-hour its hundredth. */
+const DIGITS: Partial<Record<ThingTrait, number>> = { power: 1, energy: 2, voltage: 0, current: 2 };
+const inWords = (trait: ThingTrait, value: PlainValue): PlainValue => {
+  const digits = DIGITS[trait];
+  return typeof value === "number" && digits !== undefined ? Number(value.toFixed(digits)) : value;
+};
+
+/** What each value is called where a model reads it, by its unit. */
+const FIELDS: Readonly<Record<ThingTrait, string>> = {
+  onOff: "on",
+  level: "levelPercent",
+  colorTemp: "whiteKelvin",
+  color: "color",
+  power: "watts",
+  energy: "kWh",
+  voltage: "volts",
+  current: "amperes",
+};
+/** How something is that does not answer, for a model to say. */
+const NOT_THERE = {
+  away: "does not answer now: it may be switched off at the wall. What it says here is how it was",
+  down: "cannot be reached now. What it says here is how it was",
+  gone: "was taken out where it came from",
+  unknown: "has not been heard of since Tavi started",
+} as const;
+
+const isMeasured = (trait: ThingTrait): boolean => trait === "power" || trait === "energy" || trait === "voltage" || trait === "current";
+
+/** One thing as a model reads it. `tellsPower`: whether whoever asks may be told what it draws. */
+export function toldOf(
+  things: Pick<HomeThings, "said" | "state">,
+  thing: HomeThing,
+  name: string,
+  tellsPower: boolean,
+): Record<string, unknown> {
+  const values = new Map<string, PlainValue[]>();
+  for (const { is, part = "" } of thing.has) {
+    if (!isThingTrait(is) || is === "voltage" || is === "current" || (isMeasured(is) && !tellsPower)) continue;
+    const said = things.said(thing.id, part, is);
+    // A lamp in white has the hue it had last.
+    if (is === "color" && !isColored(said?.value as ThingValue<"color"> | undefined)) continue;
+    if (said !== undefined) values.set(FIELDS[is], [...(values.get(FIELDS[is]) ?? []), inWords(is, plainOf(is, said.value))]);
+  }
+  const state = things.state(thing.id);
+  return {
+    name,
+    kind: thing.kind,
+    ...definedOnly({ holds: thing.holds }),
+    // One with several outlets says each, in their order.
+    ...Object.fromEntries([...values].map(([field, all]) => [field, all.length === 1 ? all[0] : all])),
+    ...(state === "there" ? {} : { note: NOT_THERE[state] }),
+  };
+}
+
+/** The home's things as a page and the terminal read them, with those that nobody placed yet. */
+export function listOf(things: HomeThings, home: Home | undefined): ThingsList {
+  const nowOf = (
+    id: string,
+    has: readonly { readonly part: string; readonly trait: ThingTrait; readonly mireds?: readonly [number, number] | undefined }[],
+  ): ThingNow["has"] =>
+    has.map(({ part, trait, mireds }) => {
+      const said = things.said(id, part, trait);
+      return {
+        ...{ part, trait },
+        ...(said === undefined ? {} : { value: inWords(trait, plainOf(trait, said.value)) }),
+        // The most mireds are the fewest kelvin.
+        ...(mireds === undefined ? {} : { kelvin: [plainOf("colorTemp", mireds[1]), plainOf("colorTemp", mireds[0])] as [number, number] }),
+      };
+    });
+  return {
+    rooms: (home?.rooms ?? []).map(({ name, also }) => ({ name, ...definedOnly({ also }) })),
+    down: things.down().map(({ by }) => by),
+    things: [
+      ...(home === undefined ? [] : thingsOf(home)).map((thing): ThingNow => {
+        const { id, kind, name, foreign, room, holds, has } = thing;
+        return {
+          ...{ id, kind, state: things.state(id) },
+          ...definedOnly({ name, foreign, room, holds, maker: things.described(id)?.maker }),
+          has: nowOf(
+            id,
+            has.flatMap(({ part = "", is, mireds }) => (isThingTrait(is) ? [{ part, trait: is, mireds }] : [])),
+          ),
+        };
+      }),
+      ...things.brought(home).map(
+        ({ id, kind, title, maker, has }): ThingNow => ({
+          ...{ id, kind, isNew: true, state: things.state(id) },
+          ...(title === undefined ? {} : { name: title, foreign: true }),
+          ...definedOnly({ maker }),
+          has: nowOf(id, has),
+        }),
+      ),
+    ],
+  };
+}
+
+/** What each of `home` is called where nobody reads a model's names: a person sees their maker's too. */
+export const shownNames = (home: Home): ReadonlyMap<string, string> => {
+  const told = namesOf(home);
+  return new Map(thingsOf(home).map(({ id, name }) => [id, name ?? told.get(id) ?? id]));
+};

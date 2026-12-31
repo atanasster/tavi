@@ -64,6 +64,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi sandbox`](#tavi-sandbox)
   - [`tavi service`](#tavi-service)
   - [`tavi device`](#tavi-device)
+  - [`tavi home`](#tavi-home)
   - [`tavi sensor`](#tavi-sensor)
   - [`tavi chats`](#tavi-chats)
   - [`tavi hub`](#tavi-hub)
@@ -129,6 +130,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi browser history` / `close` / `clear-profile` / `recipes` / `site-notes` / `live` | Browser sessions of the last 30 days (`--live` for open ones) / close one, or every one whose task ended (`--inactive`) / forget the workspace's browser profile / the steps that last led to results on each site (`--forget <host>`, `--forget-all`) / the operator's site notes, each off until turned on / write a task's live view frames to a folder as JPEGs |
 | `tavi sandbox` | Check the sandbox on this host, and set it up where it needs root once |
 | `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker, or simulate one ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
+| `tavi home` | Your home's lights, plugs, switches and meters: what is on, switching them, naming them and saying which room they are in ([HOME.md](HOME.md)) |
 | `tavi sensor` | What a spoken device's sensors learned of your answers (`review`), to accept or reset ([DEVICE.md](DEVICE.md#what-the-device-sees)); telling Tavi from your own automation that you are busy (`report`); the home systems it reads sensors from (`source`); which sensor is what in the home, for a device's screen (`place`, `room`); which readings are remembered (`history`); and what is comfortable (`comfortable`) |
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
@@ -3491,6 +3493,34 @@ tavi device <action> [options]
 - `--data-dir <path>`: Data directory.
 
 `test-mic` and `test-speaker` need Linux and `alsa-utils` (refused elsewhere, exit `4`).
+
+---
+
+### `tavi home`
+
+The lights, plugs, switches and meters of your home, whoever made them ([HOME.md](HOME.md)), from the running owner. A room and a thing go by the names you gave them.
+
+```bash
+tavi home [<action>] [options]
+```
+
+#### Actions
+- `list`: What there is, by room, and how each is; those that wait for a room come last, with their id. It is what `tavi home` alone does.
+- `on [<name>]`, `off [<name>]`: Switch one thing, or with `--room` the lights of a room. It waits two seconds for each to say that it did it, prints what became of each, and exits 1 where one did not.
+- `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
+- `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
+- `place <id>`: Say what a thing is called, which room it is in and what is plugged in there. One that waits comes into the home by this.
+
+#### Options
+- `--room <room>` (`list`, `on`, `off`, `set`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new.
+- `--kind <light|plug|switch>` (`on`, `off`, `set`): What of the room (default: `light`).
+- `--level <1-100|+20>` (`set`): How bright, in percent, or by how much more. Less is `--level=-20`.
+- `--white <kelvin|word>` (`set`): How warm a white: `2700`, or `warm`, `neutral` or `cool`.
+- `--color <word>` (`set`): `red`, `orange`, `yellow`, `green`, `turquoise`, `blue`, `purple` or `pink`.
+- `--name <name>` (`place`): What you call it, at most 32 characters.
+- `--holds <what>` (`place`): What is plugged in: `lamp`, `screen`, `charger`, `alwaysOn` (a fridge, a router), `heater`, `pump` or `other` ([When Tavi asks first](HOME.md#when-tavi-asks-first)).
+- `--format <text|json>`: Output format.
+- `--data-dir <path>`: Data directory.
 
 ---
 

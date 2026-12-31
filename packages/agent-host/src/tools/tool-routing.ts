@@ -382,6 +382,9 @@ export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
   "weather.forecast",
   // Offered once a person named the home's sensors: "how is the bedroom?" is one step.
   "home.sensors",
+  // Offered in a home with a light or a plug: "turn the hall off" is one step.
+  "home.things",
+  "home.set",
   // Offered on a device whose screen has pages: "take that Bitcoin thing away" is one step.
   "screen.pages",
   // Offered to a chat that may read a device, or can write to another chat: it is told which in each step's note, which a
