@@ -5,7 +5,7 @@ import type { ThingSecret } from "@tavi/contracts";
 import type { WritableCredentialStore } from "../credentials/store.js";
 
 /** The home's Wi-Fi, once a person ticks that it is to be kept for the next light: with what the door keeps, and told to nobody. */
-type Wifi = NonNullable<ThingSecret["wifi"]>;
+type Wifi = NonNullable<Extract<ThingSecret, { readonly code: string }>["wifi"]>;
 export interface KeptWifi {
   get(): Promise<Wifi | undefined>;
   keep(wifi: Wifi): Promise<void>;

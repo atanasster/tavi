@@ -11,6 +11,8 @@ function ranges(...entries: readonly string[]): (address: string) => boolean {
   return (address) => isIP(address) !== 0 && list.check(address, isIP(address) === 4 ? "ipv4" : "ipv6");
 }
 
+/** Whether an address is in this one range: "192.168.1.0/24". */
+export const isWithin = (range: string): ((address: string) => boolean) => ranges(range);
 /** Whether an address is one of these, however it is written. */
 export const isOneOf = (addresses: readonly string[]): ((address: string) => boolean) =>
   ranges(...addresses.map((address) => `${address}/${isIP(address) === 4 ? "32" : "128"}`));
@@ -27,3 +29,6 @@ export const isHomeNetwork = ranges("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/
 export const isUniqueLocal = ranges("fc00::/7");
 /** Addresses good on one cable or Wi-Fi only. */
 export const isLinkLocal = ranges("169.254.0.0/16", "fe80::/10");
+/** On the home's own network, or a cable to this computer. Not what is further away, a tailnet's computers with it: whoever asks would reach it as this computer does. */
+export const isNear = (address: string): boolean =>
+  !isTailnet(address) && (isHomeNetwork(address) || isUniqueLocal(address) || isLinkLocal(address));

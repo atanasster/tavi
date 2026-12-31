@@ -3255,8 +3255,8 @@ const homesRead = new WeakSet<TaviRuntime>();
 /** Why what `caller` asks waits for their password again: nothing, for one who gave it lately, or who is at the host. */
 const unprovenOf =
   (state: DispatchState, caller: Caller) =>
-  async (password: string | undefined): Promise<IpcRefusal | undefined> =>
-    caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined;
+  async (password: string | undefined, leavesMs?: number): Promise<IpcRefusal | undefined> =>
+    caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password, leavesMs) : undefined;
 
 /** What the owner has of the home's lights, plugs and sensors while it runs. */
 interface OpenThings {

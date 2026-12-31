@@ -46,7 +46,7 @@ const START: Partial<Record<ThingTrait, ThingValue>> = {
 };
 const LIGHTING: ReadonlySet<SetTrait> = new Set(["level", "colorTemp", "color"]);
 
-/** `waiting`: what is not added yet, by its code. */
+/** `waiting`: what is not added yet, by its code, or by the passcode of one that a phone hands over. */
 export function fakeThings(
   id: string,
   things: readonly ThingDescription[],
@@ -81,8 +81,8 @@ export function fakeThings(
       Object.values(waiting).flatMap((thing) =>
         all.has(thing.id) ? [] : [{ key: thing.id, by: "network" as const, ...(thing.title === undefined ? {} : { title: thing.title }) }],
       ),
-    add: async ({ code, wifi }, saysStage, signal) => {
-      const thing = waiting[code];
+    add: async (secret, saysStage, signal) => {
+      const thing = waiting["code" in secret ? secret.code : String(secret.handed.passcode)];
       if (thing === undefined) return { ok: false, stage: "finding", why: "notFound" };
       for (const stage of ["securing", "joining", "finishing"] as const) {
         await delay(5);
@@ -91,7 +91,7 @@ export function fakeThings(
       }
       all.set(thing.id, thing);
       tells(thing);
-      return { ok: true, things: [thing], ...(wifi === undefined ? {} : { byWifi: true }) };
+      return { ok: true, things: [thing], ...("code" in secret && secret.wifi !== undefined ? { byWifi: true } : {}) };
     },
     start: async (its, signal) => {
       hears = its;

@@ -1,7 +1,7 @@
 import { hostname, networkInterfaces } from "node:os";
 
 import { runCommand } from "../doctor/board.js";
-import { isHomeNetwork, isTailnet, isUniqueLocal } from "../../shared/address-ranges.js";
+import { isHomeNetwork, isNear, isOneOf, isTailnet, isUniqueLocal, isWithin } from "../../shared/address-ranges.js";
 
 /** The addresses this computer is reached at on a home network: what the hub listens on, and what a person is told. */
 
@@ -28,6 +28,21 @@ const NO_NEIGHBOURS = "255.255.255.255";
 
 /** Whether an address may be served on: the page is plain http, so one the internet reaches is not. */
 export const isPrivateAddress = (address: string): boolean => isHomeNetwork(address) || isUniqueLocal(address) || isTailnet(address);
+
+/**
+ * Whether something else may be at `address` on the home's own networks, which may be several. An IPv6 that the internet knows
+ * is one of them only beside one of this computer's.
+ */
+export function isBeside(address: string, { interfaces }: Pick<HostAddresses, "interfaces"> = HOST_ADDRESSES): boolean {
+  const all = Object.entries(interfaces());
+  if (isOneOf(all.flatMap(([, entries]) => (entries ?? []).map((one) => one.address)))(address)) return false;
+  if (isNear(address)) return true;
+  const own = all.flatMap(([name, entries]) => (INNER_INTERFACE.test(name) ? [] : (entries ?? [])));
+  return (
+    !isTailnet(address) &&
+    own.some(({ cidr, family, internal }) => family === "IPv6" && !internal && cidr !== null && isWithin(cidr)(address))
+  );
+}
 
 /** This computer's addresses on home networks, in the order it lists them. */
 export function homeAddresses(host: HostAddresses): readonly string[] {

@@ -16,6 +16,7 @@ import { BRIDGE, CODE, houses } from "../../support/house-of-things.js";
 /** What a page and `tavi home` ask of the owner to add a thing, find out which one it is, and let go of it. */
 
 const house = houses();
+const refusedWith = (key: string) => ({ ok: false, error: { code: "INVALID_INPUT", i18n: { key: `error.${key}` } } });
 
 describe("before a thing is added", () => {
   it("one thing is said that this computer lacks, and nothing is started for it", async () => {
@@ -43,11 +44,14 @@ describe("before a thing is added", () => {
     kept.asks = true;
     for (const payload of [
       { action: "add", code: CODE },
+      { action: "checks", toAdd: true },
       { action: "remove", id: "fake:home/1" },
       { action: "replace", id: "fake:home/1", by: "fake:home/5" },
     ] as const)
       expect(await ask(payload)).toMatchObject({ ok: false, error: { code: IPC_PASSWORD_NEEDED } });
     expect(fake.removed).toEqual([]);
+    expect(await ask({ action: "checks" })).toMatchObject({ ok: true });
+    expect(await ask({ action: "checks", toAdd: true, password: "right" })).toMatchObject({ ok: true });
     expect(await ask({ action: "add", code: CODE, password: "right" })).toMatchObject({ ok: true });
   });
 });
@@ -111,6 +115,17 @@ describe("a new thing", () => {
     expect(await result({ action: "stop", job })).toMatchObject({ how: "failed", why: "stopped" });
     expect(await ask({ action: "adding", job: "another" })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect((await result<ThingsAdding>({ action: "add", code: CODE })).how).toBe("going");
+  });
+
+  it("that a phone put on the network is let in by where it is, on the home's own network alone", async () => {
+    const { ask, fake, result } = await house();
+    const add = vi.spyOn(fake.provider, "add");
+    const code = { passcode: 20_202_021, address: "192.168.1.40" };
+    expect(await ask({ action: "add", code: { ...code, address: "8.8.8.8" } })).toMatchObject(refusedWith("home.notAtHome"));
+    expect(await ask({ action: "add", code, wifi: "kept" })).toMatchObject(refusedWith("home.hasNetwork"));
+    expect(add).not.toHaveBeenCalled();
+    expect((await result<ThingsAdding>({ action: "add", code })).how).toBe("going");
+    expect(add.mock.calls[0]?.[0]).toEqual({ handed: code });
   });
 
   it("that is not there says where it stopped", async () => {

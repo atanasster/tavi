@@ -244,6 +244,8 @@ export const things = {
   "error.home.behindBridge":
     "{id} came by a bridge, which would bring it here again. Replace it in the bridge's own app, and the new one comes here from there",
   "error.home.notAlike": "Those two are not of one kind, so one cannot stand for the other",
+  "error.home.hasNetwork": "It is on the network already: leave out the Wi-Fi",
+  "error.home.notAtHome": "That is not on your home's network. Put the phone on the home's Wi-Fi, and add it again",
   "error.home.noWifiKept": "No Wi-Fi is kept here. Give its name and its password",
   "error.home.badOrigin": "A sign-in comes back to Tavi's own page, and this is no page's address",
   "error.home.badHomeAssistant":

@@ -80,12 +80,14 @@ export interface SignIns {
   readonly check: (person: Person, password: string) => Promise<"wrong" | { readonly waitMs: number } | { readonly stored: string }>;
   /**
    * Whether whoever is at a sign-in is still its person: they gave their password lately, or give it now. `needed` when it
-   * was a while ago and none is given, `ended` when they are signed in there no more.
+   * was a while ago and none is given, `ended` when they are signed in there no more. With `leavesMs` it holds for that long
+   * from now, for what cannot ask later.
    */
   readonly confirm: (
     signInId: string,
     person: Person,
     password: string | undefined,
+    leavesMs?: number,
   ) => Promise<"confirmed" | "needed" | "wrong" | "ended" | { readonly waitMs: number }>;
   /** Whose live sign-in this is. */
   readonly whose: (signInId: string) => string | undefined;
@@ -304,11 +306,11 @@ export async function openSignIns(options: SignInsOptions): Promise<SignIns> {
     endAll,
     check,
     whose: (signInId) => live.get(signInId)?.personId,
-    confirm: async (signInId, person, password) => {
+    confirm: async (signInId, person, password, leavesMs = 0) => {
       const one = live.get(signInId);
       if (one === undefined) return "ended";
       const since = now() - one.provenAt;
-      if (since >= 0 && since < PROVEN_MS) return "confirmed";
+      if (since >= 0 && since < PROVEN_MS - leavesMs) return "confirmed";
       if (password === undefined) return "needed";
       const checked = await check(person, password);
       if (checked === "wrong" || "waitMs" in checked) return checked;

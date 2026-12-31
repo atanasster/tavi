@@ -2,7 +2,7 @@ import type { NetworkInterfaceInfo } from "node:os";
 
 import { describe, expect, it } from "vitest";
 
-import { homeAddresses, homeName, isPrivateAddress } from "../../src/features/hub/addresses.js";
+import { homeAddresses, homeName, isBeside, isPrivateAddress } from "../../src/features/hub/addresses.js";
 import { viaOf } from "../../src/server/peer.js";
 
 const at = (address: string, internal = false, netmask = "255.255.255.0"): NetworkInterfaceInfo =>
@@ -47,6 +47,26 @@ describe("the addresses of a computer on a home network", () => {
       "study.local",
     ])
       expect(isPrivateAddress(address), address).toBe(false);
+  });
+
+  it("have beside them what a router's own numbers say, and an internet's only within this computer's own", () => {
+    const own = { ...at("2001:db8:1:2::20"), cidr: "2001:db8:1:2::20/64" };
+    const tunnel = { ...at("2001:db8:9::1"), cidr: "2001:db8:9::1/64" };
+    const here = host({ lo0: [{ ...at("::1", true), cidr: "::1/128" }], en0: [own], utun3: [tunnel] });
+    for (const address of ["192.168.7.4", "fe80::9", "fd00::4", "2001:db8:1:2::beef"]) expect(isBeside(address, here), address).toBe(true);
+    for (const address of [
+      "2001:db8:1:3::4",
+      "2001:db8:9::4",
+      "203.0.113.9",
+      "127.0.0.1",
+      "::1",
+      "224.0.0.1",
+      "study.local",
+      "fd7a:115c:a1e0::5",
+      "100.64.0.7",
+      own.address,
+    ])
+      expect(isBeside(address, here), address).toBe(false);
   });
 
   it("go with the name the network finds it by, when its own can be one", async () => {

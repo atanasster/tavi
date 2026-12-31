@@ -45,7 +45,7 @@ async function server({ hasBluetooth = true, isSeen = false, commissions = [answ
         if (command === "server_info") return answers({ bluetooth_enabled: hasBluetooth });
         if (command === "parse_onboarding_payload") return answers({ type: "manual", short_discriminator: 15 });
         if (command === "discover_commissionable_nodes") return answers(isSeen ? [{ long_discriminator: 3840 }] : []);
-        if (command === "commission_with_code") return commissions[Math.min(tries++, commissions.length - 1)] ?? answers(null);
+        if (command.startsWith("commission_")) return commissions[Math.min(tries++, commissions.length - 1)] ?? answers(null);
         return answers(null);
       };
       const what = now();
@@ -99,6 +99,17 @@ describe("a new thing", () => {
     const { add } = await server({ isSeen: true });
     expect(await add(WIFI)).not.toHaveProperty("byWifi");
     expect(await (await server()).add()).not.toHaveProperty("byWifi");
+  });
+
+  it("that a phone put on the network is let in by its number there, tried once more, and said not to be found where nothing answers", async () => {
+    const handed = { handed: { passcode: 20_202_021, address: "192.168.1.40" } };
+    const { add, asked } = await server({ commissions: [refuses(1, "other"), answers(lamp(7))] });
+    expect(await add(handed)).toMatchObject({ ok: true });
+    const said = asked.filter(({ command }) => /^(commission|parse|discover)/u.test(command));
+    const args = { setup_pin_code: 20_202_021, filter_type: 0, ip_addr: "192.168.1.40", discovery_timeout_s: 30 };
+    expect(said).toEqual(Array.from({ length: 2 }, () => ({ command: "commission_on_network", args })));
+    const nowhere = await server({ commissions: [refuses(1, "not-discovered")] });
+    expect(await nowhere.add(handed)).toEqual({ ok: false, stage: "finding", why: "notFound" });
   });
 
   it("is given no Wi-Fi where it could not be reached to take it", async () => {

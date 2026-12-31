@@ -222,11 +222,16 @@ export type ThingAdded =
   | { readonly ok: true; readonly things: readonly ThingDescription[]; readonly byWifi?: true }
   | { readonly ok: false; readonly stage: ThingAddStage; readonly why: ThingAddFail };
 
-/** What a new thing is let in by. The home's Wi-Fi is given only for one that is on no network yet. */
-export interface ThingSecret {
-  readonly code: string;
-  readonly wifi?: { readonly name: string; readonly password: string };
+/** One that a phone brought onto the home's network itself: the number that lets the home in, good for some minutes, and where it is there. */
+export interface ThingHandedOver {
+  readonly passcode: number;
+  readonly address: string;
 }
+
+/** What a new thing is let in by. The home's Wi-Fi is given only for one that is on no network yet. */
+export type ThingSecret =
+  | { readonly code: string; readonly wifi?: { readonly name: string; readonly password: string } }
+  | { readonly handed: ThingHandedOver };
 
 /** Why something was not sent to a thing. */
 export const THING_REFUSALS = ["down", "gone", "notThere", "cannot", "failed"] as const;

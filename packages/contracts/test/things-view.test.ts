@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { homeNameOf } from "../src/home-sensors.js";
 import { canvasCoreEnglish } from "../src/locales/core-canvas.js";
-import type { PowerSum, ThingNow } from "../src/things-ipc.js";
+import { ThingsPayloadSchema, type PowerSum, type ThingNow } from "../src/things-ipc.js";
 import {
   bringing,
   isListToCheck,
@@ -125,5 +125,16 @@ describe("the list of what another system has", () => {
 
   it("stays where it came from, but for what Tavi let in itself", () => {
     expect([LAMP.id, "mqtt:home/0x17", "matter:home/1"].map(staysElsewhere)).toEqual([true, true, false]);
+  });
+});
+
+describe("a light that a phone hands over", () => {
+  const takes = (code: object): boolean => ThingsPayloadSchema.safeParse({ action: "add", code }).success;
+
+  it("is named by its number and an address, and by no name that somebody else could answer to", () => {
+    const code = { passcode: 20_202_021, address: "192.168.1.40" };
+    expect([takes(code), takes({ ...code, address: "fd00::4" })]).toEqual([true, true]);
+    for (const wrong of [{ address: "study.local" }, { address: "fe80::1%en0" }, { passcode: 0 }, { passcode: 99_999_999 }])
+      expect(takes({ ...code, ...wrong }), JSON.stringify(wrong)).toBe(false);
   });
 });

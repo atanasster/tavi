@@ -6,6 +6,7 @@ import {
   type ThingAddStage,
   type ThingCandidate,
   type ThingDescription,
+  type ThingHandedOver,
   type ThingHears,
   type ThingProvider,
   type ThingRefusal,
@@ -63,12 +64,16 @@ const COMMAND_MS = 2_000;
 const FIND_MS = 15_000;
 /** Bluetooth, the home's network and the thing's own start may each take half a minute. */
 const ADD_MS = 180_000;
+/** The server tries half a minute at the address that it is given, and then looks this long for what takes the number: twice both are within `ADD_MS`. */
+const LOOKS_S = 30;
 /** The server gives up by itself some time after nobody waits any more. */
 const SETTLES_MS = 420_000;
 const REMOVE_MS = 30_000;
 const BLINK_S = 10;
 /** A lamp goes there in so many tenths of a second, rather than at a stroke. */
 const FADE = 3;
+/** No other mark of a thing than its passcode, which is good at one alone. */
+const ANY_THAT_WAITS = 0;
 /** The Wi-Fi that one new thing is given is kept under this name while it is added, and taken out after. */
 const WIFI = "tavi-adding";
 
@@ -375,17 +380,24 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
   /** Has the server bring one in. What still comes in after nobody waits for it is let go of: a person was told that it did not. */
   const commissioned = async (
     over: MatterWire,
-    code: string,
+    by: string | ThingHandedOver,
     hasWifi: boolean,
     stops: Promise<"stops">,
     onSeen: () => void,
   ): Promise<Commissioned> => {
     let isAtIt = true;
-    const looked = sees(over, code, () => {
+    const seen = (): void => {
       if (isAtIt) onSeen();
-    });
-    const how = { code, network_only: !hasWifi, ...(hasWifi ? { wifi_credentials_id: WIFI } : {}) };
-    const went = over.ask("commission_with_code", how, addMs + SETTLES_MS, onNode).then<Commissioned, Commissioned>(
+    };
+    const looked = typeof by === "string" ? sees(over, by, seen) : Promise.resolve(true);
+    const [command, how] =
+      typeof by === "string"
+        ? ["commission_with_code", { code: by, network_only: !hasWifi, ...(hasWifi ? { wifi_credentials_id: WIFI } : {}) }]
+        : [
+            "commission_on_network",
+            { setup_pin_code: by.passcode, filter_type: ANY_THAT_WAITS, ip_addr: by.address, discovery_timeout_s: LOOKS_S },
+          ];
+    const went = over.ask(command, how, addMs + SETTLES_MS, onNode).then<Commissioned, Commissioned>(
       // One that was on the network before had no use for it.
       async (node) => ({ node, byWifi: hasWifi && (await looked) === false }),
       (error: unknown) => ({ error }),
@@ -417,9 +429,11 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
         };
       });
     },
-    add: async ({ code: typed, wifi }, says, signal): Promise<ThingAdded> => {
+    add: async (secret, says, signal): Promise<ThingAdded> => {
+      const wifi = "code" in secret ? secret.wifi : undefined;
       // People type the digits as they are printed, in groups.
-      const code = /^[\d\s-]+$/u.test(typed) ? typed.replace(/[\s-]/gu, "") : typed.trim();
+      const typed = (code: string): string => (/^[\d\s-]+$/u.test(code) ? code.replace(/[\s-]/gu, "") : code.trim());
+      const by = "code" in secret ? typed(secret.code) : secret.handed;
       let stage: ThingAddStage = "finding";
       const goes = (to: ThingAddStage): void => {
         if (stage === to || signal.aborted) return;
@@ -443,7 +457,7 @@ export function createMatterProvider(options: MatterProviderOptions): MatterProv
         }
         // One in five of the tries of this server failed for no reason that was found, and the next was well.
         for (let isLast = false; ; isLast = true) {
-          const end = await commissioned(over, code, wifi !== undefined, stops, () => goes("securing"));
+          const end = await commissioned(over, by, wifi !== undefined, stops, () => goes("securing"));
           if (end === "stops" || end === "late") return ends("failed");
           if ("node" in end) {
             goes("finishing");

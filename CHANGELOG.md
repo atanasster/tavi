@@ -55,6 +55,8 @@ change behaviour or stored data.
   needs for it, names each stage and what is likely when one fails, and has the thing blink before it asks for its room and name.
   Settings → **Home devices** and the phone list each room's lights and plugs with switches. Setup has a new step, **Add your lights**.
   In a terminal, `tavi home check`, `replace` and `forget-wifi`, and `--keep-wifi` to keep the Wi-Fi for the next one.
+- **A new light comes in by the phone's own page**, from the phone app: the phone finds it and gives it the Wi-Fi, so Tavi's computer
+  needs no Bluetooth and never hears the password ([your home](docs/HOME.md)).
 - **"Kitchen lights off" is done at once, with no model**, typed, sent from a channel or said to a device: whatever is plainly one
   command about your lights and plugs, or a question whether they are on. All else is the model's, as before. In English for now
   ([your home](docs/HOME.md#plain-sentences-without-a-model)).

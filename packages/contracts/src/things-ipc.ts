@@ -58,16 +58,25 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   /** Whose a room is: `household` for everybody's, or a person's id or name. What switches in one person's room is theirs and the admins' alone. */
   z.strictObject({ action: z.literal("room"), room: said, whose: z.string().trim().min(1).max(128) }),
   /** Whether this computer can bring things in: the first of `THING_CHECKS` that fails. Where none does, what speaks to them is started, which the first time takes a while. */
-  z.strictObject({ action: z.literal("checks") }),
+  z.strictObject({
+    action: z.literal("checks"),
+    /** Whoever is about to add with the phone's own page is asked for their password now, where adding asks for it: that page covers the app's. */
+    toAdd: z.literal(true).optional(),
+    password: AskedAgainSchema,
+  }),
   /** What waits to be added now, as far as this computer can see. `quiet`: nothing is started for it. */
   z.strictObject({ action: z.literal("find"), quiet: z.literal(true).optional() }),
   /**
    * Begins to add what has this code, the one in digits or what its QR code says; one at a time. The Wi-Fi is for one that is on
    * no network: said now, and kept for the next one where `keep` says so and this one came in by it; or the one that was `kept`.
+   * A phone that brought it onto the network itself may have no code, but its `passcode` and its address there.
    */
   z.strictObject({
     action: z.literal("add"),
-    code: z.string().trim().min(1).max(256),
+    code: z.union([
+      z.string().trim().min(1).max(256),
+      z.strictObject({ passcode: z.number().int().min(1).max(99_999_998), address: z.union([z.ipv4(), z.ipv6()]) }),
+    ]),
     wifi: z
       .union([
         z.strictObject({ name: z.string().min(1).max(32), password: z.string().max(64), keep: z.literal(true).optional() }),

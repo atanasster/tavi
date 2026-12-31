@@ -13,7 +13,7 @@ import {
 import { clientNamed, openUnitJoin, type UnitJoin } from "@tavi/joining";
 import { NODE_JOIN } from "@tavi/joining/node";
 
-import { isHomeNetwork, isLinkLocal, isOneOf, isTailnet, isUniqueLocal } from "../../shared/address-ranges.js";
+import { isNear, isOneOf } from "../../shared/address-ranges.js";
 import { createAskers, type AskedUnit, type Asker } from "./askers.js";
 import { openHttpCarrier } from "./http-carrier.js";
 import { findUnits, type FindUnits, type UnitPlace } from "./nearby.js";
@@ -69,10 +69,6 @@ export interface UnitJoiner {
     ticket: () => Promise<JoinTicket>,
   ) => Promise<HardwareJoin>;
 }
-
-/** On the home's own network, or a cable to this computer. Not what is further away, a tailnet's computers with it: whoever asks would reach it as this computer does. */
-const isNear = (address: string): boolean =>
-  !isTailnet(address) && (isHomeNetwork(address) || isUniqueLocal(address) || isLinkLocal(address));
 
 /** An address, with a port or without: `192.168.1.40`, `192.168.1.40:80`, `[fd00::1]:80`. */
 export function readUnitPlace(at: string): UnitPlace | undefined {

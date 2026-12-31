@@ -227,6 +227,18 @@ describe("ending one", () => {
   });
 });
 
+it("asks for the password early where it has to hold for a while yet", async () => {
+  const { signIns, admin, pass } = await household();
+  const { id } = await signedIn(signIns);
+  const TEN = HOUR / 6;
+  pass(TEN);
+  expect(await signIns.confirm(id, await admin(), undefined)).toBe("confirmed");
+  expect(await signIns.confirm(id, await admin(), undefined, TEN)).toBe("needed");
+  expect(await signIns.confirm(id, await admin(), PASSWORD, TEN)).toBe("confirmed");
+  pass(TEN);
+  expect(await signIns.confirm(id, await admin(), undefined)).toBe("confirmed");
+});
+
 it("stores a password again at today's cost once it is typed", async () => {
   const { signIns, people } = await household();
   // "password" as an older, cheaper hash.

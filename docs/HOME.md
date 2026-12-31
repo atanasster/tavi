@@ -42,8 +42,13 @@ Bluetooth, and needs your Wi-Fi: `--wifi <name>` asks for the password, gives it
 thing, and forgets it. Only where you say so, with `--keep-wifi` or **Remember it for the next
 one**, is it kept for the next, once this one came in by it: with Tavi's other secrets on its
 computer, and shown to nobody. `--kept-wifi` uses it and `tavi home forget-wifi` deletes it. Tavi has
-Bluetooth on Linux, through the system's own service. Elsewhere add a new thing in its maker's app
-first and share it from there.
+Bluetooth on Linux, through the system's own service. Elsewhere add a new thing with the phone app,
+or in its maker's app first and share it from there.
+
+The phone app can add a new one with no Bluetooth on Tavi's computer. It opens the phone's own
+page, on an iPhone from iOS 17 on and on Android from 8.1 on with Google Play services: the phone
+finds the thing, gives it the Wi-Fi that the phone is on, and hands it to Tavi, which never hears
+the Wi-Fi's password. The phone has to be on your home's network.
 
 A thing needs a network with IPv6, inside the home only, which also passes on what is said to
 everybody on it. Tavi looks at both before it begins, and says the first that is missing.

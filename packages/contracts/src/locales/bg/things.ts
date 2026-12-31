@@ -241,6 +241,8 @@ export const things = {
   "error.home.behindBridge":
     "{id} е дошло през мост и той ще го доведе отново. Смени го в приложението на моста и новото ще дойде тук оттам",
   "error.home.notAlike": "Двете не са от един вид и едното не може да замести другото",
+  "error.home.hasNetwork": "То вече е в мрежата: не подавай Wi-Fi",
+  "error.home.notAtHome": "Това не е в домашната мрежа. Свържи телефона с домашния Wi-Fi и го добави пак",
   "error.home.noWifiKept": "Тук не е запазена Wi-Fi мрежа. Дай името и паролата ѝ",
   "error.home.badOrigin": "Входът се връща на собствената страница на Tavi, а това не е адрес на страница",
   "error.home.badHomeAssistant":

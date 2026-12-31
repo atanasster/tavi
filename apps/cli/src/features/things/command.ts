@@ -19,6 +19,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { CoreT } from "@tavi/contracts/locales/core";
 
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
+import { isBeside } from "../hub/addresses.js";
 import { takerMeant } from "../hub/takers.js";
 import type { ThingAdding } from "./adding.js";
 import { adminsAlone, undoMeant } from "./asking.js";
@@ -62,13 +63,15 @@ export interface ThingsCommandDependencies {
   /** What the page that a sign-in comes back to is written in. */
   readonly words: () => Promise<CoreT>;
   readonly wifi: KeptWifi;
-  /** Why an admin gives their password again before something is let into the home, or out of it: nothing, for one who gave it lately. */
-  readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
+  /** Why an admin gives their password again before something is let into the home, or out of it: nothing, for one who gave it so lately that it holds for `leavesMs` more. */
+  readonly unproven: (password: string | undefined, leavesMs?: number) => Promise<IpcRefusal | undefined>;
   /** The model that puts what is noticed of the home into words, where it runs somewhere else. */
   readonly wordedBy: () => Promise<ThingsList["wordedBy"]>;
 }
 /** How long one looks for new things at most. */
 const FIND_WITHIN_MS = 30_000;
+/** How long a person may take on the phone's own page, under which nothing can ask for their password. */
+const PHONES_PAGE_MS = 10 * 60_000;
 
 const endsOf = (
   home: Home,
@@ -223,6 +226,8 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
         await changeHome((home) => thingsChanged(home, payload.things, things.described));
         return await listNow();
       case "checks": {
+        const refused = payload.toAdd === true ? await unproven(payload.password, PHONES_PAGE_MS) : undefined;
+        if (refused !== undefined) return refused;
         const failed = await checks();
         // It says why it could not be started, where that is what is wrong.
         if (failed === undefined) await matter.own();
@@ -239,13 +244,17 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
         const refused = await unproven(payload.password);
         if (refused !== undefined) return refused;
         const { code, wifi: asked } = payload;
+        if (typeof code !== "string") {
+          if (asked !== undefined) return refuseKeyed("INVALID_INPUT", "error.home.hasNetwork");
+          if (!isBeside(code.address)) return refuseKeyed("INVALID_INPUT", "error.home.notAtHome");
+        }
         const given = asked === "kept" ? await kept.get() : asked;
         if (asked === "kept" && given === undefined) return refuseKeyed("NOT_FOUND", "error.home.noWifiKept");
         const wifi = given === undefined ? undefined : { name: given.name, password: given.password };
         const isToKeep = typeof asked === "object" && asked.keep === true;
         const job = adding.add(
           await matter.own(),
-          { code, ...definedOnly({ wifi }) },
+          typeof code === "string" ? { code, ...definedOnly({ wifi }) } : { handed: code },
           // Only once something came in by it: one that needed none says nothing of a password that was mistyped.
           isToKeep && wifi !== undefined ? async ({ byWifi }) => void (byWifi === true && (await kept.keep(wifi))) : undefined,
         );

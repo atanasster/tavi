@@ -61,8 +61,8 @@ export interface PeopleOwner {
    * with an account reads their chats, so it takes what a link for a new password takes.
    */
   readonly refusedToSpeakFor: (principalId: string, caller: Caller, password: string | undefined) => Promise<IpcRefusal | undefined>;
-  /** Why what an admin asks on a page waits for their password again: nothing, for one who gave it lately. */
-  readonly refusedUntilProven: (caller: Caller, password: string | undefined) => Promise<IpcRefusal | undefined>;
+  /** Why what an admin asks on a page waits for their password again: nothing, for one who gave it so lately that it holds for `leavesMs` more. */
+  readonly refusedUntilProven: (caller: Caller, password: string | undefined, leavesMs?: number) => Promise<IpcRefusal | undefined>;
   /** A `hub` request; what changes how Tavi is reached, an admin who signed in a while ago gives their password again for. */
   readonly reach: (payload: HubPayload, caller: Caller) => Promise<IpcAnswer<HubStatus>>;
   readonly signIn: (
@@ -98,18 +98,23 @@ export function createPeopleOwner({
       : (await people.list(workspaceId)).find((person) => person.primary);
 
   /** Why what an admin asks is not done until they give their password: nothing, for one who did lately, or at the host. */
-  const unproven = async (caller: Caller, asking: Person, password: string | undefined): Promise<IpcRefusal | undefined> => {
+  const unproven = async (
+    caller: Caller,
+    asking: Person,
+    password: string | undefined,
+    leavesMs?: number,
+  ): Promise<IpcRefusal | undefined> => {
     if (caller.via !== "sign-in") return undefined;
-    const confirmed = await signIns.confirm(caller.signInId, asking, password);
+    const confirmed = await signIns.confirm(caller.signInId, asking, password, leavesMs);
     if (confirmed === "confirmed") return undefined;
     if (confirmed === "ended") return refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded");
     if (confirmed === "needed") return refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain");
     return confirmed === "wrong" ? refuseKeyed("NOT_AUTHORIZED", "error.people.wrongCurrentPassword") : waitRefusal(confirmed.waitMs);
   };
   /** Why what an admin asks on a page waits for their password again. */
-  const refusedUntilProven = async (caller: Caller, password: string | undefined): Promise<IpcRefusal | undefined> => {
+  const refusedUntilProven = async (caller: Caller, password: string | undefined, leavesMs?: number): Promise<IpcRefusal | undefined> => {
     const asking = await personOf(caller);
-    return asking === undefined ? refuseKeyed("NOT_FOUND", "error.people.noAccounts") : await unproven(caller, asking, password);
+    return asking === undefined ? refuseKeyed("NOT_FOUND", "error.people.noAccounts") : await unproven(caller, asking, password, leavesMs);
   };
   /** Somebody with an account that may be changed, or why not. The main admin's may not: there is always one who can mend the rest. */
   const changeable = async (personId: string, action: "role" | "remove" | "reset-link"): Promise<Person | IpcRefusal> => {
