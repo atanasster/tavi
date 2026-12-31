@@ -71,6 +71,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     file: "packages/builtin/sandbox/test/egress-directory.test.ts",
     reason: "the proxy's folder is held private by its mode and its owner's uid",
   },
+  {
+    file: "tests/docs-session-data-dir.test.ts",
+    reason: "a guide walk's stand-ins for launchctl and systemctl are shell scripts, and Windows has neither",
+  },
 ];
 
 /**

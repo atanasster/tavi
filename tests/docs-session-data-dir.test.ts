@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 
+import { needsPosix } from "@tavi/test-support";
 import { expect, it } from "vitest";
 
 import { env, withDataDir } from "../scripts/docs/session.mjs";
@@ -29,7 +30,7 @@ it("adds the data directory before the arguments another program gets", () => {
   ]);
 });
 
-it.skipIf(process.platform === "win32").each(["launchctl", "systemctl"])("sets up no service on the computer by its %s", (manager) => {
+it.skipIf(needsPosix(import.meta.url)).each(["launchctl", "systemctl"])("sets up no service on the computer by its %s", (manager) => {
   const { status, stderr } = spawnSync(manager, ["print", "gui/0/none"], { env, encoding: "utf8" });
   expect([status, stderr]).toEqual([1, "no services in a walk\n"]);
 });

@@ -1,4 +1,5 @@
-import { HOME_NAME_MAX, HOME_ROOM_ALSO_MAX, isKindWord, type ThingsList } from "@tavi/contracts";
+import { HOME_NAME_MAX, HOME_ROOM_ALSO_MAX, type ThingsList } from "@tavi/contracts";
+import { isKindWord } from "@tavi/contracts/thing-words";
 
 import { useSetting } from "../../hooks/use-setting.js";
 import { translateCore } from "../../lib/i18n.js";

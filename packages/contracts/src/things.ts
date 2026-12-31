@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import type { HomeMeasure, HomeSensorFact, HomeSensorKind } from "./home-sensors.js";
-import type { Locale } from "./i18n.js";
 
 /**
  * What others made and a home has: lights, plugs, switches and meters. What one can do is said in the words of the
@@ -11,26 +10,6 @@ import type { Locale } from "./i18n.js";
 
 export const THING_KINDS = ["light", "plug", "switch", "meter", "sensor"] as const;
 export type ThingKind = (typeof THING_KINDS)[number];
-
-/** What people call each kind, by language: said of a room, such a word would be taken for the things in it. */
-export const KIND_WORDS: Readonly<Record<Locale, Readonly<Record<ThingKind, readonly string[]>>>> = {
-  en: {
-    light: ["light", "lights", "lamp", "lamps", "lighting"],
-    plug: ["plug", "plugs", "outlet", "outlets", "socket", "sockets"],
-    switch: ["switch", "switches"],
-    meter: ["meter", "meters"],
-    sensor: ["sensor", "sensors"],
-  },
-  bg: {
-    light: ["лампа", "лампата", "лампи", "лампите", "светлина", "светлината", "светлини", "светлините", "осветление", "осветлението"],
-    plug: ["контакт", "контакта", "контактът", "контакти", "контактите"],
-    switch: ["ключ", "ключа", "ключът", "ключове", "ключовете"],
-    meter: ["електромер", "електромера", "електромерът", "електромери"],
-    sensor: ["сензор", "сензора", "сензорът", "сензори", "сензорите"],
-  },
-};
-export const isKindWord = (said: string): boolean =>
-  Object.values(KIND_WORDS).some((kinds) => Object.values(kinds).some((words) => words.includes(said.trim().toLowerCase())));
 
 /**
  * What a person says is plugged into a plug, which decides how careful Tavi is with it (`careOf`). `alwaysOn`: a fridge,

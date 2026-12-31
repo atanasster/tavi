@@ -1,11 +1,12 @@
 import { HOME_POWER, type Home, type HomeHistoryStretch, type HomeThing, placesOf } from "@tavi/contracts";
 import { homeOf, homeRememberedOf } from "@tavi/sensors";
-import { fakePlug, fakeThings } from "@tavi/test-support";
+import { delay, fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createHomeThings } from "../../../src/features/things/owner.js";
 import { stretchesTogether } from "../../../src/features/things/power-sums.js";
 import { createRoomPower, withRoomPower } from "../../../src/features/things/room-power.js";
+import { plugId as ID, plugWith } from "../../support/plugs.js";
 
 /** What a room draws as one more reading of it, from the meters that are in it. */
 
@@ -14,15 +15,11 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
 });
 
-const ID = (n: number): string => `fake:home/${String(n)}`;
-const plug = (n: number, more: Partial<HomeThing> = {}): HomeThing => ({
-  ...{ id: ID(n), kind: "plug", room: "Kitchen", name: `plug ${String(n)}` },
-  has: [
-    { part: "1", is: "onOff" },
-    { part: "2", is: "power" },
-  ],
-  ...more,
-});
+const METER: HomeThing["has"] = [
+  { part: "1", is: "onOff" },
+  { part: "2", is: "power" },
+];
+const plug = (n: number, more?: Partial<HomeThing>): HomeThing => plugWith(METER, n, more);
 const homeWith = (...things: HomeThing[]): Home => ({
   rooms: [
     { id: "r1", name: "Kitchen" },
@@ -125,7 +122,7 @@ describe("what a screen shows of it", () => {
       clock.ms += 1_000;
       fake.says(ID(1), "2", "power", milliwatts);
       // Whoever looks is told a quarter of a second later at most.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await delay(300);
       return told;
     };
     expect(await says(1_500_000)).toBe(1);

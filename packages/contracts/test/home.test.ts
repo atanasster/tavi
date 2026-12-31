@@ -4,7 +4,6 @@ import {
   homeHistoryKept,
   HOME_ROOMS_MAX,
   HomeSchema,
-  isKindWord,
   keptOf,
   metersMoved,
   movedRooms,
@@ -18,6 +17,7 @@ import {
   withPlaces,
   type Home,
 } from "../src/index.js";
+import { isKindWord } from "../src/thing-words.js";
 
 const HOME: Home = {
   rooms: [

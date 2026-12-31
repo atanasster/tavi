@@ -10,7 +10,6 @@ import {
   HomeThingIdSchema,
   homeFactOf,
   homeShowOf,
-  isKindWord,
   isOtherKind,
   isThingTrait,
   newPlace,
@@ -18,6 +17,7 @@ import {
   partSensorId,
   placeCalled,
   placesOf,
+  saidName,
   type Home,
   type HomeComfortable,
   HomeComfortableSchema,
@@ -28,6 +28,7 @@ import {
   type HomeThing,
   type NamedSensor,
 } from "@tavi/contracts";
+import { isKindWord } from "@tavi/contracts/thing-words";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { EXIT } from "../../cli/exit.js";
@@ -107,7 +108,11 @@ function editedRoom(home: Home, edit: HomeEdit): Home {
     return { ...home, rooms: others };
   }
   const name = nameOf("--rename", edit.rename) ?? before.name;
-  const { also, taken } = namesKept(others, name, edit.also?.flatMap((one) => nameOf("--also", one) ?? []) ?? before.also ?? []);
+  const typed = edit.also?.flatMap((one) => nameOf("--also", one) ?? []);
+  // One of its other names that is its name now is no other name; one typed beside it does not fit.
+  if (typed?.some((one) => saidName(one) === saidName(name)) === true)
+    throw new Refused(`${JSON.stringify(name)} is its own name: it does not fit --also too`);
+  const { also, taken } = namesKept(others, name, typed ?? before.also ?? []);
   if (also.length > HOME_ROOM_ALSO_MAX) throw new Refused(`a room has at most ${String(HOME_ROOM_ALSO_MAX)} other names`);
   if (taken !== undefined) throw new Refused(`${JSON.stringify(taken.name)} is the room ${JSON.stringify(taken.room)} already`);
   const { also: _also, ...rest } = before;

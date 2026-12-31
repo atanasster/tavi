@@ -229,8 +229,11 @@ function described(manifest: DeviceManifest): Described {
 }
 export const MANIFEST_CLUSTERS_MESSAGE =
   "each type, element and value is one that the clusters know, and none that a type must have is missing";
-/** The same shape with all of that held to it. */
-export const DeviceManifestSchema = ManifestShapeSchema.refine((manifest) => described(manifest).ok, MANIFEST_CLUSTERS_MESSAGE);
+/** The same shape with all of that held to it. Marked pure: a bundle that reads no manifest leaves out it and the clusters. */
+export const DeviceManifestSchema = /* @__PURE__ */ ManifestShapeSchema.refine(
+  (manifest) => described(manifest).ok,
+  MANIFEST_CLUSTERS_MESSAGE,
+);
 
 /** Whether a reading's quantity is one the server already keeps for a room. */
 export const isRoomQuantity = (quantity: string): quantity is (typeof ENV_QUANTITIES)[number] =>

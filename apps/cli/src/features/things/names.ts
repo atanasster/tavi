@@ -1,13 +1,5 @@
-import {
-  deviceKey,
-  KIND_WORDS,
-  togetherAs,
-  type Home,
-  type HomePicture,
-  type HomePlace,
-  type HomeThing,
-  type ThingKind,
-} from "@tavi/contracts";
+import { deviceKey, togetherAs, type Home, type HomePicture, type HomePlace, type HomeThing, type ThingKind } from "@tavi/contracts";
+import { KIND_WORDS } from "@tavi/contracts/thing-words";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { groupedBy } from "@tavi/contracts/util";
 

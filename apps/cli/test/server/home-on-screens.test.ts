@@ -23,6 +23,7 @@ import {
   type HomePage,
   HomePageSchema,
   type ModelRequest,
+  type ThingProvider,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
@@ -110,6 +111,33 @@ const spoken = new WeakMap<readonly DeviceHome[], readonly string[]>();
 const devices = new WeakMap<readonly DeviceHome[], IpcClient>();
 /** What the sidecar of a watcher is answered of a chart. */
 const charts = new WeakMap<readonly DeviceHome[], (ask: HomeChartAsk) => Promise<HomeChart>>();
+
+/** An owner on `directory` that says all it logs in `logged`, and `tavi` as a person of its home types it. */
+async function ownerOf(
+  directory: string,
+  {
+    logged,
+    model,
+    ...more
+  }: {
+    readonly logged: string[];
+    readonly model: ReturnType<typeof createFixtureModel>;
+    readonly thingProviders?: readonly ThingProvider[];
+  },
+): Promise<(...argv: string[]) => Promise<string>> {
+  const handle = await serve(
+    fixtureServeOptions(directory, { logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) }, ...more }),
+    { dataDirectory: directory, drainDeadlineMs: 2_000 },
+    { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
+    { modelOverride: model },
+  );
+  running.push(() => handle.shutdown("test cleanup"));
+  return async (...argv) => {
+    const io = capture();
+    expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
+    return io.out();
+  };
+}
 
 describe("a home's sensors on a device's screen", () => {
   it("come from the home system by the names a person gave them, a leak within two seconds, and only what was turned on", async () => {
@@ -420,18 +448,7 @@ describe("a home's sensors on a device's screen", () => {
         return await answers.stream(...given);
       },
     };
-    const handle = await serve(
-      fixtureServeOptions(directory, { logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) } }),
-      { dataDirectory: directory, drainDeadlineMs: 2_000 },
-      { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
-      { modelOverride: model },
-    );
-    running.push(() => handle.shutdown("test cleanup"));
-    const tavi = async (...argv: string[]): Promise<string> => {
-      const io = capture();
-      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
-      return io.out();
-    };
+    const tavi = await ownerOf(directory, { logged, model });
     await tavi("device", "add", "hall");
     await home.comes();
     await tavi("home", "place", "ha:home/pantry", "--room", "Pantry");
@@ -517,21 +534,7 @@ describe("a home's sensors on a device's screen", () => {
       ],
     });
     const logged: string[] = [];
-    const handle = await serve(
-      fixtureServeOptions(directory, {
-        logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) },
-        thingProviders: [fake.provider],
-      }),
-      { dataDirectory: directory, drainDeadlineMs: 2_000 },
-      { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
-      { modelOverride: model },
-    );
-    running.push(() => handle.shutdown("test cleanup"));
-    const tavi = async (...argv: string[]): Promise<string> => {
-      const io = capture();
-      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
-      return io.out();
-    };
+    const tavi = await ownerOf(directory, { logged, model, thingProviders: [fake.provider] });
     for (const id of ["panel", "older", "oldest"]) await tavi("device", "add", id);
     await tavi("home", "place", LAMPS[0], "--room", "Hall", "--name", "Ceiling");
     await tavi("home", "place", LAMPS[1], "--room", "Kitchen", "--name", "Counter");
@@ -608,21 +611,7 @@ describe("a home's sensors on a device's screen", () => {
       },
     };
     const logged: string[] = [];
-    const handle = await serve(
-      fixtureServeOptions(directory, {
-        logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) },
-        thingProviders: [fake.provider],
-      }),
-      { dataDirectory: directory, drainDeadlineMs: 2_000 },
-      { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
-      { modelOverride: model },
-    );
-    running.push(() => handle.shutdown("test cleanup"));
-    const tavi = async (...argv: string[]): Promise<string> => {
-      const io = capture();
-      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
-      return io.out();
-    };
+    const tavi = await ownerOf(directory, { logged, model, thingProviders: [fake.provider] });
     await tavi("device", "add", "hall");
     for (const [n, id] of PLUGS.entries())
       await tavi("home", "place", id, "--room", "Living room", "--name", ["TV", "lamp"][n] ?? "", "--remember", "month");

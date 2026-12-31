@@ -87,6 +87,11 @@
       "types": "./dist/print-theme.d.mts",
       "import": "./dist/print-theme.mjs"
     },
+    "./thing-words": {
+      "development": "./src/thing-words.ts",
+      "types": "./dist/thing-words.d.mts",
+      "import": "./dist/thing-words.mjs"
+    },
     "./url-text": {
       "development": "./src/url-text.ts",
       "types": "./dist/url-text.d.mts",
@@ -177,6 +182,10 @@
       "./print-theme": {
         "types": "./dist/print-theme.d.mts",
         "import": "./dist/print-theme.mjs"
+      },
+      "./thing-words": {
+        "types": "./dist/thing-words.d.mts",
+        "import": "./dist/thing-words.mjs"
       },
       "./url-text": {
         "types": "./dist/url-text.d.mts",

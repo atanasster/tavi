@@ -18,6 +18,7 @@ export default defineConfig({
     "src/plugin-sdk.ts",
     "src/print-theme.ts",
     "src/schema-rules.ts",
+    "src/thing-words.ts",
     "src/url-text.ts",
     "src/util.ts",
     "src/zod-util.ts",

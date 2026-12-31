@@ -46,7 +46,7 @@ export interface MadeReading {
   readonly every?: MadeRange;
   /** What is added to it can be set: `<its word>_offset`, in its unit. */
   readonly offset?: MadeRange;
-  /** It can be measured at once: the tool `measure_now`. */
+  /** It can be measured at once: the reading's own command of the `Sampling` cluster. */
   readonly now?: true;
 }
 /** What of a cluster's own range a manifest narrows. */

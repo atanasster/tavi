@@ -32,7 +32,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 21: the voice an owner speaks with (its pack is for macOS and Linux).
 // 22: the Matter server (it answers on a Unix socket alone, which its maker's server does not open on Windows).
 // 23: an owner with that server beside it.
-const MAX_POSIX_ONLY = 23;
+// 24: a guide walk's stand-ins for launchctl and systemctl (shell scripts; Windows has neither manager).
+const MAX_POSIX_ONLY = 24;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")

@@ -299,7 +299,7 @@ export const things = {
   "things.assistant.there": "Пуска Tavi",
   "things.assistant.down": "Сега не отговаря. Tavi опитва отново",
   "things.assistant.signedOut": "Вече не пуска Tavi. Влез там отново",
-  "things.assistant.off": "Tavi не го слуша: приложението Домашни сензори е изключено",
+  "things.assistant.off": "Tavi не го слуша: приложението „Домашни сензори“ е изключено",
   "things.assistant.another": "Друг адрес",
   "things.assistant.leave": "Прекъсни връзката",
   "things.assistant.leaveAbout":
@@ -311,7 +311,7 @@ export const things = {
   "things.tick.room": "Стая тук",
   "things.tick.roomNew": "Нова стая",
   "things.tick.roomNeeded": "Измерва стаята, в която е: кажи коя е",
-  "things.tick.roomBad": "Името на стая е от 1 до 32 знака",
+  "things.tick.roomBad": "Името на стая е от 1 до 32\u00a0знака",
   "things.tick.none": "Без стая там",
   "things.tick.bring": { one: "Доведи {count} нещо", other: "Доведи {count} неща" },
   "things.tick.plugs": "Какво е включено в контактите?",

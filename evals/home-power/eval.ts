@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import type * as Contracts from "../../packages/contracts/src/index.js";
 import type { HomeHistoryStretch, HomeThing } from "../../packages/contracts/src/index.js";
 import type * as Sensors from "../../packages/sensors/src/index.js";
 import type { PowerRule } from "../../packages/sensors/src/index.js";
+
+const { runWhenMain } = (await import(new URL("../runner.ts", import.meta.url).href)) as typeof import("../runner.js");
 
 /**
  * Homes whose things draw power as a file says, played on a stepped clock through the heartbeat's rules (`powerNoticed`): what
@@ -311,12 +313,4 @@ async function main(argv: readonly string[]): Promise<number> {
   return summary.found === summary.wanted && summary.falseWords === 0 ? 0 : 1;
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(import.meta.filename)) {
-  main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-      process.exit(2);
-    },
-  );
-}
+runWhenMain(import.meta.url, main);

@@ -7,6 +7,7 @@ import { figureChoices } from "../../../src/features/device/answer-figures.js";
 import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../../../src/features/things/ids.js";
 import { createHomeThings, THING_UNDO_MS } from "../../../src/features/things/owner.js";
 import { registerThingsTools } from "../../../src/features/things/tools.js";
+import { plugId as ID, plugWith } from "../../support/plugs.js";
 
 /** `home.set` as the gate judges it and as it runs once a person decided. */
 
@@ -15,11 +16,7 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
 });
 
-const ID = (n: number): string => `fake:home/${String(n)}`;
-const plug = (n: number, more: Partial<HomeThing> = {}): HomeThing => ({
-  ...{ id: ID(n), kind: "plug", room: "Kitchen", name: `plug ${String(n)}`, has: [{ part: "1", is: "onOff" }] },
-  ...more,
-});
+const plug = (n: number, more?: Partial<HomeThing>): HomeThing => plugWith([{ part: "1", is: "onOff" }], n, more);
 const context = { workspaceId: "default", principalId: "operator", runId: "chat" } as InvocationContext;
 const OFFER = { workspaceId: "default", principalId: "operator", taskId: "chat" };
 

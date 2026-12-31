@@ -124,9 +124,7 @@ function narrowed(form: ClusterAttribute | ClusterField, is: ManifestElementIs, 
   if (min !== undefined && max !== undefined && min > max) throw new Refused(at, "a least value is not above its greatest");
   const next = {
     ...form,
-    ...(min === undefined ? {} : { min }),
-    ...(max === undefined ? {} : { max }),
-    ...(step === undefined ? {} : { step }),
+    ...definedOnly({ min, max, step }),
   };
   if (is.default !== undefined && !("level" in form)) throw new Refused(at, `${name} has no default`);
   if (usual === undefined) return next;
@@ -153,9 +151,7 @@ function ownCluster(from: OwnCluster, index: number): Own {
         one.id,
         {
           ...{ id, word: plainName(one.id), does: one.does },
-          ...(one.again === undefined ? {} : { again: one.again }),
-          ...(one.cancel === undefined ? {} : { cancel: one.cancel }),
-          ...(one.maxMs === undefined ? {} : { maxMs: one.maxMs }),
+          ...definedOnly({ again: one.again, cancel: one.cancel, maxMs: one.maxMs }),
           fields: Object.fromEntries(
             (one.fields ?? []).map((field, at) => [field.id, { ...definedOnly(field), id: at, word: plainName(field.id) }]),
           ),
@@ -171,9 +167,7 @@ function ownWords({ from }: Own, name: string): Pick<PartCommand, "title" | "say
   const { title, says, stages, audience, answers } = command;
   return {
     says,
-    ...(title === undefined ? {} : { title }),
-    ...(stages === undefined ? {} : { stages }),
-    ...(audience === undefined ? {} : { audience }),
+    ...definedOnly({ title, stages, audience }),
     ...(answers === undefined
       ? {}
       : { answers: new Map(answers.map((answer, id) => [answer.id, { ...definedOnly(answer), id, word: plainName(answer.id) }])) }),

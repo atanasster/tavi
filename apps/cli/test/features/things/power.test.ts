@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHomeThings } from "../../../src/features/things/owner.js";
 import { createHomePower, METERS_QUIET } from "../../../src/features/things/power.js";
 import { meterDays, powerDays, sumOf } from "../../../src/features/things/power-sums.js";
+import { plugId as ID, plugWith } from "../../support/plugs.js";
 
 const ZONE = "Europe/Sofia";
 const MINUTE = 60_000;
@@ -28,16 +29,12 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-const ID = (n: number): string => `fake:home/${String(n)}`;
-const plug = (n: number, more: Partial<HomeThing> = {}): HomeThing => ({
-  ...{ id: ID(n), kind: "plug", room: "Kitchen", name: `plug ${String(n)}` },
-  has: [
-    { part: "1", is: "onOff" },
-    { part: "2", is: "power" },
-    { part: "2", is: "energy" },
-  ],
-  ...more,
-});
+const METER: HomeThing["has"] = [
+  { part: "1", is: "onOff" },
+  { part: "2", is: "power" },
+  { part: "2", is: "energy" },
+];
+const plug = (n: number, more?: Partial<HomeThing>): HomeThing => plugWith(METER, n, more);
 const homeOf = (...things: HomeThing[]): Home => ({
   rooms: [
     { id: "r1", name: "Kitchen" },

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TAVI_CLUSTERS } from "./clusters.js";
+import { HEARING_TRIGGERS, MOVE_KINDS } from "./clusters.js";
 import { ManifestDeviceSchema, QuantitySchema, UnitSchema } from "./device-manifest.js";
 import { DeviceAreaSchema } from "./device-registry.js";
 import { DISPLAY_SHAPES } from "./display.js";
@@ -18,9 +18,7 @@ const board = LinkNameSchema.nullable();
 
 /** What it can do, all its boards together; what none of them says is not there. */
 export const DeviceCanSchema = z.strictObject({
-  hears: z
-    .array(z.strictObject({ mics: z.number().int().positive(), trigger: z.enum(TAVI_CLUSTERS.Hearing.attributes.Trigger.values) }))
-    .optional(),
+  hears: z.array(z.strictObject({ mics: z.number().int().positive(), trigger: z.enum(HEARING_TRIGGERS) })).optional(),
   speaks: z.literal(true).optional(),
   shows: z
     .array(
@@ -35,7 +33,7 @@ export const DeviceCanSchema = z.strictObject({
     .optional(),
   /** How many cameras. */
   sees: z.number().int().positive().optional(),
-  moves: z.array(z.enum(TAVI_CLUSTERS.Move.attributes.Kind.values)).optional(),
+  moves: z.array(z.enum(MOVE_KINDS)).optional(),
   buttons: z.array(LinkNameSchema).optional(),
   lights: z.literal(true).optional(),
   measures: z

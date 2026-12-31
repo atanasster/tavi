@@ -313,6 +313,12 @@ export const STANDARD_CLUSTERS = {
   },
 } as const satisfies Readonly<Record<string, Cluster>>;
 
+/** Those of its values that others check too: apart from the table, which a page that reads no manifest does not carry. */
+export const BOARD_CHANNELS = ["speech", "screen", "text", "none"] as const;
+export const HEARING_TRIGGERS = ["push", "wake", "open"] as const;
+export const SCREEN_OVERFLOWS = ["truncate", "page", "scroll"] as const;
+export const MOVE_KINDS = ["head", "base", "arm"] as const;
+
 const fixed = { fixed: true } as const;
 const fixedIfAny = { fixed: true, optional: true } as const;
 const preference = { level: "preference", optional: true } as const;
@@ -325,7 +331,7 @@ export const TAVI_CLUSTERS = {
       /** Whether it can be reached at any time, sleeps between two words (`IcdManagement` says how long), or comes and goes, as what is in a car does. */
       Reach: { id: 0, type: "enum", values: ["always", "sleeps", "comes"], default: "always", ...fixed },
       /** How it answers a person: it speaks, it shows, it is typed to, or it has no answer of its own. */
-      Channel: { id: 1, type: "enum", values: ["speech", "screen", "text", "none"], ...fixedIfAny },
+      Channel: { id: 1, type: "enum", values: BOARD_CHANNELS, ...fixedIfAny },
       Rssi: { id: 2, type: "integer", min: -127, max: 0, unit: "dBm" },
       HeapFree: { id: 3, type: "integer", min: 0, max: 4_294_967_295, unit: "By" },
       TempC: { id: 4, type: "number", min: -40, max: 125, unit: "Cel" },
@@ -366,7 +372,7 @@ export const TAVI_CLUSTERS = {
       Mics: { id: 0, type: "integer", min: 1, max: 16, default: 1, ...fixed },
       RateHz: { id: 1, type: "integer", min: 16_000, max: 16_000, unit: "Hz", default: 16_000, ...fixed },
       /** What opens its microphone: a press, a wake word it hears itself, or nothing (it is always open). */
-      Trigger: { id: 2, type: "enum", values: ["push", "wake", "open"], ...fixed },
+      Trigger: { id: 2, type: "enum", values: HEARING_TRIGGERS, ...fixed },
       /** Whether the board takes its own speaker's sound out of what it hears. */
       Echo: { id: 3, type: "enum", values: ["board", "none"], ...fixed },
       /** The wake word that it hears itself. */
@@ -407,7 +413,7 @@ export const TAVI_CLUSTERS = {
       /** It draws for itself: a screen's own frames are carried to it by `line`. */
       Draws: { id: 16, type: "boolean", ...fixedIfAny },
       /** What it does with what it does not hold. */
-      Overflow: { id: 17, type: "enum", values: ["truncate", "page", "scroll"], ...fixedIfAny },
+      Overflow: { id: 17, type: "enum", values: SCREEN_OVERFLOWS, ...fixedIfAny },
       Turned: { id: 20, type: "integer", min: 0, max: 270, step: 90, default: 0, unit: "deg", word: "turned", ...preference },
       NightLevel: { id: 21, type: "integer", min: 3, max: 30, default: 3, unit: "%", word: "brightness_night", ...preference },
       NightFrom: { id: 22, default: 22, word: "night_from", ...hour },
@@ -515,7 +521,7 @@ export const TAVI_CLUSTERS = {
   Move: {
     id: TAVI + 0xfc07,
     attributes: {
-      Kind: { id: 0, type: "enum", values: ["head", "base", "arm"], ...fixed },
+      Kind: { id: 0, type: "enum", values: MOVE_KINDS, ...fixed },
       /** The goals it takes of itself; an arm has none, and is moved by poses. */
       Goals: { id: 1, type: "list", of: "enum", values: ["look_at", "turn", "move"], ...fixedIfAny },
       /** The time it says it stops within. */
@@ -711,7 +717,7 @@ export const TAVI_TYPES = {
 export const TAVI_TYPE_PREFIX = "Tavi.";
 /** What a cluster of the board's own is as a type of a part. */
 export const OWN_TYPE_PREFIX = "Own.";
-export const PART_TYPES: ReadonlyMap<string, PartType> = new Map<string, PartType>([
+export const PART_TYPES: ReadonlyMap<string, PartType> = /* @__PURE__ */ new Map<string, PartType>([
   ...Object.entries(STANDARD_TYPES),
   ...Object.entries(TAVI_TYPES).map(([name, type]) => [`${TAVI_TYPE_PREFIX}${name}`, type] as const),
 ]);
