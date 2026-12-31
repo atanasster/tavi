@@ -60,7 +60,7 @@ A device that measures has the room it is in there, and among its settings how o
 
 A device that comes and goes, such as a reader in the car, is shown as away since when, with its last figures and their time, and a chat answers with them too. Under **When it is away** on its page you say after how many days your heartbeat tells you that it stays away, and whether Tavi keeps those last figures ([A device that comes and goes](../../DEVICE.md#a-device-that-comes-and-goes)).
 
-A device that watches a door, a leak, smoke or carbon monoxide, or whether somebody is in, has each of those on its page: give each a room, and a door or an alarm a name such as "Under the sink". Ask "Is there a leak?" from then on. A sensor that is not heard is never called dry or closed, and taking a device out while its alarm sounds asks you once more. This is no certified alarm: for smoke and carbon monoxide, also have a detector that sounds by itself ([Connect your home's sensors](connect-your-homes-sensors.md)).
+A device that watches a door, a leak, smoke or carbon monoxide, or whether somebody is in, has each of those on its page: give each a room, and a door or an alarm a name such as "Under the sink". Ask "Is there a leak?" from then on. A sensor that is not heard is never called dry or closed, and taking a device out while its alarm sounds asks you once more. This is no certified alarm: for smoke and carbon monoxide, also have a detector that sounds by itself ([your home's alarms](../../DEVICE.md#the-homes-sensors-on-its-screen)).
 
 A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → Abilities → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
 
@@ -86,6 +86,6 @@ Nothing listens for boards until you turn the door on, and then only on your hom
 ## Related
 
 - [Talk to Tavi on a small device](talk-on-a-small-device.md)
-- [Connect your home's sensors](connect-your-homes-sensors.md)
+- [Connect Home Assistant](connect-home-assistant.md)
 - [Let Tavi move](let-tavi-move.md)
 - Reference: [DEVICE.md](../../DEVICE.md#devices-by-name), [DEVICE-MANIFEST.md](../../DEVICE-MANIFEST.md), [CLI.md](../../CLI.md#tavi-door)

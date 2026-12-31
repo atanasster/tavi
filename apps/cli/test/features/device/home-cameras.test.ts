@@ -1,13 +1,10 @@
-import type { SensorSources } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { homeCameraSnapshot } from "../../../src/features/device/home-cameras.js";
 import { optionalImport } from "../../../src/shared/optional-import.js";
 
 const camera = { source: "home-assistant", entity: "camera.front_door", name: "front door" } as const;
-const sources: SensorSources = {
-  "home-assistant": { url: "http://ha.local:8123", entities: ["binary_sensor.door"], tokenRef: "ha-token" },
-};
+const URL_THERE = "http://ha.local:8123";
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 /**
  * Whether the home-sensors pack's package is here, which takes the snapshot: always in the workspace, never in a
@@ -25,7 +22,7 @@ describe("a listed camera's snapshot", () => {
         asked.push(`${String(input)} ${new Headers(init?.headers).get("authorization") ?? ""}`);
         return new Response(jpeg);
       };
-      const taken = await homeCameraSnapshot(sources, async (ref) => (ref === "ha-token" ? "secret" : null), camera, 448, fetch);
+      const taken = await homeCameraSnapshot(URL_THERE, async (url) => (url === URL_THERE ? "secret" : undefined), camera, 448, fetch);
       expect(taken).toEqual({
         frame: { mediaType: "image/jpeg", data: jpeg },
         label: { untrusted: true, source: "plugin", host: "ha.local" },
@@ -34,11 +31,11 @@ describe("a listed camera's snapshot", () => {
     },
   );
 
-  it("is refused, saying what to do, with no connection, no token, or no picture", async () => {
-    await expect(homeCameraSnapshot({}, async () => "secret", camera, 448)).rejects.toThrow("tavi sensor source add home-assistant");
-    await expect(homeCameraSnapshot(sources, async () => null, camera, 448)).rejects.toThrow("tavi credentials set ha-token");
+  it("is refused, saying what to do, with no Home Assistant, nobody signed in, or no picture", async () => {
+    await expect(homeCameraSnapshot(undefined, async () => "secret", camera, 448)).rejects.toThrow("Bring it in first");
+    await expect(homeCameraSnapshot(URL_THERE, async () => undefined, camera, 448)).rejects.toThrow("Sign in there again");
     const missing: typeof globalThis.fetch = async () => new Response("", { status: 404 });
-    await expect(homeCameraSnapshot(sources, async () => "secret", camera, 448, missing)).rejects.toThrow(
+    await expect(homeCameraSnapshot(URL_THERE, async () => "secret", camera, 448, missing)).rejects.toThrow(
       sensorsInstalled
         ? "the front door camera gave no picture: Home Assistant has no camera camera.front_door"
         : "tavi.sensors is not installed. Install it with: tavi plugins install tavi.sensors",

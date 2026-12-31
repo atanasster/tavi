@@ -6,6 +6,7 @@ export const things = {
   "settings.things.title": "Лампи и контакти",
   /* What else people call them, for a search in Settings. */
   "settings.find.lights": "лампа крушка контакт ключ умен дом осветление matter hue",
+  "settings.things.open": "Отвори",
   "settings.things.add": "Добави",
   "settings.things.done": "Готово",
   "settings.things.replace": "Замени…",

@@ -51,8 +51,7 @@ export const plugins = {
   "plugins.catalog.tavi.gmail": "The Gmail channel: your mailbox, read and drafted with your approval.",
   "plugins.catalog.tavi.flights":
     "travel.flights_search: flight search over Kiwi.com's public MCP server, before browsing, with Google Flights and Kayak links.",
-  "plugins.catalog.tavi.sensors":
-    "Home sensors: what Home Assistant says of the entities you listed, read into what Tavi knows of the room and the heartbeat.",
+  "plugins.catalog.tavi.sensors": "Your home's Home Assistant and its MQTT broker: the lights, plugs and sensors that come in by them.",
   "plugins.catalog.tavi.browser":
     "The agent's browser engine and its browser.* tools. Disabled, the agent has no browser from the next start; a replacement engine is an embedder's composition option, never a plugin.",
   "plugins.catalog.tavi.pdf":
@@ -134,8 +133,8 @@ export const plugins = {
   "plugins.words.tavi.flights.does": "Searches flights, with links to Google Flights and Kayak.",
   "plugins.words.tavi.flights.stops": "The flight search is gone. Tavi can still look on the web.",
   "plugins.words.tavi.sensors.name": "Home sensors",
-  "plugins.words.tavi.sensors.does": "Reads the home sensors that you listed.",
-  "plugins.words.tavi.sensors.stops": "Tavi no longer knows what the sensors at home say.",
+  "plugins.words.tavi.sensors.does": "Brings in what your home's Home Assistant and MQTT broker have.",
+  "plugins.words.tavi.sensors.stops": "What comes from Home Assistant or an MQTT broker is not switched or read any more.",
   "plugins.words.tavi.browser.name": "Browser",
   "plugins.words.tavi.browser.does": "Opens web pages and uses them.",
   "plugins.words.tavi.browser.stops": "Tavi has no browser: it can only search, and read pages as text.",

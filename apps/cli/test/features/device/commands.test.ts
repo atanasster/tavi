@@ -52,13 +52,13 @@ describe("the device command model", () => {
     now += 60_000;
     // Asked aloud, someone is there whatever the sensor says: Home answers, never "nobody".
     expect(worldAnswer("world.presence", world.snapshot())).toBeUndefined();
-    seen("contact.closed", "ha:binary_sensor.front");
+    seen("contact.closed", "ha:home/front");
     expect(worldAnswer("world.door", world.snapshot())).toBe("command.world.closed");
     // With another door that is not heard, that they are closed is not known.
-    seen("contact.closed", "ha:binary_sensor.shed");
-    world.down(["ha:binary_sensor.shed"]);
+    seen("contact.closed", "ha:home/shed");
+    world.down(["ha:home/shed"]);
     expect(worldAnswer("world.door", world.snapshot())).toBeUndefined();
-    seen("contact.opened", "ha:binary_sensor.back");
+    seen("contact.opened", "ha:home/back");
     expect(worldAnswer("world.door", world.snapshot())).toBe("command.world.open");
   });
 

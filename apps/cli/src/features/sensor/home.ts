@@ -28,7 +28,6 @@ import {
   type HomePlaces,
   type HomeThing,
   type NamedSensor,
-  type SensorSources,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -37,32 +36,27 @@ import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import type { SensorCliOptions } from "./parse.js";
 import { comfortableIn, sensorsEdited } from "./home-rooms.js";
-import { readSensorSetting, saveSensorSetting } from "./setting.js";
+import { readHome, saveHome } from "./setting.js";
 
 /**
  * `tavi sensor place|unplace|room|home|history|comfortable`: the home's rooms, which sensor is what in them, which readings
- * are remembered and what is comfortable (`home`). A person says each: what a home system calls a sensor is text of somebody else's, and "ZG-204ZL occupancy" is nobody's bedroom.
+ * are remembered and what is comfortable (`home`). A person says each.
  */
 
 /** Why a command did nothing, for the person: a usage error's exit. */
 class Refused extends Error {}
 
 /**
- * A sensor as it is kept, with the source it is read through: a path is a sensor of a device served by name, and the rest
- * the home system's that is read. What a light or a plug senses comes into the home with it (`tavi home place`).
+ * A sensor as it is kept: a path is one of a device served by name. What others made senses comes into the home with its thing
+ * (`tavi home place`), and is known here from then on.
  */
-function homeSensorId(said: string, sources: SensorSources, home: HomePlaces): string {
-  const id = said.includes(":")
-    ? said
-    : said.includes("/")
-      ? `${BOARD_SENSOR_SOURCE}:${said}`
-      : `${sources["home-assistant"] === undefined && sources.mqtt !== undefined ? "mqtt" : "ha"}:${said}`;
-  const [source = ""] = id.split(":");
+function homeSensorId(said: string, home: HomePlaces): string {
+  const id = !said.includes(":") && said.includes("/") ? `${BOARD_SENSOR_SOURCE}:${said}` : said;
   // What nothing reads would be kept, and never heard of.
-  const isRead = ["ha", "mqtt", BOARD_SENSOR_SOURCE].includes(source) && HomeThingIdSchema.safeParse(id).success;
-  if (!isRead && !home.sensors.some(({ sensor }) => sensor === id))
+  const isBoards = id.startsWith(`${BOARD_SENSOR_SOURCE}:`) && HomeThingIdSchema.safeParse(id).success;
+  if (!isBoards && !home.sensors.some(({ sensor }) => sensor === id))
     throw new Refused(
-      `${JSON.stringify(said)} is not a sensor: give an entity id, such as binary_sensor.front_door, or a sensor of a device of yours, such as greenhouse/coach/air.temp`,
+      `${JSON.stringify(said)} is not a sensor of the home: give one of a device of yours, such as greenhouse/coach/air.temp, or one that tavi sensor home lists`,
     );
   return id;
 }
@@ -80,7 +74,6 @@ type HomeEdit = Pick<
   | "sensor"
   | "is"
   | "name"
-  | "battery"
   | "room"
   | "picture"
   | "rename"
@@ -134,12 +127,12 @@ function editedRoom(home: Home, edit: HomeEdit): Home {
 }
 
 /** `home` once the command is carried out; throws `Refused`, saying why, where it cannot be. */
-function editedHome(home: Home, edit: HomeEdit, sources: SensorSources): Home {
-  const next = edit.action === "room" ? editedRoom(home, edit) : changedHome(home, edit, sources);
+function editedHome(home: Home, edit: HomeEdit): Home {
+  const next = edit.action === "room" ? editedRoom(home, edit) : changedHome(home, edit);
   if (!HomeSchema.safeParse(next).success) throw new Refused(`it does not fit: ${HOME_MESSAGE}`);
   return next;
 }
-function changedHome(home: Home, edit: HomeEdit, sources: SensorSources): Home {
+function changedHome(home: Home, edit: HomeEdit): Home {
   if (edit.action === "history") {
     const { history, ...rest } = home;
     const kinds = edit.kinds ?? history?.kinds ?? [];
@@ -167,12 +160,12 @@ function changedHome(home: Home, edit: HomeEdit, sources: SensorSources): Home {
     const { comfortable: _before, ...rest } = home;
     return { ...rest, ...comfortableIn(home, its?.name, { comfortable, outside: edit.outside, isRange }) };
   }
-  return sensorsEdited(home, (places) => placed(places, edit, sources));
+  return sensorsEdited(home, (places) => placed(places, edit));
 }
 
 /** `home` with a sensor given its place, or with that taken from it. */
-function placed(home: HomePlaces, edit: HomeEdit, sources: SensorSources): HomePlaces {
-  const sensor = homeSensorId(edit.sensor ?? "", sources, home);
+function placed(home: HomePlaces, edit: HomeEdit): HomePlaces {
+  const sensor = homeSensorId(edit.sensor ?? "", home);
   const theirs = (one: NamedSensor): boolean => one.sensor === sensor && (edit.is === undefined || one.is === edit.is);
   if (edit.action === "unplace") {
     if (!home.sensors.some(theirs)) throw new Refused(`${sensor} has no place; tavi sensor home lists those that have`);
@@ -199,10 +192,7 @@ function placed(home: HomePlaces, edit: HomeEdit, sources: SensorSources): HomeP
     );
   if (room !== undefined && there === undefined && home.rooms.length >= HOME_ROOMS_MAX)
     throw new Refused(`the home has ${String(HOME_ROOMS_MAX)} rooms already, which is as many as it can`);
-  const battery = edit.battery === undefined ? undefined : homeSensorId(edit.battery, sources, home);
-  if (battery?.startsWith(`${BOARD_SENSOR_SOURCE}:`) === true)
-    throw new Refused("a device's own battery is on its page, and is no sensor's here: leave --battery out");
-  const one: NamedSensor = { sensor, is, ...definedOnly({ room, name, battery: battery ?? same?.battery }) };
+  const one: NamedSensor = { sensor, is, ...definedOnly({ room, name, battery: same?.battery }) };
   return {
     ...home,
     rooms: room === undefined || there !== undefined ? home.rooms : [...home.rooms, newPlace(home.rooms, room)],
@@ -288,9 +278,9 @@ function comfortableText(home: Home, room?: string): string {
 }
 
 export async function homeCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
-  const read = await readSensorSetting(options.dataDirectory, "home", io);
+  const read = await readHome(options.dataDirectory, io);
   if (read.code !== EXIT.ok) return read.code;
-  const home = read.value ?? NO_HOME;
+  const home = read.home ?? NO_HOME;
   const { action } = options;
   const print = (shown: Home, room?: string): void => {
     const [told, text] =
@@ -316,17 +306,15 @@ export async function homeCommand(options: ResolvedDataDirectory<SensorCliOption
     print(home, room?.name);
     return EXIT.ok;
   }
-  const sources = await readSensorSetting(options.dataDirectory, "sensor.sources", io);
-  if (sources.code !== EXIT.ok) return sources.code;
   let next: Home;
   try {
-    next = editedHome(home, options, sources.value ?? {});
+    next = editedHome(home, options);
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     io.stderr(`sensor ${options.action}: ${error.message}\n`);
     return EXIT.usage;
   }
-  const code = await saveSensorSetting(options.dataDirectory, "home", next, read.revision, io);
+  const code = await saveHome(options.dataDirectory, next, read.revision, io);
   if (code !== EXIT.ok) return code;
   print(next);
   if (options.format !== "json") {
@@ -335,11 +323,7 @@ export async function homeCommand(options: ResolvedDataDirectory<SensorCliOption
       if (!before.has(word) && isKindWord(word))
         io.stdout(`${JSON.stringify(word)} is also what a kind of thing is called: another name would be told apart more easily.\n`);
   }
-  if (options.action === "place" && options.format !== "json") {
-    const isBoards = homeSensorId(options.sensor ?? "", sources.value ?? {}, placesOf(next)).startsWith(`${BOARD_SENSOR_SOURCE}:`);
-    if (!isBoards && Object.keys(sources.value ?? {}).length === 0)
-      io.stdout("No home system is read yet: add one with tavi sensor source add.\n");
+  if (options.action === "place" && options.format !== "json")
     io.stdout("A device shows it once you turn its kind on: tavi device shows <id> --kinds <kinds>\n");
-  }
   return EXIT.ok;
 }

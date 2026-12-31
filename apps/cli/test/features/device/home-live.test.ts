@@ -38,7 +38,7 @@ function setUp() {
   const sensors = {
     Balcony: ["device:stick/warm", "device:stick/damp"],
     Hall: ["device:pot/soil"],
-    Kitchen: ["ha:sensor.kitchen"],
+    Kitchen: ["ha:home/kitchen"],
   } as const;
   type Room = keyof typeof sensors;
   const sensorOf = (sensor: string): LiveSensor => ({ sensor, is: "temperature", heardAt: heard.get(sensor) });

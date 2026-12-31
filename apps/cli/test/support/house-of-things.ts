@@ -6,6 +6,7 @@ import {
   type ThingsList,
   type ThingsPayload,
   type ThingsPower,
+  type ThingsSystems,
 } from "@tavi/contracts";
 import { fakeLamp, fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, expect, vi } from "vitest";
@@ -13,6 +14,10 @@ import { afterEach, expect, vi } from "vitest";
 import { createThingAdding } from "../../src/features/things/adding.js";
 import { thingsCommand } from "../../src/features/things/command.js";
 import { createHomeThings } from "../../src/features/things/owner.js";
+import { createHomeAssistantKey, HomeAssistantSignIns } from "../../src/features/things/home-assistant.js";
+import { createHomeSystems } from "../../src/features/things/systems.js";
+import { coreEnglish } from "@tavi/contracts/locales/core";
+import { keptInMemory } from "./secrets.js";
 
 /** A home with a lamp, a bridge with two more and a plug that waits to be added, and all that the owner answers of them. */
 
@@ -49,13 +54,31 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
     wordedBy?: ThingsList["wordedBy"];
     power?: ThingsPower;
     saved?: number;
+    systems?: ThingsSystems["found"];
+    /** Nothing of the home can be written down. */
+    isShut?: boolean;
   } = {};
   const moved: HomeHistoryMove[] = [];
+  const clock = { nowMs: 1_000_000 };
+  const now = (): number => clock.nowMs;
+  const { secrets, stored } = keptInMemory();
+  const warned: string[] = [];
+  const warn = (message: string, fields?: Readonly<Record<string, unknown>>): void =>
+    void warned.push(`${message} ${JSON.stringify(fields)}`);
+  const signIns = new HomeAssistantSignIns(now, warn);
+  const systems = createHomeSystems({
+    ...{ things, signIns, secrets, now, fetch: globalThis.fetch },
+    key: createHomeAssistantKey({ secrets, now, fetch: globalThis.fetch }),
+    warn,
+  });
+  stops.push(async () => await systems.renew(undefined, false));
   const ask = async (payload: ThingsPayload) =>
     await thingsCommand(
       {
         ...{ things, adding, matter, by: "operator", changed: { bySentence: 2, byModel: 1 } },
         checks: async () => kept.failed,
+        systems: { ...systems, find: async () => ({ found: kept.systems ?? [] }) },
+        words: async () => coreEnglish,
         wifi: {
           get: async () => kept.now,
           keep: async (wifi) => void (kept.now = wifi),
@@ -67,9 +90,11 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
             : undefined,
         home: async () => home.now,
         changeHome: async (change, moves) => {
+          if (kept.isShut === true) throw new Error("the disk is full");
           const next = change(home.now);
           if (next !== undefined) moved.push(...(moves?.(home.now, next) ?? []));
           if (next !== undefined) home.now = next;
+          await systems.renew(home.now, true);
         },
         power: async () => kept.power ?? { places: [], rooms: [], things: [] },
         savePower: async () => void (kept.saved = moved.length),
@@ -82,5 +107,5 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
     if (!answer.ok) throw new Error(JSON.stringify(answer.error));
     return answer.result as Result;
   };
-  return { things, fake, home, own, ask, result, kept, adding, moved };
+  return { things, fake, home, own, ask, result, kept, adding, moved, signIns, stored, clock, warned };
 }

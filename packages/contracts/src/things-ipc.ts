@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { HomeThingIdSchema } from "./home.js";
+import { HOME_THINGS_MAX, HomeThingIdSchema } from "./home.js";
 import { HOME_HISTORY_KEEPS, HomeNameSchema } from "./home-sensors.js";
 import { AskedAgainSchema } from "./password-input.js";
 import { PLUG_HOLDS, SET_TRAITS, THING_ADD_FAILS, THING_ADD_STAGES, THING_KINDS, THING_REFUSALS, THING_TRAIT_NAMES } from "./things.js";
@@ -19,6 +19,15 @@ export const ThingSaidSchema = z.union([
 ]);
 
 const said = z.string().trim().min(1).max(64);
+/** What a person says of one. Null takes back what was said; left out: as it is. */
+const ThingChangeSchema = z.strictObject({
+  id: HomeThingIdSchema,
+  name: HomeNameSchema.nullable().optional(),
+  room: said.nullable().optional(),
+  holds: z.enum(PLUG_HOLDS).nullable().optional(),
+  /** For how long what it draws is remembered. Null: no more, and what was is deleted. */
+  remember: z.enum(HOME_HISTORY_KEEPS).nullable().optional(),
+});
 export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   /** The things of the home, how each is, and those that a way in brings and nobody placed yet. */
   z.strictObject({ action: z.literal("list") }),
@@ -36,20 +45,16 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("undo") }),
   /** What the home draws, and drew over the last seven days. */
   z.strictObject({ action: z.literal("power") }),
-  /** What a person says of one; one that is not in the home yet comes into it by this. Null takes back what was said. */
-  z.strictObject({
+  /** What a person says of one; one that is not in the home yet comes into it by this. */
+  ThingChangeSchema.extend({
     action: z.literal("change"),
-    id: HomeThingIdSchema,
-    name: HomeNameSchema.nullable().optional(),
-    room: said.nullable().optional(),
-    holds: z.enum(PLUG_HOLDS).nullable().optional(),
-    /** For how long what it draws is remembered. Null: no more, and what was is deleted. */
-    remember: z.enum(HOME_HISTORY_KEEPS).nullable().optional(),
     /** It measures all that the home draws: true takes that from another that did. */
     whole: z.literal(true).nullable().optional(),
     /** Another of its kind in the room has this name, and the two are one thing to say: they switch and dim together. */
     together: z.literal(true).optional(),
   }),
+  /** The same of many at once, as they are ticked on one list: all of it, or nothing. */
+  z.strictObject({ action: z.literal("change-all"), things: z.array(ThingChangeSchema).min(1).max(HOME_THINGS_MAX) }),
   /** Whether this computer can bring things in: the first of `THING_CHECKS` that fails. Where none does, what speaks to them is started, which the first time takes a while. */
   z.strictObject({ action: z.literal("checks") }),
   /** What waits to be added now, as far as this computer can see. `quiet`: nothing is started for it. */
@@ -86,6 +91,31 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("replace"), id: HomeThingIdSchema, by: HomeThingIdSchema, password: AskedAgainSchema }),
   /** A Matter server that the home runs already, by the name it is to have in the ids of its things. Null forgets it, and it goes on running. */
   z.strictObject({ action: z.literal("server"), name: z.string().max(64), url: z.string().max(512).nullable() }),
+  /** The Home Assistants that say on the home's network where they are. */
+  z.strictObject({ action: z.literal("systems") }),
+  /**
+   * Begins to let Tavi in at the Home Assistant there: answered with its own page to sign in on, from which the browser comes
+   * back to `origin`. A page's is where it was loaded from, whatever it says.
+   */
+  z.strictObject({
+    action: z.literal("connect"),
+    url: z.string().trim().min(1).max(512),
+    origin: z.string().max(512),
+    password: AskedAgainSchema,
+  }),
+  /** How that goes, or how it went the last time, for whoever left meanwhile. */
+  z.strictObject({ action: z.literal("connecting") }),
+  /** Gives the permission back, and takes what came by it out of the home. */
+  z.strictObject({ action: z.literal("disconnect"), password: AskedAgainSchema }),
+  /** The MQTT broker that things say how they are at. Null forgets it. */
+  z.strictObject({
+    action: z.literal("broker"),
+    url: z.string().max(512).nullable(),
+    username: z.string().min(1).max(128).optional(),
+    secret: z.string().min(1).max(1_024).optional(),
+    prefix: z.string().max(64).optional(),
+    password: AskedAgainSchema,
+  }),
 ]);
 export type ThingsPayload = z.infer<typeof ThingsPayloadSchema>;
 
@@ -101,6 +131,10 @@ export const ThingNowSchema = z.object({
   /** Its name is its maker's, or another system's. */
   foreign: z.literal(true).optional(),
   room: z.string().optional(),
+  /** The room that another system has it in, of one that nobody placed yet. */
+  area: z.string().optional(),
+  /** Of one that nobody placed yet: it measures the room that it is in, so it cannot be in none. */
+  needsRoom: z.literal(true).optional(),
   holds: z.enum(PLUG_HOLDS).optional(),
   remember: z.enum(HOME_HISTORY_KEEPS).optional(),
   whole: z.literal(true).optional(),
@@ -129,8 +163,19 @@ export const ThingsListSchema = z.object({
   changed: z.object({ bySentence: z.number().int().nonnegative(), byModel: z.number().int().nonnegative() }),
   /** Who puts what is noticed of the home into words: a model that runs somewhere else, or a heartbeat plugin that is given it. */
   wordedBy: z.object({ is: z.enum(["model", "plugin"]), name: z.string() }).optional(),
+  /**
+   * The home's Home Assistant. `signedOut`: it lets Tavi in no more, until somebody signs in there again. `off`: it is not
+   * listened to, for the add-on that does is turned off or not installed.
+   */
+  homeAssistant: z.object({ url: z.string(), how: z.enum(["there", "down", "signedOut", "off"]) }).optional(),
+  /** Its MQTT broker. */
+  mqtt: z.object({ url: z.string(), how: z.enum(["there", "down", "off"]) }).optional(),
 });
 export type ThingsList = z.infer<typeof ThingsListSchema>;
+
+/** Why a home's Home Assistant did not let Tavi in: the person said no there, or too late; or it stopped answering. */
+export const CONNECT_FAILS = ["refused", "late", "failed"] as const;
+export type ConnectFail = (typeof CONNECT_FAILS)[number];
 
 /** What one thing draws, or several together: in watts and kilowatt-hours, by the days of the home's own time zone. */
 export const PowerSumSchema = z.object({
@@ -222,6 +267,17 @@ export const ThingsAddingSchema = z.object({
 });
 export type ThingsAdding = z.infer<typeof ThingsAddingSchema>;
 
+export const ThingsSystemsSchema = z.object({ found: z.array(z.object({ url: z.string(), name: z.string().optional() })) });
+export type ThingsSystems = z.infer<typeof ThingsSystemsSchema>;
+
+/** `page`: where the person signs in, while that is waited for. */
+export const ThingsConnectingSchema = z.object({
+  how: z.enum(["none", "waiting", "done", "failed"]),
+  page: z.string().optional(),
+  why: z.enum(CONNECT_FAILS).optional(),
+});
+export type ThingsConnecting = z.infer<typeof ThingsConnectingSchema>;
+
 export const ThingsBlinkedSchema = z.object({ blinks: z.boolean() });
 export type ThingsBlinked = z.infer<typeof ThingsBlinkedSchema>;
 
@@ -246,5 +302,11 @@ export const THINGS_ANSWERS = {
   remove: ThingsRemovedSchema,
   replace: ThingsRemovedSchema,
   server: ThingsListSchema,
+  "change-all": ThingsListSchema,
+  systems: ThingsSystemsSchema,
+  connect: ThingsConnectingSchema,
+  connecting: ThingsConnectingSchema,
+  disconnect: ThingsListSchema,
+  broker: ThingsListSchema,
 } as const satisfies Record<ThingsPayload["action"], z.ZodType>;
 export type ThingsAnswer<Action extends ThingsPayload["action"] = ThingsPayload["action"]> = z.infer<(typeof THINGS_ANSWERS)[Action]>;

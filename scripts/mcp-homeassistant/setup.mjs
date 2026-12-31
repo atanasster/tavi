@@ -1,5 +1,6 @@
 // Sets up the disposable Home Assistant scripts/mcp-homeassistant-live.sh starts: a test user and a long-lived
-// token (test values, written to the file named by argv[2], mode 0600), a Hallway area, the entities exposed to Assist,
+// token (test values, written with the user's name and password to the file named by argv[2], mode 0600), a Hallway area
+// with a light and a power strip in it, whose sockets measure, the entities exposed to Assist,
 // and the MCP server integration on the Assist API.
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -7,6 +8,7 @@ const base = process.env.TAVI_HA_URL ?? "http://localhost:18123";
 const out = process.argv[2];
 const client_id = `${base}/`;
 const password = randomBytes(12).toString("hex");
+const username = "tavitest";
 const json = async (response) => {
   const text = await response.text();
   if (!response.ok) throw new Error(`${response.status} ${text}`);
@@ -16,7 +18,7 @@ const user = await json(
   await fetch(`${base}/api/onboarding/users`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ client_id, name: "Tavi Test", username: "tavitest", password, language: "en" }),
+    body: JSON.stringify({ client_id, name: "Tavi Test", username, password, language: "en" }),
   }),
 );
 const tokens = await json(
@@ -62,6 +64,13 @@ const call = (payload) =>
 const llat = await call({ type: "auth/long_lived_access_token", client_name: "Tavi MCP test", lifespan: 30 });
 const area = await call({ type: "config/area_registry/create", name: "Hallway" });
 await call({ type: "config/entity_registry/update", entity_id: "light.hallway_light", area_id: area.area_id });
+// A power strip in it too, whose sockets are devices of their own under it.
+const strip = async () => {
+  const devices = await call({ type: "config/device_registry/list" });
+  return devices.find((device) => device.name === "Outlet 1")?.parent_device_id;
+};
+for (let tries = 0; tries < 20 && (await strip()) === undefined; tries += 1) await new Promise((resolve) => setTimeout(resolve, 1_000));
+await call({ type: "config/device_registry/update", device_id: await strip(), area_id: area.area_id });
 const entities = ["light.hallway_light", "light.kitchen_light", "lock.front_door", "script.goodnight"];
 await call({ type: "homeassistant/expose_entity", assistants: ["conversation"], entity_ids: entities, should_expose: true });
 // The MCP server integration, on the Assist API.
@@ -77,6 +86,6 @@ if (step.type === "form")
       body: JSON.stringify({ llm_hass_api: ["assist"] }),
     }),
   );
-writeFileSync(out, JSON.stringify({ token: llat, flow: step.type, area: area.area_id }), { mode: 0o600 });
+writeFileSync(out, JSON.stringify({ token: llat, flow: step.type, area: area.area_id, username, password }), { mode: 0o600 });
 console.log(`mcp_server: ${step.type}; area ${area.area_id}; exposed ${entities.length}`);
 ws.close();

@@ -219,7 +219,7 @@ export function loadRun(sensors: SensorsUnderTest, perSecond = 1_000, seconds = 
       const accepted = hub.ingress.accept(
         {
           eventId: `l${String(events)}`,
-          source: `ha:sensor.s${String(events % 5_000)}`,
+          source: `ha:home/s${String(events % 5_000)}`,
           kind: "env.reading",
           trust: "external",
           data: { quantity: "temperatureC", value: index % 30 },

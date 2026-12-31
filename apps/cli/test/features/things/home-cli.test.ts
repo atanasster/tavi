@@ -1,36 +1,67 @@
 import { THINGS_ANSWERS, type ThingsPayload } from "@tavi/contracts";
+import type * as NodeKit from "@tavi/node-kit";
 import { capture } from "@tavi/test-support";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
+import type * as Io from "../../../src/cli/io.js";
 import type * as Owner from "../../../src/cli/owner.js";
 import { parseArgs } from "../../../src/cli/parse.js";
 import { homeCliCommand } from "../../../src/features/things/client.js";
+import type { HeldHome } from "@tavi/test-support/home-assistant";
+import { heldSensors, withHomeAssistant } from "../../support/home-assistant.js";
 import { BRIDGE, CODE, houses } from "../../support/house-of-things.js";
 
 /** `tavi home` as it is typed and as it prints, with the owner's own answers and no connection between the two. */
 
 type House = Awaited<ReturnType<ReturnType<typeof houses>>>;
-const owner = vi.hoisted(() => ({ ask: undefined as House["ask"] | undefined }));
+const owner = vi.hoisted(() => ({
+  ask: undefined as House["ask"] | undefined,
+  callback: undefined as House["signIns"]["callback"] | undefined,
+}));
 vi.mock("../../../src/cli/owner.js", async (original) => ({
   ...(await original<typeof Owner>()),
   runFamily: async (_directory: string, _command: string, _io: unknown, family: Parameters<typeof Owner.runFamily<"things">>[3]) => {
-    const request = async (_name: string, payload: ThingsPayload) => {
+    const request = async (name: string, payload: ThingsPayload) => {
+      if (name === "channels") return { ok: true as const, result: await owner.callback?.(payload as never) };
       const answer = await owner.ask?.(payload);
       // What the pages parse, the terminal gets.
       if (answer?.ok === true) THINGS_ANSWERS[payload.action].parse(answer.result);
+      if (answer?.ok === true && payload.action === "connect") browser.page = (answer.result as { page?: string }).page ?? "";
       return answer;
     };
     const client = { request } as never;
-    const answer = await request("things", (await family.build(client)) as ThingsPayload);
-    return answer?.ok === true ? await family.render(answer.result as never, client) : family.failed(new Error(answer?.error.message));
+    const built = await family.build(client);
+    if (typeof built === "number") return built;
+    const answer = await request("things", built as ThingsPayload);
+    if (answer === undefined || !answer.ok) return family.failed(new Error(answer?.error.message));
+    return await family.render(answer.result, client);
   },
+}));
+
+/** Where a page is opened, and what is typed in for it. */
+const browser = vi.hoisted(() => ({
+  page: "",
+  goes: undefined as ((page: string) => Promise<void>) | undefined,
+  types: undefined as ((page: string) => string) | undefined,
+}));
+vi.mock("@tavi/node-kit", async (original) => ({
+  ...(await original<typeof NodeKit>()),
+  openUrl: async (page: string) => {
+    await browser.goes?.(page);
+    return true;
+  },
+}));
+vi.mock("../../../src/cli/io.js", async (original) => ({
+  ...(await original<typeof Io>()),
+  readStdinLine: async () => browser.types?.(browser.page) ?? "",
 }));
 
 const house = houses();
 const at = async () => {
   const its = await house();
   owner.ask = its.ask;
+  owner.callback = async (input) => await its.signIns.callback(input);
   const run = async (...argv: string[]) => {
     const { home } = parseArgs(["home", ...argv]) as { home: Parameters<typeof homeCliCommand>[0] };
     const said = capture();
@@ -145,4 +176,85 @@ describe("tavi home power", () => {
     expect(place("--remember", "no", "--whole", "no")).toMatchObject({ home: { remember: null, whole: null } });
     for (const wrong of [["--remember", "week"], ["--whole", "maybe"], []]) expect(() => place(...wrong)).toThrow();
   });
+
+  it("signs in at the one Home Assistant that is found, and brings what has a room there into it", async () => {
+    const { fake: _fake, home, kept, run, stored } = await at();
+    expect(await run("connect")).toMatchObject({ exit: EXIT.usage, err: expect.stringContaining("Say where it is") as string });
+    kept.systems = [{ url: "http://10.0.0.2:8123", name: "Loft" }, { url: "http://10.0.0.3:8123" }];
+    expect((await run("connect")).err).toContain("tavi home connect http://10.0.0.2:8123  (Loft)");
+    const ha = await withHomeAssistant({ ...heldSensors({}), ...LAMPS() }, ends);
+    kept.systems = [{ url: ha.url }];
+    browser.goes = async (page) => void (await fetch(ha.signIn(page)));
+    const { exit, out, err } = await run("connect");
+    expect(exit, err).toBe(EXIT.ok);
+    expect(out).toMatch(new RegExp(`^Found Home Assistant at ${ha.url}\n`, "u"));
+    expect(out).toContain("Home Assistant lets Tavi in.");
+    expect(out).toContain("tavi home bring");
+    expect(stored.size).toBe(1);
+    expect((await run("list")).out).toContain("Ceiling (light): on, in hall there  ha:home/e-hall");
+    // Where a person was before stands, by whichever of its names, and what nobody named is not taken for theirs.
+    const brought = await run("bring");
+    expect(brought.exit).toBe(EXIT.ok);
+    expect(home.now.rooms.map(({ name }) => name)).toEqual(["Hall", "Living room"]);
+    expect(home.now.things).toMatchObject([
+      { id: "ha:home/e-hall", room: "Hall", name: "Ceiling", foreign: true },
+      { id: "ha:home/e-sofa", room: "Living room", name: "Ceiling", foreign: true },
+    ]);
+    expect((await run("bring")).out).toContain("Nothing waits");
+    expect((await run("list")).out).toContain(`Home Assistant at ${ha.url} is here.`);
+    expect(await run("disconnect")).toMatchObject({ exit: EXIT.ok });
+    expect([home.now.things, stored.size, ha.signedIn()]).toEqual([[], 0, 0]);
+  });
+
+  it("takes the address that a browser elsewhere landed on, and says who said no", async () => {
+    const { run } = await at();
+    const ha = await withHomeAssistant(LAMPS(), ends);
+    browser.types = (page) => ha.signIn(page);
+    expect(await run("connect", ha.url, "--paste")).toMatchObject({ exit: EXIT.ok });
+    browser.types = (page) => ha.signIn(page).replace(/state=.*/u, "state=another");
+    expect(await run("connect", ha.url, "--paste")).toMatchObject({ exit: EXIT.usage });
+    browser.types = (page) => ha.signIn(page).replace(/code=[^&]*/u, "error=access_denied");
+    expect(await run("connect", ha.url, "--paste")).toMatchObject({
+      exit: EXIT.taskFailed,
+      err: expect.stringContaining("did not let Tavi in") as string,
+    });
+  });
+
+  it("hears a broker with a password that it prints nowhere, says when that is away, and forgets it", async () => {
+    const { home, run, stored } = await at();
+    browser.types = () => "its-password";
+    const { exit, out, err } = await run("broker", "mqtt://127.0.0.1:9", "--username", "tavi");
+    expect(exit, err).toBe(EXIT.ok);
+    expect(out).toContain("The MQTT broker at mqtt://127.0.0.1:9 cannot be reached now.");
+    // It is said once, by what a person calls it.
+    expect(out).not.toContain("mqtt:home");
+    expect(`${out}${err}`).not.toContain("its-password");
+    expect([home.now.mqtt, [...stored.values()]]).toEqual([{ url: "mqtt://127.0.0.1:9", username: "tavi" }, ["its-password"]]);
+    expect(await run("broker", "--forget")).toMatchObject({ exit: EXIT.ok });
+    expect([home.now.mqtt, stored.size]).toEqual([undefined, 0]);
+  });
+});
+
+const ends: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const end of ends.splice(0)) await end();
+});
+/** Two lamps of one name, each in a room there, and one in none. */
+const LAMPS = (): HeldHome => ({
+  areas: [
+    { area_id: "a1", name: "hall" },
+    { area_id: "a2", name: "Living room" },
+  ],
+  devices: [],
+  entities: [
+    { id: "e-hall", entity_id: "light.hall", area_id: "a1" },
+    { id: "e-sofa", entity_id: "light.sofa", area_id: "a2" },
+    { id: "e-loose", entity_id: "light.loose" },
+  ],
+  states: Object.fromEntries(
+    ["hall", "sofa", "loose"].map((name) => [
+      `light.${name}`,
+      { state: "on", attributes: { friendly_name: "Ceiling", supported_color_modes: ["onoff"] } },
+    ]),
+  ),
 });

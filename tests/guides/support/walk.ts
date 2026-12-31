@@ -140,10 +140,10 @@ const both = (path: string): string[] => [
   ...new Set([path, existsSync(path) ? realpathSync(path) : path, ...(/^\/(?:var|tmp)\//.test(path) ? [`/private${path}`] : [])]),
 ];
 
-/** The folders a walk made to stand for the reader's own (a project, a plugins folder), and the name a picture gives each. */
+/** The folders and addresses a walk made to stand for the reader's own (a project, a server), and the name a picture gives each. */
 const shownFolders = new Map<string, string>();
 
-/** Names `path` as `shown` in every picture: the reader's folder, not the walk's temporary one. */
+/** Names `path` as `shown` in every picture: the reader's folder or address, not the walk's temporary one. */
 export function showFolderAs(path: string, shown: string): void {
   shownFolders.set(path, shown);
 }

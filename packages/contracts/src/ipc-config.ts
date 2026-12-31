@@ -208,8 +208,6 @@ export interface CredentialUse {
     | "plugin"
     /** A provider's own OAuth app, which every app that signs in with it shares. */
     | "sign-in"
-    /** A home system whose readings are read. */
-    | "home"
     | "model-news"
     | "flights"
     | "prices"

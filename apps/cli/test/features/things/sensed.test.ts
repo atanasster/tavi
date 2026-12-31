@@ -1,4 +1,4 @@
-import type { HomeSensorFact, SensorSourceEmission } from "@tavi/contracts";
+import type { HomeSensorFact, SensorEmission } from "@tavi/contracts";
 import { delay, fakeThings } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -20,14 +20,16 @@ async function home(fails: (sensor: string) => boolean = () => false) {
   const emitted: string[] = [];
   const heard: [string, HomeSensorFact][] = [];
   const quiet: string[] = [];
+  const since: (number | undefined)[] = [];
   const clock = { nowMs: 1_000 };
   const sensed = createSensedThings({
     monotonicMs: () => clock.nowMs,
     warn: (message) => void warned.push(message),
     handlers: async () => ({
-      emit: ({ sensor, kind }: SensorSourceEmission) => void emitted.push(`${kind} ${sensor}`),
-      heard: ({ sensor, fact }) => {
+      emit: ({ sensor, kind }: SensorEmission) => void emitted.push(`${kind} ${sensor}`),
+      heard: ({ sensor, fact, sinceMs }) => {
         if (fails(sensor)) throw new Error("it could not be written down");
+        since.push(sinceMs);
         if (fact !== undefined) heard.push([sensor, fact]);
       },
       silent: (sensors) => void quiet.push(...sensors.map((one) => `silent ${one}`)),
@@ -44,7 +46,7 @@ async function home(fails: (sensor: string) => boolean = () => false) {
   await vi.waitFor(() => expect(things.state(LEAK)).toBe("there"));
   // All of it is told one after another, with nothing to wait for but the one before.
   const settled = async (): Promise<void> => await delay(0);
-  return { sensed, fake, emitted, heard, quiet, settled, warned };
+  return { sensed, fake, emitted, heard, quiet, since, clock, settled, warned };
 }
 
 describe("what the home's things sense", () => {
@@ -101,6 +103,26 @@ describe("what the home's things sense", () => {
       `button.pressed ${DOOR}/1`,
       `button.pressed ${DOOR}/1`,
     ]);
+  });
+
+  it("tells a doorbell from a button, and since when a thing is as it is, also later", async () => {
+    const { sensed, fake, emitted, since, clock, settled } = await home();
+    fake.senses(DOOR, "1", { is: "contact", open: true }, 400);
+    clock.nowMs += 100;
+    sensed.renew(true, new Set([DOOR]));
+    fake.pressed(DOOR, "2", true);
+    await settled();
+    expect(since).toEqual([500]);
+    expect(emitted).toEqual([`contact.opened ${DOOR}/1`, `audio.event ${DOOR}/2`]);
+  });
+
+  it("calls the one part quiet that its thing is unsure of", async () => {
+    const { sensed, fake, quiet, settled } = await home();
+    sensed.renew(true, new Set([LEAK]));
+    fake.senses(LEAK, "1", { is: "water", on: false });
+    fake.unsure(LEAK, "1");
+    await settled();
+    expect(quiet.at(-1)).toBe(`silent ${LEAK}/1`);
   });
 
   it("is told of the others where one could not be told", async () => {

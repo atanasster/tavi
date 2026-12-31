@@ -2,6 +2,31 @@ import { useState } from "react";
 
 import { SearchField } from "./Parts.js";
 
+/** One of a list, with its tick and what is said under its name. */
+export function CheckItem({
+  label,
+  help,
+  on,
+  disabled = false,
+  onChange,
+}: {
+  readonly label: string;
+  readonly help?: string | undefined;
+  readonly on: boolean;
+  readonly disabled?: boolean;
+  readonly onChange: () => void;
+}) {
+  return (
+    <label>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={onChange} />
+      <span>
+        {label}
+        {help === undefined ? null : <span className="setting-help">{help}</span>}
+      </span>
+    </label>
+  );
+}
+
 /** Several of a list, each with a tick; a long one is found by typing. */
 export function CheckList({
   label,
@@ -33,18 +58,14 @@ export function CheckList({
           .map((option) => {
             const on = chosen.includes(option.value);
             return (
-              <label key={option.value}>
-                <input
-                  type="checkbox"
-                  checked={on}
-                  disabled={full && !on}
-                  onChange={() => onChange(on ? chosen.filter((one) => one !== option.value) : [...chosen, option.value])}
-                />
-                <span>
-                  {option.label}
-                  {option.help === undefined ? null : <span className="setting-help">{option.help}</span>}
-                </span>
-              </label>
+              <CheckItem
+                key={option.value}
+                label={option.label}
+                help={option.help}
+                on={on}
+                disabled={full && !on}
+                onChange={() => onChange(on ? chosen.filter((one) => one !== option.value) : [...chosen, option.value])}
+              />
             );
           })}
       </fieldset>

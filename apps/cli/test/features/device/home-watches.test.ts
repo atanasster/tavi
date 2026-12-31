@@ -114,7 +114,7 @@ describe("the doors, alarms and presence of a device, from a page", () => {
       name: `Room ${String(at)}`,
       also: [`Стая ${String(at)}`],
     }));
-    const others = rooms.slice(1).map(({ name }, at) => ({ sensor: `ha:sensor.t${String(at)}`, is: "temperature" as const, room: name }));
+    const others = rooms.slice(1).map(({ name }, at) => ({ sensor: `ha:home/t${String(at)}`, is: "temperature" as const, room: name }));
     const { place, home } = cellar({
       home: {
         rooms,
@@ -138,7 +138,7 @@ describe("the doors, alarms and presence of a device, from a page", () => {
 
   it("are refused where that would be no home, and say why", async () => {
     const rooms = Array.from({ length: HOME_ROOMS_MAX }, (_, at) => ({ id: `r${String(at + 1)}`, name: `Room ${String(at)}` }));
-    const before: HomePlaces = { rooms, sensors: [{ sensor: "ha:binary_sensor.pir", is: "presence", room: "Room 0" }] };
+    const before: HomePlaces = { rooms, sensors: [{ sensor: "ha:home/pir", is: "presence", room: "Room 0" }] };
     const { place, home } = cellar({ home: before });
     for (const [asked, key] of [
       [{ sensor: "attic", room: "Room 0" }, "error.home.noSensor"],

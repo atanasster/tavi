@@ -366,7 +366,7 @@ tasks (`turbo.json` `globalPassThroughEnv`):
 | `TAVI_LIVE_NETWORK=1` | The network proofs in the MCP and flights tests. |
 | `TAVI_LIVE_EVAL=1`, `TAVI_LIVE_EVAL_*` | The live system-prompt cases (`packages/agent-host/test/system-prompt-cases.test.ts`) and the routine eval (`packages/runtime/test/routine-live.eval.test.ts`), against the connection the `TAVI_LIVE_EVAL_*` variables name. |
 | `TAVI_INJECTION_LIVE=1`, `TAVI_INJECTION_*` | The injection suite's live tier (`apps/cli/test/injection/tier1.live.test.ts`); `TAVI_INJECTION_TAINT` runs it under another `security.taint` mode, and the rest (connection, model, key file, seeds, fixtures, results) are what `evals/injection/eval.ts` passes ([evals/injection](../evals/injection/README.md)). |
-| `TAVI_LIVE_HA`, `TAVI_LIVE_HA_URL` | The Home Assistant MCP test, which `scripts/mcp-homeassistant-live.sh` sets up in Docker (`TAVI_HA_URL` points its setup script at the instance). |
+| `TAVI_LIVE_HA`, `TAVI_LIVE_HA_URL` | The two Home Assistant tests, of its things and of its MCP preset, which `scripts/mcp-homeassistant-live.sh` sets up in Docker (`TAVI_HA_URL` points its setup script at the instance). |
 | `TAVI_LIVE_JOBS=1` | The jobs plugin's searches against live boards and its drift canaries (`packages/external/jobs/test/*.live.test.ts`, [JOBS.md](JOBS.md)). |
 | `TAVI_LIVE_PLACES=1` | The places plugin's searches against OpenStreetMap's live services (`packages/external/places-open/test/*.live.test.ts`). |
 | `TAVI_LIVE_TRENDS=1` | The trends plugin's live sweep and open-page lists (`packages/external/trends/test/*.live.test.ts`). |
@@ -386,7 +386,7 @@ The domain plugins' live suites print what they found, for a person to read;
 they write no files.
 
 ```bash
-scripts/mcp-homeassistant-live.sh            # a disposable Home Assistant, then its live test
+scripts/mcp-homeassistant-live.sh            # a disposable Home Assistant, then its two live tests
 ```
 
 A page of Settings, or a dialog of one, is checked in a real browser by

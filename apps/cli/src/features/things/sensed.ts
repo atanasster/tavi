@@ -1,11 +1,5 @@
-import {
-  HOME_ALARM_KINDS,
-  homeQuantityOf,
-  type HomeSensorFact,
-  type SensorSourceEmission,
-  type SensorSourceHandlers,
-} from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { HOME_ALARM_KINDS, homeQuantityOf, type HomeSensorFact, type SensorEmission, type SensorHandlers } from "@tavi/contracts";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
 import type { ThingSensors } from "./owner.js";
 
@@ -16,12 +10,12 @@ import type { ThingSensors } from "./owner.js";
  */
 
 export const THING_SENSOR_KINDS = [
-  ...["presence.entered", "presence.left", "contact.opened", "contact.closed", "env.reading", "button.pressed"],
+  ...["presence.entered", "presence.left", "contact.opened", "contact.closed", "env.reading", "button.pressed", "audio.event"],
   ...HOME_ALARM_KINDS.map((kind) => `safety.${kind}`),
 ] as const;
 
 /** What a fact starts, where it is one that does: an alarm that is over starts nothing, nor does a battery. */
-function startedBy(fact: HomeSensorFact): Pick<SensorSourceEmission, "kind" | "data"> | undefined {
+function startedBy(fact: HomeSensorFact): Pick<SensorEmission, "kind" | "data"> | undefined {
   if ("there" in fact) return { kind: fact.there ? "presence.entered" : "presence.left" };
   if ("open" in fact) return { kind: fact.open ? "contact.opened" : "contact.closed" };
   if ("on" in fact) return fact.on ? { kind: `safety.${fact.is}` } : undefined;
@@ -30,7 +24,7 @@ function startedBy(fact: HomeSensorFact): Pick<SensorSourceEmission, "kind" | "d
 
 export interface ThingSensing {
   /** Where it goes; asked for only once a thing says something. */
-  readonly handlers: () => Promise<Required<SensorSourceHandlers>>;
+  readonly handlers: () => Promise<SensorHandlers>;
   readonly monotonicMs: () => number;
   readonly warn: (message: string, fields: Readonly<Record<string, unknown>>) => void;
 }
@@ -43,6 +37,8 @@ interface Last {
   readonly fact: HomeSensorFact;
   /** When it was so, where that is known. */
   readonly atMs: number | undefined;
+  /** Since when it has been so, where that is said. */
+  readonly beganMs: number | undefined;
   /** It has started what it starts. */
   isStarted: boolean;
 }
@@ -64,7 +60,7 @@ export function createSensedThings({ handlers, monotonicMs, warn }: ThingSensing
   let events = 0;
   /** One after another, in the order in which they were said. */
   let telling: Promise<unknown> = Promise.resolve();
-  const tells = (go: (to: Required<SensorSourceHandlers>) => void): void => {
+  const tells = (go: (to: SensorHandlers) => void): void => {
     // One that could not be told keeps no other from it.
     telling = telling
       .then(async () => {
@@ -72,14 +68,15 @@ export function createSensedThings({ handlers, monotonicMs, warn }: ThingSensing
       })
       .catch((error: unknown) => warn("what a thing senses could not be told", { error: errorMessage(error) }));
   };
-  const emits = (sensor: string, what: Pick<SensorSourceEmission, "kind" | "data">): void => {
+  const emits = (sensor: string, what: Pick<SensorEmission, "kind" | "data">): void => {
     events += 1;
     const eventId = `thing-${String(events)}`;
     tells((to) => to.emit({ eventId, sensor, ...what }));
   };
   const tellsOne = (sensor: string, one: Last): void => {
-    const { fact, atMs } = one;
-    tells((to) => to.heard({ sensor, fact, ...(atMs === undefined ? {} : { ageMs: Math.max(0, monotonicMs() - atMs) }) }));
+    const { fact, atMs, beganMs } = one;
+    const agoOf = (at: number | undefined): number | undefined => (at === undefined ? undefined : Math.max(0, monotonicMs() - at));
+    tells((to) => to.heard({ sensor, fact, ...definedOnly({ ageMs: agoOf(atMs), sinceMs: agoOf(beganMs) }) }));
     if (one.isStarted || !isPlaced(sensor)) return;
     one.isStarted = true;
     const what = startedBy(fact);
@@ -98,7 +95,7 @@ export function createSensedThings({ handlers, monotonicMs, warn }: ThingSensing
     tells((to) => to[quiet](sensors));
   };
   return {
-    heard: (sensor, fact, ageMs) => {
+    heard: (sensor, fact, ageMs, sinceMs) => {
       const its: Sensor = last.get(sensor) ?? { facts: new Map() };
       last.set(sensor, its);
       delete its.quiet;
@@ -107,13 +104,15 @@ export function createSensedThings({ handlers, monotonicMs, warn }: ThingSensing
       const now: Last = {
         fact,
         atMs: ageMs === undefined ? undefined : monotonicMs() - ageMs,
+        beganMs: sinceMs === undefined ? undefined : monotonicMs() - sinceMs,
         isStarted: isSame && before?.isStarted === true,
       };
       its.facts.set(fact.is, now);
       if (isRead) tellsOne(sensor, now);
     },
-    pressed: (sensor) => {
-      if (isRead && isPlaced(sensor)) emits(sensor, { kind: "button.pressed" });
+    pressed: (sensor, isDoorbell) => {
+      if (!isRead || !isPlaced(sensor)) return;
+      emits(sensor, isDoorbell ? { kind: "audio.event", data: { label: "doorbell" } } : { kind: "button.pressed" });
     },
     silent: (sensors) => areQuiet(sensors, "silent"),
     down: (sensors) => areQuiet(sensors, "down"),

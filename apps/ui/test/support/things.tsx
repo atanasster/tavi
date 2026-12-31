@@ -4,11 +4,13 @@ import type {
   ThingNow,
   ThingsAdding,
   ThingsChecks,
+  ThingsConnecting,
   ThingsList,
   ThingsPayload,
   ThingsPower,
   ThingsRemoved,
   ThingsSet,
+  ThingsSystems,
 } from "@tavi/contracts";
 import { IPC_PASSWORD_NEEDED } from "@tavi/contracts";
 
@@ -33,21 +35,28 @@ export function thingsOwner({
   things = [],
   rooms = ["Kitchen", "Hall"],
   checks = { hasBluetooth: true },
+  unchecked,
   comes = [],
   adds = [],
   found = [],
   ends = "done",
   needsPassword = false,
   isTold = true,
+  blinks = true,
   others = [],
   isFull = false,
   power = { places: [], rooms: [], things: [] },
   wordedBy,
+  systems = [],
+  homeAssistant,
+  connects = [{ how: "waiting" }, { how: "done" }],
 }: {
   things?: ThingNow[];
   rooms?: string[];
   /** What is wrong with this computer, a check each time it is asked; the last stands. */
   checks?: ThingsChecks | readonly ThingsChecks[];
+  /** Why this computer cannot even be looked at. */
+  unchecked?: string;
   /** What an added code brings. */
   comes?: ThingNow[];
   /** How adding goes, a look each; done once they are over. */
@@ -57,12 +66,18 @@ export function thingsOwner({
   ends?: ThingsSet["ends"][number]["how"];
   needsPassword?: boolean;
   isTold?: boolean;
+  /** Whether one that is asked to shows which it is. */
+  blinks?: boolean;
   /** These came with every other, and go with it. */
   others?: readonly string[];
   /** No more can be placed in the home. */
   isFull?: boolean;
   power?: ThingsPower;
   wordedBy?: ThingsList["wordedBy"];
+  systems?: ThingsSystems["found"];
+  homeAssistant?: ThingsList["homeAssistant"];
+  /** How signing in goes, a look each; the last stands. Once it is done, what `comes` is there. */
+  connects?: readonly Omit<ThingsConnecting, "page">[];
 } = {}) {
   const state = {
     things,
@@ -70,8 +85,11 @@ export function thingsOwner({
     adding: undefined as ThingsAdding | undefined,
     ends,
     wifi: undefined as string | undefined,
+    homeAssistant,
+    connecting: undefined as string | undefined,
   };
   const looks = [...adds];
+  const signs = [...connects];
   const seen = [...[checks].flat()] as ThingsChecks[];
   const list = (): ThingsList => ({
     rooms: rooms.map((name) => ({ name })),
@@ -79,6 +97,7 @@ export function thingsOwner({
     down: [],
     changed: { bySentence: 0, byModel: 0 },
     ...(wordedBy === undefined ? {} : { wordedBy }),
+    ...(state.homeAssistant === undefined ? {} : { homeAssistant: state.homeAssistant }),
   });
   const refused = (code: string, message: string) => ({ ok: false, error: { code, message } });
   const answer = (payload: ThingsPayload): unknown => {
@@ -86,6 +105,7 @@ export function thingsOwner({
       case "list":
         return { ok: true, result: list() };
       case "checks":
+        if (unchecked !== undefined) return refused("UNAVAILABLE", unchecked);
         return { ok: true, result: (seen.length > 1 ? seen.shift() : seen[0]) ?? { hasBluetooth: true } };
       case "find":
         return { ok: true, result: { found } };
@@ -105,6 +125,33 @@ export function thingsOwner({
         }
         return { ok: true, result: state.adding };
       }
+      case "change-all": {
+        for (const one of payload.things) {
+          const said = answer({ action: "change", together: true, ...one }) as { readonly ok: boolean };
+          if (!said.ok) return said;
+        }
+        return { ok: true, result: list() };
+      }
+      case "systems":
+        return { ok: true, result: { found: systems } };
+      case "connect":
+        if (!payload.url.startsWith("http")) return refused("INVALID_INPUT", "That is not the address of a Home Assistant");
+        state.connecting = payload.url;
+        return { ok: true, result: { how: "waiting", page: `${payload.url}/auth/authorize` } };
+      case "connecting": {
+        if (state.connecting === undefined) return { ok: true, result: { how: "none" } };
+        const now = (signs.length > 1 ? signs.shift() : signs[0]) ?? { how: "done" };
+        if (now.how === "waiting") return { ok: true, result: { ...now, page: `${state.connecting}/auth/authorize` } };
+        if (now.how === "done" && state.homeAssistant?.how !== "there") {
+          state.homeAssistant = { url: state.connecting, how: "there" };
+          state.things = [...state.things, ...comes];
+        }
+        return { ok: true, result: now };
+      }
+      case "disconnect":
+        state.homeAssistant = undefined;
+        state.things = state.things.filter(({ id }) => !id.startsWith("ha:"));
+        return { ok: true, result: list() };
       case "change": {
         const { id, name, room, holds, remember, whole, together } = payload;
         const its = state.things.find((one) => one.id === id);
@@ -121,8 +168,6 @@ export function thingsOwner({
         if (whole === null) delete next.whole;
         else if (whole !== undefined) next.whole = whole;
         delete next.room;
-        // A sensor that has its place is with the sensors.
-        if (its.kind === "sensor") state.things = state.things.filter((one) => one.id !== id);
         state.things = state.things.map((one) => (one.id === id ? { ...next, ...(stands === undefined ? {} : { room: stands }) } : one));
         return { ok: true, result: list() };
       }
@@ -146,7 +191,7 @@ export function thingsOwner({
       case "power":
         return { ok: true, result: power };
       case "blink":
-        return { ok: true, result: { blinks: true } };
+        return { ok: true, result: { blinks } };
       case "remove": {
         if (!state.things.some(({ id }) => id === payload.id)) return refused("NOT_FOUND", "There is no such thing");
         if (others.length > 0 && payload.withOthers !== true) return refused("CONFLICT", `It came with ${others.join(", ")}`);
@@ -169,8 +214,8 @@ export function thingsOwner({
     request: (command, given) => {
       if (command !== "things") return new Promise<never>(() => undefined);
       const payload = given as ThingsPayload;
-      if (!["list", "adding", "power"].includes(payload.action)) state.asked.push(payload);
-      if (needsPassword && ["add", "remove", "replace"].includes(payload.action) && !("password" in payload))
+      if (!["list", "adding", "power", "systems", "connecting"].includes(payload.action)) state.asked.push(payload);
+      if (needsPassword && ["add", "remove", "replace", "connect", "disconnect"].includes(payload.action) && !("password" in payload))
         return Promise.resolve(refused(IPC_PASSWORD_NEEDED, "Your password again") as never);
       return Promise.resolve(answer(payload) as never);
     },

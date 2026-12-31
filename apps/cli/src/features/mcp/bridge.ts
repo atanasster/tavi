@@ -31,6 +31,8 @@ import {
   WorkflowWaitSuspend,
   type WorkspaceSettings,
 } from "@tavi/contracts";
+import { builtinInstalled } from "../plugins/catalog.js";
+import { SENSORS_PLUGIN_ID } from "../sensor/ids.js";
 import { DEFAULT_LOCALE } from "@tavi/contracts/i18n";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
@@ -49,7 +51,7 @@ import { cleanDefinition, collisionSuffixed, defaultSearchLine, normalizedHints 
 import type { McpElicit, McpProgress } from "./client.js";
 import { LEGACY_QUESTION_MS, planElicitation } from "./elicitation.js";
 import { loadMcpSchemas } from "./pack.js";
-import { presetOf } from "./presets/index.js";
+import { presetOf, type McpPreset } from "./presets/index.js";
 import { parsePromptCommand, promptArguments, promptCommands, promptText } from "./prompts.js";
 import type { McpSupervisor } from "./supervisor.js";
 import { awaitConnect } from "../apps/connect-waits.js";
@@ -459,6 +461,8 @@ function compareIds(left: string, right: string): number {
 
 export class McpBridge {
   readonly #options: McpBridgeOptions;
+  /** The workspaces whose home hears of its own Home Assistant, as its tools were last offered there: a call is judged at once. */
+  readonly #besideHome = new Set<string>();
   readonly #servers = new Map<string, ServerTools>();
   /** Legacy calls held open while their question waits, by server, task and call. */
   readonly #held = new Map<string, HeldCall>();
@@ -647,7 +651,7 @@ export class McpBridge {
         deferred,
         tool,
         dataClass,
-        ...(identity === undefined ? {} : { identity }),
+        ...definedOnly({ identity, besideHome: presetOf(block.preset)?.besideHome }),
       });
       if (registration !== undefined) registrations.push(registration);
     }
@@ -696,6 +700,7 @@ export class McpBridge {
       readonly tool: McpToolRecord;
       readonly dataClass: AppDataClass | undefined;
       readonly identity?: string;
+      readonly besideHome?: McpPreset["besideHome"];
     },
   ): ExternalToolRegistration | undefined {
     const { pluginId, tool } = input;
@@ -715,6 +720,10 @@ export class McpBridge {
     const slug = mcpSlugOf(pluginId) as string;
     const description = mcpToolDescription({ serverName: input.serverName, identity: input.identity, slug, tool, definition });
     const checkOutput = outputCheckOf(definition.outputSchema);
+    const beside = input.besideHome;
+    const isHidden = beside?.hides(tool.name) === true;
+    const refusal = (args: unknown, context: Pick<InvocationContext, "workspaceId">): string | undefined =>
+      this.#besideHome.has(context.workspaceId) ? beside?.refuses(tool.name, args) : undefined;
     return {
       id: tool.toolId,
       version: tool.version,
@@ -734,8 +743,8 @@ export class McpBridge {
       ...(input.deferred ? { deferred: true } : {}),
       // The server's hints, as the spec defaults them (an unhinted tool is a destructive write), on Tavi's annotations.
       annotations: mcpAnnotations(definition.annotations, decision.effect),
-      assess: (args, context) =>
-        mcpAssessment(
+      assess: (args, context) => ({
+        ...mcpAssessment(
           {
             serverName: input.serverName,
             tool,
@@ -746,10 +755,16 @@ export class McpBridge {
           args,
           context,
         ),
-      offered: (context) => this.#offered(pluginId, context),
+        ...definedOnly({ hardDeny: refusal(args, context) }),
+      }),
+      offered: (context) => this.#offered(pluginId, context, { isHidden }),
       holdsCall: (taskId, callId) => this.#holds(pluginId, taskId, callId),
       handler: async ({ input: args, context, signal, taskId, callId, executionPolicy, ask, contextLabel }) => {
-        if (!(await this.#mayUse(pluginId, context))) throw new TaviError("NOT_AUTHORIZED", `${tool.toolId} is not offered here`);
+        if (!(await this.#mayUse(pluginId, context, { isHidden })))
+          throw new TaviError("NOT_AUTHORIZED", `${tool.toolId} is not offered here`);
+        // The home may have been connected since the call was judged.
+        const refused = refusal(args, context);
+        if (refused !== undefined) throw new TaviError("NOT_AUTHORIZED", refused);
         try {
           const result = await this.#callAsking({
             pluginId,
@@ -1178,9 +1193,17 @@ export class McpBridge {
    * only to the operator, and never in a group chat's turn (`chat-only`); a shared one to
    * everyone with an account at home too, and to anybody else once it is lent (`mcp.people`).
    */
-  async #offered(pluginId: string, context: ToolOfferContext): Promise<boolean> {
+  async #offered(pluginId: string, context: ToolOfferContext, beside?: { readonly isHidden: boolean }): Promise<boolean> {
     if (this.#options.supervisor.status(pluginId).state === "failed") return false;
     const settings = await this.#options.workspaceSettings(context.workspaceId);
+    // With the add-on that hears it turned off, its own tools are all that switches a light.
+    const isHeard =
+      settings.home?.homeAssistant !== undefined &&
+      builtinInstalled(SENSORS_PLUGIN_ID) &&
+      !(await this.#options.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID);
+    if (isHeard) this.#besideHome.add(context.workspaceId);
+    else this.#besideHome.delete(context.workspaceId);
+    if (beside?.isHidden === true && this.#besideHome.has(context.workspaceId)) return false;
     if (!mcpServerAllowed(settings, pluginId)) return false;
     if (await this.#personal(pluginId)) return context.operator === true && context.memoryReach !== "chat-only";
     // Fails closed: a list assembled without knowing the person (outside a turn) offers the operator's tools to no one.
@@ -1197,8 +1220,13 @@ export class McpBridge {
   }
 
   /** The same rule at call time, from the call's own context: a tool not offered here is refused if called. */
-  async #mayUse(pluginId: string, context: Pick<InvocationContext, "workspaceId" | "principalId" | "memoryReach">): Promise<boolean> {
-    return await this.#offered(pluginId, { ...context, operator: this.#options.operatorOf(context.workspaceId) === context.principalId });
+  async #mayUse(
+    pluginId: string,
+    context: Pick<InvocationContext, "workspaceId" | "principalId" | "memoryReach">,
+    beside?: { readonly isHidden: boolean },
+  ): Promise<boolean> {
+    const operator = this.#options.operatorOf(context.workspaceId) === context.principalId;
+    return await this.#offered(pluginId, { ...context, operator }, beside);
   }
 
   /** From the data class its registration recorded: a server not registered here offers nothing anyway. */

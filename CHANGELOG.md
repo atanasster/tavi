@@ -45,7 +45,12 @@ change behaviour or stored data.
 - **Lights, plugs and switches of any maker that speak Matter**, by the rooms and names of your home, with no maker's account:
   `tavi home add` with the code on the thing, then "turn the living room lights off" in a chat, or `tavi home off --room`. Sensors and
   buttons that speak it are added the same way. Tavi runs the server for them itself, and its keys are in `tavi backup`
-  ([your home](docs/HOME.md)). `tavi sensor source add matter`, which read a server you ran, is gone: `tavi home server` names one.
+  ([your home](docs/HOME.md)).
+- **Home Assistant's lights and plugs are Tavi's to switch, in two steps**: sign in on its own page, from Settings → **Home devices**,
+  the phone app or `tavi home connect`, then check the list of what comes and which room each goes to. No token is copied, and all of it
+  stays in Home Assistant too. Its sensors, meters and cameras come by the same sign-in, and `tavi home broker` hears a Zigbee2MQTT with
+  no Home Assistant ([guide](docs/use-cases/run-and-maintain/connect-home-assistant.md)). `tavi sensor source` is gone, with the
+  entities typed one by one: connect it once more. Beside it, Home Assistant's MCP preset leaves the lights and plugs to `home.set`.
 - **A light is added from the page and from the phone app**, new or shared from another app: Tavi first looks at what this computer
   needs for it, names each stage and what is likely when one fails, and has the thing blink before it asks for its room and name.
   Settings → **Home devices** and the phone list each room's lights and plugs with switches. Setup has a new step, **Add your lights**.

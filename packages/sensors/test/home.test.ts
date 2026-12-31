@@ -46,12 +46,12 @@ function ledger() {
 const HOME: HomeSensors = {
   rooms: [{ name: "Kitchen", picture: "pot" }, { name: "Bedroom" }, { name: "Hall" }],
   sensors: [
-    { sensor: "ha:sensor.kitchen", is: "temperature", room: "Kitchen" },
-    { sensor: "ha:sensor.kitchen_air", is: "co2", room: "Kitchen" },
-    { sensor: "ha:binary_sensor.bedroom", is: "presence", room: "Bedroom" },
-    { sensor: "ha:binary_sensor.front", is: "door", name: "Front door" },
-    { sensor: "ha:binary_sensor.kitchen", is: "window", room: "Kitchen" },
-    { sensor: "ha:binary_sensor.sink", is: "water", room: "Kitchen", name: "Sink", battery: "ha:sensor.sink_battery" },
+    { sensor: "ha:home/kitchen", is: "temperature", room: "Kitchen" },
+    { sensor: "ha:home/kitchen_air", is: "co2", room: "Kitchen" },
+    { sensor: "ha:home/bedroom", is: "presence", room: "Bedroom" },
+    { sensor: "ha:home/front", is: "door", name: "Front door" },
+    { sensor: "ha:home/kitchen_window", is: "window", room: "Kitchen" },
+    { sensor: "ha:home/sink", is: "water", room: "Kitchen", name: "Sink", battery: "ha:home/sink_battery" },
   ],
 };
 const at = (ms: number): number => Math.floor(ms / 1_000);
@@ -196,13 +196,13 @@ describe("what a device is sent of a home", () => {
   const filled = () => {
     const made = ledger();
     const { home } = made;
-    home.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21.4 }, ageMs: 0 });
-    home.heard({ sensor: "ha:sensor.kitchen_air", fact: { is: "co2", value: 90_000 }, ageMs: 2 * HOUR });
-    home.heard({ sensor: "ha:binary_sensor.bedroom", fact: { is: "presence", there: true }, ageMs: 0 });
-    home.heard({ sensor: "ha:binary_sensor.front", fact: { is: "contact", open: false }, ageMs: 0, sinceMs: HOUR });
-    home.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "contact", open: true }, ageMs: 0, sinceMs: HOUR });
-    home.heard({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on: false }, ageMs: 5_000 });
-    home.heard({ sensor: "ha:sensor.sink_battery", fact: { is: "battery", pct: 8.4 }, ageMs: 0 });
+    home.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21.4 }, ageMs: 0 });
+    home.heard({ sensor: "ha:home/kitchen_air", fact: { is: "co2", value: 90_000 }, ageMs: 2 * HOUR });
+    home.heard({ sensor: "ha:home/bedroom", fact: { is: "presence", there: true }, ageMs: 0 });
+    home.heard({ sensor: "ha:home/front", fact: { is: "contact", open: false }, ageMs: 0, sinceMs: HOUR });
+    home.heard({ sensor: "ha:home/kitchen_window", fact: { is: "contact", open: true }, ageMs: 0, sinceMs: HOUR });
+    home.heard({ sensor: "ha:home/sink", fact: { is: "water", on: false }, ageMs: 5_000 });
+    home.heard({ sensor: "ha:home/sink_battery", fact: { is: "battery", pct: 8.4 }, ageMs: 0 });
     return made;
   };
 
@@ -251,7 +251,7 @@ describe("what a device is sent of a home", () => {
 
   it("never says that a leak sensor nobody hears is fine, nor that a silent door is closed or somebody is in", () => {
     const { home, pass } = filled();
-    home.silent(["ha:binary_sensor.sink", "ha:binary_sensor.kitchen", "ha:binary_sensor.bedroom"]);
+    home.silent(["ha:home/sink", "ha:home/kitchen_window", "ha:home/bedroom"]);
     pass(STATE_SILENT_MS);
     const shown = homeOf(HOME, home, HOME_SHOWS);
     expect(shown.alarms).toEqual([{ name: "Sink", is: "water", state: "lost", heard: at(START) - 600, battery: 8 }]);
@@ -270,8 +270,8 @@ describe("what a device is sent of a home", () => {
 
   it("keeps an alarm that fell silent as an alarm", () => {
     const { home } = filled();
-    home.heard({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on: true }, ageMs: 0 });
-    home.silent(["ha:binary_sensor.sink"]);
+    home.heard({ sensor: "ha:home/sink", fact: { is: "water", on: true }, ageMs: 0 });
+    home.silent(["ha:home/sink"]);
     expect(homeOf(HOME, home, ["alarms"]).alarms).toEqual([
       { name: "Sink", is: "water", state: "alarm", heard: at(START), since: at(START), battery: 8 },
     ]);
@@ -279,13 +279,13 @@ describe("what a device is sent of a home", () => {
 
   it("names the sensors that a source is to read for it, batteries among them", () => {
     expect(homeSensorsOf(HOME, "ha")).toEqual([
-      "sensor.kitchen",
-      "sensor.kitchen_air",
-      "binary_sensor.bedroom",
-      "binary_sensor.front",
-      "binary_sensor.kitchen",
-      "binary_sensor.sink",
-      "sensor.sink_battery",
+      "home/kitchen",
+      "home/kitchen_air",
+      "home/bedroom",
+      "home/front",
+      "home/kitchen_window",
+      "home/sink",
+      "home/sink_battery",
     ]);
     expect(homeSensorsOf(HOME, "mqtt")).toEqual([]);
     expect(homeSensorsOf(undefined, "ha")).toEqual([]);
@@ -298,15 +298,15 @@ describe("what a device is sent of a home", () => {
     const many: HomeSensors = {
       rooms: Array.from({ length: 30 }, (_, at) => ({ name: name(at) })),
       sensors: [
-        ...Array.from({ length: 20 }, (_, at) => ({ sensor: `ha:sensor.t${String(at)}`, is: "temperature" as const, room: name(at + 10) })),
+        ...Array.from({ length: 20 }, (_, at) => ({ sensor: `ha:home/t${String(at)}`, is: "temperature" as const, room: name(at + 10) })),
         ...Array.from({ length: count }, (_, at) => ({
-          sensor: `ha:binary_sensor.w${String(at)}`,
+          sensor: `ha:home/w${String(at)}`,
           is: "water" as const,
           name: `W${String(at)}`,
         })),
       ],
     };
-    home.heard({ sensor: `ha:binary_sensor.w${String(count - 1)}`, fact: { is: "water", on: true }, ageMs: 0 });
+    home.heard({ sensor: `ha:home/w${String(count - 1)}`, fact: { is: "water", on: true }, ageMs: 0 });
     const { rooms, alarms } = homeOf(many, home, HOME_SHOWS);
     expect(rooms.map((room) => room.name)).toEqual(Array.from({ length: HOME_ROOMS_SHOWN }, (_, at) => name(at + 10)));
     expect(alarms).toHaveLength(HOME_ALARMS_MAX);
@@ -321,7 +321,7 @@ describe("what a device is sent of a home", () => {
 
   it("is remembered of a kind that the home keeps, or of a sensor that is kept by itself, for as long as that is", () => {
     const watts = { sensor: "power:Hall", is: "of:homePower", measure: { unit: "W", digits: 0 }, room: "Hall" } as const;
-    const warm = { sensor: "ha:sensor.hall", is: "temperature", room: "Hall" } as const;
+    const warm = { sensor: "ha:home/hall", is: "temperature", room: "Hall" } as const;
     const kept = (sensors: HomeSensors["sensors"], history?: HomeSensors["history"]) =>
       homeRememberedOf({ rooms: [{ name: "Hall" }], sensors, ...(history === undefined ? {} : { history }) }, [
         "temperature",
@@ -333,13 +333,13 @@ describe("what a device is sent of a home", () => {
       { room: "Hall", reading: "of:homePower", sensor: "power:Hall", measure: watts.measure, keep: "year" },
     ]);
     expect(kept([warm, watts], { kinds: ["temperature"], keep: "month" })).toEqual([
-      { room: "Hall", reading: "temperature", sensor: "ha:sensor.hall" },
+      { room: "Hall", reading: "temperature", sensor: "ha:home/hall" },
     ]);
   });
 
   it("has somebody in a room once any of its sensors says so, and nobody only where each does", () => {
     const { home } = ledger();
-    const [near, far] = ["ha:binary_sensor.near", "ha:binary_sensor.far"];
+    const [near, far] = ["ha:home/near", "ha:home/far"];
     const two: HomeSensors = {
       rooms: [{ name: "Hall" }],
       sensors: [near, far].map((sensor) => ({ sensor, is: "presence", room: "Hall" })),

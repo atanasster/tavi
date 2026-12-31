@@ -137,7 +137,7 @@ describe("CLI start-up imports", () => {
     }
   });
 
-  // A spoken device's sensors: the ingress and the world state are loaded when a device or a sensor source first
+  // A spoken device's sensors: the ingress and the world state are loaded when a device or a thing of the home first
   // needs them, never by an owner with neither.
   it("loads @tavi/sensors only by import(), never statically", () => {
     const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
@@ -146,7 +146,7 @@ describe("CLI start-up imports", () => {
     expect(chunks.some((file) => importedBy(readFileSync(join(dist, file), "utf8")).includes("@tavi/sensors"))).toBe(true);
   });
 
-  // The home systems' sources: loaded once one is configured (`sensor.sources`), never by an owner with none.
+  // Home Assistant and the MQTT broker: loaded once the home has one, never by an owner with none.
   it("loads @tavi/plugin-sensors only by import(), never statically", () => {
     const chunks = readdirSync(dist).filter((file) => file.endsWith(".mjs"));
     const statically = chunks.filter((file) =>

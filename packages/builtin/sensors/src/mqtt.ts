@@ -1,20 +1,20 @@
-import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { createHash } from "node:crypto";
 import { connect as connectTcp, type Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
 
-import { HOME_ASSISTANT_ENTITY_PATTERN } from "@tavi/contracts";
-import type { SensorSource, SensorSourceHandlers } from "@tavi/contracts";
+import { HOME_ASSISTANT_ENTITY_PATTERN, isMeterTrait, type ThingDescription, type ThingHears, type ThingProvider } from "@tavi/contracts";
+import { definedOnly, errorMessage, groupedBy } from "@tavi/contracts/util";
 
-import { HOME_ASSISTANT_KINDS, homeAssistantFact, homeAssistantObservation } from "./home-assistant.js";
+import { factOf, isDoorbell, readEntity, valueOf, type EntityState } from "./home-assistant-model.js";
 import { connectPacket, disconnectPacket, type InPacket, packetReader, pingPacket, pubackPacket, subscribePacket } from "./mqtt-wire.js";
-import { defaultEvery, defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconnect.js";
+import { defaultEvery, defaultSleep, type Ending, keepConnected } from "./reconnect.js";
+import { recordOf } from "./record.js";
 
 /**
- * MQTT as a sensor source, for a broker that carries Home Assistant's discovery messages (Zigbee2MQTT, ESPHome,
- * Tasmota): it reads each entity's discovery config under `<prefix>/<component>/[<node>/]<object>/config`, and for the
- * entities the person listed, and no other, subscribes to its state topic. A state is mapped as Home Assistant maps it
- * (`homeAssistantObservation`), by the entity's component and device class; only kinds and numbers are kept, never a
- * name or text the broker sends.
+ * The sensors and the meters that say how they are at an MQTT broker, in the form that Home Assistant's discovery gave it
+ * (Zigbee2MQTT, ESPHome, Tasmota). What each is stands under `<prefix>/<component>/[<node>/]<object>/config`, with the topic
+ * that its state comes on; those of one device are one thing. Tavi hears and tells nothing: whoever wants a light of theirs
+ * switched brings it by Home Assistant, or by a hub that speaks Matter.
  *
  * A message that comes is a sign that its sensor is there, unless it says itself when that was heard (`last_seen`):
  * Zigbee2MQTT says every state again as it starts. One the broker held (retained) is none: it may be from last month, so
@@ -22,20 +22,20 @@ import { defaultEvery, defaultSleep, type Ending, keepConnected, sourceStatus } 
  * heard, and one that says it is there may be a whole bridge's word, so it is no sign of the sensor.
  */
 
-/** The source's id: every sensor it names is `mqtt:<entity id>`. */
-export const MQTT_SOURCE_ID = "mqtt";
+export const MQTT = "mqtt";
 /** Home Assistant's discovery prefix, which Zigbee2MQTT uses unless told otherwise. */
 export const DEFAULT_DISCOVERY_PREFIX = "homeassistant";
-/** How often the broker hears from the source; it is let go after 1.5 times this with nothing back. */
+/** How often the broker hears from Tavi; it is let go after 1.5 times this with nothing back. */
 const KEEP_ALIVE_SECONDS = 60;
 
-/** What the source needs of a connection: a TCP or TLS socket's. */
+/** What is needed of a connection: a TCP or TLS socket's. */
 export type MqttSocket = Pick<Socket, "write" | "end" | "destroy" | "on" | "once">;
 
-export interface MqttSourceOptions {
+export interface MqttProviderOptions {
+  /** What it is called in the ids of its things. */
+  readonly server: string;
   /** The broker, `mqtt://host:1883` or `mqtts://host:8883`. */
   readonly url: string;
-  readonly entities: readonly string[];
   readonly username?: string;
   /** The password, read again before each connection; undefined when the broker takes none. */
   readonly password?: () => Promise<string | undefined>;
@@ -53,14 +53,22 @@ export interface MqttSourceOptions {
   readonly monotonicMs?: () => number;
   /** Runs `tick` every `ms` until the returned stop is called; an unref'd `setInterval` by default. */
   readonly every?: (tick: () => void, ms: number) => () => void;
+  /** How long after it was asked for what the broker holds is taken for all of it. */
+  readonly heldWithinMs?: number;
 }
 
-/** An entity's discovery config, as much of it as the source reads (full names or Home Assistant's abbreviations). */
+/** An entity's discovery config, as much of it as is read (full names or Home Assistant's abbreviations). */
 interface Discovered {
+  /** What it goes by: the topic of its config, which no other has. */
+  readonly topic: string;
   readonly entity: string;
   readonly stateTopic: string;
   readonly deviceClass?: string;
+  readonly stateClass?: string;
   readonly unit?: string;
+  /** The device that it is of: its first identifier, what it is called, and who made it. */
+  readonly device?: { readonly id: string; readonly name?: string; readonly maker?: string };
+  readonly name?: string;
   readonly valueKey?: string;
   readonly payloadOn: string;
   readonly payloadOff: string;
@@ -74,9 +82,6 @@ interface Availability {
   readonly valueKey?: string;
   readonly away: string;
 }
-
-const recordOf = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
 const field = (config: Record<string, unknown>, name: string, short: string): unknown => config[name] ?? config[short];
 
@@ -140,7 +145,17 @@ function lastSeen(payload: string): number | undefined {
   }
 }
 
-/** A discovery message on `topic`: the entity it describes, when it is one the source reads. */
+const textOf = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined);
+/** The device that a config says it is of. */
+function deviceOf(config: Record<string, unknown>): Discovered["device"] {
+  const device = recordOf(field(config, "device", "dev"));
+  const ids = field(device, "identifiers", "ids");
+  const id = textOf(Array.isArray(ids) ? ids[0] : ids);
+  if (id === undefined) return undefined;
+  return { id, ...definedOnly({ name: textOf(device["name"]), maker: textOf(field(device, "manufacturer", "mf")) }) };
+}
+
+/** A discovery message on `topic`: the entity it describes, where it is one that says how it is. */
 export function discoveredEntity(prefix: string, topic: string, payload: string): Discovered | undefined {
   const parts = topic.split("/");
   if (parts[0] !== prefix || parts.at(-1) !== "config" || (parts.length !== 4 && parts.length !== 5)) return undefined;
@@ -151,21 +166,27 @@ export function discoveredEntity(prefix: string, topic: string, payload: string)
     return undefined;
   }
   const component = parts[1] ?? "";
-  const objectId = field(config, "object_id", "obj_id") ?? parts.at(-2);
   const rawTopic = field(config, "state_topic", "stat_t");
-  if (typeof objectId !== "string" || typeof rawTopic !== "string") return undefined;
+  if (typeof rawTopic !== "string") return undefined;
   const stateTopic = expandBase(rawTopic, config["~"]);
   if (stateTopic === "" || /[+#]/.test(stateTopic)) return undefined;
-  const entity = `${component}.${slugOf(objectId)}`;
+  // By the node too, for each of a maker's devices has a `temperature`; and not by `object_id`, which many leave out and
+  // which is another once somebody renames the device.
+  const entity = `${component}.${slugOf(parts.slice(2, -1).join("_"))}`;
   if (!HOME_ASSISTANT_ENTITY_PATTERN.test(entity)) return undefined;
   const deviceClass = field(config, "device_class", "dev_cla");
   const unit = field(config, "unit_of_measurement", "unit_of_meas");
   const valueKey = valueJsonKey(field(config, "value_template", "val_tpl"));
+  const stateClass = field(config, "state_class", "stat_cla");
+  const { name } = config;
   return {
+    topic,
     entity,
     stateTopic,
     ...(typeof deviceClass === "string" ? { deviceClass } : {}),
+    ...(typeof stateClass === "string" ? { stateClass } : {}),
     ...(typeof unit === "string" ? { unit } : {}),
+    ...definedOnly({ device: deviceOf(config), name: textOf(name) }),
     ...(valueKey === undefined ? {} : { valueKey }),
     payloadOn: String(field(config, "payload_on", "pl_on") ?? "ON"),
     payloadOff: String(field(config, "payload_off", "pl_off") ?? "OFF"),
@@ -202,8 +223,6 @@ const defaultOpen = (url: URL): MqttSocket => {
     : connectTcp({ host: url.hostname, port });
 };
 
-const idOf = (entity: string): string => `${MQTT_SOURCE_ID}:${entity}`;
-
 /** What a CONNACK's refusal means, by its return code. */
 const REFUSALS: Readonly<Record<number, string>> = {
   1: "the broker does not speak MQTT 3.1.1",
@@ -213,45 +232,113 @@ const REFUSALS: Readonly<Record<number, string>> = {
   5: "the broker refused the connection: not authorised",
 };
 
-export function createMqttSource(options: MqttSourceOptions): SensorSource {
-  const entities = [...new Set(options.entities)].filter((entity) => HOME_ASSISTANT_ENTITY_PATTERN.test(entity));
-  const listed = new Set(entities);
-  const sensors = entities.map(idOf);
-  const prefix = options.discoveryPrefix ?? DEFAULT_DISCOVERY_PREFIX;
-  const open = options.open ?? defaultOpen;
-  const sleep = options.sleep ?? defaultSleep;
-  const monotonicMs = options.monotonicMs ?? (() => performance.now());
-  const every = options.every ?? defaultEvery;
-  const clientId = options.clientId ?? `tavi-${Math.random().toString(36).slice(2, 10)}`;
-  const status = sourceStatus(entities.length);
-  let sent = 0;
+const LONGEST = 64;
+/** `text` as it can stand in an id: itself, or what stands for it alone. */
+const localOf = (text: string): string =>
+  /^[A-Za-z0-9_-]+$/.test(text) && text.length <= LONGEST ? text : createHash("sha256").update(text).digest("hex").slice(0, 32);
+const partOf = ({ entity }: Discovered): string => (entity.length <= LONGEST ? entity : localOf(entity));
+/** What an entity is, as Home Assistant would hold it in `state`. */
+const heldOf = ({ deviceClass, stateClass, unit }: Discovered, state: string): EntityState => ({
+  state,
+  attributes: definedOnly({ device_class: deviceClass, state_class: stateClass, unit_of_measurement: unit }),
+});
+/** Those that only say how they are; what can be told something is not told by Tavi. */
+const COMPONENTS: ReadonlySet<string> = new Set(["binary_sensor", "sensor", "event"]);
+/** What a thing is told of at once: its entities are found one by one. */
+const SETTLES_MS = 100;
+/** Within which a broker sends all that it holds to whoever asks. */
+const HELD_WITHIN_MS = 10_000;
 
-  const once = (password: string | undefined, handlers: SensorSourceHandlers, signal: AbortSignal): Promise<Ending> =>
+export function createMqttProvider(options: MqttProviderOptions): ThingProvider {
+  const { discoveryPrefix: prefix = DEFAULT_DISCOVERY_PREFIX, open = defaultOpen, sleep = defaultSleep, every = defaultEvery } = options;
+  const monotonicMs = options.monotonicMs ?? (() => performance.now());
+  const clientId = options.clientId ?? `tavi-${Math.random().toString(36).slice(2, 10)}`;
+  const id = `${MQTT}:${options.server}`;
+  /** The entities by the topics that said what they are, which outlast a connection. All else of one goes by that topic too. */
+  const configs = new Map<string, Discovered>();
+  /** Those of them that are away. */
+  const unreachable = new Set<string>();
+  /** What was last told of each thing, by its id. */
+  const told = new Map<string, { readonly text: string; readonly there: boolean }>();
+  const thingOf = ({ device, entity }: Discovered): string => `${id}/${localOf(device?.id ?? entity.replace(".", "-"))}`;
+  let hears: ThingHears | undefined;
+
+  const describe = (its: readonly Discovered[]): ThingDescription | undefined => {
+    const [first] = its;
+    if (first === undefined) return undefined;
+    const read = its.map((one) => ({ part: partOf(one), ...readEntity(one.entity, heldOf(one, "")) }));
+    const has = read.flatMap(({ part, has: traits }) => traits.map((one) => ({ part, ...one })));
+    const reads = read.flatMap(({ part, reads: senses }) => (senses === undefined ? [] : [{ part, ...senses }]));
+    if (has.length + reads.length === 0) return undefined;
+    const kind = has.some(({ trait }) => isMeterTrait(trait)) ? "meter" : has.length > 0 ? "switch" : "sensor";
+    return {
+      ...{ id: thingOf(first), kind, has },
+      ...definedOnly({
+        title: first.device?.name ?? first.name,
+        maker: first.device?.maker,
+        battery: read.find(({ isBattery }) => isBattery === true)?.part,
+        reads: reads.length === 0 ? undefined : reads,
+      }),
+      there: !its.every(({ topic }) => unreachable.has(topic)),
+    };
+  };
+  /** What there is now; what is as it was is not told again. */
+  const tellThings = (): void => {
+    const now = new Map(
+      [...groupedBy(configs.values(), thingOf)].flatMap(([thing, its]) => {
+        const description = describe(its.toSorted((one, other) => one.entity.localeCompare(other.entity)));
+        return description === undefined ? [] : [[thing, description] as const];
+      }),
+    );
+    for (const gone of [...told.keys()].filter((thing) => !now.has(thing))) {
+      told.delete(gone);
+      hears?.gone(gone);
+    }
+    for (const [thing, description] of now) {
+      const text = JSON.stringify(description);
+      const before = told.get(thing);
+      if (before?.text === text) continue;
+      told.set(thing, { text, there: description.there });
+      hears?.thing(description);
+      if (!description.there && before?.there !== false) hears?.away(thing);
+    }
+  };
+
+  const once = (password: string | undefined, signal: AbortSignal): Promise<Ending> =>
     new Promise<Ending>((resolve) => {
       if (signal.aborted) {
         resolve({ refused: false, reason: "stopped", authed: false });
         return;
       }
-      /** The listed entities found, by state topic; and which of them have said their state once. */
+      /** The entities found, by state topic; and which of them have said their state once. */
       const byTopic = new Map<string, Discovered[]>();
       const heard = new Set<string>();
-      /** The listed entities by the topics that say whether they can be reached, and what each of those last said. */
+      /** Those that said how they are before anybody was told what they are. */
+      const early = new Map<string, () => void>();
+      /** The entities by the topics that say whether they can be reached, and what each of those last said. */
       const availabilityOn = new Map<string, Map<string, Discovered>>();
       const reachable = new Map<string, boolean>();
-      const unreachable = new Set<string>();
+      let settling: ReturnType<typeof setTimeout> | undefined;
+      /** What said since this connection what it is. */
+      const came = new Set<string>();
+      let stillThere: ReturnType<typeof setTimeout> | undefined;
       const reader = packetReader();
       let authed = false;
       let settled = false;
       let packetId = 1;
+      /** What asked for all that says what it is. */
+      let asksForConfigs: number | undefined;
       let socket: MqttSocket;
       let lastHeardMs = monotonicMs();
       const end = (refused: boolean, reason: string): void => {
         if (settled) return;
         settled = true;
+        clearTimeout(settling);
+        clearTimeout(stillThere);
         stopPinging();
         signal.removeEventListener("abort", abort);
         try {
-          // A DISCONNECT, flushed before the socket closes, tells the broker the source left on purpose.
+          // A DISCONNECT, flushed before the socket closes, tells the broker that this one left on purpose.
           if (authed) socket.end(disconnectPacket());
           else socket.destroy();
         } catch {
@@ -260,39 +347,52 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
         resolve({ refused, reason, authed });
       };
       const abort = (): void => end(false, "stopped");
-      const subscribe = (topics: readonly string[]): void => {
+      const subscribe = (topics: readonly string[]): number => {
         packetId = (packetId % 65_535) + 1;
         socket.write(subscribePacket(packetId, topics));
+        return packetId;
+      };
+      const settles = (): void => {
+        if (settling !== undefined) return;
+        settling = setTimeout(() => {
+          settling = undefined;
+          tellThings();
+          for (const say of early.values()) say();
+          early.clear();
+        }, SETTLES_MS);
       };
       const said = (discovered: Discovered, payload: string, retained: boolean): void => {
         const state = stateOf(discovered, payload);
         if (state === undefined) return;
+        const { topic, entity } = discovered;
         // The first state is the one held, not a change, and a retained message is an old one: a button's last press is
         // not a press now.
-        const changed = !retained && (heard.has(discovered.entity) || discovered.entity.startsWith("event."));
-        heard.add(discovered.entity);
-        const attributes = {
-          ...(discovered.deviceClass === undefined ? {} : { device_class: discovered.deviceClass }),
-          ...(discovered.unit === undefined ? {} : { unit_of_measurement: discovered.unit }),
+        const isNow = !retained && (heard.has(topic) || entity.startsWith("event."));
+        heard.add(topic);
+        const seenAt = lastSeen(payload) ?? (retained ? undefined : options.now().getTime());
+        const of = { id: thingOf(discovered), part: partOf(discovered) };
+        const say = (): void => {
+          if (unreachable.has(topic)) return;
+          const held = heldOf(discovered, state);
+          const { has, reads, isBattery } = readEntity(entity, held);
+          for (const { trait } of has) {
+            const value = valueOf(trait, held);
+            if (value !== undefined) hears?.value({ ...of, trait }, value, 0);
+            else if (isMeterTrait(trait)) hears?.unsure(of);
+            if (trait === "press" && isNow) hears?.pressed({ ...of, ...(isDoorbell(held) ? { isDoorbell: true } : {}) });
+          }
+          if (reads === undefined && isBattery === undefined) return;
+          const fact = factOf(entity, held);
+          // A probe that failed says nothing that can be shown, and what it said before is not so any more.
+          if (fact === undefined) hears?.unsure(of);
+          else hears?.senses(of, fact, seenAt === undefined ? undefined : Math.max(0, options.now().getTime() - seenAt));
         };
-        const nowAt = options.now().getTime();
-        const seenAt = lastSeen(payload) ?? (retained ? undefined : nowAt);
-        const fact = homeAssistantFact(discovered.entity, state, attributes);
-        // A probe that failed says nothing a page can show, and what it said before is not so any more.
-        if (fact === undefined) handlers.silent?.([idOf(discovered.entity)]);
-        else
-          handlers.heard?.({
-            sensor: idOf(discovered.entity),
-            fact,
-            ...definedOnly({ ageMs: seenAt === undefined ? undefined : Math.max(0, nowAt - seenAt) }),
-          });
-        const observation = homeAssistantObservation(discovered.entity, state, attributes, changed);
-        if (observation === undefined) return;
-        sent += 1;
-        handlers.emit({ eventId: `mqtt-${String(sent)}`, sensor: idOf(discovered.entity), ...observation });
+        if (settling === undefined) say();
+        else early.set(topic, say);
       };
       /** A message on a topic that says whether sensors can be reached. */
       const saidOfReach = (topic: string, payload: string): void => {
+        let isOther = false;
         for (const discovered of availabilityOn.get(topic)?.values() ?? []) {
           const one = discovered.availability.find((each) => each.topic === topic);
           if (one === undefined) continue;
@@ -303,34 +403,62 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
             } catch {
               continue;
             }
-          const key = (each: Availability): string => `${discovered.entity} ${each.topic}`;
+          const key = (each: Availability): string => `${discovered.topic} ${each.topic}`;
           reachable.set(key(one), String(text) !== one.away);
           const all = discovered.availability.map((each) => reachable.get(key(each)) ?? true);
-          const there = discovered.anyAvailable ? all.some(Boolean) : all.every(Boolean);
-          // Said to be there while it never was away, it may still be one that does not know how it is.
-          if (there) {
-            if (unreachable.delete(discovered.entity)) handlers.back?.([idOf(discovered.entity)]);
-          } else {
-            unreachable.add(discovered.entity);
-            handlers.silent?.([idOf(discovered.entity)]);
-          }
+          const isThere = discovered.anyAvailable ? all.some(Boolean) : all.every(Boolean);
+          const wasThere = !unreachable.has(discovered.topic);
+          if (isThere) unreachable.delete(discovered.topic);
+          else unreachable.add(discovered.topic);
+          isOther ||= isThere !== wasThere;
         }
+        if (isOther) settles();
       };
       const followReach = (discovered: Discovered): void => {
         for (const [topic, entries] of availabilityOn)
-          if (!discovered.availability.some((each) => each.topic === topic)) entries.delete(discovered.entity);
+          if (!discovered.availability.some((each) => each.topic === topic)) entries.delete(discovered.topic);
         for (const { topic } of discovered.availability) {
           const entries = availabilityOn.get(topic);
           if (entries === undefined) {
-            availabilityOn.set(topic, new Map([[discovered.entity, discovered]]));
+            availabilityOn.set(topic, new Map([[discovered.topic, discovered]]));
             subscribe([topic]);
             continue;
           }
-          const isNew = !entries.has(discovered.entity);
-          entries.set(discovered.entity, discovered);
+          const isNew = !entries.has(discovered.topic);
+          entries.set(discovered.topic, discovered);
           // Asked for again, the broker says again what it holds: the first of these sensors heard it, and this one did not.
           if (isNew) subscribe([topic]);
         }
+      };
+      /** An entity is read on the topic that it says now, and on no other. */
+      const unread = (config: string, but?: string): void => {
+        for (const [topic, entries] of byTopic)
+          if (topic !== but)
+            byTopic.set(
+              topic,
+              entries.filter((entry) => entry.topic !== config),
+            );
+      };
+      /** What said what it is, and takes it back. */
+      const forget = (config: string): void => {
+        if (!configs.delete(config)) return;
+        unread(config);
+        unreachable.delete(config);
+        for (const entries of availabilityOn.values()) entries.delete(config);
+        settles();
+      };
+      const onConfig = (topic: string, payload: string): void => {
+        const discovered = discoveredEntity(prefix, topic, payload);
+        // An empty one takes back what it said.
+        if (discovered === undefined || !COMPONENTS.has(discovered.entity.slice(0, discovered.entity.indexOf(".")))) return forget(topic);
+        configs.set(topic, discovered);
+        came.add(topic);
+        unread(topic, discovered.stateTopic);
+        const known = byTopic.get(discovered.stateTopic);
+        byTopic.set(discovered.stateTopic, [...(known ?? []).filter((entry) => entry.topic !== topic), discovered]);
+        if (known === undefined) subscribe([discovered.stateTopic]);
+        followReach(discovered);
+        settles();
       };
       const onPacket = (packet: InPacket): void => {
         if (packet.type === "connack") {
@@ -342,34 +470,24 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
             return;
           }
           authed = true;
-          status.connected();
-          subscribe([`${prefix}/+/+/config`, `${prefix}/+/+/+/config`]);
+          hears?.back();
+          asksForConfigs = subscribe([`${prefix}/+/+/config`, `${prefix}/+/+/+/config`]);
           return;
         }
         if (packet.type === "suback") {
-          if (packet.granted.includes(0x80)) end(false, "the broker refused the subscription");
+          // One topic that may not be heard is one sensor less; without the configs there is nothing.
+          if (packet.packetId !== asksForConfigs) return;
+          if (packet.granted.includes(0x80)) return end(false, "the broker refused the subscription");
+          // What it holds follows at once: what was there before and is not among it was taken away meanwhile.
+          stillThere = setTimeout(() => {
+            for (const topic of [...configs.keys()]) if (!came.has(topic)) forget(topic);
+          }, options.heldWithinMs ?? HELD_WITHIN_MS);
           return;
         }
         if (packet.type !== "publish") return;
         if (packet.qos === 1 && packet.packetId !== undefined) socket.write(pubackPacket(packet.packetId));
         const payload = packet.payload.toString("utf8");
-        const discovered = discoveredEntity(prefix, packet.topic, payload);
-        if (discovered !== undefined) {
-          if (!listed.has(discovered.entity)) return;
-          // An entity found again may have moved: it is read on its new topic only.
-          for (const [topic, entries] of byTopic) {
-            if (topic === discovered.stateTopic) continue;
-            const kept = entries.filter((entry) => entry.entity !== discovered.entity);
-            if (kept.length !== entries.length) byTopic.set(topic, kept);
-          }
-          const known = byTopic.get(discovered.stateTopic);
-          if (known === undefined) {
-            byTopic.set(discovered.stateTopic, [discovered]);
-            subscribe([discovered.stateTopic]);
-          } else byTopic.set(discovered.stateTopic, [...known.filter((entry) => entry.entity !== discovered.entity), discovered]);
-          followReach(discovered);
-          return;
-        }
+        if (packet.topic.startsWith(`${prefix}/`) && packet.topic.endsWith("/config")) return onConfig(packet.topic, payload);
         saidOfReach(packet.topic, payload);
         for (const entry of byTopic.get(packet.topic) ?? []) said(entry, payload, packet.retain);
       };
@@ -415,20 +533,26 @@ export function createMqttSource(options: MqttSourceOptions): SensorSource {
     });
 
   return {
-    id: MQTT_SOURCE_ID,
-    kinds: HOME_ASSISTANT_KINDS,
-    async start(handlers, signal) {
+    id,
+    find: async () => [],
+    add: async () => ({ ok: false, stage: "finding", why: "failed" }),
+    start: async (its, signal) => {
+      hears = its;
+      const password = async (): Promise<string | undefined> => await options.password?.();
       await keepConnected({
         signal,
-        secret: options.password ?? (async () => undefined),
-        secretRequired: options.password !== undefined,
-        missingReason: "no password is stored",
-        once: async (password) => await once(password, handlers, signal),
-        status,
-        down: () => handlers.down(sensors),
+        once: async () =>
+          await password().then(
+            async (secret) => await once(secret, signal),
+            (error: unknown): Ending => ({ refused: false, reason: errorMessage(error), authed: false }),
+          ),
+        down: (reason) => its.down(reason),
         sleep,
       });
     },
-    status: status.get,
+    set: async (to) => to.map((one) => ({ ...one, refused: "cannot" })),
+    blink: async () => false,
+    // It says how it is to whoever listens: only the home forgets it.
+    remove: async () => true,
   };
 }

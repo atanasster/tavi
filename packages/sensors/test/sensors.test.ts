@@ -153,24 +153,24 @@ describe("the world state", () => {
     const world = createWorldState(time);
     world.expect("device:cam0", 10_000);
     world.observe(stamped(time, "presence.entered"));
-    world.observe(stamped(time, "presence.left", { source: "ha:binary_sensor.hall" }));
+    world.observe(stamped(time, "presence.left", { source: "ha:home/hall" }));
     expect(world.presence().state).toBe("present");
     time.advance(20_001);
     // The camera went quiet for twice its interval: only the hall sensor, which saw someone leave, is left.
     expect(world.presence().state).toBe("away");
-    expect(world.snapshot().sources).toEqual({ live: ["ha:binary_sensor.hall"], stale: ["device:cam0"] });
+    expect(world.snapshot().sources).toEqual({ live: ["ha:home/hall"], stale: ["device:cam0"] });
   });
 
   it("holds what a source said stale from when its connection drops until it reports again", () => {
     const time = clock();
     const world = createWorldState(time);
-    world.observe(stamped(time, "contact.opened", { source: "ha:binary_sensor.front_door" }));
-    expect(world.ambient().open).toEqual(["ha:binary_sensor.front_door"]);
-    world.down(["ha:binary_sensor.front_door", "ha:never_heard"]);
+    world.observe(stamped(time, "contact.opened", { source: "ha:home/front_door" }));
+    expect(world.ambient().open).toEqual(["ha:home/front_door"]);
+    world.down(["ha:home/front_door", "ha:never_heard"]);
     expect(world.ambient().open).toEqual([]);
-    expect(world.snapshot().sources).toEqual({ live: [], stale: ["ha:binary_sensor.front_door"] });
-    world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.front_door" }));
-    expect(world.snapshot().sources).toEqual({ live: ["ha:binary_sensor.front_door"], stale: [] });
+    expect(world.snapshot().sources).toEqual({ live: [], stale: ["ha:home/front_door"] });
+    world.observe(stamped(time, "contact.closed", { source: "ha:home/front_door" }));
+    expect(world.snapshot().sources).toEqual({ live: ["ha:home/front_door"], stale: [] });
   });
 
   it("keeps the last of each thing a source said with its age, past when it held and when its source left", () => {
@@ -275,26 +275,26 @@ describe("the world state", () => {
   it("keeps the room's readings, an open door, an alarm, and the device's power", () => {
     const time = clock();
     const world = createWorldState(time);
-    world.observe(stamped(time, "env.reading", { source: "ha:sensor.desk", data: { quantity: "temperatureC", value: 21.4 } }));
-    world.observe(stamped(time, "env.reading", { source: "ha:sensor.desk", data: { quantity: "humidityPct", value: 40 } }));
-    world.observe(stamped(time, "contact.opened", { source: "ha:binary_sensor.door" }));
-    world.observe(stamped(time, "safety.smoke", { source: "ha:binary_sensor.smoke" }));
+    world.observe(stamped(time, "env.reading", { source: "ha:home/desk", data: { quantity: "temperatureC", value: 21.4 } }));
+    world.observe(stamped(time, "env.reading", { source: "ha:home/desk", data: { quantity: "humidityPct", value: 40 } }));
+    world.observe(stamped(time, "contact.opened", { source: "ha:home/door" }));
+    world.observe(stamped(time, "safety.smoke", { source: "ha:home/smoke" }));
     world.observe(stamped(time, "os.power", { source: "os", data: { batteryPct: 12, onBattery: true } }));
     world.observe(stamped(time, "mute.on"));
     world.note({ kind: "cameraAttached", attached: true });
     expect(world.ambient()).toEqual({
       readings: { temperatureC: 21.4, humidityPct: 40 },
-      open: ["ha:binary_sensor.door"],
+      open: ["ha:home/door"],
       closed: [],
-      openSince: { "ha:binary_sensor.door": time.monotonicMs() },
+      openSince: { "ha:home/door": time.monotonicMs() },
       alarms: ["safety.smoke"],
-      sounding: [{ source: "ha:binary_sensor.smoke", kind: "safety.smoke", sinceMs: time.monotonicMs() }],
+      sounding: [{ source: "ha:home/smoke", kind: "safety.smoke", sinceMs: time.monotonicMs() }],
       unheard: [],
     });
     expect(world.device()).toEqual({ muted: true, cameraAttached: true, batteryPct: 12, onBattery: true });
-    world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.door" }));
+    world.observe(stamped(time, "contact.closed", { source: "ha:home/door" }));
     expect(world.ambient().open).toEqual([]);
-    expect(world.ambient().closed).toEqual(["ha:binary_sensor.door"]);
+    expect(world.ambient().closed).toEqual(["ha:home/door"]);
   });
 
   it("keeps what the camera sees while its detector says so: objects by label, a point, a scene change", () => {
@@ -325,7 +325,7 @@ describe("the world state", () => {
   it("lets an alarm that is not said again end", () => {
     const time = clock();
     const world = createWorldState(time);
-    world.observe(stamped(time, "safety.smoke", { source: "ha:binary_sensor.smoke" }));
+    world.observe(stamped(time, "safety.smoke", { source: "ha:home/smoke" }));
     expect(world.ambient().alarms).toEqual(["safety.smoke"]);
     time.advance(10 * 60_000);
     expect(world.ambient().alarms).toEqual([]);
@@ -473,14 +473,14 @@ describe("the doors and alarms of the owner's own devices", () => {
     expect(hub.world.ambient().unheard).toEqual([]);
     hub.home.forget((sensor) => sensor === "device:shed/sink");
     expect(hub.world.ambient().unheard).toEqual([]);
-    const accepted = hub.ingress.accept(observation("contact.closed", { source: "ha:binary_sensor.door" }), AT);
+    const accepted = hub.ingress.accept(observation("contact.closed", { source: "ha:home/door" }), AT);
     if (accepted.ok) hub.world.observe(accepted.observation);
-    expect(hub.world.ambient().closed).toContain("ha:binary_sensor.door");
-    hub.world.down(["ha:binary_sensor.door"]);
+    expect(hub.world.ambient().closed).toContain("ha:home/door");
+    hub.world.down(["ha:home/door"]);
     time.advance(MINUTE);
     expect(hub.world.ambient()).toMatchObject({
       closed: ["device:shed/gate"],
-      unheard: [{ source: "ha:binary_sensor.door", is: "contact" }],
+      unheard: [{ source: "ha:home/door", is: "contact" }],
     });
   });
 
@@ -488,14 +488,14 @@ describe("the doors and alarms of the owner's own devices", () => {
     const { hub, says } = hubOf();
     says("device:shed/tub", { is: "water", on: false });
     says("device:shed/sink", { is: "water", on: true });
-    for (let more = 0; more < 1_100; more += 1) says(`ha:binary_sensor.door_${String(more)}`, { is: "contact", open: false });
+    for (let more = 0; more < 1_100; more += 1) says(`ha:home/door_${String(more)}`, { is: "contact", open: false });
     expect(hub.home.now("device:shed/tub", "water")).toBeUndefined();
     expect(hub.digest()).toBe("Sounding: a water leak alarm.");
   });
 
   it("are none of a home system's, which says itself what may start something, and who is there is not among them", () => {
     const { hub, says } = hubOf();
-    says("ha:binary_sensor.sink", { is: "water", on: true });
+    says("ha:home/sink", { is: "water", on: true });
     says("device:shed/radar", { is: "presence", there: true });
     expect(hub.digest()).toBeUndefined();
     expect(hub.world.presence().state).toBe("unknown");
@@ -553,11 +553,11 @@ describe("the world in words", () => {
     world.observe(stamp("presence.entered", { count: 3 }));
     world.observe(stamp("os.mic", { inUse: true }, "os"));
     world.observe(stamp("os.focus", { on: true }, "report"));
-    world.observe(stamp("safety.smoke", undefined, "ha:binary_sensor.smoke"));
-    world.observe(stamp("safety.co", undefined, "ha:binary_sensor.co"));
-    world.observe(stamp("safety.water", undefined, "ha:binary_sensor.leak"));
-    world.observe(stamp("contact.opened", undefined, "ha:binary_sensor.door"));
-    world.observe(stamp("env.reading", { quantity: "temperatureC", value: 21 }, "ha:sensor.t"));
+    world.observe(stamp("safety.smoke", undefined, "ha:home/smoke"));
+    world.observe(stamp("safety.co", undefined, "ha:home/co"));
+    world.observe(stamp("safety.water", undefined, "ha:home/leak"));
+    world.observe(stamp("contact.opened", undefined, "ha:home/door"));
+    world.observe(stamp("env.reading", { quantity: "temperatureC", value: 21 }, "ha:home/t"));
     const digest = worldDigest(world.snapshot()) ?? "";
     expect(digest.length).toBeLessThanOrEqual(WORLD_DIGEST_MAX_CHARS);
     expect(digest).toContain("Sounding: the smoke alarm, the carbon monoxide alarm, a water leak alarm.");
@@ -575,10 +575,10 @@ describe("the world in words", () => {
     const time = clock();
     const { world, stamp } = live(time);
     const leak = (): string | undefined => worldSignals(world.snapshot(), time.monotonicMs())[0]?.key;
-    const wet = () => world.observe(stamp("safety.water", undefined, "mqtt:binary_sensor.leak"));
+    const wet = () => world.observe(stamp("safety.water", undefined, "mqtt:home/leak"));
     wet();
     const first = leak();
-    expect(first).toMatch(/^sensor:alarm:safety\.water:mqtt:binary_sensor\.leak:\d+$/u);
+    expect(first).toMatch(/^sensor:alarm:safety\.water:mqtt:home\/leak:\d+$/u);
     time.advance(60_000);
     wet();
     expect(leak()).toBe(first);
@@ -614,7 +614,7 @@ describe("the world in words", () => {
     const time = clock();
     const { world, stamp } = live(time);
     world.observe(stamp("safety.smoke"));
-    world.observe(stamp("contact.opened", undefined, "ha:binary_sensor.front door"));
+    world.observe(stamp("contact.opened", undefined, "ha:home/front door"));
     world.note({ kind: "telemetry", telemetry: { batteryPct: 9.6, charging: false } });
     expect(worldSignals(world.snapshot(), time.monotonicMs()).map((signal) => signal.key)).toEqual([
       `sensor:alarm:safety.smoke:device:cam0:${String(time.monotonicMs())}`,
@@ -622,7 +622,7 @@ describe("the world in words", () => {
     ]);
     time.advance(OPEN_TOO_LONG_MS);
     expect(worldSignals(world.snapshot(), time.monotonicMs())).toContainEqual(
-      expect.objectContaining({ key: "sensor:open:ha:binary_sensor.front_door", title: "A door or window has been open for a while" }),
+      expect.objectContaining({ key: "sensor:open:ha:home/front_door", title: "A door or window has been open for a while" }),
     );
   });
 });

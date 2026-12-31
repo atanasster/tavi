@@ -12,6 +12,7 @@ import {
   staysTogether,
   sumsTogether,
   thingLines,
+  staysElsewhere,
   titleOfThing,
   usedSaid,
   wattsOf,
@@ -149,6 +150,7 @@ export function OneThing({
     setBringsOthers(false);
     setAsking(what);
   };
+  const removeWords = all.every(({ id }) => staysElsewhere(id)) ? "things.list.removeStays" : "things.list.removeAbout";
   /** What is said of one that is gone: one that was not told holds on to this home until it is reset. */
   const goneWords = (isTold: boolean): string => translateCore(isTold ? "things.list.removed" : "things.list.untold", { name: title });
   const remove = async (): Promise<boolean> => {
@@ -173,7 +175,7 @@ export function OneThing({
     return (
       <Confirm
         title={translateNow("settings.things.removeTitle", { name: title })}
-        message={translateCore("things.list.removeAbout")}
+        message={translateCore(removeWords)}
         more={isAway ? <p>{translateCore("things.list.removeAway")}</p> : undefined}
         action={translateCore(bringsOthers ? "things.list.removeAll" : "things.list.remove")}
         onClose={() => ask(undefined)}
@@ -286,7 +288,7 @@ export function OneThing({
         )}
         <ActionRow
           label={translateNow("settings.things.remove")}
-          help={translateCore("things.list.removeAbout")}
+          help={translateCore(removeWords)}
           deeds={[{ label: translateCore("things.list.remove"), asks: true, danger: true, onPress: () => ask("remove") }]}
         />
       </div>

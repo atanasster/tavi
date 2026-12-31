@@ -418,7 +418,6 @@ export const settings = {
   "settings.keys.by.app": "Used by Apps",
   "settings.keys.by.plugin": "Used by a plugin",
   "settings.keys.by.signIn": "Used to sign in to apps",
-  "settings.keys.by.home": "Used by Home devices",
   "settings.keys.by.modelNews": "Used by Models, for retirements",
   "settings.keys.by.flights": "Used by Flights",
   "settings.keys.by.prices": "Used by Prices",

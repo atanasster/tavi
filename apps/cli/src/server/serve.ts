@@ -58,7 +58,7 @@ import { deleteChatCommand } from "../features/tasks/delete-owner.js";
 import { deleteChatFolders } from "../features/folders/delete.js";
 import { FolderPicks, browseCommand, folderCommand } from "../features/folders/owner.js";
 import { AttachmentUploads, artifactsUploadCommand } from "../features/artifacts/upload-owner.js";
-import { createDoorSecretStore, plainCredentialStoreWarning } from "../features/credentials/store.js";
+import { createDoorSecretStore, plainCredentialStoreWarning, type WritableCredentialStore } from "../features/credentials/store.js";
 import { weakerSandboxServersOf } from "../features/mcp/sandbox-nudge.js";
 import { SkillService, measureFolder, SERVE_SESSION_PREFIX, type OwnershipProof } from "@tavi/runtime";
 import { centerCommand } from "./center.js";
@@ -195,6 +195,8 @@ import { reportOf, reportThings } from "../features/things/report.js";
 import { createThingAdding, type ThingAdding } from "../features/things/adding.js";
 import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../features/things/ids.js";
 import { asDescribed, describedMoves } from "../features/things/keep.js";
+import { createHomeAssistantKey } from "../features/things/home-assistant.js";
+import { createHomeSystems, type HomeSystems } from "../features/things/systems.js";
 import { createMatterWays, hasMatterServer, type MatterWays } from "../features/things/matter.js";
 import { createHomeThings, type HomeThings } from "../features/things/owner.js";
 import { createSensedThings, THING_SENSOR_KINDS, type SensedThings } from "../features/things/sensed.js";
@@ -207,7 +209,8 @@ import { registerThingsTools, type ThingsToolDependencies } from "../features/th
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
 import type { HomePartDependencies } from "../features/device/home-part.js";
 import { statesNow, type StateNow } from "../features/sensor/states.js";
-import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources, thingHandlers } from "../features/sensor/sources.js";
+import { thingHandlers } from "../features/sensor/outside.js";
+import { SENSORS_PLUGIN_ID } from "../features/sensor/ids.js";
 import type { LastReport, SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
 import { createPlaybackClock, DEFAULT_PLAYBACK_LAG_MS, type PlaybackClock, playbackLagOf } from "../features/device/playback.js";
@@ -1155,7 +1158,7 @@ export async function serve(
       );
       await refreshOsProbes(runtime, state);
     }
-    await refreshSensorSources(runtime, state);
+    await refreshHome(runtime, state);
     renewHomeWithDevices(runtime, state);
     if (!runtime.memoryProfile.deviceProfile && (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1"))
       runtime.logger.warn("--simulate is ignored: it needs --profile device");
@@ -1470,7 +1473,6 @@ export async function serve(
         );
         // The stepped time is the process's: the next owner in it starts from real time. The folder keeps the step.
         if (simulatedClockFolders.has(runtime)) OWNER_TIME.reset();
-        stopSensorSources(runtime);
         await withDeadline(homeHistories.get(runtime)?.stop() ?? Promise.resolve(), remaining());
         await withDeadline(homeThings.get(runtime)?.power.stop() ?? Promise.resolve(), remaining());
         // 2. Let the admissions already running finish, publishing their ends.
@@ -2807,7 +2809,7 @@ async function appsOfWorkspace(
 async function credentialUsers(runtime: TaviRuntime, launched: readonly string[], locale: Locale | undefined): Promise<CredentialUsers> {
   const { repositories } = runtime.store.asPort();
   const workspaces = runtime.access.workspaceIds();
-  const [connections, search, channels, plugins, apps, settings, projects, collectors, routed] = await Promise.all([
+  const [connections, search, channels, plugins, apps, projects, collectors, routed] = await Promise.all([
     runtime.store.services.modelConfig.listConnections(),
     repositories.searchProviders.list(),
     repositories.messagingConnections.list(),
@@ -2820,7 +2822,6 @@ async function credentialUsers(runtime: TaviRuntime, launched: readonly string[]
         }),
       ),
     ),
-    Promise.all(workspaces.map(async (workspaceId) => (await repositories.workspaceSettings.get(workspaceId)).settings)),
     Promise.all(workspaces.map(async (workspaceId) => (await repositories.projects.list(workspaceId)).projects)),
     Promise.all(workspaces.map((workspaceId) => repositories.projects.getSettings(workspaceId))),
     runtime.routerRepository.selections(),
@@ -2838,7 +2839,6 @@ async function credentialUsers(runtime: TaviRuntime, launched: readonly string[]
     // A built-in by its own name in the reader's language, as Settings → Advanced → Plugins calls it.
     plugins: plugins.map((plugin) => builtinViewIn(plugin, locale === undefined ? coreEnglish : coreIn(locale))),
     apps: apps.flatMap((of) => of ?? []),
-    homes: settings.flatMap(({ sensorSources }) => (sensorSources === undefined ? [] : [sensorSources])),
     routing: routing.map(({ providerSettings }) => providerSettings),
     projects: projects.flat(),
     collectors,
@@ -3160,8 +3160,8 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
       if ((await runtime.plugins.registry.disabledBuiltins()).has(SENSORS_PLUGIN_ID))
         throw new TaviError("UNAVAILABLE", "the home's cameras are off: tavi.sensors is disabled");
       return await homeCameraSnapshot(
-        (await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId)).settings.sensorSources ?? {},
-        runtime.readSecret,
+        (await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId)).settings.home?.homeAssistant?.url,
+        homeThingsOf(runtime).systems.token,
         camera,
         width,
       );
@@ -3194,7 +3194,7 @@ function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () =>
       await changeHome(homeChangeOf(runtime, state.target.workspaceId, "device"), (now) =>
         sensorsEdited(now, (places) => renewed(places, id, approved)),
       );
-      await refreshSensorSources(runtime, state);
+      await refreshHome(runtime, state);
     };
     void renew().catch((error: unknown) =>
       runtime.logger.warn("what a device calls its readings could not be renewed", { device: id, error: errorMessage(error) }),
@@ -3218,6 +3218,7 @@ interface OpenThings {
   readonly sensed: SensedThings;
   readonly adding: ThingAdding;
   readonly matter: MatterWays;
+  readonly systems: HomeSystems;
   readonly quick: HomeQuick;
   readonly power: HomePower;
   /** What each room draws. */
@@ -3275,6 +3276,13 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       await turnMatterOn(dataDirectory);
     },
   });
+  const secrets = (): WritableCredentialStore => createDoorSecretStore(runtime.dataDirectory);
+  const now = (): number => Date.parse(runtime.clock.now());
+  const { fetch } = globalThis;
+  const systems = createHomeSystems({
+    ...{ things, secrets, fetch, now, warn, signIns: runtime.homeSignIns },
+    key: createHomeAssistantKey({ secrets, fetch, now }),
+  });
   const changed = { bySentence: 0, byModel: 0 };
   const asker: ThingsToolDependencies["asker"] = async (asking) => {
     const home = wholeHomes.get(runtime);
@@ -3311,7 +3319,7 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
     },
   });
   const rooms = createRoomPower({ home: () => wholeHomes.get(runtime), things, drew: power.drew, monotonicMs });
-  homeThings.set(runtime, { things, sensed, adding, matter, quick, power, rooms, changed });
+  homeThings.set(runtime, { things, sensed, adding, matter, systems, quick, power, rooms, changed });
   reportThings(runtime, async () => await reportOf(things, matter));
   for (const provider of providers) things.attach(provider);
   const close = (): void => {
@@ -3328,7 +3336,7 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       (now) => (now === undefined ? now : asDescribed(now, things.described)),
       describedMoves,
     )
-      .then(async () => await refreshSensorSources(runtime, state))
+      .then(async () => await refreshHome(runtime, state))
       .catch((error: unknown) => runtime.logger.warn("what a thing can do could not be written down", { error: errorMessage(error) }));
   });
   registerThingsTools(runtime.tools, {
@@ -3389,10 +3397,10 @@ async function sensorsOn(runtime: TaviRuntime): Promise<boolean> {
 }
 
 /**
- * Starts, changes or stops the home systems the target workspace reads (`sensor.sources`), on any owner: what they
- * say reaches the world state. None while `tavi.sensors` is disabled or not installed.
+ * Has everything that goes by the target workspace's home (`home`) go by it as it is now, on any owner. What its things sense
+ * reaches the world state, and is heard from its Home Assistant and its broker, only while `tavi.sensors` is on and installed.
  */
-async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState): Promise<void> {
+async function refreshHome(runtime: TaviRuntime, state: DispatchState): Promise<void> {
   const workspaceId = state.target.workspaceId;
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
   const on = await sensorsOn(runtime);
@@ -3404,17 +3412,11 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   else namedHomes.delete(runtime);
   // Before anything is read, so that the first reading is written down too.
   await homeHistoryOf(runtime).named(workspaceId, readingsKept(home), on);
-  await startSensorSources(runtime, on ? (settings.sensorSources ?? {}) : {}, {
-    home,
-    now: () => new Date(runtime.clock.now()),
-    monotonicMs,
-    readSecret: runtime.readSecret,
-    onNoted: (isAlarm) => sensorNotedOn(runtime, workspaceId, isAlarm),
-  });
   const open = homeThings.get(runtime);
   await open?.power.renew(workspaceId, settings.home);
   open?.sensed.renew(on, new Set((settings.home?.things ?? []).map(({ id }) => id)));
   await open?.matter.renew(settings.home);
+  await open?.systems.renew(settings.home, on);
   homeScreensOf(runtime).named(
     workspaceId,
     !on || home === undefined || settings.home === undefined ? undefined : withRoomPower(home, settings.home),
@@ -5932,7 +5934,7 @@ async function dispatchCommand(
       const locale = await pluginLocaleOf("workspaceId" in value ? value.workspaceId : undefined);
       const answer = await pluginsCommand(runtime, value, actorOf(caller), locale);
       // Turning the home systems' sources off or on stops or starts them now, not at the next start.
-      if ("pluginId" in value && value.pluginId === SENSORS_PLUGIN_ID) await refreshSensorSources(runtime, state);
+      if ("pluginId" in value && value.pluginId === SENSORS_PLUGIN_ID) await refreshHome(runtime, state);
       return answer;
     },
     mcp: async (value) => {
@@ -5993,10 +5995,10 @@ async function dispatchCommand(
             },
           };
       }
-      // A home system added, changed or removed is connected to, or let go, from now; and a sensor that was named is read.
-      if (answer.ok && (value.key === "sensorSources" || value.key === "home") && value.action !== "get") {
-        if (value.key === "home") await runtime.devices.roomsChanged();
-        await refreshSensorSources(runtime, state);
+      // What it has now is heard from now on, and what it has no more is let go of.
+      if (answer.ok && value.key === "home" && value.action !== "get") {
+        await runtime.devices.roomsChanged();
+        await refreshHome(runtime, state);
       }
       // A camera listed or taken off is in camera.look's description from the next turn.
       if (answer.ok && value.key === "cameraListed" && value.action !== "get") await offerCameraTool(runtime, state);
@@ -6234,7 +6236,7 @@ async function dispatchCommand(
           home: async () => (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.home,
           changeHome: async (edit, moved) => {
             await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), edit, moved);
-            await refreshSensorSources(runtime, state);
+            await refreshHome(runtime, state);
           },
           power: async (home) => await powerNow(runtime, state.target.workspaceId, home),
           savePower: async () => await homeThingsOf(runtime).power.save(),
@@ -6242,6 +6244,7 @@ async function dispatchCommand(
           checks: firstFailing,
           wifi: createKeptWifi(() => createDoorSecretStore(runtime.dataDirectory)),
           unproven: unprovenOf(state, caller),
+          words: async () => coreIn(await workspaceLocaleOf(repositories.workspaceSettings)(state.target.workspaceId)),
           wordedBy: async () => {
             const { workspaceId } = state.target;
             const isShared = await accountsAreOn(runtime.store);
@@ -6293,7 +6296,7 @@ async function dispatchCommand(
         },
         changeHome: async (edit) => {
           await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), (home) => sensorsEdited(home, edit));
-          await refreshSensorSources(runtime, state);
+          await refreshHome(runtime, state);
         },
       };
       const answer = await hardwareCommand(
@@ -6348,10 +6351,7 @@ async function dispatchCommand(
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
           faults: faultsOf(runtime),
-          rooms: deviceRooms(
-            homeChangeOf(runtime, DEFAULT_WORKSPACE_ID, actorOf(caller)),
-            async () => await refreshSensorSources(runtime, state),
-          ),
+          rooms: deviceRooms(homeChangeOf(runtime, DEFAULT_WORKSPACE_ID, actorOf(caller)), async () => await refreshHome(runtime, state)),
           watches: homeWatches({ ...ofHome, states }),
           home: homePart({
             ...ofHome,

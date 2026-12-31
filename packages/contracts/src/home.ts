@@ -16,7 +16,7 @@ import {
   type HomeSensors,
   type NamedSensor,
 } from "./home-sensors.js";
-import { matterUrlProblem } from "./sensor-rules.js";
+import { homeAssistantUrlProblem, matterUrlProblem, MQTT_PREFIX_PATTERN, mqttUrlProblem } from "./sensor-rules.js";
 import { isMeterTrait, isThingTrait, MiredsSchema, PLUG_HOLDS, THING_KINDS, THING_TRAIT_NAMES, ThingPartNameSchema } from "./things.js";
 import { definedOnly } from "./util.js";
 
@@ -35,13 +35,13 @@ const THING_PARTS_MAX = 64;
 export const HOME_ROOM_ALSO_MAX = 6;
 
 /**
- * Who a thing is. `ha:light.hall` and `mqtt:sensor.hall` are an entity, `matter:home/4` a thing of the server named `home`, and `device:greenhouse/coach/soil` what a device served by
- * name measures or watches (`boardSensorId`).
+ * Who a thing is: by which way it came in, by which server there, and its id there, as `matter:home/4`.
+ * `device:greenhouse/coach/soil` is what a device served by name measures or watches (`boardSensorId`).
  */
 export const HomeThingIdSchema = z
   .string()
   .regex(
-    /^(?:(?:ha|mqtt):[a-z][a-z0-9_]{0,63}\.[a-z0-9_]{1,190}|(?!(?:ha|mqtt|device):)[a-z]{2,16}:[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9_-]{1,64}|device:[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,30}[A-Za-z0-9_-])?(?:\/[A-Za-z0-9_.-]{1,32}){1,2})$/,
+    /^(?:(?!device:)[a-z]{2,16}:[a-z][a-z0-9-]{0,31}\/[A-Za-z0-9_-]{1,64}|device:[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,30}[A-Za-z0-9_-])?(?:\/[A-Za-z0-9_.-]{1,32}){1,2})$/,
   );
 
 /** A sensor is a thing that is only that, or one part of a thing (`partSensorId`). */
@@ -107,6 +107,12 @@ export const OWN_MATTER_SERVER = "home";
 export const MATTER_SERVERS_MAX = 4;
 export const isMatterServerName = (name: string): boolean => MATTER_SERVER_PATTERN.test(name) && name !== OWN_MATTER_SERVER;
 
+const addressOf = (problem: (url: string) => string | undefined) =>
+  z
+    .string()
+    .max(512)
+    .refine((url) => problem(url) === undefined);
+
 /** Why a home is not one, in the words of its schema. */
 export const HOME_MESSAGE =
   "each room and each of its names once, each thing once, in a room that is there or with a name, one kind of reading in one unit, and what is drawn remembered only of what measures it, one of them the whole home's";
@@ -130,14 +136,19 @@ export const HomeSchema = z
     comfortable: HomeComfortableSchema.optional(),
     /** The Matter servers that the home runs itself, by name, each at its WebSocket's address. */
     matter: z
-      .record(
-        z.string().refine(isMatterServerName),
-        z
-          .string()
-          .max(512)
-          .refine((url) => matterUrlProblem(url) === undefined),
-      )
+      .record(z.string().refine(isMatterServerName), addressOf(matterUrlProblem))
       .refine((servers) => Object.keys(servers).length <= MATTER_SERVERS_MAX)
+      .optional(),
+    /** The Home Assistant whose things come into it. What lets Tavi in there is kept apart, and never said. */
+    homeAssistant: z.strictObject({ url: addressOf(homeAssistantUrlProblem) }).optional(),
+    /** An MQTT broker that things say how they are at, in Home Assistant's discovery form. Its password is kept apart too. */
+    mqtt: z
+      .strictObject({
+        url: addressOf(mqttUrlProblem),
+        username: z.string().min(1).max(128).optional(),
+        /** Where they say what they are. Absent: `homeassistant`. */
+        prefix: z.string().regex(MQTT_PREFIX_PATTERN).optional(),
+      })
       .optional(),
   })
   .refine(({ rooms, things }) => {
@@ -174,6 +185,8 @@ export const NO_HOME: Home = { rooms: [], things: [] };
 export interface HomePlaces extends HomeSensors {
   readonly rooms: Home["rooms"];
   readonly matter?: Home["matter"];
+  readonly homeAssistant?: Home["homeAssistant"];
+  readonly mqtt?: Home["mqtt"];
 }
 
 const newSensor = (id: string): HomeThing => ({ id, kind: "sensor", has: [] });
@@ -225,10 +238,16 @@ export function withPlaces(home: Home, { sensors, ...places }: HomePlaces): Home
       },
     ];
   };
-  const { rooms, history, comfortable, matter } = places;
+  const { rooms, history, comfortable, matter, homeAssistant, mqtt } = places;
   return {
     rooms,
-    ...definedOnly({ history: history === undefined ? undefined : { kinds: [...history.kinds], keep: history.keep }, comfortable, matter }),
+    ...definedOnly({
+      history: history === undefined ? undefined : { kinds: [...history.kinds], keep: history.keep },
+      comfortable,
+      matter,
+      homeAssistant,
+      mqtt,
+    }),
     things: [...new Set([...before.keys(), ...left.keys()])].flatMap(made),
   };
 }
@@ -240,8 +259,11 @@ export const newPlace = (rooms: readonly HomePlace[], name: string): HomePlace =
 });
 
 /** The room that `said` names, by any of its names; one that is written just so before one that is not. */
-export const placeCalled = (rooms: readonly HomePlace[], said: string): HomePlace | undefined => {
-  const names = ({ name, also = [] }: HomePlace): readonly string[] => [name, ...also];
+export const placeCalled = <Place extends Pick<HomePlace, "name"> & { readonly also?: readonly string[] | undefined }>(
+  rooms: readonly Place[],
+  said: string,
+): Place | undefined => {
+  const names = ({ name, also = [] }: Place): readonly string[] => [name, ...also];
   return (
     rooms.find((room) => names(room).includes(said)) ??
     rooms.find((room) => names(room).some((name) => deviceKey(name) === deviceKey(said)))

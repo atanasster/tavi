@@ -6,7 +6,7 @@ import type { HomeSensorNow } from "../src/home.js";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const START = Date.parse("2026-12-01T00:00:00.000Z");
-const HALL: PresencePlace = { sensor: "ha:binary_sensor.hall", room: "Hall" };
+const HALL: PresencePlace = { sensor: "ha:home/hall", room: "Hall" };
 
 function home() {
   const clock = { at: START };

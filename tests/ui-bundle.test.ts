@@ -52,7 +52,9 @@ import { run } from "./support/process.js";
  * The same day all JavaScript's by 5 KiB more, for why a light or a plug is not added or not switched, in both languages (then
  * 1217 KiB). On 2026-12-31 the first load's by 5 KiB and all JavaScript's by 20 KiB, for adding a light or a plug: each thing it asks,
  * each stage, what is likely where one fails, what other apps have a person press, and the rooms' switches, in both languages; the
- * window itself is a chunk of its own (then 589 KiB and 1235 KiB).
+ * window itself is a chunk of its own (then 589 KiB and 1235 KiB). The same day by 5 KiB and 10 KiB, for a home's Home Assistant:
+ * signing in to it, the list of what it brings with a tick and a room each, and their words in both languages (then 591 KiB and
+ * 1242 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -71,8 +73,8 @@ if (!built) {
 }
 
 const KIB = 1024;
-const FIRST_LOAD_GZIP_BUDGET = 590 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1240 * KIB;
+const FIRST_LOAD_GZIP_BUDGET = 595 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1250 * KIB;
 
 interface BundleReport {
   readonly entry: string;

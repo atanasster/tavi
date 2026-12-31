@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,7 +16,7 @@ import {
 } from "@tavi/contracts";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { ToolRegistry } from "@tavi/runtime";
-import { temporaryDirectories } from "@tavi/test-support";
+import { listenLocally, temporaryDirectories } from "@tavi/test-support";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -614,6 +615,87 @@ describe("exposure and search everywhere", () => {
       /mcp\.over has 120 tools, which would make 120 MCP tools listed in default where \d+ fit/,
     );
   }, 120_000);
+
+  it("a Home Assistant's own tools leave the lights to home.set once the home has a Home Assistant", async () => {
+    const called: string[] = [];
+    const named = (name: string) => ({ name, description: `${name}.`, inputSchema: { type: "object", additionalProperties: true } });
+    const answers: Record<string, (params: { name?: string }) => unknown> = {
+      initialize: () => ({
+        ...{ protocolVersion: "2025-11-25", capabilities: { tools: {} } },
+        serverInfo: { name: "Home Assistant", version: "1.0.0" },
+      }),
+      "tools/list": () => ({ tools: ["intent__HassTurnOn", "light__HassLightSet"].map(named) }),
+      "tools/call": ({ name }) => {
+        called.push(String(name));
+        return { content: [{ type: "text", text: "done" }] };
+      },
+    };
+    const NO_METHOD = { code: -32_601, message: "Method not found" };
+    const server = createServer((request, response) => {
+      let body = "";
+      request.on("data", (part) => (body += String(part)));
+      request.on("end", () => {
+        const { id, method, params = {} } = JSON.parse(body === "" ? "{}" : body) as { id?: number; method?: string; params?: object };
+        const answer = answers[method ?? ""];
+        if (id === undefined) return void response.writeHead(request.method === "POST" ? 202 : 405).end();
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ jsonrpc: "2.0", id, ...(answer === undefined ? { error: NO_METHOD } : { result: answer(params) }) }));
+      });
+    });
+    const port = await listenLocally(server);
+    const data = directories.create("tavi-mcp-bridge-");
+    const token = join(data, "token");
+    writeFileSync(token, "good", { mode: 0o600 });
+    const config = ["--set", `url=http://127.0.0.1:${String(port)}/api/mcp`, "--set", "token=plugins.mcp.home.token"];
+    for (const argv of [
+      ["mcp", "add", "home", "--preset", "homeassistant", "--no-probe"],
+      ["credentials", "set", "plugins.mcp.home.token", "--file", token],
+      ["plugins", "config", "mcp.home", ...config],
+      ["mcp", "probe", "mcp.home"],
+      ["mcp", "approve", "mcp.home", "1.0.0"],
+      ["plugins", "enable", "mcp.home"],
+      ["mcp", "on"],
+    ]) {
+      const { code, stderr } = await tavi([...argv, "--data-dir", data]);
+      expect(code, stderr).toBe(EXIT.ok);
+    }
+    const runtime = await composeTaviRuntime(fixtureRuntimeOptions(data), {
+      modelOverride: createFixtureModel({ turns: [{ text: "done" }] }),
+    });
+    runtimes.push(runtime);
+    const offered = async () =>
+      (await runtime.tools.listOffered({ workspaceId: "default", operator: true }))
+        .map(({ id }) => id)
+        .filter((id) => id.startsWith("mcp."));
+    const [TURN_ON, LIGHT_SET] = ["mcp.home.intent_hassturnon", "mcp.home.light_hasslightset"];
+    const context = { workspaceId: "default", principalId: "operator", runId: "task-ha", caller: "test" };
+    const turnOn = async (domain: string) =>
+      await runtime.tools.get(TURN_ON)?.handler({ input: { name: "It", domain: [domain] }, context, signal: AbortSignal.timeout(10_000) });
+    expect(await offered()).toEqual([TURN_ON, LIGHT_SET]);
+    await turnOn("light");
+    expect(called).toEqual(["intent__HassTurnOn"]);
+
+    const { workspaceSettings } = runtime.store.asPort().repositories;
+    const current = await workspaceSettings.get("default");
+    await workspaceSettings.set({
+      workspaceId: "default",
+      settings: { ...current.settings, home: { rooms: [], things: [], homeAssistant: { url: "http://ha.local:8123" } } },
+      expectedRevision: current.revision,
+      ...{ actor: "operator", now: "2026-10-14T00:00:00.000Z" },
+    });
+    // What sets a light is not offered, and what turns anything on is refused a light and takes all else.
+    expect(await offered()).toEqual([TURN_ON]);
+    await expect(turnOn("light")).rejects.toThrow("home.set");
+    expect(runtime.tools.get(TURN_ON)?.assess?.({ domain: ["light"] }, context)?.hardDeny).toContain("home.set");
+    await turnOn("lock");
+    expect(called).toEqual(["intent__HassTurnOn", "intent__HassTurnOn"]);
+    // With what hears that Home Assistant turned off, there is no home.set to leave them to.
+    await runtime.plugins.registry.disable("tavi.sensors", "operator");
+    expect(await offered()).toEqual([TURN_ON, LIGHT_SET]);
+    await turnOn("light");
+    expect(called).toHaveLength(3);
+    await new Promise((resolve) => server.close(resolve));
+  }, 60_000);
 
   it("auto lists a server of at most eight tools, and search-defers a larger one", async () => {
     const data = directories.create("tavi-mcp-bridge-");

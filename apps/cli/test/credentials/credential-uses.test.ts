@@ -19,7 +19,6 @@ const NOBODY: CredentialUsers = {
   channelName: (providerId) => providerId,
   plugins: [],
   apps: [],
-  homes: [],
   routing: [],
   projects: [],
   collectors: [],
@@ -112,22 +111,16 @@ describe("what uses a stored key", () => {
     });
   });
 
-  it("knows the keys that one part of Tavi alone reads, a home's, and a provider's shared sign-in", () => {
-    const homes: CredentialUsers["homes"] = [
-      { "home-assistant": { url: "http://home.local:8123", entities: ["sensor.hall"], tokenRef: "homeassistant.token" } },
-      { mqtt: { url: "mqtt://home.local", entities: ["sensor.hall"], passwordRef: "mqtt.password" } },
-    ];
+  it("knows the keys that one part of Tavi alone reads, and a provider's shared sign-in", () => {
     const references = [
-      ...["rhumb", "serpapi", "finnhub", "approvals.pin", "homeassistant.token", "mqtt.password"],
+      ...["rhumb", "serpapi", "finnhub", "approvals.pin"],
       ...["oauth-clients.google.id", "oauth-clients.google.secret", "oauth-clients.google.other"],
     ];
-    expect(credentialUses(references, { ...NOBODY, homes })).toEqual({
+    expect(credentialUses(references, NOBODY)).toEqual({
       rhumb: [{ by: "model-news" }],
       serpapi: [{ by: "flights" }],
       finnhub: [{ by: "prices" }],
       "approvals.pin": [{ by: "approval-pin" }],
-      "homeassistant.token": [{ by: "home", name: "Home Assistant" }],
-      "mqtt.password": [{ by: "home", name: "MQTT" }],
       "oauth-clients.google.id": [{ by: "sign-in", name: "Google" }],
       "oauth-clients.google.secret": [{ by: "sign-in", name: "Google" }],
     });

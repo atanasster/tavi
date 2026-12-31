@@ -5,25 +5,17 @@ export {
   SNAPSHOT_TIMEOUT_MS,
   SnapshotRefused,
 } from "./home-assistant-camera.js";
+export { homeAssistantThings, type EntityState, type HomeAssistantThing, type Registries } from "./home-assistant-model.js";
+export { homeAssistantSocketUrl, MAX_MESSAGE_BYTES, openHomeAssistant, type SocketLike } from "./home-assistant-wire.js";
+export { createHomeAssistantProvider, HOME_ASSISTANT, type HomeAssistantProviderOptions } from "./home-assistant.js";
+export { RECONNECT_FIRST_MS, RECONNECT_MAX_MS, REFUSED_RETRY_MS } from "./reconnect.js";
 export {
-  createHomeAssistantSource,
-  HOME_ASSISTANT_KINDS,
-  HOME_ASSISTANT_SOURCE_ID,
-  homeAssistantFact,
-  homeAssistantObservation,
-  homeAssistantSocketUrl,
-  type HomeAssistantSourceOptions,
-  MAX_MESSAGE_BYTES,
-  type SocketLike,
-} from "./home-assistant.js";
-export { NO_SECRET_RETRY_MS, RECONNECT_FIRST_MS, RECONNECT_MAX_MS, REFUSED_RETRY_MS } from "./reconnect.js";
-export {
-  createMqttSource,
+  createMqttProvider,
   DEFAULT_DISCOVERY_PREFIX,
   discoveredEntity,
-  MQTT_SOURCE_ID,
+  MQTT,
+  type MqttProviderOptions,
   type MqttSocket,
-  type MqttSourceOptions,
   slugOf,
   stateOf,
   valueJsonKey,

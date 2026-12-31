@@ -1,10 +1,10 @@
 import { deviceKey } from "./device-registry.js";
-import { OWN_MATTER_SERVER } from "./home.js";
+import { OWN_MATTER_SERVER, placeCalled } from "./home.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_APPS, type ThingApp } from "./thing-codes.js";
-import type { HomeHistoryKeep } from "./home-sensors.js";
+import { homeNameOf, HomeNameSchema, type HomeHistoryKeep } from "./home-sensors.js";
 import { isMeterTrait, type PlugHolds, type ThingKind } from "./things.js";
-import type { PowerSum, ThingNow, ThingsSet } from "./things-ipc.js";
+import type { PowerSum, ThingNow, ThingsList, ThingsPayload, ThingsSet } from "./things-ipc.js";
 import { definedOnly } from "./util.js";
 
 /** What the web page and the phone app show alike of the home's things: which are one, how each is, and the name one is offered. */
@@ -193,3 +193,87 @@ export const areFirstHeld = (things: readonly Pick<ThingNow, "id">[], came: read
   const isHeld = (id: string): boolean => id.startsWith(`matter:${OWN_MATTER_SERVER}/`);
   return came.some(isHeld) && !things.some(({ id }) => isHeld(id) && !came.includes(id));
 };
+
+/** What waits is a list to check: several, or one that another system has in a room. A single one is asked about by itself. */
+export const isListToCheck = (waiting: readonly Pick<ThingNow, "area">[]): boolean =>
+  waiting.length > 1 || waiting.some(({ area }) => area !== undefined);
+
+/** What waits, by the room that it has where it came from; what has none there comes last, each by itself. */
+export interface ToCheck {
+  /** The room there; undefined of a thing that has none. */
+  readonly area: string | undefined;
+  /** What its room here is kept by while it is not saved. */
+  readonly key: string;
+  /** The room here that is called so, or one of that name: a first guess. */
+  readonly room: string;
+  readonly things: readonly ThingNow[];
+}
+export function toCheck(waiting: readonly ThingNow[], rooms: ThingsList["rooms"]): readonly ToCheck[] {
+  const areas = new Map<string, ThingNow[]>();
+  for (const thing of waiting) if (thing.area !== undefined) areas.set(thing.area, [...(areas.get(thing.area) ?? []), thing]);
+  return [
+    ...[...areas].map(([area, things]) => ({
+      area,
+      key: `area ${area}`,
+      room: placeCalled(rooms, area)?.name ?? homeNameOf(area) ?? "",
+      things,
+    })),
+    ...waiting.flatMap((thing) => (thing.area === undefined ? [{ area: undefined, key: thing.id, room: "", things: [thing] }] : [])),
+  ];
+}
+/**
+ * Which are ticked before anybody says so: those that stand in a room there, or where that is known of none, all that can be
+ * here without one.
+ */
+export const tickedFirst = (waiting: readonly ThingNow[]): ReadonlySet<string> => {
+  const placed = waiting.filter(({ area }) => area !== undefined);
+  return new Set((placed.length === 0 ? waiting.filter(({ needsRoom }) => needsRoom !== true) : placed).map(({ id }) => id));
+};
+/** What is wrong with the room that was typed for the ticked ones of a group, before it is sent. */
+export function roomWrong(
+  { things }: Pick<ToCheck, "things">,
+  ticked: ReadonlySet<string>,
+  typed: string,
+): "things.tick.roomNeeded" | "things.tick.roomBad" | undefined {
+  const its = things.filter(({ id }) => ticked.has(id));
+  if (its.length === 0) return undefined;
+  if (typed.trim() === "") return its.some(({ needsRoom }) => needsRoom === true) ? "things.tick.roomNeeded" : undefined;
+  return HomeNameSchema.safeParse(typed.trim()).success ? undefined : "things.tick.roomBad";
+}
+/**
+ * What brings the ticked ones into the home, each into its room by `rooms`. The name that one has already stays that of whoever
+ * gave it; one with none gets the name of its kind.
+ */
+export function bringing(
+  { things, rooms: known }: Pick<ThingsList, "things" | "rooms">,
+  ticked: ReadonlySet<string>,
+  rooms: Readonly<Record<string, string>>,
+  words: Readonly<Record<ThingKind, string>>,
+): Extract<ThingsPayload, { action: "change-all" }>["things"] {
+  const named = things.filter(({ isNew }) => isNew !== true);
+  return toCheck(
+    things.filter(({ id, isNew }) => isNew === true && ticked.has(id)),
+    known,
+  ).flatMap((group) => {
+    const room = (rooms[group.key] ?? group.room).trim();
+    return group.things.map((thing) => {
+      const name = thing.name ?? nameOffered(words, { ...thing, room }, named);
+      named.push({ ...thing, name, ...(room === "" ? {} : { room }) });
+      return { id: thing.id, room: room === "" ? null : room, ...(thing.name === undefined ? { name } : {}) };
+    });
+  });
+}
+/** Of those in the home now: the plugs of which nobody said what they hold, and what measures and is not remembered. */
+export const leftToSay = (
+  things: readonly ThingNow[],
+  ids: readonly string[],
+): { readonly plugs: readonly ThingNow[]; readonly meters: readonly ThingNow[] } => {
+  const its = things.filter(({ id }) => ids.includes(id));
+  return {
+    plugs: its.filter(({ kind, holds }) => kind === "plug" && holds === undefined),
+    meters: its.filter((one) => isMetered(one) && one.remember === undefined),
+  };
+};
+
+/** Whether it is another system's of the home, where it stays when it is taken out here. */
+export const staysElsewhere = (id: string): boolean => /^(?:ha|mqtt):/u.test(id);

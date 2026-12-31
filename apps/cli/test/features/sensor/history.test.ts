@@ -31,9 +31,9 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const ZONE = "Europe/Sofia";
 
-const QUICK = "ha:sensor.quick";
-const STEADY = "ha:sensor.steady";
-const DYING = "ha:sensor.dying";
+const QUICK = "ha:home/quick";
+const STEADY = "ha:home/steady";
+const DYING = "ha:home/dying";
 const HOME: HomePlaces = {
   rooms: [
     { id: "r1", name: "Kitchen" },
@@ -44,7 +44,7 @@ const HOME: HomePlaces = {
     { sensor: QUICK, is: "temperature", room: "Kitchen" },
     { sensor: STEADY, is: "temperature", room: "Bedroom" },
     { sensor: DYING, is: "humidity", room: "Hall" },
-    { sensor: "ha:binary_sensor.front", is: "door", name: "Front door" },
+    { sensor: "ha:home/front", is: "door", name: "Front door" },
   ],
   history: { kinds: ["temperature", "humidity"], keep: "year" },
 };
@@ -318,7 +318,7 @@ describe("what an owner remembers of a home's readings", () => {
 
     const home = await opened({ ...HOME, history: { kinds: ["temperature"], keep: "month" } });
     home.hear(DYING, 45, "humidity");
-    home.hub.home.heard({ sensor: "ha:binary_sensor.front", fact: { is: "contact", open: true }, ageMs: 0 });
+    home.hub.home.heard({ sensor: "ha:home/front", fact: { is: "contact", open: true }, ageMs: 0 });
     home.hear(QUICK, 21);
     home.pass(10 * MINUTE);
     await home.history.stop();

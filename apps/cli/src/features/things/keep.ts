@@ -3,7 +3,7 @@ import {
   HOME_OTHERS_MAX,
   HOME_THINGS_MAX,
   homeFactOf,
-  HomeNameSchema,
+  homeNameOf,
   homeShowOf,
   isOtherKind,
   isThingTrait,
@@ -57,10 +57,6 @@ const batteryOf = ({ id, battery }: ThingDescription): string | undefined =>
   battery === undefined ? undefined : partSensorId(id, battery);
 
 /** What a maker calls it, as far as it can be a name in the home. */
-const titleOf = (title: string | undefined): string | undefined => {
-  const cut = title?.replaceAll(/\s+/gu, " ").trim().slice(0, 32).trim();
-  return cut !== undefined && HomeNameSchema.safeParse(cut).success ? cut : undefined;
-};
 
 export interface ThingChanged {
   /** Null takes it back. Left out: as it is. */
@@ -103,7 +99,7 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
   if (there === undefined && brought === undefined) throw keyedError("NOT_FOUND", "error.home.noThing", { id });
   if (there === undefined && home.things.length >= HOME_THINGS_MAX)
     throw keyedError("CONFLICT", "error.home.manyThings", { most: String(HOME_THINGS_MAX) });
-  const title = titleOf(brought?.title);
+  const title = brought?.title === undefined ? undefined : homeNameOf(brought.title);
   const before: Partial<HomeThing> = there ?? (title === undefined ? {} : { name: title, foreign: true });
   const kind = there?.kind ?? brought?.kind ?? "sensor";
   const { name: stood, rooms } =
@@ -111,7 +107,9 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
   const name = either(said.name?.trim() ?? said.name, before.name);
   if (stood === undefined && name === undefined) throw keyedError("INVALID_INPUT", "error.home.placeFirst", { id });
   const isMoved = said.name !== undefined || said.room !== undefined;
-  const like = isMoved && name !== undefined ? alsoCalled(home, id, name, stood) : undefined;
+  // What another system calls it is a first guess, and may be what another thing is called there too.
+  const isGuess = said.name === undefined && before.foreign === true;
+  const like = isMoved && !isGuess && name !== undefined ? alsoCalled(home, id, name, stood) : undefined;
   if (like !== undefined && like.kind !== kind && said.together === true) throw keyedError("INVALID_INPUT", "error.home.notAlike");
   if (like !== undefined && said.together !== true)
     throw stood === undefined
@@ -123,7 +121,7 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
     there?.has ?? (brought === undefined ? [] : [...partsOf(brought), ...sensorsOf(home, id, brought.reads ?? [], [])].slice(0, HAS_MAX));
   // How warm it is means nothing with no room that it is so in.
   if (stood === undefined && has.some(({ is }) => !isThingTrait(is) && homeShowOf(is) === is))
-    throw keyedError("INVALID_INPUT", "error.home.roomFirst", { id });
+    throw keyedError("INVALID_INPUT", "error.home.roomFirst", { id: name ?? id });
   const [remember, whole] = [either(said.remember, before.remember), either(said.whole, before.whole)];
   if ((said.remember ?? said.whole ?? null) !== null && !isMeter({ has })) throw keyedError("INVALID_INPUT", "error.home.noMeter", { id });
   const next: HomeThing = {
@@ -145,6 +143,13 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
   const wholeOnce = said.whole === true ? things.map((one) => (one === next || one.whole !== true ? one : notWhole(one))) : things;
   return { ...home, rooms, things: wholeOnce };
 }
+
+/** `home` with what a person says of several at once: all of it, or nothing where one of them cannot be so. */
+export const thingsChanged = (
+  home: Home | undefined,
+  changes: readonly ({ readonly id: string } & ThingChanged)[],
+  brought: (id: string) => ThingDescription | undefined,
+): Home => changes.reduce((now, { id, ...said }) => thingChanged(now, id, brought(id), said), home ?? NO_HOME);
 
 /** `home` with what its things can do as their ways in say it now, as after a maker's update; the very same where nothing is new. */
 export function asDescribed(home: Home, described: (id: string) => ThingDescription | undefined): Home {

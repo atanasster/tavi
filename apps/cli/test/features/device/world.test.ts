@@ -113,7 +113,7 @@ describe("what the sensors say beside the device", () => {
 
   it("raises the world's signals for the heartbeat, and gives the model times as seconds ago", async () => {
     const { hub, observe, advance, now } = hubAt();
-    observe("safety.smoke", undefined, "ha:binary_sensor.smoke");
+    observe("safety.smoke", undefined, "ha:home/smoke");
     observe("presence.entered");
     const source = sensorSignalsSource(() => hub);
     const signals = await source.collect({
@@ -134,7 +134,7 @@ describe("what the sensors say beside the device", () => {
           data: { source: expect.any(String) as string },
         },
       ],
-      incomplete: ["sensor:alarm:safety.smoke:ha:binary_sensor.smoke:"],
+      incomplete: ["sensor:alarm:safety.smoke:ha:home/smoke:"],
     });
     expect(
       await sensorSignalsSource(() => undefined).collect({
@@ -166,10 +166,10 @@ describe("what the sensors say beside the device", () => {
     observe("visual.objects", { cup: 2, cupZone: "left", keys: 1 });
     observe("gesture.point", { zone: "right" });
     observe("visual.scene_changed");
-    observe("contact.closed", undefined, "ha:binary_sensor.door");
+    observe("contact.closed", undefined, "ha:home/door");
     advance(4_000);
     expect(snapshotForModel(hub.world.snapshot(), now())).toMatchObject({
-      ambient: { open: [], closed: ["ha:binary_sensor.door"] },
+      ambient: { open: [], closed: ["ha:home/door"] },
       camera: {
         objects: [
           { label: "cup", count: 2, zone: "left" },

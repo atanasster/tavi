@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { SENSOR_DEBOUNCE_MS, SENSOR_TURNS_PER_HOUR } from "./device-ipc.js";
-import { SECRET_KEY_REF_PATTERN } from "./ids.js";
 import { instantForLocalTime, localDateTime, SCHEDULE_TIME_PATTERN, shiftLocalDate } from "./schedule-time.js";
 import { SENSOR_KINDS, isSafetyKind, isSensorKind } from "./sensor-kinds.js";
 
@@ -201,13 +200,6 @@ export const SENSOR_OS_PROBES = ["idle", "mic", "power", "focus"] as const;
 export type SensorOsProbe = (typeof SENSOR_OS_PROBES)[number];
 export const SensorOsSchema = z.array(z.enum(SENSOR_OS_PROBES)).max(SENSOR_OS_PROBES.length);
 
-/** The home systems a sensor source reads (`tavi sensor source add <adapter>`). */
-export const SENSOR_SOURCE_ADAPTERS = ["home-assistant", "mqtt"] as const;
-export type SensorSourceAdapter = (typeof SENSOR_SOURCE_ADAPTERS)[number];
-/** The most entities one source reads: only those the person listed. */
-export const SENSOR_SOURCE_ENTITIES_MAX = 64;
-/** The credential a Home Assistant source's long-lived access token is kept under, unless named. */
-export const DEFAULT_HOME_ASSISTANT_TOKEN_REF = "homeassistant.token";
 /** A Home Assistant entity id: `<domain>.<object id>`, such as `binary_sensor.front_door`. */
 export const HOME_ASSISTANT_ENTITY_PATTERN = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/;
 
@@ -225,8 +217,8 @@ declare const URL: new (
 };
 
 /**
- * Why `url` cannot be a Home Assistant address, or undefined when it can: http, https, ws or wss, a host, and no
- * user name, password, query or fragment. The source connects to `<url>/api/websocket` on that host only.
+ * Why `url` cannot be a Home Assistant's address, or undefined when it can: http or https, a host, and no user name,
+ * password, query or fragment. A person signs in there, and Tavi speaks to that host only.
  */
 export function homeAssistantUrlProblem(url: string): string | undefined {
   let parsed: InstanceType<typeof URL>;
@@ -235,22 +227,12 @@ export function homeAssistantUrlProblem(url: string): string | undefined {
   } catch {
     return "not a URL";
   }
-  if (!["http:", "https:", "ws:", "wss:"].includes(parsed.protocol)) return "not http, https, ws or wss";
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "not http or https";
   if (parsed.hostname === "") return "no host";
   if (parsed.username !== "" || parsed.password !== "") return "a user name or password in the address";
   if (parsed.search !== "" || parsed.hash !== "") return "a query or fragment in the address";
   return undefined;
 }
-
-const HomeAssistantSourceSchema = z.strictObject({
-  url: z
-    .string()
-    .max(512)
-    .refine((url) => homeAssistantUrlProblem(url) === undefined, { message: "not a Home Assistant address" }),
-  entities: z.array(z.string().max(255).regex(HOME_ASSISTANT_ENTITY_PATTERN)).min(1).max(SENSOR_SOURCE_ENTITIES_MAX),
-  tokenRef: z.string().max(128).regex(SECRET_KEY_REF_PATTERN),
-});
-export type HomeAssistantSourceConfig = z.infer<typeof HomeAssistantSourceSchema>;
 
 /**
  * Why `url` cannot be an MQTT broker's address, or undefined when it can: mqtt or mqtts, a host, an optional port,
@@ -274,20 +256,6 @@ export function mqttUrlProblem(url: string): string | undefined {
 /** An MQTT topic level a discovery prefix may be: no wildcards, no slashes. */
 export const MQTT_PREFIX_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-const MqttSourceSchema = z.strictObject({
-  url: z
-    .string()
-    .max(512)
-    .refine((url) => mqttUrlProblem(url) === undefined, { message: "not an MQTT broker's address" }),
-  entities: z.array(z.string().max(255).regex(HOME_ASSISTANT_ENTITY_PATTERN)).min(1).max(SENSOR_SOURCE_ENTITIES_MAX),
-  username: z.string().min(1).max(128).optional(),
-  /** The credential holding the broker's password; absent, it connects with none. */
-  passwordRef: z.string().max(128).regex(SECRET_KEY_REF_PATTERN).optional(),
-  /** Where the discovery configs are; absent, `homeassistant`. */
-  discoveryPrefix: z.string().regex(MQTT_PREFIX_PATTERN).optional(),
-});
-export type MqttSourceConfig = z.infer<typeof MqttSourceSchema>;
-
 /**
  * Why `url` cannot be a Matter server's WebSocket (matterjs-server's, `ws://<host>:5580/ws`), or undefined when it
  * can: ws or wss, a host, an optional path, and no user name, password, query or fragment.
@@ -305,13 +273,6 @@ export function matterUrlProblem(url: string): string | undefined {
   if (parsed.search !== "" || parsed.hash !== "") return "a query or fragment in the address";
   return undefined;
 }
-
-/** `sensor.sources`: the home systems read, by adapter, each with the entities the person listed. Absent: none. */
-export const SensorSourcesSchema = z.strictObject({
-  "home-assistant": HomeAssistantSourceSchema.optional(),
-  mqtt: MqttSourceSchema.optional(),
-});
-export type SensorSources = z.infer<typeof SensorSourcesSchema>;
 
 /**
  * The most alarms in an hour, so that nobody is told of one on a loop: of the home systems' together, where more are

@@ -19,8 +19,8 @@ asked, kept in memory only and shown only to a model on a local connection.
 
 Actions:
   add home-assistant         List a Home Assistant camera, through the
-                             connection tavi sensor source add home-assistant
-                             made, under the name you call it by
+                             connection tavi home connect made, under
+                             the name you call it by
   list                       The cameras listed, by name
   remove <name>              Take a camera off the list
 

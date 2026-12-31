@@ -118,6 +118,7 @@ import type { MemoryRecallTimes } from "../features/memory/vectors.js";
 import type { MemoryJobsNow } from "../features/memory/jobs-now.js";
 import type { MemoryChannelCards } from "../features/memory/channel-cards.js";
 import type { OAuthFlows } from "../features/oauth/flow.js";
+import type { HomeAssistantSignIns } from "../features/things/home-assistant.js";
 import type { OAuthCallbackRouter } from "../features/oauth/core.js";
 import type { ChatGptSignIns, ChatGptCredential } from "../features/onboard/chatgpt.js";
 import type { OAuthBroker } from "../features/oauth/broker.js";
@@ -597,6 +598,8 @@ export interface TaviRuntime {
   readonly oauthFlows: OAuthFlows;
   /** Every OAuth callback, dispatched by state: the channels' sign-ins and MCP servers' logins. */
   readonly oauthCallbacks: OAuthCallbackRouter;
+  /** A person's sign-in at the home's own Home Assistant. */
+  readonly homeSignIns: HomeAssistantSignIns;
   /** OAuth tokens: refresh, and sign-out. */
   readonly oauthBroker: OAuthBroker;
   /** A credential reference's value from the owner's secret chain: an MCP server's headers and variables. */

@@ -424,7 +424,6 @@ export const settings = {
   "settings.keys.by.app": "Ползва се от „Приложения“",
   "settings.keys.by.plugin": "Ползва се от плъгин",
   "settings.keys.by.signIn": "Ползва се за вход в приложения",
-  "settings.keys.by.home": "Ползва се от домашните устройства",
   "settings.keys.by.modelNews": "Ползва се от „Модели“ за пенсиониране",
   "settings.keys.by.flights": "Ползва се от „Полети“",
   "settings.keys.by.prices": "Ползва се от „Цени“",

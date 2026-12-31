@@ -14,7 +14,7 @@
     "url": "https://github.com/atanasster/tavi/issues"
   },
   "type": "module",
-  "description": "tavi.sensors: the owner's sensor sources from home systems: Home Assistant's WebSocket API, read only for the entities the person listed",
+  "description": "tavi.sensors: a home's own Home Assistant and MQTT broker as ways in for its lights, plugs and sensors",
   "exports": {
     ".": {
       "development": "./src/index.ts",
@@ -35,11 +35,9 @@
   },
   "devDependencies": {
     "@tavi/test-support": "workspace:*",
-    "@types/ws": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "ws": "catalog:"
+    "vitest": "catalog:"
   },
   "publishConfig": {
     "exports": {

@@ -30,6 +30,10 @@ const HOME_ACTIONS = [
   "replace",
   "remove",
   "server",
+  "connect",
+  "bring",
+  "disconnect",
+  "broker",
 ] as const;
 type HomeAction = (typeof HOME_ACTIONS)[number];
 const SETS = { "--level": "level", "--white": "colorTemp", "--color": "color" } as const satisfies Readonly<Record<string, SetTrait>>;
@@ -70,13 +74,26 @@ Actions:
                              gets its name and its room, and the old one is
                              let go of
   remove <id>                Let go of it, so that another home can have it
+  connect [<address>]        Bring the lights, plugs and sensors of your Home
+                             Assistant: you sign in on its own page, and they
+                             stay in it. With no address, the one that is
+                             found on the network
+  bring                      Put all that waits into the room that Home
+                             Assistant has it in, which is added when it is
+                             new; with --room, only those of that room there
+  disconnect                 Take Home Assistant out again, with all that came
+                             by it
+  broker [<address>]         Hear what your sensors, plugs and buttons say at
+                             an MQTT broker, such as Zigbee2MQTT's at
+                             mqtt://192.168.1.20:1883, with no Home Assistant.
+                             Nothing is switched by it
   server <name> [<address>]  Bring the things of a Matter server that the home
                              runs already, such as ws://127.0.0.1:5580/ws
 
 Options:
   --room <room>              (list, on, off, set, power) Of this room; (place) the
-                             room it is in, which is added when it is new.
-                             all is the whole home
+                             room it is in, which is added when it is new;
+                             (bring) the room there. all is the whole home
   --kind <kind>              (on, off, set) What of the room: light, plug or
                              switch (default: light)
   --level <1-100|+20>        (set) How bright, in percent, or by how much more;
@@ -103,7 +120,13 @@ Options:
   --together                 (place) Another in the room has this name, and
                              they are one light, which switch and dim together
   --with-others              (remove) All that came with it by one bridge too
-  --forget                   (server) Hear of that server no more
+  --forget                   (server, broker) Hear of it no more
+  --paste                    (connect) The browser is on another computer: the
+                             address that it lands on is typed in here
+  --username <name>          (broker) Who Tavi is there; the password is asked
+                             for, or read from standard input
+  --prefix <topic>           (broker) Where things say there what they are
+                             (default: homeassistant)
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help                 Show this help
@@ -128,6 +151,9 @@ export interface HomeCliOptions {
   readonly together?: true;
   readonly withOthers?: true;
   readonly forget?: true;
+  readonly paste?: true;
+  readonly username?: string;
+  readonly prefix?: string;
   /** A server's address, or the id of the new one that replaces another. */
   readonly url?: string;
   readonly format?: "text" | "json";
@@ -151,14 +177,19 @@ const FLAGS: Readonly<Record<HomeAction, readonly string[]>> = {
   replace: [],
   remove: [],
   server: [],
+  connect: [],
+  bring: ["--room"],
+  disconnect: [],
+  broker: ["--username", "--prefix"],
 };
 const SWITCHES: Partial<Record<HomeAction, readonly string[]>> = {
   ...{ place: ["--together"], add: ["--keep-wifi", "--kept-wifi"] },
-  ...{ remove: ["--with-others"], server: ["--forget"] },
+  ...{ remove: ["--with-others"], server: ["--forget"], broker: ["--forget"], connect: ["--paste"] },
 };
 /** What the one word after an action is; those that are not here take a name, and none is `null`. */
 const TAKES: Partial<Record<HomeAction, string | null>> = {
   ...{ list: null, undo: null, power: null, check: null, find: null, "forget-wifi": null, place: "id", blink: "id", remove: "id" },
+  ...{ bring: null, disconnect: null, connect: "address", broker: "address" },
   ...{ add: "code; one with spaces goes in quotes", server: "name and one address", replace: "id and one new id" },
 };
 
@@ -209,6 +240,10 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
     throw wrong("home add needs the code that is printed on it, such as: tavi home add 1234-567-8901");
   if (action === "server" && (thing === undefined || (url === undefined) !== switches.has("--forget")))
     throw wrong("home server needs a name with an address, or with --forget: tavi home server attic ws://127.0.0.1:5580/ws");
+  if (action === "broker" && (thing === undefined) !== switches.has("--forget"))
+    throw wrong("home broker needs an address, or --forget: tavi home broker mqtt://192.168.1.20:1883");
+  if (action === "broker" && switches.has("--forget") && (flags.has("--username") || flags.has("--prefix")))
+    throw wrong("--forget goes with no other flag");
   if (action === "place" && !FLAGS.place.some((flag) => flags.has(flag))) throw wrong(`home place needs one of ${FLAGS.place.join(", ")}`);
   const [set] = sets;
   const remember = oneOf(flags, "--remember", [...HOME_HISTORY_KEEPS, "no"]);
@@ -233,6 +268,9 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
         together: switches.has("--together") || undefined,
         withOthers: switches.has("--with-others") || undefined,
         forget: switches.has("--forget") || undefined,
+        paste: switches.has("--paste") || undefined,
+        username: flags.get("--username"),
+        prefix: flags.get("--prefix"),
         url,
         format: oneOf(flags, "--format", ["text", "json"] as const),
       }),

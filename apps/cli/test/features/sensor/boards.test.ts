@@ -14,7 +14,7 @@ const HOME: HomeSensors = {
     { sensor: "device:porch/air/damp", is: "humidity", room: "Balcony" },
     { sensor: "device:porch/other/warmth", is: "temperature", room: "Attic" },
     { sensor: "device:lamp/heat", is: "co2", room: "Attic" },
-    { sensor: "ha:sensor.kitchen", is: "noise", room: "Attic" },
+    { sensor: "ha:home/kitchen", is: "noise", room: "Attic" },
     { sensor: "device:porch/air/soil", is: "of:soilMoisture", room: "Balcony", measure: { unit: "%", digits: 0 } },
   ],
 };

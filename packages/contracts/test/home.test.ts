@@ -25,7 +25,7 @@ const HOME: Home = {
     { id: "r2", name: "Living room", also: ["Хол", "the lounge"] },
   ],
   things: [
-    { id: "ha:sensor.kitchen", kind: "sensor", room: "Kitchen", has: [{ is: "temperature" }] },
+    { id: "ha:home/kitchen", kind: "sensor", room: "Kitchen", has: [{ is: "temperature" }] },
     {
       ...{ id: "matter:home/4", kind: "light", room: "Living room", name: "Floor lamp", foreign: true },
       has: [
@@ -36,7 +36,7 @@ const HOME: Home = {
       ],
     },
     { id: "matter:home/5", kind: "plug", room: "Kitchen", name: "Fridge", holds: "alwaysOn", has: [{ is: "onOff" }, { is: "power" }] },
-    { id: "ha:binary_sensor.front", kind: "sensor", name: "Front door", has: [{ is: "door" }] },
+    { id: "ha:home/front", kind: "sensor", name: "Front door", has: [{ is: "door" }] },
   ],
 };
 
@@ -71,17 +71,17 @@ describe("the one list of what is in a home", () => {
     // Two thermometers in a room, and more rooms than a screen shows.
     const rooms = Array.from({ length: HOME_ROOMS_MAX }, (_, at) => ({ id: `r${String(at + 1)}`, name: `Room ${String(at)}` }));
     const heat = { kind: "sensor", room: "Room 0", has: [{ is: "temperature" }] };
-    expect(valid({ rooms, things: ["ha:sensor.a", "ha:sensor.b"].map((id) => ({ ...heat, id })) })).toBe(true);
-    for (const battery of ["matter:home/9/0", "ha:sensor.battery"]) expect(valid(thing({ battery })), battery).toBe(true);
+    expect(valid({ rooms, things: ["ha:home/a", "ha:home/b"].map((id) => ({ ...heat, id })) })).toBe(true);
+    for (const battery of ["matter:home/9/0", "ha:home/battery"]) expect(valid(thing({ battery })), battery).toBe(true);
     expect(valid({ rooms: [...rooms, { id: "r99", name: "One more" }], things: [] })).toBe(false);
   });
 
   it("has each sensor by itself for what shows and remembers them, and takes them back with all else as it was", () => {
     const places = placesOf(HOME);
     expect(places.sensors).toEqual([
-      { sensor: "ha:sensor.kitchen", is: "temperature", room: "Kitchen" },
+      { sensor: "ha:home/kitchen", is: "temperature", room: "Kitchen" },
       { sensor: "matter:home/4/2", is: "temperature", room: "Living room", name: "Floor lamp" },
-      { sensor: "ha:binary_sensor.front", is: "door", name: "Front door" },
+      { sensor: "ha:home/front", is: "door", name: "Front door" },
     ]);
     const { things: before } = HOME;
     const same = withPlaces(HOME, places);
@@ -97,9 +97,9 @@ describe("the one list of what is in a home", () => {
     // Taken out, moved with the lamp that it is a part of, and new.
     const next = withPlaces(HOME, {
       ...places,
-      sensors: [{ ...lamp, room: "Kitchen", name: "Lamp" }, front, { sensor: "ha:sensor.bed", is: "humidity", room: "Kitchen" }],
+      sensors: [{ ...lamp, room: "Kitchen", name: "Lamp" }, front, { sensor: "ha:home/bed", is: "humidity", room: "Kitchen" }],
     });
-    expect(next.things.map(({ id }) => id)).toEqual(["matter:home/4", "matter:home/5", "ha:binary_sensor.front", "ha:sensor.bed"]);
+    expect(next.things.map(({ id }) => id)).toEqual(["matter:home/4", "matter:home/5", "ha:home/front", "ha:home/bed"]);
     expect(next.things[0]).toMatchObject({ room: "Kitchen", name: "Lamp", kind: "light" });
     expect(next.things[0], "a person named it").not.toHaveProperty("foreign");
     expect(next.things[1]).toEqual(before[2]);
@@ -110,7 +110,7 @@ describe("the one list of what is in a home", () => {
   it("has a thing of two kinds where that of them was put that was changed", () => {
     const both = withPlaces(NO_HOME, {
       rooms: HOME.rooms,
-      sensors: (["temperature", "humidity"] as const).map((is) => ({ sensor: "mqtt:sensor.x", is, room: "Kitchen" })),
+      sensors: (["temperature", "humidity"] as const).map((is) => ({ sensor: "mqtt:home/x", is, room: "Kitchen" })),
     });
     expect(both.things).toHaveLength(1);
     const { sensors, ...rest } = placesOf(both);

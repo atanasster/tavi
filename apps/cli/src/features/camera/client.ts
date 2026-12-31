@@ -83,8 +83,7 @@ export async function cameraCliCommand(options: ResolvedDataDirectory<CameraCliO
   if (options.format === "json") io.stdout(`${JSON.stringify(next, null, 2)}\n`);
   else if (options.action === "add") {
     io.stdout(`Listed the ${name} camera (${options.entity ?? ""}): ask Tavi what the ${name} camera sees.\n`);
-    if (read.answer.settings.sensorSources?.["home-assistant"] === undefined)
-      io.stdout("Connect Home Assistant first: tavi sensor source add home-assistant --url <address> --entity <id>\n");
+    if (read.answer.settings.home?.homeAssistant === undefined) io.stdout("Connect Home Assistant first: tavi home connect\n");
   } else io.stdout(`Took the ${name} camera off the list.\n`);
   return EXIT.ok;
 }

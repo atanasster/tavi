@@ -76,8 +76,8 @@ export interface HomeThings {
 
 /** Who is told what the parts of the things sense, each by its name (`partSensorId`). */
 export interface ThingSensors {
-  readonly heard: (sensor: string, fact: HomeSensorFact, ageMs: number | undefined) => void;
-  readonly pressed: (sensor: string) => void;
+  readonly heard: (sensor: string, fact: HomeSensorFact, ageMs: number | undefined, sinceMs?: number) => void;
+  readonly pressed: (sensor: string, isDoorbell: boolean) => void;
   /** They do not answer; they can be reached again; what brings them cannot be reached; they are no more. */
   readonly silent: (sensors: readonly string[]) => void;
   readonly back: (sensors: readonly string[]) => void;
@@ -213,13 +213,22 @@ export function createHomeThings({ monotonicMs, sensors, onDrawn, warn }: HomeTh
           const waits = waiting.get(placeOf({ id, part, trait: trait as SetTrait }));
           if (waits !== undefined && isSameValue(trait, waits.change.value as typeof value, value)) waits.end("done");
         }),
-      senses: ({ id, part }, fact, ageMs) => {
+      senses: ({ id, part }, fact, ageMs, sinceMs) => {
         isIn(id, "there");
         heard(id, () => {
-          if (known.has(id)) sensors?.heard(partSensorId(id, part), fact, ageMs);
+          if (known.has(id)) sensors?.heard(partSensorId(id, part), fact, ageMs, sinceMs);
         });
       },
-      pressed: ({ id, part }) => heard(id, () => sensors?.pressed(partSensorId(id, part))),
+      unsure: ({ id, part }) =>
+        heard(id, () => {
+          const its = known.get(id);
+          if (its === undefined) return;
+          // What was counted so far stays counted.
+          if (its.said.delete(keyOf(part, "power"))) onDrawn?.(id, part);
+          const sensor = partSensorId(id, part);
+          if (sensorsOf(its.description).includes(sensor)) sensors?.silent([sensor]);
+        }),
+      pressed: ({ id, part, isDoorbell }) => heard(id, () => sensors?.pressed(partSensorId(id, part), isDoorbell === true)),
       away: (id) => isIn(id, "away"),
       gone: (id) => isIn(id, "gone"),
       down: (why) => all(true, why),

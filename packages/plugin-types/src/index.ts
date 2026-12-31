@@ -377,6 +377,3 @@ export interface ExternalPluginModule {
   ): void | Promise<void>;
   stop?(): void | Promise<void>;
 }
-
-/** A sensor source and what it sends: a home system or a device's sidecar the owner reads observations from. */
-export type { SensorSource, SensorSourceEmission, SensorSourceStatus } from "@tavi/contracts";

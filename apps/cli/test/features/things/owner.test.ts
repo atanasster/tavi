@@ -41,6 +41,20 @@ describe("the things of a home", () => {
     expect(hows(await things.set([off("fake:home/1")]))).toEqual([["fake:home/1", "done"]]);
   });
 
+  it("knows no more what a meter draws that is not sure of it, and knows how else it is", async () => {
+    const { things, fake } = await homeOf();
+    fake.says("fake:home/3", "1", "power", 5_000);
+    fake.says("fake:home/3", "1", "energy", 7);
+    expect(things.said("fake:home/3", "1", "power")?.value).toBe(5_000);
+    fake.unsure("fake:home/3", "1");
+    expect(things.said("fake:home/3", "1", "power")).toBeUndefined();
+    expect(things.said("fake:home/3", "1", "energy")?.value).toBe(7);
+    expect(things.state("fake:home/3")).toBe("there");
+    // It is heard anew once it knows again.
+    fake.says("fake:home/3", "1", "power", 6_000);
+    expect(things.said("fake:home/3", "1", "power")?.value).toBe(6_000);
+  });
+
   it("says which did not answer, and which could not be told", async () => {
     const { things, fake } = await homeOf();
     fake.silent.add("fake:home/2");

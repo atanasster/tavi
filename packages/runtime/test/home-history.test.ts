@@ -11,8 +11,8 @@ afterEach(() => {
 const AT = "2026-12-03T12:00:00.000Z";
 const NOW = Date.parse(AT) / 1_000;
 const DAY = 86_400;
-const HALL = { sensor: "ha:sensor.hall", is: "temperature" } as const;
-const BATH = { sensor: "ha:sensor.bath", is: "humidity" } as const;
+const HALL = { sensor: "ha:home/hall", is: "temperature" } as const;
+const BATH = { sensor: "ha:home/bath", is: "humidity" } as const;
 const HOME: Home = withPlaces(NO_HOME, {
   rooms: [
     { id: "r1", name: "Hall" },

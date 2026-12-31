@@ -68,7 +68,7 @@ async function server({ hasBluetooth = true, isSeen = false, commissions = [answ
   const heard: string[] = [];
   const says = (what: string) => (id: string) => void heard.push(`${what} ${id}`);
   const hears: ThingHears = {
-    ...{ senses: () => undefined, pressed: () => undefined, away: says("away"), gone: says("gone") },
+    ...{ senses: () => undefined, unsure: () => undefined, pressed: () => undefined, away: says("away"), gone: says("gone") },
     ...{ down: () => void heard.push("down"), back: () => void heard.push("back") },
     thing: ({ id }) => void heard.push(`thing ${id}`),
     value: (_at, value) => void values.push(value),

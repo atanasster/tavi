@@ -8,7 +8,7 @@ import type { ResolvedDataDirectory } from "../../src/cli/store.js";
 import { deviceCliCommand } from "../../src/features/device/client.js";
 import { type DeviceCliOptions, parseDevice } from "../../src/features/device/parse.js";
 import { loadedSensorHub } from "../../src/features/device/sensors.js";
-import { readSensorSetting, saveSensorSetting } from "../../src/features/sensor/setting.js";
+import { readHome, saveHome } from "../../src/features/sensor/setting.js";
 import { homeWith, PANEL, programOf } from "../support/device-calls.js";
 
 /** Names that no line of Tavi's knows: what each watches is said by the manifest alone. */
@@ -37,8 +37,8 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
     const line = () => loadedSensorHub(mine.runtime)?.digest();
     const place = async (home: HomePlaces) => {
       const { io } = capture();
-      const { revision } = await readSensorSetting(mine.directory, "home", io);
-      expect(await saveSensorSetting(mine.directory, "home", withPlaces(NO_HOME, home), revision, io)).toBe(EXIT.ok);
+      const { revision } = await readHome(mine.directory, io);
+      expect(await saveHome(mine.directory, withPlaces(NO_HOME, home), revision, io)).toBe(EXIT.ok);
     };
     return { ...mine, client, says, line, place };
   };

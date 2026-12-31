@@ -6,7 +6,6 @@ import {
   SensorDecideSchema,
   SensorLearnSchema,
   SensorOsSchema,
-  SensorSourcesSchema,
   SensorQuietHoursSchema,
   SensorTurnsPerHourSchema,
 } from "./sensor-rules.js";
@@ -311,7 +310,7 @@ export const LISTED_CAMERA_NAME_PATTERN = /^[\p{Ll}\p{Lo}\p{N}](?:[\p{Ll}\p{Lo}\
 export const LISTED_CAMERA_ENTITY_PATTERN = /^camera\.[a-z0-9_]+$/;
 /**
  * One camera of the home's own the person listed by hand (`tavi camera add`): where its snapshot is taken from and
- * the name `camera.look` is given it by. Only Home Assistant's, through the connection `sensor.sources` holds.
+ * the name `camera.look` is given it by. Only Home Assistant's, through the connection that `home` holds.
  */
 export const ListedCameraSchema = z.strictObject({
   source: z.literal("home-assistant"),
@@ -609,8 +608,6 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorLearn: SensorLearnSchema.optional(),
   /** `sensor.os`: the OS probes that are read (`SENSOR_OS_PROBES`). Absent: none. */
   sensorOs: SensorOsSchema.optional(),
-  /** `sensor.sources`: the home systems read, with their entities (`tavi sensor source`). Absent: none. */
-  sensorSources: SensorSourcesSchema.optional(),
   /** `home`: the home's rooms, and what is in them (`tavi sensor place`). Absent: nobody named any. */
   home: HomeSchema.optional(),
   /** `motion.reflexes`: the motion controller's reflexes that are on (`MOTION_REFLEXES`). Absent: `DEFAULT_MOTION_REFLEXES`. */
@@ -754,7 +751,6 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorDecide",
   "sensorLearn",
   "sensorOs",
-  "sensorSources",
   "home",
   "motionReflexes",
   "memory",

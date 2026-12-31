@@ -810,10 +810,15 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     if (given === undefined) return;
     const connection = await ownerConnection();
     requestCounter += 1;
-    const answer = await connection?.request(given.command, given.payload, `ui.ask.${requestCounter}`, {
-      timeoutMs: UI_REQUEST_TIMEOUT_MS,
-      caller,
-    });
+    const answer = await connection?.request(
+      given.command,
+      withPageOrigin(given.command, given.payload, originOf(request) ?? origin),
+      `ui.ask.${requestCounter}`,
+      {
+        timeoutMs: UI_REQUEST_TIMEOUT_MS,
+        caller,
+      },
+    );
     // One that stopped before it answered is as far away as one that is not there.
     if (answer === undefined || answer.error?.code === CLIENT_DISCONNECTED) return isAway();
     if (answer.error?.code === IPC_SESSION_ENDED) auth.ended(caller.signInId);
@@ -1396,6 +1401,7 @@ const PROVIDER_SIGN_INS: Readonly<Record<string, readonly [action: string, field
   channels: ["oauth-start", "origin"],
   mcp: ["login", "origin"],
   onboarding: ["sign-in", "callbackOrigin"],
+  things: ["connect", "origin"],
 };
 
 /** A request as it is passed on: a provider sends the browser back to the address the page was loaded from, whatever the page says it is. */

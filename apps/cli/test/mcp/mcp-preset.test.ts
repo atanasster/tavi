@@ -88,6 +88,24 @@ describe("the homeassistant preset", () => {
     expect(floors({ name: "homeassistant__GetLiveContext", effect: "read-only" })).toBeUndefined();
   });
 
+  it("leaves the home's own lights, plugs and switches to home.set, and nothing else", () => {
+    const { hides, refuses } = HOMEASSISTANT_PRESET.besideHome ?? {};
+    expect(hides?.("light__HassLightSet")).toBe(true);
+    expect(hides?.("intent__HassTurnOn")).toBe(false);
+    for (const input of [
+      { area: "Hallway" },
+      { domain: ["light"] },
+      { domain: "switch" },
+      { domain: ["cover", "light"] },
+      { domain: [] },
+      undefined,
+    ])
+      expect(refuses?.("intent__HassTurnOff", input), JSON.stringify(input)).toContain("home.set");
+    expect(refuses?.("intent__HassTurnOff", { name: "Front door", domain: ["lock"] })).toBeUndefined();
+    expect(refuses?.("light__HassLightSet", {})).toBeUndefined();
+    expect(refuses?.("script__goodnight", {})).toBeUndefined();
+  });
+
   it("joins each tool's decision at approval: floors on HassTurnOn/Off, critical scripts, the rest as suggested", () => {
     const tools = [
       record("intent__HassTurnOn", "mutating"),

@@ -184,6 +184,17 @@ describe("what tavi doctor says of the home's lights and plugs", () => {
     expect(deaf({ hasIpv6: false })).toHaveLength(deaf({ hasIpv6: true, hasMulticast: true }).length + 1);
   });
 
+  it("calls the home's own systems by the names that people know", () => {
+    const ways = [
+      { by: "ha:home", things: 4 },
+      { by: "mqtt:home", isDown: true, why: "refused", things: 0 },
+    ];
+    const said = lines({ ways, hasIpv6: true }).join("\n");
+    expect(said).toMatch(/Home Assistant.*4/u);
+    expect(said).toMatch(/MQTT.*refused/u);
+    expect(said).not.toMatch(/(?:ha|mqtt):home/u);
+  });
+
   it("is nothing for a home with none", () => {
     expect(lines({ ways: [], hasIpv6: false }).filter((line) => /IPv6|Matter/u.test(line))).toEqual([]);
   });

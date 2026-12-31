@@ -117,6 +117,13 @@ export const HomeNameSchema = shownText(HOME_NAME_MAX).refine(
   (name) => utf8Bytes(name) <= NAME_BYTES,
   `at most ${String(NAME_BYTES)} bytes`,
 );
+/** `text` as the name of a room or a thing here, cut to what one has room for; undefined where nothing of it can be one. */
+export function homeNameOf(text: string): string | undefined {
+  const letters = [...text.replaceAll(/\s+/gu, " ").trim()];
+  while (letters.length > HOME_NAME_MAX || utf8Bytes(letters.join("")) > NAME_BYTES) letters.pop();
+  const name = letters.join("").trim();
+  return HomeNameSchema.safeParse(name).success ? name : undefined;
+}
 
 /** The picture beside a room's name. */
 export const HOME_PICTURES = ["sofa", "bed", "pot", "tub", "desk", "room"] as const;

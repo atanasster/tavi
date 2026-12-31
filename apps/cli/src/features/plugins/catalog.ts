@@ -108,7 +108,7 @@ export const BUILTIN_PLUGINS: readonly BuiltinPluginInfo[] = [
     // Kiwi.com's public MCP server, and Google Flights' page (`features/flights/host.ts`).
     reaches: ["kiwi.com", "google.com"],
   },
-  // The home systems' sensor sources (`sensor.sources`): started by the owner, left out while disabled.
+  // The Home Assistant and the MQTT broker that a home runs already (`home`): heard by the owner, left out while disabled.
   { id: SENSORS_PLUGIN_ID, description: said("tavi.sensors"), core: false, package: "@tavi/plugin-sensors" },
   {
     id: BROWSER_ENGINE_PLUGIN_ID,

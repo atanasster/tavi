@@ -25,8 +25,10 @@ export interface FakeThings {
   readonly silent: Set<string>;
   /** Somebody used the thing itself, or its meter says another figure. */
   says<Trait extends ThingTrait>(id: string, part: string, trait: Trait, value: ThingValue<Trait>): void;
-  senses(id: string, part: string, fact: HomeSensorFact): void;
-  pressed(id: string, part: string): void;
+  senses(id: string, part: string, fact: HomeSensorFact, sinceMs?: number): void;
+  /** It cannot say of this part how it is. */
+  unsure(id: string, part: string): void;
+  pressed(id: string, part: string, isDoorbell?: true): void;
   away(id: string): void;
   gone(id: string): void;
   down(why: string): void;
@@ -125,8 +127,9 @@ export function fakeThings(
   };
   return {
     ...{ provider, sent, silent, says, blinked, removed },
-    senses: (thing, part, fact) => hears?.senses({ id: thing, part }, fact, 0),
-    pressed: (thing, part) => hears?.pressed({ id: thing, part }),
+    senses: (thing, part, fact, sinceMs) => hears?.senses({ id: thing, part }, fact, 0, sinceMs),
+    unsure: (thing, part) => hears?.unsure({ id: thing, part }),
+    pressed: (thing, part, isDoorbell) => hears?.pressed({ id: thing, part, ...(isDoorbell === undefined ? {} : { isDoorbell }) }),
     away: (thing) => hears?.away(thing),
     gone: (thing) => {
       all.delete(thing);
@@ -194,6 +197,7 @@ function listening(provider: ThingProvider) {
         said.values.set(`${id} ${part} ${trait}`, value);
       },
       senses: () => isLate(),
+      unsure: () => isLate(),
       pressed: () => isLate(),
       away: (id) => (isLate(), void said.away.add(id)),
       gone: (id) => (isLate(), void said.things.delete(id)),

@@ -11,7 +11,6 @@ import {
   type PluginView,
   type Project,
   type SearchProviderConfig,
-  type SensorSources,
 } from "@tavi/contracts";
 
 import { APPROVAL_PIN_CREDENTIAL_REF } from "../../runtime/approvals.js";
@@ -39,8 +38,6 @@ export interface CredentialUsers {
   readonly collectors: readonly CollectorSettings[];
   /** The apps, by whose accounts a channel's or a server's key is named, with how each account is now. */
   readonly apps: readonly Pick<ConnectableApp, "name" | "accounts">[];
-  /** Each workspace's home systems. */
-  readonly homes: readonly SensorSources[];
   /** The references bound on the command line that started the owner. */
   readonly launched: readonly string[];
 }
@@ -100,10 +97,6 @@ export function credentialUses(references: readonly string[], users: CredentialU
   for (const { googleServiceAccountRef, news } of users.collectors) {
     add(googleServiceAccountRef, { by: "brief", name: "Google" });
     add(news?.searchCredentialRef, { by: "brief" });
-  }
-  for (const home of users.homes) {
-    add(home["home-assistant"]?.tokenRef, { by: "home", name: "Home Assistant" });
-    add(home.mqtt?.passwordRef, { by: "home", name: "MQTT" });
   }
   for (const [reference, use] of Object.entries(OWN)) add(reference, use);
   for (const reference of users.launched) add(reference, { by: "launch" });

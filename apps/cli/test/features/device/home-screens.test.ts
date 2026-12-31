@@ -17,9 +17,9 @@ import { createHomeScreens } from "../../../src/features/device/home-screens.js"
 const HOME: HomeSensors = {
   rooms: [{ name: "Kitchen" }],
   sensors: [
-    { sensor: "ha:sensor.kitchen", is: "temperature", room: "Kitchen" },
-    { sensor: "ha:binary_sensor.kitchen", is: "presence", room: "Kitchen" },
-    { sensor: "ha:binary_sensor.sink", is: "water", name: "Sink" },
+    { sensor: "ha:home/kitchen", is: "temperature", room: "Kitchen" },
+    { sensor: "ha:home/kitchen_who", is: "presence", room: "Kitchen" },
+    { sensor: "ha:home/sink", is: "water", name: "Sink" },
   ],
 };
 const NOTHING: DeviceHome = { rooms: [], doors: [], alarms: [] };
@@ -107,7 +107,7 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
   return { ledger, screens, pass, watch, show, remove, boards, loaded, waits, warned, reads, history, clock };
 }
 
-const wet = (on: boolean) => ({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on }, ageMs: 0 }) as const;
+const wet = (on: boolean) => ({ sensor: "ha:home/sink", fact: { is: "water", on }, ageMs: 0 }) as const;
 
 describe("last night, for a question", () => {
   it("is by the home's own quiet hours, and is told to whoever may be told of the reading", async () => {
@@ -120,7 +120,7 @@ describe("last night, for a question", () => {
       ...{ at: Date.parse(iso) / 1_000, low: mean, mean, high: mean, covered: 600 },
     });
     // 22:30 and 07:30 are outside of 23:00 to 07:00.
-    history.of.set("ha:sensor.kitchen", [
+    history.of.set("ha:home/kitchen", [
       ten("2026-12-07T20:30:00Z", 300),
       ten("2026-12-07T21:00:00Z", 60),
       ten("2026-12-08T03:00:00Z", 20),
@@ -150,7 +150,7 @@ describe("what a device's screen shows of the home", () => {
   it("is what a person turned on for it, and a wet sensor is there within a second", async () => {
     const { ledger, screens, pass, watch, loaded } = setUp({ hall: ["alarms"], desk: [] });
     ledger.heard(wet(false));
-    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
     screens.named("default", HOME);
     const [hall, desk] = [watch("hall"), watch("desk")];
     await loaded();
@@ -158,7 +158,7 @@ describe("what a device's screen shows of the home", () => {
     expect(desk.got).toEqual([NOTHING]);
     ledger.heard(wet(true));
     // Several sensors that speak at once are one message.
-    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 22 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 22 }, ageMs: 0 });
     pass(999);
     expect(hall.got).toHaveLength(2);
     expect(hall.got.at(-1)).toMatchObject({ alarms: [{ state: "alarm" }] });
@@ -168,7 +168,7 @@ describe("what a device's screen shows of the home", () => {
 
   it("goes at once with the kind that is turned off", async () => {
     const { ledger, screens, watch, show, loaded } = setUp({ hall: ["alarms", "presence"] });
-    ledger.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "presence", there: true }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen_who", fact: { is: "presence", there: true }, ageMs: 0 });
     screens.named("default", HOME);
     const { got } = watch("hall");
     await loaded();
@@ -193,7 +193,7 @@ describe("what a device's screen shows of the home", () => {
       { device: "The hall", is: "water", on: false, lost: true },
     ]);
     expect(view?.unseen).toEqual([{ room: "Kitchen" }]);
-    ledger.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "presence", there: false }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen_who", fact: { is: "presence", there: false }, ageMs: 0 });
     expect((await screens.view("default", "hall"))?.unseen).toEqual([]);
   });
 
@@ -242,10 +242,10 @@ describe("what a device's screen shows of the home", () => {
 
   it("has the last day of what is remembered, made again each ten minutes, and a chart of nothing else", async () => {
     const { ledger, screens, pass, watch, show, loaded, history, clock } = setUp({ hall: ["temperature", "presence"], desk: ["alarms"] });
-    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
     const at = clock.wall / 1_000;
     const ten = (from: number, mean: number): HomeHistoryStretch => ({ at: from, low: mean, mean, high: mean, covered: 600 });
-    history.of.set("ha:sensor.kitchen", [ten(at - 1_800, 200), ten(at, 210)]);
+    history.of.set("ha:home/kitchen", [ten(at - 1_800, 200), ten(at, 210)]);
     const ask = { room: "Kitchen", reading: "temperature", ago: 0 } as const;
     const chart = async (id: string, more: object = {}, workspace = "default") => await screens.chart(id, workspace, { ...ask, ...more });
     screens.named("default", HOME);
@@ -266,7 +266,7 @@ describe("what a device's screen shows of the home", () => {
     pass(5 * 60_000);
     await loaded();
     expect(history.read).toHaveLength(1);
-    history.of.set("ha:sensor.kitchen", [ten(at, 210), ten(at + 600, 230)]);
+    history.of.set("ha:home/kitchen", [ten(at, 210), ten(at + 600, 230)]);
     pass(6 * 60_000);
     await loaded();
     expect(history.read).toHaveLength(2);
@@ -290,8 +290,8 @@ describe("what a device's screen shows of the home", () => {
 
   it("is not said to be unknown where it could not be read, and is read again a minute later", async () => {
     const { ledger, screens, pass, watch, loaded, history, clock } = setUp({ hall: ["temperature"] });
-    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
-    history.of.set("ha:sensor.kitchen", [{ at: clock.wall / 1_000, low: 210, mean: 210, high: 210, covered: 600 }]);
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    history.of.set("ha:home/kitchen", [{ at: clock.wall / 1_000, low: 210, mean: 210, high: 210, covered: 600 }]);
     history.fails = true;
     screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
     const { got } = watch("hall");
@@ -313,7 +313,7 @@ describe("what a device's screen shows of the home", () => {
 
   it("is not drawn once it was turned off while it was read", async () => {
     const { screens, show, watch, loaded, history, clock } = setUp({ hall: ["temperature"] });
-    history.of.set("ha:sensor.kitchen", [{ at: clock.wall / 1_000, low: 210, mean: 210, high: 210, covered: 600 }]);
+    history.of.set("ha:home/kitchen", [{ at: clock.wall / 1_000, low: 210, mean: 210, high: 210, covered: 600 }]);
     screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
     watch("hall");
     await loaded();
@@ -329,7 +329,7 @@ describe("what a device's screen shows of the home", () => {
 
   it("has the last day of who was in only where that was turned on too, noted while the device is away, and gone with it", async () => {
     const { ledger, screens, pass, watch, show, loaded, clock, waits } = setUp({ hall: ["presence"], desk: ["presence"] });
-    const is = (there: boolean): void => ledger.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "presence", there }, ageMs: 0 });
+    const is = (there: boolean): void => ledger.heard({ sensor: "ha:home/kitchen_who", fact: { is: "presence", there }, ageMs: 0 });
     const last = (got: readonly DeviceHome[]) => got.at(-1)?.rooms[0];
     is(true);
     screens.named("default", HOME);
@@ -376,7 +376,7 @@ describe("what a device's screen shows of the home", () => {
       { hall: ["alarms"], desk: [] },
       { hall: ["temperature"] },
     );
-    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
     screens.named("default", HOME);
     const [hall, desk] = [watch("hall"), watch("desk")];
     await loaded();
@@ -422,7 +422,7 @@ describe("what a device's screen shows of the home", () => {
 
   it("goes on from the chart that a finger opened, and keeps the days that were asked for as it is asked for again", async () => {
     const { ledger, screens, pass, watch, loaded } = setUp({ hall: ["temperature"] });
-    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
     screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
     watch("hall");
     await loaded();
@@ -442,7 +442,7 @@ describe("what a device's screen shows of the home", () => {
     const rooms = Array.from({ length: 13 }, (_, at) => ({ name: `Room ${String(at + 1)}`, also: [`Place ${String(at + 1)}`] }));
     screens.named("default", {
       rooms,
-      sensors: rooms.map(({ name }, at) => ({ sensor: `ha:sensor.t${String(at)}`, is: "temperature", room: name })),
+      sensors: rooms.map(({ name }, at) => ({ sensor: `ha:home/t${String(at)}`, is: "temperature", room: name })),
       history: { kinds: ["temperature"], keep: "month" },
     });
     const { pages } = watch("hall");
@@ -462,8 +462,8 @@ describe("what a device's screen shows of the home", () => {
 
   it("is told in a device's own chat as far as a person lets it show, asked for or not, and in any other whole", async () => {
     const { ledger, screens, loaded } = setUp({ hall: ["alarms"], desk: [] }, { hall: ["temperature"] });
-    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
-    ledger.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "presence", there: true }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:home/kitchen_who", fact: { is: "presence", there: true }, ageMs: 0 });
     ledger.heard(wet(false));
     expect(await screens.view("default", undefined)).toBeUndefined();
     screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
@@ -525,7 +525,7 @@ describe("what a device's screen shows of the home", () => {
 });
 
 describe("the sensors behind what is looked at", () => {
-  const warm = [{ sensor: "ha:sensor.kitchen", is: "temperature", heardAt: undefined }];
+  const warm = [{ sensor: "ha:home/kitchen", is: "temperature", heardAt: undefined }];
 
   it("are those of the kinds that the screen shows, and of no other workspace", async () => {
     const { screens, loaded, show } = setUp({ hall: ["temperature"], desk: ["doors"] });

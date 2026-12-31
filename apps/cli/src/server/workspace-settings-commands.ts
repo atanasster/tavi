@@ -91,7 +91,6 @@ import {
   SensorOsSchema,
   ListedCamerasSchema,
   HomeSchema,
-  SensorSourcesSchema,
   MotionReflexesSchema,
   SensorTurnsPerHourSchema,
   parseSensorKindNumbers,
@@ -701,18 +700,6 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const cameras = ListedCamerasSchema.safeParse(parsed);
       if (!cameras.success) throw refused("error.settings.cameraListed", { value: JSON.stringify(value) }, key);
       return cameras.data;
-    }
-    case "sensorSources": {
-      // JSON, as `tavi sensor source` writes it: `{"home-assistant": {"url", "entities", "tokenRef"}}`.
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(value);
-      } catch {
-        throw refused("error.settings.sensorSources", { value: JSON.stringify(value) }, key);
-      }
-      const sources = SensorSourcesSchema.safeParse(parsed);
-      if (!sources.success) throw refused("error.settings.sensorSources", { value: JSON.stringify(value) }, key);
-      return sources.data;
     }
     case "home": {
       // JSON, as `tavi sensor place` writes it: `{"rooms": [{"id", "name"}], "things": [{"id", "kind", "room", "has"}]}`.

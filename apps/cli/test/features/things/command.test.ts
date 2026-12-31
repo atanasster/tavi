@@ -1,7 +1,15 @@
-import { IPC_PASSWORD_NEEDED, type Home, type ThingsAdding, type ThingsList, type ThingsPayload } from "@tavi/contracts";
+import {
+  IPC_PASSWORD_NEEDED,
+  type Home,
+  type ThingsAdding,
+  type ThingsConnecting,
+  type ThingsList,
+  type ThingsPayload,
+} from "@tavi/contracts";
 import { fakeLamp, fakePlug } from "@tavi/test-support";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { heldSensors, withHomeAssistant } from "../../support/home-assistant.js";
 import { BRIDGE, CODE, houses } from "../../support/house-of-things.js";
 
 /** What a page and `tavi home` ask of the owner to add a thing, find out which one it is, and let go of it. */
@@ -282,12 +290,12 @@ describe("what a meter drew", () => {
   const homeOf = (...things: Home["things"]): Home => ({ rooms: [{ id: "r1", name: "Hall" }], things });
 
   it("is remembered once somebody says so, of what measures alone", async () => {
-    const { ask, home, result } = await house(homeOf(meter("ha:sensor.a")));
-    await result({ action: "change", id: "ha:sensor.a", remember: "year" });
+    const { ask, home, result } = await house(homeOf(meter("ha:home/a")));
+    await result({ action: "change", id: "ha:home/a", remember: "year" });
     expect(home.now.things[0]).toMatchObject({ remember: "year", name: "a", room: "Hall" });
-    await result({ action: "change", id: "ha:sensor.a", name: "washer" });
+    await result({ action: "change", id: "ha:home/a", name: "washer" });
     expect(home.now.things[0]).toMatchObject({ remember: "year", name: "washer" });
-    await result({ action: "change", id: "ha:sensor.a", remember: null });
+    await result({ action: "change", id: "ha:home/a", remember: null });
     expect(home.now.things[0]).not.toHaveProperty("remember");
     for (const what of [{ remember: "month" }, { whole: true }] as const)
       expect(await ask({ action: "change", id: "fake:home/1", room: "Hall", ...what })).toMatchObject({
@@ -297,10 +305,10 @@ describe("what a meter drew", () => {
   });
 
   it("is of the whole home by one of them: the next that is said to be takes that from it", async () => {
-    const { home, result } = await house(homeOf(meter("ha:sensor.a", { whole: true }), meter("ha:sensor.b")));
-    await result({ action: "change", id: "ha:sensor.b", whole: true });
+    const { home, result } = await house(homeOf(meter("ha:home/a", { whole: true }), meter("ha:home/b")));
+    await result({ action: "change", id: "ha:home/b", whole: true });
     expect(home.now.things.map(({ whole }) => whole)).toEqual([undefined, true]);
-    await result({ action: "change", id: "ha:sensor.b", whole: null });
+    await result({ action: "change", id: "ha:home/b", whole: null });
     expect(home.now.things.map(({ whole }) => whole)).toEqual([undefined, undefined]);
   });
 
@@ -323,5 +331,145 @@ describe("what a meter drew", () => {
     expect(moved).toEqual(
       (["power", "energy"] as const).map((is) => ({ from: { sensor: `${old}/2`, is }, to: { sensor: "fake:home/5/2", is } })),
     );
+  });
+});
+
+describe("the systems that a home runs already", () => {
+  const ends: (() => unknown)[] = [];
+  afterEach(async () => {
+    for (const end of ends.splice(0)) await end();
+  });
+  const signedIn = async (start?: Home) => {
+    const its = await house(start);
+    const ha = await withHomeAssistant(
+      heldSensors({ warm: ["sensor.warm", "21.5", "temperature", "°C"], sink: ["binary_sensor.sink", "off", "moisture"] }),
+      ends,
+    );
+    const connect = async () => {
+      const { page = "" } = await its.result<ThingsConnecting>({ action: "connect", url: ha.url, origin: "http://127.0.0.1:4000" });
+      const said = new URL(ha.signIn(page)).searchParams;
+      return await its.signIns.callback({ state: said.get("state") ?? "", code: said.get("code") ?? "" });
+    };
+    const list = async () => await its.result<ThingsList>({ action: "list" });
+    return { ...its, ha, connect, list };
+  };
+
+  it("bring their things once a person signed in, which wait for a room", async () => {
+    const { result, connect, list, home, ha } = await signedIn();
+    expect(await result({ action: "connecting" })).toEqual({ how: "none" });
+    expect(await connect()).toMatchObject({ ok: true });
+    expect(await result({ action: "connecting" })).toEqual({ how: "done" });
+    await vi.waitFor(async () => expect((await list()).homeAssistant).toEqual({ url: ha.url, how: "there" }));
+    expect((await list()).things.filter(({ id }) => id.startsWith("ha:"))).toMatchObject([{ isNew: true }, { isNew: true }]);
+    expect(home.now.things).toEqual([]);
+    expect(JSON.stringify(home.now)).not.toMatch(/token/iu);
+  });
+
+  it("give the permission back where the home could not be told of them", async () => {
+    const { result, connect, kept, stored, ha, warned } = await signedIn();
+    kept.isShut = true;
+    expect(await connect()).toMatchObject({ ok: false });
+    expect(await result({ action: "connecting" })).toEqual({ how: "failed", why: "failed" });
+    expect([stored.size, ha.signedIn()]).toEqual([0, 0]);
+    expect(warned.join()).toContain("the disk is full");
+  });
+
+  it("go into their rooms all at once, or none does", async () => {
+    const { ask, result, connect, list, home } = await signedIn();
+    await connect();
+    await vi.waitFor(async () => expect((await list()).things.filter(({ id }) => id.startsWith("ha:"))).toHaveLength(2));
+    const both: ThingsPayload = {
+      action: "change-all",
+      things: [
+        { id: "ha:home/warm", room: "Attic" },
+        { id: "ha:home/nothing", room: "Attic" },
+      ],
+    };
+    expect(await ask(both)).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect(home.now.rooms).toHaveLength(1);
+    await result({
+      action: "change-all",
+      things: [
+        { id: "ha:home/warm", room: "Attic" },
+        { id: "ha:home/sink", name: "Sink", room: "attic" },
+      ],
+    });
+    expect(home.now.rooms.map(({ name }) => name)).toEqual(["Hall", "Attic"]);
+    expect(home.now.things).toMatchObject([
+      { id: "ha:home/warm", room: "Attic", foreign: true },
+      { id: "ha:home/sink", room: "Attic", name: "Sink" },
+    ]);
+    expect(home.now.things[1]).not.toHaveProperty("foreign");
+    // What only senses is in the list too, where it can be renamed and taken out.
+    expect((await list()).things.filter(({ id }) => id.startsWith("ha:"))).toMatchObject([
+      { kind: "sensor", room: "Attic", foreign: true, state: "there", has: [] },
+      { kind: "sensor", room: "Attic", name: "Sink", state: "there", has: [] },
+    ]);
+  });
+
+  it("are listed without what a device of the home's own senses, which its page has", async () => {
+    const own = { id: "device:cellar/sink", kind: "sensor", name: "Sink", has: [{ is: "water" }] } as const;
+    const { list } = await signedIn({ rooms: [], things: [{ ...own, has: [...own.has] }] });
+    expect((await list()).things.map(({ id }) => id)).not.toContain(own.id);
+  });
+
+  it("say that somebody has to sign in again once they let Tavi in no more", async () => {
+    const { connect, list, ha, clock } = await signedIn();
+    await connect();
+    await vi.waitFor(async () => expect((await list()).homeAssistant?.how).toBe("there"));
+    ha.forgets();
+    clock.nowMs += 3_600_000;
+    ha.drops();
+    await vi.waitFor(async () => expect((await list()).homeAssistant?.how).toBe("signedOut"), 10_000);
+    // It is let in again where it was, and its things are the same.
+    await connect();
+    await vi.waitFor(async () => expect((await list()).homeAssistant?.how).toBe("there"), 10_000);
+  });
+
+  it("go with all that came by them, and only with the password", async () => {
+    const lamp = { id: "fake:home/1", kind: "light", name: "Lamp", has: [{ part: "1", is: "onOff" }] } as const;
+    const { ask, result, connect, list, home, kept, ha } = await signedIn({ rooms: [], things: [{ ...lamp, has: [...lamp.has] }] });
+    await connect();
+    await vi.waitFor(async () => expect((await list()).things.filter(({ id }) => id.startsWith("ha:"))).toHaveLength(2));
+    await result({ action: "change", id: "ha:home/warm", room: "Attic" });
+    kept.asks = true;
+    for (const payload of [
+      { action: "disconnect" },
+      { action: "broker", url: null },
+      { action: "connect", url: ha.url, origin: "http://127.0.0.1:4000" },
+    ] as const)
+      expect(await ask(payload)).toMatchObject({ ok: false, error: { code: IPC_PASSWORD_NEEDED } });
+    await result({ action: "disconnect", password: "right" });
+    expect(home.now.things.map(({ id }) => id)).toEqual(["fake:home/1"]);
+    expect(home.now).not.toHaveProperty("homeAssistant");
+    expect(ha.signedIn()).toBe(0);
+    expect(await ask({ action: "disconnect", password: "right" })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect(await list()).not.toHaveProperty("homeAssistant");
+  });
+
+  it("send nobody to sign in where no Home Assistant is", async () => {
+    const { ask, ha, home } = await signedIn();
+    const connect = async (url: string) => await ask({ action: "connect", url, origin: "http://127.0.0.1:4000" });
+    expect(await connect("ftp://10.0.0.2")).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
+    expect(await connect("http://me:secret@10.0.0.2:8123")).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
+    await ha.close();
+    ends.length = 0;
+    expect(await connect(ha.url)).toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });
+    expect(home.now).not.toHaveProperty("homeAssistant");
+  });
+
+  it("may be a broker, whose password is kept apart and goes with it", async () => {
+    const { ask, result, home, stored } = await house();
+    for (const [url, prefix] of [["http://10.0.0.2"], ["mqtt://10.0.0.2", "home/#"]] as const)
+      expect(await ask({ action: "broker", url, ...(prefix === undefined ? {} : { prefix }) })).toMatchObject({
+        ...{ ok: false, error: { code: "INVALID_INPUT" } },
+      });
+    const list = await result<ThingsList>({ action: "broker", url: "mqtt://127.0.0.1:9", username: "tavi", secret: "its-password" });
+    expect(list.mqtt).toEqual({ url: "mqtt://127.0.0.1:9", how: "down" });
+    expect(home.now.mqtt).toEqual({ url: "mqtt://127.0.0.1:9", username: "tavi" });
+    expect([...stored.values()]).toEqual(["its-password"]);
+    await result({ action: "broker", url: null });
+    expect([home.now.mqtt, stored.size]).toEqual([undefined, 0]);
+    expect(await ask({ action: "broker", url: null })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
   });
 });

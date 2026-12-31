@@ -14,15 +14,17 @@ import {
   type ThingsSet,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
+import type { CoreT } from "@tavi/contracts/locales/core";
 
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { ThingAdding } from "./adding.js";
-import { thingChanged, thingReplaced } from "./keep.js";
+import { thingChanged, thingReplaced, thingsChanged } from "./keep.js";
 import type { KeptWifi } from "./kept-wifi.js";
 import type { MatterWays } from "./matter.js";
 import { thingsMeant, type ThingsMeant } from "./meant.js";
 import type { HomeThings, ThingEnd } from "./owner.js";
 import { listOf, shownNames } from "./said.js";
+import type { HomeSystems } from "./systems.js";
 
 /** The `things` command: what a page, the phone app and the terminal ask of the home's lights, plugs, switches and meters. */
 
@@ -46,6 +48,10 @@ export interface ThingsCommandDependencies {
   /** The way in that new things are added by, which is turned on for it. */
   readonly matter: Pick<MatterWays, "own" | "running" | "about">;
   readonly checks: () => Promise<ThingCheck | undefined>;
+  /** The Home Assistant and the broker that the home runs already. */
+  readonly systems: Omit<HomeSystems, "renew" | "token">;
+  /** What the page that a sign-in comes back to is written in. */
+  readonly words: () => Promise<CoreT>;
   readonly wifi: KeptWifi;
   /** Why an admin gives their password again before something is let into the home, or out of it: nothing, for one who gave it lately. */
   readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
@@ -142,11 +148,14 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
     power,
     savePower,
     wordedBy,
+    systems,
+    words,
   } = dependencies;
-  const listNow = async (): Promise<IpcAnswer<ThingsList>> => ({
-    ok: true,
-    result: listOf(things, await homeNow(), { changed, ...definedOnly({ wordedBy: await wordedBy() }) }),
-  });
+  const listNow = async (): Promise<IpcAnswer<ThingsList>> => {
+    const home = await homeNow();
+    const about = { changed, ...systems.about(home), ...definedOnly({ wordedBy: await wordedBy() }) };
+    return { ok: true, result: listOf(things, home, about) };
+  };
   try {
     switch (payload.action) {
       case "list":
@@ -171,6 +180,9 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
         await changeHome((home) => thingChanged(home, id, things.described(id), said));
         return await listNow();
       }
+      case "change-all":
+        await changeHome((home) => thingsChanged(home, payload.things, things.described));
+        return await listNow();
       case "checks": {
         const failed = await checks();
         // It says why it could not be started, where that is what is wrong.
@@ -234,6 +246,30 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
           const { [name]: _before, ...rest } = home.matter ?? {};
           return { ...home, matter: url === null ? rest : { ...rest, [name]: url } };
         });
+        return await listNow();
+      }
+      case "systems":
+        return { ok: true, result: await systems.find() };
+      case "connect":
+        return (
+          (await unproven(payload.password)) ?? {
+            ok: true,
+            result: await systems.connect(payload.url, payload.origin, await words(), changeHome),
+          }
+        );
+      case "connecting":
+        return { ok: true, result: systems.connecting() };
+      case "disconnect": {
+        const refused = await unproven(payload.password);
+        if (refused !== undefined) return refused;
+        await systems.disconnect(await homeNow(), changeHome);
+        return await listNow();
+      }
+      case "broker": {
+        const { url, username, secret, prefix } = payload;
+        const refused = await unproven(payload.password);
+        if (refused !== undefined) return refused;
+        await systems.broker({ url, username, secret, prefix }, await homeNow(), changeHome);
         return await listNow();
       }
     }

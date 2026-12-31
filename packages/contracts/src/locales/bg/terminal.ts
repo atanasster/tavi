@@ -1113,13 +1113,6 @@ export const terminal = {
     "Симулация: стартиран с --simulate, така че тест може да наложи натоварването на платката, което се съобщава на sidecar-а (tavi device simulate-qos)",
   "cli.doctor.sensorSource":
     "Сензор {source}: {received} получени, {started} започнати, {held} задържани от правило, {flooded} в излишък, {unknown} от непознат вид",
-  "cli.doctor.homeSource.connected": "{name}: свързан, {sensors} обекта, последно чут {last}",
-  "cli.doctor.homeSource.connectedQuiet": "{name}: свързан, {sensors} обекта, още нищо не е чуто",
-  "cli.doctor.homeSource.connecting": "{name}: свързва се",
-  "cli.doctor.homeSource.down": "{name}: недостъпен ({reason}); опитва отново",
-  "cli.doctor.homeSource.refused":
-    "{name}: {reason}; запази токена или паролата му с tavi credentials set, под името, което показва tavi sensor source list",
-  "cli.doctor.homeSource.dropped": "отхвърлени: {capped} аларми над часовия лимит, {refusedText} с текст, който звучи като указания",
   "cli.doctor.things.up": { one: "Лампи и контакти през {name}: {n} устройство", other: "Лампи и контакти през {name}: {n} устройства" },
   "cli.doctor.things.away": {
     one: "{name}: {n} устройство не отговаря; tavi home list показва кое",

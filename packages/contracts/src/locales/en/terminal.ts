@@ -1094,13 +1094,6 @@ export const terminal = {
     "Simulating: started with --simulate, so a test may force the board's load the sidecar is told (tavi device simulate-qos)",
   "cli.doctor.sensorSource":
     "Sensor {source}: {received} received, {started} started, {held} held back by a rule, {flooded} flooded, {unknown} of an unknown kind",
-  "cli.doctor.homeSource.connected": "{name}: connected, {sensors} entities, last heard {last}",
-  "cli.doctor.homeSource.connectedQuiet": "{name}: connected, {sensors} entities, nothing heard yet",
-  "cli.doctor.homeSource.connecting": "{name}: connecting",
-  "cli.doctor.homeSource.down": "{name}: down ({reason}); trying again",
-  "cli.doctor.homeSource.refused":
-    "{name}: {reason}; store its token or password with tavi credentials set, under the name tavi sensor source list shows",
-  "cli.doctor.homeSource.dropped": "dropped: {capped} alarms past the hourly limit, {refusedText} with text that read as instructions",
   "cli.doctor.things.up": { one: "Lights and plugs by {name}: {n} thing", other: "Lights and plugs by {name}: {n} things" },
   "cli.doctor.things.away": {
     one: "{name}: {n} thing does not answer; tavi home list shows which",

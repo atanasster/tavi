@@ -14,7 +14,6 @@ const USED_BY: Readonly<Record<CredentialUse["by"], UiKey>> = {
   app: "settings.keys.by.app",
   plugin: "settings.keys.by.plugin",
   "sign-in": "settings.keys.by.signIn",
-  home: "settings.keys.by.home",
   "model-news": "settings.keys.by.modelNews",
   flights: "settings.keys.by.flights",
   prices: "settings.keys.by.prices",

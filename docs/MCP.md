@@ -691,6 +691,13 @@ suggested floor; every other write — every script, and any intent a newly
 exposed entity adds, such as a cover's `HassSetPosition` — is critical. Reads
 ask only once a chat has read untrusted content.
 
+Where the home itself is connected to Home Assistant (`tavi home connect`,
+[HOME.md](HOME.md#home-assistant)), its lights and plugs are switched by
+`home.set`, which knows your rooms and asks as your home does. This server's
+tool for a light's brightness and colour is not offered there, and turning on,
+off or toggling is refused for lights and switches, or with no domain named;
+a cover, a lock or a script is asked of it as before.
+
 Exposing a new script adds a tool, which waits for `tavi mcp review`; exposing
 an entity adds none. Checked end to end on 14 Oct 2026 against Home Assistant
 2026.10.1 (`mcp_server` 1.28.1): probe, review, approve, a light on and off,

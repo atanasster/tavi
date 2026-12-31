@@ -68,7 +68,6 @@ const CONFIG_KEYS = [
   "sensor.decide",
   "sensor.learn",
   "sensor.os",
-  "sensor.sources",
   "home",
   "motion.reflexes",
   "memory",
@@ -308,9 +307,6 @@ Keys:
                              minute: time since the last input, the
                              microphone in use, power and heat, Do Not
                              Disturb. Never under --profile device.
-                             Default: none
-  sensor.sources             The home systems Tavi reads sensors from, set
-                             with tavi sensor source add (JSON here).
                              Default: none
   home                       The home's rooms and what is in them, set with
                              tavi sensor place and tavi sensor room, and which

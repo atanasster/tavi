@@ -119,10 +119,9 @@ report os.focus on`: [Let Tavi know when you are busy](use-cases/run-and-maintai
 a board of your own that watches a door, a leak, smoke, carbon monoxide or whether somebody is in tells
 the home so, each with the room and the name you give it, and one that is not heard is never called closed or quiet
 (it is no certified alarm: keep a detector that sounds by itself),
-and it reads the Home Assistant entities you list, presence, doors and windows,
-alarms and readings, with `tavi sensor source add home-assistant` (or from
-Zigbee2MQTT's broker with no Home Assistant, `tavi sensor source add mqtt`):
-[Connect your home's sensors](use-cases/run-and-maintain/connect-your-homes-sensors.md).
+and Home Assistant's lights, plugs, meters and sensors come into the home by one sign-in on its own page,
+`tavi home connect` (or what Zigbee2MQTT's broker says with no Home Assistant, `tavi home broker`):
+[Connect Home Assistant](use-cases/run-and-maintain/connect-home-assistant.md).
 List a Home Assistant camera by name (`tavi camera add home-assistant --entity camera.front_door
 --name "front door"`) and Tavi can look through it when you ask, on a local vision model.
 Its pictures go only to a model on a local connection:

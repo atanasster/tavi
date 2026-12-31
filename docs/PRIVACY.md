@@ -302,11 +302,13 @@ decision and its numbers; a full 5 MiB log moves to `decisions.jsonl.1`, so
 at most two are kept), and, with `sensor.learn on`, what it learned from them to
 `learned.json` beside it.
 
-The home systems you add (`tavi sensor source add`) are read over the network
-from the one address you gave: Home Assistant or an MQTT broker. Their token or password is kept in the credential store, and of what
-they send Tavi keeps only the kind of thing that happened and its numbers,
-never a name or other text; it sends them only its token or password and
-what it subscribes to.
+Home Assistant or an MQTT broker, once you connect one (`tavi home connect`, `tavi home broker`),
+is reached over the network at the one address you gave or chose. What Home Assistant gave
+Tavi as you signed in, or the broker's password, is kept in the credential store and sent
+nowhere else. Tavi keeps what their things are called, who made them, what they can do and
+how they are now, and no other text; what is not in your home yet is kept in memory alone. It
+sends them its sign-in or password, what it wants to hear and, to Home Assistant, what you
+have switched. `tavi home disconnect` gives the sign-in back and deletes what came by it.
 
 What a board of your home's devices measures, and its last button press, is
 kept in the owner's memory, never on disk, but for a device that

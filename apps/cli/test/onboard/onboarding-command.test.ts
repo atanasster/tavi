@@ -408,7 +408,7 @@ describe("live onboarding facts", () => {
       rooms: [],
       things: [
         { id: "matter:home/1", kind: "light", name: "Lamp", has: [{ part: "1", is: "onOff" }] },
-        { id: "ha:binary_sensor.door", kind: "sensor", name: "Door", has: [{ part: "1", is: "door" }] },
+        { id: "ha:home/door", kind: "sensor", name: "Door", has: [{ part: "1", is: "door" }] },
       ],
     };
     await repositories.workspaceSettings.set({

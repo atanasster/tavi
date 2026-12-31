@@ -303,7 +303,7 @@ export type SensorTrust = (typeof SENSOR_TRUSTS)[number];
  */
 export interface SensorObservation {
   readonly eventId: string;
-  /** "device:cam0", "device:array", "motion:base", "ha:binary_sensor.desk", "os". */
+  /** "device:cam0", "device:array", "motion:base", "ha:home/desk", "os". */
   readonly source: string;
   readonly kind: string;
   readonly ageMs?: number;
@@ -346,51 +346,26 @@ export const SensorDetailsShape = {
 export const DEVICE_CHIME_NAMES = ["attention", "doorbell", "alarm", "done"] as const;
 export type DeviceChimeName = (typeof DEVICE_CHIME_NAMES)[number];
 
-/** One observation a sensor source sends: a kind from the registry (`SENSOR_KINDS`) and its data, never free text it was told. */
-export interface SensorSourceEmission {
-  /** Unique per observation from this source. */
+/** One observation of the home's: a kind from the registry (`SENSOR_KINDS`) and its data, never free text. */
+export interface SensorEmission {
+  /** Unique per observation. */
   readonly eventId: string;
-  /** Which of its sensors saw it, kept as `<source id>:<sensor>`, such as `ha:binary_sensor.front_door`. */
+  /** Which sensor saw it, such as `ha:home/4f1c/0a2b`. */
   readonly sensor: string;
   readonly kind: string;
   readonly data?: Readonly<Record<string, string | number | boolean>>;
-  /** How long it stays true; absent, its kind's default. */
-  readonly ttlMs?: number;
-}
-
-/** What a source tells the owner. */
-export interface SensorSourceHandlers {
-  readonly emit: (emission: SensorSourceEmission) => void;
-  readonly down: (sensors: readonly string[]) => void;
-  readonly heard?: (sign: HomeSensorSign) => void;
-  readonly silent?: (sensors: readonly string[]) => void;
-  readonly back?: (sensors: readonly string[]) => void;
-}
-
-/** How a source is doing, for `tavi doctor`. */
-export interface SensorSourceStatus {
-  readonly state: "connecting" | "connected" | "down" | "refused";
-  /** The entities or sensors it reads. */
-  readonly sensors: number;
-  /** Why it is down or refused: the last error, in a few words. */
-  readonly reason?: string;
 }
 
 /**
- * A sensor source: a home system or a device's sidecar the owner reads observations from. It names the kinds it may
- * send and how often it expects to, starts on `start` and stops when `signal` aborts, reconnecting on its own while
- * it runs. `down` is called when it loses its connection, so what it said goes stale in the world state.
- *
- * `emit` is for what may start something. `heard` and `silent` are for a page that shows the home as it is: each sensor's
- * state with when it was heard, an alarm that ended, and a sensor its home system cannot reach or says nothing sure of.
- * `back` ends a `silent`: it can be reached again, which does not say that it was heard.
+ * Where what the home senses goes. `emit` is for what may start something. `heard` and `silent` are for a page that shows the
+ * home as it is: each sensor's state with when it was heard, an alarm that ended, and a sensor that does not answer or says
+ * nothing sure. `back` ends a `silent`: it can be reached again, which does not say that it was heard. `down`: what brings
+ * them cannot be reached, so what they said goes stale.
  */
-export interface SensorSource {
-  /** `ha` or `mqtt`: the prefix of every sensor it names. */
-  readonly id: string;
-  readonly kinds: readonly string[];
-  /** How often it reports when nothing changes; absent, it reports only on change. */
-  readonly expectedIntervalMs?: number;
-  start(handlers: SensorSourceHandlers, signal: AbortSignal): Promise<void>;
-  status(): SensorSourceStatus;
+export interface SensorHandlers {
+  readonly emit: (emission: SensorEmission) => void;
+  readonly down: (sensors: readonly string[]) => void;
+  readonly heard: (sign: HomeSensorSign) => void;
+  readonly silent: (sensors: readonly string[]) => void;
+  readonly back: (sensors: readonly string[]) => void;
 }

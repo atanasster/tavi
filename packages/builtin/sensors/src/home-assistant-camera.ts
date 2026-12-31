@@ -2,7 +2,7 @@ import { errorMessage } from "@tavi/contracts/util";
 
 /**
  * One snapshot of a Home Assistant camera the person listed (`tavi camera add home-assistant`), through Home
- * Assistant's camera proxy (`/api/camera_proxy/<entity>`) and its long-lived access token. The proxy is asked for
+ * Assistant's camera proxy (`/api/camera_proxy/<entity>`) and the token of the home's sign-in. The proxy is asked for
  * `width` pixels across: Home Assistant scales the image when the camera's integration can, and otherwise sends it at
  * the camera's own size. Nothing here decodes the image: one larger than `maxBytes`, or not a JPEG or PNG, is refused.
  */
@@ -47,6 +47,8 @@ export async function fetchHomeAssistantSnapshot(options: HomeAssistantSnapshotO
   try {
     response = await fetcher(address, {
       headers: { authorization: `Bearer ${options.token}` },
+      // The token is for this address alone, and is taken to no other.
+      redirect: "error",
       signal: AbortSignal.timeout(options.timeoutMs ?? SNAPSHOT_TIMEOUT_MS),
     });
   } catch (error) {
@@ -67,7 +69,7 @@ export async function fetchHomeAssistantSnapshot(options: HomeAssistantSnapshotO
 }
 
 /** The body, read a piece at a time and stopped at `maxBytes`: a body that says no length is never taken whole first. */
-export async function readAtMost(response: Response, maxBytes: number): Promise<Uint8Array> {
+async function readAtMost(response: Response, maxBytes: number): Promise<Uint8Array> {
   const reader = response.body?.getReader();
   if (reader === undefined) return new Uint8Array();
   const chunks: Uint8Array[] = [];

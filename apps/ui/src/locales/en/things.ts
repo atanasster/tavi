@@ -3,6 +3,7 @@ export const things = {
   "settings.things.title": "Lights and plugs",
   /* What else people call them, for a search in Settings. */
   "settings.find.lights": "light bulb lamp plug socket switch smart home matter hue",
+  "settings.things.open": "Open",
   "settings.things.add": "Add",
   "settings.things.done": "Done",
   "settings.things.replace": "Replace…",

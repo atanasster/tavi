@@ -1,4 +1,5 @@
 import { emitJson, isTextOutput } from "../../cli/output.js";
+import { HOME_ASSISTANT_WAY, MQTT_WAY } from "../things/ids.js";
 import { EXIT, reportFailure } from "../../cli/exit.js";
 import type { TaviRuntime } from "../../runtime/types.js";
 import { buildDoctorDocument, type DoctorDocument } from "./reports.js";
@@ -157,13 +158,16 @@ function osProbeLines(probes: unknown, t: CoreT): string[] {
   });
 }
 
+/** What a person knows a way in by. */
+const SYSTEM_NAMES: Readonly<Record<string, string>> = { [HOME_ASSISTANT_WAY]: "Home Assistant", [MQTT_WAY]: "MQTT" };
 /** The ways the home's lights and plugs come in by, and what keeps new ones out. */
 function thingsLines(report: Record<string, unknown>, t: CoreT): string[] {
   const ways = (Array.isArray(report["ways"]) ? report["ways"] : []).map(recordOf);
   if (ways.length === 0) return [];
   return [
     ...ways.flatMap((way) => {
-      const name = String(way["by"] ?? "?");
+      const by = String(way["by"] ?? "?");
+      const name = SYSTEM_NAMES[by] ?? by;
       if (way["isDown"] === true) return [`✗ ${t("cli.doctor.things.down", { name, reason: String(way["why"] ?? "?") })}`];
       const away = Number(way["away"] ?? 0);
       return [
@@ -175,32 +179,6 @@ function thingsLines(report: Record<string, unknown>, t: CoreT): string[] {
     ...(report["hasIpv6"] !== false && report["hasMulticast"] === false ? [`✗ ${t("cli.doctor.things.noMulticast")}`] : []),
     ...(report["hasBluetooth"] === false ? [`– ${t("cli.doctor.things.noBluetooth")}`] : []),
   ];
-}
-
-/** The home systems' sources (`sensor.sources`): one line each, and what was dropped, if anything. */
-function sensorSourceLines(sources: unknown, t: CoreT): string[] {
-  const NAMES: Readonly<Record<string, string>> = { "home-assistant": "Home Assistant", mqtt: "MQTT" };
-  return (Array.isArray(sources) ? sources : []).flatMap((entry) => {
-    const source = recordOf(entry);
-    const name = NAMES[String(source["adapter"])] ?? String(source["adapter"] ?? "?");
-    const sensors = String(source["sensors"] ?? 0);
-    const reason = String(source["reason"] ?? "");
-    const lines: string[] = [];
-    if (source["state"] === "connected")
-      lines.push(
-        typeof source["lastEventAt"] === "string"
-          ? `✓ ${t("cli.doctor.homeSource.connected", { name, sensors, last: source["lastEventAt"] })}`
-          : `✓ ${t("cli.doctor.homeSource.connectedQuiet", { name, sensors })}`,
-      );
-    else if (source["state"] === "refused") lines.push(`✗ ${t("cli.doctor.homeSource.refused", { name, reason })}`);
-    else if (source["state"] === "down") lines.push(`✗ ${t("cli.doctor.homeSource.down", { name, reason })}`);
-    else lines.push(`– ${t("cli.doctor.homeSource.connecting", { name })}`);
-    const capped = Number(source["capped"] ?? 0);
-    const refusedText = Number(source["refusedText"] ?? 0);
-    if (capped > 0 || refusedText > 0)
-      lines.push(`    ${t("cli.doctor.homeSource.dropped", { capped: String(capped), refusedText: String(refusedText) })}`);
-    return lines;
-  });
 }
 
 /** A board's port (the motion controller's, or a screen's), when the owner has one: what would make it unreliable, and what to do. */
@@ -338,7 +316,6 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
           ...displayLines(recordOf(runtime["display"]), t),
           ...sensorDoctorLines(runtime["sensors"], recordOf(runtime["board"])["clockSynced"] === false, t),
           ...osProbeLines(runtime["osProbes"], t),
-          ...sensorSourceLines(runtime["sensorSources"], t),
           ...thingsLines(recordOf(runtime["things"]), t),
           ...(typeof scheduler["idleMs"] === "number"
             ? [

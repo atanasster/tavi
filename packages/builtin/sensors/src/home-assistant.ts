@@ -1,385 +1,377 @@
-import { definedOnly, errorMessage } from "@tavi/contracts/util";
-import { HOME_ASSISTANT_ENTITY_PATTERN, homeReadingOf } from "@tavi/contracts";
-import type { HomeSensorFact, SensorSource, SensorSourceEmission, SensorSourceHandlers } from "@tavi/contracts";
+import {
+  isMeterTrait,
+  type SetTrait,
+  type ThingHears,
+  type ThingProvider,
+  type ThingRefusal,
+  type ThingSent,
+  type ThingValue,
+} from "@tavi/contracts";
+import { errorMessage, groupedBy } from "@tavi/contracts/util";
 
-import { readAtMost } from "./home-assistant-camera.js";
-import { defaultEvery, defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconnect.js";
+import {
+  canFlash,
+  domainOf,
+  factOf,
+  homeAssistantThings,
+  isAway,
+  isDoorbell,
+  readEntity,
+  serviceFor,
+  valueOf,
+  type EntityState,
+  type HomeAssistantThing,
+  type Registries,
+} from "./home-assistant-model.js";
+import {
+  defaultConnect,
+  HomeAssistantRefused,
+  HomeAssistantSignedOut,
+  openHomeAssistant,
+  type HomeAssistantWire,
+  type SocketLike,
+} from "./home-assistant-wire.js";
+import { defaultEvery, defaultSleep, keepConnected, type Ending } from "./reconnect.js";
+import { recordOf } from "./record.js";
 
 /**
- * Home Assistant as a sensor source: its WebSocket API, one long-lived access token, and `subscribe_entities` for the
- * entities the person listed and no other, so the server sends only theirs. Each state is mapped by the entity's
- * domain and `device_class` to a kind from the registry: presence, a door or window, an alarm, a reading, a button or
- * a doorbell. Nothing Home Assistant names reaches the observation: no friendly name, no state text, only the kind,
- * numbers, and the entity id the person listed.
- *
- * It sends a state only when that changes, so a sensor that says the same all day looks as silent as one with an empty
- * battery. When each was last heard (`last_reported`) is therefore asked for every few minutes, over its REST API.
+ * The lights, plugs, switches, meters and sensors of a Home Assistant that somebody runs already, over its WebSocket API. They
+ * stay in it and are told through it. Tavi reads its lists of rooms, devices and entities, and hears of those that it has a use
+ * for and of no other.
  */
 
-/** The source's id: every sensor it names is `ha:<entity id>`. */
-export const HOME_ASSISTANT_SOURCE_ID = "ha";
+export const HOME_ASSISTANT = "ha";
 
-/** The kinds a Home Assistant source may send. */
-export const HOME_ASSISTANT_KINDS = [
-  "presence.entered",
-  "presence.left",
-  "contact.opened",
-  "contact.closed",
-  "safety.smoke",
-  "safety.co",
-  "safety.water",
-  "env.reading",
-  "button.pressed",
-  "audio.event",
-] as const;
-
-/** The largest message parsed; a bigger one ends the connection, and the doctor says why. */
-export const MAX_MESSAGE_BYTES = 256 * 1024;
-
-/** How often it is asked when each entity was last heard; and how long it has to answer for one. */
-const HEARD_EVERY_MS = 5 * 60_000;
-const HEARD_TIMEOUT_MS = 10_000;
-
-/** What the source needs of a WebSocket: the browser's API, which Node has. */
-export interface SocketLike {
-  onopen: ((event: unknown) => void) | null;
-  onmessage: ((event: { readonly data: unknown }) => void) | null;
-  onclose: ((event: unknown) => void) | null;
-  onerror: ((event: unknown) => void) | null;
-  send(data: string): void;
-  close(): void;
-}
-
-export interface HomeAssistantSourceOptions {
-  /** Home Assistant's address, such as `http://homeassistant.local:8123`. */
+export interface HomeAssistantProviderOptions {
+  /** What it is called in the ids of its things. */
+  readonly server: string;
+  /** Its address, such as `http://homeassistant.local:8123`. */
   readonly url: string;
-  readonly entities: readonly string[];
-  /** The long-lived access token, read again before each connection; undefined when none is stored. */
-  readonly token: () => Promise<string | undefined>;
+  /**
+   * What lets Tavi in, read again before each connection: undefined where nobody signed in or it is taken back, and refused
+   * where that cannot be told now. `refused`: the one that opened nothing.
+   */
+  readonly token: (refused?: string) => Promise<string | undefined>;
   readonly now: () => Date;
   /** Opens a WebSocket; Node's own by default. */
   readonly connect?: (url: string) => SocketLike;
   /** Waits `ms`, or less when `signal` aborts; `setTimeout` by default. */
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
-  readonly fetch?: typeof globalThis.fetch;
   /** Runs `tick` every `ms` until the returned stop is called; an unref'd `setInterval` by default. */
   readonly every?: (tick: () => void, ms: number) => () => void;
+  /** How long what changed of its lists settles before they are read again. */
+  readonly settlesMs?: number;
 }
 
-/** `url`'s WebSocket endpoint: `ws` for `http`, `wss` for `https`, and `/api/websocket` under its path. */
-export function homeAssistantSocketUrl(url: string): string {
-  const parsed = new URL(url);
-  const scheme = parsed.protocol === "https:" || parsed.protocol === "wss:" ? "wss:" : "ws:";
-  const path = parsed.pathname.replace(/\/+$/, "");
-  return `${scheme}//${parsed.host}${path}/api/websocket`;
-}
+/** One that hangs keeps its connection: it is asked every minute whether it is there. */
+const ASK_EVERY_MS = 60_000;
+const ASK_WITHIN_MS = 10_000;
+/** Home Assistant tells of a state only as it changes: when each was last heard is asked for. */
+const HEARD_EVERY_MS = 5 * 60_000;
+/** A command that is not answered by then went out: whether it took is said by the thing itself. */
+const COMMAND_MS = 2_000;
+const SETTLES_MS = 1_000;
+const REGISTRY_EVENTS = ["device_registry_updated", "entity_registry_updated", "area_registry_updated"] as const;
+/** What of a state's attributes says what its entity can do, and not how it is. */
+const SAYS_WHAT: ReadonlySet<string> = new Set([
+  ...["device_class", "state_class", "unit_of_measurement", "friendly_name", "entity_id"],
+  ...["supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin"],
+]);
+/** What Home Assistant's own word for a refusal means here. */
+const REFUSES: Readonly<Record<string, ThingRefusal>> = { not_found: "gone", service_not_found: "cannot", not_supported: "cannot" };
 
-type Attributes = Readonly<Record<string, unknown>>;
-type Observation = Pick<SensorSourceEmission, "kind" | "data">;
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+const SECOND_MS = 1_000;
 
-const BINARY_KINDS: Readonly<Record<string, readonly [on: string | undefined, off: string | undefined]>> = {
-  occupancy: ["presence.entered", "presence.left"],
-  presence: ["presence.entered", "presence.left"],
-  motion: ["presence.entered", "presence.left"],
-  door: ["contact.opened", "contact.closed"],
-  window: ["contact.opened", "contact.closed"],
-  opening: ["contact.opened", "contact.closed"],
-  garage_door: ["contact.opened", "contact.closed"],
-  // An alarm that stops is not said: it lapses when Home Assistant stops saying it.
-  smoke: ["safety.smoke", undefined],
-  carbon_monoxide: ["safety.co", undefined],
-  moisture: ["safety.water", undefined],
-};
-
-const READINGS: Readonly<Record<string, string>> = {
-  temperature: "temperatureC",
-  humidity: "humidityPct",
-  illuminance: "illuminanceLux",
-  carbon_dioxide: "co2Ppm",
-  aqi: "airQualityIndex",
-  sound_pressure: "noiseDb",
-};
-
-/**
- * What an entity's state says, as a kind and its data, or undefined when it says nothing Tavi reads. `changed` is
- * false for the state as first read: a button or a doorbell is pressed only when its state changes.
- */
-export function homeAssistantObservation(
-  entityId: string,
-  state: string,
-  attributes: Attributes,
-  changed: boolean,
-): Observation | undefined {
-  if (isAway(state)) return undefined;
-  const domain = entityId.slice(0, entityId.indexOf("."));
-  const deviceClass = typeof attributes["device_class"] === "string" ? attributes["device_class"] : undefined;
-  if (domain === "binary_sensor" && deviceClass !== undefined) {
-    const kinds = BINARY_KINDS[deviceClass];
-    const kind = state === "on" ? kinds?.[0] : state === "off" ? kinds?.[1] : undefined;
-    return kind === undefined ? undefined : { kind };
-  }
-  if (domain === "sensor" && deviceClass !== undefined) {
-    const quantity = READINGS[deviceClass];
-    const value = Number(state);
-    if (quantity === undefined || state.trim() === "" || !Number.isFinite(value)) return undefined;
-    const celsius = quantity === "temperatureC" && attributes["unit_of_measurement"] === "°F" ? ((value - 32) * 5) / 9 : value;
-    return { kind: "env.reading", data: { quantity, value: Math.round(celsius * 10) / 10 } };
-  }
-  if (domain === "event" && changed) {
-    if (deviceClass === "doorbell") return { kind: "audio.event", data: { label: "doorbell" } };
-    if (deviceClass === "button") return { kind: "button.pressed" };
-  }
-  return undefined;
-}
-
-/** The alarms a page shows, by the class they are read from. */
-const FACT_ALARMS = { smoke: "smoke", carbon_monoxide: "co", moisture: "water" } as const;
-
-/** What an entity's state says of how it is now, an alarm that is over among it; undefined when that is nothing a page shows. */
-export function homeAssistantFact(entityId: string, state: string, attributes: Attributes): HomeSensorFact | undefined {
-  const deviceClass = String(attributes["device_class"] ?? "");
-  if (entityId.startsWith("binary_sensor.") && (state === "on" || state === "off")) {
-    const on = state === "on";
-    if (Object.hasOwn(FACT_ALARMS, deviceClass)) return { is: FACT_ALARMS[deviceClass as keyof typeof FACT_ALARMS], on };
-    const kind = BINARY_KINDS[deviceClass]?.[0];
-    if (kind === "contact.opened") return { is: "contact", open: on };
-    return kind === "presence.entered" ? { is: "presence", there: on } : undefined;
-  }
-  if (entityId.startsWith("sensor.") && deviceClass === "battery") {
-    const pct = Number(state);
-    return state.trim() === "" || !(pct >= 0 && pct <= 100) ? undefined : { is: "battery", pct };
-  }
-  const { quantity, value } = homeAssistantObservation(entityId, state, attributes, false)?.data ?? {};
-  const is = homeReadingOf(quantity);
-  return is === undefined || typeof value !== "number" ? undefined : { is, value };
-}
-
-const defaultConnect = (url: string): SocketLike => new WebSocket(url) as unknown as SocketLike;
-
-interface EntityState {
+interface Held {
   state: string;
   attributes: Record<string, unknown>;
-  /** When it became so, and when it was last written, in seconds since 1970 as Home Assistant says them. */
-  changed?: number;
-  updated?: number;
+  saidAt?: number | undefined;
+  since?: number | undefined;
 }
-/** What a compressed state says of its times: `lu` is left out where it is the same as `lc`. */
-const timesOf = (state: Record<string, unknown>): Pick<EntityState, "changed" | "updated"> => {
-  const { lc, lu } = state;
-  return {
-    ...(typeof lc === "number" ? { changed: lc, updated: lc } : {}),
-    ...(typeof lu === "number" ? { updated: lu } : {}),
+interface Told {
+  readonly thing: HomeAssistantThing;
+  readonly text: string;
+}
+
+export function createHomeAssistantProvider(options: HomeAssistantProviderOptions): ThingProvider {
+  const { server, url, token, now, settlesMs = SETTLES_MS } = options;
+  const { connect = defaultConnect, sleep = defaultSleep, every = defaultEvery } = options;
+  const id = `${HOME_ASSISTANT}:${server}`;
+  const states = new Map<string, Held>();
+  let registries: Registries = { areas: [], devices: [], entities: [] };
+  /** What was last told of each thing, by its id; and which part of which thing each entity is. */
+  const told = new Map<string, Told>();
+  const partOf = new Map<string, { readonly thing: string; readonly part: string }>();
+  let hears: ThingHears | undefined;
+  let wire: HomeAssistantWire | undefined;
+  let refused: string | undefined;
+
+  const agoOf = (at: number | undefined): number | undefined => (at === undefined ? undefined : Math.max(0, now().getTime() - at));
+
+  /** How one entity is now. */
+  const tellEntity = (entity: string): void => {
+    const [its, state] = [partOf.get(entity), states.get(entity)];
+    const description = its === undefined ? undefined : told.get(its.thing)?.thing.description;
+    if (its === undefined || state === undefined || description?.there !== true) return;
+    const of = { id: its.thing, part: its.part };
+    for (const { part, trait } of description.has) {
+      if (part !== its.part) continue;
+      const value = valueOf(trait, state);
+      if (value !== undefined) hears?.value({ ...of, trait }, value, 0);
+      // A plug may be there while what measures in it is not: what it drew last is not what it draws.
+      else if (isMeterTrait(trait)) hears?.unsure(of);
+    }
+    const { reads, isBattery } = readEntity(entity, state);
+    if (reads === undefined && isBattery === undefined) return;
+    const fact = factOf(entity, state);
+    if (fact === undefined) hears?.unsure(of);
+    else hears?.senses(of, fact, agoOf(state.saidAt), agoOf(state.since));
   };
-};
-
-const idOf = (entity: string): string => `${HOME_ASSISTANT_SOURCE_ID}:${entity}`;
-/** Home Assistant knows nothing of it now. */
-const isAway = (state: string): boolean => state === "unavailable" || state === "unknown";
-
-const recordOf = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-export function createHomeAssistantSource(options: HomeAssistantSourceOptions): SensorSource {
-  const entities = [...new Set(options.entities)].filter((entity) => HOME_ASSISTANT_ENTITY_PATTERN.test(entity));
-  const listed = new Set(entities);
-  const sensors = entities.map(idOf);
-  const connect = options.connect ?? defaultConnect;
-  const sleep = options.sleep ?? defaultSleep;
-  const every = options.every ?? defaultEvery;
-  const fetcher = options.fetch ?? globalThis.fetch;
-  const status = sourceStatus(entities.length);
-  let sent = 0;
-  const agoOf = (seconds: number | undefined): number | undefined =>
-    seconds === undefined ? undefined : Math.max(0, options.now().getTime() - seconds * 1_000);
-
-  /** Asks when each entity was last heard, one after another. One that cannot be asked is not heard, which is what a page then says. */
-  const askWhenHeard = async (
-    token: string,
-    known: ReadonlyMap<string, EntityState>,
-    handlers: SensorSourceHandlers,
-    signal: AbortSignal,
-  ): Promise<void> => {
-    const address = options.url.replace(/\/+$/, "").replace(/^ws/, "http");
-    for (const entity of entities) {
-      if (signal.aborted) return;
-      const asked = known.get(entity);
-      if (asked === undefined || homeAssistantFact(entity, asked.state, asked.attributes) === undefined) continue;
-      try {
-        const response = await fetcher(`${address}/api/states/${entity}`, {
-          headers: { authorization: `Bearer ${token}` },
-          // The token goes to the address the person gave, and to no other.
-          redirect: "error",
-          signal: AbortSignal.any([signal, AbortSignal.timeout(HEARD_TIMEOUT_MS)]),
-        });
-        if (!response.ok) {
-          await response.body?.cancel();
-          continue;
-        }
-        const answer = recordOf(JSON.parse(Buffer.from(await readAtMost(response, MAX_MESSAGE_BYTES)).toString("utf8")));
-        const at = Date.parse(String(answer["last_reported"] ?? ""));
-        // Another state may have come meanwhile: this answer is then of the one before it.
-        const current = known.get(entity);
-        if (signal.aborted || !Number.isFinite(at) || current === undefined || answer["state"] !== current.state) continue;
-        const fact = homeAssistantFact(entity, current.state, current.attributes);
-        if (fact !== undefined)
-          handlers.heard?.({ sensor: idOf(entity), fact, ...definedOnly({ ageMs: agoOf(at / 1_000), sinceMs: agoOf(current.changed) }) });
-      } catch (error) {
-        // The next time is soon enough, and sooner than one after another could each be waited for.
-        if (error instanceof Error && error.name === "TimeoutError") return;
-      }
+  /** What its things are now; those that are as they were are not told again. */
+  const tellThings = (): void => {
+    const things = homeAssistantThings(registries, states, (local) => `${id}/${local}`);
+    const left = new Set(things.map(({ description }) => description.id));
+    for (const gone of [...told.keys()].filter((one) => !left.has(one))) {
+      told.delete(gone);
+      hears?.gone(gone);
+    }
+    partOf.clear();
+    for (const { description, entities } of things)
+      for (const [part, entity] of entities) partOf.set(entity, { thing: description.id, part });
+    for (const thing of things) {
+      const { description, entities } = thing;
+      const text = JSON.stringify(description);
+      const before = told.get(description.id);
+      told.set(description.id, { thing, text });
+      if (before?.text === text) continue;
+      hears?.thing(description);
+      if (description.there) for (const entity of entities.values()) tellEntity(entity);
+      else if (before?.thing.description.there !== false) hears?.away(description.id);
     }
   };
 
-  /** One connection, until it closes or `signal` aborts. */
-  const once = (token: string, handlers: SensorSourceHandlers, signal: AbortSignal): Promise<Ending> =>
-    new Promise<Ending>((resolve) => {
-      const known = new Map<string, EntityState>();
-      let askedOnce = false;
-      let authed = false;
-      let settled = false;
-      let socket: SocketLike;
-      /** What asks when each was heard, for as long as this connection stands. */
-      const asking = new AbortController();
-      let isAsking = false;
-      let stopAsking = (): void => {};
-      const askAgain = (): void => {
-        if (isAsking) return;
-        isAsking = true;
-        void askWhenHeard(token, known, handlers, asking.signal).finally(() => (isAsking = false));
+  const takeStates = (all: unknown): void => {
+    const read = listOf(all).map(recordOf);
+    const names = new Set(read.map((one) => String(one["entity_id"])));
+    for (const gone of [...states.keys()].filter((one) => !names.has(one))) states.delete(gone);
+    for (const one of read) {
+      const timeOf = (field: string): number | undefined => {
+        const at = Date.parse(String(one[field] ?? ""));
+        return Number.isFinite(at) ? at : undefined;
       };
-      const end = (ending: Omit<Ending, "authed">): void => {
-        if (settled) return;
-        settled = true;
-        stopAsking();
-        asking.abort();
-        signal.removeEventListener("abort", abort);
-        try {
-          socket.close();
-        } catch {
-          // Already closed.
-        }
-        resolve({ ...ending, authed });
+      states.set(String(one["entity_id"]), {
+        state: String(one["state"] ?? ""),
+        attributes: { ...recordOf(one["attributes"]) },
+        saidAt: timeOf("last_reported") ?? timeOf("last_updated"),
+        since: timeOf("last_changed"),
+      });
+    }
+  };
+  /** What a state in its short form says of its times: `lu` is left out where it is the same as `lc`. */
+  const takeTimes = (held: Held, { lc, lu }: Readonly<Record<string, unknown>>): void => {
+    if (typeof lc === "number") held.since = lc * SECOND_MS;
+    const said = typeof lu === "number" ? lu : lc;
+    // This is when it was written last, which may be before it was heard last.
+    if (typeof said === "number") held.saidAt = Math.max(held.saidAt ?? 0, said * SECOND_MS);
+  };
+  const onEntities = (event: Readonly<Record<string, unknown>>): void => {
+    const changed: string[] = [];
+    let isOther = false;
+    const stateNow = (entity: string): EntityState | undefined => states.get(entity);
+    // First each as it is, whole; then what is new in it (`+`) and what is not there any more (`-`).
+    for (const [entity, value] of Object.entries(recordOf(event["a"]))) {
+      const added = recordOf(value);
+      const wasAway = isAway(stateNow(entity));
+      const held: Held = {
+        state: String(added["s"] ?? ""),
+        attributes: { ...recordOf(added["a"]) },
+        saidAt: states.get(entity)?.saidAt,
       };
-      const abort = (): void => end({ refused: false, reason: "stopped" });
-      /** How an entity is, for a page that shows it. */
-      const tell = (entity: string): void => {
-        const current = known.get(entity);
-        if (current === undefined || !listed.has(entity)) return;
-        const fact = homeAssistantFact(entity, current.state, current.attributes);
-        // Away, or a state that says nothing: what it said before is not so any more.
-        if (fact === undefined) handlers.silent?.([idOf(entity)]);
-        else
-          handlers.heard?.({
-            sensor: idOf(entity),
-            fact,
-            ...definedOnly({ ageMs: agoOf(current.updated), sinceMs: agoOf(current.changed) }),
-          });
-      };
-      const said = (entity: string, changed: boolean): void => {
-        const current = known.get(entity);
-        if (current === undefined || !listed.has(entity)) return;
-        const observation = homeAssistantObservation(entity, current.state, current.attributes, changed);
-        if (observation === undefined) return;
-        sent += 1;
-        handlers.emit({ eventId: `ha-${String(sent)}`, sensor: idOf(entity), ...observation });
-      };
-      const onEntities = (event: Record<string, unknown>): void => {
-        // Added: the whole state. Changed: what was added (`+`) and removed (`-`) since.
-        for (const [entity, value] of Object.entries(recordOf(event["a"]))) {
-          const added = recordOf(value);
-          known.set(entity, { state: String(added["s"] ?? ""), attributes: { ...recordOf(added["a"]) }, ...timesOf(added) });
-          tell(entity);
-          said(entity, false);
-        }
-        for (const [entity, value] of Object.entries(recordOf(event["c"]))) {
-          const current = known.get(entity);
-          if (current === undefined) continue;
-          const plus = recordOf(recordOf(value)["+"]);
-          const minus = recordOf(recordOf(value)["-"]);
-          const stateChanged = plus["s"] !== undefined && String(plus["s"]) !== current.state;
-          if (plus["s"] !== undefined) current.state = String(plus["s"]);
-          Object.assign(current, timesOf(plus));
-          Object.assign(current.attributes, recordOf(plus["a"]));
-          for (const key of Array.isArray(minus["a"]) ? minus["a"] : []) delete current.attributes[String(key)];
-          tell(entity);
-          if (stateChanged) said(entity, true);
-        }
-        for (const entity of Array.isArray(event["r"]) ? event["r"] : [])
-          if (known.delete(String(entity)) && listed.has(String(entity))) handlers.silent?.([idOf(String(entity))]);
-      };
-      const onMessage = (text: string): void => {
-        let message: Record<string, unknown>;
-        try {
-          message = recordOf(JSON.parse(text));
-        } catch {
-          return;
-        }
-        switch (message["type"]) {
-          case "auth_required":
-            socket.send(JSON.stringify({ type: "auth", access_token: token }));
-            return;
-          case "auth_ok":
-            authed = true;
-            status.connected();
-            socket.send(JSON.stringify({ id: 1, type: "subscribe_entities", entity_ids: entities }));
-            stopAsking();
-            stopAsking = every(askAgain, HEARD_EVERY_MS);
-            return;
-          case "auth_invalid":
-            end({ refused: true, reason: "the token was refused" });
-            return;
-          case "result":
-            if (message["id"] === 1 && message["success"] === false) end({ refused: false, reason: "the subscription was refused" });
-            return;
-          case "event":
-            if (message["id"] !== 1) return;
-            onEntities(recordOf(message["event"]));
-            // The first event is every entity's state: from then on there is something to ask of.
-            if (!askedOnce) askAgain();
-            askedOnce = true;
-            return;
-        }
-      };
-      // Stopped while the token was read: no connection is opened.
-      if (signal.aborted) {
-        resolve({ refused: false, reason: "stopped", authed });
-        return;
-      }
-      try {
-        socket = connect(homeAssistantSocketUrl(options.url));
-      } catch (error) {
-        resolve({ refused: false, reason: errorMessage(error), authed });
-        return;
-      }
-      signal.addEventListener("abort", abort, { once: true });
-      socket.onmessage = (event) => {
-        const text = typeof event.data === "string" ? event.data : Buffer.isBuffer(event.data) ? event.data.toString("utf8") : undefined;
-        if (text === undefined) return;
-        if (Buffer.byteLength(text) > MAX_MESSAGE_BYTES) {
-          end({ refused: false, reason: "Home Assistant sent a message larger than 256 KiB" });
-          return;
-        }
-        onMessage(text);
-      };
-      socket.onerror = () => end({ refused: false, reason: "the connection failed" });
-      socket.onclose = () => end({ refused: false, reason: "the connection closed" });
-    });
+      takeTimes(held, added);
+      states.set(entity, held);
+      isOther ||= wasAway !== isAway(held);
+      changed.push(entity);
+    }
+    for (const [entity, value] of Object.entries(recordOf(event["c"]))) {
+      const held = states.get(entity);
+      if (held === undefined) continue;
+      const [plus, minus] = [recordOf(recordOf(value)["+"]), recordOf(recordOf(value)["-"])];
+      const [before, wasAway] = [held.state, isAway(held)];
+      if (plus["s"] !== undefined) held.state = String(plus["s"]);
+      const [came, went] = [recordOf(plus["a"]), listOf(minus["a"]).map(String)];
+      Object.assign(held.attributes, came);
+      for (const name of went) delete held.attributes[name];
+      takeTimes(held, plus);
+      isOther ||= wasAway !== isAway(held) || [...Object.keys(came), ...went].some((name) => SAYS_WHAT.has(name));
+      changed.push(entity);
+      // The state of a button is when it was pressed last: the first that is read is no press now, nor is one after it was away.
+      const its = partOf.get(entity);
+      const isPress = domainOf(entity) === "event" && held.state !== before && !Number.isNaN(Date.parse(before));
+      if (isPress && its !== undefined && !Number.isNaN(Date.parse(held.state)))
+        hears?.pressed({ id: its.thing, part: its.part, ...(isDoorbell(held) ? { isDoorbell: true } : {}) });
+    }
+    for (const entity of listOf(event["r"]).map(String)) isOther = states.delete(entity) || isOther;
+    if (isOther) tellThings();
+    for (const entity of changed) tellEntity(entity);
+  };
+
+  /** One connection, once it is let in, until it ends. */
+  const live = async (over: HomeAssistantWire): Promise<string> => {
+    let unfollow: { readonly entities: string; readonly stop: () => void } | undefined;
+    /** Hears of the entities that its things are made of, and of no other. */
+    const follow = async (): Promise<void> => {
+      const entities = [...partOf.keys()].toSorted();
+      if (unfollow?.entities === entities.join()) return;
+      unfollow?.stop();
+      unfollow = undefined;
+      if (entities.length === 0) return;
+      const stop = await over.follow("subscribe_entities", { entity_ids: entities }, onEntities);
+      unfollow = { entities: entities.join(), stop };
+    };
+    const read = async (): Promise<void> => {
+      const [areas = [], devices = [], entities = []] = await Promise.all(
+        ["area", "device", "entity"].map(async (list) => listOf(await over.ask(`config/${list}_registry/list`))),
+      );
+      registries = { areas, devices, entities };
+      takeStates(await over.ask("get_states"));
+    };
+    /** One reading after another. */
+    let reading: Promise<unknown> = Promise.resolve();
+    const again = (): void => {
+      reading = reading
+        .then(async () => {
+          await read();
+          tellThings();
+          for (const entity of partOf.keys()) tellEntity(entity);
+          await follow();
+        })
+        .catch(() => over.close());
+    };
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    const settles = (): void => {
+      clearTimeout(settling);
+      settling = setTimeout(() => again(), settlesMs);
+    };
+    const stops: (() => void)[] = [];
+    try {
+      await read();
+      hears?.back();
+      tellThings();
+      wire = over;
+      await follow();
+      // Whoever is signed in may not be let hear of it: what is new is then found as the states are read.
+      for (const event_type of REGISTRY_EVENTS) await over.follow("subscribe_events", { event_type }, settles).catch(() => undefined);
+      stops.push(every(() => void over.ask("ping", {}, ASK_WITHIN_MS).catch(() => over.close()), ASK_EVERY_MS));
+      stops.push(every(() => again(), HEARD_EVERY_MS));
+      return await over.ended;
+    } finally {
+      clearTimeout(settling);
+      for (const stop of stops) stop();
+    }
+  };
+  const once = async (signal: AbortSignal): Promise<Ending> => {
+    let over: HomeAssistantWire | undefined;
+    const close = (): void => over?.close();
+    signal.addEventListener("abort", close, { once: true });
+    let key: string | undefined;
+    try {
+      key = await token(refused);
+      if (key === undefined) return { refused: true, reason: "nobody is signed in to Home Assistant", authed: false };
+      over = await openHomeAssistant(url, key, connect);
+      if (signal.aborted) close();
+      refused = undefined;
+      return { refused: false, reason: await live(over), authed: true };
+    } catch (error) {
+      if (!(error instanceof HomeAssistantSignedOut)) return { refused: false, reason: errorMessage(error), authed: false };
+      // Its time may only have been over: another is asked for at once, and only that one's refusal is the last word.
+      const isLast = refused !== undefined;
+      refused = key;
+      return { refused: isLast, reason: "Home Assistant lets Tavi in no more", authed: !isLast };
+    } finally {
+      wire = undefined;
+      signal.removeEventListener("abort", close);
+      close();
+    }
+  };
+
+  const entityOf = ({ id: thing, part }: { readonly id: string; readonly part: string }): string | undefined =>
+    told.get(thing)?.thing.entities.get(part);
+  /** Why one cannot be told, before anything is sent. */
+  const refusalOf = (to: { readonly id: string; readonly part: string }, trait: SetTrait): ThingRefusal | undefined => {
+    const description = told.get(to.id)?.thing.description;
+    if (description === undefined) return "gone";
+    if (!description.has.some((one) => one.part === to.part && one.trait === trait)) return "cannot";
+    return description.there ? undefined : "notThere";
+  };
+  /** Tells all of one domain at once; why it was refused, where it was. */
+  const call = async (
+    over: HomeAssistantWire,
+    entities: readonly string[],
+    trait: SetTrait,
+    value: ThingValue,
+  ): Promise<ThingRefusal | undefined> => {
+    const [first] = entities;
+    const does = first === undefined ? undefined : serviceFor(first, trait, value);
+    if (first === undefined || does === undefined) return "cannot";
+    const { service, data: service_data } = does;
+    try {
+      await over.ask("call_service", { domain: domainOf(first), service, service_data, target: { entity_id: entities } }, COMMAND_MS);
+      return undefined;
+    } catch (error) {
+      // Of several it does not say which could not: each says itself whether it took.
+      if (error instanceof HomeAssistantRefused) return entities.length > 1 ? undefined : (REFUSES[error.message] ?? "failed");
+      return wire === over ? undefined : "down";
+    }
+  };
 
   return {
-    id: HOME_ASSISTANT_SOURCE_ID,
-    kinds: HOME_ASSISTANT_KINDS,
-    async start(handlers, signal) {
-      await keepConnected({
-        signal,
-        secret: options.token,
-        secretRequired: true,
-        missingReason: "no token is stored",
-        once: async (token) => await once(token ?? "", handlers, signal),
-        status,
-        down: () => handlers.down(sensors),
-        sleep,
+    id,
+    // What it has is there without being added, and what is new to it is added there.
+    find: async () => [],
+    add: async () => ({ ok: false, stage: "finding", why: "failed" }),
+    start: async (its, signal) => {
+      hears = its;
+      await keepConnected({ signal, once: async () => await once(signal), down: (reason) => its.down(reason), sleep });
+    },
+    set: async (to, trait, value) => {
+      const over = wire;
+      const sent = to.map((one): ThingSent & { readonly entity?: string } => {
+        const why = over === undefined ? "down" : refusalOf(one, trait);
+        const entity = entityOf(one);
+        if (why !== undefined || entity === undefined) return { ...one, refused: why ?? "gone" };
+        return { ...one, entity };
+      });
+      const groups = groupedBy(
+        sent.flatMap(({ entity }) => (entity === undefined ? [] : [entity])),
+        domainOf,
+      );
+      const refusals = new Map<string, ThingRefusal | undefined>();
+      await Promise.all(
+        [...groups.values()].map(async (entities) => {
+          const why = over === undefined ? "down" : await call(over, entities, trait, value);
+          for (const entity of entities) refusals.set(entity, why);
+        }),
+      );
+      return sent.map(({ entity, ...one }) => {
+        const why = entity === undefined ? undefined : refusals.get(entity);
+        return why === undefined ? one : { ...one, refused: why };
       });
     },
-    status: status.get,
+    blink: async (thing) => {
+      const [description, over] = [told.get(thing)?.thing, wire];
+      const entity = [...(description?.entities.values() ?? [])].find((one) => {
+        const state = states.get(one);
+        return state !== undefined && canFlash(one, state);
+      });
+      if (entity === undefined || over === undefined) return false;
+      const flashes = { domain: "light", service: "turn_on", service_data: { flash: "long" }, target: { entity_id: entity } };
+      return await over.ask("call_service", flashes, COMMAND_MS).then(
+        () => true,
+        () => false,
+      );
+    },
+    // It stays in Home Assistant: only the home forgets it.
+    remove: async () => true,
   };
 }

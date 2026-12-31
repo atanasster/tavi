@@ -17,8 +17,9 @@ import {
   type ThingsRemoved,
   type ThingsSet,
 } from "@tavi/contracts";
+import { isSystem } from "./ids.js";
 import { definedOnly, groupedBy } from "@tavi/contracts/util";
-import { prefixedId, sleep } from "@tavi/node-kit";
+import { sleep } from "@tavi/node-kit";
 
 import { EXIT } from "../../cli/exit.js";
 import { readStdinLine, type CliIo } from "../../cli/io.js";
@@ -26,6 +27,7 @@ import { configFailureReporter, runFamily } from "../../cli/owner.js";
 import { emitJson } from "../../cli/output.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { terminalText } from "../../shared/terminal-text.js";
+import { broughtBy, connectHomeAssistant, ownerAsker } from "./connect-client.js";
 import { roomCalled } from "./meant.js";
 import type { HomeCliOptions } from "./parse.js";
 import { UNSAID } from "./said.js";
@@ -52,13 +54,24 @@ function valueWords({ trait, value }: ThingNow["has"][number]): string | undefin
 
 /** One thing as `tavi home` prints it: `  floor lamp (light): on, 40%`. */
 function lineOf(thing: ThingNow): string {
-  const { id, kind, name, holds, has, state } = thing;
+  const { id, kind, name, holds, has, state, area } = thing;
   const how = [STATE_WORDS[state], ...has.map(valueWords)].filter((words) => words !== undefined);
   const what = holds === undefined ? kind : `${kind}, holds ${holds}`;
-  return `  ${terminalText(name ?? id)} (${what}): ${how.length === 0 ? "says nothing yet" : how.join(", ")}  ${id}\n`;
+  // What one senses is in what the home's sensors say.
+  const nothing = kind === "sensor" ? "is there" : "says nothing yet";
+  const there = area === undefined ? "" : `, in ${terminalText(area)} there`;
+  return `  ${terminalText(name ?? id)} (${what}): ${how.length === 0 ? nothing : how.join(", ")}${there}  ${id}\n`;
 }
 
-function printList({ things, down, changed }: ThingsList, io: CliIo): void {
+/** The home's systems as a list ends with them. */
+const HA_WORDS = {
+  there: "is here",
+  down: "cannot be reached now",
+  signedOut: "lets Tavi in no more: tavi home connect",
+  off: "is not listened to: tavi plugins enable tavi.sensors",
+} as const satisfies Record<NonNullable<ThingsList["homeAssistant"]>["how"], string>;
+
+function printList({ things, down, changed, homeAssistant, mqtt }: ThingsList, io: CliIo): void {
   const placed = things.filter(({ isNew }) => isNew !== true);
   const waiting = things.filter(({ isNew }) => isNew === true);
   if (things.length === 0) io.stdout("Nothing is in your home yet.\n");
@@ -66,7 +79,9 @@ function printList({ things, down, changed }: ThingsList, io: CliIo): void {
     io.stdout(`${room === undefined ? "In no room" : terminalText(room)}\n${its.map(lineOf).join("")}`);
   if (waiting.length > 0)
     io.stdout(`Waiting for a room: tavi home place <id> --room <room> --name <name>\n${waiting.map(lineOf).join("")}`);
-  for (const by of down) io.stdout(`${by} cannot be reached now.\n`);
+  if (homeAssistant !== undefined) io.stdout(`Home Assistant at ${terminalText(homeAssistant.url)} ${HA_WORDS[homeAssistant.how]}.\n`);
+  if (mqtt !== undefined) io.stdout(`The MQTT broker at ${terminalText(mqtt.url)} ${HA_WORDS[mqtt.how]}.\n`);
+  for (const by of down.filter((way) => !isSystem(way))) io.stdout(`${by} cannot be reached now.\n`);
   const { bySentence, byModel } = changed;
   if (bySentence + byModel > 0)
     io.stdout(`Changed from chats and boards since Tavi started: ${String(bySentence)} at once, ${String(byModel)} by the model.\n`);
@@ -138,7 +153,8 @@ function payloadOf({
   together,
   url,
 }: HomeCliOptions): ThingsPayload {
-  if (action === "undo" || action === "power" || action === "find" || action === "forget-wifi") return { action };
+  if (action === "undo" || action === "power" || action === "find" || action === "forget-wifi" || action === "disconnect")
+    return { action };
   if (action === "check") return { action: "checks" };
   if (action === "replace") return { action, id: thing, by: url ?? "" };
   if (action === "blink") return { action, id: thing };
@@ -156,12 +172,12 @@ const failWords = (why: ThingAddFail): string =>
 const ADDING_LOOK_MS = 500;
 
 /** Asked for where somebody can type it, and read where a program gives it. */
-async function wifiPassword(name: string, io: CliIo): Promise<string> {
+async function typed(label: string, io: CliIo, secret = true): Promise<string> {
   if (!io.isTty) return await readStdinLine(AbortSignal.timeout(STDIN_WITHIN_MS));
   const { createTerminalPrompter } = await import("../onboard/prompter.js");
   const prompter = await createTerminalPrompter({ input: process.stdin, write: io.stdout });
   try {
-    return await prompter.text({ label: `The password of ${terminalText(name)}`, secret: true, exact: true });
+    return await prompter.text({ label, secret, exact: true });
   } finally {
     prompter.close();
   }
@@ -176,18 +192,15 @@ async function addThing(
   const network =
     wifi === undefined
       ? keptWifi && ("kept" as const)
-      : { name: wifi, password: await wifiPassword(wifi, io), ...definedOnly({ keep: keepWifi }) };
+      : { name: wifi, password: await typed(`The password of ${terminalText(wifi)}`, io), ...definedOnly({ keep: keepWifi }) };
   return await runFamily(dataDirectory, "things", io, {
     label: "tavi home add",
     mutates: true,
     timeoutMs: ADD_BEGINS_WITHIN_MS,
     build: () => ({ action: "add", code: thing, ...definedOnly({ wifi: network }) }),
     render: async (begun, client) => {
-      const ask = async (payload: ThingsPayload): Promise<unknown> => {
-        const answer = await client.request("things", payload, prefixedId("things"), { timeoutMs: ADD_BEGINS_WITHIN_MS });
-        if (!answer.ok) throw new Error(answer.error?.message ?? "the owner did not answer");
-        return answer.result;
-      };
+      const owner = ownerAsker(client, ADD_BEGINS_WITHIN_MS);
+      const ask = async (payload: ThingsPayload): Promise<unknown> => await owner("things", payload);
       let now = begun as ThingsAdding;
       let said: ThingAddStage | undefined;
       while (now.how === "going") {
@@ -224,6 +237,51 @@ async function addThing(
 /** The server is started for the first thing, which takes some seconds. */
 const ADD_BEGINS_WITHIN_MS = 60_000;
 
+/** Signs in at the home's Home Assistant, with a browser here or on another computer. */
+async function connect({ dataDirectory, thing: url, paste }: ResolvedDataDirectory<HomeCliOptions>, io: CliIo): Promise<number> {
+  return await runFamily(dataDirectory, "things", io, {
+    label: "tavi home connect",
+    mutates: true,
+    build: () => ({ action: "list" }),
+    follows: ["channels"],
+    render: async (_list, client) =>
+      await connectHomeAssistant(ownerAsker(client, ADD_BEGINS_WITHIN_MS), io, {
+        url,
+        goesOn: io.isTty ? async () => await typed("Press Enter to sign in there, or Ctrl+C to stop", io, false) : undefined,
+        paste: paste === undefined ? undefined : async () => await typed("The address that the browser landed on", io, false),
+      }),
+    failed: configFailureReporter("text", io),
+    offline: async () => needsOwner(io),
+  });
+}
+
+/** Puts what waits into the room that Home Assistant has it in. */
+async function bring({ dataDirectory, room, format = "text" }: ResolvedDataDirectory<HomeCliOptions>, io: CliIo): Promise<number> {
+  return await runFamily(dataDirectory, "things", io, {
+    label: "tavi home bring",
+    mutates: true,
+    build: async (client) => {
+      const list = (await ownerAsker(client, ADD_BEGINS_WITHIN_MS)("things", { action: "list" })) as ThingsList;
+      const change = broughtBy(list, room === "all" ? undefined : room);
+      if (change.things.length > 0) return change;
+      io.stdout("Nothing waits that has a room where it comes from. tavi home lists what waits\n");
+      return EXIT.ok;
+    },
+    render: (result) => {
+      if (format === "json") emitJson(io, result as ThingsList);
+      else printList(result as ThingsList, io);
+      return EXIT.ok;
+    },
+    failed: configFailureReporter(format, io),
+    offline: async () => needsOwner(io),
+  });
+}
+
+async function brokerOf({ thing: url, username, prefix }: HomeCliOptions, io: CliIo): Promise<ThingsPayload> {
+  const secret = username === undefined ? "" : await typed(`The password of ${terminalText(username)}`, io);
+  return { action: "broker", url: url ?? null, ...definedOnly({ username, prefix, secret: secret === "" ? undefined : secret }) };
+}
+
 function needsOwner(io: CliIo): number {
   io.stderr("tavi home: how your lights and plugs are is known while Tavi runs: start it with tavi serve\n");
   return EXIT.unavailable;
@@ -255,11 +313,14 @@ function printChecks({ failed, hasBluetooth, wifi }: ThingsChecks, io: CliIo): n
 export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptions>, io: CliIo): Promise<number> {
   const { dataDirectory, action, room, format = "text" } = options;
   if (action === "add") return await addThing(options, io);
+  if (action === "connect") return await connect(options, io);
+  if (action === "bring") return await bring(options, io);
+  const asked = action === "broker" ? await brokerOf(options, io) : payloadOf(options);
   return await runFamily(dataDirectory, "things", io, {
     label: `tavi home ${action}`,
     mutates: !["list", "power", "check", "find", "blink"].includes(action),
     ...(["check", "find", "remove", "replace"].includes(action) ? { timeoutMs: ADD_BEGINS_WITHIN_MS } : {}),
-    build: () => payloadOf(options),
+    build: () => asked,
     render: (result) => {
       if (action === "check") {
         if (format === "text") return printChecks(result as ThingsChecks, io);
@@ -289,7 +350,7 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
         }
         return EXIT.ok;
       }
-      if (!["list", "place", "server", "forget-wifi"].includes(action)) {
+      if (!["list", "place", "server", "forget-wifi", "disconnect", "broker"].includes(action)) {
         const set = result as ThingsSet;
         if (format === "text") return printSet(set, io);
         emitJson(io, set);

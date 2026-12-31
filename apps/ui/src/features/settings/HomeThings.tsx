@@ -5,6 +5,7 @@ import {
   brightnessOf,
   canSwitch,
   deafIn,
+  isListToCheck,
   isMetered,
   isOnNow,
   thingLines,
@@ -31,7 +32,10 @@ import { useThings, type AskThings } from "./use-things.js";
 const addThing = lazyModule(() => import("./AddThing.js").then((module) => module.AddThing));
 const oneThing = lazyModule(() => import("./OneThing.js").then((module) => module.OneThing));
 
-type Open = { readonly what: "add" } | { readonly what: "place"; readonly id: string } | { readonly what: "one"; readonly id: string };
+/** `add`: from its beginning, or from one of those that wait, all of them, or Home Assistant. */
+type Open =
+  | { readonly what: "add"; readonly from?: Parameters<typeof addThing.Route>[0]["beginning"] }
+  | { readonly what: "one"; readonly id: string };
 
 /** The home's lights and plugs by room, each with its switch: pressed, it tells the thing itself, with no model asked. */
 export function HomeThings({ say }: { readonly say: (note: string) => void }) {
@@ -68,21 +72,45 @@ export function HomeThings({ say }: { readonly say: (note: string) => void }) {
             deeds={[{ label: translateCore("things.list.see"), asks: true, onPress: () => setOpen({ what: "add" }) }]}
           />
         ) : null}
-        {news.map((thing) => (
+        {list?.homeAssistant === undefined ? null : (
           <ActionRow
-            key={thing.id}
-            label={titleOfThing(thing, translateCore)}
-            help={translateCore("things.list.newAbout")}
+            label={translateCore("things.assistant.title")}
+            help={translateCore(`things.assistant.${list.homeAssistant.how}`)}
             deeds={[
               {
-                label: translateCore("things.list.new"),
-                name: `${translateCore("things.list.new")}: ${titleOfThing(thing, translateCore)}`,
+                label: t("settings.things.open"),
+                name: translateCore("things.list.open", { name: translateCore("things.assistant.title") }),
                 asks: true,
-                onPress: () => setOpen({ what: "place", id: thing.id }),
+                onPress: () => setOpen({ what: "add", from: { at: "assistant" } }),
               },
             ]}
           />
-        ))}
+        )}
+        {isListToCheck(news) ? (
+          <ActionRow
+            label={translateCore("things.tick.list", { count: news.length })}
+            help={translateCore("things.tick.listAbout")}
+            deeds={[
+              { label: translateCore("things.tick.title"), asks: true, onPress: () => setOpen({ what: "add", from: { at: "check" } }) },
+            ]}
+          />
+        ) : (
+          news.map((thing) => (
+            <ActionRow
+              key={thing.id}
+              label={titleOfThing(thing, translateCore)}
+              help={translateCore("things.list.newAbout")}
+              deeds={[
+                {
+                  label: translateCore("things.list.new"),
+                  name: `${translateCore("things.list.new")}: ${titleOfThing(thing, translateCore)}`,
+                  asks: true,
+                  onPress: () => setOpen({ what: "add", from: { at: "which", id: thing.id } }),
+                },
+              ]}
+            />
+          ))
+        )}
       </SettingGroup>
       {byRoom.map(({ room, lines }) => (
         <SettingGroup key={room ?? ""} title={room ?? translateCore("things.list.noRoom")} list>
@@ -99,16 +127,9 @@ export function HomeThings({ say }: { readonly say: (note: string) => void }) {
         </SettingGroup>
       ))}
       {things.some(isMetered) ? <HomePower things={things} /> : null}
-      {open?.what === "add" || open?.what === "place" ? (
+      {open?.what === "add" ? (
         <ViewBoundary resetKey="add-thing" what="panel" onRetry={addThing.retry}>
-          <addThing.Route
-            things={things}
-            list={list}
-            askThings={askThings}
-            placing={open.what === "place" ? open.id : undefined}
-            onList={replace}
-            onClose={close}
-          />
+          <addThing.Route things={things} list={list} askThings={askThings} beginning={open.from} onList={replace} onClose={close} />
         </ViewBoundary>
       ) : null}
       {line === undefined ? null : (
@@ -196,6 +217,7 @@ function ThingRow({
   const help = isThere
     ? [
         ...(canSwitch(line) ? [translateCore(setting.value ? "things.list.on" : "things.list.off")] : []),
+        ...(first.kind === "sensor" ? [translateCore("things.kind.sensor")] : []),
         ...(setting.value && brightness !== undefined ? [`${String(brightness)}%`] : []),
         ...(all.length > 1 ? [translateCore("things.list.several", { count: all.length })] : []),
       ].join(" · ")

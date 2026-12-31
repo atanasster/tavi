@@ -165,7 +165,7 @@ export const DeviceMotionStatusSchema = z.discriminatedUnion("attached", [
 export type DeviceMotionStatus = z.infer<typeof DeviceMotionStatusSchema>;
 
 /**
- * How one sensor source's observations went since the owner started: received, and of those, how many started
+ * How the observations of one of the device's sensors went since the owner started: received, and of those, how many started
  * something, and how many were held back by each rule. `lastSeen` is when the last one arrived (ISO).
  */
 const count = z.number().int().nonnegative();

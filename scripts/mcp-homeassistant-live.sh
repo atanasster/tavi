@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The Home Assistant real run: a disposable Home Assistant in Docker with two
-# lights (one in a Hallway area), a lock and a script exposed to Assist and its MCP server on, then
-# apps/cli/test/mcp/mcp-homeassistant.live.test.ts against it. Everything it creates is test-only and removed after.
+# lights and a metering power strip (a light and the strip in a Hallway area), a lock and a script, the MCP server on, then
+# the home's connection (apps/cli/test/features/things/home-assistant.live.test.ts) and the MCP preset
+# (apps/cli/test/mcp/mcp-homeassistant.live.test.ts) against it. Everything it creates is test-only and removed after.
 # Usage: scripts/mcp-homeassistant-live.sh [image tag, default 2026.10.1]
 set -euo pipefail
 
@@ -21,4 +22,5 @@ for _ in $(seq 1 60); do
 done
 TAVI_HA_URL="http://localhost:$PORT" node "$ROOT/scripts/mcp-homeassistant/setup.mjs" "$WORK/secrets.json"
 cd "$ROOT/apps/cli"
-TAVI_REAL_TESTS=1 TAVI_LIVE_HA="$WORK/secrets.json" TAVI_LIVE_HA_URL="http://localhost:$PORT/api/mcp" pnpm exec vitest run test/mcp/mcp-homeassistant.live.test.ts
+TAVI_REAL_TESTS=1 TAVI_LIVE_HA="$WORK/secrets.json" TAVI_LIVE_HA_URL="http://localhost:$PORT/api/mcp" pnpm exec vitest run --no-file-parallelism \
+  test/features/things/home-assistant.live.test.ts test/mcp/mcp-homeassistant.live.test.ts

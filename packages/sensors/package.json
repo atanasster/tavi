@@ -15,7 +15,7 @@
   },
   "type": "module",
   "sideEffects": false,
-  "description": "What the owner knows from sensors: the ingress that checks, stamps and limits each observation, and the world state built from them. Pure TypeScript, memory only, loaded only when a device or a sensor source is configured",
+  "description": "What the owner knows from sensors: the ingress that checks, stamps and limits each observation, and the world state built from them. Pure TypeScript, memory only, loaded only once a device, a thing of the home or an OS probe senses something",
   "exports": {
     ".": {
       "development": "./src/index.ts",

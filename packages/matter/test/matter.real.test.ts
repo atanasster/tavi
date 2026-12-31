@@ -45,7 +45,7 @@ describe.skipIf(needsPosix(import.meta.url))("things that speak Matter, with the
     const values = new Map<string, ThingValue>();
     const facts = new Map<string, HomeSensorFact>();
     const told: ThingHears = {
-      ...{ thing: () => undefined, pressed: () => undefined, away: () => undefined, gone: () => undefined },
+      ...{ thing: () => undefined, unsure: () => undefined, pressed: () => undefined, away: () => undefined, gone: () => undefined },
       ...{ down: () => undefined, back: () => undefined },
       value: ({ id, trait }, value) => void values.set(`${id} ${trait}`, value),
       senses: ({ id, part }, fact) => void facts.set(`${id}/${part}`, fact),

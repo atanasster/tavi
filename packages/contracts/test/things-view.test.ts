@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
 
+import { homeNameOf } from "../src/home-sensors.js";
 import { canvasCoreEnglish } from "../src/locales/core-canvas.js";
 import type { PowerSum, ThingNow } from "../src/things-ipc.js";
-import { rememberedOf, sumsTogether, usedSaid } from "../src/things-view.js";
+import {
+  bringing,
+  isListToCheck,
+  kindWords,
+  leftToSay,
+  rememberedOf,
+  staysElsewhere,
+  sumsTogether,
+  roomWrong,
+  tickedFirst,
+  toCheck,
+  usedSaid,
+} from "../src/things-view.js";
 
 const DAYS = [null, 1, 2].map((kWh, at) => ({ day: `2026-12-1${String(at)}`, kWh }));
 const SUM: PowerSum = { watts: 100, today: 2, usual: 1.5, days: DAYS };
@@ -45,4 +58,72 @@ it("what was used is said with what is worked out, what is left out and what nob
   expect(said({ days: DAYS, isLearning: true })).toBe("Still learning what it uses");
   expect(said({ today: 0.4, days: DAYS, isLearning: true })).toBe("Still learning: 0.4 kWh so far");
   expect(said({ watts: 5, days: [], unremembered: 1 })).toBeUndefined();
+});
+
+describe("the list of what another system has", () => {
+  const thing = (id: string, more: Partial<ThingNow> = {}): ThingNow => ({
+    id,
+    kind: "light",
+    state: "there",
+    has: [],
+    isNew: true,
+    ...more,
+  });
+  const LAMP = thing("ha:home/lamp", { area: "Living Room", name: "Floor lamp" });
+  const HEATER = thing("ha:home/heater", {
+    ...{ area: "Living Room", kind: "plug", name: "Heater" },
+    has: [{ part: "1", trait: "power", value: 3 }],
+  });
+  const BULB = thing("ha:home/bulb");
+  const ROOMS = [{ id: "living", name: "Living room" }];
+
+  it("is one where several wait, or where one has a room there", () => {
+    expect([[], [BULB], [LAMP], [BULB, BULB]].map(isListToCheck)).toEqual([false, false, true, true]);
+  });
+
+  it("goes by the rooms there, each with the one here that is called so, and what has none comes last by itself", () => {
+    expect(toCheck([BULB, LAMP, HEATER], ROOMS)).toEqual([
+      { area: "Living Room", key: "area Living Room", room: "Living room", things: [LAMP, HEATER] },
+      { area: undefined, key: BULB.id, room: "", things: [BULB] },
+    ]);
+    expect(toCheck([LAMP], [])[0]?.room).toBe("Living Room");
+    expect([...tickedFirst([BULB, LAMP])]).toEqual([LAMP.id]);
+    expect([...tickedFirst([BULB])]).toEqual([BULB.id]);
+    // What measures its room waits for somebody to say which that is.
+    expect([...tickedFirst([BULB, thing("ha:home/warm", { kind: "sensor", needsRoom: true })])]).toEqual([BULB.id]);
+    // A room there may be called more than one here can be.
+    const long = `Upstairs ${"bedroom ".repeat(5)}`;
+    expect(toCheck([thing("ha:home/far", { area: long })], [])[0]?.room).toBe("Upstairs bedroom bedroom bedroom");
+    expect(homeNameOf("Горната спалня на децата до банята")).toBe("Горната спалня на децата до баня");
+    expect(homeNameOf(" \n ")).toBeUndefined();
+  });
+
+  it("says what is wrong with a room before it is sent, of what is ticked alone", () => {
+    const warm = thing("ha:home/warm", { kind: "sensor", needsRoom: true });
+    const wrong = (typed: string, ...ids: string[]) => roomWrong({ things: [warm, BULB] }, new Set(ids), typed);
+    expect(wrong("", warm.id)).toBe("things.tick.roomNeeded");
+    expect([wrong(""), wrong("", BULB.id), wrong("Attic", warm.id)]).toEqual([undefined, undefined, undefined]);
+    expect(wrong("x".repeat(33), BULB.id)).toBe("things.tick.roomBad");
+  });
+
+  it("brings the ticked ones alone, each into the room that was said, and names only what has no name", () => {
+    const words = kindWords(canvasCoreEnglish);
+    const { isNew: _isNew, ...placed } = thing("matter:home/1", { name: words.light });
+    const list = { things: [placed, LAMP, HEATER, BULB], rooms: ROOMS };
+    expect(bringing(list, new Set([LAMP.id, BULB.id]), {}, words)).toEqual([
+      { id: LAMP.id, room: "Living room" },
+      { id: BULB.id, room: null, name: `${words.light} 2` },
+    ]);
+    expect(bringing(list, new Set([HEATER.id]), { "area Living Room": " Studio " }, words)).toEqual([{ id: HEATER.id, room: "Studio" }]);
+  });
+
+  it("leaves to say what a plug holds and whether a meter is remembered, once each", () => {
+    expect(leftToSay([LAMP, HEATER], [LAMP.id, HEATER.id])).toEqual({ plugs: [HEATER], meters: [HEATER] });
+    expect(leftToSay([{ ...HEATER, holds: "heater", remember: "month" }], [HEATER.id])).toEqual({ plugs: [], meters: [] });
+    expect(leftToSay([HEATER], [LAMP.id])).toEqual({ plugs: [], meters: [] });
+  });
+
+  it("stays where it came from, but for what Tavi let in itself", () => {
+    expect([LAMP.id, "mqtt:home/0x17", "matter:home/1"].map(staysElsewhere)).toEqual([true, true, false]);
+  });
 });

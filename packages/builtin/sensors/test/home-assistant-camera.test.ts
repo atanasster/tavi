@@ -6,9 +6,9 @@ const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x00, 0xff, 0xd9]);
 
 /** A Home Assistant whose camera proxy answers `answer`; the addresses and authorizations it was sent. */
 function proxy(answer: () => Response) {
-  const asked: { url: string; authorization: string | null }[] = [];
+  const asked: { url: string; authorization: string | null; redirect: string | undefined }[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    asked.push({ url: String(input), authorization: new Headers(init?.headers).get("authorization") });
+    asked.push({ url: String(input), authorization: new Headers(init?.headers).get("authorization"), redirect: init?.redirect });
     return answer();
   };
   return { asked, fetch };
@@ -28,7 +28,10 @@ describe("a Home Assistant camera's snapshot", () => {
   it("is asked of the camera proxy at the glance's width, with the token, and taken as the image it is", async () => {
     const { asked, fetch } = proxy(() => new Response(jpeg, { headers: { "content-type": "image/jpeg" } }));
     expect(await snapshot(fetch)).toEqual({ mediaType: "image/jpeg", data: jpeg });
-    expect(asked).toEqual([{ url: "http://ha.local:8123/api/camera_proxy/camera.front_door?width=448", authorization: "Bearer good" }]);
+    expect(asked).toEqual([
+      // Whatever it answers, the token is taken to no other address.
+      { url: "http://ha.local:8123/api/camera_proxy/camera.front_door?width=448", authorization: "Bearer good", redirect: "error" },
+    ]);
   });
 
   it("is refused, saying why, when too large, not an image, unknown or unauthorized", async () => {

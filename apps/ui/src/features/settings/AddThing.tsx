@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   areFirstHeld,
   deafIn,
-  isMetered,
+  leftToSay,
   minutesOf,
   readThingCode,
   THING_ADD_STAGES,
@@ -21,6 +21,7 @@ import {
   type ThingsList,
   type ThingsPayload,
   type ThingsSet,
+  type ThingsSystems,
 } from "@tavi/contracts";
 
 import { useNow, usePoll } from "../../hooks/use-poll.js";
@@ -32,7 +33,9 @@ import { Modal } from "../../ui/Modal.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { SwitchField } from "../../ui/SwitchField.js";
 import { CameraButton } from "../chat/CameraButton.js";
+import { CheckPlugs, CheckThings } from "./CheckThings.js";
 import { Choices } from "./Choices.js";
+import { HomeAssistant } from "./HomeAssistant.js";
 import { scanLabel } from "./scan-label.js";
 import { ThingHolds, ThingPlace, ThingRemember } from "./ThingPlace.js";
 import { BRINGS_OTHERS, takenOut, type AskThings } from "./use-things.js";
@@ -57,17 +60,14 @@ type Step =
   | { readonly at: "failed"; readonly stage: ThingAddStage; readonly why: ThingAddFail }
   | { readonly at: "which"; readonly id: string }
   | { readonly at: "notThis"; readonly id: string }
-  | { readonly at: "several"; readonly ids: readonly string[]; readonly brought: number }
-  | { readonly at: "place"; readonly ids: readonly string[]; readonly left: readonly string[]; readonly brought: number }
-  | { readonly at: "holds"; readonly id: string; readonly left: readonly string[]; readonly brought: number }
-  | {
-      readonly at: "remember";
-      /** What was placed, and which of it measures. */
-      readonly ids: readonly string[];
-      readonly meters: readonly string[];
-      readonly left: readonly string[];
-      readonly brought: number;
-    }
+  /** Of all that waits, or of what came just now. */
+  | { readonly at: "check"; readonly ids?: readonly string[] }
+  | { readonly at: "plugs"; readonly ids: readonly string[] }
+  | { readonly at: "assistant" }
+  | { readonly at: "place"; readonly ids: readonly string[] }
+  | { readonly at: "holds"; readonly id: string }
+  /** What was placed, and which of it measures. */
+  | { readonly at: "remember"; readonly ids: readonly string[]; readonly meters: readonly string[] }
   | { readonly at: "yours"; readonly ids: readonly string[] };
 
 const unplaced = (things: readonly ThingNow[]): readonly string[] => things.flatMap(({ id, isNew }) => (isNew === true ? [id] : []));
@@ -81,22 +81,23 @@ export function AddThing({
   things,
   list,
   askThings,
-  placing,
+  beginning,
   onList,
   onClose,
 }: {
   readonly things: readonly ThingNow[];
   readonly list: ThingsList | undefined;
   readonly askThings: AskThings;
-  /** One that came already, of which only where it is is to be said. */
-  readonly placing?: string | undefined;
+  /** Where to begin: at one that came already, of which only where it is is to be said; at all of those; or at Home Assistant. */
+  readonly beginning?: Extract<Step, { readonly at: "which" | "check" | "assistant" }> | undefined;
   readonly onList: (list: ThingsList) => void;
   readonly onClose: () => void;
 }) {
   const t = useT();
-  const [step, setStep] = useState<Step>(placing === undefined ? { at: "ready" } : { at: "which", id: placing });
+  const [step, setStep] = useState<Step>(beginning ?? { at: "ready" });
   const [checks, setChecks] = useState<ThingsChecks>();
   const [found, setFound] = useState<ThingsFound["found"]>([]);
+  const [systems, setSystems] = useState<ThingsSystems["found"]>([]);
   const [problem, setProblem] = useState<string>();
   /** The first thing of this kind that the home gets: only then is said what a backup holds from now on. */
   const [isFirst, setFirst] = useState(areFirstHeld(things, unplaced(things)));
@@ -121,10 +122,16 @@ export function AddThing({
     const came = (job.things ?? []).filter((id) => !now.ok || now.value.things.some((one) => one.id === id));
     const [one, ...more] = came;
     if (one === undefined) go({ at: "yours", ids: [] });
-    else go(more.length === 0 ? { at: "which", id: one } : { at: "several", ids: came, brought: came.length });
+    else go(more.length === 0 ? { at: "which", id: one } : { at: "check", ids: came });
+  };
+  /** The Home Assistants of the network: whoever knows where theirs is does not wait for it. */
+  const lookForSystems = async (): Promise<void> => {
+    const seen = await askThings<ThingsSystems>({ action: "systems" });
+    if (here.current && seen.ok) setSystems(seen.value.found);
   };
   const ready = async (): Promise<void> => {
     go({ at: "ready" });
+    void lookForSystems();
     setFound([]);
     const job = await askThings<ThingsAdding>({ action: "adding" });
     if (job.ok && job.value.how === "going") return go({ at: "going", job: job.value });
@@ -138,13 +145,13 @@ export function AddThing({
     const seen = await askThings<ThingsFound>({ action: "find" }, { timeoutMs: READY_WAIT_MS });
     if (here.current && seen.ok) setFound(seen.value.found);
   };
-  const begin = useRef(ready);
-  begin.current = ready;
+  const begin = useRef((): void => undefined);
+  begin.current = () => void (beginning === undefined ? ready() : beginning.at === "assistant" ? lookForSystems() : undefined);
   useEffect(() => {
     here.current = true;
-    if (placing === undefined) void begin.current();
+    begin.current();
     return () => void (here.current = false);
-  }, [placing]);
+  }, []);
   // What was pressed is gone with each step: a screen reader goes on from the new one.
   const body = useRef<HTMLDivElement>(null);
   const seen = useRef(step.at);
@@ -168,21 +175,32 @@ export function AddThing({
     setBringsOthers(gone.code === BRINGS_OTHERS);
     setProblem(gone.message);
   };
-  type Placed = Pick<Extract<Step, { readonly at: "place" }>, "ids" | "left" | "brought">;
-  const onward = ({ ids, left, brought }: Placed): void =>
-    go(left.length > 0 ? { at: "several", ids: left, brought } : { at: "yours", ids });
-  /** After one has its place: what is plugged in, whether its power is remembered, then the next, or the end. */
-  const placed = (now: ThingsList, { ids, left, brought }: Placed): void => {
+  /** After one has its place: what is plugged in, whether its power is remembered, and the end. */
+  const placed = (now: ThingsList, ids: readonly string[]): void => {
     onList(now);
-    const [plug] = now.things.filter(({ id, kind, holds }) => ids.includes(id) && kind === "plug" && holds === undefined);
-    if (plug !== undefined) go({ at: "holds", id: plug.id, left, brought });
-    else {
-      const meters = now.things.filter((one) => ids.includes(one.id) && isMetered(one) && one.remember === undefined);
-      if (meters.length > 0) go({ at: "remember", ids, meters: meters.map(({ id }) => id), left, brought });
-      else onward({ ids, left, brought });
-    }
+    const {
+      plugs: [plug],
+      meters,
+    } = leftToSay(now.things, ids);
+    if (plug !== undefined) go({ at: "holds", id: plug.id });
+    else if (meters.length > 0) go({ at: "remember", ids, meters: meters.map(({ id }) => id) });
+    else go({ at: "yours", ids });
+  };
+  /** Of many, one is enough to try. */
+  const brought = (now: ThingsList, ids: readonly string[]): void => {
+    onList(now);
+    const { plugs, meters } = leftToSay(now.things, ids);
+    if (plugs.length + meters.length > 0) return go({ at: "plugs", ids });
+    allBrought(now.things, ids);
+  };
+  const allBrought = (now: readonly ThingNow[], ids: readonly string[]): void => {
+    const its = now.filter(({ id }) => ids.includes(id));
+    const one = its.find(({ kind }) => kind === "light") ?? its.find(({ kind }) => kind !== "sensor") ?? its[0];
+    go({ at: "yours", ids: [one?.id ?? ids[0] ?? ""] });
   };
 
+  /** What waits of the list that is checked. */
+  const toPlace = things.filter(({ id, isNew }) => isNew === true && (step.at !== "check" || step.ids?.includes(id) !== false));
   const thingOf = (id: string): ThingNow | undefined => things.find((one) => one.id === id);
   const title = ((): string => {
     switch (step.at) {
@@ -210,8 +228,14 @@ export function AddThing({
         return translateCore("things.flow.blink");
       case "notThis":
         return translateCore("things.flow.notThis");
-      case "several":
-        return translateCore("things.flow.several", { count: step.brought });
+      case "check":
+        return step.ids === undefined
+          ? translateCore("things.tick.title")
+          : translateCore("things.flow.several", { count: step.ids.length });
+      case "plugs":
+        return translateCore(leftToSay(things, step.ids).plugs.length > 0 ? "things.tick.plugs" : "things.tick.remember");
+      case "assistant":
+        return translateCore("things.assistant.title");
       case "place":
         return translateCore("things.flow.where");
       case "holds":
@@ -224,6 +248,17 @@ export function AddThing({
         return translateCore("things.flow.title");
     }
   })();
+  /** Where this computer can add nothing by itself: Home Assistant needs nothing of it. */
+  const insteadOrAgain = (
+    <Actions>
+      <Button variant="ghost" onClick={() => go({ at: "assistant" })}>
+        {translateCore("things.assistant.title")}
+      </Button>
+      <Button variant="primary" onClick={() => void ready()}>
+        {translateCore("things.flow.checkAgain")}
+      </Button>
+    </Actions>
+  );
   return (
     <Modal title={title} onClose={onClose}>
       <div ref={body} tabIndex={-1} className="hardware-steps">
@@ -233,9 +268,7 @@ export function AddThing({
           ) : (
             <>
               <Failure message={problem} />
-              <Actions>
-                <Button onClick={() => void ready()}>{translateCore("things.flow.checkAgain")}</Button>
-              </Actions>
+              {insteadOrAgain}
             </>
           )
         ) : null}
@@ -243,14 +276,7 @@ export function AddThing({
           <>
             <p>{translateCore(`things.check.${step.failed}`)}</p>
             <p>{translateCore(`things.check.${step.failed}.do`)}</p>
-            <Actions>
-              <Button variant="ghost" onClick={onClose}>
-                {translateCore("things.flow.later")}
-              </Button>
-              <Button variant="primary" onClick={() => void ready()}>
-                {translateCore("things.flow.checkAgain")}
-              </Button>
-            </Actions>
+            {insteadOrAgain}
           </>
         ) : null}
         {step.at === "start" ? (
@@ -275,6 +301,11 @@ export function AddThing({
                   label: translateCore("things.flow.inApp"),
                   detail: translateCore("things.flow.inAppAbout"),
                   onChoose: () => go({ at: "apps" }),
+                },
+                {
+                  label: translateCore("things.assistant.title"),
+                  detail: translateCore(systems.length > 0 ? "things.assistant.found" : "things.assistant.offer"),
+                  onChoose: () => go({ at: "assistant" }),
                 },
               ]}
             />
@@ -386,7 +417,7 @@ export function AddThing({
             key={step.id}
             id={step.id}
             askThings={askThings}
-            onYes={() => go({ at: "place", ids: [step.id], left: [], brought: 1 })}
+            onYes={() => go({ at: "place", ids: [step.id] })}
             onNo={() => go({ at: "notThis", id: step.id })}
           />
         ) : null}
@@ -400,7 +431,7 @@ export function AddThing({
                 {
                   label: translateCore("things.flow.elsewhere"),
                   detail: translateCore("things.flow.elsewhereAbout"),
-                  onChoose: () => go({ at: "place", ids: [step.id], left: [], brought: 1 }),
+                  onChoose: () => go({ at: "place", ids: [step.id] }),
                 },
                 {
                   label: translateCore("things.flow.noneDid"),
@@ -416,54 +447,48 @@ export function AddThing({
             />
           </>
         ) : null}
-        {step.at === "several" ? (
-          <>
-            <p>{translateCore("things.flow.severalAbout")}</p>
-            <Choices
-              choices={[
-                ...(step.ids.length > 1 && step.ids.length === step.brought && step.ids.every((id) => thingOf(id)?.kind === "light")
-                  ? [
-                      {
-                        label: translateCore("things.flow.severalOne"),
-                        detail: translateCore("things.flow.oneAbout"),
-                        onChoose: () => go({ at: "place", ids: step.ids, left: [], brought: step.brought }),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-            <ul className="rows">
-              {step.ids.map((id, at) => {
-                const name = titleOfThing(thingOf(id) ?? { kind: "light" }, translateCore);
-                return (
-                  <li key={id} className="row">
-                    <span>{name}</span>
-                    <span className="actions">
-                      <Button
-                        size="sm"
-                        onClick={() => void askThings({ action: "blink", id })}
-                        aria-label={`${translateCore("things.list.blink")}: ${name} ${String(at + 1)}`}
-                      >
-                        {translateCore("things.list.blink")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        aria-label={`${translateCore("things.list.new")}: ${name} ${String(at + 1)}`}
-                        onClick={() => go({ at: "place", ids: [id], left: step.ids.filter((one) => one !== id), brought: step.brought })}
-                      >
-                        {translateCore("things.list.new")}
-                      </Button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <Actions>
-              <Button variant="ghost" onClick={onClose}>
-                {translateCore("things.flow.later")}
-              </Button>
-            </Actions>
-          </>
+        {step.at === "assistant" ? (
+          <HomeAssistant
+            list={list}
+            found={systems}
+            askThings={askThings}
+            onList={onList}
+            onIn={(now) => {
+              onList(now);
+              go({ at: "check" });
+            }}
+          />
+        ) : null}
+        {step.at === "check" ? (
+          list === undefined || toPlace.length === 0 ? (
+            <p role="status">{translateCore("things.assistant.nothing")}</p>
+          ) : (
+            <>
+              {step.ids !== undefined && toPlace.length > 1 && toPlace.every(({ kind }) => kind === "light") ? (
+                <Choices
+                  choices={[
+                    {
+                      label: translateCore("things.flow.severalOne"),
+                      detail: translateCore("things.flow.oneAbout"),
+                      onChoose: () => go({ at: "place", ids: toPlace.map(({ id }) => id) }),
+                    },
+                  ]}
+                />
+              ) : null}
+              <CheckThings waiting={toPlace} list={list} askThings={askThings} onBrought={brought} onLater={onClose} />
+            </>
+          )
+        ) : null}
+        {step.at === "plugs" && list !== undefined ? (
+          <CheckPlugs
+            ids={step.ids}
+            list={list}
+            askThings={askThings}
+            onSaid={(now) => {
+              if (now !== undefined) onList(now);
+              allBrought(now?.things ?? things, step.ids);
+            }}
+          />
         ) : null}
         {step.at === "place" ? (
           <ThingPlace
@@ -471,12 +496,10 @@ export function AddThing({
             things={step.ids.map((id) => thingOf(id) ?? { id, kind: "light", state: "unknown", has: [] })}
             list={list}
             askThings={askThings}
-            onPlaced={(now) => placed(now, step)}
+            onPlaced={(now) => placed(now, step.ids)}
           />
         ) : null}
-        {step.at === "holds" ? (
-          <ThingHolds id={step.id} askThings={askThings} onSaid={(now) => placed(now, { ...step, ids: [step.id] })} />
-        ) : null}
+        {step.at === "holds" ? <ThingHolds id={step.id} askThings={askThings} onSaid={(now) => placed(now, [step.id])} /> : null}
         {step.at === "remember" ? (
           <ThingRemember
             ids={step.meters}
@@ -484,17 +507,12 @@ export function AddThing({
             askThings={askThings}
             onSaid={(now) => {
               if (now !== undefined) onList(now);
-              onward(step);
+              go({ at: "yours", ids: step.ids });
             }}
           />
         ) : null}
         {step.at === "yours" ? (
-          <Yours
-            things={step.ids.map(thingOf).filter((one) => one !== undefined)}
-            isSensor={step.ids.length > 0}
-            isFirst={isFirst}
-            askThings={askThings}
-          >
+          <Yours things={step.ids.map(thingOf).filter((one) => one !== undefined)} isFirst={isFirst} askThings={askThings}>
             <Button variant="ghost" onClick={() => void ready()}>
               {translateCore("things.flow.another")}
             </Button>
@@ -803,14 +821,11 @@ function Which({
 /** What came is in the home: a switch to try it, a sentence to say, and with the first of them what a backup holds now. */
 function Yours({
   things,
-  isSensor,
   isFirst,
   askThings,
   children,
 }: {
   readonly things: readonly ThingNow[];
-  /** What came is with the sensors where it is not among `things`. */
-  readonly isSensor: boolean;
   readonly isFirst: boolean;
   readonly askThings: AskThings;
   readonly children: ReactNode;
@@ -837,7 +852,8 @@ function Yours({
   };
   return (
     <>
-      {first === undefined ? <p>{translateCore(isSensor ? "things.flow.senses" : "things.flow.noThings")}</p> : null}
+      {first === undefined ? <p>{translateCore("things.flow.noThings")}</p> : null}
+      {first?.kind === "sensor" ? <p>{translateCore("things.flow.senses")}</p> : null}
       {canSwitch ? (
         <>
           <SwitchField label={name} on={on} disabled={busy} onToggle={() => void toggle()} />

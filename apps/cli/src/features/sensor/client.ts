@@ -1,18 +1,5 @@
 import { readFile } from "node:fs/promises";
 
-import {
-  DEFAULT_HOME_ASSISTANT_TOKEN_REF,
-  HOME_ASSISTANT_ENTITY_PATTERN,
-  type HomeAssistantSourceConfig,
-  homeAssistantUrlProblem,
-  MQTT_PREFIX_PATTERN,
-  type MqttSourceConfig,
-  mqttUrlProblem,
-  SENSOR_SOURCE_ADAPTERS,
-  SENSOR_SOURCE_ENTITIES_MAX,
-  type SensorSourceAdapter,
-  type SensorSources,
-} from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { LearnedShift } from "@tavi/sensors";
 
@@ -20,14 +7,12 @@ import { EXIT } from "../../cli/exit.js";
 import { attachToOwner } from "../../cli/owner.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
-import { listCredentialRefs } from "../credentials/store.js";
 import { readAllDeviceDecisions } from "../device/decisions.js";
 import { deviceNow } from "../device/device-time.js";
 import { deviceStateDirectoryOf } from "../device/state.js";
 import { parseAdoptedShifts, readLearned, relearn, writeLearned, type LearnedFile, type RelearnResult } from "../device/learned.js";
 import { homeCommand } from "./home.js";
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
-import { readSensorSetting, saveSensorSetting } from "./setting.js";
 
 /** One statement of what was learned, as `review` lists it. */
 interface SensorStatement {
@@ -40,7 +25,7 @@ interface SensorStatement {
 }
 
 /**
- * `tavi sensor review|report|source|place|unplace|room|home`. The time is the device's: real, unless an owner started with `--simulate` stepped
+ * `tavi sensor review|report|place|unplace|room|home`. The time is the device's: real, unless an owner started with `--simulate` stepped
  * its clock, when a reset is stamped in that stepped time, as the decisions it hides were.
  */
 export async function sensorCliCommand(
@@ -49,8 +34,6 @@ export async function sensorCliCommand(
   now: () => Date = () => deviceNow(deviceStateDirectoryOf(options)),
 ): Promise<number> {
   switch (options.action) {
-    case "source":
-      return await sourceCommand(options, io);
     case "report":
       return await reportCommand(options, io, now);
     case "review":
@@ -58,125 +41,6 @@ export async function sensorCliCommand(
     default:
       return await homeCommand(options, io);
   }
-}
-
-type SourceConfig = HomeAssistantSourceConfig | MqttSourceConfig;
-
-/** The credential a source's secret is kept under, when it has one. */
-const secretRefOf = (config: SourceConfig): string | undefined =>
-  "tokenRef" in config ? config.tokenRef : "passwordRef" in config ? config.passwordRef : undefined;
-
-/** What each adapter's address must be, and what each of its sensors is named by, for `source add`. */
-const ADAPTER_CHECKS: Readonly<
-  Record<SensorSourceAdapter, { address: string; problem: (url: string) => string | undefined; entity: RegExp; example: string }>
-> = {
-  "home-assistant": {
-    address: "a Home Assistant address",
-    problem: homeAssistantUrlProblem,
-    entity: HOME_ASSISTANT_ENTITY_PATTERN,
-    example: "an entity id, such as binary_sensor.front_door",
-  },
-  mqtt: {
-    address: "an MQTT broker's address",
-    problem: mqttUrlProblem,
-    entity: HOME_ASSISTANT_ENTITY_PATTERN,
-    example: "an entity id, such as binary_sensor.front_door",
-  },
-};
-
-/** One home system's line, as `source list` prints it. */
-const sourceLine = (adapter: string, config: SourceConfig): string => {
-  const secret = secretRefOf(config);
-  const user = "username" in config && config.username !== undefined ? `user ${config.username}, ` : "";
-  const details =
-    secret === undefined
-      ? user === ""
-        ? ""
-        : ` (${user.slice(0, -2)})`
-      : ` (${user}${"tokenRef" in config ? "token" : "password"}: ${secret})`;
-  return `${adapter} ${config.url}${details}\n${config.entities.map((entity) => `  ${entity}\n`).join("")}`;
-};
-
-/** `tavi sensor source add|list|remove`: the home systems the owner reads, kept in `sensor.sources`. */
-async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
-  const read = await readSensorSetting(options.dataDirectory, "sensor.sources", io);
-  if (read.code !== EXIT.ok) return read.code;
-  const current = read.value ?? {};
-  if (options.sourceVerb === "list") {
-    if (options.format === "json") io.stdout(`${JSON.stringify(current, null, 2)}\n`);
-    else {
-      const lines = SENSOR_SOURCE_ADAPTERS.flatMap((adapter) => {
-        const config = current[adapter];
-        return config === undefined ? [] : [sourceLine(adapter, config)];
-      });
-      io.stdout(lines.length === 0 ? "No home system is read. Add one with tavi sensor source add home-assistant.\n" : lines.join(""));
-    }
-    return EXIT.ok;
-  }
-  const adapter = options.adapter ?? "home-assistant";
-  let next: SensorSources;
-  if (options.sourceVerb === "add") {
-    const url = options.url ?? "";
-    const check = ADAPTER_CHECKS[adapter];
-    const problem = check.problem(url);
-    if (problem !== undefined) {
-      io.stderr(`sensor source add: ${JSON.stringify(url)} is not ${check.address}: ${problem}\n`);
-      return EXIT.usage;
-    }
-    if (options.discoveryPrefix !== undefined && !MQTT_PREFIX_PATTERN.test(options.discoveryPrefix)) {
-      io.stderr(`sensor source add: ${JSON.stringify(options.discoveryPrefix)} is not a discovery prefix: one topic level, no wildcards\n`);
-      return EXIT.usage;
-    }
-    const entities = [...new Set(options.entities ?? [])];
-    const wrong = entities.find((entity) => !check.entity.test(entity));
-    if (wrong !== undefined) {
-      io.stderr(`sensor source add: ${JSON.stringify(wrong)} is not ${check.example}\n`);
-      return EXIT.usage;
-    }
-    if (entities.length > SENSOR_SOURCE_ENTITIES_MAX) {
-      io.stderr(`sensor source add: at most ${String(SENSOR_SOURCE_ENTITIES_MAX)} entities\n`);
-      return EXIT.usage;
-    }
-    const address = url.replace(/\/+$/, "");
-    if (adapter === "mqtt")
-      next = {
-        ...current,
-        mqtt: {
-          url: address,
-          entities,
-          ...definedOnly({ username: options.username, passwordRef: options.passwordRef, discoveryPrefix: options.discoveryPrefix }),
-        },
-      };
-    else
-      next = { ...current, "home-assistant": { url: address, entities, tokenRef: options.tokenRef ?? DEFAULT_HOME_ASSISTANT_TOKEN_REF } };
-  } else {
-    if (current[adapter] === undefined) {
-      io.stdout(`${adapter} was not read.\n`);
-      return EXIT.ok;
-    }
-    next = { ...current };
-    delete next[adapter];
-  }
-  const code = await saveSensorSetting(options.dataDirectory, "sensor.sources", next, read.revision, io);
-  if (code !== EXIT.ok) return code;
-  const added = next[adapter];
-  if (options.format === "json") io.stdout(`${JSON.stringify(next, null, 2)}\n`);
-  else if (added === undefined) io.stdout(`Stopped reading ${adapter}.\n`);
-  else {
-    io.stdout(`Reading ${String(added.entities.length)} entities from ${adapter} at ${added.url}.\n`);
-    const secret = secretRefOf(added);
-    const stored =
-      secret === undefined ||
-      (await listCredentialRefs(options.dataDirectory).then(
-        (listing) => listing.valid.includes(secret),
-        () => true,
-      ));
-    if (!stored)
-      io.stdout(
-        `Store its ${"tokenRef" in added ? "long-lived access token" : "password"}: tavi credentials set ${secret} --file <path>\n`,
-      );
-  }
-  return EXIT.ok;
 }
 
 /** What each reported kind's `on` is called in its data. */

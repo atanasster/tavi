@@ -49,8 +49,7 @@ export const plugins = {
   "plugins.catalog.tavi.gmail": "Каналът Gmail: пощата ти, четена и с чернови, с твое одобрение.",
   "plugins.catalog.tavi.flights":
     "travel.flights_search: търсене на полети през публичния MCP сървър на Kiwi.com, преди браузъра, с връзки към Google Flights и Kayak.",
-  "plugins.catalog.tavi.sensors":
-    "Сензорите в дома: какво казва Home Assistant за изброените от теб обекти, прочетено в това, което Tavi знае за стаята, и в пулса.",
+  "plugins.catalog.tavi.sensors": "Home Assistant и MQTT брокерът на дома ти: лампите, контактите и сензорите, които идват през тях.",
   "plugins.catalog.tavi.browser":
     "Браузърът на агента и инструментите му browser.*. Изключен, агентът няма браузър от следващото пускане; друг браузър може да се вгради само при сглобяването на Tavi, никога с плъгин.",
   "plugins.catalog.tavi.pdf":
@@ -132,8 +131,8 @@ export const plugins = {
   "plugins.words.tavi.flights.does": "Търси полети, с връзки към Google Flights и Kayak.",
   "plugins.words.tavi.flights.stops": "Търсенето на полети го няма. Пак мога да погледна в интернет.",
   "plugins.words.tavi.sensors.name": "Домашни сензори",
-  "plugins.words.tavi.sensors.does": "Чете домашните сензори, които си изброил.",
-  "plugins.words.tavi.sensors.stops": "Вече не знам какво показват сензорите у дома.",
+  "plugins.words.tavi.sensors.does": "Довежда каквото имат Home Assistant и MQTT брокерът у дома.",
+  "plugins.words.tavi.sensors.stops": "Това, което идва от Home Assistant или MQTT брокер, вече не се включва и не се чете.",
   "plugins.words.tavi.browser.name": "Браузър",
   "plugins.words.tavi.browser.does": "Отваря уеб страници и работи с тях.",
   "plugins.words.tavi.browser.stops": "Нямам браузър: мога само да търся и да чета страници като текст.",

@@ -378,7 +378,7 @@ describe("composition runs approved plugins and nothing else", () => {
           "tavi.memory",
           "tavi.browserview",
           "tavi.guard",
-          // The home systems' sensor sources, started by an owner that has one configured.
+          // A home's own Home Assistant and broker, heard by an owner whose home has one.
           "tavi.sensors",
           // Desktop control, off until enabled.
           "tavi.desktop",

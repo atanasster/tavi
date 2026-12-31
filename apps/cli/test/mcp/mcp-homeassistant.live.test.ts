@@ -157,7 +157,7 @@ describe.skipIf(secretsFile === undefined)("Home Assistant (live)", () => {
     await exposeToAssist(ha, token, [`script.${movie}`]);
     const drift = await runtime.mcp.checkDrift("mcp.home");
     lines.push(`after exposing it to Assist: ${JSON.stringify(drift ?? "no drift")}`);
-    expect(drift?.added).toEqual([`script__${movie}`]);
+    expect(drift?.added).toEqual([`mcp.home.script_${movie}`]);
     expect(runtime.tools.get(`mcp.home.script_${movie}`)).toBeUndefined();
     // An entity newly exposed adds no tool (tools are intents and scripts): no drift.
     await exposeToAssist(ha, token, ["input_boolean.hallway_on"]);

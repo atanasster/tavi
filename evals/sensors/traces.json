@@ -79,7 +79,7 @@
           "atMs": 30050000,
           "localHour": 17,
           "kind": "safety.smoke",
-          "source": "ha:binary_sensor.kitchen_smoke",
+          "source": "ha:home/kitchen_smoke",
           "wanted": true
         }
       ]
@@ -133,14 +133,14 @@
           "atMs": 14500000,
           "localHour": 23,
           "kind": "safety.co",
-          "source": "ha:binary_sensor.hall_co",
+          "source": "ha:home/hall_co",
           "wanted": true
         },
         {
           "atMs": 14510000,
           "localHour": 23,
           "kind": "safety.co",
-          "source": "ha:binary_sensor.hall_co",
+          "source": "ha:home/hall_co",
           "wanted": false
         }
       ]

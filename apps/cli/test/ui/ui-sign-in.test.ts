@@ -105,12 +105,14 @@ const openTab = async (bridge: UiBridge, { cookie, secret }: Auth, sessionId: st
 interface Dialled {
   /** It is told of no end. */
   readonly deaf?: boolean;
+  /** Told of all that is asked of the owner. */
+  readonly heard?: (command: string, payload: unknown) => void;
   /** Answers a `sign-in` request in the owner's place, or holds it back; nothing, the owner answers. */
   readonly instead?: (action: string, asking: () => Promise<ClientResponse>) => Promise<ClientResponse> | undefined;
 }
 
 /** The bridge's connection to the owner, with what it asks of `sign-in` noted. */
-function watchedDialer(directory: string, { deaf = false, instead }: Dialled = {}) {
+function watchedDialer(directory: string, { deaf = false, instead, heard }: Dialled = {}) {
   const asked: string[] = [];
   const dial = async (): Promise<Connection | undefined> => {
     const connection = await discoveryDialer(directory)();
@@ -123,6 +125,7 @@ function watchedDialer(directory: string, { deaf = false, instead }: Dialled = {
       ...(deaf ? { onSignInEnded: () => () => undefined } : {}),
       request: async (command: string, payload: unknown, id: string, options?: RequestOptions) => {
         const asking = async (): Promise<ClientResponse> => await connection.request(command, payload, id, options);
+        heard?.(command, payload);
         if (command !== "sign-in") return await asking();
         const { action } = payload as { action: string };
         asked.push(action);
@@ -181,6 +184,26 @@ describe("the phone app", () => {
     const other = await bridgeOf(directory);
     const cookie = app.cookie.replace(String(bridge.port), String(other.port));
     expect((await post(other, UI_ASK_PATH, LIST, { ...held(app), cookie })).status).toBe(401);
+  });
+
+  it("a sign-in that it begins at another site comes back to the server's own page, which it need not know", async () => {
+    const { directory } = await hub();
+    const asked: unknown[] = [];
+    const { dial } = watchedDialer(directory, { heard: (command, payload) => void (command === "things" && asked.push(payload)) });
+    const bridge = await bridgeOf(directory, { dial });
+    const app = await signIn(bridge);
+    const connect = { action: "connect", url: "http://ha.local:8123" };
+    for (const origin of ["", "https://elsewhere.example"])
+      await post(
+        bridge,
+        UI_ASK_PATH,
+        { command: "things", payload: { ...connect, origin } },
+        { cookie: app.cookie, [UI_SECRET_HEADER]: app.secret },
+      );
+    expect(asked).toEqual([
+      { ...connect, origin: bridge.origin },
+      { ...connect, origin: bridge.origin },
+    ]);
   });
 
   it("is told apart from nobody when no owner can be asked", async () => {

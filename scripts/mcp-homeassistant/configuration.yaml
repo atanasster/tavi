@@ -14,6 +14,10 @@ input_boolean:
   hallway_on: { name: Hallway on }
   kitchen_on: { name: Kitchen on }
   front_door_locked: { name: Front door locked, initial: true }
+input_number:
+  kitchen_brightness: { name: Kitchen brightness, min: 0, max: 255, initial: 128 }
+# Its power strips have sockets that switch and say what they draw.
+kitchen_sink:
 template:
   - light:
       - name: Hallway light
@@ -26,6 +30,12 @@ template:
         state: "{{ is_state('input_boolean.kitchen_on', 'on') }}"
         turn_on: { action: input_boolean.turn_on, target: { entity_id: input_boolean.kitchen_on } }
         turn_off: { action: input_boolean.turn_off, target: { entity_id: input_boolean.kitchen_on } }
+        level: "{{ states('input_number.kitchen_brightness') | int }}"
+        set_level:
+          - { action: input_boolean.turn_on, target: { entity_id: input_boolean.kitchen_on } }
+          - action: input_number.set_value
+            target: { entity_id: input_number.kitchen_brightness }
+            data: { value: "{{ brightness }}" }
     lock:
       - name: Front door
         unique_id: tavi_front_door

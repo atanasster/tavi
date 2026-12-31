@@ -86,7 +86,16 @@ export async function leaveMatter(
       const there = new Set<string>();
       const nothing = (): void => undefined;
       const hears: ThingHears = {
-        ...{ value: nothing, senses: nothing, pressed: nothing, gone: nothing, away: nothing, down: nothing, back: nothing },
+        ...{
+          value: nothing,
+          senses: nothing,
+          pressed: nothing,
+          gone: nothing,
+          away: nothing,
+          unsure: nothing,
+          down: nothing,
+          back: nothing,
+        },
         thing: ({ id, there: isThere }) => void (isThere && there.add(id.split("-")[0] ?? id)),
       };
       const ran = provider.start(hears, over.signal);

@@ -138,9 +138,9 @@ describe("what a screen shows of it", () => {
   it("asks the home's own sensors of all else", async () => {
     const home = homeWith(plug(1));
     const { heard, ledger } = await metered(home);
-    ledger.now("ha:sensor.kitchen", "temperature");
+    ledger.now("ha:home/kitchen", "temperature");
     ledger.now(sensorIn(home), HOME_POWER);
-    expect(heard).toEqual(["ha:sensor.kitchen"]);
+    expect(heard).toEqual(["ha:home/kitchen"]);
   });
 });
 

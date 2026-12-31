@@ -189,6 +189,8 @@ export interface ThingDescription {
   /** What its maker or another system calls it: text of somebody else's, until a person gives it a name. */
   readonly title?: string;
   readonly maker?: string;
+  /** The room that another system has it in: a first guess, and somebody else's text too. */
+  readonly area?: string;
   readonly has: readonly ThingHas[];
   readonly reads?: readonly ThingReads[];
   /** The part that says how full its battery is. */
@@ -246,10 +248,12 @@ export interface ThingHears {
     value: ThingValue<Trait>,
     ageMs?: number,
   ) => void;
-  /** What a part senses is so now, and was `ageMs` ago where that is known. */
-  readonly senses: (of: { readonly id: string; readonly part: string }, fact: HomeSensorFact, ageMs?: number) => void;
-  /** Somebody pressed it: over before anything of it could be read. */
-  readonly pressed: (of: { readonly id: string; readonly part: string }) => void;
+  /** What a part senses is so now, and was `ageMs` ago where that is known; and for how long it has been so. */
+  readonly senses: (of: { readonly id: string; readonly part: string }, fact: HomeSensorFact, ageMs?: number, sinceMs?: number) => void;
+  /** A part does not know how it is or what is drawn, while its thing answers: what it said last is so no more. */
+  readonly unsure: (of: { readonly id: string; readonly part: string }) => void;
+  /** Somebody pressed it: over before anything of it could be read. `isDoorbell`: they stand at the door. */
+  readonly pressed: (of: { readonly id: string; readonly part: string; readonly isDoorbell?: true }) => void;
   /** It does not answer any more: a bulb switched off at the wall. */
   readonly away: (id: string) => void;
   /** It was taken out where it came from. */

@@ -57,6 +57,13 @@ export interface McpPreset extends PresetRules {
    * keeps one of them, so adding the other switches the server already added, never adds a second.
    */
   readonly wayInto?: string;
+  /** What of it gives way while the home's own things come from the same system: Tavi switches them itself then. */
+  readonly besideHome?: {
+    /** These are not offered at all. */
+    readonly hides: (tool: string) => boolean;
+    /** Why this call is not made, and what to do in place of it. */
+    readonly refuses: (tool: string, input: unknown) => string | undefined;
+  };
 }
 
 const PRESETS: Readonly<Partial<Record<McpPresetId, McpPreset>>> = {

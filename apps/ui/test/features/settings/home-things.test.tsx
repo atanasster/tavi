@@ -182,6 +182,9 @@ describe("a new light, from its box", () => {
     await one.inDialog("Next");
     expect(one.dialog().textContent).toContain(CORE_CANVAS_EN["things.flow.senses"]);
     expect(one.dialog().querySelector('[role="switch"]')).toBeNull();
+    // Its row is among those of its room, where it can be renamed and taken out.
+    await one.inDialog("Done");
+    expect(one.view.textContent).toContain("HallHall sensorSensor");
   });
 
   it("says where a code is, and what becomes of one that has none", async () => {
@@ -243,6 +246,14 @@ describe("where it can go wrong", () => {
     expect(one.dialog().textContent).toContain(CORE_CANVAS_EN[`things.check.${failed}.do`]);
     await one.inDialog("Check again");
     expect(one.title()).toBe("Is it new?");
+  });
+
+  it("offers Home Assistant where this computer itself can add nothing", async () => {
+    const one = await page({ unchecked: "Nothing here keeps it running" });
+    await one.openAdd();
+    expect(one.dialog().textContent).toContain("Nothing here keeps it running");
+    await one.inDialog("Home Assistant");
+    expect(one.dialog().textContent).toContain("Bring your lights and plugs into Tavi.");
   });
 
   it.each(THING_ADD_FAILS)("names what is likely, and goes on from there: %s", async (why) => {
@@ -344,31 +355,53 @@ describe("where it can go wrong", () => {
   });
 
   it("a name that is there already is of one light, or of two", async () => {
-    const one = await page({
-      things: [thing("a", { name: "Sofa lamp", room: "Hall" })],
-      comes: [thing("b", { isNew: true }), thing("c", { isNew: true })],
+    const one = await page({ things: [thing("a", { name: "Sofa lamp", room: "Hall" }), thing("b", { isNew: true })] });
+    await one.press("Say where it is: Light");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(one.view.querySelector("dialog")).not.toBeNull();
     });
-    await addNew(one);
-    await pass();
-    expect(one.title()).toBe("It brought 2 things");
-    await one.press("Say where it is: Light 1");
+    await one.inDialog("Yes, this one");
     await one.type("room", "Hall");
     await one.type("name", "Sofa lamp");
     await one.inDialog("Next");
     expect(document.activeElement?.textContent).toContain("Sofa lamp, twice?");
     await one.choose("They are two");
     expect(document.activeElement?.getAttribute("name")).toBe("name");
-    await one.type("name", "Shelf");
-    await one.inDialog("Next");
-    // The other is still to be placed.
-    await one.press("Say where it is: Light 1");
-    await one.type("room", "Hall");
     await one.type("name", "Sofa lamp");
     await one.inDialog("Next");
     await one.choose("They are one light");
-    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "c", name: "Sofa lamp", room: "Hall", together: true });
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "b", name: "Sofa lamp", room: "Hall", together: true });
     await one.inDialog("Done");
     expect(one.view.textContent).toContain("2 together");
+  });
+
+  it("several that came are one list: a tick and a room each, and what is left waits", async () => {
+    const one = await page({
+      comes: [thing("a", { isNew: true }), thing("b", { isNew: true, name: "Shelf" }), thing("c", { isNew: true })],
+    });
+    await addNew(one);
+    await pass();
+    expect(one.title()).toBe("It brought 3 things");
+    const ticks = () => [...one.dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(ticks().map(({ checked }) => checked)).toEqual([true, true, true]);
+    await clickSettled(ticks()[2]);
+    const roomOf = (name: string) => one.dialog().querySelector(`input[aria-label="Its room here: ${name}"]`);
+    await fill(roomOf("Light"), "Hall");
+    await fill(roomOf("Shelf"), "Attic");
+    // Its name was given by somebody; the other has that of its kind, in its room.
+    expect(one.dialog().textContent).toContain("A new room");
+    await one.inDialog("Bring 2 things");
+    expect(one.state.asked.at(-1)).toEqual({
+      action: "change-all",
+      things: [
+        { id: "a", room: "Hall", name: "Hall light" },
+        { id: "b", room: "Attic" },
+      ],
+    });
+    expect(one.title()).toBe("It is yours");
+    await one.inDialog("Done");
+    expect(one.view.querySelector('button[aria-label="Say where it is: Light"]')).not.toBeNull();
   });
 
   it("all that came can be one light at once", async () => {
@@ -608,5 +641,143 @@ describe("what the home draws", () => {
     expect(one.title()).toBe("Delete what is remembered of it?");
     await one.inDialog("Delete");
     expect(one.state.things.map(({ remember }) => remember)).toEqual(["month", "month"]);
+  });
+});
+
+describe("the home's Home Assistant", () => {
+  const [HALL, KITCHEN] = ["hall", "Kitchen"];
+  const comes = () => [
+    thing("ha:home/1", { name: "Ceiling", foreign: true, area: HALL, isNew: true }),
+    thing("ha:home/2", {
+      name: "Heater",
+      foreign: true,
+      area: KITCHEN,
+      isNew: true,
+      kind: "plug",
+      has: [{ part: "1", trait: "power", value: 4 }],
+    }),
+    thing("ha:home/3", { name: "Attic motion", foreign: true, isNew: true, kind: "sensor", has: [] }),
+  ];
+  const opened = async (given: Parameters<typeof page>[0] = {}) => {
+    const windows = vi.spyOn(window, "open").mockReturnValue(null);
+    const one = await page({ comes: comes(), systems: [{ url: "http://10.0.0.2:8123" }], ...given });
+    return { ...one, windows, address: () => one.dialog().querySelector<HTMLInputElement>('input[name="address"]')?.value };
+  };
+
+  it("lets Tavi in on its own page, and brings what is ticked into its rooms and plugs at once", async () => {
+    const one = await opened();
+    await one.openAdd();
+    expect(one.dialog().textContent).toContain("Found on your network");
+    await one.choose("Home Assistant");
+    expect(one.dialog().textContent).toContain("They stay in Home Assistant and keep working there.");
+    expect(one.address()).toBe("http://10.0.0.2:8123");
+    await one.inDialog("Sign in to Home Assistant");
+    expect(one.state.asked.at(-1)).toEqual({ action: "connect", url: "http://10.0.0.2:8123", origin: window.location.origin });
+    expect(one.windows.mock.calls.at(-1)?.[0]).toBe("http://10.0.0.2:8123/auth/authorize");
+    // Where the browser opened none, there is the link.
+    expect(one.dialog().querySelector("a")?.href).toBe("http://10.0.0.2:8123/auth/authorize");
+    await pass(3);
+    expect(one.title()).toBe("Check the list");
+    const rooms = [...one.dialog().querySelectorAll<HTMLInputElement>('input[aria-label^="Its room here"]')].map(({ value }) => value);
+    // The room here that is called so; what stands in none there is left until somebody ticks it.
+    expect(rooms).toEqual(["Hall", "Kitchen"]);
+    await one.inDialog("Bring 2 things");
+    expect(one.state.asked.at(-1)).toEqual({
+      action: "change-all",
+      things: [
+        { id: "ha:home/1", room: "Hall" },
+        { id: "ha:home/2", room: "Kitchen" },
+      ],
+    });
+    expect(one.title()).toBe("What is plugged in?");
+    const [holds, remember] = one.dialog().querySelectorAll("button[data-value]");
+    await pick(holds ?? null, "heater");
+    await pick(remember ?? null, "month");
+    await one.inDialog("Next");
+    expect(one.state.asked.at(-1)).toEqual({
+      action: "change-all",
+      things: [{ id: "ha:home/2", holds: "heater", remember: "month" }],
+    });
+    expect(one.title()).toBe("It is yours");
+    await one.inDialog("Done");
+    expect(one.view.textContent).toContain("Attic motion");
+  });
+
+  it("says who said no, and what was typed wrong", async () => {
+    const one = await opened({ systems: [], connects: [{ how: "failed", why: "refused" }] });
+    await one.openAdd();
+    await one.choose("Home Assistant");
+    await one.type("address", "my house");
+    await one.inDialog("Sign in to Home Assistant");
+    expect(one.dialog().textContent).toContain("That is not the address of a Home Assistant");
+    expect(one.windows).not.toHaveBeenCalled();
+    await one.type("address", "http://ha.local:8123");
+    await one.inDialog("Sign in to Home Assistant");
+    await pass();
+    expect(one.dialog().textContent).toContain("You did not let Tavi in. Nothing was changed.");
+    expect(one.address()).toBe("http://ha.local:8123");
+  });
+
+  it("goes back to the address where a person meant another one", async () => {
+    const one = await opened({ connects: [{ how: "waiting" }] });
+    await one.openAdd();
+    await one.choose("Home Assistant");
+    await one.inDialog("Sign in to Home Assistant");
+    expect(one.address()).toBeUndefined();
+    await one.inDialog("Another address");
+    await one.type("address", "http://ha.local:8123");
+    await one.inDialog("Sign in to Home Assistant");
+    expect(one.state.asked.at(-1)).toMatchObject({ action: "connect", url: "http://ha.local:8123" });
+  });
+
+  it("asks for the room of what measures one before anything is sent, and lets only a light say which it is", async () => {
+    const one = await opened({
+      blinks: false,
+      comes: [
+        thing("ha:home/1", { name: "Lamp", foreign: true, isNew: true }),
+        thing("ha:home/2", { name: "Warmth", foreign: true, isNew: true, kind: "sensor", has: [], needsRoom: true }),
+      ],
+    });
+    await one.openAdd();
+    await one.choose("Home Assistant");
+    await one.inDialog("Sign in to Home Assistant");
+    await pass(3);
+    const labelled = (label: string) => one.dialog().querySelector<HTMLElement>(`[aria-label="${label}"]`);
+    expect(labelled("Blink it: Warmth")).toBeNull();
+    await clickSettled(labelled("Blink it: Lamp"));
+    expect(one.dialog().textContent).toContain("It cannot show which one it is, or did not answer.");
+    const [lamp, warmth] = one.dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect([lamp?.checked, warmth?.checked]).toEqual([true, false]);
+    await clickSettled(warmth);
+    const asked = one.state.asked.length;
+    await one.inDialog("Bring 2 things");
+    expect(one.state.asked).toHaveLength(asked);
+    expect(one.dialog().textContent).toContain("It measures the room it is in: say which that is");
+    const room = labelled("Its room here: Warmth");
+    expect(document.activeElement).toBe(room);
+    expect(room?.getAttribute("aria-invalid")).toBe("true");
+    await fill(room, "Attic");
+    await one.inDialog("Bring 2 things");
+    expect(one.state.asked.at(-1)).toMatchObject({
+      action: "change-all",
+      things: [{ id: "ha:home/1" }, { id: "ha:home/2", room: "Attic" }],
+    });
+  });
+
+  it("is on the list with how it is, signed in at again, and let go of", async () => {
+    const there = { ...thing("ha:home/1", { name: "Ceiling", room: "Hall" }) };
+    const one = await opened({ things: [there], homeAssistant: { url: "http://ha.local:8123", how: "signedOut" }, comes: [] });
+    expect(one.view.textContent).toContain("Lets Tavi in no more. Sign in there again");
+    await one.press("Open Home Assistant");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(one.view.querySelector("dialog")).not.toBeNull();
+    });
+    expect(one.address()).toBe("http://ha.local:8123");
+    await one.inDialog("Disconnect");
+    expect(one.dialog().textContent).toContain("In Home Assistant they stay as they are.");
+    await one.inDialog("Disconnect");
+    expect(one.state.asked.at(-1)).toEqual({ action: "disconnect" });
+    expect(one.view.textContent).not.toContain("Ceiling");
   });
 });

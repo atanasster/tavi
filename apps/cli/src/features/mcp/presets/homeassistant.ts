@@ -1,6 +1,7 @@
 import type { McpArgFloor, RiskLevel, ToolEffect } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
+import { THINGS_SET_TOOL_ID } from "../../things/ids.js";
 import type { McpPreset } from "./index.js";
 
 /**
@@ -57,6 +58,9 @@ const TURN_FLOOR: McpArgFloor = {
   identify: ["domain", "device_class"],
   safe: [...HOMEASSISTANT_SAFE_DOMAINS, ...HOMEASSISTANT_SAFE_DEVICE_CLASSES],
 };
+
+/** What the home's own things are in Home Assistant: `home.set` switches them, by its own rules of who may. */
+const THINGS_DOMAINS: ReadonlySet<unknown> = new Set(["light", "switch"]);
 
 /** A tool's intent or script name, without Home Assistant's `<api>__` prefix. */
 const baseName = (name: string): string => name.slice(name.lastIndexOf("__") + 2);
@@ -118,6 +122,16 @@ export function homeAssistantPreset(t: CoreT = coreEnglish): McpPreset {
       if (REVIEWED_WRITES.has(intent) && !tool.name.startsWith("script__")) return undefined;
       // A script runs whatever it was written to; an intent not reviewed here may reach a cover, a valve or a lock.
       return { minRisk: "critical" };
+    },
+    besideHome: {
+      hides: (tool) => baseName(tool) === "HassLightSet",
+      refuses: (tool, input) => {
+        if (!TARGETING_INTENTS.has(baseName(tool))) return undefined;
+        const said = (input as { readonly domain?: unknown } | undefined)?.domain;
+        const domains = [said ?? []].flat();
+        if (domains.length > 0 && !domains.some((domain) => THINGS_DOMAINS.has(domain))) return undefined;
+        return `the lights, plugs and switches of this home are switched with ${THINGS_SET_TOOL_ID}; for anything else here, name its domain`;
+      },
     },
   };
 }

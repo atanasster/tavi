@@ -13,6 +13,8 @@ use [`tavi home`](CLI.md#tavi-home) in the terminal. The same list of rooms hold
 - [When Tavi asks first](#when-tavi-asks-first)
 - [What it draws](#what-it-draws)
 - [Who may switch what](#who-may-switch-what)
+- [Home Assistant](#home-assistant)
+- [An MQTT broker](#an-mqtt-broker)
 - [A Matter server you run already](#a-matter-server-you-run-already)
 - [Its keys](#its-keys)
 
@@ -204,6 +206,53 @@ says, to whoever asks it, what the home and each thing draw and used.
 | A member, a contact, a group chat | Nothing | Nothing |
 
 In a home of one person, their devices may switch what they may.
+
+## Home Assistant
+
+What Home Assistant has comes into your home by one sign-in, and stays in Home Assistant:
+
+```bash
+tavi home connect                       # or with its address: http://homeassistant.local:8123
+tavi home bring                         # all that waits, into the rooms that it has there
+tavi doctor
+```
+
+The page and the phone app do the same, with one list to check first
+([Connect Home Assistant](use-cases/run-and-maintain/connect-home-assistant.md)).
+
+- Tavi takes its lights, plugs, switches, meters, thermometers, doors, buttons, alarms and
+  presence sensors. Locks, blinds, thermostats, scenes and scripts are not among them.
+- You sign in on Home Assistant's own page, and Tavi has what that account has. What it is
+  given is a sign-in for that one address, which it keeps in the credential store and gives
+  back when you disconnect; ending it in Home Assistant works too, and the list then says so.
+- What comes waits until it has a room: until then it is switched by nobody and its sensors
+  say nothing to anybody. Later things wait the same way.
+- The names that Home Assistant gives are shown as its own, and are not taken for yours, until
+  you say what a thing is called.
+- A switch in Home Assistant is seen here within the second. Tavi waits for Home Assistant to
+  say that a light did it, as with any other.
+- What it senses informs the home and the heartbeat, at most three alarms an hour, and starts
+  no conversation.
+
+`tavi home remove` of such a thing takes it off your list alone: Home Assistant keeps it.
+`tavi home disconnect` takes them all off, with what is remembered of what they used.
+
+Home Assistant's own MCP server may stay connected for the rest, its scripts and covers; it then
+leaves lights and plugs to Tavi ([MCP.md](MCP.md#home-assistant)).
+
+What hears Home Assistant and a broker is the plugin `tavi.sensors`. With it turned off, the
+list says that they are not listened to, and Home Assistant's own MCP server has its lights
+back: `tavi plugins enable tavi.sensors` turns it on.
+
+## An MQTT broker
+
+With no Home Assistant, `tavi home broker mqtt://192.168.1.20:1883` hears what things say at
+a broker of what they are, in the form that Zigbee2MQTT, ESPHome and Tasmota write for Home
+Assistant. `--username` where it asks who you are, and `--prefix` where they say it under
+another topic than `homeassistant`. Tavi only listens there: sensors, buttons and what a plug
+uses come into the home, and nothing is switched by it. They wait for a place as well, by
+`tavi home place` or on the page. A thing that names no device goes by the topic that its
+config is at. `tavi home broker --forget` ends it.
 
 ## A Matter server you run already
 

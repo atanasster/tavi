@@ -9,6 +9,7 @@ import type { ConnectWaits } from "../features/apps/connect-waits.js";
 import { OAuthFlows, boundAccountOf } from "../features/oauth/flow.js";
 import { OAuthCallbackRouter } from "../features/oauth/core.js";
 import { ChatGptSignIns, chatGptCredentialOf, chatGptHostId } from "../features/onboard/chatgpt.js";
+import { HomeAssistantSignIns } from "../features/things/home-assistant.js";
 import { OAuthBroker } from "../features/oauth/broker.js";
 import { APPS_CALENDAR_SETTING, APPS_MAILBOX_SETTING, parseCalendar, parseMailbox } from "../features/apps/sharing.js";
 import type { ModelsContext } from "./models.js";
@@ -87,7 +88,12 @@ export function composeOauth(composed: ModelsContext) {
     now: () => Date.parse(clock.now()),
     ...(overrides.oauthFetchOverride === undefined ? {} : { fetch: overrides.oauthFetchOverride }),
   });
-  const oauthCallbacks = new OAuthCallbackRouter([mcpHost.oauth.logins, onboardingSignIns], oauthFlows);
+  // The home's own Home Assistant, which a person signs in at for its lights and plugs to come from.
+  const homeSignIns = new HomeAssistantSignIns(
+    () => Date.parse(clock.now()),
+    (message, fields) => logger.warn(message, fields),
+  );
+  const oauthCallbacks = new OAuthCallbackRouter([mcpHost.oauth.logins, onboardingSignIns, homeSignIns], oauthFlows);
   /** Set once the runtime's reload exists: a sign-in that completes opens its connection. */
   const reloadChannelsRef: { current?: (workspaceId: string) => Promise<unknown> } = {};
   /** Set once the workflow exists: an account that signs in settles the connect waits for it. */
@@ -145,6 +151,7 @@ export function composeOauth(composed: ModelsContext) {
   return {
     chatGptSignIns,
     connectWaitsRef,
+    homeSignIns,
     keptChatGpt,
     oauthBroker,
     oauthCallbacks,

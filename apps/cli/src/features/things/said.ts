@@ -1,4 +1,5 @@
 import {
+  homeShowOf,
   isThingTrait,
   plainOf,
   type Home,
@@ -93,12 +94,11 @@ export function toldOf(
   };
 }
 
-/** The home's things as a page and the terminal read them, with those that nobody placed yet. */
-export function listOf(
-  things: HomeThings,
-  home: Home | undefined,
-  { changed, wordedBy }: Pick<ThingsList, "changed" | "wordedBy">,
-): ThingsList {
+/** What a device of the home's own senses is on that device's page. */
+const isOfDevice = ({ id }: HomeThing): boolean => id.startsWith("device:");
+
+/** The home's things as a page and the terminal read them, those that only sense too, with those that nobody placed yet. */
+export function listOf(things: HomeThings, home: Home | undefined, about: Omit<ThingsList, "rooms" | "things" | "down">): ThingsList {
   const nowOf = (
     id: string,
     has: readonly { readonly part: string; readonly trait: ThingTrait; readonly mireds?: readonly [number, number] | undefined }[],
@@ -114,26 +114,29 @@ export function listOf(
     });
   return {
     rooms: (home?.rooms ?? []).map(({ name, also }) => ({ name, ...definedOnly({ also }) })),
-    changed,
-    ...definedOnly({ wordedBy }),
+    ...about,
     down: things.ways().flatMap(({ by, isDown }) => (isDown ? [by] : [])),
     things: [
-      ...(home === undefined ? [] : thingsOf(home)).map((thing): ThingNow => {
-        const { id, kind, name, foreign, room, holds, remember, whole, has } = thing;
-        return {
-          ...{ id, kind, state: things.state(id) },
-          ...definedOnly({ name, foreign, room, holds, remember, whole, maker: things.described(id)?.maker }),
-          has: nowOf(
-            id,
-            has.flatMap(({ part = "", is, mireds }) => (isThingTrait(is) ? [{ part, trait: is, mireds }] : [])),
-          ),
-        };
-      }),
+      ...(home?.things ?? [])
+        .filter((thing) => !isOfDevice(thing))
+        .map((thing): ThingNow => {
+          const { id, kind, name, foreign, room, holds, remember, whole, has } = thing;
+          return {
+            ...{ id, kind, state: things.state(id) },
+            ...definedOnly({ name, foreign, room, holds, remember, whole, maker: things.described(id)?.maker }),
+            has: nowOf(
+              id,
+              has.flatMap(({ part = "", is, mireds }) => (isThingTrait(is) ? [{ part, trait: is, mireds }] : [])),
+            ),
+          };
+        }),
       ...things.brought(home).map(
-        ({ id, kind, title, maker, has }): ThingNow => ({
+        ({ id, kind, title, maker, area, has, reads = [] }): ThingNow => ({
           ...{ id, kind, isNew: true, state: things.state(id) },
           ...(title === undefined ? {} : { name: title, foreign: true }),
-          ...definedOnly({ maker }),
+          ...definedOnly({ maker, area }),
+          // How warm it is means nothing with no room that it is so in.
+          ...(reads.some(({ is }) => homeShowOf(is) === is) ? { needsRoom: true as const } : {}),
           has: nowOf(id, has),
         }),
       ),

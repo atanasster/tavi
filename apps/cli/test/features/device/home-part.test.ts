@@ -269,7 +269,7 @@ describe("a device with two readings of one kind", () => {
       manifest: two,
       home: {
         rooms: [{ id: "r1", name: "Balcony", also: ["Балкон"] }],
-        sensors: [{ sensor: "ha:sensor.a", is: "humidity", room: "Balcony" }],
+        sensors: [{ sensor: "ha:home/a", is: "humidity", room: "Balcony" }],
       },
     });
     await asks({ action: "room", room: "балкон" });
@@ -445,7 +445,7 @@ describe("what measures a sensor of the home now", () => {
 
   it("is the tool that its reading names, and nothing for another home system's, a device that is gone or a reading that names none", async () => {
     expect(await of(SENSOR, manifestOf())).toEqual({ deviceId: "pool", board: null, tool: "dip", maxMs: 5_000 });
-    expect(await of("ha:sensor.pool", manifestOf())).toBeUndefined();
+    expect(await of("ha:home/pool", manifestOf())).toBeUndefined();
     expect(await of("device:pond/deep", manifestOf())).toBeUndefined();
     expect(await of("device:pool/shallow", manifestOf())).toBeUndefined();
     expect(await of(SENSOR, manifestOf({ readings: [reading] }))).toBeUndefined();
