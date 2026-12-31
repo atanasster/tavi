@@ -20,6 +20,7 @@ export * from "./ingress.js";
 export * from "./learn.js";
 export * from "./limits.js";
 export * from "./os/index.js";
+export * from "./power-rules.js";
 export * from "./presence-day.js";
 export * from "./quiet.js";
 export * from "./world-state.js";

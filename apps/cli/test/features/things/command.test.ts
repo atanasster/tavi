@@ -304,6 +304,13 @@ describe("what a meter drew", () => {
     expect(home.now.things.map(({ whole }) => whole)).toEqual([undefined, undefined]);
   });
 
+  it("is put into words by a model that runs elsewhere only where that is said", async () => {
+    const { kept, result } = await house();
+    expect(await result<ThingsList>({ action: "list" })).not.toHaveProperty("wordedBy");
+    kept.wordedBy = { is: "model", name: "a-model" };
+    expect(await result<ThingsList>({ action: "list" })).toMatchObject({ wordedBy: { is: "model", name: "a-model" } });
+  });
+
   it("goes on as that of the one that takes its place", async () => {
     const old = "fake:home/7";
     const { home, kept, moved, result } = await house(homeOf(meter(old, { remember: "year" })));

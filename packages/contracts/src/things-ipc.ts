@@ -127,6 +127,8 @@ export const ThingsListSchema = z.object({
   down: z.array(z.string()),
   /** How many changes chats and boards made since the start: read from a plain sentence, and made by the model. Never the words. */
   changed: z.object({ bySentence: z.number().int().nonnegative(), byModel: z.number().int().nonnegative() }),
+  /** Who puts what is noticed of the home into words: a model that runs somewhere else, or a heartbeat plugin that is given it. */
+  wordedBy: z.object({ is: z.enum(["model", "plugin"]), name: z.string() }).optional(),
 });
 export type ThingsList = z.infer<typeof ThingsListSchema>;
 

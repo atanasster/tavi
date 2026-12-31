@@ -42,6 +42,7 @@ export function thingsOwner({
   others = [],
   isFull = false,
   power = { places: [], rooms: [], things: [] },
+  wordedBy,
 }: {
   things?: ThingNow[];
   rooms?: string[];
@@ -61,6 +62,7 @@ export function thingsOwner({
   /** No more can be placed in the home. */
   isFull?: boolean;
   power?: ThingsPower;
+  wordedBy?: ThingsList["wordedBy"];
 } = {}) {
   const state = {
     things,
@@ -76,6 +78,7 @@ export function thingsOwner({
     things: state.things,
     down: [],
     changed: { bySentence: 0, byModel: 0 },
+    ...(wordedBy === undefined ? {} : { wordedBy }),
   });
   const refused = (code: string, message: string) => ({ ok: false, error: { code, message } });
   const answer = (payload: ThingsPayload): unknown => {

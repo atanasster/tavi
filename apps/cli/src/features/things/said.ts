@@ -94,7 +94,11 @@ export function toldOf(
 }
 
 /** The home's things as a page and the terminal read them, with those that nobody placed yet. */
-export function listOf(things: HomeThings, home: Home | undefined, changed: ThingsList["changed"]): ThingsList {
+export function listOf(
+  things: HomeThings,
+  home: Home | undefined,
+  { changed, wordedBy }: Pick<ThingsList, "changed" | "wordedBy">,
+): ThingsList {
   const nowOf = (
     id: string,
     has: readonly { readonly part: string; readonly trait: ThingTrait; readonly mireds?: readonly [number, number] | undefined }[],
@@ -111,6 +115,7 @@ export function listOf(things: HomeThings, home: Home | undefined, changed: Thin
   return {
     rooms: (home?.rooms ?? []).map(({ name, also }) => ({ name, ...definedOnly({ also }) })),
     changed,
+    ...definedOnly({ wordedBy }),
     down: things.ways().flatMap(({ by, isDown }) => (isDown ? [by] : [])),
     things: [
       ...(home === undefined ? [] : thingsOf(home)).map((thing): ThingNow => {

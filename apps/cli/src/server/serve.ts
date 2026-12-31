@@ -199,6 +199,8 @@ import { createMatterWays, hasMatterServer, type MatterWays } from "../features/
 import { createHomeThings, type HomeThings } from "../features/things/owner.js";
 import { createSensedThings, THING_SENSOR_KINDS, type SensedThings } from "../features/things/sensed.js";
 import { createHomeQuick, type HomeQuick } from "../features/things/quick.js";
+import { POWER_SIGNALS_SOURCE, powerSignalsSource, somebodyIn, type PowerWatch } from "../features/things/power-signals.js";
+import { wordedAway } from "../features/things/worded-by.js";
 import { createHomePower, METERS_QUIET, type HomePower } from "../features/things/power.js";
 import { createRoomPower, withRoomPower, type RoomPower } from "../features/things/room-power.js";
 import { registerThingsTools, type ThingsToolDependencies } from "../features/things/tools.js";
@@ -1125,6 +1127,11 @@ export async function serve(
         if (read.length + faults.length === 0) return undefined;
         return { read, faults, listened: await listenedOf(runtime, state) };
       }),
+      "builtin",
+    );
+    runtime.heartbeat.signals.install(
+      POWER_SIGNALS_SOURCE,
+      powerSignalsSource(async (whose) => await powerWatchOf(runtime, state, whose)),
       "builtin",
     );
     // On an owner with no device, what its sensors say reaches the heartbeat as signals: a device says it itself.
@@ -3197,6 +3204,8 @@ function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () =>
 
 /** The home of the target workspace as it was read last, with all that is in it. */
 const wholeHomes = new WeakMap<TaviRuntime, Home>();
+/** Those whose settings were asked since the start what home there is. */
+const homesRead = new WeakSet<TaviRuntime>();
 /** Why what `caller` asks waits for their password again: nothing, for one who gave it lately, or who is at the host. */
 const unprovenOf =
   (state: DispatchState, caller: Caller) =>
@@ -3338,6 +3347,22 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
 /** What the home draws and drew, by the days of its own time zone. */
 const powerNow = async (runtime: TaviRuntime, workspaceId: string, home: Home | undefined): Promise<ThingsPower> =>
   await homeThingsOf(runtime).power.report(workspaceId, home, await deviceReader(runtime).zoneOf(workspaceId));
+/** What the heartbeat of an admin is told of from what the home draws: it says when somebody is in, and is nobody else's. */
+async function powerWatchOf(
+  runtime: TaviRuntime,
+  state: DispatchState,
+  { workspaceId, principalId }: { readonly workspaceId: string; readonly principalId: string },
+): Promise<PowerWatch | undefined> {
+  if (workspaceId !== state.target.workspaceId) return undefined;
+  // Not as if there were nothing to say: what was said of the home would be taken for over.
+  if (!homesRead.has(runtime)) throw new TaviError("UNAVAILABLE", "the home is not read yet");
+  const home = wholeHomes.get(runtime);
+  if (home === undefined) return undefined;
+  if (!(await mayAdminister(runtime.store, runtime.store.asPort().repositories.people, workspaceId, principalId))) return undefined;
+  const { things, power } = homeThingsOf(runtime);
+  const isSomebodyIn = somebodyIn(placesOf(home).sensors, (sensor) => loadedSensorHub(runtime)?.home.now(sensor, "presence"));
+  return { home, things, drew: power.drew, isSomebodyIn };
+}
 /** Whether a person lets that device show what the rooms draw, always or once it is asked. */
 function letsPower(runtime: TaviRuntime, deviceId: string): boolean {
   const device = runtime.devices.get(deviceId);
@@ -3374,6 +3399,7 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   const home = settings.home === undefined ? undefined : placesOf(settings.home);
   if (settings.home === undefined) wholeHomes.delete(runtime);
   else wholeHomes.set(runtime, settings.home);
+  homesRead.add(runtime);
   if (on && home !== undefined) namedHomes.set(runtime, home);
   else namedHomes.delete(runtime);
   // Before anything is read, so that the first reading is written down too.
@@ -6216,6 +6242,25 @@ async function dispatchCommand(
           checks: firstFailing,
           wifi: createKeptWifi(() => createDoorSecretStore(runtime.dataDirectory)),
           unproven: unprovenOf(state, caller),
+          wordedBy: async () => {
+            const { workspaceId } = state.target;
+            const isShared = await accountsAreOn(runtime.store);
+            const admins = (await repositories.people.list(workspaceId)).filter(
+              ({ role, state: is, primary }) => role === "admin" && is === "active" && (primary || isShared),
+            );
+            // The asker's own first: that is whom they are told by.
+            const whose = new Set([principalOf(workspaceId), ...admins.map(({ principalId }) => principalId)]);
+            const states = await Promise.all(
+              [...whose].map(async (one) => (one === undefined ? undefined : await repositories.heartbeats.get(workspaceId, one))),
+            );
+            return await wordedAway(
+              states.map((one) => one?.config),
+              {
+                fast: (await repositories.modelConfig.getRoleBinding(workspaceId, "fast"))?.target,
+                isLocal: async (connectionId) => (await runtime.localChats.locality(connectionId)) === "local",
+              },
+            );
+          },
         },
         value,
       );

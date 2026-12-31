@@ -170,6 +170,12 @@ alone. `no` deletes what there is, and going from a year to a month what is olde
   `--whole yes`: it alone is the home's figure then, and the other meters are parts of it.
 - A new thing in the place of an old one (`tavi home replace`) goes on with its history.
 
+After two weeks Tavi also notices what is not as usual, and the heartbeat of an admin can tell
+you: a heater still on from last night, or a freezer that stopped; and after four weeks a day that
+used far more than others ([HEARTBEAT.md](HEARTBEAT.md#what-the-home-draws)). Fixed rules on your
+Tavi find it; the model of each admin's heartbeat puts it into words. Where one of those runs
+somewhere else, or a heartbeat plugin is given it, the question about remembering says so. It offers to turn a thing off and never does so by itself.
+
 What the home draws says when somebody is in, so only an admin's chats are told of it, and a
 device's where you let its screen show it. A group chat is not.
 

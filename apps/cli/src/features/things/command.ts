@@ -49,6 +49,8 @@ export interface ThingsCommandDependencies {
   readonly wifi: KeptWifi;
   /** Why an admin gives their password again before something is let into the home, or out of it: nothing, for one who gave it lately. */
   readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
+  /** The model that puts what is noticed of the home into words, where it runs somewhere else. */
+  readonly wordedBy: () => Promise<ThingsList["wordedBy"]>;
 }
 /** How long one looks for new things at most. */
 const FIND_WITHIN_MS = 30_000;
@@ -126,10 +128,24 @@ async function removed(
 }
 
 export async function thingsCommand(dependencies: ThingsCommandDependencies, payload: ThingsPayload): Promise<IpcAnswer<ThingsAnswer>> {
-  const { things, home: homeNow, changeHome, by, adding, changed, matter, checks, wifi: kept, unproven, power, savePower } = dependencies;
+  const {
+    things,
+    home: homeNow,
+    changeHome,
+    by,
+    adding,
+    changed,
+    matter,
+    checks,
+    wifi: kept,
+    unproven,
+    power,
+    savePower,
+    wordedBy,
+  } = dependencies;
   const listNow = async (): Promise<IpcAnswer<ThingsList>> => ({
     ok: true,
-    result: listOf(things, await homeNow(), changed),
+    result: listOf(things, await homeNow(), { changed, ...definedOnly({ wordedBy: await wordedBy() }) }),
   });
   try {
     switch (payload.action) {

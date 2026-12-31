@@ -529,7 +529,10 @@ describe("what the home draws", () => {
       ["Yes, for a year", "year"],
       ["No", undefined],
     ] as const) {
-      const one = await page({ comes: [thing("p", { kind: "plug", isNew: true, has: METER })] });
+      const one = await page({
+        comes: [thing("p", { kind: "plug", isNew: true, has: METER })],
+        wordedBy: { is: "model", name: "a-model" },
+      });
       await addNew(one);
       await pass();
       await one.inDialog("Yes, this one");
@@ -537,6 +540,7 @@ describe("what the home draws", () => {
       await one.inDialog("Next");
       await one.choose("A heater");
       expect(one.dialog().textContent).toContain("Remember its power?");
+      expect(one.dialog().textContent).toContain("a-model, which does not run in your home");
       await one.choose(answer);
       expect(one.title()).toBe("It is yours");
       expect(one.state.things[0]?.remember).toBe(remember);

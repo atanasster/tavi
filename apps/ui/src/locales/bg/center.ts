@@ -898,6 +898,7 @@ export const center = {
   "center.heartbeatOptions.source.storage": "Мястото за съхранение свършва",
   "center.heartbeatOptions.source.sensors": "Аларми, оставени отворени врати и сензори с изтощена батерия",
   "center.heartbeatOptions.source.devices": "Домашни устройства, които замлъкват или са с изтощена батерия",
+  "center.heartbeatOptions.source.power": "Забравени включени уреди и необичайна консумация на ток",
   "center.heartbeatOptions.every": "На всеки {interval}",
   "center.heartbeatOptions.interval.hours": "{count} ч",
   "center.heartbeatOptions.interval.minutes": "{count} мин",

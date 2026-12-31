@@ -56,6 +56,10 @@ change behaviour or stored data.
 - **What the home draws**: `home.power` in a chat, `tavi home power`, the page and the phone say the watts of now and the kilowatt-hours
   of today and the last seven days, for the home, a room and a thing, and what is usual by this time of day. Only of the things you
   said it of: each that measures is asked about as it is added ([your home](docs/HOME.md#what-it-draws)).
+- **The heartbeat notices unusual power**, for an admin: something left on, a freezer that stopped, a thing that draws far more than it
+  ever did, a day or a night that used far more. Fixed rules find it, only among the things whose power you said to remember; the
+  heartbeat's model only words it, and the question about remembering names that model where it runs somewhere else. Turn it off as
+  *Power* among the heartbeat's sources ([the heartbeat](docs/HEARTBEAT.md#what-the-home-draws)).
 - When reading aloud is not set up, each thing that is missing (the add-on, a voice, espeak-ng, the sandbox) is said in the reader's language, Bulgarian as well as English, with its command.
 - The card that asks before `audio.speak` writes its file says, in the web chat and on a channel, the voice, about how long the clip will be, and how the text begins; a text it would refuse (too long, nothing to say) is refused before anyone is asked. `tavi setup --help` tells the `voice` step (voice messages sent to Tavi) from `tavi setup speech --voices` (the voices that read aloud).
 - The guide *Have a text read aloud into an audio file* is written anew on `audio.speak`: set up the voices, ask, allow the file, listen on the card, and have `audio.transcribe` read the clip back.

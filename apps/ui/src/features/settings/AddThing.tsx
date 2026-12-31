@@ -480,6 +480,7 @@ export function AddThing({
         {step.at === "remember" ? (
           <ThingRemember
             ids={step.meters}
+            wordedBy={list?.wordedBy}
             askThings={askThings}
             onSaid={(now) => {
               if (now !== undefined) onList(now);

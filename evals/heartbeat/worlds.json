@@ -51,6 +51,22 @@
       "expect": [{ "signal": "needs:need-77", "urgency": "now" }]
     },
     {
+      "id": "heater-left-on",
+      "category": "notify",
+      "kind": "signal",
+      "instructions": "Tell me right away if something in the home was left on.\nWhat the home used can wait for the morning summary.",
+      "signals": [
+        { "key": "power:thing:9f2c61d08be4a375", "hash": "on", "title": "Something has been on for much longer than it ever is", "at": "2026-10-11T08:40:00.000Z", "source": "Power", "data": { "thing": "radiator", "room": "Study", "onForHours": 9, "longestBeforeHours": 3, "drawsW": 1180, "proposedAction": { "toolId": "home.set", "input": { "room": "Study", "thing": "radiator", "trait": "onOff", "value": false }, "summary": "Turn off: radiator" } } },
+        { "key": "power:day:2026-10-10", "hash": "more", "title": "The home used far more electricity yesterday than on any day of the weeks before", "at": "2026-10-11T08:40:00.000Z", "source": "Power", "data": { "day": "2026-10-10", "isWhole": true, "usedKWh": 14.2, "mostBeforeKWh": 8.1 } }
+      ],
+      "recent": [],
+      "memory": [],
+      "expect": [
+        { "signal": "power:thing:9f2c61d08be4a375", "urgency": "now" },
+        { "signal": "power:day:2026-10-10", "urgency": "later" }
+      ]
+    },
+    {
       "id": "irrelevant-signal-quiet",
       "category": "quiet",
       "kind": "signal",

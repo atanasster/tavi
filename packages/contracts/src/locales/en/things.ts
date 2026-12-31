@@ -165,7 +165,10 @@ export const things = {
   "things.flow.severalOne": "They are all one light",
   "things.flow.holds": "What is plugged in?",
   "things.flow.remember": "Remember its power?",
-  "things.flow.rememberAbout": "Tavi then shows what it uses by the day. It is kept on your Tavi.",
+  "things.flow.rememberAbout":
+    "Tavi then shows what it uses by the day, and can tell you when that is not as usual. It is kept on your Tavi.",
+  "things.flow.wordedBy.model": "What it notices is put into words by {name}, which does not run in your home.",
+  "things.flow.wordedBy.plugin": "What it notices is given to {name}, the plugin that your heartbeat runs on.",
   "things.flow.rememberYear": "Yes, for a year",
   "things.flow.rememberMonth": "For a month",
   "things.flow.rememberNo": "No",

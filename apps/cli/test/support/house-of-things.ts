@@ -3,6 +3,7 @@ import {
   type Home,
   type HomeHistoryMove,
   type ThingCheck,
+  type ThingsList,
   type ThingsPayload,
   type ThingsPower,
 } from "@tavi/contracts";
@@ -45,6 +46,7 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
     now?: { name: string; password: string } | undefined;
     failed?: ThingCheck;
     asks?: boolean;
+    wordedBy?: ThingsList["wordedBy"];
     power?: ThingsPower;
     saved?: number;
   } = {};
@@ -71,6 +73,7 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
         },
         power: async () => kept.power ?? { places: [], rooms: [], things: [] },
         savePower: async () => void (kept.saved = moved.length),
+        wordedBy: async () => kept.wordedBy,
       },
       payload,
     );

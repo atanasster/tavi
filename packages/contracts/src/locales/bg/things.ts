@@ -163,7 +163,10 @@ export const things = {
   "things.flow.severalOne": "Всички са една лампа",
   "things.flow.holds": "Какво е включено в него?",
   "things.flow.remember": "Да се помни ли колко ток ползва?",
-  "things.flow.rememberAbout": "Tavi ще показва колко ползва по дни. Пази се при твоя Tavi.",
+  "things.flow.rememberAbout":
+    "Tavi ще показва колко ползва по дни и може да ти каже, когато не е както обикновено. Пази се при твоя Tavi.",
+  "things.flow.wordedBy.model": "Каквото забележи, го изказва {name}, който не работи в дома ти.",
+  "things.flow.wordedBy.plugin": "Каквото забележи, се дава на плъгина {name}, с който работи пулсът ти.",
   "things.flow.rememberYear": "Да, за година",
   "things.flow.rememberMonth": "За месец",
   "things.flow.rememberNo": "Не",

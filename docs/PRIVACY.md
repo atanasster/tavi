@@ -234,8 +234,12 @@ What a plug or a meter draws is remembered in the same way, and only of those yo
 ([HOME.md](HOME.md#what-it-draws)): each ten minutes for 30 days, and each hour for a year
 where you said a year. It shows when somebody was in, and when they cooked or slept, so an
 admin's chats are told of it, and a device's only where you let its screen show `power`
-([HOME.md](HOME.md#on-a-devices-screen)): then whoever asks that device is told. An answer about it goes to the model that answers in that
-chat. "No", or taking the thing out of the home, deletes it.
+([HOME.md](HOME.md#on-a-devices-screen)): then whoever asks that device is told. An answer about
+it goes to the model that answers in that chat. What is not as usual is found by fixed rules on
+your Tavi ([HEARTBEAT.md](HEARTBEAT.md#what-the-home-draws)): only then does the heartbeat of an
+admin give its model, or a heartbeat plugin you allowed to receive signals, that one finding, with
+your name for the thing, its room, and its watts and hours; never the name or the id that its maker
+gave it. "No", or taking the thing out of the home, deletes it.
 
 Small boards reach Tavi over your home network, through a door that is off
 until you turn it on ([`tavi door`](CLI.md#tavi-door)): encrypted, and only

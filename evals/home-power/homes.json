@@ -1,0 +1,1694 @@
+{
+  "version": 1,
+  "zone": "Europe/Sofia",
+  "homes": [
+    {
+      "id": "quiet-weeks",
+      "note": "Six usual weeks of a household that is out by day: nothing to say.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "quiet-somebody-known",
+      "note": "The same with a sensor that says when somebody is in.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "somebody": {
+        "mon": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "tue": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "wed": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "thu": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "fri": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "sat": [
+          [
+            "00:00",
+            "11:00"
+          ],
+          [
+            "13:30",
+            "24:00"
+          ]
+        ],
+        "sun": [
+          [
+            "00:00",
+            "11:00"
+          ],
+          [
+            "13:30",
+            "24:00"
+          ]
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "quiet-clocks-change",
+      "note": "The clocks are set back in the fourth week, and everybody goes on by the new time.",
+      "start": "2026-10-03",
+      "days": 45,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "quiet-away-a-week",
+      "note": "A week in which nobody is at home, and the return from it.",
+      "start": "2026-11-02",
+      "days": 49,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "happens": [
+        {
+          "thing": "heater",
+          "from": "30 08:00",
+          "to": "37 17:00",
+          "watts": 0.4
+        },
+        {
+          "thing": "lamp",
+          "from": "30 08:00",
+          "to": "37 17:00",
+          "watts": 0
+        },
+        {
+          "thing": "tv",
+          "from": "30 08:00",
+          "to": "37 17:00",
+          "watts": 0.8
+        },
+        {
+          "thing": "washer",
+          "from": "30 08:00",
+          "to": "37 17:00",
+          "watts": 1
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "quiet-plug-goes-away",
+      "note": "A plug that cannot be reached for two days, and one that is moved for an evening.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "happens": [
+        {
+          "thing": "fridge",
+          "from": "31 09:00",
+          "to": "33 12:00",
+          "away": true
+        },
+        {
+          "thing": "heater",
+          "from": "35 18:00",
+          "to": "36 07:00",
+          "away": true
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "heater-left-on",
+      "note": "The heater of the evening is not turned off, and burns through the night and the day after.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "happens": [
+        {
+          "thing": "heater",
+          "from": "36 20:00",
+          "to": "37 17:30",
+          "watts": 1210
+        }
+      ],
+      "expect": [
+        {
+          "rule": "left",
+          "thing": "heater",
+          "from": "36 20:00",
+          "by": "37 04:00"
+        },
+        {
+          "rule": "day",
+          "from": "37 00:00",
+          "by": "38 12:00"
+        }
+      ]
+    },
+    {
+      "id": "heater-left-on-nobody-in",
+      "note": "On as they leave in the morning: said while nobody is in, and once, though they come home to it.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "somebody": {
+        "mon": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "tue": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "wed": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "thu": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "fri": [
+          [
+            "00:00",
+            "08:15"
+          ],
+          [
+            "17:30",
+            "24:00"
+          ]
+        ],
+        "sat": [
+          [
+            "00:00",
+            "11:00"
+          ],
+          [
+            "13:30",
+            "24:00"
+          ]
+        ],
+        "sun": [
+          [
+            "00:00",
+            "11:00"
+          ],
+          [
+            "13:30",
+            "24:00"
+          ]
+        ]
+      },
+      "happens": [
+        {
+          "thing": "heater",
+          "from": "36 07:00",
+          "to": "36 21:00",
+          "watts": 1210
+        }
+      ],
+      "expect": [
+        {
+          "rule": "left",
+          "thing": "heater",
+          "from": "36 07:00",
+          "by": "36 15:00"
+        },
+        {
+          "rule": "day",
+          "from": "37 00:00",
+          "by": "37 12:00"
+        }
+      ]
+    },
+    {
+      "id": "freezer-stopped",
+      "note": "What must stay on draws nothing any more from a morning on.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "happens": [
+        {
+          "thing": "fridge",
+          "from": "33 09:00",
+          "watts": 0
+        }
+      ],
+      "expect": [
+        {
+          "rule": "stopped",
+          "thing": "fridge",
+          "from": "33 09:00",
+          "by": "33 13:00"
+        }
+      ]
+    },
+    {
+      "id": "night-floor-rises",
+      "note": "Something that nobody sees draws 45 W day and night: the least of each night is higher.",
+      "start": "2026-11-02",
+      "days": 49,
+      "things": [
+        {
+          "id": "main",
+          "kind": "meter",
+          "whole": true,
+          "draws": [
+            {
+              "is": "always",
+              "watts": 70
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40
+            },
+            {
+              "is": "used",
+              "watts": 300,
+              "from": "07:00",
+              "hours": 1,
+              "varyMin": 20
+            }
+          ]
+        }
+      ],
+      "happens": [
+        {
+          "thing": "main",
+          "from": "34 02:00",
+          "add": 45
+        }
+      ],
+      "expect": [
+        {
+          "rule": "floor",
+          "from": "34 02:00",
+          "by": "42 12:00"
+        }
+      ]
+    },
+    {
+      "id": "lamp-at-three",
+      "note": "A lamp that is on in the small hours, at which it was off on every night before.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "fridge",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1.5
+            },
+            {
+              "is": "cycle",
+              "watts": 85,
+              "onMin": 20,
+              "offMin": 35
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        },
+        {
+          "id": "heater",
+          "kind": "plug",
+          "holds": "heater",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.4
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "06:30",
+              "hours": 1,
+              "varyMin": 20,
+              "on": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 1200,
+              "from": "19:00",
+              "hours": 2.5,
+              "varyMin": 40,
+              "chance": 0.85
+            }
+          ]
+        },
+        {
+          "id": "lamp",
+          "kind": "light",
+          "draws": [
+            {
+              "is": "used",
+              "watts": 9,
+              "from": "18:30",
+              "hours": 4.5,
+              "varyMin": 45
+            }
+          ]
+        },
+        {
+          "id": "tv",
+          "kind": "plug",
+          "holds": "screen",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "19:30",
+              "hours": 3,
+              "varyMin": 60,
+              "chance": 0.8
+            },
+            {
+              "is": "used",
+              "watts": 110,
+              "from": "10:30",
+              "hours": 2,
+              "varyMin": 60,
+              "on": [
+                "sat",
+                "sun"
+              ],
+              "chance": 0.7
+            }
+          ]
+        },
+        {
+          "id": "washer",
+          "kind": "plug",
+          "holds": "other",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 1
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "10:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "wed",
+                "sat"
+              ]
+            },
+            {
+              "is": "used",
+              "watts": 650,
+              "from": "17:00",
+              "hours": 1.5,
+              "varyMin": 60,
+              "on": [
+                "mon",
+                "thu"
+              ],
+              "chance": 0.5
+            }
+          ]
+        }
+      ],
+      "happens": [
+        {
+          "thing": "lamp",
+          "from": "35 02:40",
+          "to": "35 05:30",
+          "watts": 9
+        }
+      ],
+      "expect": [
+        {
+          "rule": "never",
+          "thing": "lamp",
+          "from": "35 02:40",
+          "by": "35 05:30"
+        }
+      ]
+    },
+    {
+      "id": "pump-draws-more",
+      "note": "A pump that always runs draws three times as much from an afternoon on.",
+      "start": "2026-11-02",
+      "days": 42,
+      "things": [
+        {
+          "id": "pump",
+          "kind": "plug",
+          "holds": "pump",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 120
+            }
+          ]
+        },
+        {
+          "id": "router",
+          "kind": "plug",
+          "holds": "alwaysOn",
+          "draws": [
+            {
+              "is": "always",
+              "watts": 9
+            }
+          ]
+        }
+      ],
+      "happens": [
+        {
+          "thing": "pump",
+          "from": "34 15:00",
+          "watts": 380
+        }
+      ],
+      "expect": [
+        {
+          "rule": "more",
+          "thing": "pump",
+          "from": "34 15:00",
+          "by": "34 18:00"
+        },
+        {
+          "rule": "day",
+          "from": "35 00:00",
+          "by": "35 12:00"
+        }
+      ]
+    }
+  ]
+}

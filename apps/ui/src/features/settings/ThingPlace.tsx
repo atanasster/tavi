@@ -183,10 +183,13 @@ export function ThingHolds({
 /** Whether what a thing draws is remembered, and for how long: nothing is before somebody says so. */
 export function ThingRemember({
   ids,
+  wordedBy,
   askThings,
   onSaid,
 }: {
   readonly ids: readonly string[];
+  /** The model that puts what is noticed into words, where it runs somewhere else. */
+  readonly wordedBy: ThingsList["wordedBy"];
   readonly askThings: AskThings;
   readonly onSaid: (list: ThingsList | undefined) => void;
 }) {
@@ -211,6 +214,9 @@ export function ThingRemember({
     <>
       <p>{translateCore("things.flow.remember")}</p>
       <p className="muted">{translateCore("things.flow.rememberAbout")}</p>
+      {wordedBy === undefined ? null : (
+        <p className="muted">{translateCore(`things.flow.wordedBy.${wordedBy.is}`, { name: wordedBy.name })}</p>
+      )}
       <Failure message={problem} />
       <Choices
         disabled={busy}
