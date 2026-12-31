@@ -83,12 +83,12 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
     nonce: MatchValueSchema,
     certificate: z.string().max(4_096),
   }),
-  /** The manifest a unit that waits says it has, and its text once it was sent. */
+  /** The manifest of a unit that waits. */
   z.strictObject({
     action: z.literal("unit-manifest"),
     unitId: UnitIdSchema,
     digest: ManifestDigestSchema,
-    text: z.string().max(MANIFEST_MAX_BYTES).optional(),
+    text: z.string().max(MANIFEST_MAX_BYTES),
   }),
   /** Whose token has this digest. */
   z.strictObject({ action: z.literal("credential"), client: LinkNameSchema, tokenSha256: TokenDigestSchema }),
@@ -205,8 +205,6 @@ export type DoorRevealed = z.infer<typeof DoorRevealedSchema>;
 /** What `name` answers; `given`: a person chose it. */
 export const DoorNameSchema = z.strictObject({ name: ServerNameSchema, given: z.boolean() });
 export type DoorName = Readonly<z.infer<typeof DoorNameSchema>>;
-/** What `unit-manifest` answers: `want` while nobody has given its text. */
-export const DoorUnitManifestSchema = z.strictObject({ want: z.boolean() });
 export const DoorRootSchema = z.strictObject({ root: z.string().max(4_096) });
 export type DoorRoot = Readonly<z.infer<typeof DoorRootSchema>>;
 /** What `renew` answers: the boards that trust the new root, and those that do not yet, each `device/board`, or the id of a unit that waits. */

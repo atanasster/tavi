@@ -1,6 +1,5 @@
 import {
   ATTENDED_TASK_POLICY,
-  canonicalJson,
   DEVICES_READ_TOOL_ID,
   type HardwareFaults,
   type HardwareShown,
@@ -11,12 +10,11 @@ import {
   type ToolOfferContext,
 } from "@tavi/contracts";
 import { collectHeartbeatSignals } from "@tavi/agent-host/heartbeat-host";
-import { sha256Hex } from "@tavi/node-kit";
-import { freePort, waitFor } from "@tavi/test-support";
+import { freePort, waitFor, type MadeDevice } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
 import { OWNER_TIME } from "../../src/features/device/device-time.js";
-import { declares, deviceCommand, directories, door, joined, rootOf, running, serving } from "../support/door-home.js";
+import { deviceCommand, directories, door, joined, rootOf, running, serving } from "../support/door-home.js";
 import { SAM, withSam } from "../support/household.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
 import { listens } from "../support/link-client.js";
@@ -24,16 +22,15 @@ import { addDevices, withDevices } from "../support/named-devices.js";
 
 /** The faults of a board that comes and goes, from a made-up board through a real door to a real owner, and what is told of them. */
 
-const READER = canonicalJson({
-  manifest: 1,
+const READER: MadeDevice = {
   device: { model: "car-reader" },
   capabilities: { reach: { mode: "comes" } },
   faults: [
     { id: "pending", level: "info", title: "Not confirmed yet" },
     { id: "stored", level: "warn", title: "Stored faults" },
   ],
-  readings: [{ id: "car.fuel", quantity: "fuelPct", unit: "%" }],
-});
+  readings: [{ id: "fuel", quantity: "fuelPct", unit: "%" }],
+};
 /** Asks for the faults of the greenhouse once a turn, and answers with all that it was told. `asked` is what it was asked with. */
 const asksForFaults = (asked: string[]): ModelPort => ({
   stream: async ({ attemptId, messages }): Promise<ModelOutcome> => {
@@ -66,10 +63,7 @@ describe("the faults of a board, at the door of a real owner", () => {
     serving(directory);
     await waitFor(async () => await listens(port));
     const device = deviceCommand(directory);
-    const board = await joined({ directory, runtime, terminal, port, root: await rootOf(directory), device }, "reader", [
-      { cap: "manifest", digest: sha256Hex(READER), bytes: Buffer.byteLength(READER) },
-    ]);
-    await declares(board, READER);
+    const board = await joined({ directory, runtime, terminal, port, root: await rootOf(directory), device }, "reader", [], READER);
     await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
 
     const hardware = async (payload: object) => {
@@ -149,7 +143,7 @@ describe("the faults of a board, at the door of a real owner", () => {
     expect(await told(SAM)).toEqual([]);
     await letSam("faults");
     expect(await offered(SAM)).toBe(true);
-    board.send({ type: "reading", id: "car.fuel", value: 41, ageMs: 0 });
+    board.send({ type: "reading", id: "fuel", value: 41, ageMs: 0 });
     const day = expect.stringMatching(/^\d{4}-\d\d-\d\d$/);
     const samRead = await reads(SAM, "all");
     expect(samRead).toEqual({
@@ -167,7 +161,7 @@ describe("the faults of a board, at the door of a real owner", () => {
       { key: ofSam?.key, hash: "0", title: signal?.title, data: { device: "greenhouse", list: "Stored faults", code: "P0420", day } },
     ]);
     expect(JSON.stringify([samRead, samTold])).not.toMatch(AN_HOUR);
-    for (const reading of ["car.fuel", "battery", "presence"]) await expect(reads(SAM, reading)).rejects.toThrow(/nothing but faults/);
+    for (const reading of ["fuel", "battery", "presence"]) await expect(reads(SAM, reading)).rejects.toThrow(/nothing but faults/);
     const offeredToSam = (await runtime.tools.listOffered({ workspaceId: "default", principalId: SAM } as ToolOfferContext)).map(
       ({ id }) => id,
     );

@@ -5,8 +5,9 @@ import {
   encodeLinkLine,
   LINK_DEFAULT_LINE,
   LINK_MAX_LINE,
+  LINK_VERSION,
   linkCapabilityName,
-  LinkClientMessageSchema,
+  LinkClientWireSchema,
   motionChecksum,
   motionLineReader,
   type BoardCable,
@@ -21,7 +22,7 @@ import { openBoards, type AskAdmission } from "./boards.js";
 import { speakOnCable } from "./cable.js";
 import { makeRoot, signDoor, type HouseholdRoot } from "./certificates.js";
 import { NOBODY, type LinkConnection, type LinkReader } from "./connection.js";
-import { checkClient, type LinkCheck, type LinkCheckOptions } from "./link-check.js";
+import { checkClient, checkedDevice, type CheckedDevice, type LinkCheck, type LinkCheckOptions } from "./link-check.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 
 /**
@@ -63,6 +64,7 @@ function doorUnder(root: HouseholdRoot): DoorTls {
 
 /** One that was let in. */
 interface Arrival {
+  readonly checked: CheckedDevice;
   readonly connection: LinkConnection;
   readonly slots: readonly LinkSlot[];
   readonly refused: readonly LinkRefused[];
@@ -104,12 +106,12 @@ function admitting(ask: AskAdmission, log: (line: string) => void) {
     // There is nobody here to add it.
     asked: async () => await Promise.reject(new Error("no owner is here")),
     reveals: async () => await Promise.reject(new Error("no owner is here")),
-    describe: async () => false,
+    describe: async () => undefined,
     nextRoot: () => undefined,
     trusts: async () => undefined,
     left: async () => undefined,
     rooms: {
-      join: (_device, { connection, slots }) => ({
+      join: (_device, { connection, slots, device }) => ({
         // As the door does: a microphone is listened to when a button of its board is held.
         refused: slots.flatMap(({ slot, capability }) =>
           capability.cap === "wake" ? [{ slot, id: linkCapabilityName(capability), reason: "later" as const }] : [],
@@ -129,7 +131,9 @@ function admitting(ask: AskAdmission, log: (line: string) => void) {
               },
             });
           const taken = slots.filter(({ capability }) => capability.cap !== "wake");
-          openings.happened({ connection: { ...connection, read }, slots: taken, refused });
+          const checked = checkedDevice(device);
+          connection.goBy(checked.device);
+          openings.happened({ connection: { ...connection, read }, slots: taken, refused, checked });
         },
       }),
     },
@@ -328,7 +332,7 @@ export async function checkLinkOnCable(line: SerialLine, cable: BoardCable, opti
   );
   line.onData(
     motionLineReader((text) => {
-      const read = decodeLinkLine(text, LinkClientMessageSchema, LINK_MAX_LINE);
+      const read = decodeLinkLine(text, LinkClientWireSchema, LINK_MAX_LINE);
       if (!read.ok) return;
       const { message } = read;
       if (message.type === "hello") {
@@ -355,7 +359,7 @@ export async function checkLinkOnCable(line: SerialLine, cable: BoardCable, opti
     const checks = [row("hello", true, said), ...(await checkClient(board.connection, { ...board, transport: "serial" }, trips, options))];
     if (isClosed) return checks;
     // Well made had it fit: a client that reads past its limit answers it, and one that keeps to it answers only the next.
-    const body = `1 ${String(TOO_LONG)} ping {"n":${String(TOO_LONG)}${" ".repeat(maxLine)}}`;
+    const body = `${String(LINK_VERSION)} ${String(TOO_LONG)} ping {"n":${String(TOO_LONG)}${" ".repeat(maxLine)}}`;
     const sent = await written(line, `${body}*${motionChecksum(body)}\n${encodeLinkLine(AFTER_IT, { type: "ping", n: AFTER_IT })}\n`);
     const n = sent ? await answered.next(LONG_LINE_MS) : undefined;
     checks.push(

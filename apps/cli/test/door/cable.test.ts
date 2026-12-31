@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 
 import {
+  canonicalJson,
   decodeLinkLine,
   encodeLinkLine,
-  LinkServerMessageSchema,
+  LinkServerWireSchema,
   type DoorCable,
   type LinkClientMessage,
   type LinkErrorCode,
   type LinkServerMessage,
+  type LinkServerWire,
 } from "@tavi/contracts";
 import { delay, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
@@ -17,17 +19,20 @@ import { speakOnCable } from "../../src/features/door/cable.js";
 import { openDoorCables } from "../../src/features/door/cables.js";
 import type { LinkConnection } from "../../src/features/door/connection.js";
 import type { LinkTimes } from "../../src/features/door/pulse.js";
+import { deviceOf } from "../support/link-board.js";
 
 interface LineCase {
   readonly name: string;
   readonly line: string;
 }
 const cases = JSON.parse(readFileSync(new URL("../../../../docs/schemas/vectors/link-lines.json", import.meta.url), "utf8")) as {
-  readonly frames: readonly (LineCase & { readonly from: "client" | "hub"; readonly message: LinkClientMessage | LinkServerMessage })[];
+  readonly manifest: object;
+  readonly frames: readonly (LineCase & { readonly from: "client" | "hub"; readonly message: object; readonly means?: object })[];
   readonly refused: readonly (LineCase & { readonly error: LinkErrorCode; readonly seq: number | null })[];
   readonly dropped: readonly (LineCase & { readonly maxLine: number })[];
 };
 
+const DEVICE = deviceOf(canonicalJson(cases.manifest));
 /** A serial port a test holds the far end of. `full` is a buffer nobody empties. */
 function port() {
   const written: string[] = [];
@@ -78,24 +83,30 @@ function cable(times?: LinkTimes) {
   });
   const talk = () => talks.at(-1) ?? expect.fail("nobody was taken");
   /** What the board was sent, as it reads it: each with the number of its line. */
-  const sent = (): readonly (readonly [number, LinkServerMessage])[] =>
+  const sent = (): readonly (readonly [number, LinkServerWire])[] =>
     far.written.map((text) => {
-      const read = decodeLinkLine(text.trimEnd(), LinkServerMessageSchema, 4_096);
+      const read = decodeLinkLine(text.trimEnd(), LinkServerWireSchema, 4_096);
       return read.ok ? [read.seq, read.message] : expect.fail(read.error);
     });
   return { ...far, talks, talk, sent };
 }
 
-const HELLO = encodeLinkLine(1, { type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 1, maxLine: 128 });
+const HELLO = encodeLinkLine(1, { type: "hello", link: 2, client: "uno", class: "S", board: "uno-r3", maxLine: 128 });
 
 describe("the link on a cable", () => {
   it("reads each published line as its message, and writes each of its own as published", () => {
     const { says, talk, sent, written } = cable();
     const fromBoard = cases.frames.filter(({ from }) => from === "client");
-    says(...fromBoard.map(({ line }) => line));
-    expect(talk().heard).toEqual(fromBoard.map(({ message }) => message).filter(({ type }) => type !== "pong"));
+    for (const { line } of fromBoard) {
+      says(line);
+      // It has said what it is by then.
+      talk().connection.goBy(DEVICE);
+    }
+    expect(talk().heard).toEqual(
+      fromBoard.flatMap(({ message, means = message }) => ("type" in means && means.type === "pong" ? [] : [means])),
+    );
     const fromDoor = cases.frames.filter(({ from }) => from === "hub");
-    for (const { message } of fromDoor) talk().connection.send(message as LinkServerMessage);
+    for (const { message, means = message } of fromDoor) talk().connection.send(means as LinkServerMessage);
     expect(written).toEqual(fromDoor.map(({ line }) => `${line}\n`));
     expect(sent().map(([seq]) => seq)).toEqual(fromDoor.map((_, index) => index + 1));
   });
@@ -108,11 +119,11 @@ describe("the link on a cable", () => {
     }
     for (const { name, line } of cases.dropped) {
       const { says, talk, sent } = cable();
-      says(HELLO, line, encodeLinkLine(2, { type: "health", uptime: 1 }));
+      says(HELLO, line, encodeLinkLine(2, { type: "trusts", root: "5e".repeat(32) }));
       expect(
         talk().heard.map(({ type }) => type),
         name,
-      ).toEqual(["hello", "health"]);
+      ).toEqual(["hello", "trusts"]);
       expect(sent(), name).toEqual([]);
     }
   });
@@ -134,7 +145,7 @@ describe("the link on a cable", () => {
       [1, 1],
       [1, 0],
     ]);
-    talk().connection.send({ type: "welcome", room: "hall", hub: 1 });
+    talk().connection.send({ type: "welcome", room: "hall", hub: 2 });
     // Counted from one again.
     expect(sent().at(-1)?.[0]).toBe(1);
   });
@@ -161,7 +172,7 @@ describe("the link on a cable", () => {
   it("reads a hello longer than the last one took, since another sketch may be on the board", () => {
     const { says, talks } = cable();
     says(HELLO);
-    const longer = { type: "hello", link: 1, client: "u".repeat(32), class: "S", board: "b".repeat(32), caps: 1, maxLine: 1_024 } as const;
+    const longer = { type: "hello", link: 2, client: "u".repeat(32), class: "S", board: "b".repeat(32), maxLine: 1_024 } as const;
     const line = encodeLinkLine(1, longer);
     expect(line.length).toBeGreaterThan(128);
     says(line);

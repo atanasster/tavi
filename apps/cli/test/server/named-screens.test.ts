@@ -8,7 +8,7 @@ import {
   type ModelPort,
 } from "@tavi/contracts";
 import { sha256Hex, sleep } from "@tavi/node-kit";
-import { waitFor } from "@tavi/test-support";
+import { manifestOf, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { displayHubOf } from "../../src/features/device/display-hub.js";
@@ -30,11 +30,11 @@ const SCREEN = {
   buttons: 0,
   text: { scripts: ["latin"], lines: 4, columns: 20 },
 } satisfies DisplayCapabilities;
-const manifest = (shows?: object) => ({
-  manifest: 1,
-  device: { model: "hall-panel" },
-  capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, ...(shows === undefined ? {} : { shows }) },
-});
+const manifest = (shows?: object) =>
+  manifestOf({
+    device: { model: "hall-panel" },
+    capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, ...(shows === undefined ? {} : { shows }) },
+  });
 
 /** Its screen, on a connection of its own as a renderer opens it. */
 async function screenOf(directory: string, id: string) {

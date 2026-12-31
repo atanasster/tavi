@@ -6341,12 +6341,7 @@ async function dispatchCommand(
       ]);
       const reports = async (device: DeviceRecord): Promise<ServedDeviceInfo["reports"]> => {
         const { deviceReports } = await import("../features/device/reports.js");
-        return deviceReports(
-          await askedAfter(runtime, device),
-          (await doorOf(runtime, state)).healthOf(device.id),
-          runtime.devices.named(device.id),
-          runtime.clock.now(),
-        );
+        return deviceReports(await askedAfter(runtime, device), (await doorOf(runtime, state)).healthOf(device.id), runtime.clock.now());
       };
       const states = async (id: string): Promise<readonly StateNow[]> => {
         const device = runtime.devices.get(id);

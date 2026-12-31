@@ -1,12 +1,5 @@
-import {
-  canonicalJson,
-  type DeviceManifest,
-  type DeviceRecord,
-  type DeviceSettingRecord,
-  type ManifestSetting,
-  type SettingApplied,
-  type SettingValue,
-} from "@tavi/contracts";
+import { descriptionOf, manifestText, type MadeDevice, type MadeSetting, type MadeTool } from "@tavi/test-support";
+import type { DeviceRecord, DeviceSettingRecord, ManifestSetting, SettingApplied, SettingValue } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { settingsIn, settingsOf, takesValue } from "../../../src/features/device/declared-settings.js";
@@ -16,18 +9,18 @@ import { deviceSettings, LOUDNESS_WAIT_MS, SETTING_WAIT_MS, type SettingAsk } fr
 /** A value chosen at the server, and one chosen at the device, become one: whoever was away, and whoever chose last. */
 
 const AT = "2026-12-26T12:00:00.000Z";
-const VOLUME: ManifestSetting = { id: "volume", level: "preference", type: "integer", min: 0, max: 100, default: 60, unit: "%" };
-const GREETS: ManifestSetting = { id: "greets", level: "behaviour", type: "boolean", default: true };
-const SPEED: ManifestSetting = { id: "max_speed", level: "preference", type: "number", min: 0, max: 1, default: 0.2 };
-const COLOUR: ManifestSetting = { id: "colour", level: "preference", type: "string", values: ["warm", "cold"], default: "warm" };
-const manifest = (settings: readonly ManifestSetting[], capabilities: object = {}): DeviceManifest =>
-  ({
-    manifest: 1,
-    device: { model: "m" },
-    ...("speaks" in capabilities ? { style: { channel: "speech" } } : {}),
-    capabilities,
-    ...(settings.length === 0 ? {} : { settings }),
-  }) as unknown as DeviceManifest;
+const VOLUME: MadeSetting = { id: "volume", level: "preference", type: "integer", min: 0, max: 100, default: 60, unit: "%" };
+const GREETS: MadeSetting = { id: "greets", level: "behaviour", type: "boolean", default: true };
+const SPEED: MadeSetting = { id: "max_speed", level: "preference", type: "number", min: 0, max: 1, default: 0.2 };
+const COLOUR = {
+  ...{ id: "colour", level: "preference" },
+  ...{ type: "string", values: ["warm", "cold"], default: "warm" },
+} as const satisfies MadeSetting;
+const manifest = (settings: readonly MadeSetting[], capabilities: NonNullable<MadeDevice["capabilities"]> = {}): MadeDevice => ({
+  device: { model: "m" },
+  ...("speaks" in capabilities ? { channel: "speech" } : {}),
+  ...{ capabilities, settings },
+});
 
 /** What a device does with its settings: what the link says it is to do, in as few lines. */
 function program(says: (applied: SettingApplied) => void, top = 100) {
@@ -58,9 +51,9 @@ function program(says: (applied: SettingApplied) => void, top = 100) {
   };
 }
 
-function home(first: DeviceManifest = manifest([VOLUME, GREETS, SPEED, COLOUR]), records: DeviceSettingRecord[] = [], top?: number) {
+function home(first: MadeDevice = manifest([VOLUME, GREETS, SPEED, COLOUR]), records: DeviceSettingRecord[] = [], top?: number) {
   let device = { id: "hall", handle: "hall", name: "Hall", parts: [], manifests: [] } as unknown as DeviceRecord;
-  let texts: { approved: string; waiting: string | null } = { approved: canonicalJson(first), waiting: null };
+  let texts: { approved: string; waiting: string | null } = { approved: manifestText(first), waiting: null };
   let unread: { digest: string; part?: string }[] = [];
   let changed: (event: { kind: "changed" | "removed"; device: DeviceRecord }) => void = () => undefined;
   const timers = new Map<object, { run: () => void; ms: number }>();
@@ -112,8 +105,8 @@ function home(first: DeviceManifest = manifest([VOLUME, GREETS, SPEED, COLOUR]),
     device: () => device,
     record: (id = "volume") => records.find((one) => one.id === id),
     /** Its firmware says something else of itself, which a person has approved or not. */
-    describes: (next: DeviceManifest, approved: boolean) => {
-      texts = approved ? { approved: canonicalJson(next), waiting: null } : { ...texts, waiting: canonicalJson(next) };
+    describes: (next: MadeDevice, approved: boolean) => {
+      texts = approved ? { approved: manifestText(next), waiting: null } : { ...texts, waiting: manifestText(next) };
       device = { ...device };
       changed({ kind: "changed", device });
     },
@@ -379,7 +372,7 @@ describe("a device's settings", () => {
   });
 
   it("makes a speaker louder by a tenth, twice where that is said twice, and as loud as said", async () => {
-    const speaker = manifest([], { speaks: { rateHz: 16_000, duplex: "half", volume: { min: 0, max: 100 } } });
+    const speaker: MadeDevice = { ...manifest([], { speaks: { rateHz: 16_000, duplex: "half" } }), volume: true };
     const { settings, connects, board, settled, device, describes } = home(speaker, [], 85);
     expect(await settings.loudness(device(), { step: 1 })).toBeUndefined();
     await connects();
@@ -412,7 +405,7 @@ describe("a device's settings", () => {
     const two = deviceSettings({
       registry: {
         get: () => device,
-        manifests: async () => boards.map((part) => ({ part, approved: canonicalJson(manifest([VOLUME])), waiting: null })),
+        manifests: async () => boards.map((part) => ({ part, approved: manifestText(manifest([VOLUME])), waiting: null })),
         named: () => [],
         onChange: () => () => undefined,
       } as never,
@@ -429,8 +422,8 @@ describe("a device's settings", () => {
 
 describe("what a manifest declares can be set", () => {
   it("is never less strict than its name says, nor than its maker", () => {
-    const levels = (of: DeviceManifest) => settingsIn(of).map(({ setting, leastLevel }) => [setting.id, leastLevel]);
-    const named = (id: string, level: ManifestSetting["level"] = "preference") => ({ ...GREETS, id, level }) as ManifestSetting;
+    const levels = (of: MadeDevice) => settingsIn(descriptionOf(of)).map(({ setting, leastLevel }) => [setting.id, leastLevel]);
+    const named = (id: string, level: MadeSetting["level"] = "preference"): MadeSetting => ({ ...GREETS, id, level });
     const settings = [named("mic_on"), named("estop_first"), named("max_speed"), named("glow", "behaviour"), named("mimic")];
     expect(levels(manifest(settings))).toEqual([
       ["mic_on", "private"],
@@ -442,20 +435,20 @@ describe("what a manifest declares can be set", () => {
     const heard = ["mic2_on", "camera1", "cam0_on", "cameras_on", "microphones_on", "unmute", "listening", "records", "video_on"];
     for (const id of heard) expect(levels(manifest([named(id)]))).toEqual([[id, "private"]]);
     expect(levels(manifest([named("estop1"), named("forces")])).map(([, level]) => level)).toEqual(["safety", "safety"]);
-    const moves = [{ name: "turn", description: "Turns.", inputSchema: { type: "object" }, exec: { class: "move" } }];
-    expect(levels({ ...manifest([named("max_speed")]), tools: moves } as unknown as DeviceManifest)).toEqual([["max_speed", "safety"]]);
+    const moves: MadeTool[] = [{ name: "turn", description: "Turns.", exec: { class: "move" } }];
+    expect(levels({ ...manifest([named("max_speed")]), tools: moves })).toEqual([["max_speed", "safety"]]);
     // A head tells the base how fast to be as well as the base does.
-    const base = { ...manifest([]), tools: moves } as unknown as DeviceManifest;
+    const base = descriptionOf({ ...manifest([]), tools: moves });
     const approved = new Map([
       ["base", base],
-      ["head", manifest([named("max_speed")])],
+      ["head", descriptionOf(manifest([named("max_speed")]))],
     ]);
     const robot = { parts: [{ part: "base" }, { part: "head" }] } as never;
     expect(settingsOf({ device: robot, approved })).toMatchObject([{ board: "head", leastLevel: "safety" }]);
   });
 
   it("takes a value of its kind, in its range and on its step", () => {
-    const step = { id: "warmth", type: "number", min: 0, max: 1, step: 0.1 } as const;
+    const step = { id: "warmth", type: "number", min: 0, max: 1, step: 0.1, default: 0 } as const;
     expect([0, 0.3, 0.7, 1].map((value) => takesValue(step, value))).toEqual([true, true, true, true]);
     expect([0.25, 1.1, "0.3", true, Number.NaN].map((value) => takesValue(step, value))).toEqual([false, false, false, false, false]);
     expect(["warm", "hot", 1].map((value) => takesValue(COLOUR, value))).toEqual([true, false, false]);

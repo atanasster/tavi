@@ -76,7 +76,6 @@ const DEVICE_ACTIONS = [
   "away",
   "faults",
   "plug",
-  "describe",
   "replace",
   "forget",
   "remove",
@@ -118,7 +117,6 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   setting: ["the device's id"],
   button: ["the device's id", "the button"],
   plug: ["the device's id", "the port its board is on"],
-  describe: ["the device's id", "the board", "its description's file"],
   replace: ["the device's id", "the board to replace"],
   forget: ["the device's id", "the board to forget"],
   remove: ["the device's id"],
@@ -126,7 +124,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
 /** Those that take a unit, by the start of its id. */
 const UNIT_ACTIONS: ReadonlySet<string> = new Set<DeviceActionName>(["accept", "decline"]);
 /** Those whose second word is one of the device's boards. */
-const BOARD_SECOND: ReadonlySet<string> = new Set<DeviceActionName>(["approve", "describe", "replace", "forget"]);
+const BOARD_SECOND: ReadonlySet<string> = new Set<DeviceActionName>(["approve", "replace", "forget"]);
 /** What more some of them take. */
 const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, readonly string[] | undefined>> = {
   approve: ["one of its boards"],
@@ -378,11 +376,6 @@ Actions:
                              may be off. tavi door serve reads it. macOS and
                              Linux only. Or that another board carries it, as
                              <id>/<board>/<name>, with the door on
-  describe <id> <board> <file>
-                             Hand over the description of a board that cannot
-                             send its own, such as an Uno: its description's file.
-                             You approve it as any other
-  describe <unit> <file>     The same, for a board that waits
   replace <id> <board> [--sounding]
                              A code for a new board to take the place of one,
                              with what you approved of it
@@ -575,7 +568,7 @@ export interface DeviceCliOptions {
   /** (join, check-link) Where the unit answers, and the network it is to be on. */
   readonly unitAddress?: string;
   readonly networkName?: string;
-  /** (approve, plug, describe, replace, forget, ticket, accept) One of its boards. */
+  /** (approve, plug, replace, forget, ticket, accept) One of its boards. */
   readonly deviceBoard?: string;
   /** (plug, join, check-link) The serial port it is on. */
   readonly port?: string;
@@ -882,7 +875,6 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     setting: ["--board", "--level", "--format", "--data-dir"],
     button: ["--lang", "--format", "--data-dir"],
     plug: ["--board", "--baud", "--format", "--data-dir"],
-    describe: ["--format", "--data-dir"],
     replace: ["--format", "--data-dir"],
     forget: ["--format", "--data-dir"],
     approvals: ["--format", "--data-dir"],
@@ -960,11 +952,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (action === "ui") return deviceUi(flags);
   // What a board on a cable is, is not said yet: its port stands alone, and one that waits is a unit.
   const waits =
-    (action === "plug" &&
-      (positionals.length === 0 ||
-        (positionals.length === 1 && (positionals[0]?.startsWith("/") === true || gatewayOf(positionals[0] ?? "") !== undefined)))) ||
-    (action === "describe" && positionals.length === 2);
-  const onUnit = UNIT_ACTIONS.has(action) || (action === "describe" && waits);
+    action === "plug" &&
+    (positionals.length === 0 ||
+      (positionals.length === 1 && (positionals[0]?.startsWith("/") === true || gatewayOf(positionals[0] ?? "") !== undefined)));
+  const onUnit = UNIT_ACTIONS.has(action);
   const port = action === "plug" ? positionals[waits ? 0 : 1] : flags.get("--cable");
   const missing = waits ? undefined : NAMED_DEVICE_ARGUMENTS[action]?.[positionals.length];
   if (missing !== undefined) throw new UsageError(`device ${action} needs ${missing}`, DEVICE_USAGE);
@@ -1172,7 +1163,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         keepsFaults: action === "faults" ? faultsKept(flags.get("--keep")) : undefined,
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
-        manifestFile: action === "check-manifest" ? positionals[0] : action === "describe" ? positionals[waits ? 1 : 2] : undefined,
+        manifestFile: action === "check-manifest" ? positionals[0] : undefined,
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         clockSet: action === "simulate-clock" ? clockSet : undefined,
         clockAdvanceMs: action === "simulate-clock" ? clockAdvanceMs : undefined,

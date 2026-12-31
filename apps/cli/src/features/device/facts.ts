@@ -1,98 +1,86 @@
 import {
-  manifestBodies,
   isDeviceStateKind,
   type DeviceCan,
   type DeviceFacts,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceRecord,
   type DeviceWatch,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
-import { cleanUntrustedText, manifestFlags } from "@tavi/runtime";
+import { cleanUntrustedText, manifestFlags, quantityGivesOrder } from "@tavi/runtime";
 
 import { approvedOf } from "./declared.js";
+import { buttonsOf, isMarked } from "./manifest-text.js";
 import type { DeviceRegistry } from "./registry.js";
 
 /** A manifest with where in it a text reads like an order or hides something: that text is told to nobody. */
 interface Read {
   readonly board: string | null;
-  readonly manifest: DeviceManifest;
+  readonly manifest: DeviceDescription;
   readonly flags: ReadonlySet<string>;
 }
-type Body = DeviceManifest | NonNullable<DeviceManifest["parts"]>[number];
-/** Each body of a manifest with its place there. */
-const placesOf = ({ board, manifest, flags }: Read) =>
-  manifestBodies(manifest).map((body: Body, index) => ({ board, body, flags, at: index === 0 ? "" : `/parts/${String(index - 1)}` }));
-
 const listed = <T>(items: readonly T[]): T[] | undefined => (items.length === 0 ? undefined : [...items]);
 const once = <T>(items: readonly T[]): T[] | undefined => listed([...new Set(items)]);
 
 /** What the manifests in force say that a device can do. */
 function canOf(all: readonly Read[]): DeviceCan {
-  const places = all.flatMap(placesOf);
-  const of = <Kind extends keyof NonNullable<DeviceManifest["capabilities"]>>(kind: Kind) =>
-    places.flatMap(({ body: { capabilities } }) => {
-      const one = capabilities?.[kind];
-      return one === undefined ? [] : [one as NonNullable<NonNullable<DeviceManifest["capabilities"]>[Kind]>];
-    });
-  const events = places.flatMap(({ board, body: { events = [] } }) => events.map(({ id, kind }) => ({ board, id, kind })));
-  const cameras = of("sees").reduce((sum, some) => sum + some.length, 0);
-  const sleeps = of("reach").find(({ mode }) => mode === "sleeps");
+  const events = all.flatMap(({ board, manifest }) => manifest.events.map(({ id, kind }) => ({ board, id, kind })));
+  const each = all.map(({ manifest }) => manifest.capabilities);
+  const reaches = each.flatMap(({ reach }) => reach ?? []);
+  const sleeps = reaches.find(({ mode }) => mode === "sleeps");
+  const cameras = each.reduce((sum, { sees = [] }) => sum + sees.length, 0);
   return definedOnly({
-    hears: listed(of("hears").map(({ mics, trigger }) => ({ mics, trigger }))),
-    speaks: of("speaks").length > 0 ? (true as const) : undefined,
-    shows: listed(of("shows").map(({ width, height, shape, pointer }) => ({ width, height, shape, touch: pointer !== "none" }))),
+    hears: listed(each.flatMap(({ hears }) => (hears === undefined ? [] : [{ mics: hears.mics, trigger: hears.trigger }]))),
+    speaks: each.some(({ speaks }) => speaks !== undefined) ? (true as const) : undefined,
+    shows: listed(
+      each.flatMap(({ shows }) =>
+        shows === undefined ? [] : [{ width: shows.width, height: shows.height, shape: shows.shape, touch: shows.pointer !== "none" }],
+      ),
+    ),
     sees: cameras === 0 ? undefined : cameras,
-    moves: once(of("moves").map(({ kind }) => kind)),
-    buttons: once(of("inputs").flatMap((inputs) => inputs.flatMap(({ id, kind }) => (kind === "button" ? [id] : [])))),
-    lights: of("lights").length > 0 ? (true as const) : undefined,
+    moves: once(each.flatMap(({ moves = [] }) => moves.map(({ kind }) => kind))),
+    buttons: once(all.flatMap(({ manifest }) => buttonsOf(manifest))),
+    lights: each.some(({ lights }) => lights !== undefined) ? (true as const) : undefined,
     measures: listed(
-      places.flatMap(({ board, body: { readings = [] }, flags, at }) =>
-        readings.flatMap(({ id, quantity, title, unit, min, max, everyS }, index) => {
-          const place = `${at}/readings/${String(index)}`;
-          if (flags.has(`${place}/quantity`) || flags.has(`${place}/unit`)) return [];
-          return [
-            {
-              board,
-              id,
-              quantity,
-              unit,
-              ...definedOnly({
-                title: title === undefined || flags.has(`${place}/title`) ? undefined : cleanUntrustedText(title),
-                min,
-                max,
-                everyS: everyS?.max,
-              }),
-            },
-          ];
-        }),
+      all.flatMap(({ board, manifest: { readings }, flags }) =>
+        readings.flatMap(({ at, id, quantity, title, unit, min, max, everyS }) =>
+          isMarked(flags, at, "measures")
+            ? []
+            : [
+                {
+                  board,
+                  id,
+                  quantity,
+                  unit,
+                  ...definedOnly({ title: titleOf(flags, at, title), min, max, everyS: everyS?.max }),
+                },
+              ],
+        ),
       ),
     ),
     notices: once(events.flatMap(({ kind }) => (isDeviceStateKind(kind) ? [] : [kind]))),
     watches: listed(events.filter(({ kind }) => isDeviceStateKind(kind))),
     tools: listed(
-      places.flatMap(({ body: { tools = [] }, flags, at }) =>
-        tools.map(({ name, title }, index) => ({
-          name,
-          ...definedOnly({
-            title: title === undefined || flags.has(`${at}/tools/${String(index)}/title`) ? undefined : cleanUntrustedText(title),
-          }),
-        })),
+      all.flatMap(({ manifest: { tools }, flags }) =>
+        tools.map(({ at, name, title }) => ({ name, ...definedOnly({ title: titleOf(flags, at, title) }) })),
       ),
     ),
-    power: once(of("power").map(({ source }) => source)),
+    power: once(each.flatMap(({ power }) => power?.source ?? [])),
     sleeps: sleeps === undefined ? undefined : definedOnly({ everyS: sleeps.wakes?.everyS }),
-    comes: of("reach").some(({ mode }) => mode === "comes") ? (true as const) : undefined,
+    comes: reaches.some(({ mode }) => mode === "comes") ? (true as const) : undefined,
   });
 }
+/** What its maker calls the thing at `at`, unless that reads like an order. */
+const titleOf = (flags: ReadonlySet<string>, at: string, title: string | undefined): string | undefined =>
+  title === undefined || isMarked(flags, at, "title") || quantityGivesOrder(title) ? undefined : cleanUntrustedText(title);
 
 /** What the thing is, as its maker says, without what reads like an order. */
 function madeOf({ manifest: { device }, flags }: Read): NonNullable<DeviceFacts["boards"][number]["made"]> {
   const said = (field: "model" | "title" | "maker"): string | undefined =>
     device[field] === undefined || flags.has(`/device/${field}`) ? undefined : cleanUntrustedText(device[field]);
-  const { board, firmware, support } = device;
-  return definedOnly({ model: said("model"), title: said("title"), maker: said("maker"), board, firmware, support });
+  const { board, firmware } = device;
+  return definedOnly({ model: said("model"), title: said("title"), maker: said("maker"), board, firmware });
 }
 
 export interface FactsSources {
@@ -131,7 +119,7 @@ export async function factsOf({ registry, shown, watches }: FactsSources, device
   return {
     ...facts,
     now: {
-      reports: served.reports.map(({ names: _names, ...report }) => report),
+      reports: served.reports,
       watches: (await watches?.()) ?? [],
       ...definedOnly({ awaySince: served.comes?.awaySince }),
     },

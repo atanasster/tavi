@@ -1,9 +1,10 @@
 import {
-  ENV_QUANTITIES,
   MANIFEST_COUNTS,
+  SENSE_KINDS,
   type DeviceButton,
   type LinkCapability,
   type LinkClientMessage,
+  type LinkDevice,
   type LinkSlot,
   type SensorKind,
   DeviceStateDataSchema,
@@ -25,10 +26,9 @@ import {
 } from "./moves.js";
 
 /**
- * What a board's parts say, as the owner takes it. A board sends what it reads; that somebody came, that a pad was
- * pressed, that the air changed enough to be worth saying is worked out here, so that a board too small for it never
- * has to: of buttons and mute switches, touch pads, radars, the air and the light, a battery, and of rangers, floor
- * sensors and motion sensors (`moves.ts`).
+ * What a board's parts say, as the owner takes it. A board sends what it reads; that somebody came, or that it was
+ * picked up, is worked out here, so that a board too small for it never has to: of buttons and mute switches, radars, a
+ * battery, and of rangers, floor sensors and motion sensors (`moves.ts`).
  */
 
 /** How long after a reading was last said it is said again though it did not change: the owner forgets one after half an hour. */
@@ -56,23 +56,9 @@ const ASK_LEAST_MS = 2_000;
 /** The oldest a report may be, as the owner takes one. */
 const AGE_MAX_MS = 3_600_000;
 
-/** How far a quantity moves before it is said again: by so much, or by such a share of itself, whichever is more. */
-const DEAD_BANDS: Readonly<Record<(typeof ENV_QUANTITIES)[number], readonly [plus: number, share: number]>> = {
-  temperatureC: [0.2, 0],
-  humidityPct: [2, 0],
-  illuminanceLux: [1, 0.1],
-  co2Ppm: [50, 0],
-  airQualityIndex: [10, 0],
-  noiseDb: [3, 0],
-  pressureHpa: [0.5, 0],
-};
-
 /** After so many of its own periods, and this long, without a word of a part, what it was timing is forgotten. */
 const SILENT_PERIODS = 3;
 const SILENT_LEAST_MS = 1_000;
-
-/** 21.2 less 21 is a hair under the 0.2 it is meant to be. */
-const ROUNDING = 1e-9;
 
 /** Which button presses ask, by how long each was held (`DEVICE_BUTTON_GESTURES`). */
 const ASKS: Readonly<Record<DeviceButton["on"], (heldMs: number) => boolean>> = {
@@ -81,8 +67,6 @@ const ASKS: Readonly<Record<DeviceButton["on"], (heldMs: number) => boolean>> = 
 };
 
 const GatesSchema = z.looseObject({ state: z.enum(["none", "moving", "still", "both"]) });
-const QuantitySchema = z.looseObject({ quantity: z.string(), value: z.number() });
-const PadSchema = z.looseObject({ pressed: z.boolean() });
 
 /** One thing to tell the owner, seen `ageMs` ago. */
 interface Sensed {
@@ -120,10 +104,10 @@ type Said<Type extends LinkClientMessage["type"]> = Extract<LinkClientMessage, {
 export interface BoardSenses {
   /** False for a reading that is not what its kind of part sends. */
   readonly reading: (message: Said<"sensor">, halfTripMs: number) => boolean;
-  /** A reading of its manifest's own. False from a board that has no manifest. */
-  readonly declared: (message: Said<"reading">, halfTripMs: number) => boolean;
-  /** Something its manifest has among its events: how a sensor is that says a state. False from a board that has no manifest. */
-  readonly event: (message: Said<"event">, halfTripMs: number) => boolean;
+  /** What something that its manifest says it measures is now. */
+  readonly declared: (message: Said<"reading">, halfTripMs: number) => void;
+  /** How a sensor is that says a state. */
+  readonly event: (message: Said<"event">, halfTripMs: number) => void;
   readonly moved: (message: Said<"input">, halfTripMs: number) => void;
   readonly health: (message: Said<"health">, halfTripMs: number) => void;
   /** The owner begins anew, and has forgotten: all is said again as it is next read. */
@@ -145,27 +129,23 @@ export interface BoardSenses {
 
 type Sensor = Extract<LinkCapability, { readonly cap: "sensor" }>;
 
-const FAMILY_KINDS: Readonly<Record<Sensor["family"], readonly SensorKind[]>> = {
-  presence: ["presence.entered", "presence.left"],
-  range: ["range.distance"],
-  floor: ["range.cliff"],
-  motion: ["motion.fall", "motion.pickup", "motion.tap", "motion.tilt"],
-  air: ["env.reading"],
-  light: ["env.reading"],
-  touch: ["button.pressed"],
-};
-
-/** What the owner is told of a part, in its own words for it. */
-export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
+/** What the owner is told of a board, in its own words for it. */
+export function kindsOf({ slots, device }: { readonly slots: readonly LinkSlot[]; readonly device: Pick<LinkDevice, "description"> }) {
+  const { readings, events } = device.description;
+  return [
+    ...slots.flatMap(({ capability }) => kindsOfPart(capability)),
+    ...(readings.length > 0 ? (["device.reading"] as const) : []),
+    ...(events.some(({ state }) => state !== undefined) ? (["device.state"] as const) : []),
+  ];
+}
+function kindsOfPart(capability: LinkCapability): readonly SensorKind[] {
   switch (capability.cap) {
     case "input":
       return capability.control === "mute" ? ["mute.on", "mute.off"] : ["button.pressed"];
     case "battery":
       return ["power.battery"];
     case "sensor":
-      return FAMILY_KINDS[capability.family];
-    case "manifest":
-      return ["device.reading", "device.state"];
+      return SENSE_KINDS[capability.family];
     default:
       return [];
   }
@@ -173,13 +153,10 @@ export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
 
 /** The readings a part of each family is read by: one of another kind says nothing. */
 const READINGS: Readonly<Record<Sensor["family"], readonly string[]>> = {
-  air: ["quantity"],
-  light: ["quantity"],
   presence: ["gates", "targets"],
   range: ["range", "zones", "scan"],
   floor: ["floor"],
   motion: ["imu"],
-  touch: ["pad"],
 };
 export const isReadingOf = (family: Sensor["family"], type: string): boolean => READINGS[family].includes(type);
 
@@ -196,12 +173,11 @@ export function boardSenses({
 }: BoardSensesOptions): BoardSenses {
   const capabilities = slots.map(({ capability }) => capability);
   const battery = capabilities.some(({ cap }) => cap === "battery");
-  const describes = capabilities.some(({ cap }) => cap === "manifest");
   /** What was last said under each name. */
   const told = new Map<string, Told>();
   /** Which radars see somebody. */
   const seen = new Map<string, boolean>();
-  /** The pads and the buttons that are down. */
+  /** The buttons that are down. */
   const down = new Map<string, boolean>();
 
   const age = (ageMs: number, halfTripMs: number): number => Math.min(AGE_MAX_MS, Math.round(ageMs + halfTripMs));
@@ -394,7 +370,7 @@ export function boardSenses({
   };
 
   const mayPress = allowance(PRESSES_BURST, PRESS_EVERY_MS, nowMs);
-  /** Says that a button or a pad was pressed; false when the owner does not take it from this board. */
+  /** Says that a button was pressed; false when the owner does not take it from this board. */
   const press = async (button: string, ageMs: number): Promise<boolean> => {
     if (!mayPress()) return false;
     return await tell({ kind: "button.pressed", data: { button }, ageMs });
@@ -410,37 +386,11 @@ export function boardSenses({
     asked.set(id, nowMs() + ASK_LEAST_MS);
   };
 
-  const quantity = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
-    const read = QuantitySchema.safeParse(reading);
-    if (!read.success) return false;
-    const { value } = read.data;
-    const known = ENV_QUANTITIES.find((one) => one === read.data.quantity);
-    if (known === undefined) return true;
-    const [plus, share] = DEAD_BANDS[known];
-    say(
-      `${part}:${known}`,
-      value,
-      { kind: "env.reading", data: { quantity: known, value }, ageMs },
-      {
-        againMs: READING_AGAIN_MS,
-        differs: (was) => Math.abs(value - was) >= Math.max(plus, Math.abs(was) * share) - ROUNDING,
-      },
-    );
-    return true;
-  };
   const presence = (part: string, sees: boolean, ageMs: number): boolean => {
     seen.set(part, sees);
     // The board is one source to the owner: somebody is there while any of its radars says so.
     const kind = [...seen.values()].includes(true) ? "presence.entered" : "presence.left";
     say("presence", kind, { kind, ageMs }, { againMs: READING_AGAIN_MS });
-    return true;
-  };
-  const pad = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
-    const read = PadSchema.safeParse(reading);
-    if (!read.success) return false;
-    // One that is down as its board connects was pressed before.
-    if (read.data.pressed && down.get(part) === false) void press(part, ageMs);
-    down.set(part, read.data.pressed);
     return true;
   };
   const gates = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
@@ -540,34 +490,25 @@ export function boardSenses({
       const ageMs = age(message.ageMs, halfTripMs);
       const { family } = capability;
       if (!isReadingOf(family, reading.type)) return true;
-      if (reading.type === "quantity") return quantity(message, part, ageMs);
       if (reading.type === "gates") return gates(message, part, ageMs);
-      if (reading.type === "pad") return pad(message, part, ageMs);
       return family === "range" ? ranged(part, capability, reading, ageMs) : follow(part, capability, reading, ageMs);
     },
-    declared: ({ id, value, ageMs }, halfTripMs) => {
-      if (!describes) return false;
-      readings.take(id, value, age(ageMs, halfTripMs));
-      return true;
-    },
+    declared: ({ id, value, ageMs }, halfTripMs) => readings.take(id, value, age(ageMs, halfTripMs)),
     event: ({ id, data, ageMs }, halfTripMs) => {
-      if (!describes) return false;
-      // Of the other events a manifest may have, none is taken yet: one is passed over.
       const state = DeviceStateDataSchema.safeParse(data);
-      if (!state.success) return true;
+      if (!state.success) return;
       // That all was well so long ago says nothing of now, unless it is the end of an alarm that was said here. An alarm is one however old.
       const isOf = state.data.on || ageMs + halfTripMs <= AGE_MAX_MS || lastStates.get(id)?.on === true;
       if (isOf) sayState(id, state.data.on, age(ageMs, halfTripMs));
-      return true;
     },
     moved: (message, halfTripMs) => {
       const { id } = message;
-      const capability = capabilities.find((one) => one.cap === "input" && one.id === id);
+      const inputs = capabilities.filter((one) => one.cap === "input" && one.id === id);
+      const isSwitched = message.event === "on" || message.event === "off";
+      // A microphone's part may have its mute switch and be a button too.
+      const capability = inputs.find((one) => one.cap === "input" && (one.control === "mute") === isSwitched);
       if (capability?.cap !== "input") return;
-      if (capability.control === "mute") {
-        if (message.event === "on" || message.event === "off") mute(message.event === "on");
-        return;
-      }
+      if (isSwitched) return mute(message.event === "on");
       const question = questionOf(id);
       if (message.event === "press") {
         const ageMs = age(message.ageMs, halfTripMs);

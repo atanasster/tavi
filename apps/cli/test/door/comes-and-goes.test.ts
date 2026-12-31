@@ -1,10 +1,9 @@
-import { canonicalJson, type HardwareShown } from "@tavi/contracts";
-import { sha256Hex } from "@tavi/node-kit";
-import { freePort, waitFor } from "@tavi/test-support";
+import type { HardwareShown } from "@tavi/contracts";
+import { freePort, waitFor, type MadeDevice } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { OWNER_TIME } from "../../src/features/device/device-time.js";
-import { declares, deviceCommand, directories, door, joined, rootOf, running, serving } from "../support/door-home.js";
+import { deviceCommand, directories, door, joined, rootOf, running, serving } from "../support/door-home.js";
 import { hubOwner } from "../support/hub-owner.js";
 import { listens } from "../support/link-client.js";
 import { addDevices, withDevices } from "../support/named-devices.js";
@@ -12,12 +11,11 @@ import { addDevices, withDevices } from "../support/named-devices.js";
 /** A board that comes and goes, such as a reader in a car, that dials a real owner through its door. */
 
 const DAY = 86_400_000;
-const READER = canonicalJson({
-  manifest: 1,
+const READER: MadeDevice = {
   device: { model: "car-reader" },
   capabilities: { reach: { mode: "comes" } },
-  readings: [{ id: "car.fuel", quantity: "fuelPct", unit: "%" }],
-});
+  readings: [{ id: "fuel", quantity: "fuelPct", unit: "%" }],
+};
 
 /** An owner of `directory` with its door open. */
 async function opened(directory: string) {
@@ -67,15 +65,14 @@ describe("a board that comes and goes, at the door of a real owner", () => {
     await addDevices(directory, ["greenhouse"], [], "operator");
     running.push(() => OWNER_TIME.reset());
     const first = await opened(directory);
-    const board = await joined(first.home, "reader", [{ cap: "manifest", digest: sha256Hex(READER), bytes: Buffer.byteLength(READER) }]);
-    await declares(board, READER);
+    const board = await joined(first.home, "reader", [], READER);
     await waitFor(async () => (await first.home.device("show", "greenhouse")).out.includes("waits for you"));
     expect((await first.home.device("approve", "greenhouse", "reader")).code).toBe(0);
     expect((await first.home.device("away", "greenhouse", "3")).code).toBe(0);
     const measured = async () => (await first.shown()).reports.flatMap(({ readings }) => readings);
     // What it says before its door knows that it is approved is not taken: a reader says it again, too.
     await waitFor(async () => {
-      board.send({ type: "reading", id: "car.fuel", value: 41, ageMs: 0 });
+      board.send({ type: "reading", id: "fuel", value: 41, ageMs: 0 });
       return (await measured()).length === 1;
     });
     const { deviceLast } = first.home.runtime.store.asPort().repositories;
@@ -88,13 +85,13 @@ describe("a board that comes and goes, at the door of a real owner", () => {
     // Well before the door lets the device go, and before the minute is over that it is else written after.
     await waitFor(async () => (await deviceLast.list("greenhouse")).length === 1, 10_000);
     const [kept] = await deviceLast.list("greenhouse");
-    expect(kept).toMatchObject({ board: "reader", kind: "device.reading", name: "car.fuel", quantity: "fuelPct", unit: "%", value: 41 });
+    expect(kept).toMatchObject({ board: "reader", kind: "device.reading", name: "fuel", quantity: "fuelPct", unit: "%", value: 41 });
     await first.stop();
 
     OWNER_TIME.advance(DAY);
     const second = await opened(directory);
     const { comes, reports, parts } = await second.shown();
-    expect(reports).toMatchObject([{ board: "reader", comes: true, readings: [{ id: "car.fuel", value: 41, stale: true }] }]);
+    expect(reports).toMatchObject([{ board: "reader", comes: true, readings: [{ id: "fuel", value: 41, stale: true }] }]);
     const measuredAt = Date.parse(reports[0]?.readings[0]?.at ?? "");
     expect(Math.abs(measuredAt - Date.parse(kept?.at ?? ""))).toBeLessThan(1_000);
     expect(comes?.awaySince).toBe(parts[0]?.seenAt);

@@ -17,40 +17,22 @@ import { faultPiece } from "./device-faults.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { settingApplied, settingAsked } from "./device-settings.js";
 import { SetupCodeSchema } from "./join.js";
-import {
-  LinkNameSchema,
-  ManifestCapabilitySchema,
-  ManifestPartIdSchema,
-  ManifestPieceMessageSchema,
-  ManifestWantMessageSchema,
-  NamedMessageSchema,
-  PeersMessageSchema,
-  ReadingMessageSchema,
-  ReleasedMessageSchema,
-  manifestClaim,
-} from "./link-manifest.js";
+import { LinkNameSchema, ManifestPartIdSchema, manifestClaim } from "./link-manifest.js";
 import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNIT_STORES, UnitIdSchema } from "./units.js";
 
 /**
- * What a device and its server say to each other about a manifest: that it has one, the manifest itself, the name the
- * household gave the device, calls to its tools and what became of them, its readings and events; and what is said while
- * a device joins a household. `DEVICE_MESSAGES` lists every one, with its sender and what carries it.
+ * What a device with a manifest and its server say to each other by name: calls to its tools and what became of them, its
+ * events, its settings and its lists; and what is said while a device joins a household. `DEVICE_MESSAGES`
+ * (`device-message-table.ts`) lists every one, with its sender and what carries it.
  *
- * Each is written so that it fits a line of the link (`link.ts`); one whose content is longer goes in pieces. Over the
- * owner's own socket a sidecar sends the same fields as an action's payload and gets them as an event's, but for the
- * manifest, the name and the peers, which have a form of their own there (`device settings`, `device manifest`,
- * `device.named`, `device.peers`).
+ * Over the link the same goes by where it is in the manifest (`link-wire.ts`). Over the owner's own socket a sidecar sends
+ * these fields as an action's payload and gets them as an event's.
  *
  * A shape whose name begins `Draft` is not in use yet and may change before it is.
  */
 
 /** Call one of its tools. */
-export const CallMessageSchema = z.strictObject({
-  type: z.literal("call"),
-  ...callAsked,
-  /** The last control epoch the server saw, for a device that others command too. */
-  epoch: u32.optional(),
-});
+export const CallMessageSchema = z.strictObject({ type: z.literal("call"), ...callAsked });
 /** Stop a call under way. A task it started goes on. */
 export const CancelMessageSchema = z.strictObject({ type: z.literal("cancel"), id: ref });
 /** Its first answer to a call, at once: taken, or with `refused` not, and then nothing more follows. */
@@ -158,56 +140,3 @@ export const DraftQuestionMessageSchema = z.strictObject({
   question: declared,
   task: ref.optional(),
 });
-/** What carries a message: the link, both ways it runs; the owner's own socket, for a sidecar; a join's session, or what comes before it. */
-export const DEVICE_MESSAGE_CARRIERS = ["link", "endpoint", "join"] as const;
-export type DeviceMessageCarrier = (typeof DEVICE_MESSAGE_CARRIERS)[number];
-export interface DeviceMessageEntry {
-  /** Its `type`; a capability's is its `cap`. */
-  readonly message: string;
-  /** Its name among the exported schemas. */
-  readonly schemaName: string;
-  readonly schema: z.ZodType;
-  readonly from: "device" | "server";
-  readonly carriers: readonly DeviceMessageCarrier[];
-  /** Its shape may still change. */
-  readonly draft: boolean;
-  /** What it is for, in a few words. */
-  readonly use: string;
-}
-
-const both = ["link", "endpoint"] as const;
-const entry = (
-  message: string,
-  schemaName: string,
-  schema: z.ZodType,
-  from: DeviceMessageEntry["from"],
-  carriers: readonly DeviceMessageCarrier[],
-  use: string,
-): DeviceMessageEntry => ({ message, schemaName, schema, from, carriers, draft: schemaName.startsWith("Draft"), use });
-
-export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
-  entry("cap manifest", "ManifestCapability", ManifestCapabilitySchema, "device", ["link"], "it has a manifest, and which"),
-  entry("want", "ManifestWantMessage", ManifestWantMessageSchema, "server", ["link"], "the server has not seen that manifest"),
-  entry("manifest", "ManifestPieceMessage", ManifestPieceMessageSchema, "device", ["link"], "the manifest, in pieces"),
-  entry("named", "NamedMessage", NamedMessageSchema, "server", ["link"], "its handle, name and place"),
-  entry("peers", "PeersMessage", PeersMessageSchema, "server", ["link"], "one of the devices it may reach"),
-  entry("reading", "ReadingMessage", ReadingMessageSchema, "device", both, "a declared number"),
-  entry("event", "EventMessage", EventMessageSchema, "device", both, "a declared event"),
-  entry("call", "CallMessage", CallMessageSchema, "server", both, "run one of its tools"),
-  entry("cancel", "CancelMessage", CancelMessageSchema, "server", both, "stop a call"),
-  entry("accept", "AcceptMessage", AcceptMessageSchema, "device", both, "a call is taken, or why not"),
-  entry("progress", "ProgressMessage", ProgressMessageSchema, "device", both, "how far a call is"),
-  entry("result", "ResultMessage", ResultMessageSchema, "device", both, "how a call ended"),
-  entry("catalog", "CatalogMessage", CatalogMessageSchema, "device", both, "what a list of its own holds"),
-  entry("set", "SetMessage", SetMessageSchema, "server", both, "the value wanted for a setting"),
-  entry("applied", "AppliedMessage", AppliedMessageSchema, "device", both, "the value in force"),
-  entry("faults", "FaultsMessage", FaultsMessageSchema, "device", both, "the codes in one of its lists of faults"),
-  entry("released", "ReleasedMessage", ReleasedMessageSchema, "server", ["link"], "the household removed it"),
-  entry("who", "JoinWho", JoinWhoSchema, "server", ["join"], "ask a unit what it is"),
-  entry("unit", "JoinUnit", JoinUnitSchema, "device", ["join"], "what a unit says of itself"),
-  entry("ticket", "JoinTicket", JoinTicketSchema, "server", ["join"], "what the household gives it"),
-  entry("kept", "JoinKept", JoinKeptSchema, "device", ["join"], "the ticket is kept, or why not"),
-  entry("label", "JoinLabel", JoinLabelSchema, "device", ["join"], "a new setup code, said over the unit's cable alone"),
-  entry("condition", "DraftConditionMessage", DraftConditionMessageSchema, "device", both, "what it is doing"),
-  entry("question", "DraftQuestionMessage", DraftQuestionMessageSchema, "device", both, "it asks a person"),
-];

@@ -69,7 +69,6 @@ export const device = {
   "device.is.model": "Model",
   "device.is.maker": "Maker",
   "device.is.board": "Board",
-  "device.is.support": "Updated until",
   "device.is.running": "Running for",
   "device.is.since": "Let in on",
   "device.hardware": "Hardware",

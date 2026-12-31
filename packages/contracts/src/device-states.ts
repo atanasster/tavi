@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { DeviceManifest } from "./device-manifest.js";
+import type { DeviceDescription } from "./device-description.js";
 import type { HomeAlarmKind, HomeSensorKind } from "./home-sensors.js";
 
 /**
@@ -75,13 +75,12 @@ export interface DeviceStateSensor {
   readonly kind: DeviceStateKind;
   readonly reach: DeviceReach | undefined;
 }
-/** Those a manifest declares, its parts' included; a part that says nothing of how it is reached is reached as the device is. */
-export const stateSensorsOf = (manifest: DeviceManifest): readonly DeviceStateSensor[] =>
-  [manifest, ...(manifest.parts ?? [])].flatMap(({ capabilities, events = [] }) =>
-    events.flatMap(({ id, kind }) =>
-      isDeviceStateKind(kind) ? [{ id, kind, reach: capabilities?.reach ?? manifest.capabilities?.reach }] : [],
-    ),
-  );
+/** Those a device has. */
+export const stateSensorsOf = ({
+  capabilities: { reach },
+  events,
+}: Pick<DeviceDescription, "capabilities" | "events">): readonly DeviceStateSensor[] =>
+  events.flatMap(({ id, kind }) => (isDeviceStateKind(kind) ? [{ id, kind, reach }] : []));
 
 /** What a device says of who came and who left, where it says that and no state: a board's radar, for one. */
 const ARRIVALS = ["presence.entered", "presence.left"] as const;
@@ -93,12 +92,11 @@ export interface DeviceHomeSensor {
   /** When it is not heard any more; absent for one that only says who came and who left: a home system's sensor is silent as long. */
   readonly silence?: StateSilence;
 }
-/** Those of `manifest`, by their ids. What it says of who comes and goes is one sensor, however many events that takes. */
-export function homeStatesOf(manifest: DeviceManifest): readonly DeviceHomeSensor[] {
-  const events = [manifest, ...(manifest.parts ?? [])].flatMap(({ events: its = [] }) => its);
-  const arrivals = ARRIVALS.flatMap((kind) => events.filter((event) => event.kind === kind))[0];
+/** Those of a device, by their ids. What it says of who comes and goes is one sensor, however many events that takes. */
+export function homeStatesOf(description: Pick<DeviceDescription, "capabilities" | "events">): readonly DeviceHomeSensor[] {
+  const arrivals = ARRIVALS.flatMap((kind) => description.events.filter((event) => event.kind === kind))[0];
   return [
-    ...stateSensorsOf(manifest).map(({ id, kind, reach }) => ({ id, is: homeKindOfState(kind), silence: stateSilence(reach) })),
+    ...stateSensorsOf(description).map(({ id, kind, reach }) => ({ id, is: homeKindOfState(kind), silence: stateSilence(reach) })),
     ...(arrivals === undefined ? [] : [{ id: arrivals.id, is: "presence" as const }]),
   ];
 }

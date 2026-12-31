@@ -201,15 +201,11 @@ export const errors = {
   "error.hardware.badBoard": "Името на платка е от 1 до 32 латински букви, цифри, точки, тирета или долни черти",
   "error.hardware.portTaken": "На {port} е {board}: първо премахни онази платка с `tavi device forget`",
   "error.hardware.portOwn": "{port} се ползва от самия Tavi: там е контролер за движение или екран",
-  "error.hardware.notDescription": "Този файл не е описание на платка: {why}",
   "error.hardware.noPort": "{port} не е свободен сериен порт на компютъра на Tavi: погледни списъка отново",
-  "error.hardware.namesNone": "Платката {unit} не посочва описание, така че няма какво да ѝ се даде",
   "error.hardware.boardDials": "{board} на {id} се свързва по мрежата: дай на тази друго име или първо премахни онази",
   "error.hardware.noCables":
     "Под Windows Tavi не чете платки по кабел: само такива, които се свързват по мрежата или са включени в платка, свързана по нея",
   "error.hardware.plugAtTerminal": "На кой порт е платка, се казва на компютъра, на който работи Tavi, с `tavi device plug`",
-  "error.hardware.otherManifest":
-    "Това не е описанието на {board}: платката посочва онова, чийто отпечатък започва с {names}, а отпечатъкът на това започва с {given}",
   "error.hardware.badButton": "Въпросът на бутон е текст на един ред до 512 байта, а идентификаторът му е този, с който го нарича платката",
   "error.hardware.tooManyButtons": "Най-много {most} бутона на едно устройство питат нещо: първо изчисти някой",
   "error.hardware.badAbout": "Описанието на устройството с твои думи е от 1 до {most} знака на един ред",

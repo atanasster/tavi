@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 
 import { canonicalJson, decodeLinkHeader, encodeLinkFrame, LINK_HEADER_BYTES, LINK_JPEG_MAX_BYTES, type LinkHeader } from "@tavi/contracts";
-import { sha256Hex } from "@tavi/node-kit";
-import { waitFor } from "@tavi/test-support";
+import { manifestText, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { door, greenhouse, joined } from "../support/door-home.js";
+import { boardSide } from "../support/link-board.js";
 import { dialDoor, household, type LinkClient } from "../support/link-client.js";
 
 /** The link as it is published, spoken to `tavi door serve` over the wire by a board that is not its own code. */
@@ -13,11 +13,17 @@ interface Said {
   readonly name: string;
   readonly from: "client" | "hub";
   readonly message: { readonly type: string; readonly [field: string]: unknown };
+  /** What it is by the names of its manifest, where those are not its own. */
+  readonly means?: { readonly type: string };
   readonly error?: string;
 }
 const published = <T>(file: string): T =>
   JSON.parse(readFileSync(new URL(`../../../../docs/schemas/vectors/${file}`, import.meta.url), "utf8")) as T;
-const { accept, refuse } = published<{ accept: readonly Said[]; refuse: readonly Said[] }>("link-messages.json");
+const { manifest, accept, pass, refuse } = published<Record<"accept" | "pass" | "refuse", readonly Said[]> & { readonly manifest: object }>(
+  "link-messages.json",
+);
+/** What the board is that says them. */
+const BENCH = canonicalJson(manifest);
 const fromBoards = (said: readonly Said[]) => said.filter(({ from }) => from === "client");
 const ofType = (said: readonly Said[], ...types: string[]) => fromBoards(said).filter(({ message }) => types.includes(message.type));
 
@@ -29,7 +35,7 @@ async function answered(board: LinkClient, send: () => void) {
   const before = errors(board).length;
   const since = () => errors(board).slice(before);
   send();
-  for (const one of LAST_SAID) board.send(one);
+  for (const one of LAST_SAID) board.sendRaw(one);
   await waitFor(() => {
     const [first, last] = since().slice(-2);
     return first?.["error"] === "malformed" && last?.["error"] === "unknown";
@@ -37,13 +43,23 @@ async function answered(board: LinkClient, send: () => void) {
   return since().slice(0, -2);
 }
 
-const HELLO = { type: "hello", link: 1, client: "stranger", class: "W", board: "test", caps: 1, token: "0".repeat(64) };
+const [HELLO = {}, HAS = {}] = boardSide().opening({ client: "stranger", token: "0".repeat(64) });
 /** What a connection that says all this is told as it is let go. */
 async function letGo({ port, root }: { port: number; root: string }, ...said: (object | Uint8Array)[]) {
   const board = await dialDoor(port, root);
   for (const one of said) board.socket.send(one instanceof Uint8Array ? one : JSON.stringify(one));
   await board.closed;
   return errors(board);
+}
+/** What is only said before a client is let in. */
+const OPENING = ["hello", "has", "asks", "reveal"];
+/** The board `client` that is what this manifest says. */
+async function joinedAs(home: Awaited<ReturnType<typeof greenhouse>>, client: string, text: string): Promise<LinkClient> {
+  const pair = /the code (\d{6})/.exec((await home.device("pair", "greenhouse")).out)?.[1];
+  const board = await dialDoor(home.port, home.root);
+  board.introduce({ client, pair }, text);
+  await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
+  return board;
 }
 const fatal = (error: string | undefined) => [{ type: "error", error, fatal: true }];
 
@@ -53,73 +69,42 @@ describe("the link, as a board that knows only what is published speaks it", () 
     for (const { name, message, error } of ofType(refuse, "hello")) expect(await letGo(home, message), name).toEqual(fatal(error));
     for (const { name, message } of ofType(accept, "hello")) {
       // Read, and its code, ticket or token is nobody's.
-      const caps = Array.from({ length: Number(message["caps"]) }, (_, n) => ({
-        type: "cap",
-        cap: "input",
-        id: `b${String(n)}`,
-        control: "button",
-      }));
-      expect(await letGo(home, message, ...caps), name).toEqual(fatal(message["token"] === undefined ? "pair" : "token"));
+      expect(await letGo(home, message, HAS), name).toEqual(fatal(message["token"] === undefined ? "pair" : "token"));
     }
     const picture = encodeLinkFrame({ channel: "still", slot: 0, last: false, tick: 1, ageMs: 0, ref: 1 }, Buffer.from([0xff, 0xd8, 0xff]));
     expect(await letGo(home, picture)).toEqual(fatal("order"));
     expect(await letGo(home, HELLO, picture)).toEqual(fatal("order"));
-    expect(await letGo(home, HELLO, { type: "health", uptime: 1 })).toEqual(fatal("order"));
+    expect(await letGo(home, HELLO, { type: "report", v: { "0/51/2": 1 }, ageMs: 0 })).toEqual(fatal("order"));
     expect(await letGo(home, HELLO, HELLO)).toEqual(fatal("order"));
   });
 
-  it("is told by name of what it cannot declare, and is let in with the rest", async () => {
+  it("is told by name of what is not taken for now, and is let in with the rest", async () => {
     const home = await greenhouse();
-    // The wake word is refused for now.
-    const [asIs, unfit] = [ofType(accept, "cap"), ofType(refuse, "cap")];
-    for (const [index, { name, message }] of [...asIs, ...unfit].entries()) {
-      const board = await joined(home, "ear", [message]);
-      const told = board.messages.filter(({ type }) => type === "refuse");
-      const expected =
-        index >= asIs.length
-          ? [{ type: "refuse", id: "cap-0", reason: "malformed" }]
-          : message["cap"] === "wake"
-            ? [{ type: "refuse", id: "wake", reason: "later" }]
-            : [];
-      expect(told, name).toEqual(expected);
-      expect(errors(board), name).toEqual([]);
-      board.socket.close();
-      await board.closed;
-    }
+    const ear = await joined(home, "ear", [{ cap: "wake", word: "tavi" }]);
+    expect(ear.messages.filter(({ type }) => type === "refuse")).toEqual([{ type: "refuse", id: "wake", reason: "later" }]);
+    expect(errors(ear)).toEqual([]);
   });
 
   it("may say all that the link has, is told what of it was not taken, and stays", async () => {
     const home = await greenhouse();
-    const screens = ["text", "clock", "brief", "remind", "live", "card", "battery"].map((cap) => ({ cap }));
-    const board = await joined(home, "desk", [
-      { cap: "sensor", id: "tof", family: "range", rateHz: 10, bearingDeg: 0, fieldDeg: 27 },
-      { cap: "sensor", id: "radar", family: "radar", rateHz: 10 },
-      { cap: "input", id: "b1", control: "button" },
-      { cap: "input", id: "mute", control: "mute" },
-      { cap: "motion", id: "base" },
-      ...screens,
-      { cap: "pages", holds: 1 },
-      { cap: "manifest", digest: "5e".repeat(32), bytes: 900 },
-    ]);
+    const board = await joinedAs(home, "desk", BENCH);
     const plain = await joined(home, "plain");
-    const say = async (to: LinkClient, message: object) => await answered(to, () => to.send(message));
+    const say = async (to: LinkClient, message: object) => await answered(to, () => to.sendRaw(message));
     const refusal = (error: string) => [{ type: "error", error, fatal: false }];
-    for (const { name, message } of fromBoards(accept).filter(({ message }) => message.type !== "hello" && message.type !== "cap")) {
-      // It carries nobody's lines, sends another manifest than it said, and is no unit, which alone takes a new root or leaves.
-      const unasked = ["sub", "manifest", "trusts", "leaving"].includes(message.type);
-      // Nor was it asked to do anything, and it shows no home.
-      const answers = ["accept", "progress", "result", "open", "switch"].includes(message.type);
+    const inside = (said: readonly Said[]) => fromBoards(said).filter(({ message }) => !OPENING.includes(message.type));
+    for (const { name, message, means = message } of inside(accept)) {
+      // It is no unit, which alone takes a new root or leaves, and was asked for its manifest before.
+      const unasked = ["manifest", "trusts", "leaving"].includes(means.type);
+      // Nor was it asked to do anything, and no controller of its goes by that name.
+      const answers = ["accept", "progress", "result", "line"].includes(means.type);
       expect(await say(board, message), name).toEqual(unasked ? refusal("malformed") : answers ? refusal("unknown") : []);
-      if (["say", "answer", "line", "reading", "catalog", "faults", "applied", "seen", "arrange"].includes(message.type))
-        expect(await say(plain, message), name).toEqual(refusal("unknown"));
+      // One that has no such place says nothing by it: it may be of a manifest to come.
+      if (message.type === "report" || message.type === "event")
+        expect(await say(plain, message), name).toEqual(means.type === "leaving" ? refusal("malformed") : []);
     }
-    const later = fromBoards(refuse).filter(({ message }) => message.type !== "hello" && message.type !== "cap");
-    for (const { name, message, error } of later) expect(await say(board, message), name).toEqual(refusal(error ?? ""));
-    const carrier = await joined(home, "carrier", [
-      { cap: "gateway", max: 2 },
-      { cap: "display", id: "face" },
-    ]);
-    for (const { name, message } of ofType(accept, "sub")) expect(await say(carrier, message), name).toEqual([]);
+    for (const { name, message } of inside(pass)) expect(await say(board, message), name).toEqual([]);
+    for (const { name, message, error } of inside(refuse)) expect(await say(board, message), name).toEqual(refusal(error ?? ""));
+    const carrier = await joined(home, "carrier", [{ cap: "display", id: "face" }]);
     expect(await say(carrier, { type: "line", id: "face", text: "x" })).toEqual([]);
     expect([board, plain, carrier].map(({ socket }) => socket.readyState === socket.OPEN)).toEqual([true, true, true]);
   });
@@ -153,7 +138,8 @@ describe("the link, as a board that knows only what is published speaks it", () 
       "sound-in": Buffer.alloc(640),
       "sound-out": Buffer.alloc(640),
     };
-    const slots = { still: 0, stream: 0, "sound-in": 1, "sound-out": 1 };
+    const [eye, mic] = [board.slotOf("camera"), board.slotOf("audio.in")];
+    const slots = { still: eye, stream: eye, "sound-in": mic, "sound-out": mic };
     const refused = async (frame: Uint8Array) => (await answered(board, () => board.socket.send(frame))).map(({ error }) => error);
     /** The published bytes, for a slot of this board's. */
     const framed = (header: string, slot: number, payload: Uint8Array) => {
@@ -168,8 +154,8 @@ describe("the link, as a board that knows only what is published speaks it", () 
       const { channel } = fields;
       // Sound to play is the door's to send.
       expect(await refused(framed(header, slots[channel], payloads[channel])), name).toEqual(channel === "sound-out" ? ["malformed"] : []);
-      expect(await refused(framed(header, 1 - slots[channel], payloads[channel])), name).toEqual(["malformed"]);
-      expect(await refused(framed(header, 2, payloads[channel])), name).toEqual(["malformed"]);
+      expect(await refused(framed(header, eye + mic - slots[channel], payloads[channel])), name).toEqual(["malformed"]);
+      expect(await refused(framed(header, 99, payloads[channel])), name).toEqual(["malformed"]);
     }
     // Each would be taken, were it not for its header.
     for (const { name, header } of headers.refuse) {
@@ -205,21 +191,16 @@ describe("the link, as a board that knows only what is published speaks it", () 
     await expect(dialDoor(home.port, home.root, { path: "/" })).rejects.toThrow();
     await expect(dialDoor(home.port, home.root, { headers: { origin: "https://127.0.0.1" } })).rejects.toThrow();
 
-    const text = canonicalJson({ manifest: 1, device: { model: "ear-one" } });
-    const says = { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) };
-    const first = await joined(home, "ear", [says]);
+    const text = manifestText({ device: { model: "ear-one" } });
+    const first = await joinedAs(home, "ear", text);
     const token = first.messages.find(({ type }) => type === "paired")?.["token"];
     expect(token).toMatch(/^[0-9a-f]{64}$/);
-    await waitFor(() => first.messages.some(({ type }) => type === "want"));
-    const half = Math.floor(text.length / 2);
-    first.send({ type: "manifest", n: 0, text: text.slice(0, half), last: false });
-    first.send({ type: "manifest", n: 1, text: text.slice(half), last: true });
+    expect(first.asked).toBe(1);
     await waitFor(async () => (await home.device("show", "greenhouse")).out.includes("ear-one"));
 
     const back = async () => {
       const board = await dialDoor(home.port, home.root);
-      board.send({ ...HELLO, client: "ear", token });
-      board.send({ type: "cap", ...says });
+      board.introduce({ client: "ear", token }, text);
       return board;
     };
     // Here already: it is to dial again, and keeps its token.
@@ -231,7 +212,7 @@ describe("the link, as a board that knows only what is published speaks it", () 
     const again = await back();
     await waitFor(() => again.messages.some(({ type }) => type === "named"));
     // It says the same of itself, and is not asked for it again.
-    expect(again.messages.some(({ type }) => type === "paired" || type === "want")).toBe(false);
+    expect([again.asked, again.messages.some(({ type }) => type === "paired")]).toEqual([0, false]);
 
     // Turned off and on, the door is the one it knows.
     await door(home.directory, "off");

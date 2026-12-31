@@ -1,6 +1,6 @@
 import {
   comesAndGoes,
-  type DeviceManifest,
+  type DeviceDescription,
   MANIFEST_MAX_BYTES,
   MANIFEST_MAX_DEPTH,
   type ManifestErrorCode,
@@ -13,8 +13,8 @@ import {
 import { sha256Hex } from "@tavi/node-kit";
 import { manifestFlags, untrustedLine } from "@tavi/runtime";
 
-import { settingsIn } from "./declared-settings.js";
-import { buttonIds, confirmButtons, madeAs, manifestWords, offersText } from "./manifest-text.js";
+import { declared } from "./manifests.js";
+import { madeAs, manifestWords, offersText } from "./manifest-text.js";
 
 /**
  * `tavi device check-manifest`: what a device would tell a server about itself, read as the server reads it: the bytes
@@ -27,7 +27,7 @@ export interface ManifestReport {
   readonly bytes: number;
   /** The SHA-256 of the bytes: what a server pins and a board is built with. Absent when they are refused. */
   readonly digest?: string;
-  readonly manifest?: DeviceManifest;
+  readonly description?: DeviceDescription;
   /** Its texts that read like an instruction or hide characters, as JSON pointers. They refuse nothing. */
   readonly flags: readonly string[];
   readonly error?: ManifestErrorCode;
@@ -42,24 +42,8 @@ export function checkManifest(path: string, bytes: Uint8Array): ManifestReport {
     const { ok: _ok, ...refused } = read;
     return { ...report, flags: [], ...refused };
   }
-  return { ...report, digest: sha256Hex(bytes), manifest: read.manifest, flags: manifestFlags(read.manifest) };
+  return { ...report, digest: sha256Hex(bytes), description: read.description, flags: manifestFlags(read.description) };
 }
-
-/** What the device, or a part of it, declares; the device's settings are said with the device. */
-const offers = (
-  { capabilities, readings, events, tools }: Pick<DeviceManifest, "capabilities" | "readings" | "events" | "tools">,
-  { settings = [], faults = [] }: { readonly settings?: readonly string[]; readonly faults?: readonly string[] } = {},
-): string =>
-  offersText({
-    capabilities: Object.entries(capabilities ?? {}).flatMap(([kind, value]) => (value === undefined ? [] : [kind])),
-    readings: (readings ?? []).map(({ id }) => id),
-    events: (events ?? []).map(({ id }) => id),
-    tools: (tools ?? []).map(({ name }) => name),
-    settings,
-    faults,
-    buttons: buttonIds(capabilities),
-    confirms: confirmButtons(capabilities),
-  });
 
 function refusalText({ error, at, why }: ManifestReport): string {
   // The place is a key of the file's own: cleaned, as any text from it is before a terminal shows it.
@@ -96,14 +80,16 @@ const inMinutes = (ms: number): string => {
 };
 
 /** Its sensors that say a state, each with when a server says that it is not heard. */
-const stateLines = (manifest: DeviceManifest): readonly string[] =>
-  stateSensorsOf(manifest).flatMap(({ id, kind, reach }) => {
+const stateLines = (description: DeviceDescription): readonly string[] =>
+  stateSensorsOf(description).flatMap(({ id, kind, reach }) => {
     const { silentMs, awayMs } = stateSilence(reach);
     const away = awayMs === undefined ? "" : `, or ${inMinutes(awayMs)} after the device went away`;
     return [
       `  sensor ${id}: ${WATCHES[kind]}; not heard after ${inMinutes(silentMs)} with no word of it${away}`,
       ...(reach?.mode === "sleeps" && reach.wakes === undefined
-        ? ["    it sleeps and does not say how often it wakes: say it in reach.wakes.everyS, or the sensor is not heard while it sleeps"]
+        ? [
+            "    it sleeps and does not say how often it wakes: say it in IcdManagement.IdleModeDuration, or the sensor is not heard while it sleeps",
+          ]
         : []),
       ...(awayMs === undefined && reach?.wakes !== undefined && reach.wakes.everyS * 1_000 >= silentMs
         ? [
@@ -116,23 +102,20 @@ const stateLines = (manifest: DeviceManifest): readonly string[] =>
 /** The report as `tavi device check-manifest` prints it. */
 export function manifestReportText(report: ManifestReport): string {
   const lines = [`Manifest in ${report.path}`];
-  const { manifest } = report;
-  if (manifest === undefined) return [...lines, `  ${refusalText(report)}`, "It does not conform."].join("\n");
-  const { device, about, parts } = manifest;
+  const { description } = report;
+  if (description === undefined) return [...lines, `  ${refusalText(report)}`, "It does not conform."].join("\n");
+  const { device, about, parts } = description;
   lines.push(
     `  ${madeAs(device)}`,
     ...(about === undefined ? [] : [`  "${manifestWords(about)}"`]),
-    `  declares ${offers(manifest, {
-      settings: settingsIn(manifest).map(({ setting }) => setting.id),
-      faults: (manifest.faults ?? []).map(({ id }) => id),
-    })}`,
-    ...(parts ?? []).map((part) => `  part ${part.id}: ${offers(part)}`),
-    ...(comesAndGoes(manifest)
-      ? [
-          `  comes and goes: its last values are told with their time while it is away, and its being away is no fault. A Tavi up to 0.6.4 refuses this manifest whole`,
-        ]
+    `  declares ${offersText(declared(description))}`,
+    ...parts.map(
+      ({ number, id, types }) => `  part ${String(number)}${id === undefined ? "" : ` ${id}`}: ${[...types].join(", ") || "nothing"}`,
+    ),
+    ...(comesAndGoes(description)
+      ? ["  comes and goes: its last values are told with their time while it is away, and its being away is no fault"]
       : []),
-    ...stateLines(manifest),
+    ...stateLines(description),
     `  ${String(report.bytes)} of ${String(MANIFEST_MAX_BYTES)} bytes, digest ${report.digest ?? ""}`,
     ...report.flags.map((flag) => `  marked for the person who approves it, as it reads like an instruction or hides characters: ${flag}`),
     "It conforms.",

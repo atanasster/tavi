@@ -5,6 +5,7 @@ import {
   LINK_HANDSHAKE_MS,
   LINK_VERSION,
   linkHandshake,
+  linkSlotsFor,
   UNIT_SHOWN,
   type DoorAdmission,
   type DoorAsked,
@@ -21,7 +22,7 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 
 import type { LinkConnection } from "./connection.js";
-import { manifestClaimOf, manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
+import { openDescriptions, type Described, type Describing } from "./descriptions.js";
 import type { Rooms } from "./rooms.js";
 
 /** What the door asks the owner about a board. */
@@ -36,8 +37,8 @@ export interface BoardsOptions {
   readonly asked: (unit: Omit<Extract<DoorPayload, { readonly action: "asks" }>, "action">) => Promise<DoorAsked>;
   /** Tells the owner the value such a unit was held to, for its number, and the certificate it was shown: throws as `ask` does. */
   readonly reveals: (value: Omit<Extract<DoorPayload, { readonly action: "reveal" }>, "action">) => Promise<DoorRevealed>;
-  /** Hands the owner the manifest a unit that waits says it has, and its text once it came: whether the text is wanted. */
-  readonly describe: (manifest: { readonly unitId: string; readonly digest: string; readonly text?: string }) => Promise<boolean>;
+  /** Hands the owner the manifest of a unit that waits: throws as `ask` does. */
+  readonly describe: (manifest: { readonly unitId: string; readonly digest: string; readonly text: string }) => Promise<unknown>;
   /** The root that is to take the place of the household's, DER in base64, while there is one. */
   readonly nextRoot: () => string | undefined;
   /** Tells the owner that the board with this token trusts the root of this digest too. */
@@ -79,8 +80,10 @@ interface SettledBoard extends Board {
 }
 interface WaitingBoard extends Board {
   readonly opening: LinkOpening;
-  /** The manifest it says it has, as that comes. */
-  readonly pieces: ManifestPieces | undefined;
+  /** What it is, once it has said that. */
+  described: Described | undefined;
+  /** The owner has that. */
+  isTold: boolean;
 }
 
 export function openBoards({
@@ -99,6 +102,7 @@ export function openBoards({
   const here = new Map<string, SettledBoard>();
   /** The units nobody has said yet what they are to be, by their ids. */
   const units = new Map<string, WaitingBoard>();
+  const descriptions = openDescriptions({ waitMs: helloMs, log });
 
   const notDescribed = (unitId: string, error: unknown): void =>
     log(`door: what unit ${unitId.slice(0, UNIT_SHOWN)} says it is was not taken: ${errorMessage(error)}`);
@@ -120,15 +124,15 @@ export function openBoards({
   /** A unit is being reset, and is let go of as the owner takes that up. It waits for no answer long, and is new whether or not one comes. */
   const leaves = (what: string, tokenSha256: string): void =>
     void left(tokenSha256).catch((error: unknown) => log(`door: that ${what} was reset was not noted: ${errorMessage(error)}`));
-  /** Asks a unit that waits for its manifest, when nobody has it yet: a person looks at that before they let it in. */
-  const askWhatItIs = async (unitId: string, { connection, opening, pieces }: WaitingBoard): Promise<void> => {
-    const digest = manifestClaimOf(opening.slots)?.digest;
-    if (digest === undefined || pieces === undefined || pieces.waited()) return;
+  /** Tells the owner what a unit that waits is, once: a person looks at that before they let it in. */
+  const tellWhatItIs = async (unitId: string, unit: WaitingBoard): Promise<void> => {
+    const { described, isTold } = unit;
+    if (described === undefined || isTold) return;
+    unit.isTold = true;
     try {
-      if (!(await describe({ unitId, digest })) || pieces.waited()) return;
-      pieces.ask();
-      connection.send({ type: "want", digest });
+      await describe({ unitId, digest: described.device.claim.digest, text: described.text });
     } catch (error) {
+      unit.isTold = false;
       notDescribed(unitId, error);
     }
   };
@@ -136,32 +140,38 @@ export function openBoards({
   /** Keeps its connection, on which it says what it is and no more. */
   const wait = (unitId: string, board: Board, opening: LinkOpening): void => {
     const { connection } = board;
-    const claim = manifestClaimOf(opening.slots);
-    const pieces = claim === undefined ? undefined : manifestPieces(claim);
-    const unit: WaitingBoard = { ...board, opening, pieces };
+    const unit: WaitingBoard = { ...board, opening, described: undefined, isTold: false };
     units.set(unitId, unit);
+    // What one on a cable says of itself is nobody's yet: it may not know that it waits.
+    const strays = (): void => (board.asks.action === "plugged" ? undefined : connection.close("order"));
+    let describing: Describing | undefined;
     connection.read({
       message: (message) => {
         if (message.type === "leaving" && board.asks.action === "credential")
           return leaves(`unit ${unitId.slice(0, UNIT_SHOWN)}`, board.asks.tokenSha256);
-        if (message.type !== "manifest") {
-          // One on a cable may not know that it waits: its readings and presses are nobody's yet.
-          return board.asks.action === "plugged" ? undefined : connection.close("order");
-        }
-        const taken = pieces?.take(message) ?? "wrong";
-        if (taken === "wrong") connection.send({ type: "error", error: "malformed", fatal: false });
-        else if (taken !== "more" && claim !== undefined)
-          void describe({ unitId, digest: claim.digest, text: taken.text }).catch((error: unknown) => notDescribed(unitId, error));
+        if (message.type !== "manifest") return strays();
+        // Nor is a manifest read twice.
+        if (describing?.take(message) !== true) strays();
       },
+      early: strays,
       frame: () => connection.close("order"),
       // Nor is a line of its that cannot be read a reason to hang up.
       refused: (error) => (board.asks.action === "plugged" ? undefined : connection.close(error)),
       closed: () => {
+        describing?.stop();
         if (units.get(unitId) === unit) units.delete(unitId);
       },
     });
     connection.send({ type: "waiting" });
-    void askWhatItIs(unitId, unit);
+    describing = descriptions.of(connection, opening.claim);
+    void describing.described.then(async (described) => {
+      if (described === undefined || units.get(unitId) !== unit) return;
+      connection.goBy(described.device);
+      unit.described = described;
+      await tellWhatItIs(unitId, unit);
+      // A person may have let it in before.
+      if (units.get(unitId) === unit) await lookAgain(unitId, unit).catch(() => undefined);
+    });
   };
 
   /** Sends a unit the root that is to take the place of the one it trusts, once on a connection. */
@@ -174,12 +184,13 @@ export function openBoards({
     board.connection.send({ type: "root", root });
   };
   /** Gives a board its place in the device it is part of, and says that it is let in. */
-  const settle = (admitted: Admitted, { connection, asks }: Board, { hello, slots, refused }: LinkOpening): void => {
+  const settle = (admitted: Admitted, { connection, asks }: Board, { hello }: LinkOpening, { device, text }: Described): void => {
+    const { slots, refused } = linkSlotsFor(hello.class, device.slots);
     const place = placeOf(admitted);
     const unitToken = hello.unit !== undefined && asks.action === "credential" ? asks.tokenSha256 : undefined;
     const board: SettledBoard = { connection, asks, unitToken, offered: undefined };
     here.set(place, board);
-    const joined = rooms.join(admitted, { part: admitted.part, connection, slots });
+    const joined = rooms.join(admitted, { part: admitted.part, connection, slots, device, text });
     let trusted: string | undefined;
     connection.read({
       ...joined.reader,
@@ -208,6 +219,35 @@ export function openBoards({
     connection.send({ type: "welcome", room: admitted.deviceId, hub: LINK_VERSION });
     joined.welcomed();
     offerRoot(board);
+  };
+
+  /** Asks about a unit that waits again: a person may have said by now what it is to be. */
+  const lookAgain = async (unitId: string, unit: WaitingBoard): Promise<void> => {
+    const answer = await ask(unit.asks);
+    const { admitted, waits } = answer;
+    // It may have gone, or joined again, while the owner looked.
+    if (units.get(unitId) !== unit) return;
+    // The owner may have been away when it was told before.
+    if (waits !== undefined) return void tellWhatItIs(unitId, unit);
+    if (admitted === undefined) {
+      units.delete(unitId);
+      return letGo(unit.connection, answer);
+    }
+    const { described } = unit;
+    // It is looked at again once it has said what it is.
+    if (described === undefined) return;
+    const before = here.get(placeOf(admitted));
+    // It has dialled again since, and has its place on that connection.
+    if (before !== undefined && isDeepStrictEqual(before.asks, unit.asks)) {
+      units.delete(unitId);
+      return unit.connection.close("busy");
+    }
+    // Its place was given to this one while the boards were asked about.
+    await putOut(before);
+    if (units.get(unitId) !== unit) return;
+    units.delete(unitId);
+    if (here.has(placeOf(admitted))) unit.connection.close("busy");
+    else settle(admitted, unit, unit.opening, described);
   };
 
   /** Has the owner call back a unit that asks to be added, and tells it what came of that: only a person lets it in, and not here. */
@@ -246,6 +286,7 @@ export function openBoards({
     cable: BoardCable | undefined,
     waiting: () => boolean,
     end: (error: LinkErrorCode) => void,
+    isAsked: (describing: Describing) => void,
   ): Promise<void> => {
     const { client, board: kind, pair, ticket, unit } = opening.hello;
     const joins = pair !== undefined || ticket !== undefined;
@@ -298,7 +339,20 @@ export function openBoards({
     }
     if (here.has(placeOf(admitted))) return end("busy");
     if (made !== undefined) connection.send({ type: "paired", token: made });
-    settle(admitted, board, opening);
+    const describing = descriptions.of(connection, opening.claim);
+    isAsked(describing);
+    const described = await describing.described;
+    if (described === undefined || !waiting()) return;
+    if (describing.isAsked) {
+      // While it said what it is, a person may have taken it out, or its other connection may have come first.
+      const again = await ask(asks).catch(() => undefined);
+      if (!waiting()) return;
+      if (again === undefined) return end("busy");
+      if (again.admitted === undefined || placeOf(again.admitted) !== placeOf(admitted)) return letGo(connection, again);
+    }
+    if (here.has(placeOf(admitted))) return end("busy");
+    connection.goBy(described.device);
+    settle(admitted, board, opening, described);
   };
 
   return {
@@ -310,18 +364,26 @@ export function openBoards({
       let state: "saying" | "asked" | "over" = "saying";
       /** Set while the value of one that asks is waited for. */
       let reveal: ((nonce: string) => void) | undefined;
-      const late = setTimeout(() => end(), helloMs);
-      const end = (error?: LinkErrorCode): void => {
+      /** Set while it is asked what it is. */
+      let describing: Describing | undefined;
+      let late = setTimeout(() => end(), helloMs);
+      const over = (): void => {
         state = "over";
         clearTimeout(late);
+        describing?.stop();
+      };
+      const end = (error?: LinkErrorCode): void => {
+        over();
         connection.close(error);
       };
       const hear = (heard: LinkHeard): void => {
-        if (reveal !== undefined && heard !== "frame" && heard.ok && heard.message.type === "reveal") {
-          reveal(heard.message.nonce);
+        const message = heard !== "early" && heard.ok ? heard.message : undefined;
+        if (reveal !== undefined && message?.type === "reveal") {
+          reveal(message.nonce);
           reveal = undefined;
           return;
         }
+        if (message?.type === "manifest" && describing?.take(message) === true) return;
         // It has said all it was to say, and waits for its welcome. A serial board has too little room to hold back what it reads.
         if (state === "asked") return cable === undefined ? end("order") : undefined;
         const step = judge(heard);
@@ -332,17 +394,23 @@ export function openBoards({
         const waiting = (): boolean => state === "asked";
         const revealed = async (): Promise<string> => await new Promise((resolve) => (reveal = resolve));
         void (
-          step.state === "asks" ? answer(connection, step, revealed, waiting, end) : admit(connection, step.opening, cable, waiting, end)
+          step.state === "asks"
+            ? answer(connection, step, revealed, waiting, end)
+            : admit(connection, step.opening, cable, waiting, end, (asked) => {
+                describing = asked;
+                if (!asked.isAsked) return;
+                // It has as long again to say what it is, and is told of where it does not.
+                clearTimeout(late);
+                late = setTimeout(() => end(), 2 * helloMs);
+              })
         ).finally(() => clearTimeout(late));
       };
       connection.read({
         message: (message) => hear({ ok: true, message }),
-        frame: () => hear("frame"),
+        frame: () => hear("early"),
+        early: () => hear("early"),
         refused: (error) => hear({ ok: false, error }),
-        closed: () => {
-          state = "over";
-          clearTimeout(late);
-        },
+        closed: over,
       });
     },
     check: async () => {
@@ -352,35 +420,7 @@ export function openBoards({
       }
       for (const board of here.values()) offerRoot(board);
       // After those: a unit that takes the place of a board comes once that has gone.
-      for (const [unitId, unit] of [...units]) {
-        const answer = await ask(unit.asks);
-        const { admitted, waits } = answer;
-        // It may have gone, or joined again, while the owner looked.
-        if (units.get(unitId) !== unit) continue;
-        if (waits !== undefined) {
-          // The owner may have been away when it was asked before.
-          void askWhatItIs(unitId, unit);
-          continue;
-        }
-        if (admitted === undefined) {
-          units.delete(unitId);
-          letGo(unit.connection, answer);
-          continue;
-        }
-        const before = here.get(placeOf(admitted));
-        // It has dialled again since, and has its place on that connection.
-        if (before !== undefined && isDeepStrictEqual(before.asks, unit.asks)) {
-          units.delete(unitId);
-          unit.connection.close("busy");
-          continue;
-        }
-        // Its place was given to this one while the boards were asked about.
-        await putOut(before);
-        if (units.get(unitId) !== unit) continue;
-        units.delete(unitId);
-        if (here.has(placeOf(admitted))) unit.connection.close("busy");
-        else settle(admitted, unit, unit.opening);
-      }
+      for (const [unitId, unit] of [...units]) await lookAgain(unitId, unit);
     },
   };
 }

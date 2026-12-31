@@ -1,4 +1,5 @@
-import type { DeviceManifest, HomeSensors } from "@tavi/contracts";
+import { descriptionOf, type MadeReading } from "@tavi/test-support";
+import type { DeviceDescription, HomeSensors } from "@tavi/contracts";
 import { createSensorHub, READING_SILENT_MS } from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
 
@@ -18,28 +19,25 @@ const HOME: HomeSensors = {
     { sensor: "device:porch/air/soil", is: "of:soilMoisture", room: "Balcony", measure: { unit: "%", digits: 0 } },
   ],
 };
-const MANIFEST: DeviceManifest = {
-  manifest: 1,
-  device: { model: "made-up" },
-  readings: [
-    { id: "warmth", quantity: "temperatureC", unit: "Cel", everyS: { min: 60, max: 3_600, setting: "every" } },
-    { id: "damp", quantity: "humidityPct", unit: "%" },
-    { id: "soil", quantity: "soilMoisture", unit: "%" },
-  ],
-  settings: [{ id: "every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s", level: "preference" }],
-};
+const measuring = (...readings: MadeReading[]): DeviceDescription => descriptionOf({ readings });
+// Each has a range of its own, and so its part's name.
+const MANIFEST = measuring(
+  { id: "warmth", quantity: "temperatureC", unit: "Cel", min: -40, every: { min: 60, max: 3_600 } },
+  { id: "damp", quantity: "humidityPct", unit: "%", min: 0 },
+  { id: "soil", quantity: "soilMoisture", unit: "%" },
+);
 const every = (value?: number): StandingSetting => ({
   board: "air",
-  setting: { id: "every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s" },
+  setting: { id: "measure_every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s" },
   leastLevel: "preference",
   level: "preference",
   held: false,
   record:
     value === undefined
       ? undefined
-      : { device: "porch", board: "air", id: "every", n: 1, pinned: false, said: { value, status: "applied", n: 1, at: "" } },
+      : { device: "porch", board: "air", id: "measure_every", n: 1, pinned: false, said: { value, status: "applied", n: 1, at: "" } },
 });
-const approvedAs = (manifest: DeviceManifest): KnownBoards["approved"] =>
+const approvedAs = (manifest: DeviceDescription): KnownBoards["approved"] =>
   new Map([
     ["air", manifest],
     ["other", manifest],
@@ -77,22 +75,19 @@ describe("a board's reading as a sensor of the home", () => {
     expect(signOfBoard(HOME, of(), soil)).toMatchObject({ fact: { is: "of:soilMoisture", value: 3 } });
     expect(signOfBoard(HOME, of({ board: "other" }), soil)).toBeUndefined();
     // A hundredth is not a gram, though it is called the same.
-    const inGrams = { ...MANIFEST, readings: [{ id: "soil", quantity: "soilMoisture", unit: "g" }] };
+    const inGrams = measuring({ id: "soil", quantity: "soilMoisture", unit: "g" });
     expect(signOfBoard(HOME, of({ approved: approvedAs(inGrams) }), soil)).toBeUndefined();
     expect(signOfBoard(HOME, of(), { kind: "button.pressed", data: { button: "warmth" } })).toBeUndefined();
-    const inFahrenheit = { ...MANIFEST, readings: [{ id: "warmth", quantity: "temperatureC", unit: "[degF]" }] };
+    const inFahrenheit = measuring({ id: "warmth", quantity: "temperatureC", unit: "[degF]" });
     expect(signOfBoard(HOME, of({ approved: approvedAs(inFahrenheit) }), warm)).toBeUndefined();
     // Newer firmware measures the damp by the name that was placed as a temperature.
-    const another = { ...MANIFEST, readings: [{ id: "warmth", quantity: "humidityPct", unit: "%" }] };
+    const another = measuring({ id: "warmth", quantity: "humidityPct", unit: "%", min: 0 });
     expect(signOfBoard(HOME, of({ approved: approvedAs(another) }), warm)).toBeUndefined();
   });
 });
 
 describe("what a reading is called in the home", () => {
-  const soil = (more: object): DeviceManifest => ({
-    ...MANIFEST,
-    readings: [{ id: "soil", quantity: "soilMoisture", unit: "%", ...more }],
-  });
+  const soil = (more: Partial<MadeReading>): DeviceDescription => measuring({ id: "soil", quantity: "soilMoisture", unit: "%", ...more });
 
   it("is what the description has that a person approved, for that board alone", () => {
     const home = renewed(HOME, "porch", approvedAs(soil({ title: "Pot", step: 0.1 })));
@@ -124,7 +119,8 @@ describe("how fine a reading of its own is", () => {
     [{ min: 0, max: 3 }, 3],
     [{}, 1],
   ])("is by its description %j: %i digits", (says, digits) => {
-    expect(measureOf({ id: "one", quantity: "made", unit: "V", ...says }).digits).toBe(digits);
+    const [reading] = measuring({ id: "one", quantity: "made", unit: "V", ...says }).readings;
+    expect(reading && measureOf(reading).digits).toBe(digits);
   });
 });
 
@@ -201,28 +197,25 @@ describe("what the home is told of the boards", () => {
 });
 
 /** A leak sensor, a door and a radar on a board that is always there, and the same leak sensor on one that sleeps. */
-const WATCHES: DeviceManifest = {
-  manifest: 1,
+const WATCHES: DeviceDescription = descriptionOf({
   device: { model: "made-up" },
   events: [
     { id: "sink", kind: "safety.water" },
     { id: "way", kind: "contact.door" },
     { id: "radar", kind: "presence.entered" },
-    { id: "radar-off", kind: "presence.left" },
   ],
-};
-const SLEEPS: DeviceManifest = {
-  manifest: 1,
+});
+const SLEEPS: DeviceDescription = descriptionOf({
   device: { model: "made-up" },
   capabilities: { reach: { mode: "sleeps", wakes: { everyS: 3_600 } } },
   events: [{ id: "sink", kind: "safety.water" }],
-};
+});
 const says = (state: string, on: boolean, ageMs = 0) => ({ kind: "device.state", data: { state, on }, ageMs }) as const;
 
 describe("a door, an alarm or presence of a device's own", () => {
   const MINUTE = 60_000;
   const known = (approved: KnownBoards["approved"], more: Partial<KnownBoards> = {}): KnownBoards => ({ approved, settings: [], ...more });
-  const BOTH = new Map<string | null, DeviceManifest>([
+  const BOTH = new Map<string | null, DeviceDescription>([
     ["near", WATCHES],
     ["far", SLEEPS],
   ]);
@@ -329,7 +322,7 @@ describe("a door, an alarm or presence of a device's own", () => {
     await boards.reported("cellar", "near", says("sink", false));
     expect(unheard()).toEqual(["device:cellar/near/way", "device:cellar/far/sink"]);
     // Its door is gone from what a person approved, and then all of it.
-    now.known = known(new Map([["near", { ...WATCHES, events: [{ id: "sink", kind: "safety.water" }] }]]));
+    now.known = known(new Map([["near", descriptionOf({ events: [{ id: "sink", kind: "safety.water" }] })]]));
     await boards.described("cellar");
     expect(unheard()).toEqual([]);
     now.known = undefined;
@@ -432,7 +425,7 @@ describe("a door, an alarm or presence of a device's own", () => {
     // Taken before the new firmware was known of, and told after it.
     await boards.reported("cellar", "near", says("sink", false));
     expect(water("near")).toMatchObject({ fact: { on: true }, lost: true });
-    const other: DeviceManifest = { ...WATCHES, events: [{ id: "sink", kind: "safety.smoke" }] };
+    const other = descriptionOf({ events: [{ id: "sink", kind: "safety.smoke" }] });
     now.known = known(new Map([["near", other]]));
     await boards.described("cellar");
     expect([water("near"), door()]).toEqual([undefined, undefined]);

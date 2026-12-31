@@ -29,7 +29,7 @@ import type { DeviceBodies } from "./bodies.js";
 import { DeviceLookSchema, type DeviceLook } from "./camera-tool.js";
 import type { DeviceAct } from "./declared.js";
 import type { DeviceStopped } from "./rules.js";
-import { inputOf, takesWords, toolForModel, wordsOfName, type DeviceTool, type ToolInput } from "./declared-tools.js";
+import { approvedAs, inputOf, takesWords, toolForModel, wordsOfName, type DeviceTool, type ToolInput } from "./declared-tools.js";
 import { doesForChat, type ChatAct, type DeviceHead } from "./does.js";
 import type { Hold, MovedEnd, Movement, Movers, MovingTurn } from "./movers.js";
 import { findReached, holderOfAsker, type DeviceReach, type ReachedDevice } from "./reach.js";
@@ -49,7 +49,7 @@ const CallSchema = z.strictObject({
   device: z.string().trim().min(1).max(80).describe('The device, by its handle, or by its name: "hall"'),
   tool: z.string().trim().min(1).max(64).describe('What it is to do: "say", "show", "look", or a tool of its own'),
   input: z
-    .record(z.string().max(64), z.union([z.string().max(4_000), z.number(), z.boolean(), z.array(z.string().max(64)).max(16)]))
+    .record(z.string().max(64), z.union([z.string().max(4_000), z.number(), z.boolean()]))
     .optional()
     .describe('What that takes: {"text": "Dinner is ready"}'),
 });
@@ -181,7 +181,7 @@ const boundTo = ({ device }: ReachedDevice, does: ChatAct | DeviceTool, head: De
     JSON.stringify(
       typeof does === "string"
         ? [device.id, does, ...(does === "look_at" ? [head] : [])]
-        : [device.id, does.board, canonicalHash(does.tool), does.maxMs, ...(does.tool.exec.class === "move" ? [does.movement] : [])],
+        : [device.id, does.board, canonicalHash(approvedAs(does.tool)), ...(does.tool.exec.class === "move" ? [does.movement] : [])],
     ),
   );
 
@@ -405,9 +405,7 @@ export function registerDeviceCallTool(
     const card = own === undefined && Object.hasOwn(CARDS, act) ? CARDS[act as ChatAct] : undefined;
     const head = called?.kind === "head" ? called.head : undefined;
     const movement = movementIn(called);
-    const given = Object.entries((takes ?? {}) as object).map(
-      ([key, value]) => `${key}: ${Array.isArray(value) ? value.join(", ") : String(value)}`,
-    );
+    const given = Object.entries((takes ?? {}) as object).map(([key, value]) => `${key}: ${String(value)}`);
     const text = card === undefined || act.startsWith("look") ? given.join("\n") : (takes as { readonly text?: unknown } | undefined)?.text;
     const base: CallAssessment = {
       ...(target === undefined ? {} : { ruleAliases: [ruleIdOf(target.device.handle, act)] }),
@@ -483,10 +481,10 @@ export function registerDeviceCallTool(
       const moving = { target, knows, turn: turnOf(context), key, signal };
       switch (called.kind) {
         case "own": {
-          const { board, maxMs, stopMs, tool, movement } = called.does;
+          const { board, stopMs, tool, movement } = called.does;
           const calling = async (until: AbortSignal) =>
             await calls.call({
-              ...{ ...call, signal: until, board, tool: tool.name, input: called.input, maxMs },
+              ...{ ...call, signal: until, board, tool: tool.name, input: called.input, maxMs: tool.exec.maxMs },
               moves: movement && { stopMs },
             });
           const end = movement === undefined ? await calling(signal) : await movers.move({ ...moving, movement }, calling);

@@ -25,7 +25,7 @@ import {
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { AskedAgainSchema } from "./password-input.js";
-import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
+import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { MATCH_CHOICES, MatchNumberSchema } from "./join.js";
 import { PairingCodeSchema } from "./pairing.js";
@@ -272,8 +272,6 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("ports") }),
   /** Has the door listen on one of them for ten minutes: the board that says there who it is waits with the units. */
   z.strictObject({ action: z.literal("listen"), cable: BoardCableSchema }),
-  /** Hands over the manifest of a board that names one it cannot send: a person approves it as one that the board sent. */
-  z.strictObject({ action: z.literal("describe"), id: said, board: said, text: z.string().max(MANIFEST_MAX_BYTES) }),
   /**
    * Puts a manifest that waits in force: the board's, or the device's own. `digest` is the one the person was shown, so
    * one that came since is not approved unseen; `marked` says they saw what in it reads like an instruction. `keepsSaid`: as
@@ -324,8 +322,6 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
    * unit shows none of these, and its number is over.
    */
   z.strictObject({ action: z.literal("numbers"), at: said, unit: UnitIdSchema, none: z.literal(true).optional() }),
-  /** `describe`, of a unit that waits. */
-  z.strictObject({ action: z.literal("describe-unit"), unit: UnitIdSchema, text: z.string().max(MANIFEST_MAX_BYTES) }),
   /** The units that joined with one, and the boards on cables, that wait for a person to say what they are to be. */
   z.strictObject({ action: z.literal("units") }),
   /**
@@ -474,8 +470,6 @@ export const HardwareReportSchema = z.strictObject({
     .optional(),
   /** How it is, of a board that is connected. */
   health: DeviceHealthSchema.extend({ at: z.string() }).optional(),
-  /** The digest of the manifest it names, while nobody has given its text. */
-  names: ManifestDigestSchema.optional(),
 });
 export type HardwareReport = z.infer<typeof HardwareReportSchema>;
 
@@ -750,9 +744,6 @@ export const HardwareAcceptedSchema = HardwareChangeSchema.extend({ board: LinkN
 export type HardwareAccepted = z.infer<typeof HardwareAcceptedSchema>;
 export const HardwareDeclinedSchema = z.strictObject({ unit: UnitIdSchema });
 export type HardwareDeclined = z.infer<typeof HardwareDeclinedSchema>;
-/** What `describe-unit` answers: the unit whose description is here now. */
-export const HardwareDescribedSchema = z.strictObject({ unit: UnitIdSchema });
-export type HardwareDescribed = z.infer<typeof HardwareDescribedSchema>;
 /** A unit on the network: its own word, which nothing has proved yet. */
 export const NearbyUnitSchema = z.strictObject({
   /** Where it answers, an address and a port. */

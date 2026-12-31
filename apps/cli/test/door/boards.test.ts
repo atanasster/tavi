@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 
 import type { BoardCable, DoorAdmission, DoorAsked, LinkErrorCode, LinkServerMessage } from "@tavi/contracts";
-import { delay, waitFor } from "@tavi/test-support";
+import { delay, manifestText, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { openBoards, type AskAdmission, type BoardsOptions } from "../../src/features/door/boards.js";
 import type { LinkConnection, LinkReader } from "../../src/features/door/connection.js";
+import { boardSide, boardWith, claimOf } from "../support/link-board.js";
 
 /** The door's boards over an owner a test answers for. */
 function door(options: { helloMs?: number } = {}) {
@@ -15,7 +16,7 @@ function door(options: { helloMs?: number } = {}) {
   /** The units that were let go, by their tokens' digests. */
   const released = new Set<string>();
   const left: string[] = [];
-  const described: { unitId: string; digest: string; text?: string }[] = [];
+  const described: { unitId: string; digest: string; text: string }[] = [];
   const asked: string[] = [];
   const log: string[] = [];
   const owner = {
@@ -68,9 +69,8 @@ function door(options: { helloMs?: number } = {}) {
     },
   };
   const describeUnit: BoardsOptions["describe"] = async (manifest) => {
-    if (manifest.text !== undefined && owner.refusesText) throw new Error("the manifest is refused");
+    if (owner.refusesText) throw new Error("the manifest is refused");
     described.push(manifest);
-    return manifest.text === undefined && !described.some(({ text }) => text !== undefined);
   };
   const asking: Parameters<BoardsOptions["asked"]>[0][] = [];
   const revealed: Parameters<BoardsOptions["reveals"]>[0][] = [];
@@ -105,11 +105,19 @@ function door(options: { helloMs?: number } = {}) {
   const dial = (cable?: BoardCable, from = "192.168.1.30", certificate?: Uint8Array) => {
     let reader: LinkReader | undefined;
     const got: LinkServerMessage[] = [];
-    const board = { got, closed: undefined as LinkErrorCode | "silently" | undefined };
+    /** `wants`: how often it was asked what it is, which it says as it is asked while it `describes`. */
+    const board = { got, wants: 0, describes: true, closed: undefined as LinkErrorCode | "silently" | undefined };
+    let side = boardSide();
     const connection: LinkConnection = {
       from,
       certificate,
-      send: (message) => got.push(message) > 0,
+      goBy: () => {},
+      send: (message) => {
+        if (message.type !== "want") return got.push(message) > 0;
+        board.wants += 1;
+        if (board.describes) queueMicrotask(sayWhatItIs);
+        return true;
+      },
       sendFrame: () => true,
       read: (next) => (reader = next),
       halfTripMs: () => 0,
@@ -121,9 +129,12 @@ function door(options: { helloMs?: number } = {}) {
     };
     boards.take(connection, cable);
     const say = (message: object): void => reader?.message(message as Parameters<LinkReader["message"]>[0]);
-    const hello = (proof: object, client = "ear", caps = 0): void =>
-      say({ type: "hello", link: 1, client, class: "W", board: "test", caps, ...proof });
-    return Object.assign(board, { say, hello, gone: () => reader?.closed(), garbled: () => reader?.refused("malformed") });
+    const sayWhatItIs = (): void => side.pieces().forEach(say);
+    const hello = (proof: object, client = "ear", text = manifestText()): void => {
+      side = boardSide(text);
+      side.opening({ client, ...proof }).forEach(say);
+    };
+    return Object.assign(board, { say, hello, sayWhatItIs, gone: () => reader?.closed(), garbled: () => reader?.refused("malformed") });
   };
   /** Pairs a board, and answers with its token. */
   const paired = async (client = "ear") => {
@@ -134,11 +145,10 @@ function door(options: { helloMs?: number } = {}) {
     return { board, token: first?.type === "paired" ? first.token : "" };
   };
   /** A unit that joined with a ticket and waits, and its token's digest. */
-  const joined = async (id = "0a".repeat(16), manifest?: { digest: string; bytes: number }) => {
-    const board = dial();
+  const joined = async (id = "0a".repeat(16), text?: string, describes = true) => {
+    const board = Object.assign(dial(), { describes });
     const unit = { id, kind: "bench", store: "open" };
-    board.hello({ ticket: owner.ticket, unit }, "coach", manifest === undefined ? 0 : 1);
-    if (manifest !== undefined) board.say({ type: "cap", cap: "manifest", ...manifest });
+    board.hello({ ticket: owner.ticket, unit }, "coach", text);
     await waitFor(() => board.got.some(({ type }) => type === "waiting"));
     const [first] = board.got;
     const token = first?.type === "paired" ? first.token : "";
@@ -166,13 +176,21 @@ describe("a unit that joins with a ticket", () => {
     known.set(tokenSha256, bench);
     waiting.clear();
     await boards.check();
-    expect(board.got.at(-1)).toEqual({ type: "welcome", room: "coach", hub: 1 });
+    expect(board.got.at(-1)).toEqual({ type: "welcome", room: "coach", hub: 2 });
     expect([board.closed, inside]).toEqual([undefined, ["coach"]]);
+  });
+
+  it("says what it is once: a unit that sends that again unasked is hung up on", async () => {
+    const { joined, described } = door();
+    const { board } = await joined();
+    await waitFor(() => described.length === 1);
+    board.sayWhatItIs();
+    expect([board.closed, board.wants, described.length]).toEqual(["order", 1, 1]);
   });
 
   it("has the owner call back a unit that asks to be added, tells it what came of that and lets it go", async () => {
     const { dial, owner, asking, asked, log, inside } = door();
-    const asks = { type: "asks", link: 1, unit: "0a".repeat(16), port: 80 };
+    const asks = { type: "asks", link: 2, unit: "0a".repeat(16), port: 80 };
     const board = dial(undefined, "fe80::1%en0");
     board.say(asks);
     await waitFor(() => board.closed !== undefined);
@@ -197,7 +215,7 @@ describe("a unit that joins with a ticket", () => {
   });
 
   describe("and would show a number", () => {
-    const asks = { type: "asks", link: 1, unit: "0a".repeat(16), port: 80, commit: "5c".repeat(32) };
+    const asks = { type: "asks", link: 2, unit: "0a".repeat(16), port: 80, commit: "5c".repeat(32) };
     const reveal = { type: "reveal", nonce: "a1".repeat(32) };
     const from = { unit: asks.unit, address: "192.168.1.30", port: 80 };
     const SHOWN = Buffer.from("shown");
@@ -288,7 +306,7 @@ describe("a unit that joins with a ticket", () => {
     const { dial, owner } = door();
     let answer = (): void => undefined;
     owner.hold = new Promise<void>((resolve) => (answer = resolve));
-    const asks = { type: "asks", link: 1, unit: "0a".repeat(16), port: 80 };
+    const asks = { type: "asks", link: 2, unit: "0a".repeat(16), port: 80 };
     const [left, eager] = [dial(), dial()];
     left.say(asks);
     left.gone();
@@ -350,54 +368,47 @@ describe("a unit that joins with a ticket", () => {
     expect([other.board.closed, other.board.got.at(-1)?.type]).toEqual([undefined, "welcome"]);
   });
 
-  it("is asked again what it is, when the owner could not be told", async () => {
+  it("has the owner told again what it is, when it could not be told", async () => {
     const { boards, joined, described, owner, log } = door();
-    const text = '{"manifest":1}';
-    const { board } = await joined(undefined, { digest: createHash("sha256").update(text).digest("hex"), bytes: text.length });
-    const wants = () => board.got.filter(({ type }) => type === "want").length;
-    await waitFor(() => wants() === 1);
-    // It is under way: not asked for twice.
-    await boards.check();
-    expect(wants()).toBe(1);
     owner.refusesText = true;
-    board.say({ type: "manifest", n: 0, text, last: true });
-    await waitFor(() => log.length === 1);
+    const text = manifestText({ device: { model: "bench" } });
+    const { board } = await joined(undefined, text);
+    await waitFor(() => log.length > 0);
+    expect(log[0]).toBe("door: what unit 0a0a0a0a says it is was not taken: the manifest is refused");
     owner.refusesText = false;
     await boards.check();
-    await waitFor(() => wants() === 2);
-    board.say({ type: "manifest", n: 0, text, last: true });
-    await waitFor(() => described.some((one) => one.text === text));
+    await waitFor(() => described.length === 1);
     await boards.check();
     await delay(5);
-    expect(wants()).toBe(2);
+    // The board said it once, and so does the door.
+    expect(described).toEqual([{ unitId: "0a".repeat(16), digest: claimOf(text).digest, text }]);
+    expect([board.wants, board.closed]).toEqual([1, undefined]);
   });
 
   it("says what it is while it waits, once, and nothing else", async () => {
-    const { joined, described, owner, log } = door();
-    const text = '{"manifest":1}';
-    const manifest = { digest: createHash("sha256").update(text).digest("hex"), bytes: text.length };
-    const piece = { type: "manifest", n: 0, text, last: true };
-    const id = "0a".repeat(16);
-    const { board } = await joined(id, manifest);
-    await waitFor(() => board.got.some(({ type }) => type === "want"));
-    owner.refusesText = true;
-    board.say(piece);
-    await waitFor(() => log.length === 1);
-    expect(log).toEqual(["door: what unit 0a0a0a0a says it is was not taken: the manifest is refused"]);
-    // Nobody asked for it a second time.
-    board.say(piece);
-    expect(board.got.at(-1)).toEqual({ type: "error", error: "malformed", fatal: false });
-    owner.refusesText = false;
-    const other = await joined("0b".repeat(16), manifest);
-    await waitFor(() => other.board.got.some(({ type }) => type === "want"));
-    other.board.say(piece);
-    await waitFor(() => described.some((one) => one.text === text));
+    const { joined, described } = door();
+    const text = manifestText({ device: { model: "bench" } });
+    await joined(undefined, text);
+    await waitFor(() => described.length === 1);
     // One like it is asked for nothing.
-    const third = await joined("0c".repeat(16), manifest);
-    await waitFor(() => described.length === 4);
-    expect(third.board.got.map(({ type }) => type)).toEqual(["paired", "waiting"]);
-    third.board.say({ type: "say", id: 1, text: "hello" });
-    expect(third.board.closed).toBe("order");
+    const other = await joined("0b".repeat(16), text);
+    await waitFor(() => described.length === 2);
+    expect([other.board.wants, other.board.got.map(({ type }) => type)]).toEqual([0, ["paired", "waiting"]]);
+    other.board.say({ type: "say", id: 1, text: "hello" });
+    expect(other.board.closed).toBe("order");
+  });
+
+  it("is let in once it has said what it is, when a person was faster", async () => {
+    const { boards, joined, known, waiting, inside } = door();
+    const { board, tokenSha256 } = await joined(undefined, undefined, false);
+    known.set(tokenSha256, bench);
+    waiting.clear();
+    await boards.check();
+    expect([board.closed, inside]).toEqual([undefined, []]);
+    board.describes = true;
+    board.sayWhatItIs();
+    await waitFor(() => board.got.at(-1)?.type === "welcome");
+    expect(inside).toEqual(["coach"]);
   });
 });
 
@@ -512,13 +523,13 @@ describe("a board at the door", () => {
     const { dial, paired, known } = door();
     const { board, token } = await paired();
     expect(token).toMatch(/^[0-9a-f]{64}$/);
-    expect(board.got[1]).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
+    expect(board.got[1]).toEqual({ type: "welcome", room: "greenhouse", hub: 2 });
     expect([...known.keys()]).toEqual([createHash("sha256").update(token).digest("hex")]);
     board.gone();
     const again = dial();
     again.hello({ token });
     await waitFor(() => again.got.length > 0);
-    expect(again.got).toEqual([{ type: "welcome", room: "greenhouse", hub: 1 }]);
+    expect(again.got).toEqual([{ type: "welcome", room: "greenhouse", hub: 2 }]);
   });
 
   it("is told that a code or a token is not good", async () => {
@@ -537,18 +548,47 @@ describe("a board at the door", () => {
   it("is told what of it is not taken, by name, before it is welcomed", async () => {
     const { dial, owner } = door();
     const board = dial();
-    board.hello({ pair: owner.code }, "ear", 4);
-    board.say({ type: "cap", cap: "input", id: "top", control: "button" });
-    board.say({ type: "cap", cap: "input", id: "top", control: "mute" });
-    board.garbled();
-    board.say({ type: "cap", cap: "wake", word: "tavi" });
-    await waitFor(() => board.got.length === 5);
+    board.hello({ pair: owner.code }, "ear", manifestText(boardWith([{ cap: "wake", word: "tavi" }])));
+    await waitFor(() => board.got.length === 3);
     expect(board.got.slice(1)).toEqual([
-      { type: "refuse", id: "top", reason: "duplicate" },
-      { type: "refuse", id: "cap-2", reason: "malformed" },
       { type: "refuse", id: "wake", reason: "later" },
-      { type: "welcome", room: "greenhouse", hub: 1 },
+      { type: "welcome", room: "greenhouse", hub: 2 },
     ]);
+  });
+
+  it("says what it is before it is let in, is asked again for what came in pieces, and is let go for what is none", async () => {
+    const { dial, owner, log, inside } = door();
+    const ask = (text?: string) => {
+      const board = Object.assign(dial(), { describes: false });
+      board.hello({ pair: owner.code }, "ear", text);
+      return board;
+    };
+    const slow = ask();
+    await waitFor(() => slow.wants === 1);
+    slow.say({ type: "manifest", n: 1, text: "{", last: true });
+    expect([slow.wants, inside]).toEqual([2, []]);
+    slow.sayWhatItIs();
+    await waitFor(() => slow.got.at(-1)?.type === "welcome");
+    const text = '{"manifest":1}';
+    for (const [board, why, says] of [
+      [ask(text), "its manifest is refused", () => ({ type: "manifest", n: 0, text, last: true })],
+      [ask("{}"), "its manifest did not come whole, or is not the one it names", () => ({ type: "manifest", n: 0, text, last: true })],
+    ] as const) {
+      await waitFor(() => board.wants === 1);
+      for (let times = 0; times < 3; times += 1) board.say(says());
+      expect([board.closed, log.at(-1)]).toEqual(["malformed", expect.stringContaining(why)]);
+    }
+  });
+
+  it("is not let in where a person took it out while it said what it is", async () => {
+    const { dial, owner, known, inside } = door();
+    const board = Object.assign(dial(), { describes: false });
+    board.hello({ pair: owner.code }, "ear", manifestText({ device: { model: "slow" } }));
+    await waitFor(() => board.wants === 1);
+    known.clear();
+    board.sayWhatItIs();
+    await waitFor(() => board.closed !== undefined);
+    expect([board.closed, inside]).toEqual(["token", []]);
   });
 
   it("is asked to dial again, and never to forget its token, while no owner can say", async () => {
@@ -608,28 +648,27 @@ describe("a board at the door", () => {
   it("is known on a cable by its port, whatever it calls itself, and by nothing it could show", async () => {
     const { boards, dial, owner, asked, inside } = door();
     const cable: BoardCable = { port: "/dev/ttyACM0", baud: 115_200 };
-    const hello = { type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 1 };
+    const uno = { client: "uno", class: "S", board: "uno-r3" };
     const board = dial(cable);
     // It was running before anybody listened: told so, it begins again.
     board.garbled();
     expect([board.got, board.closed]).toEqual([[{ type: "error", error: "malformed", fatal: false }], undefined]);
-    board.say(hello);
-    board.say({ type: "cap", cap: "input", id: "b1", control: "button" });
+    board.hello(uno);
     // It reads its welcome when it comes to it.
     board.say({ type: "health", uptime: 1 });
     await waitFor(() => board.got.length === 2);
-    expect(board.got[1]).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
+    expect(board.got[1]).toEqual({ type: "welcome", room: "greenhouse", hub: 2 });
     expect([board.closed, inside]).toEqual([undefined, ["greenhouse"]]);
     const proved = dial(cable);
-    proved.say({ ...hello, token: "0".repeat(64) });
+    proved.hello({ ...uno, token: "0".repeat(64) });
     expect(proved.closed).toBeDefined();
     owner.unplugged = true;
     await boards.check();
     expect(board.closed).toBe("token");
-    expect(asked).toEqual(["plugged", "plugged"]);
+    expect(asked).toEqual(["plugged", "plugged", "plugged"]);
     // One of the network is no serial board.
     const networked = dial();
-    networked.say(hello);
+    networked.hello(uno);
     expect(networked.closed).toBeDefined();
   });
 
@@ -637,18 +676,18 @@ describe("a board at the door", () => {
     const { boards, dial, owner, inside, described } = door();
     owner.said = false;
     const board = dial({ port: "/dev/ttyACM0", baud: 115_200 });
-    board.say({ type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 1 });
-    board.say({ type: "cap", cap: "manifest", digest: "ab".repeat(32), bytes: 90 });
-    await waitFor(() => board.got.length === 2);
-    expect(board.got.map(({ type }) => type)).toEqual(["waiting", "want"]);
-    expect(described).toEqual([{ unitId: "5e".repeat(16), digest: "ab".repeat(32) }]);
+    const text = manifestText();
+    board.hello({ client: "uno", class: "S", board: "uno-r3" }, "uno", text);
+    await waitFor(() => described.length === 1);
+    expect(board.got.map(({ type }) => type)).toEqual(["waiting"]);
+    expect(described).toEqual([{ unitId: "5e".repeat(16), digest: claimOf(text).digest, text }]);
     board.say({ type: "health", uptime: 1 });
     board.say({ type: "input", id: "b1", event: "press", ageMs: 0 });
     await boards.check();
     expect([board.closed, inside]).toEqual([undefined, []]);
     owner.said = true;
     await boards.check();
-    expect([board.got.at(-1), inside]).toEqual([{ type: "welcome", room: "greenhouse", hub: 1 }, ["greenhouse"]]);
+    expect([board.got.at(-1), inside]).toEqual([{ type: "welcome", room: "greenhouse", hub: 2 }, ["greenhouse"]]);
   });
 
   it("is let go when it takes too long, whoever it waits for", async () => {

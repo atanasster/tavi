@@ -255,13 +255,8 @@ interface DeviceRegistryPortDefinition {
   unitByToken(tokenSha256: string, now: string): WaitingUnit | undefined;
   /** Which of them is on this port: it is connected now. */
   unitOnCable(port: string, now: string): WaitingUnit | undefined;
-  /** Notes the manifest it says it has. False while nobody has its text; undefined once it waits no more. */
-  takeUnitManifest(manifest: {
-    readonly unitId: string;
-    readonly digest: string;
-    readonly text?: string | undefined;
-    readonly now: string;
-  }): boolean | undefined;
+  /** Keeps the manifest it sent, if it still waits. */
+  takeUnitManifest(manifest: { readonly unitId: string; readonly digest: string; readonly text: string; readonly now: string }): void;
   unitManifest(unitId: string): string | undefined;
   /** Makes it a board of a device, with its token and its manifest. All of it is done, or none. */
   acceptUnit(accepted: AcceptedUnit): DeviceRecord;

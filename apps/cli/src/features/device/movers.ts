@@ -1,4 +1,4 @@
-import { manifestBodies, type DeviceManifest, type ManifestTool } from "@tavi/contracts";
+import type { DeviceDescription, DeviceMotion as DeviceMoves, ManifestTool } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { onlyOnce, type DeviceCallEnd } from "./calls.js";
@@ -12,8 +12,7 @@ import { somebodyIsAt } from "./reach.js";
  * move it again.
  */
 
-type Body = NonNullable<DeviceManifest["capabilities"]>;
-export type DeviceMoves = NonNullable<Body["moves"]>;
+export type { DeviceMoves };
 
 /** A movement: of a head or in place, of an arm. What drives about is moved by nobody from here. */
 export interface Movement {
@@ -25,6 +24,16 @@ export interface Movement {
   readonly warnS?: number | undefined;
 }
 
+/** What moves the part that has a tool: a board that is one thing has no part to name, and is itself the mover. */
+export const moverOf = ({ capabilities: { moves = [] } }: DeviceDescription, { exec }: ManifestTool): DeviceMoves | undefined =>
+  moves.find(({ id }) => id === (exec.part ?? "board"));
+
+/** How soon the first of its movers stands still once told to, by what it says of itself. */
+export function soonestStop(manifest: DeviceDescription | undefined): number | undefined {
+  const all = (manifest?.capabilities.moves ?? []).flatMap(({ stopMs }) => stopMs ?? []);
+  return all.length === 0 ? undefined : Math.min(...all);
+}
+
 /** How a tool of its own moves it, if it does, by what its body says of how that moves. */
 export const movementOf = (board: string | null, { exec }: ManifestTool, moves: DeviceMoves | undefined): Movement | undefined =>
   exec.class === "gesture" || exec.class === "move"
@@ -32,11 +41,8 @@ export const movementOf = (board: string | null, { exec }: ManifestTool, moves: 
     : undefined;
 
 /** Whether a manifest is of something that moves, be it in place. */
-export const movesAtAll = (manifest: DeviceManifest): boolean =>
-  manifestBodies(manifest).some(
-    ({ capabilities, tools = [] }) =>
-      capabilities?.moves !== undefined || tools.some(({ exec }) => exec.class === "move" || exec.class === "gesture"),
-  );
+export const movesAtAll = ({ capabilities, tools }: DeviceDescription): boolean =>
+  capabilities.moves !== undefined || tools.some(({ exec }) => exec.class === "move" || exec.class === "gesture");
 
 /** Why it may move now: somebody pressed a button there, is sensed there or spoke there, or it is said there first, by the device or by us. */
 export type Hold = "pressed" | "present" | "spoken" | "announces" | "said";

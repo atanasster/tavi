@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type AskingUnit, type HardwareJoin, type HardwareUnit, MANIFEST_MAX_BYTES, type NearbyUnit } from "@tavi/contracts";
+import type { AskingUnit, HardwareJoin, HardwareUnit, NearbyUnit } from "@tavi/contracts";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -438,7 +438,7 @@ const WAITING: HardwareUnit = {
   cable: null,
   cameAt: AT,
   seenAt: AT,
-  manifest: { digest: DIGEST, at: AT, held: true },
+  manifest: { digest: DIGEST, at: AT },
   review: { ...pending, board: null },
 };
 
@@ -564,13 +564,7 @@ describe("Settings → Home devices, a new board", () => {
     expect(asked).toEqual([{ action: "nearby" }, { action: "join", at: NEAR.at, unit: UNIT, code: label }]);
   });
 
-  const chosen = async (input: HTMLInputElement, file: File): Promise<void> => {
-    Object.defineProperty(input, "files", { configurable: true, value: [file] });
-    await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
-    await settle();
-  };
-
-  it("is found on a cable of Tavi's computer once a person has it looked at, and given its description", async () => {
+  it("is found on a cable of Tavi's computer once a person has it looked at, and says there what it is", async () => {
     const PORT = "/dev/cu.usbmodem1101";
     const cable = { port: PORT, baud: 115_200 };
     // The page's own clock goes on, for what it settles by.
@@ -592,7 +586,7 @@ describe("Settings → Home devices, a new board", () => {
       await act(async () => vi.advanceTimersByTimeAsync(15_000));
       expect(dialog().textContent).toContain(`Nothing on ${PORT} has said who it is.`);
       const { review: _review, ...undescribed } = WAITING;
-      state.waiting = [{ ...undescribed, client: "uno-room", cable, manifest: { digest: DIGEST, at: AT, held: false } }];
+      state.waiting = [{ ...undescribed, client: "uno-room", cable, manifest: null }];
       await act(async () => vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
       await settle();
       expect(view.querySelector("dialog")).toBeNull();
@@ -600,19 +594,17 @@ describe("Settings → Home devices, a new board", () => {
       const row = view.querySelector('[aria-label="Boards that wait for you"]') as HTMLElement;
       expect(row.textContent).toContain(`On the cable at ${PORT}`);
       expect(row.textContent).not.toContain("Wi-Fi");
-      const input = row.querySelector('input[type="file"]') as HTMLInputElement;
-      await chosen(input, new File(["not json"], "notes.txt"));
-      expect(row.querySelector('[role="alert"]')?.textContent).toContain("That file holds no description of a board.");
-      // A picture, say: it is not even read.
-      const large = new File([" ".repeat(16 * MANIFEST_MAX_BYTES + 1)], "photo.jpg");
-      const text = vi.spyOn(large, "text");
-      await chosen(input, large);
-      expect(row.querySelector('[role="alert"]')?.textContent).toContain("That file holds no description of a board.");
-      expect(text).not.toHaveBeenCalled();
-      // Laid out for a person: its digest is of the one form.
-      await chosen(input, new File(['{\n  "manifest": 1,\n  "device": { "model": "uno-room" }\n}'], "manifest.json"));
-      expect(asked.at(-1)).toEqual({ action: "describe-unit", unit: UNIT, text: '{"device":{"model":"uno-room"},"manifest":1}' });
-      expect(row.querySelector('[role="alert"]')).toBeNull();
+      expect(row.textContent).toContain("What it says it is has not come yet.");
+      // One that came and is of firmware this Tavi does not know is nothing to wait for.
+      state.waiting = [{ ...undescribed, client: "uno-room", cable }];
+      await act(async () => vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+      await settle();
+      expect(row.textContent).toContain("This Tavi cannot read what it says it is.");
+      state.waiting = [{ ...WAITING, client: "uno-room", cable }];
+      await act(async () => vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+      await settle();
+      expect(row.textContent).not.toContain("What it says it is has not come yet.");
+      expect(row.querySelector(".hardware-review")).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -706,7 +698,7 @@ describe("Settings → Home devices, a new board", () => {
 
   it("is let in as a part of a device, in another board's place, or turned away", async () => {
     const { review: _review, ...bare } = WAITING;
-    const { view, asked, press } = await hardware({ waiting: [bare] });
+    const { view, asked, press } = await hardware({ waiting: [{ ...bare, manifest: null }] });
     const select = (label: string) => {
       const named = [...view.querySelectorAll("label")].find((one) => one.textContent === label);
       return named === undefined ? null : document.getElementById(named.htmlFor);
@@ -797,7 +789,7 @@ describe("Settings → Home devices, a device that asks to be added", () => {
     expect(code(window)).toBeNull();
     // It came, and has not said yet what it is.
     const { review: _review, ...silent } = WAITING;
-    state.waiting = [{ ...silent, manifest: { digest: DIGEST, at: AT, held: false } }];
+    state.waiting = [{ ...silent, manifest: null }];
     await passes(1_000);
     expect(button(window, "Let it in")).toBeUndefined();
     state.waiting = [WAITING];
@@ -822,7 +814,7 @@ describe("Settings → Home devices, a device that asks to be added", () => {
     await passes(60_000);
     expect(dialog().textContent).toContain("It has not come yet.");
     const { review: _review, ...silent } = WAITING;
-    state.waiting = [{ ...silent, manifest: { digest: DIGEST, at: AT, held: false } }];
+    state.waiting = [{ ...silent, manifest: null }];
     await passes(1_000);
     expect(button(dialog(), "Let it in")).toBeDefined();
   });

@@ -3,16 +3,16 @@ import {
   encodeLinkLine,
   LINK_DEFAULT_LINE,
   LINK_MAX_LINE,
-  LinkClientMessageSchema,
+  LinkClientWireSchema,
   motionLineReader,
   utf8Bytes,
-  type LinkClientMessage,
+  type LinkClientWire,
   type LinkServerMessage,
 } from "@tavi/contracts";
 
 import type { SerialLine } from "../device/serial-line.js";
 import { allowance } from "./allowance.js";
-import { NOBODY, type LinkConnection, type LinkReader } from "./connection.js";
+import { linkWords, NOBODY, type LinkConnection, type LinkReader } from "./connection.js";
 import { LINK_TIMES, openPulse, type LinkTimes } from "./pulse.js";
 
 /** The most that waits to be written to a board: one this far behind does not read. */
@@ -49,6 +49,8 @@ export function speakOnCable({ port, line, take, onHello, times = LINK_TIMES }: 
   let seq = 0;
   /** The number of the line that is being read, for an error about it to name. */
   let reading: number | undefined;
+  /** What the board of this conversation is told and says. */
+  let words = linkWords();
   /** The line has closed. */
   let gone = false;
 
@@ -70,7 +72,9 @@ export function speakOnCable({ port, line, take, onHello, times = LINK_TIMES }: 
     }
   };
   const send = (message: LinkServerMessage): boolean => {
-    const numbered = message.type === "error" && reading !== undefined ? { ...message, seq: reading } : message;
+    const wire = words.toWire(message);
+    if (wire === undefined) return false;
+    const numbered = wire.type === "error" && reading !== undefined ? { ...wire, seq: reading } : wire;
     const text = encodeLinkLine(seq + 1, numbered);
     // It would drop the line unread.
     if (utf8Bytes(text) > maxLine) return false;
@@ -99,8 +103,12 @@ export function speakOnCable({ port, line, take, onHello, times = LINK_TIMES }: 
     };
     over = end;
     begun = false;
+    words = linkWords();
     take({
       from: port,
+      goBy: (device) => {
+        if (open) words.goBy(device);
+      },
       send: (message) => open && send(message),
       // No serial board has a capability that takes one.
       sendFrame: () => false,
@@ -117,7 +125,7 @@ export function speakOnCable({ port, line, take, onHello, times = LINK_TIMES }: 
     });
   };
 
-  const heard = (message: LinkClientMessage): void => {
+  const heard = (message: LinkClientWire): void => {
     if (message.type === "pong") {
       pulse.pong(message.n);
       // It is there, and takes itself to have been let in, or said who it is before anybody listened: told so, it says it again.
@@ -132,14 +140,14 @@ export function speakOnCable({ port, line, take, onHello, times = LINK_TIMES }: 
       maxLine = message.maxLine ?? LINK_DEFAULT_LINE;
       onHello?.();
     }
-    reader.message(message);
+    words.read(message, reader);
   };
   const mayAnswer = allowance(UNREAD_BURST, UNREAD_EVERY_MS, () => performance.now());
   const read = motionLineReader((text) => {
     pulse.heard();
     if (text === "") return;
     const long = utf8Bytes(text) > maxLine;
-    const decoded = decodeLinkLine(text, LinkClientMessageSchema, long ? LINK_MAX_LINE : maxLine);
+    const decoded = decodeLinkLine(text, LinkClientWireSchema, long ? LINK_MAX_LINE : maxLine);
     // Another sketch may be on the board since, whose first line is longer than the last one took.
     if (long && !(decoded.ok && decoded.message.type === "hello")) return;
     reading = decoded.seq;

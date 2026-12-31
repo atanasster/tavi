@@ -1,14 +1,13 @@
-import { waitFor } from "@tavi/test-support";
+import { manifestOf, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { homeWith, programOf } from "../support/device-calls.js";
 
-const SPEAKS = {
-  manifest: 1,
+const SPEAKS = manifestOf({
   device: { model: "ear" },
-  style: { channel: "speech" },
+  channel: "speech",
   capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
-};
+});
 
 /** A chat has a device in another room say something, from the card its person answers to what the model is told. */
 
@@ -59,7 +58,7 @@ describe("a chat that has a device say something", () => {
     const { directory, requests, runtime, repositories, asks, statusIs, approves } = await homeWith(
       "hall",
       "Hall",
-      { manifest: 1, device: { model: "eye" }, capabilities: { sees: [{ id: "door" }] } },
+      manifestOf({ device: { model: "eye" }, capabilities: { sees: [{ id: "door" }] } }),
       () => ({ device: "Hall", tool: "look", input: {} }),
     );
     const { client, captures } = await programOf(directory, "hall");
@@ -100,8 +99,7 @@ describe("a chat that has a device say something", () => {
     const { directory, requests, runtime, asks, statusIs, approves } = await homeWith(
       "arm",
       "Arm",
-      {
-        manifest: 1,
+      manifestOf({
         device: { model: "desk-arm" },
         capabilities: { moves: { kind: "arm", goals: [], warnS: 2 } },
         catalogs: [{ id: "poses", title: "Poses", max: 8 }],
@@ -113,7 +111,7 @@ describe("a chat that has a device say something", () => {
             exec: { class: "gesture", maxMs: 8_000 },
           },
         ],
-      },
+      }),
       () => ({ device: "arm", tool: "pose", input: { name: pose } }),
     );
     const { client, called } = await programOf(directory, "arm");
@@ -174,7 +172,7 @@ describe("a chat that has a device say something", () => {
       buttons: 0,
       text: { scripts: ["latin"], lines: 2, columns: 20 },
     };
-    await adds("hall", "Hall", { manifest: 1, device: { model: "panel" }, capabilities: { shows } });
+    await adds("hall", "Hall", manifestOf({ device: { model: "panel" }, capabilities: { shows } }));
     const [kitchen, hall] = [await programOf(directory, "kitchen"), await programOf(directory, "hall")];
     const shown: string[] = [];
     hall.client.onEvent(({ event }) => {

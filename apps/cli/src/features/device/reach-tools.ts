@@ -1,4 +1,4 @@
-import { DEVICES_READ_TOOL_ID, manifestBodies, TaviError, zodIssues, type InvocationContext, type ToolOfferContext } from "@tavi/contracts";
+import { DEVICES_READ_TOOL_ID, TaviError, zodIssues, type InvocationContext, type ToolOfferContext } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder, type ToolRegistration, type ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
@@ -65,8 +65,7 @@ const WHO = {
 } as const satisfies Record<StandingSetting["level"], string>;
 /** The readings that a setting of `board` is added to, by their ids. */
 const correctedBy = ({ board, setting }: StandingSetting, approved: ReachedDevice["approved"]): readonly string[] => {
-  const manifest = approved.get(board);
-  const readings = manifest === undefined ? [] : manifestBodies(manifest).flatMap((body) => body.readings ?? []);
+  const readings = approved.get(board)?.readings ?? [];
   return readings.flatMap((reading) => (reading.correctedBy === setting.id ? [reading.id] : []));
 };
 /** A setting as a model is told of it. */

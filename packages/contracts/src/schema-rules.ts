@@ -1,5 +1,4 @@
 import { DEVICE_PROTOCOL_SINCE } from "./device-since.js";
-import { DEVICE_STATE_KINDS } from "./device-states.js";
 import { z } from "zod";
 
 import {
@@ -40,18 +39,16 @@ import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcRe
 import { DEVICE_ARRANGE_MESSAGE, DEVICE_FILL_MESSAGE, DEVICE_HALVED_MESSAGE, DEVICE_PAGES_MESSAGE } from "./device-pages.js";
 import { HomeChartSchema } from "./home-charts.js";
 import { HOME_COMFORTABLE_MESSAGE, HOME_OTHER_MESSAGE, HOME_KEPT_MESSAGE } from "./home-sensors.js";
-import { LinkClientMessageSchema, LinkServerMessageSchema, LINK_HOME_MESSAGE } from "./link.js";
+import { LINK_HOME_MESSAGE } from "./link.js";
+import { LinkClientWireSchema, LinkServerWireSchema } from "./link-wire.js";
 import {
   DeviceManifestSchema,
-  ManifestCatalogSchema,
-  DraftManifestQuestionSchema,
-  ManifestSettingSchema,
-  DraftManifestStateSchema,
+  MANIFEST_CLUSTERS_MESSAGE,
   MANIFEST_HOUSEHOLD_FIELDS,
   MANIFEST_HOUSEHOLD_WORDS,
-  MANIFEST_RULES,
+  OwnClusterSchema,
 } from "./device-manifest.js";
-import { DEVICE_MESSAGES } from "./device-messages.js";
+import { DEVICE_MESSAGES } from "./device-message-table.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
 import { InviteSchema, PairingSchema, PersonSchema, SignInSchema } from "./people.js";
@@ -178,53 +175,15 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     message: "a ticket comes with the unit it lets in",
   },
   {
-    rule: "link.health.battery",
-    text: "A client's charging and batteryMv come only beside its batteryPct.",
-    message: "charging and batteryMv come with batteryPct",
-  },
-  {
     rule: "link.live.moved",
     text: "A number's change and up come together, or neither does.",
     message: "change and up come together",
   },
   {
-    rule: "manifest.unique",
-    text: "Ids, names and values are unique within their list: every list of ids, names, values, answers, stages, faults, goals, gestures and required inputs. A reading's id, an event's and a tool's name are each unique in the whole manifest, its parts included.",
-    message: MANIFEST_RULES.unique,
+    rule: "manifest.clusters",
+    text: "Each type, each element and each value in it is one that clusters.json knows, or the manifest's own clusters, and none that a type must have is missing.",
+    message: MANIFEST_CLUSTERS_MESSAGE,
   },
-  {
-    rule: "manifest.range",
-    text: "A least value is not above its greatest (a pattern's {least,most} included), and a default is one of the values allowed.",
-    message: MANIFEST_RULES.range,
-  },
-  { rule: "manifest.tool.required", text: "A tool requires only properties it has.", message: MANIFEST_RULES.required },
-  { rule: "manifest.tool.from", text: "A property's from names one of the manifest's catalogs.", message: MANIFEST_RULES.catalog },
-  {
-    rule: "manifest.every",
-    text: "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s.",
-    message: MANIFEST_RULES.every,
-  },
-  {
-    rule: "manifest.corrected",
-    text: "A reading's correctedBy names one of the manifest's settings, an integer or a number whose unit is the reading's.",
-    message: MANIFEST_RULES.corrected,
-  },
-  {
-    rule: "manifest.refreshed",
-    text: "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input.",
-    message: MANIFEST_RULES.refreshed,
-  },
-  {
-    rule: "manifest.state",
-    text: `An event whose kind is a sensor's state (${DEVICE_STATE_KINDS.join(", ")}) has an id that no reading of the manifest has, its parts included.`,
-    message: MANIFEST_RULES.state,
-  },
-  {
-    rule: "manifest.comes",
-    text: "A manifest whose reach, or that of a part of it, has the mode comes has no event of the kinds safety.water, safety.smoke and safety.co.",
-    message: MANIFEST_RULES.comes,
-  },
-  { rule: "manifest.tool.read-only", text: "A tool whose readOnlyHint is true is of class read.", message: MANIFEST_RULES.readOnly },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
   { rule: "display.text.sizes-order", text: "Text sizes are smallest first, each once.", message: "sizes are smallest first, each once" },
   {
@@ -392,21 +351,15 @@ export const SCHEMA_FILES: readonly SchemaFile[] = [
     file: "link.schema.json",
     title: "Tavi link: a thin client and the server it dials",
     description:
-      "Version 1 of the link's messages, each way, as a WebSocket text frame holds them, with their type. A serial line carries the same fields without it, the type being the line's.",
-    defs: { LinkClientMessage: LinkClientMessageSchema, LinkServerMessage: LinkServerMessageSchema },
+      "Version 2 of the link's messages, each way, as a WebSocket text frame holds them, with their type. A serial line carries the same fields without it, the type being the line's. A path is a part of the client's manifest, a cluster and an element of it, by their numbers (clusters.json); what may stand at one is that element's to say.",
+    defs: { LinkClientMessage: LinkClientWireSchema, LinkServerMessage: LinkServerWireSchema },
   },
   {
     file: "device-manifest.schema.json",
     title: "Tavi device manifest: what a model of device declares of itself",
     description:
-      "Version 1 of the manifest a device is built with, the same on every unit of a model. It is sent, hashed and pinned as its RFC 8785 canonical bytes, at most 8,192 of them, and one that holds a household's field anywhere is refused: a key that is one of x-tavi-household-fields, or holds one of x-tavi-household-words, once it is in lower case and every character but a to z and 0 to 9 is out of it. The name and the inputSchema of a tool of the manifest's, or of a part's, are the maker's and are not looked at. A key __proto__ is refused anywhere, as invalid. A definition whose name begins Draft may still change.",
-    defs: {
-      DeviceManifest: DeviceManifestSchema,
-      DraftManifestState: DraftManifestStateSchema,
-      ManifestCatalog: ManifestCatalogSchema,
-      ManifestSetting: ManifestSettingSchema,
-      DraftManifestQuestion: DraftManifestQuestionSchema,
-    },
+      "Version 2 of the manifest a device is built with, the same on every unit of a model: its parts, each of one or more types, whose clusters (clusters.json) say what there is to read, to set and to call. It is sent, hashed and pinned as its RFC 8785 canonical bytes, at most 8,192 of them, and one that holds a household's field anywhere is refused: a key that is one of x-tavi-household-fields, or holds one of x-tavi-household-words, once it is in lower case and every character but a to z and 0 to 9 is out of it. The name of an element under is, such as Board.Reach, is not looked at. A key __proto__ is refused anywhere, as invalid.",
+    defs: { DeviceManifest: DeviceManifestSchema, OwnCluster: OwnClusterSchema },
     extra: { "x-tavi-household-fields": MANIFEST_HOUSEHOLD_FIELDS, "x-tavi-household-words": MANIFEST_HOUSEHOLD_WORDS },
   },
   {

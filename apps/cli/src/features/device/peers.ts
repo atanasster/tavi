@@ -2,7 +2,6 @@ import {
   DEVICE_KINDS,
   DEVICE_PEERS_MAX,
   LinkNameSchema,
-  manifestBodies,
   type AsyncPersistenceRepositories,
   type DeviceKind,
   type DevicePeer,
@@ -11,6 +10,7 @@ import { definedOnly } from "@tavi/contracts/util";
 
 import { nameOf, nobodyIsAsked } from "./call-tool.js";
 import { hasChat } from "./declared.js";
+import { movesBy } from "./declared-settings.js";
 import { doesFor, doesForChat } from "./does.js";
 import type { WatchedDevice } from "./last-heard.js";
 import { readable } from "./reach.js";
@@ -30,12 +30,7 @@ export interface PeersDependencies {
 
 /** Whether a device is of each kind, by what was approved of it. */
 const IS: Record<DeviceKind, (watched: WatchedDevice) => boolean> = {
-  mover: ({ approved }) =>
-    [...approved.values()].some((manifest) =>
-      manifestBodies(manifest).some(
-        ({ capabilities, tools = [] }) => capabilities?.moves !== undefined || tools.some(({ exec }) => exec.class === "move"),
-      ),
-    ),
+  mover: ({ approved }) => [...approved.values()].some(movesBy),
   speaker: (watched) => doesFor(watched, undefined).acts.includes("say"),
   screen: (watched) => doesFor(watched, undefined).acts.includes("show"),
   camera: (watched) => doesFor(watched, undefined).acts.includes("look"),

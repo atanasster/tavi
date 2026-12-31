@@ -16,7 +16,7 @@ import {
 } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient } from "@tavi/runtime";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { manifestOf, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, expect } from "vitest";
 
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
@@ -26,8 +26,7 @@ import { householdOf } from "./household.js";
 import { withDevices } from "./named-devices.js";
 
 /** A board with a screen, which measures nothing. */
-export const PANEL = {
-  manifest: 1,
+export const PANEL = manifestOf({
   device: { model: "panel" },
   capabilities: {
     shows: {
@@ -43,7 +42,7 @@ export const PANEL = {
       text: { scripts: ["latin"], lines: 6, columns: 16 },
     },
   },
-};
+});
 
 const directories = temporaryDirectories({ prefix: "tavi-call-" });
 export const running: (() => unknown)[] = [];

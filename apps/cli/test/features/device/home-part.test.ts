@@ -1,6 +1,5 @@
 import {
   HOME_POWER,
-  canonicalJson,
   HOME_OTHERS_MAX,
   readDeviceManifest,
   type DeviceRecord,
@@ -10,6 +9,7 @@ import {
   type HomeShow,
   type SettingLevel,
 } from "@tavi/contracts";
+import { manifestText, type MadeDevice, type MadeReading } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { shownOf } from "../../../src/features/device/registry.js";
@@ -17,30 +17,24 @@ import { homePart, refresherOf } from "../../../src/features/device/home-part.js
 import type { SettingEnd } from "../../../src/features/device/settings.js";
 
 const AT = Date.parse("2026-12-28T10:00:00.000Z");
-const dip = {
-  name: "dip",
-  description: "Measures the water now.",
-  inputSchema: { type: "object", properties: {} },
-  annotations: { readOnlyHint: true },
-  exec: { class: "read", maxMs: 5_000 },
-};
-const trim = { id: "trim", level: "behaviour", type: "number", min: -5, max: 5, step: 0.1, default: 0, unit: "Cel" };
-const reading = { id: "deep", quantity: "temperatureC", unit: "Cel", correctedBy: "trim" };
-const manifestOf = (more: object = {}) => ({
-  ...{ manifest: 1, device: { model: "pool-stick" }, settings: [trim], tools: [dip] },
-  ...{ readings: [{ ...reading, refreshedBy: "dip" }], ...more },
+const trim = { id: "deep_offset", level: "behaviour", type: "number", min: -5, max: 5, step: 0.1, default: 0, unit: "Cel" };
+// With a range of its own a reading has its part's name, and not the standard's word.
+const reading: MadeReading = { id: "deep", quantity: "temperatureC", unit: "Cel", min: 0, offset: { min: -5, max: 5 } };
+const stick = (...readings: MadeReading[]): MadeDevice => ({
+  device: { model: "pool-stick" },
+  readings: readings.length === 0 ? [{ ...reading, now: true }] : readings,
 });
 
 /** As it is sent, once that is one a server takes. */
-const textOf = (one: object): string => {
-  const text = canonicalJson(one as never);
+const textOf = (one: MadeDevice): string => {
+  const text = manifestText(one);
   expect(readDeviceManifest(new TextEncoder().encode(text))).toMatchObject({ ok: true });
   return text;
 };
 
 /** A device whose water is so warm, with what is set of it, and a home, all by hand. */
 function pool({
-  manifest = manifestOf(),
+  manifest = stick(),
   waiting,
   boards,
   home: named = { rooms: [], sensors: [] } as HomePlaces,
@@ -49,8 +43,8 @@ function pool({
   gives = [],
   makes = (value: number): SettingEnd => ({ how: "said", value, status: "applied" }),
 }: {
-  readonly manifest?: object;
-  readonly waiting?: object;
+  readonly manifest?: MadeDevice;
+  readonly waiting?: MadeDevice;
   readonly boards?: readonly string[];
   readonly home?: HomePlaces;
   readonly level?: SettingLevel;
@@ -103,7 +97,7 @@ function pool({
         (boards ?? [null]).map((board) => ({
           ...{ board, setting: trim as never, leastLevel: "behaviour" as const, level, held: false },
           record: {
-            ...{ device: "pool", board, id: "trim", n: count, pinned: false, wanted: inForce },
+            ...{ device: "pool", board, id: trim.id, n: count, pinned: false, wanted: inForce },
             said: { value: inForce, status: "applied", n: count, at: new Date(AT + saidAt).toISOString() },
           } as DeviceSettingRecord,
         })) as never,
@@ -152,7 +146,7 @@ describe("a screen of a home with lights and a meter that hangs in no room", () 
 
 describe("a reading put right", () => {
   it("that cannot be measured now goes by its last report, and never twice by the same", async () => {
-    const { correct, shows, passes, inForce } = pool({ manifest: manifestOf({ readings: [reading], tools: undefined }) });
+    const { correct, shows, passes, inForce } = pool({ manifest: stick(reading) });
     passes(1_000);
     shows();
     expect(await correct(18.6)).toEqual({ correction: -2.7, measured: 21.3 });
@@ -222,7 +216,7 @@ describe("a reading put right", () => {
   it("measures nothing where its correction may not be set, or its new firmware does another thing by that name", async () => {
     const safe = pool({ level: "safety" });
     await expect(safe.correct(18.6)).rejects.toEqual(refused("error.settings.atTheDevice"));
-    const next = pool({ waiting: manifestOf({ tools: [{ ...dip, description: "Pumps.", exec: { class: "read", maxMs: 9_000 } }] }) });
+    const next = pool({ waiting: stick(reading) });
     await expect(next.correct(18.6)).rejects.toEqual(refused("error.home.newFirmware"));
     expect([...safe.calls, ...next.calls]).toEqual([]);
     for (const one of [safe, next]) expect((await one.asks({ action: "home" })).readings[0]).not.toHaveProperty("correctedBy");
@@ -236,7 +230,7 @@ describe("a reading put right", () => {
 });
 
 describe("a device with two readings of one kind", () => {
-  const two = manifestOf({ readings: [reading, { ...reading, id: "shallow" }], tools: undefined });
+  const two = stick(reading, { ...reading, id: "shallow" });
   const [deep, shallow] = ["device:pool/deep", "device:pool/shallow"];
 
   it("has each in its own room, and one that is moved keeps its name and leaves the other", async () => {
@@ -293,10 +287,7 @@ describe("a device with two readings of one kind", () => {
 
 describe("a reading that only its device has a word for", () => {
   const own = (many: number) =>
-    manifestOf({
-      ...{ settings: undefined, tools: undefined },
-      readings: Array.from({ length: many }, (_, which) => ({ id: `r${String(which)}`, quantity: `made${String(which)}`, unit: "mV" })),
-    });
+    stick(...Array.from({ length: many }, (_, which) => ({ id: `r${String(which)}`, quantity: `made${String(which)}`, unit: "mV" })));
   const placed = (which: number, unit: string) => ({
     ...{ sensor: `device:other/r${String(which)}`, is: `of:made${String(which)}` as const, room: "Shed" },
     measure: { unit, digits: 1 },
@@ -447,8 +438,8 @@ describe("a reading that only its device has a word for", () => {
 
 describe("what measures a sensor of the home now", () => {
   const SENSOR = "device:pool/deep";
-  const of = async (sensor: string, manifest: object, waiting?: object) => {
-    const text = (one: object | undefined): string | null => (one === undefined ? null : textOf(one));
+  const of = async (sensor: string, manifest: MadeDevice, waiting?: MadeDevice) => {
+    const text = (one: MadeDevice | undefined): string | null => (one === undefined ? null : textOf(one));
     const pick = {
       get: (id: string) => (id === "pool" ? ({ id, parts: [] } as unknown as DeviceRecord) : undefined),
       manifests: async () => [{ part: null, approved: text(manifest), waiting: text(waiting) }] as never,
@@ -457,19 +448,19 @@ describe("what measures a sensor of the home now", () => {
   };
 
   it("is the tool that its reading names, and nothing for another home system's, a device that is gone or a reading that names none", async () => {
-    expect(await of(SENSOR, manifestOf())).toEqual({ deviceId: "pool", board: null, tool: "dip", maxMs: 5_000 });
-    expect(await of("ha:home/pool", manifestOf())).toBeUndefined();
-    expect(await of("device:pond/deep", manifestOf())).toBeUndefined();
-    expect(await of("device:pool/shallow", manifestOf())).toBeUndefined();
-    expect(await of(SENSOR, manifestOf({ readings: [reading] }))).toBeUndefined();
+    expect(await of(SENSOR, stick())).toEqual({ deviceId: "pool", board: null, tool: "measure_now", maxMs: 10_000 });
+    expect(await of("ha:home/pool", stick())).toBeUndefined();
+    expect(await of("device:pond/deep", stick())).toBeUndefined();
+    expect(await of("device:pool/shallow", stick())).toBeUndefined();
+    expect(await of(SENSOR, stick(reading))).toBeUndefined();
   });
 
   it("is no tool, and of no reading, that new firmware has otherwise and nobody approved yet", async () => {
-    const same = { settings: [trim, { ...trim, id: "other" }] };
-    expect(await of(SENSOR, manifestOf(), manifestOf(same))).toMatchObject({ tool: "dip" });
-    const tool = { ...dip, inputSchema: { type: "object", properties: { deep: { type: "boolean" } } } };
-    expect(await of(SENSOR, manifestOf(), manifestOf({ tools: [tool] }))).toBeUndefined();
-    const another = { id: "deep", quantity: "level", unit: "cm", refreshedBy: "dip" };
-    expect(await of(SENSOR, manifestOf(), manifestOf({ readings: [another] }))).toBeUndefined();
+    const same: MadeDevice = { ...stick(), settings: [{ id: "other", level: "behaviour", type: "boolean", default: true }] };
+    expect(await of(SENSOR, stick(), same)).toMatchObject({ tool: "measure_now" });
+    // It measures nothing at once any more.
+    expect(await of(SENSOR, stick(), stick(reading))).toBeUndefined();
+    const another: MadeReading = { id: "deep", quantity: "level", unit: "cm", now: true };
+    expect(await of(SENSOR, stick(), stick(another))).toBeUndefined();
   });
 });

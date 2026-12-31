@@ -1,14 +1,14 @@
 import {
   isSetFromAfar,
-  manifestBodies,
   stricterLevel,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceRecord,
   type ManifestSetting,
   type SettingLevel,
   type SettingValue,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
+import { quantityGivesOrder } from "@tavi/runtime";
 
 import { isOrder } from "./declared-tools.js";
 
@@ -17,11 +17,9 @@ import { isOrder } from "./declared-tools.js";
  * whether a value is one that it takes.
  */
 
-type OfType<Type extends ManifestSetting["type"]> = Omit<Extract<ManifestSetting, { readonly type: Type }>, "default" | "level">;
-/** A setting's range without the maker's level, and with a default only where the maker chose one. */
-export type SettingShape = (OfType<"integer"> | OfType<"number"> | OfType<"boolean"> | OfType<"string">) & {
-  readonly default?: SettingValue;
-};
+type ShapeOf<Setting> = Setting extends unknown ? Omit<Setting, "level" | "at" | "path" | "scale"> : never;
+/** A setting's range, without the maker's level and without where its manifest and the wire have it. */
+export type SettingShape = ShapeOf<ManifestSetting>;
 
 export interface DeclaredSetting {
   /** The board that has it: null, a device that is one thing. */
@@ -35,12 +33,12 @@ export interface DeclaredSetting {
 
 export interface SettingsDeclaredBy {
   readonly device: Pick<DeviceRecord, "parts">;
-  readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+  readonly approved: ReadonlyMap<string | null, DeviceDescription>;
   /** The settings that each board's next manifest, which waits, makes another thing of, or leaves out. */
   readonly changedSettings?: ReadonlyMap<string | null, ReadonlySet<string>>;
 }
 
-/** What a speaker's loudness is called, by its maker or else by the server. */
+/** What a speaker's loudness is called. */
 export const VOLUME_SETTING = "volume";
 
 /** Names that are never a preference, whatever the maker says: whether it hears and sees, and what keeps it from harm. */
@@ -64,29 +62,18 @@ function leastLevelOf({ id, level }: Pick<ManifestSetting, "id" | "level">, move
 }
 
 /** Whether what has this manifest moves. */
-export const movesBy = (manifest: DeviceManifest): boolean =>
-  manifestBodies(manifest).some(
-    ({ capabilities, tools = [] }) => capabilities?.moves !== undefined || tools.some(({ exec }) => exec.class === "move"),
-  );
+export const movesBy = ({ capabilities, tools }: DeviceDescription): boolean =>
+  capabilities.moves !== undefined || tools.some(({ exec }) => exec.class === "move");
 
-/**
- * The settings of one board: those it declares, and the volume of a speaker whose loudness it says the range of. `moves`
- * says whether any board of its device moves.
- */
+/** The settings of one board. `moves` says whether any board of its device moves. */
 export function settingsIn(
-  manifest: DeviceManifest,
+  manifest: DeviceDescription,
   moves: boolean = movesBy(manifest),
 ): readonly Pick<DeclaredSetting, "setting" | "leastLevel">[] {
-  const bodies = manifestBodies(manifest);
-  const own = (manifest.settings ?? []).map((one) => {
-    const { level: _level, ...setting } = one;
+  return manifest.settings.map((one) => {
+    const { level: _level, at: _at, path: _path, scale: _scale, ...setting } = one;
     return { setting, leastLevel: leastLevelOf(one, moves) };
   });
-  const volume = bodies.flatMap(({ capabilities }) => capabilities?.speaks?.volume ?? [])[0];
-  if (volume === undefined || own.some(({ setting }) => setting.id === VOLUME_SETTING)) return own;
-  // A range such as 0 to 1 is in parts of one.
-  const type = Number.isInteger(volume.min) && Number.isInteger(volume.max) && volume.max - volume.min >= 10 ? "integer" : "number";
-  return [...own, { setting: { id: VOLUME_SETTING, type, ...volume }, leastLevel: "preference" }];
 }
 
 /** All of a device's settings, a board after another. */
@@ -116,7 +103,7 @@ export const mayBeSet = (one: DeclaredSetting & { readonly level: SettingLevel }
 const STEP_SLACK = 1e-6;
 /** The range that a number of it is in, in words: `0 to 100 %, in steps of 5`. */
 function rangeOf({ min, max, step, unit }: Extract<SettingShape, { readonly type: "integer" | "number" }>): string {
-  return `${String(min)} to ${String(max)}${unit === undefined ? "" : ` ${unit}`}${step === undefined ? "" : `, in steps of ${String(step)}`}`;
+  return `${String(min)} to ${String(max)}${unit === undefined || quantityGivesOrder(unit) ? "" : ` ${unit}`}${step === undefined ? "" : `, in steps of ${String(step)}`}`;
 }
 /** What a setting takes, in words for a model. */
 export function takesOfSetting(setting: SettingShape): string {

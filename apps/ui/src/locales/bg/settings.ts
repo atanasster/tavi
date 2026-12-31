@@ -662,8 +662,6 @@ export const settings = {
   "settings.hardware.goneSince": "Нулирана е и я няма от {when}",
   "settings.hardware.neverSeen": "Още не се е свързвала",
   "settings.hardware.onCable": "На кабела на {port}",
-  "settings.hardware.undescribed": "Описанието ѝ още го няма",
-  "settings.hardware.describeOnComputer": "Дай го на компютъра на Tavi.",
   "settings.hardware.rulesNone": "Няма",
   "settings.hardware.rulesCount": { one: "{count} правило", other: "{count} правила" },
   "settings.hardware.replace": "Смени",
@@ -1201,11 +1199,9 @@ export const settings = {
   "settings.hardware.unit.openStore": "който я държи, може да прочете от нея паролата на твоя Wi-Fi",
   "settings.hardware.unit.came": "дойде {when}",
   "settings.hardware.unit.was": "беше {board} на {name}, преди да бъде нулирана",
-  "settings.hardware.unit.cannotSend":
-    "Кабелът ѝ е твърде тесен за описанието ѝ. Дай файла с описанието, направен заедно със скеча ѝ (записва го manifest.py --json), или я пусни сега и го дай по-късно, на компютъра на Tavi.",
-  "settings.hardware.unit.giveDescription": "Дай описанието ѝ",
-  "settings.hardware.unit.notDescription": "В този файл няма описание на платка.",
   "settings.hardware.unit.undescribed": "Още не е казала какво е. Можеш да я пуснеш сега и да одобриш описанието ѝ, когато дойде.",
+  "settings.hardware.unit.unreadable":
+    "Това Tavi не разбира описанието ѝ. Можеш да я пуснеш сега, а за да се ползва това, което прави, обнови програмата ѝ или Tavi.",
   "settings.hardware.unit.what": "Каква да бъде",
   "settings.hardware.unit.own": "Самостоятелно устройство",
   "settings.hardware.unit.partOf": "Платка на {name}",

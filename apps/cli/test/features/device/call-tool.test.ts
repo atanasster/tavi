@@ -1,10 +1,11 @@
+import { descriptionOf, type MadeDevice, type MadeTool } from "@tavi/test-support";
 import {
   DEVICES_CALL_TOOL_ID,
   evaluateGate,
   TaviError,
   untrustedLabel,
   type CallAssessment,
-  type DeviceManifest,
+  type DeviceDescription,
   type DevicePermit,
   type DeviceRecord,
   type GateEvaluationInput,
@@ -26,12 +27,14 @@ import type { DeviceStopped } from "../../../src/features/device/rules.js";
 
 /** `devices.call`: which devices take what, whether a person is asked, and what the model is told came of it. */
 
-const manifest = (capabilities: object) => ({ manifest: 1, device: { model: "m" }, capabilities }) as unknown as DeviceManifest;
-const SPEAKS = manifest({
+type Capabilities = NonNullable<MadeDevice["capabilities"]>;
+const manifest = (capabilities: Capabilities, more: MadeDevice = {}) => descriptionOf({ device: { model: "m" }, capabilities, ...more });
+const SPEAKING: Capabilities = {
   speaks: { rateHz: 16_000, duplex: "half" },
   shows: { text: { lines: 5, columns: 21 }, catalog: ["card.message"] },
-});
-const device = (id: string, can: readonly Permit[], approved: DeviceManifest): ReachedDevice =>
+};
+const SPEAKS = manifest(SPEAKING);
+const device = (id: string, can: readonly Permit[], approved: DeviceDescription): ReachedDevice =>
   ({
     device: { id, handle: id, name: id.toUpperCase(), area: null, parts: [], manifests: [] } as unknown as DeviceRecord,
     last: [],
@@ -121,7 +124,7 @@ describe("having a device do something", () => {
   it("is refused once it was too often, but for a stop and what a person let", async () => {
     const { call, did, at, state } = home(["see", "operate"]);
     const moves = { kind: "head", goals: ["look_at"] };
-    state.devices = [device("front-hall", ["see", "operate"], manifest({ ...SPEAKS.capabilities, moves }))];
+    state.devices = [device("front-hall", ["see", "operate"], manifest({ ...SPEAKING, moves }))];
     for (let n = 0; n < DEVICE_CALLS_BURST; n += 1) await call(say(`Number ${String(n)}`));
     await expect(call(say("One more"))).rejects.toMatchObject({ code: "UNAVAILABLE", message: expect.stringContaining("too often") });
     expect(did).toHaveLength(DEVICE_CALLS_BURST);
@@ -354,8 +357,8 @@ describe("looking through a device's camera", () => {
 });
 
 describe("having a device run a tool of its own", () => {
-  const tool = (name: string, kind: string, more: object = {}) => ({
-    ...{ name, description: `Does ${name}.`, inputSchema: { type: "object", properties: {} } },
+  const tool = (name: string, kind: MadeTool["exec"]["class"], more: Partial<MadeTool> = {}): MadeTool => ({
+    ...{ name, description: `Does ${name}.` },
     ...{ exec: { class: kind, maxMs: 8_000 }, ...more },
   });
   const pose = tool("pose", "gesture", {
@@ -367,11 +370,9 @@ describe("having a device run a tool of its own", () => {
   const spin = tool("turn", "write", {
     inputSchema: { type: "object", properties: { speed: { type: "number", minimum: 0, maximum: 1 } } },
   });
-  const ARM = {
-    ...manifest({ moves: { kind: "arm", goals: [], warnS: 2 } }),
-    catalogs: [{ id: "poses", max: 4 }],
-    tools: [pose, tool("tare", "write"), tool("weigh", "read"), find, spin],
-  } as unknown as DeviceManifest;
+  const armWith = (...tools: MadeTool[]): DeviceDescription =>
+    manifest({ moves: { kind: "arm", goals: [], warnS: 2 } }, { catalogs: [{ id: "poses", max: 4 }], tools });
+  const ARM = armWith(pose, tool("tare", "write"), tool("weigh", "read"), find, spin);
   const poses = (...ids: string[]) => new Map([[null, [{ id: "poses", version: 1, added: [], entries: ids.map((id) => ({ id })) }]]]);
   const armed = (can: readonly Permit[], itself?: string) => {
     const mine = home(can, itself);
@@ -498,7 +499,7 @@ describe("having a device run a tool of its own", () => {
     const approved = { effectKey: "k", expectedBindingHash: assess(wave).bindingHash };
     state.devices = [arm({ catalogs: poses("wave", "rest", "wave2") })];
     expect(await call(wave, approved)).toMatchObject({ outcome: "done" });
-    const stronger = { ...ARM, tools: [{ ...pose, exec: { class: "gesture", maxMs: 60_000 } }] } as unknown as DeviceManifest;
+    const stronger = armWith({ ...pose, exec: { class: "gesture", maxMs: 60_000 } });
     state.devices = [arm({}, stronger)];
     await expect(call(wave, approved)).rejects.toMatchObject({ code: "CONFLICT" });
     state.devices = [arm({ changedTools: new Map([[null, new Set(["pose"])]]) })];
@@ -509,20 +510,24 @@ describe("having a device run a tool of its own", () => {
   it("is named where a chat is told what the devices do, some of them where it has many", () => {
     const { state, arm } = armed(["see"]);
     expect(actsLine(state.devices, "front-hall")).toBe("front-hall: stop, pose, tare, weigh, find, turn");
-    const many = { ...ARM, tools: Array.from({ length: 9 }, (_, n) => tool(`act${String(n)}`, "write")) } as unknown as DeviceManifest;
+    const many = armWith(...Array.from({ length: 9 }, (_, n) => tool(`act${String(n)}`, "write")));
     expect(actsLine([arm({}, many)], undefined)).toBe("front-hall: stop, act0, act1, act2, act3, act4, act5, 3 more: use reach.list");
   });
 });
 
 describe("having a device move", () => {
   const LIMITS = { panDeg: 60, tiltDeg: 20 };
-  const HEAD = manifest({ moves: { kind: "head", goals: ["look_at"], limits: LIMITS, detectsPeople: true }, sees: [{ id: "cam0" }] });
-  const reaches = (name: string, moves: string, more: object = {}, kind = "move") => ({
-    ...{ name, description: `Does ${name}.`, inputSchema: { type: "object", properties: {} } },
-    ...{ exec: { class: kind, maxMs: 8_000, cancel: true, ...more }, moves },
+  const LOOKING: Capabilities = {
+    moves: { kind: "head", goals: ["look_at"], limits: LIMITS, detectsPeople: true },
+    sees: [{ id: "cam0" }],
+  };
+  const HEAD = manifest(LOOKING);
+  const reaches = (name: string, more: Partial<MadeTool["exec"]> = {}): MadeTool => ({
+    ...{ name, description: `Does ${name}.` },
+    exec: { class: "move", maxMs: 8_000, cancel: true, ...more },
   });
-  const armOf = (moves: object, ...tools: object[]) => ({ ...manifest({ moves }), tools }) as unknown as DeviceManifest;
-  const moved = (can: readonly Permit[], approved: DeviceManifest, itself?: string, parts?: object[]) => {
+  const armOf = (moves: NonNullable<Capabilities["moves"]>, ...tools: MadeTool[]) => manifest({ moves }, { tools });
+  const moved = (can: readonly Permit[], approved: DeviceDescription, itself?: string, parts?: object[]) => {
     const mine = home(can, itself);
     const one = device("desk", can, approved);
     const board = parts === undefined ? null : "pi";
@@ -567,7 +572,7 @@ describe("having a device move", () => {
   });
 
   it("says it there first where nobody is known to be, and does it unasked in the device's own chat", async () => {
-    const speaks = { ...HEAD, capabilities: { ...HEAD.capabilities, speaks: { rateHz: 16_000, duplex: "half" } } } as DeviceManifest;
+    const speaks = manifest({ ...LOOKING, speaks: { rateHz: 16_000, duplex: "half" } });
     const far = moved(["see"], speaks, undefined, CHECKED);
     expect(far.assess(lookAt()).reasons).toContain("nobody is known to be there: it is said there first");
     await far.call(lookAt(), { effectKey: "k" });
@@ -582,18 +587,14 @@ describe("having a device move", () => {
   it("has no head to point where the controller passed no check, or nobody approved that it is one", () => {
     for (const parts of [[{ part: "pi" }], [{ part: "pi", controllers: [] }]])
       expect(moved(["see"], HEAD, undefined, parts).assess(lookAt()).hardDeny).toContain('desk has no "look_at"');
-    const base = armOf({ kind: "base", goals: ["turn", "move"] }, reaches("dash", "base"), reaches("spin", "base", {}, "gesture"));
+    const base = armOf({ kind: "base", goals: ["turn", "move"] }, reaches("dash"), reaches("spin", { class: "gesture" }));
     const { assess, state } = moved(["see", "operate"], base, undefined, CHECKED);
     expect(actsLine(state.devices, undefined)).toBe("desk: stop");
     for (const one of [lookAt(), act("dash"), act("spin"), act("turn")]) expect(assess(one).hardDeny).toContain("it has: stop");
   });
 
   it("asks about an arm each time, in its own chat too, and only where somebody is known to be there", async () => {
-    const arm = armOf(
-      { kind: "arm", goals: [], stopMs: 400, warnS: 3 },
-      reaches("reach", "arm"),
-      reaches("fling", "arm", { cancel: false }),
-    );
+    const arm = armOf({ kind: "arm", goals: [], stopMs: 400, warnS: 3 }, reaches("reach"), reaches("fling", { cancel: false }));
     for (const itself of [undefined, "desk"]) {
       const { assess, call, did, movers, ends } = moved(["see", "read", "operate", "presence"], arm, itself);
       expect(assess(act("fling")).hardDeny).toContain('desk has no "fling"');
@@ -613,7 +614,7 @@ describe("having a device move", () => {
   });
 
   it("tells a chat that may not know who is there what would help it, and not that somebody is", () => {
-    const { assess, movers, state } = moved(["see", "operate"], armOf({ kind: "arm", goals: [] }, reaches("reach", "arm")));
+    const { assess, movers, state } = moved(["see", "operate"], armOf({ kind: "arm", goals: [] }, reaches("reach")));
     const why = assess(act("reach")).hardDeny;
     expect(why).toContain("a person lets it with the permit `presence`");
     movers.spoken("desk");
@@ -670,9 +671,9 @@ describe("what a person always allows of a device", () => {
         },
       ],
     }) as never;
-  async function letBy(itself: string | undefined, more: object = {}, tools?: object) {
+  async function letBy(itself: string | undefined, more: object = {}, tools?: MadeDevice) {
     const { reach, context, assess, state } = home(["see"], itself);
-    if (tools !== undefined) state.devices = [device("front-hall", ["see"], { ...SPEAKS, ...tools } as unknown as DeviceManifest)];
+    if (tools !== undefined) state.devices = [device("front-hall", ["see"], manifest(SPEAKING, tools))];
     const kept: DevicePermit[] = [];
     const permits = { set: async (one: DevicePermit) => (kept.push(one), one) } as unknown as PersistenceRepositories["permits"];
     await letOperateAlways(
@@ -700,7 +701,7 @@ describe("what a person always allows of a device", () => {
   });
 
   it("is to read it, and no more, where they were asked about what only reads", async () => {
-    const weigh = { name: "weigh", description: "Weighs.", inputSchema: { type: "object", properties: {} }, exec: { class: "read" } };
+    const weigh: MadeTool = { name: "weigh", description: "Weighs.", exec: { class: "read" } };
     expect(await letBy(undefined, {}, { tools: [weigh] })).toMatchObject([{ device: "front-hall", can: ["see", "read"] }]);
   });
 

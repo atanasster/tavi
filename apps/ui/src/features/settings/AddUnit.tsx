@@ -28,8 +28,8 @@ const JOIN_WAIT_MS = 120_000;
 const COME_LOOK_MS = 1_000;
 const COMES_MS = 60_000;
 
-/** Whether everything a unit says of itself is here, or it says nothing. */
-const saidAll = ({ manifest }: HardwareUnit): boolean => manifest === null || manifest.held;
+/** Whether what a unit says it is is here. */
+const saidAll = ({ manifest }: HardwareUnit): boolean => manifest !== null;
 
 /**
  * Brings one unit in, in one window: its number or its code, then the wait until it comes by itself, then what it is to be. Closed

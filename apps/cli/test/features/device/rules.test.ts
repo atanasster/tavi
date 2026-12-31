@@ -1,12 +1,5 @@
-import {
-  HOUSEHOLD_PRINCIPAL_ID,
-  canonicalJson,
-  type DeviceManifest,
-  type DeviceRecord,
-  type DeviceRule,
-  type DeviceRuleAsked,
-  type TaviError,
-} from "@tavi/contracts";
+import { descriptionOf, manifestText, type MadeDevice, type MadeTool } from "@tavi/test-support";
+import { HOUSEHOLD_PRINCIPAL_ID, type DeviceRecord, type DeviceRule, type DeviceRuleAsked, type TaviError } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import type { DeviceCallEnd } from "../../../src/features/device/calls.js";
@@ -37,43 +30,34 @@ const record = (id: string): DeviceRecord => ({
   manifests: [],
   addedAt: AT,
 });
-const BOX = {
-  manifest: 1,
+const BOX: MadeDevice = {
   device: { model: "box" },
-  style: { channel: "none" },
+  channel: "none",
   capabilities: {
-    inputs: [
-      { id: "red", kind: "button" },
-      { id: "yes", kind: "button", approves: true },
-      { id: "mic", kind: "switch" },
-    ],
+    inputs: [{ id: "red" }, { id: "yes", approves: true }],
   },
   events: [{ id: "leans", kind: "motion.tilt" }],
-} as unknown as DeviceManifest;
-const HALL = {
-  manifest: 1,
+};
+const HALL: MadeDevice = {
   device: { model: "hall" },
-  style: { channel: "speech" },
+  channel: "speech",
   capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
   readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
-  events: [
-    { id: "came", kind: "presence.entered" },
-    { id: "left", kind: "presence.left" },
-  ],
+  events: [{ id: "radar", kind: "presence.entered" }],
   tools: [
-    { name: "weigh", description: "Reads the scale.", inputSchema: { type: "object", properties: {} }, exec: { class: "read" } },
+    { name: "weigh", description: "Reads the scale.", exec: { class: "read" } },
     {
       name: "ring",
       description: "Rings the bell.",
-      inputSchema: { type: "object", required: ["times"], properties: { times: { type: "integer", minimum: 1, maximum: 5 } } },
+      inputSchema: { required: ["times"], properties: { times: { type: "integer", minimum: 1, maximum: 5 } } },
       exec: { class: "write" },
     },
   ],
-} as unknown as DeviceManifest;
+};
 const DONE: DeviceCallEnd = { how: "ended", outcome: "done" };
 
 function home(rules: DeviceRule[] = [], holders: Readonly<Record<string, string>> = {}) {
-  const manifests: Record<string, DeviceManifest> = { box: BOX, hall: HALL };
+  const manifests: Record<string, MadeDevice> = { box: BOX, hall: HALL };
   const did: string[] = [];
   const broken = new Set<"hush" | "look" | "move" | "away">();
   let nowMs = 0;
@@ -85,7 +69,7 @@ function home(rules: DeviceRule[] = [], holders: Readonly<Record<string, string>
   const registry = {
     list: () => [record("box"), record("hall")],
     get: (id: string) => (id in manifests ? record(id) : undefined),
-    manifests: async (id: string) => [{ part: null, approved: canonicalJson(manifests[id]), waiting: null }],
+    manifests: async (id: string) => [{ part: null, approved: manifestText(manifests[id]), waiting: null }],
   };
   const engine = deviceRules({
     registry: registry as never,
@@ -108,7 +92,7 @@ function home(rules: DeviceRule[] = [], holders: Readonly<Record<string, string>
           ? undefined
           : ({
               device: record(id),
-              approved: new Map([[null, manifests[id]]]),
+              approved: new Map([[null, descriptionOf(manifests[id])]]),
               changedTools: new Map(),
               connected: !broken.has("away"),
               last: [],
@@ -143,7 +127,7 @@ function home(rules: DeviceRule[] = [], holders: Readonly<Record<string, string>
     engine,
     broken,
     /** What the person approved of a device last. */
-    approves: (id: string, manifest: object) => void (manifests[id] = { ...manifests[id], ...manifest } as DeviceManifest),
+    approves: (id: string, manifest: MadeDevice) => void (manifests[id] = { ...manifests[id], ...manifest }),
     passes: (ms: number) => void (nowMs += ms),
     ends: (next: typeof end) => void (end = next),
     makes: async (when: DeviceRuleAsked["when"], does: DeviceRuleAsked["does"], more: Partial<DeviceRuleAsked> = {}, by = "operator") => {
@@ -210,7 +194,7 @@ describe("a rule of a device", () => {
   it("acts by what is approved now, but for a stop, which is always sent", async () => {
     const { makes, happens, approves, did, last } = home();
     await makes(RED, SAY);
-    approves("box", { capabilities: { inputs: [{ id: "red", kind: "button", approves: true }] } });
+    approves("box", { capabilities: { inputs: [{ id: "red", approves: true }] } });
     await happens("button.pressed", { button: "red" });
     expect([did, await last()]).toEqual([[], "could-not"]);
     approves("box", BOX);
@@ -241,7 +225,7 @@ describe("a rule of a device", () => {
     expect(await stops()).toBe("told");
     broken.add("away");
     expect(await stops()).toBe("nothing");
-    const stop = { name: "stop", description: "Stops.", inputSchema: { type: "object", properties: {} }, exec: { class: "write" } };
+    const stop: MadeTool = { name: "stop", description: "Stops.", exec: { class: "write" } };
     approves("hall", { tools: [stop] });
     for (const [end, said] of [
       [{ how: "away" }, "nothing"],
@@ -256,7 +240,7 @@ describe("a rule of a device", () => {
 
   it("stops what it can where one part of a stop fails, and tells a busy board again", async () => {
     const { makes, happens, approves, did, broken, ends, last } = home();
-    const stop = { name: "stop", description: "Stops.", inputSchema: { type: "object", properties: {} }, exec: { class: "move" } };
+    const stop: MadeTool = { name: "stop", description: "Stops.", exec: { class: "move" } };
     approves("hall", { tools: [stop] });
     await makes(RED, { do: "stop", device: "hall" });
     let refusals = 2;
@@ -278,8 +262,8 @@ describe("a rule of a device", () => {
 
   it("moves what it calls in place as whatever else moves it is moved, and not where nobody could be told", async () => {
     const { makes, happens, approves, broken, did, last } = home();
-    const nod = { name: "nod", description: "Nods.", inputSchema: { type: "object", properties: {} }, exec: { class: "gesture" } };
-    approves("hall", { tools: [nod] } as never);
+    const nod: MadeTool = { name: "nod", description: "Nods.", exec: { class: "gesture" } };
+    approves("hall", { tools: [nod] });
     expect(await makes(RED, { do: "call", device: "hall", tool: "nod" })).toBe("made");
     const pressed = async () => await happens("button.pressed", { button: "red" });
     await pressed();
@@ -311,8 +295,8 @@ describe("a rule of a device", () => {
   it("is made only of what its device, and the other, were approved to do", async () => {
     const { makes, rules } = home();
     const refused: readonly (readonly [string, Parameters<typeof makes>])[] = [
-      ["error.rules.noButton", [{ kind: "button.pressed", button: "mic" }, SAY]],
-      ["error.rules.noEvent", [{ kind: "motion.fall" }, SAY]],
+      ["error.rules.noButton", [{ kind: "button.pressed", button: "leans" }, SAY]],
+      ["error.rules.noEvent", [{ kind: "presence.entered" }, SAY]],
       ["error.rules.approves", [{ kind: "button.pressed", button: "yes" }, SAY]],
       ["error.rules.buttonAsks", [RED, { do: "ask", words: "What now?" }]],
       ["error.rules.noChat", [{ kind: "motion.tilt" }, { do: "ask", words: "What now?" }]],
@@ -356,7 +340,7 @@ describe("a rule of a device", () => {
     const { engine } = home();
     const offers = await engine.offers(record("box"), "operator");
     expect(offers).toMatchObject({
-      when: [RED, { kind: "motion.tilt" }],
+      when: [RED, ...["tap", "pickup", "tilt", "fall"].map((how) => ({ kind: `motion.${how}` }))],
       asks: false,
       devices: [
         // That its leak sensor can be read is nothing to compare with a number.
@@ -374,7 +358,7 @@ describe("what a rule looks at first", () => {
   const heard = (kind: string, data: Record<string, unknown> = {}, ageMs = 0): WatchedDevice => ({
     device: record("hall"),
     last: [{ source: "device:hall", kind, data, ageMs, holds: ageMs < HOUR / 2 }],
-    approved: new Map([[null, HALL]]),
+    approved: new Map([[null, descriptionOf(HALL)]]),
     health: [],
     connected: true,
   });

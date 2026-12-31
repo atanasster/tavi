@@ -242,11 +242,6 @@ export function Hardware({
     say(translateNow("settings.hardware.unit.turnedAway"));
     return undefined;
   };
-  const describe = async ({ id }: HardwareUnit, text: string): Promise<string | undefined> => {
-    const described = await askHardware({ action: "describe-unit", unit: id, text });
-    units.reload();
-    return described.ok ? undefined : described.message;
-  };
   /** Closed as it is done, so that the window is gone before the list says so. */
   const andClose = (problem: string | undefined): string | undefined => {
     if (problem === undefined) close();
@@ -363,7 +358,6 @@ export function Hardware({
             rooms={data?.rooms ?? []}
             accept={accept}
             decline={decline}
-            describe={describe}
           />
           {data !== undefined && devices.length === 0 && allUnits.length === 0 && unitsAsking.length === 0 ? (
             <Notice>{t("settings.hardware.none")}</Notice>
@@ -479,7 +473,6 @@ export function Hardware({
           rooms={data?.rooms ?? []}
           accept={async (unit, how) => andClose(await accept(unit, how))}
           decline={async (unit) => andClose(await decline(unit))}
-          describe={describe}
         />
       ) : null}
       {open?.what === "code" ? (

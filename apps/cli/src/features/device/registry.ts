@@ -29,7 +29,6 @@ import {
   type DeviceRecord,
   type DeviceRegistryPort,
   type DoorControllerResult,
-  manifestBodies,
   TaviError,
   UNITS_WAITING_MAX,
   type BoardCable,
@@ -50,6 +49,7 @@ import { serialLock, sha256Hex } from "@tavi/node-kit";
 import type { DatabaseClient } from "@tavi/runtime";
 
 import { approvedOf } from "./declared.js";
+import { soonestStop } from "./movers.js";
 import { DEVICE_TIMERS_FILE, namedDeviceFolder, namedDeviceStateFolder, readListedDevices } from "./named.js";
 
 /** Set once the list an earlier release kept in a file was read into the database. */
@@ -177,8 +177,8 @@ export interface DeviceRegistry {
   readonly awaits: (unit: Omit<NewWaitingUnit, "now">) => Promise<WaitingUnit>;
   /** The unit whose token has this digest, which is connected now. */
   readonly waitingUnit: (tokenSha256: string) => Promise<WaitingUnit | undefined>;
-  /** Notes the manifest one says it has. False while nobody has its text; undefined once it waits no more. */
-  readonly describeUnit: (unitId: string, digest: string, text?: string) => Promise<boolean | undefined>;
+  /** Keeps the manifest one sent, if it still waits. */
+  readonly describeUnit: (unitId: string, digest: string, text: string) => Promise<void>;
   /** Its manifest as it was sent. */
   readonly unitManifest: (unitId: string) => Promise<string | undefined>;
   /** Makes it what a person says it is to be. */
@@ -588,10 +588,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         const device = await repository.setController(id, part, controller, passed);
         await kept("changed", device);
         const manifest = (await approvedOf({ manifests: async (of) => await repository.manifests(of) }, device)).get(part);
-        const says = (manifest === undefined ? [] : manifestBodies(manifest)).flatMap(
-          ({ capabilities }) => capabilities?.moves?.stopMs ?? [],
-        );
-        return says.length === 0 ? {} : { stopMs: Math.min(...says) };
+        return definedOnly({ stopMs: soonestStop(manifest) });
       }),
     trusts: async (tokenSha256, root) => await repository.putTrust(tokenSha256, root),
     trusting: async (root) => await repository.trusting(root),

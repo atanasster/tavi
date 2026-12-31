@@ -1,9 +1,9 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { canonicalJson, HOUSEHOLD_PRINCIPAL_ID, TODO_ALLOW_RULE_ID, type ClientEvent } from "@tavi/contracts";
+import { HOUSEHOLD_PRINCIPAL_ID, TODO_ALLOW_RULE_ID, type ClientEvent } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, manifestText, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
@@ -248,8 +248,7 @@ const probesOf = (homeOf: HomeOf): readonly Probe[] => [
     what: "a page they keep on its screen",
     reaches: async (accounts) => {
       const { connect, letIn, runtime, say } = await homeOf(accounts);
-      const text = canonicalJson({
-        manifest: 1,
+      const text = manifestText({
         device: { model: "kitchen-panel" },
         capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, shows: SCREEN },
       });

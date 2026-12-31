@@ -7,10 +7,9 @@
   "cases": [
     {
       "name": "a manifest's digest and size",
-      "definition": "ManifestCapability",
+      "definition": "HasMessage",
       "value": {
-        "type": "cap",
-        "cap": "manifest",
+        "type": "has",
         "digest": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
         "bytes": 8192
       },
@@ -18,10 +17,9 @@
     },
     {
       "name": "a manifest over 8 KiB",
-      "definition": "ManifestCapability",
+      "definition": "HasMessage",
       "value": {
-        "type": "cap",
-        "cap": "manifest",
+        "type": "has",
         "digest": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
         "bytes": 8193
       },
@@ -59,31 +57,194 @@
       "valid": false
     },
     {
-      "name": "a name and a place",
-      "definition": "NamedMessage",
+      "name": "a temperature and a humidity",
+      "definition": "ReportMessage",
       "value": {
-        "type": "named",
-        "handle": "greenhouse",
-        "name": "Greenhouse",
-        "area": "Garden"
+        "type": "report",
+        "v": {
+          "1/1026/0": 2140,
+          "1/1029/0": 4800
+        },
+        "ageMs": 40
       },
       "valid": true
     },
     {
-      "name": "a handle alone, on a short line",
-      "definition": "NamedMessage",
+      "name": "a value by its name",
+      "definition": "ReportMessage",
       "value": {
-        "type": "named",
-        "handle": "greenhouse-2"
+        "type": "report",
+        "v": {
+          "temperature": 2140
+        },
+        "ageMs": 40
+      },
+      "valid": false
+    },
+    {
+      "name": "seventeen values",
+      "definition": "ReportMessage",
+      "value": {
+        "type": "report",
+        "v": {
+          "0/1026/0": 1,
+          "1/1026/0": 1,
+          "2/1026/0": 1,
+          "3/1026/0": 1,
+          "4/1026/0": 1,
+          "5/1026/0": 1,
+          "6/1026/0": 1,
+          "7/1026/0": 1,
+          "8/1026/0": 1,
+          "9/1026/0": 1,
+          "10/1026/0": 1,
+          "11/1026/0": 1,
+          "12/1026/0": 1,
+          "13/1026/0": 1,
+          "14/1026/0": 1,
+          "15/1026/0": 1,
+          "16/1026/0": 1
+        },
+        "ageMs": 0
+      },
+      "valid": false,
+      "rule": "max-keys",
+      "bounded": true
+    },
+    {
+      "name": "a button let go",
+      "definition": "HappenedMessage",
+      "value": {
+        "type": "event",
+        "p": "3/59/3",
+        "v": {
+          "0": 1,
+          "64": 420
+        },
+        "ageMs": 2
       },
       "valid": true
     },
     {
-      "name": "a handle with an underscore",
-      "definition": "NamedMessage",
+      "name": "one with nothing more to say",
+      "definition": "HappenedMessage",
       "value": {
-        "type": "named",
-        "handle": "green_house"
+        "type": "event",
+        "p": "0/4294048769/0",
+        "ageMs": 0
+      },
+      "valid": true
+    },
+    {
+      "name": "a path of two numbers",
+      "definition": "HappenedMessage",
+      "value": {
+        "type": "event",
+        "p": "3/59",
+        "ageMs": 0
+      },
+      "valid": false
+    },
+    {
+      "name": "a volume wanted, as a level",
+      "definition": "WriteMessage",
+      "value": {
+        "type": "set",
+        "p": "2/8/0",
+        "v": 102,
+        "n": 9
+      },
+      "valid": true
+    },
+    {
+      "name": "one wanted under no number",
+      "definition": "WriteMessage",
+      "value": {
+        "type": "set",
+        "p": "2/8/0",
+        "v": 102
+      },
+      "valid": false
+    },
+    {
+      "name": "a volume in force",
+      "definition": "WrittenMessage",
+      "value": {
+        "type": "applied",
+        "p": "2/8/0",
+        "v": 102,
+        "status": "applied",
+        "n": 9
+      },
+      "valid": true
+    },
+    {
+      "name": "a pose",
+      "definition": "CommandMessage",
+      "value": {
+        "type": "call",
+        "p": "1/4294048775/0",
+        "v": {
+          "0": "wave"
+        },
+        "id": "c1",
+        "n": 12,
+        "ttlMs": 2000
+      },
+      "valid": true
+    },
+    {
+      "name": "a cue, which is not answered",
+      "definition": "CommandMessage",
+      "value": {
+        "type": "call",
+        "p": "4/4294048778/0",
+        "v": {
+          "0": 2,
+          "1": false
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a call with no life",
+      "definition": "CommandMessage",
+      "value": {
+        "type": "call",
+        "p": "1/4294048775/0",
+        "id": "c1",
+        "n": 12,
+        "ttlMs": 0
+      },
+      "valid": false
+    },
+    {
+      "name": "done, and measured",
+      "definition": "ResultWire",
+      "value": {
+        "type": "result",
+        "id": "c1",
+        "outcome": "done",
+        "v": {
+          "0": 41.5
+        },
+        "applied": {
+          "1": 0.3
+        },
+        "verified": "measured"
+      },
+      "valid": true
+    },
+    {
+      "name": "an answer by its name",
+      "definition": "ResultWire",
+      "value": {
+        "type": "result",
+        "id": "c1",
+        "outcome": "done",
+        "v": {
+          "width_mm": 41.5
+        }
       },
       "valid": false
     },

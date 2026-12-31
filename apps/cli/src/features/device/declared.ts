@@ -6,11 +6,10 @@ import {
   isHousehold,
   isRoomQuantity,
   isRoomUnit,
-  manifestBodies,
   readDeviceManifest,
   SENSOR_EVENT_KINDS,
   stateSensorsOf,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceManifestTexts,
   type DeviceNamed,
   type DevicePayload,
@@ -28,11 +27,11 @@ import { manifestFlags } from "@tavi/runtime";
 
 import type { CardGrid } from "./cards.js";
 import { movesBy, settingsIn, settingsOf, type DeclaredSetting } from "./declared-settings.js";
-import { callMsOf } from "./declared-tools.js";
+import { approvedAs } from "./declared-tools.js";
 import { byRoom } from "./display-fit.js";
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
-import { confirmButtons } from "./manifest-text.js";
+import { buttonsOf, confirmButtons, isMarked } from "./manifest-text.js";
 
 /**
  * What a device served by name may report: its mute switch, and what a person approved it to. Its board's approved
@@ -40,11 +39,11 @@ import { confirmButtons } from "./manifest-text.js";
  */
 
 /** What of a manifest lets a kind be reported. */
-type Declares = (manifest: DeviceManifest, data: Readonly<Record<string, unknown>>) => boolean;
+type Declares = (manifest: DeviceDescription, data: Readonly<Record<string, unknown>>) => boolean;
 const declaresEvent =
   (kind: SensorKind): Declares =>
-  (manifest) =>
-    manifestBodies(manifest).some(({ events = [] }) => events.some((event) => event.kind === kind));
+  ({ events }) =>
+    events.some((event) => event.kind === kind);
 
 interface Reported {
   readonly declares: Declares;
@@ -56,11 +55,7 @@ const asEvent = (kind: SensorKind): Reported => ({ declares: declaresEvent(kind)
 /** The kinds a named device may report at all: none is an answer to a question, and only a rule that a person made starts anything by one. */
 const REPORTED: Partial<Record<SensorKind, Reported>> = {
   "button.pressed": {
-    declares: (manifest, data) =>
-      declaresEvent("button.pressed")(manifest, data) ||
-      manifestBodies(manifest).some(({ capabilities }) =>
-        (capabilities?.inputs ?? []).some(({ id, kind }) => kind !== "switch" && id === data["button"]),
-      ),
+    declares: (manifest, { button }) => buttonsOf(manifest).some((id) => id === button),
     what: ({ button }) => (button === undefined ? "buttons" : `button ${String(button)}`),
   },
   "presence.entered": asEvent("presence.entered"),
@@ -72,18 +67,13 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
   "motion.tap": asEvent("motion.tap"),
   "motion.fall": asEvent("motion.fall"),
   "env.reading": {
-    declares: (manifest, { quantity }) =>
-      manifestBodies(manifest).some(({ readings = [] }) =>
-        readings.some((reading) => reading.quantity === quantity && isRoomQuantity(reading.quantity)),
-      ),
+    declares: ({ readings }, { quantity }) => readings.some((reading) => reading.quantity === quantity && isRoomQuantity(reading.quantity)),
     what: ({ quantity = "reading" }) => String(quantity),
   },
   "device.reading": {
     // One of a room's quantities is told in the unit those are kept in: a value in another is taken by no name.
-    declares: (manifest, { reading }) =>
-      manifestBodies(manifest).some(({ readings = [] }) =>
-        readings.some(({ id, quantity, unit }) => id === reading && (!isRoomQuantity(quantity) || isRoomUnit(quantity, unit))),
-      ),
+    declares: ({ readings }, { reading }) =>
+      readings.some(({ id, quantity, unit }) => id === reading && (!isRoomQuantity(quantity) || isRoomUnit(quantity, unit))),
     what: ({ reading = "reading" }) => String(reading),
   },
   "device.state": {
@@ -91,17 +81,17 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
     what: ({ state = "sensor" }) => String(state),
   },
   "power.battery": {
-    declares: (manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery"),
+    declares: ({ capabilities }) => capabilities.power?.source === "battery",
     what: () => "battery",
   },
 };
 
 /** Whether an approved `manifest` says that this happens at its board: whether a report of it is believed. */
-export const reportedBy = (manifest: DeviceManifest, kind: SensorKind, data: Readonly<Record<string, unknown>>): boolean =>
+export const reportedBy = (manifest: DeviceDescription, kind: SensorKind, data: Readonly<Record<string, unknown>>): boolean =>
   REPORTED[kind]?.declares(manifest, data) === true;
 
 interface ReadManifests {
-  readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+  readonly approved: ReadonlyMap<string | null, DeviceDescription>;
   /** Of each board whose next manifest waits, the readings that are another thing in it, or none: what it sends by those ids is that now. */
   readonly changed: ReadonlyMap<string | null, ReadonlySet<string>>;
   /** The same of its sensors that say a state: what they watch. */
@@ -113,23 +103,21 @@ interface ReadManifests {
 }
 
 function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
-  const read = (text: string | null): DeviceManifest | undefined => {
+  const read = (text: string | null): DeviceDescription | undefined => {
     const manifest = text === null ? undefined : readDeviceManifest(new TextEncoder().encode(text));
-    return manifest?.ok === true ? manifest.manifest : undefined;
+    return manifest?.ok === true ? manifest.description : undefined;
   };
-  const readingsOf = (manifest: DeviceManifest) => manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
-  const toolsIn = (manifest: DeviceManifest) => manifestBodies(manifest).flatMap(({ tools = [] }) => tools);
   // Another title, or other words on what it does, make it no other tool; to be let run longer does.
-  const runs = (manifest: DeviceManifest, { title: _title, description: _description, ...tool }: ManifestTool) => ({
-    ...tool,
-    maxMs: callMsOf(tool as ManifestTool, manifest),
-  });
-  const approved = new Map<string | null, DeviceManifest>();
+  const runs = (one: ManifestTool) => {
+    const { title: _title, description: _description, ...tool } = approvedAs(one);
+    return tool;
+  };
+  const approved = new Map<string | null, DeviceDescription>();
   const changed = new Map<string | null, ReadonlySet<string>>();
   const changedStates = new Map<string | null, ReadonlySet<string>>();
   const changedTools = new Map<string | null, ReadonlySet<string>>();
   const changedSettings = new Map<string | null, ReadonlySet<string>>();
-  const settingsBy = (manifest: DeviceManifest, moves: boolean) =>
+  const settingsBy = (manifest: DeviceDescription, moves: boolean) =>
     new Map(
       settingsIn(manifest, moves).map(({ setting: { title: _title, ...setting }, leastLevel }) => [setting.id, { setting, leastLevel }]),
     );
@@ -140,8 +128,8 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
     if (now === undefined) continue;
     approved.set(part, now);
     if (next === undefined) continue;
-    const after = new Map(readingsOf(next).map((reading) => [reading.id, reading]));
-    const others = readingsOf(now).filter(({ id, quantity, unit }) => {
+    const after = new Map(next.readings.map((reading) => [reading.id, reading]));
+    const others = now.readings.filter(({ id, quantity, unit }) => {
       const then = after.get(id);
       return then?.quantity !== quantity || then.unit !== unit;
     });
@@ -149,8 +137,8 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
     const watchedAfter = new Map(stateSensorsOf(next).map(({ id, kind }) => [id, kind]));
     const elsewise = stateSensorsOf(now).filter(({ id, kind }) => watchedAfter.get(id) !== kind);
     if (elsewise.length > 0) changedStates.set(part, new Set(elsewise.map(({ id }) => id)));
-    const toolsAfter = new Map(toolsIn(next).map((tool) => [tool.name, runs(next, tool)]));
-    const otherwise = toolsIn(now).filter((tool) => !isDeepStrictEqual(toolsAfter.get(tool.name), runs(now, tool)));
+    const toolsAfter = new Map(next.tools.map((tool) => [tool.name, runs(tool)]));
+    const otherwise = now.tools.filter((tool) => !isDeepStrictEqual(toolsAfter.get(tool.name), runs(tool)));
     if (otherwise.length > 0) changedTools.set(part, new Set(otherwise.map(({ name }) => name)));
     const settingsAfter = settingsBy(next, moves || movesBy(next));
     const set = [...settingsBy(now, moves)].filter(([id, one]) => !isDeepStrictEqual(settingsAfter.get(id), one));
@@ -207,20 +195,15 @@ export async function settingsInForce(
 }
 
 /** How `manifest` says its device answers, or how one with those parts does. */
-function channelOf(manifest: DeviceManifest): TurnDevice["channel"] {
-  if (manifest.style !== undefined) return manifest.style.channel;
-  const has = (kind: "speaks" | "shows"): boolean =>
-    manifestBodies(manifest).some(({ capabilities }) => capabilities?.[kind] !== undefined);
-  return has("speaks") ? "speech" : has("shows") ? "screen" : "none";
-}
+const channelOf = ({ channel, capabilities: { speaks, shows } }: DeviceDescription): TurnDevice["channel"] =>
+  channel ?? (speaks !== undefined ? "speech" : shows !== undefined ? "screen" : "none");
 /** Of a device made of several boards, the first of these that one of them answers by. */
 const CHANNELS_FIRST = ["speech", "screen", "text", "none"] as const satisfies readonly TurnDevice["channel"][];
 
-const showsOf = (manifests: Iterable<DeviceManifest>) =>
-  [...manifests].flatMap((manifest) => manifestBodies(manifest).flatMap(({ capabilities }) => capabilities?.shows ?? []));
+const showsOf = (manifests: Iterable<DeviceDescription>) => [...manifests].flatMap(({ capabilities }) => capabilities.shows ?? []);
 
 /** The screen a device is read on: the roomiest of those that show a reply's words, or else of any. */
-function screenOf(manifests: readonly DeviceManifest[]): TurnDevice["screen"] {
+function screenOf(manifests: readonly DeviceDescription[]): TurnDevice["screen"] {
   const [first] = showsOf(manifests)
     .map(({ catalog, overflow, text: { lines, columns } }) => ({
       lines,
@@ -233,7 +216,7 @@ function screenOf(manifests: readonly DeviceManifest[]): TurnDevice["screen"] {
 }
 
 /** The boards `device` is made of, null for one that is a single thing, and what is in force of them. A device made of boards is what they are; one with a sidecar of its own is what that one says. */
-function manifestsInForce(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>) {
+function manifestsInForce(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceDescription>) {
   const boards = boardsIn(device);
   return { boards, manifests: boards.flatMap((board) => approved.get(board) ?? []) };
 }
@@ -242,20 +225,20 @@ function manifestsInForce(device: DeviceRecord, approved: ReadonlyMap<string | n
  * What the maker of the first of `manifests` that says so says it is. One that reads like an order, or hides something, is
  * left out, whoever approved it: small models follow it, however it is quoted and whatever is said of it.
  */
-function makersWords(manifests: readonly DeviceManifest[]): string {
+function makersWords(manifests: readonly DeviceDescription[]): string {
   const says = manifests.find(({ about }) => about !== undefined);
   return says?.about === undefined || manifestFlags(says).includes("/about") ? "" : says.about.trim();
 }
 
 /** What a turn in `device`'s own chat is told of it, by what is in force; undefined while nobody has approved anything. */
-function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): TurnDevice | undefined {
+function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceDescription>): TurnDevice | undefined {
   const { boards, manifests } = manifestsInForce(device, approved);
   if (manifests.length === 0) return undefined;
   // What a board that waits does is not known: until it is, the device answers aloud, as one nobody approved.
   const whole = manifests.length === boards.length;
-  const channels = new Set(whole ? manifests.map(channelOf) : manifests.flatMap(({ style }) => style?.channel ?? []));
+  const channels = new Set(whole ? manifests.map(channelOf) : manifests.flatMap(({ channel }) => channel ?? []));
   const has = (kind: "hears" | "speaks" | "shows" | "sees"): boolean =>
-    manifests.some((manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.[kind] !== undefined));
+    manifests.some(({ capabilities }) => capabilities[kind] !== undefined);
   const screen = screenOf(manifests);
   const makers = makersWords(manifests);
   return {
@@ -279,15 +262,18 @@ function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, 
 
 const OFFERS = ["hears", "speaks", "shows", "sees"] as const;
 /** Which of these a device does, by what is in force of it. */
-export function offersOf(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): readonly (typeof OFFERS)[number][] {
-  const bodies = manifestsInForce(device, approved).manifests.flatMap(manifestBodies);
-  return OFFERS.filter((one) => bodies.some(({ capabilities }) => capabilities?.[one] !== undefined));
+export function offersOf(
+  device: DeviceRecord,
+  approved: ReadonlyMap<string | null, DeviceDescription>,
+): readonly (typeof OFFERS)[number][] {
+  const { manifests } = manifestsInForce(device, approved);
+  return OFFERS.filter((one) => manifests.some(({ capabilities }) => capabilities[one] !== undefined));
 }
 
 /** What a chat can have a device do, by what is in force of it: say something where it has a speaker, show it where a screen of its shows a message, and look where it has a camera. */
 const DEVICE_ACTS = ["say", "show", "look"] as const;
 export type DeviceAct = (typeof DEVICE_ACTS)[number];
-export function actsOf(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): readonly DeviceAct[] {
+export function actsOf(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceDescription>): readonly DeviceAct[] {
   const { manifests } = manifestsInForce(device, approved);
   const does = {
     say: offersOf(device, approved).includes("speaks"),
@@ -303,11 +289,44 @@ const MOVES = {
   base: "it drives about, and no chat may drive it: a person does that at the device",
 } as const;
 
-/** One of the lists a device keeps its faults in, the `index`th of its manifest: words of its maker's that read like an order are left out. */
-export const faultListForModel = ({ id, title, about }: ManifestFaultList, index: number, flags: ReadonlySet<string>) => {
-  const isSafe = (field: string): boolean => !flags.has(`/faults/${String(index)}/${field}`);
-  return { list: id, ...definedOnly({ title: isSafe("title") ? title : undefined, about: isSafe("about") ? about : undefined }) };
-};
+/** One of the lists a device keeps its faults in: words of its maker's that read like an order are left out. */
+export const faultListForModel = (
+  { at, id, title, about }: Pick<ManifestFaultList, "at" | "id" | "title" | "about">,
+  flags: ReadonlySet<string>,
+) => ({
+  list: id,
+  ...definedOnly({ title: isMarked(flags, at, "title") ? undefined : title, about: isMarked(flags, at, "about") ? undefined : about }),
+});
+
+const listed = <T>(all: readonly T[]): readonly T[] | undefined => (all.length === 0 ? undefined : all);
+/** What a board does, for a model. */
+function doesOf({ capabilities, readings, events }: DeviceDescription, flags: ReadonlySet<string>) {
+  const { hears, speaks, shows, sees, moves, inputs, power, reach } = capabilities;
+  return definedOnly({
+    hears: hears?.trigger,
+    speaks: speaks === undefined ? undefined : true,
+    screen: shows === undefined ? undefined : `${String(shows.text.lines)} lines of ${String(shows.text.columns)}`,
+    cameras: sees?.length,
+    moves: moves === undefined ? undefined : [...new Set(moves.map(({ kind }) => MOVES[kind]))].join("; "),
+    buttons: inputs?.map(({ id }) => id),
+    power: power?.source,
+    sleeps: reach?.mode === "sleeps" ? true : undefined,
+    comesAndGoes: reach?.mode === "comes" ? true : undefined,
+    measures: listed(
+      readings
+        .filter(({ at }) => !isMarked(flags, at, "measures"))
+        .map(({ id, quantity, unit, min, max }) => ({
+          id,
+          quantity,
+          // A room's quantity says its unit itself.
+          ...definedOnly({ unit: isRoomQuantity(quantity) && isRoomUnit(quantity, unit) ? undefined : unit, min, max }),
+        })),
+    ),
+    notices: listed([...new Set(events.flatMap(({ kind }) => (isDeviceStateKind(kind) ? [] : [kind])))]),
+    // How each is now is read by its id (`devices.read`): a device may have two of one kind.
+    watches: listed(events.flatMap(({ id, kind }) => (isDeviceStateKind(kind) ? [{ id, kind }] : []))),
+  });
+}
 
 /**
  * What a chat that reaches `device` is told it is: what a person approved of each of its boards, but for the tools it
@@ -315,7 +334,7 @@ export const faultListForModel = ({ id, title, about }: ManifestFaultList, index
  */
 export function describedForModel(
   device: DeviceRecord,
-  approved: ReadonlyMap<string | null, DeviceManifest>,
+  approved: ReadonlyMap<string | null, DeviceDescription>,
 ): Readonly<Record<string, unknown>> {
   const { boards, manifests } = manifestsInForce(device, approved);
   const makers = makersWords(manifests);
@@ -335,39 +354,8 @@ export function describedForModel(
           model: flags.has("/device/model") ? undefined : manifest.device.model,
           title: flags.has("/device/title") ? undefined : manifest.device.title,
         }),
-        ...Object.fromEntries(
-          manifestBodies(manifest).flatMap(({ capabilities, readings, events = [] }, index): (readonly [string, unknown])[] => {
-            const { hears, speaks, shows, sees, moves, inputs, power, reach } = capabilities ?? {};
-            const watches = events.filter(({ kind }) => isDeviceStateKind(kind));
-            const notices = events.filter((event) => !watches.includes(event));
-            const does = {
-              ...definedOnly({
-                hears: hears === undefined ? undefined : hears.trigger,
-                speaks: speaks === undefined ? undefined : true,
-                screen: shows === undefined ? undefined : `${String(shows.text.lines)} lines of ${String(shows.text.columns)}`,
-                cameras: sees?.length,
-                moves: moves === undefined ? undefined : MOVES[moves.kind],
-                buttons: inputs?.map(({ id }) => id),
-                power: power?.source,
-                sleeps: reach?.mode === "sleeps" ? true : undefined,
-                comesAndGoes: reach?.mode === "comes" ? true : undefined,
-                measures: readings?.map(({ id, quantity, unit, min, max }) => ({
-                  id,
-                  quantity,
-                  // A room's quantity says its unit itself.
-                  ...definedOnly({ unit: isRoomQuantity(quantity) && isRoomUnit(quantity, unit) ? undefined : unit, min, max }),
-                })),
-                notices: notices.length === 0 ? undefined : notices.map(({ kind }) => kind),
-                // How each is now is read by its id (`devices.read`): a device may have two of one kind.
-                watches: watches.length === 0 ? undefined : watches.map(({ id, kind }) => ({ id, kind })),
-              }),
-            };
-            if (Object.keys(does).length === 0) return [];
-            const part = manifest.parts?.[index - 1]?.id;
-            return part === undefined ? Object.entries(does) : [[`part ${part}`, does]];
-          }),
-        ),
-        ...definedOnly({ faults: manifest.faults?.map((list, index) => faultListForModel(list, index, flags)) }),
+        ...doesOf(manifest, flags),
+        ...(manifest.faults.length === 0 ? {} : { faults: manifest.faults.map((list) => faultListForModel(list, flags)) }),
       };
     }),
   };
@@ -412,19 +400,17 @@ export const answersThere = (device: Pick<TurnDevice, "channel"> | undefined): b
 export const PRESENCE_KINDS: readonly string[] = ["presence.entered", "presence.left"];
 
 /** Whether a thing made so has anything to be asked about, or to be had do. A box of buttons has not. */
-const hasSomethingToAsk = (manifest: DeviceManifest): boolean =>
-  (manifest.settings ?? []).length > 0 ||
-  (manifest.faults ?? []).length > 0 ||
-  manifestBodies(manifest).some(
-    ({ readings = [], events = [], tools = [], capabilities = {} }) =>
-      readings.length > 0 ||
-      tools.length > 0 ||
-      events.some(({ kind }) => PRESENCE_KINDS.includes(kind) || isDeviceStateKind(kind)) ||
-      capabilities.speaks !== undefined ||
-      capabilities.shows !== undefined ||
-      capabilities.sees !== undefined ||
-      capabilities.moves !== undefined,
-  );
+const hasSomethingToAsk = ({
+  settings,
+  faults,
+  readings,
+  tools,
+  events,
+  capabilities: { speaks, shows, sees, moves },
+}: DeviceDescription): boolean =>
+  [settings, faults, readings, tools].some((all) => all.length > 0) ||
+  events.some(({ kind }) => PRESENCE_KINDS.includes(kind) || isDeviceStateKind(kind)) ||
+  [speaks, shows, sees, moves].some((one) => one !== undefined);
 
 /**
  * Whether a device has a chat of its own: one that answers where it stands, and one that answers nobody there but
@@ -480,9 +466,7 @@ export async function cameraInForce(
   const manifests = await approvedOf(registry, device);
   return cameras.find(({ id, source }) => {
     const manifest = manifests.get(device.parts.length === 0 ? null : (source ?? ""));
-    return (
-      manifest !== undefined && manifestBodies(manifest).some(({ capabilities }) => capabilities?.sees?.some((sees) => sees.id === id))
-    );
+    return manifest?.capabilities.sees?.some((sees) => sees.id === id) === true;
   });
 }
 
@@ -500,9 +484,7 @@ export async function confirmsInForce(
   return wired
     .flatMap(({ part }) => {
       const manifest = manifests.get(part);
-      return manifest === undefined
-        ? []
-        : manifestBodies(manifest).flatMap(({ capabilities }) => confirmButtons(capabilities).map((button) => ({ part, button })));
+      return manifest === undefined ? [] : confirmButtons(manifest).map((button) => ({ part, button }));
     })
     .slice(0, DEVICE_CONFIRMS_MAX);
 }

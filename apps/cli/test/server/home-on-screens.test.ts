@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  canonicalJson,
   DEVICE_DISCOVERY_FILE,
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
@@ -28,7 +27,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient, DatabaseClient, type IpcClient } from "@tavi/runtime";
-import { capture, delay, fakeLamp, fakePlug, fakeThings, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, fakeLamp, fakePlug, fakeThings, manifestText, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -199,15 +198,13 @@ describe("a home's sensors on a device's screen", () => {
   it("may be a board's of a device of one's own: on another's glass and remembered, once it has a place", async () => {
     const directory = directories.create();
     // Made up, and called what nobody has heard of: tavi knows it by its manifest alone.
-    const text = canonicalJson({
-      manifest: 1,
+    const text = manifestText({
       device: { model: "made-up" },
       readings: [
-        { id: "warmth", quantity: "temperatureC", unit: "Cel", everyS: { min: 60, max: 3_600, setting: "every" } },
-        { id: "damp", quantity: "humidityPct", unit: "%" },
+        { id: "warmth", quantity: "temperatureC", unit: "Cel", min: -40, every: { min: 60, max: 3_600 } },
+        { id: "damp", quantity: "humidityPct", unit: "%", min: 0 },
         { id: "soil", quantity: "soilMoisture", title: "Pot", unit: "%", step: 0.1 },
       ],
-      settings: [{ id: "every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s", level: "preference" }],
     });
     await withDevices(directory, async (registry) => {
       await registry.add("porch", "Porch", "operator");

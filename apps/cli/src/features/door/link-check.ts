@@ -1,17 +1,18 @@
 import {
   CAMERA_STALE_MS,
-  type DeviceManifest,
+  type DeviceDescription,
   isRoomQuantity,
   isRoomUnit,
   LINK_SOUND_RATE,
   type LinkCapability,
   type LinkClientMessage,
+  type LinkDevice,
   type LinkHeader,
-  type LinkOpening,
+  type LinkRefused,
   type LinkServerMessage,
+  type LinkSlot,
   type LinkTransport,
   DeviceStateDataSchema,
-  manifestBodies,
   stateSensorsOf,
   HOME_CHART_STEPS,
   linkChartPieces,
@@ -20,16 +21,13 @@ import {
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
-import { settingsIn } from "../device/declared-settings.js";
 import { median, type LineCheck } from "../device/line-check.js";
-import { checkManifest } from "../device/manifest-check.js";
 import type { LinkConnection } from "./connection.js";
-import { manifestPieces } from "./manifest-pieces.js";
-import { DECLARED_MOST, isReadingOf } from "./senses.js";
+import { isReadingOf } from "./senses.js";
 
 /**
- * What a client on the link declares, held to `docs/LINK.md`: each capability is used as the door uses it, and judged by a
- * bar of its own. What only a person can press, see or hear is asked of one, or skipped when there is nobody to ask.
+ * What a client on the link has, held to `docs/LINK.md`: each thing is used as the door uses it, and judged by a bar of
+ * its own. What only a person can press, see or hear is asked of one, or skipped when there is nobody to ask.
  */
 export type LinkCheck = LineCheck<string>;
 
@@ -47,6 +45,8 @@ export interface LinkCheckOptions {
   readonly streamMs?: number | undefined;
   /** How long a microphone is listened to, for what it loses and for its clock. */
   readonly soundMs?: number | undefined;
+  /** How long a reading whose manifest does not say how often it comes is waited for. */
+  readonly readingMs?: number | undefined;
   /** How long a person has for a press or an answer. */
   readonly personMs?: number | undefined;
 }
@@ -59,8 +59,7 @@ const STILL_MS = 1_500;
 const STREAM_SLACK = 0.3;
 const STREAM_FOR_MS = 5_000;
 const PRESS_MS = 250;
-/** How long a reading its manifest declares is waited for, unless that says it comes less often, and the longest any is. */
-const DECLARED_WITHIN_MS = 2_000;
+/** How long a reading is waited for where its manifest does not say how often it comes: after that it is stale. And the longest any is. */
 const DECLARED_MOST_MS = 60_000;
 const SOUND_LOSS = 0.01;
 const SOUND_DRIFT_PPM = 2_000;
@@ -80,6 +79,8 @@ const HEALTH_GAP_MS = 12_000;
 const PERSON_MS = 30_000;
 const WAIT_MS = 3_000;
 const GATEWAY_MS = 10_000;
+/** How many places that are in no manifest are named. */
+const STRAYS_SAID = 5;
 
 type Message = Exclude<LinkClientMessage, { readonly type: "pong" }>;
 type Heard = { readonly atMs: number } & (
@@ -183,20 +184,76 @@ async function playTone({ sendFrame }: LinkConnection, slot: number): Promise<vo
   }
 }
 
-/** A tool that no manifest may declare to do anything: the check has it run. */
-const NO_TOOL = "tavi_has_none";
-/** The same of a setting: the check has it changed. */
-const NO_SETTING = NO_TOOL;
+/** A tool, and a setting, that no client has: the check has the one run and the other changed, at a place that is in no manifest. */
+const NONE = "tavi_has_none";
+const NOWHERE = "0/0/255";
+
+/** A client as the check goes by it: also by what it has not. */
+export interface CheckedDevice {
+  readonly device: LinkDevice;
+  /** The places it named that are in no part of its manifest. */
+  readonly strays: ReadonlySet<string>;
+}
+export function checkedDevice(device: LinkDevice): CheckedDevice {
+  const places = new Set(
+    device.description.parts.flatMap(({ attributes, events }) => [...attributes.values(), ...events.values()].map(({ path }) => path)),
+  );
+  const strays = new Set<string>();
+  const { server, client } = device;
+  const checked: LinkDevice = {
+    ...device,
+    server: {
+      ...server,
+      send: (message) => {
+        if (message.type === "call" && message.tool === NONE) {
+          const { id, n, ttlMs } = message;
+          return { type: "call", p: NOWHERE, id, n, ttlMs };
+        }
+        if (message.type === "set" && message.id === NONE) return { type: "set", p: NOWHERE, v: 0, n: message.n };
+        return server.send(message);
+      },
+    },
+    client: {
+      ...client,
+      read: (wire) => {
+        if (wire.type === "applied" && wire.p === NOWHERE) {
+          const { p: _p, v: _v, ...said } = wire;
+          return [{ ...said, id: NONE, value: 0 }];
+        }
+        const named = wire.type === "report" ? Object.keys(wire.v) : wire.type === "event" || wire.type === "applied" ? [wire.p] : [];
+        for (const place of named) if (!places.has(place)) strays.add(place);
+        return client.read(wire);
+      },
+    },
+  };
+  return { device: checked, strays };
+}
 
 /**
- * Judges what the client on `connection` declared, a row at a time. `trips` are the round trips of the pings it was sent
+ * Judges what the client on `connection` has, a row at a time. `trips` are the round trips of the pings it was sent
  * since it came, which the connection adds to.
  */
 export async function checkClient(
   connection: LinkConnection,
-  { slots, refused, transport }: Pick<LinkOpening, "slots" | "refused"> & { readonly transport: LinkTransport },
+  {
+    slots,
+    refused,
+    transport,
+    checked: { device, strays },
+  }: {
+    readonly slots: readonly LinkSlot[];
+    readonly refused: readonly LinkRefused[];
+    readonly transport: LinkTransport;
+    readonly checked: CheckedDevice;
+  },
   trips: readonly number[],
-  { person: whoever, streamMs = STREAM_FOR_MS, soundMs = SOUND_FOR_MS, personMs = PERSON_MS }: LinkCheckOptions = {},
+  {
+    person: whoever,
+    streamMs = STREAM_FOR_MS,
+    soundMs = SOUND_FOR_MS,
+    readingMs = DECLARED_MOST_MS,
+    personMs = PERSON_MS,
+  }: LinkCheckOptions = {},
 ): Promise<readonly LinkCheck[]> {
   const hears = hearing(connection);
   const { heard, next, unread, gone } = hears;
@@ -207,7 +264,7 @@ export async function checkClient(
   const checks: LinkCheck[] = refused.map(({ id, reason }) =>
     reason === "later"
       ? skipped(id, "the door does not take it yet, and goes on without it")
-      : judged(id, false, `refused as the client says hello: ${reason}`),
+      : judged(id, false, `refused as the client is let in: ${reason}`),
   );
   const send = (message: LinkServerMessage): boolean => connection.send(message);
   /** Asks the person whether `show` was seen, or says that nobody was asked. */
@@ -249,19 +306,15 @@ export async function checkClient(
       : judged("round trip", trip <= ROUND_TRIP_MS, `${ms(trip)}${trip <= ROUND_TRIP_MS ? "" : `, over ${ms(ROUND_TRIP_MS)}`}`, trip),
   );
 
-  /** Each reading of its manifest's own is heard, by the id it has there. One of a room's quantities may be a sensor part's instead. */
-  const judgeDeclared = async (manifest: DeviceManifest): Promise<void> => {
-    const declared = manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
-    const own = declared.filter((one) => !isRoomQuantity(one.quantity));
-    if (own.length > DECLARED_MOST)
-      checks.push(judged("readings", false, `${String(own.length)} of its own, and no more than ${String(DECLARED_MOST)} are heard`));
-    for (const { id, quantity, unit } of declared)
+  /** Each reading of its manifest is heard. */
+  const judgeDeclared = async ({ readings }: DeviceDescription): Promise<void> => {
+    for (const { id, quantity, unit } of readings)
       if (isRoomQuantity(quantity) && !isRoomUnit(quantity, unit))
-        checks.push(judged(`reading ${id}`, false, `${quantity} is not in ${unit}: a reading by its id is not taken in that unit`));
+        checks.push(judged(`reading ${id}`, false, `${quantity} is not in ${unit}: a reading of a room is not taken in that unit`));
     // All of them are waited for from here on: two that come together wait for each other's next time no longer.
     const [from, since] = [heard.length, performance.now()];
-    for (const { id, quantity, everyS } of own) {
-      const within = Math.max(DECLARED_WITHIN_MS, (everyS?.max ?? 0) * 1_000);
+    for (const { id, quantity, everyS } of readings) {
+      const within = everyS === undefined ? readingMs : everyS.max * 1_000;
       const name = `reading ${id}`;
       if (within > DECLARED_MOST_MS) {
         checks.push(skipped(name, `it may be ${seconds(within)} between two of ${quantity}, longer than is waited`));
@@ -270,21 +323,19 @@ export async function checkClient(
       const came = await next(
         saidOf("reading", (message) => message.id === id),
         Math.max(0, since + within + WAIT_MS - performance.now()),
-        from,
+        // A board that says each only now and then may have said it as it was let in.
+        everyS === undefined ? from : 0,
       );
       checks.push(judged(name, came !== undefined, came === undefined ? `none in ${seconds(within + WAIT_MS)}` : "it reads"));
     }
-    const sent = new Set(heard.flatMap((one) => ("message" in one && one.message.type === "reading" ? [one.message.id] : [])));
-    for (const id of sent)
-      if (!declared.some((one) => one.id === id)) checks.push(judged(`reading ${id}`, false, "its manifest declares none of that id"));
   };
 
   /**
-   * Each sensor of its manifest's own that says a state is said once it was let in: until then nobody knows whether there
-   * is a leak. And a server from before there were such sensors reads none of it: the client goes on all the same.
+   * Each sensor that says a state is said once it was let in: until then nobody knows whether there
+   * is a leak. And the client goes on all the same with a server that takes none of it.
    */
-  const judgeStates = async (manifest: DeviceManifest): Promise<void> => {
-    const sensors = stateSensorsOf(manifest);
+  const judgeStates = async (description: DeviceDescription): Promise<void> => {
+    const sensors = stateSensorsOf(description);
     const until = performance.now() + WAIT_MS;
     const saysHow = (id: string) =>
       saidOf("event", (message) => message.id === id && DeviceStateDataSchema.safeParse(message.data).success);
@@ -299,9 +350,6 @@ export async function checkClient(
         ),
       );
     }
-    const known = new Set(manifestBodies(manifest).flatMap(({ events = [] }) => events.map(({ id }) => id)));
-    const sent = new Set(heard.flatMap((one) => ("message" in one && one.message.type === "event" ? [one.message.id] : [])));
-    for (const id of sent) if (!known.has(id)) checks.push(judged(`event ${id}`, false, "its manifest declares none of that id"));
     if (sensors.length === 0) return;
     const answered = trips.length;
     send({ type: "error", error: "malformed", fatal: false });
@@ -317,7 +365,7 @@ export async function checkClient(
   /** One whose manifest declares tools answers a call at once: here, of one that no manifest has. None of its own is run. */
   const judgeCalls = async (): Promise<void> => {
     const id = "check";
-    send({ type: "call", id, n: 1, tool: NO_TOOL, input: {}, ttlMs: WAIT_MS });
+    send({ type: "call", id, n: 1, tool: NONE, input: {}, ttlMs: WAIT_MS });
     const came = await next(
       saidOf("accept", (message) => message.id === id),
       WAIT_MS,
@@ -362,8 +410,8 @@ export async function checkClient(
       return void checks.push(
         judged("settings", false, `it does not say what is in force of ${silent.join(", ")}, in ${seconds(WAIT_MS)}`),
       );
-    send({ type: "set", id: NO_SETTING, value: 0, n: 1 });
-    const came = await next(said(NO_SETTING), WAIT_MS);
+    send({ type: "set", id: NONE, value: 0, n: 1 });
+    const came = await next(said(NONE), WAIT_MS);
     const { status, reason } = came?.message ?? {};
     checks.push(
       judged(
@@ -420,11 +468,7 @@ export async function checkClient(
       case "sensor": {
         const { id, rateHz, family } = capability;
         const name = `sensor ${id}`;
-        // A pad is heard of as it is touched, and not before. With nobody to ask, what it said before counts, or says while any
-        // sensor would be waited for.
-        const isTouched = family === "touch" && person !== undefined;
-        if (isTouched) person?.say(`Touch ${id} now.`);
-        const within = isTouched ? personMs : Math.max(2_000, 3_000 / rateHz);
+        const within = Math.max(2_000, 3_000 / rateHz);
         const others = new Set<string>();
         const reading = await next(
           (one) => {
@@ -436,10 +480,8 @@ export async function checkClient(
             return undefined;
           },
           within,
-          isTouched ? heard.length : 0,
+          0,
         );
-        if (family === "touch" && reading === undefined && person === undefined && others.size === 0)
-          return void checks.push(skipped(name, "a person touches it, and nobody is asked"));
         const other = others.size === 0 ? "" : `, but ${[...others].join(", ")}, which is none of ${family}`;
         checks.push(judged(name, reading !== undefined, reading === undefined ? `no reading in ${seconds(within)}${other}` : "it reads"));
         return;
@@ -528,32 +570,6 @@ export async function checkClient(
       case "display":
         checks.push(skipped(`display ${capability.id}`, "pair it at the door: tavi display pair"));
         return;
-      case "manifest": {
-        if (transport === "serial")
-          return void checks.push(
-            skipped("manifest", "a serial board says its digest alone: check its file with tavi device check-manifest"),
-          );
-        const pieces = manifestPieces(capability);
-        pieces.ask();
-        send({ type: "want", digest: capability.digest });
-        const text = await next((one) => {
-          const piece = saidOf("manifest")(one);
-          const taken = piece === undefined ? "more" : pieces.take(piece.message);
-          return taken === "more" ? undefined : taken;
-        }, WAIT_MS);
-        if (text === undefined || text === "wrong")
-          return void checks.push(
-            judged("manifest", false, text === undefined ? `not whole in ${seconds(WAIT_MS)}` : "not the one its digest names"),
-          );
-        const report = checkManifest("manifest", Buffer.from(text.text));
-        checks.push(judged("manifest", report.ok, report.ok ? "a server takes it" : (report.why ?? "a server does not take it")));
-        if (report.manifest === undefined) return;
-        if (manifestBodies(report.manifest).some(({ tools = [] }) => tools.length > 0)) await judgeCalls();
-        const settings = settingsIn(report.manifest).map(({ setting }) => setting.id);
-        if (settings.length > 0) await judgeSettings([...new Set(settings)]);
-        await judgeDeclared(report.manifest);
-        return await judgeStates(report.manifest);
-      }
       case "text": {
         if (person === undefined) return void checks.push(skipped("text", "a person types on it, and nobody is asked"));
         person.say("Type or choose a few words on it, and send them.");
@@ -680,10 +696,24 @@ export async function checkClient(
       case "wake":
     }
   };
+  const { description } = device;
+  checks.push(judged("manifest", true, "a server takes it"));
+  if (description.tools.length > 0) await judgeCalls();
+  if (description.settings.length > 0) await judgeSettings(description.settings.map(({ id }) => id));
+  await judgeStates(description);
+  await judgeDeclared(description);
   for (const { slot, capability } of slots) {
     if (gone()) break;
     await judge(capability, slot);
   }
+  const placed = (): LinkCheck =>
+    judged(
+      "places",
+      strays.size === 0,
+      strays.size === 0
+        ? "all it said is of something in its manifest"
+        : `its manifest has nothing at ${[...strays].slice(0, STRAYS_SAID).join(", ")}`,
+    );
   const messages = (): LinkCheck =>
     judged(
       "messages",
@@ -693,7 +723,7 @@ export async function checkClient(
         : `${String(unread.length)} of what it sent could not be read (${[...new Set(unread)].join(", ")})`,
     );
   if (gone()) {
-    checks.push(messages(), judged("connection", false, "it was gone before all it has was checked"));
+    checks.push(placed(), messages(), judged("connection", false, "it was gone before all it has was checked"));
     return checks;
   }
 
@@ -713,6 +743,6 @@ export async function checkClient(
       judged("battery", level !== undefined, level === undefined ? "no health said its level" : `${String(level)}% in its health`),
     );
   }
-  checks.push(messages());
+  checks.push(placed(), messages());
   return checks;
 }

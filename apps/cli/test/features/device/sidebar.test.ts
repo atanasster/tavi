@@ -1,5 +1,6 @@
-import { HOUSEHOLD_PRINCIPAL_ID, type DeviceManifest, type DeviceRecord } from "@tavi/contracts";
+import { HOUSEHOLD_PRINCIPAL_ID, type DeviceRecord } from "@tavi/contracts";
 import type { LastReport } from "@tavi/sensors";
+import { descriptionOf, type MadeDevice } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { AWAY_AFTER_MS, standingNow, type Listened, type WatchedDevice } from "../../../src/features/device/last-heard.js";
@@ -30,8 +31,8 @@ const reading = (quantity: string, value: number, ageMs = 0): LastReport => ({
   ageMs,
   holds: ageMs < 30 * MINUTE,
 });
-function device(parts: readonly Part[], more: Partial<WatchedDevice> = {}, manifest: object = {}): WatchedDevice {
-  const known = { manifest: 1, device: { model: "one" }, ...manifest } as unknown as DeviceManifest;
+function device(parts: readonly Part[], more: Partial<WatchedDevice> = {}, manifest: MadeDevice = {}): WatchedDevice {
+  const known = descriptionOf({ device: { model: "one" }, ...manifest });
   return {
     device: {
       id: "hall",
@@ -76,7 +77,7 @@ describe("how a device is", () => {
     expect(standingNow(device([], {}, comes), LISTENED)).toEqual({ connected: false });
     // With a board that should be there it is away as any device is.
     const two = device([board("ear", 3 * HOUR), board("eye", 2 * HOUR)], {}, comes);
-    const mixed = { ...two, approved: new Map([...two.approved, ["eye", { manifest: 1, device: { model: "one" } } as DeviceManifest]]) };
+    const mixed = { ...two, approved: new Map([...two.approved]).set("eye", descriptionOf({ device: { model: "one" } })) };
     expect(standingNow(mixed, LISTENED).away).toEqual({ heardMs: NOW - 2 * HOUR });
   });
 

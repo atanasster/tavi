@@ -1,9 +1,8 @@
 import {
   comesAndGoes,
-  manifestBodies,
   type DeviceLastRepositoryPort,
   type DeviceLastValue,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceRecord,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -56,14 +55,12 @@ const isOf =
     other.board === board && other.kind === kind && other.name === name;
 
 /** Whether what is in force of a board has that value kept: it still comes and goes, and still measures that, in that unit. */
-function isKept(approved: ReadonlyMap<string | null, DeviceManifest>, last: DeviceLastValue): boolean {
+function isKept(approved: ReadonlyMap<string | null, DeviceDescription>, last: DeviceLastValue): boolean {
   const { board, kind, name } = last;
   const manifest = approved.get(board);
   if (manifest === undefined || !comesAndGoes(manifest)) return false;
-  return manifestBodies(manifest).some(({ readings = [] }) =>
-    readings.some(({ id, quantity, unit }) =>
-      kind === "device.reading" ? id === name && quantity === last.quantity && unit === last.unit : quantity === name,
-    ),
+  return manifest.readings.some(({ id, quantity, unit }) =>
+    kind === "device.reading" ? id === name && quantity === last.quantity && unit === last.unit : quantity === name,
   );
 }
 
@@ -83,7 +80,7 @@ export function lastValues({ registry, kept, heard, now, warn, time = REAL_DEVIC
    */
   const standing = async (
     device: DeviceRecord,
-    approved: ReadonlyMap<string | null, DeviceManifest>,
+    approved: ReadonlyMap<string | null, DeviceDescription>,
     stored: readonly DeviceLastValue[],
   ): Promise<readonly DeviceLastValue[]> => {
     const changed = await changedReadingsOf(registry, device);

@@ -1,13 +1,11 @@
-import type { LinkCapability } from "@tavi/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { boardSenses } from "../../src/features/door/senses.js";
+import { boardSenses, DECLARED_MOST } from "../../src/features/door/senses.js";
 
 /** The readings of a maker's own, over time: which of them the owner is told, and when. */
 
 const SECOND = 1_000;
 
-const MANIFEST = { slot: 0, capability: { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability };
 /** A board with no button, question or speech of its own, by the test's clock. */
 const ALONE = {
   mute: () => undefined,
@@ -31,7 +29,7 @@ describe("a board's own readings", () => {
     const owner = { takes: true };
     const began = Date.now();
     const senses = boardSenses({
-      slots: [MANIFEST],
+      slots: [],
       tell: async ({ data = {}, ageMs }) => {
         if (owner.takes) told.push({ id: String(data["reading"]), value: Number(data["value"]), ageMs, atMs: Date.now() - began });
         return await Promise.resolve(owner.takes);
@@ -107,13 +105,13 @@ describe("a board's sensors that say a state", () => {
     vi.useRealTimers();
   });
 
-  function board({ manifest = true } = {}) {
+  function board() {
     const told: { readonly id: string; readonly on: unknown; readonly ageMs: number; readonly atMs: number }[] = [];
     const readings: unknown[] = [];
     const owner = { takes: true };
     const began = Date.now();
     const senses = boardSenses({
-      slots: manifest ? [MANIFEST] : [],
+      slots: [],
       tell: async ({ kind, data = {}, ageMs }) => {
         if (kind === "device.reading") readings.push(data);
         else told.push({ id: String(data["state"]), on: data["on"], ageMs, atMs: Date.now() - began });
@@ -202,7 +200,7 @@ describe("a board's sensors that say a state", () => {
   it("wait for none of its readings, however many of those there are", () => {
     const { told, readings, senses, says } = board();
     for (let n = 0; n < 200; n += 1) senses.declared({ type: "reading", id: `r${String(n)}`, value: n, ageMs: 0 }, 0);
-    expect(readings).toHaveLength(32);
+    expect(readings).toHaveLength(DECLARED_MOST);
     says("sink", true);
     expect(told).toHaveLength(1);
   });
@@ -219,11 +217,10 @@ describe("a board's sensors that say a state", () => {
     ]);
   });
 
-  it("are not taken of a board with no manifest, and what says no state is passed over", () => {
-    expect(board({ manifest: false }).says("sink", true)).toBe(false);
+  it("pass over what says no state", () => {
     const { told, senses } = board();
-    expect(senses.event({ type: "event", id: "b1", ageMs: 0 }, 0)).toBe(true);
-    expect(senses.event({ type: "event", id: "b1", ageMs: 0, data: { held_ms: 420 } }, 0)).toBe(true);
+    senses.event({ type: "event", id: "b1", ageMs: 0 }, 0);
+    senses.event({ type: "event", id: "b1", ageMs: 0, data: { held_ms: 420 } }, 0);
     expect(told).toEqual([]);
   });
 

@@ -3,8 +3,7 @@ import {
   comesAndGoes,
   HARDWARE_NOTICED_KINDS,
   makersFigure,
-  manifestBodies,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceRecord,
   type ENV_QUANTITIES,
   type HardwareReport,
@@ -39,7 +38,7 @@ export interface AskedDevice {
   /** The last its sources said (`WorldState.last`). */
   readonly last: readonly LastReport[];
   /** What was approved of each of its boards, or of the whole. */
-  readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+  readonly approved: ReadonlyMap<string | null, DeviceDescription>;
   /** What the lists of each of its boards hold now. */
   readonly catalogs?: CatalogsOf;
 }
@@ -68,12 +67,9 @@ export interface LastOfBoard {
   readonly battery?: { readonly pct: number; readonly charging?: boolean; readonly ageMs: number };
 }
 
-const declaredIn = (manifest: DeviceManifest | undefined) =>
-  (manifest === undefined ? [] : manifestBodies(manifest)).flatMap(({ readings = [] }) => readings);
-
 /** The longest a device said it lets pass between two reports of what `reading` is one of. */
-function longestWaitMs(manifest: DeviceManifest | undefined, { id, quantity }: Pick<LastReading, "id" | "quantity">): number {
-  const waits = declaredIn(manifest).flatMap((reading) =>
+function longestWaitMs(manifest: DeviceDescription | undefined, { id, quantity }: Pick<LastReading, "id" | "quantity">): number {
+  const waits = (manifest?.readings ?? []).flatMap((reading) =>
     (id === undefined ? reading.quantity === quantity : reading.id === id) && reading.everyS !== undefined ? [reading.everyS.max] : [],
   );
   return Math.max(0, ...waits) * 1_000;
@@ -81,14 +77,14 @@ function longestWaitMs(manifest: DeviceManifest | undefined, { id, quantity }: P
 
 /** The reading a report is, if it is one: of a room's quantity, or of the maker's own that is still declared. */
 function readingOf(
-  manifest: DeviceManifest | undefined,
+  manifest: DeviceDescription | undefined,
   { kind, data }: LastReport,
 ): Omit<LastReading, "ageMs" | "saidMs" | "stale"> | undefined {
   const { value } = data;
   if (typeof value !== "number") return undefined;
   if (kind === "env.reading") return typeof data["quantity"] === "string" ? { quantity: data["quantity"], value } : undefined;
   if (kind !== "device.reading") return undefined;
-  const declared = declaredIn(manifest).find(({ id }) => id === data["reading"]);
+  const declared = (manifest?.readings ?? []).find(({ id }) => id === data["reading"]);
   return declared === undefined ? undefined : { quantity: declared.quantity, id: declared.id, unit: declared.unit, value };
 }
 
@@ -276,20 +272,15 @@ export interface Listened {
 /** That instant to the minute, so that the same one is said the same way each time. */
 const minuteOf = (ms: number): string => new Date(Math.round(ms / MINUTE_MS) * MINUTE_MS).toISOString();
 
-export const runsOnBattery = (manifest: DeviceManifest | undefined): boolean =>
-  manifest !== undefined && manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery");
+export const runsOnBattery = (manifest: DeviceDescription | undefined): boolean => manifest?.capabilities.power?.source === "battery";
 
 /** How often a board that sleeps said it wakes. */
-const wakesEveryMs = (manifest: DeviceManifest | undefined): number =>
-  Math.max(
-    0,
-    ...(manifest === undefined ? [] : manifestBodies(manifest)).map(({ capabilities }) => capabilities?.reach?.wakes?.everyS ?? 0),
-  ) * 1_000;
+const wakesEveryMs = (manifest: DeviceDescription | undefined): number => (manifest?.capabilities.reach?.wakes?.everyS ?? 0) * 1_000;
 
 /** One board of a device now, or a device that is one thing (`part` null): whether it is here, and what it last said. */
 interface BoardNow {
   readonly part: string | null;
-  readonly manifest: DeviceManifest | undefined;
+  readonly manifest: DeviceDescription | undefined;
   /** It connects by itself, and says how it is all the time. Of any other, only one that measures is known to have stopped. */
   readonly dials: boolean;
   readonly isHere: boolean;
@@ -516,7 +507,7 @@ export function deviceSignals(
         });
       if (silence.is === "unjudged") incomplete = true;
       // Its owner heard nothing of it since it started, and may have said something of it before.
-      const measures = manifest !== undefined && manifestBodies(manifest).some(({ readings = [] }) => readings.length > 0);
+      const measures = manifest !== undefined && manifest.readings.length > 0;
       if (isNew && ((runsOnBattery(manifest) && battery === undefined) || (!dials && measures && read === undefined))) incomplete = true;
       return signals;
     });

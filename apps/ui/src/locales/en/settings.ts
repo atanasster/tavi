@@ -662,8 +662,6 @@ export const settings = {
   "settings.hardware.goneSince": "It was reset, and has been gone since {when}",
   "settings.hardware.neverSeen": "Has not connected yet",
   "settings.hardware.onCable": "On the cable at {port}",
-  "settings.hardware.undescribed": "Its description is not here yet",
-  "settings.hardware.describeOnComputer": "Hand it over on Tavi's computer.",
   "settings.hardware.rulesNone": "None",
   "settings.hardware.rulesCount": { one: "{count} rule", other: "{count} rules" },
   "settings.hardware.replace": "Replace",
@@ -1194,11 +1192,9 @@ export const settings = {
   "settings.hardware.unit.openStore": "whoever holds it can read your Wi-Fi's password from it",
   "settings.hardware.unit.came": "came {when}",
   "settings.hardware.unit.was": "it was {board} of {name} before it was reset",
-  "settings.hardware.unit.cannotSend":
-    "Its cable is too narrow for what it says it is. Give the description file that was made with its sketch (manifest.py --json writes it), or let it in now and give that later, at Tavi's computer.",
-  "settings.hardware.unit.giveDescription": "Give its description",
-  "settings.hardware.unit.notDescription": "That file holds no description of a board.",
   "settings.hardware.unit.undescribed": "What it says it is has not come yet. You can let it in now, and approve that once it is here.",
+  "settings.hardware.unit.unreadable":
+    "This Tavi cannot read what it says it is. You can let it in now; update its program, or Tavi, to use what it does.",
   "settings.hardware.unit.what": "What it is to be",
   "settings.hardware.unit.own": "A device by itself",
   "settings.hardware.unit.partOf": "A board of {name}",

@@ -1,3 +1,4 @@
+import { type MadeSetting, manifestOf } from "@tavi/test-support";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,22 +26,27 @@ const inOrder = (value: unknown): string =>
       : one,
   );
 
-const percent = (id: string, title: string, usual: number) => ({
-  ...{ id, title, type: "integer", min: 0, max: 100, unit: "%" },
-  ...{ default: usual, level: "preference" },
+const percent = (id: string, title: string, usual: number): MadeSetting => ({
+  id,
+  title,
+  type: "integer",
+  min: 0,
+  max: 100,
+  unit: "%",
+  default: usual,
+  level: "preference",
 });
 
 const DEVICES = [
   {
     id: "mini-tavi",
     name: "Mini Tavi",
-    manifest: {
-      manifest: 1,
+    manifest: manifestOf({
       device: { model: "mini-tavi", title: "Mini Tavi", maker: "Example" },
       about: "A small speaker with a screen and room sensors.",
       capabilities: {
         speaks: { rateHz: 16000, duplex: "half" },
-        inputs: [{ id: "stop", kind: "button" }],
+        inputs: [{ id: "stop" }],
         shows: {
           ...{ catalog: ["caption", "card.message"], face: "procedural", width: 320, height: 240, shape: "rect" },
           ...{ color: "rgb565", update: "fast", pointer: "none", buttons: 0 },
@@ -48,9 +54,9 @@ const DEVICES = [
         },
       },
       readings: [
-        { id: "air.temp", quantity: "temperatureC", unit: "Cel" },
-        { id: "air.hum", quantity: "humidityPct", unit: "%" },
-        { id: "air.co2", quantity: "co2Ppm", unit: "[ppm]" },
+        { id: "temperature", quantity: "temperatureC", unit: "Cel" },
+        { id: "humidity", quantity: "humidityPct", unit: "%" },
+        { id: "co2", quantity: "co2Ppm", unit: "[ppm]" },
       ],
       events: [
         { id: "sink", kind: "safety.water" },
@@ -61,32 +67,30 @@ const DEVICES = [
         percent("brightness", "Brightness", 80),
         { id: "night_light", title: "Night light", type: "boolean", default: false, level: "preference" },
       ],
-    },
+    }),
     says: { temperatureC: 21.5, humidityPct: 44, co2Ppm: 720 },
   },
   {
     id: "kitchen",
     name: "Kitchen",
-    manifest: {
-      manifest: 1,
+    manifest: manifestOf({
       device: { model: "kitchen-speaker", maker: "Example" },
-      capabilities: { speaks: { rateHz: 16000, duplex: "half" }, inputs: [{ id: "stop", kind: "button" }] },
-      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+      capabilities: { speaks: { rateHz: 16000, duplex: "half" }, inputs: [{ id: "stop" }] },
+      readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
       settings: [percent("volume", "Volume", 60)],
-    },
+    }),
     says: { temperatureC: 23.1 },
   },
   {
     id: "porch",
     name: "Porch",
     waits: true,
-    manifest: {
-      manifest: 1,
+    manifest: manifestOf({
       device: { model: "porch-sensor", maker: "Example" },
       capabilities: {},
-      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+      readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
       events: [{ id: "gate", kind: "contact.door" }],
-    },
+    }),
     says: {},
   },
 ] as const;

@@ -1,12 +1,10 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import {
-  canonicalJson,
   freeDeviceHandle,
   freeDeviceName,
   HOUSEHOLD_PRINCIPAL_ID,
   makersDeviceName,
-  MANIFEST_MAX_BYTES,
   UNIT_SHOWN,
   type DeviceTakers,
   type HardwareUnit,
@@ -47,8 +45,6 @@ export interface UnitActions {
   readonly rooms: readonly string[];
   readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
   readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
-  /** Gives one that cannot send it its description. */
-  readonly describe: (unit: HardwareUnit, text: string) => Promise<string | undefined>;
 }
 
 /** The units that joined, and the boards on cables, that wait for a person to say what each is to be. */
@@ -67,61 +63,13 @@ export function WaitingUnits({ units, ...actions }: UnitActions & { readonly uni
 
 const nameFor = ({ review, client }: HardwareUnit): string => [...makersDeviceName(review, client)].slice(0, NAME_MAX).join("");
 
-/** The one form of the description in `file` that a digest is of; undefined for a file that holds none. */
-async function descriptionIn(file: File): Promise<string | undefined> {
-  // Laid out for a person it is longer, but never this long.
-  if (file.size > 16 * MANIFEST_MAX_BYTES) return undefined;
-  try {
-    const text = canonicalJson(JSON.parse(await file.text()));
-    return new TextEncoder().encode(text).length > MANIFEST_MAX_BYTES ? undefined : text;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Asks for the description of a board whose cable is too narrow for it: the file made with its sketch. */
-function GiveDescription({ give }: { readonly give: (text: string) => Promise<string | undefined> }) {
-  const t = useT();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  const take = async (file: File): Promise<void> => {
-    setBusy(true);
-    const text = await descriptionIn(file);
-    setProblem(text === undefined ? t("settings.hardware.unit.notDescription") : await give(text));
-    setBusy(false);
-  };
-  return (
-    <>
-      <p className="muted">{t("settings.hardware.unit.cannotSend")}</p>
-      <input
-        ref={input}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(event) => {
-          const [file] = event.target.files ?? [];
-          event.target.value = "";
-          if (file !== undefined) void take(file);
-        }}
-      />
-      <Failure message={problem} />
-      <div className="actions">
-        <Button disabled={busy} onClick={() => input.current?.click()}>
-          {t("settings.hardware.unit.giveDescription")}
-        </Button>
-      </div>
-    </>
-  );
-}
-
 /** The place a unit had before it was reset, where that is still there. */
 const placeBefore = ({ was }: HardwareUnit, devices: readonly ServedDeviceInfo[]) => devices.find((device) => device.id === was?.device);
 
 /** What a unit says it is, and what it is to be: a device or a board of one, or turned away. */
-export function UnitLetIn({ unit, devices, takers, rooms, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
+export function UnitLetIn({ unit, devices, takers, rooms, accept, decline }: UnitActions & { readonly unit: HardwareUnit }) {
   const t = useT();
-  const { review, manifest, cable, was } = unit;
+  const { review, was } = unit;
   /** Its place before it was reset, where that is still there: the person sees it chosen. */
   const before = placeBefore(unit, devices);
   const title = nameFor(unit);
@@ -170,10 +118,8 @@ export function UnitLetIn({ unit, devices, takers, rooms, accept, decline, descr
   };
   return (
     <>
-      {review === undefined && cable !== null && manifest !== null ? (
-        <GiveDescription give={async (text) => await describe(unit, text)} />
-      ) : review === undefined ? (
-        <p className="muted">{t(manifest === null ? "settings.hardware.saidNothing" : "settings.hardware.unit.undescribed")}</p>
+      {review === undefined ? (
+        <p className="muted">{t(unit.manifest === null ? "settings.hardware.unit.undescribed" : "settings.hardware.unit.unreadable")}</p>
       ) : (
         <HardwareReview
           review={review}

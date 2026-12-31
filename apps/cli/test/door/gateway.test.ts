@@ -5,7 +5,7 @@ import type { LinkConnection } from "../../src/features/door/connection.js";
 import { openGateway } from "../../src/features/door/gateway.js";
 import type { LinkTimes } from "../../src/features/door/pulse.js";
 
-const HELLO = encodeLinkLine(1, { type: "hello", link: 1, client: "uno-room", class: "S", board: "uno-r3", caps: 0, maxLine: 192 });
+const HELLO = encodeLinkLine(1, { type: "hello", link: 2, client: "uno-room", class: "S", board: "uno-r3", maxLine: 192 });
 
 describe("a board that carries others", () => {
   const carrying = (max: number, times?: LinkTimes) => {

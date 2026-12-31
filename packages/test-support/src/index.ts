@@ -27,3 +27,13 @@ export {
   type FakeThings,
   type ThingProviderTried,
 } from "./things.js";
+export {
+  describedBy,
+  descriptionOf,
+  manifestOf,
+  manifestText,
+  type MadeDevice,
+  type MadeReading,
+  type MadeSetting,
+  type MadeTool,
+} from "./manifests.js";

@@ -1,4 +1,4 @@
-import { manifestBodies, type DeviceManifest } from "@tavi/contracts";
+import type { DeviceDescription } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { actsOf, type DeviceAct } from "./declared.js";
@@ -43,12 +43,10 @@ function headOf({ device: { parts }, approved }: Doer): DeviceHead | undefined {
     const [controller] = controllers;
     const manifest = approved.get(board);
     if (controller === undefined || manifest === undefined) continue;
-    const body = manifestBodies(manifest).find(
-      ({ capabilities }) => capabilities?.moves?.kind === "head" && capabilities.moves.goals.includes("look_at"),
-    );
-    const moves = body?.capabilities?.moves;
-    if (moves === undefined) continue;
-    const { limits, detectsPeople, stopMs } = moves;
+    const { moves = [], sees } = manifest.capabilities;
+    const turns = moves.find(({ kind, goals }) => kind === "head" && goals.includes("look_at"));
+    if (turns === undefined) continue;
+    const { limits, detectsPeople, stopMs } = turns;
     return {
       controller,
       panDeg: Math.min(limits?.panDeg ?? HEAD_LIMITS.panDeg, HEAD_LIMITS.panDeg),
@@ -57,7 +55,7 @@ function headOf({ device: { parts }, approved }: Doer): DeviceHead | undefined {
       // A controller is told where to point and nothing else: whatever announces it is not on its line.
       movement: { kind: "gesture", board },
       detectsPeople: detectsPeople === true,
-      sees: manifestBodies(manifest).some(({ capabilities }) => capabilities?.sees !== undefined),
+      sees: sees !== undefined,
     };
   }
   return undefined;
@@ -65,18 +63,13 @@ function headOf({ device: { parts }, approved }: Doer): DeviceHead | undefined {
 
 /** The boards that declare a `stop` of their own, of whatever class, that takes nothing it must be given. */
 export const stopsOf = (
-  approved: ReadonlyMap<string | null, DeviceManifest>,
+  approved: ReadonlyMap<string | null, DeviceDescription>,
   { parts }: Pick<Doer["device"], "parts">,
 ): readonly (string | null)[] =>
-  (parts.length === 0 ? [null] : parts.map(({ part }) => part)).filter((board) => {
-    const manifest = approved.get(board);
-    return (
-      manifest !== undefined &&
-      manifestBodies(manifest).some(({ tools = [] }) =>
-        tools.some(({ name, inputSchema }) => name === "stop" && (inputSchema.required ?? []).length === 0),
-      )
-    );
-  });
+  (parts.length === 0 ? [null] : parts.map(({ part }) => part)).filter(
+    (board) =>
+      approved.get(board)?.tools.some(({ name, inputSchema }) => name === "stop" && (inputSchema.required ?? []).length === 0) === true,
+  );
 
 /** What a chat can have `watched` do, once a person agreed where one has to. */
 export function doesForChat(

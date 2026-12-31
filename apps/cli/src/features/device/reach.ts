@@ -6,7 +6,6 @@ import {
   deviceOfChat,
   isHousehold,
   localDateTime,
-  manifestBodies,
   TaviError,
   type HomeAlarmKind,
   type InvocationContext,
@@ -115,8 +114,7 @@ export function declaredBy(watched: WatchedDevice): readonly Declared[] {
     const manifest = watched.approved.get(board);
     const last = lasts.find((one) => one.board === board)?.readings ?? [];
     const ids = new Map<string, string[]>();
-    for (const { id, quantity } of manifest === undefined ? [] : manifestBodies(manifest).flatMap(({ readings = [] }) => readings))
-      ids.set(quantity, [...(ids.get(quantity) ?? []), id]);
+    for (const { id, quantity } of manifest?.readings ?? []) ids.set(quantity, [...(ids.get(quantity) ?? []), id]);
     return [...ids].flatMap(([quantity, all]): Declared[] => {
       const said = last.filter((one) => one.quantity === quantity);
       const byId = all.flatMap((id): Declared[] => {
@@ -145,12 +143,7 @@ const statesOf = ({ states = [] }: WatchedDevice, which: (one: StateNow) => bool
 
 /** The boards that were approved to say who came and who left. */
 const sensing = (watched: WatchedDevice): readonly (string | null)[] =>
-  boardsOf(watched).filter((board) => {
-    const manifest = watched.approved.get(board);
-    return (
-      manifest !== undefined && manifestBodies(manifest).some(({ events = [] }) => events.some(({ kind }) => PRESENCE_KINDS.includes(kind)))
-    );
-  });
+  boardsOf(watched).filter((board) => watched.approved.get(board)?.events.some(({ kind }) => PRESENCE_KINDS.includes(kind)) === true);
 
 /** Whether one of its boards senses somebody there now; undefined while that is not known. Nobody is, only when every one says so. */
 export function somebodyIsAt(watched: WatchedDevice): boolean | undefined {

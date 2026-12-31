@@ -1,5 +1,5 @@
+import { manifestText, type MadeReading } from "@tavi/test-support";
 import {
-  canonicalJson,
   readingsKept,
   LinkServerMessageSchema,
   readDeviceManifest,
@@ -24,9 +24,8 @@ import { boardSensors } from "../../../src/features/sensor/boards.js";
  * A device with a quantity nobody has heard of, from its own description to a room, a memory, a question and a screen.
  * Nothing in Tavi knows any name in it: where this needs a line of its own, that line is one too many.
  */
-const textWith = (more: readonly object[]): string =>
-  canonicalJson({
-    manifest: 1,
+const textWith = (more: readonly MadeReading[]): string =>
+  manifestText({
     device: { model: "root-watcher" },
     readings: [
       {
@@ -37,28 +36,18 @@ const textWith = (more: readonly object[]): string =>
         min: 0,
         max: 400,
         step: 0.5,
-        correctedBy: "sip",
-        refreshedBy: "taste",
+        offset: { step: 0.5 },
+        now: true,
       },
       { id: "heavy", quantity: "potWeight", unit: "g", min: 0, max: 40_000, step: 1 },
       { id: "sky", quantity: "pressureHpa", unit: "hPa", step: 0.1 },
       ...more,
     ],
-    settings: [{ id: "sip", type: "number", min: -50, max: 50, step: 0.5, default: 0, unit: "mT", level: "behaviour" }],
-    tools: [
-      {
-        name: "taste",
-        description: "Tastes the soil now.",
-        inputSchema: { type: "object", properties: {} },
-        annotations: { readOnlyHint: true },
-        exec: { class: "read", maxMs: 4_000 },
-      },
-    ],
   });
 const AT = Date.parse("2026-12-28T10:00:00.000Z");
 const MINUTE = 60_000;
 
-async function planted(more: readonly object[] = []) {
+async function planted(more: readonly MadeReading[] = []) {
   const text = textWith(more);
   const read = readDeviceManifest(new TextEncoder().encode(text));
   if (!read.ok) throw new Error(JSON.stringify(read));
@@ -80,7 +69,7 @@ async function planted(more: readonly object[] = []) {
     settings: {
       standing: async () => [
         {
-          ...{ board: null, setting: { id: "sip", type: "number", min: -50, max: 50, step: 0.5, default: 0, unit: "mT" } },
+          ...{ board: null, setting: { id: "roots_offset", type: "number", min: -10, max: 10, step: 0.5, default: 0, unit: "mT" } },
           ...{ leastLevel: "behaviour", level: "behaviour", held: false },
           record: { said: { value: 0, n: 0, status: "applied", at: new Date(AT).toISOString() } } as never,
         },
@@ -111,7 +100,7 @@ async function planted(more: readonly object[] = []) {
   hub.recorder.follow(readingsKept(home).map((one) => ({ ...one, until: 0, habit: { longestMs: 0, secondMs: 0, followedMs: 0 } })));
   const boards = boardSensors({
     home: () => home,
-    known: async () => ({ approved: new Map([[null, read.manifest]]), settings: [] }),
+    known: async () => ({ approved: new Map([[null, read.description]]), settings: [] }),
     ledger: async () => hub.home,
     onState: () => undefined,
     monotonicMs: () => clock.ms,
@@ -176,12 +165,12 @@ describe("a device that measures what nobody has heard of", () => {
     expect(panel().shows).toEqual(["of:rootThirst", "of:potWeight", "of:pressureHpa"]);
   });
 
-  it("is measured now and put right by names of its own", async () => {
+  it("is measured now and put right by names that its own gives", async () => {
     const { plant, part, calls, wants } = await planted();
     const { readings } = await part.home(plant, { action: "home", id: "plant" });
-    expect(readings[0]).toMatchObject({ id: "roots", correctedBy: "sip", measureMs: 4_000 });
+    expect(readings[0]).toMatchObject({ id: "roots", correctedBy: "roots_offset", measureMs: 10_000 });
     expect(await part.correct(plant, { reading: "roots", shows: 95.5 })).toEqual({ correction: 5.5, measured: 90 });
-    expect([calls, wants]).toEqual([["taste"], [["sip", 5.5]]]);
+    expect([calls, wants]).toEqual([["measure_now"], [["roots_offset", 5.5]]]);
   });
 
   it("is told of in a chat by its name, now and as it was", async () => {

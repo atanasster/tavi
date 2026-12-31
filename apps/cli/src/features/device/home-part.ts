@@ -8,9 +8,7 @@ import {
   HOME_OTHERS_SHOWN,
   homeShowOf,
   keyedError,
-  manifestBodies,
   unitWords,
-  type DeviceManifest,
   type DeviceReading,
   type DeviceRecord,
   type HardwareCorrected,
@@ -22,6 +20,7 @@ import {
   type HomePlaces,
   showsInOrder,
   type HomeShow,
+  type ManifestReading,
   type ManifestTool,
   type TaviError,
 } from "@tavi/contracts";
@@ -33,7 +32,6 @@ import { comfortableIn, roomIn } from "../sensor/home-rooms.js";
 import type { DeviceCallEnd } from "./calls.js";
 import { approvedOf, changedReadingsOf, changedToolsOf, offersOf } from "./declared.js";
 import { nearestOf } from "./declared-settings.js";
-import { callMsOf } from "./declared-tools.js";
 import { REAL_DEVICE_TIME, type DeviceTime } from "./device-time.js";
 import type { DeviceRegistry } from "./registry.js";
 import type { DeviceSettings, StandingSetting } from "./settings.js";
@@ -66,7 +64,7 @@ const NOTHING: HomePlaces = { rooms: [], sensors: [] };
 /** A reading that one of a device's boards declares, with the tool that measures it now. */
 interface DeclaredReading {
   readonly board: string | null;
-  readonly reading: NonNullable<DeviceManifest["readings"]>[number];
+  readonly reading: ManifestReading;
   readonly is: HomeReadingKind | undefined;
   readonly tool: { readonly name: ManifestTool["name"]; readonly maxMs: number } | undefined;
   /** Its new firmware, which nobody approved yet, measures something else by that name, or another way. */
@@ -85,9 +83,7 @@ async function readingsOf(registry: Pick<DeviceRegistry, "manifests">, device: D
   return boards.flatMap((board) => {
     const manifest = approved.get(board);
     if (manifest === undefined) return [];
-    const bodies = manifestBodies(manifest);
-    const tools = bodies.flatMap(({ tools: its = [] }) => its);
-    const readings = bodies.flatMap(({ readings: its = [] }) => its);
+    const { tools, readings } = manifest;
     return readings.map((reading) => {
       const { id, quantity, refreshedBy } = reading;
       const tool = tools.find(({ name }) => name === refreshedBy);
@@ -95,7 +91,7 @@ async function readingsOf(registry: Pick<DeviceRegistry, "manifests">, device: D
         board,
         reading,
         is: kindOfReading(reading),
-        tool: tool === undefined ? undefined : { name: tool.name, maxMs: callMsOf(tool, manifest) },
+        tool: tool === undefined ? undefined : { name: tool.name, maxMs: tool.exec.maxMs },
         held: changed.get(board)?.has(id) === true || (tool !== undefined && changedTools.get(board)?.has(tool.name) === true),
         alone: readings.filter((other) => other.quantity === quantity).length === 1,
       };

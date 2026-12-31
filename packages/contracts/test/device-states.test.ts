@@ -18,6 +18,8 @@ import {
   stateSensorsOf,
   stateSilence,
 } from "../src/index.js";
+import { LEAST, PROBE } from "./fixtures/sample-manifests.mjs";
+import { describedAs } from "./described.js";
 
 describe("a device's sensors that say a state", () => {
   it("are each one of a home's kinds, and each kind of alarm is raised by one", () => {
@@ -53,29 +55,12 @@ describe("when such a sensor is not heard any more", () => {
     expect(stateSilence({ mode: "sleeps", wakes: { everyS: 86_400 } })).toEqual({ silentMs: 6 * HOUR });
   });
 
-  it("goes by how a part is reached where the part says so, and else by how its device is", () => {
-    const reach = { mode: "sleeps", wakes: { everyS: 600 } } as const;
-    const sensors = stateSensorsOf({
-      manifest: 1,
-      device: { model: "x" },
-      capabilities: { reach },
-      events: [{ id: "sink", kind: "safety.water" }],
-      parts: [
-        { id: "a", events: [{ id: "hatch", kind: "contact.door" }] },
-        {
-          id: "b",
-          capabilities: { reach: { mode: "always" } },
-          events: [
-            { id: "hall", kind: "presence.room" },
-            { id: "b1", kind: "button.pressed" },
-          ],
-        },
-      ],
-    });
-    expect(sensors.map(({ id, reach: how }) => [id, how?.mode])).toEqual([
-      ["sink", "sleeps"],
-      ["hatch", "sleeps"],
-      ["hall", "always"],
+  it("goes by how its device is reached, whichever part says it", () => {
+    const { capabilities, events } = describedAs(PROBE);
+    expect(stateSensorsOf({ capabilities, events }).map(({ id, kind, reach }) => [id, kind, reach?.wakes?.everyS])).toEqual([
+      ["sink", "safety.water", 3_600],
+      ["hatch", "contact.door", 3_600],
+      ["room", "presence.room", 3_600],
     ]);
   });
 
@@ -106,21 +91,12 @@ describe("when such a sensor is not heard any more", () => {
   });
 
   it("are the home's with whoever comes and goes, which is one sensor by the event of who came", () => {
-    const manifest = { manifest: 1, device: { model: "x" } } as const;
-    expect(
-      homeStatesOf({
-        ...manifest,
-        events: [
-          { id: "left", kind: "presence.left" },
-          { id: "came", kind: "presence.entered" },
-          { id: "sink", kind: "safety.water" },
-          { id: "b1", kind: "button.pressed" },
-        ],
-      }),
-    ).toEqual([
+    const radar = { id: "radar", types: ["Tavi.Sensing"], is: { "Sensing.Family": "presence", "Sensing.RateHz": 5 } };
+    const parts = [{ id: "sink", types: ["WaterLeakDetector"] }, radar, { id: "b1", types: ["GenericSwitch"] }];
+    expect(homeStatesOf(describedAs({ ...LEAST, parts }))).toEqual([
       { id: "sink", is: "water", silence: stateSilence(undefined) },
-      { id: "came", is: "presence" },
+      { id: "radar", is: "presence" },
     ]);
-    expect(homeStatesOf(manifest)).toEqual([]);
+    expect(homeStatesOf(describedAs(LEAST))).toEqual([]);
   });
 });

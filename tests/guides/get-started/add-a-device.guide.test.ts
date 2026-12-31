@@ -1,19 +1,16 @@
-import { waitFor } from "@tavi/test-support";
+import { manifestText, waitFor } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
 import { dialDoor, listens, type LinkClient } from "../../../apps/cli/test/support/link-client.js";
-import { canonicalJson } from "../../../packages/contracts/src/index.js";
-import { sha256Hex } from "../../../packages/node-kit/src/index.js";
 import { waiting } from "../support/rooms.js";
 import { hidePersonal } from "../support/user.js";
 import { walkGuide } from "../support/walk.js";
 
 const PORT = 9452;
 /** What the walk's stand-in for the greenhouse's board says it is: a thermometer. */
-const MANIFEST = canonicalJson({
-  manifest: 1,
+const MANIFEST = manifestText({
   device: { model: "greenhouse-thermometer", title: "Greenhouse thermometer", maker: "Example" },
-  readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+  readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
 });
 
 let board: LinkClient | undefined;
@@ -22,11 +19,8 @@ afterAll(() => board?.socket.close());
 /** A board that dials the door with the code a person gave it, and tells what it is once it is asked. */
 async function boardJoins(root: string, code: string): Promise<LinkClient> {
   const dialled = await dialDoor(PORT, root);
-  dialled.send({ type: "hello", link: 1, client: "greenhouse", class: "W", board: "test", caps: 2, pair: code });
-  dialled.send({ type: "cap", cap: "sensor", id: "air", family: "air", rateHz: 1 });
-  dialled.send({ type: "cap", cap: "manifest", digest: sha256Hex(MANIFEST), bytes: Buffer.byteLength(MANIFEST) });
-  await waitFor(() => dialled.messages.some(({ type }) => type === "want"));
-  dialled.send({ type: "manifest", n: 0, text: MANIFEST, last: true });
+  dialled.introduce({ client: "greenhouse", pair: code }, MANIFEST);
+  await waitFor(() => dialled.messages.some(({ type }) => type === "welcome"));
   return dialled;
 }
 
@@ -77,7 +71,7 @@ walkGuide("get-started/add-a-device", {
     "see-what-it-says": async (walk) => {
       walk.unwalked("asking in a chat: this walk has no model");
       board?.send({ type: "health", uptime: 12, rssi: -61, batteryPct: 80 });
-      board?.send({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 21.5 } });
+      board?.send({ type: "reading", id: "temperature", value: 21.5, ageMs: 0 });
       await waitFor(() => walk.tavi("device", "show", "greenhouse").includes("21.5"));
       const page = await walk.open("/settings/hardware/greenhouse");
       await page.getByText("21.5", { exact: false }).first().waitFor();

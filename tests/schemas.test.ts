@@ -13,9 +13,9 @@ import {
   DeviceDiscoverySchema,
   encodeLinkFrame,
   FrameReader,
-  LinkClientMessageSchema,
+  LinkClientWireSchema,
   linkPayloadProblem,
-  LinkServerMessageSchema,
+  LinkServerWireSchema,
   motionChecksum,
   motionLineReader,
   OwnerMotionFrameSchema,
@@ -37,6 +37,7 @@ import { doorRecordVectors } from "../packages/contracts/test/fixtures/door-vect
 import { joinSessionVectors } from "../packages/contracts/test/fixtures/join-vectors.mjs";
 import { matchVectors } from "../packages/contracts/test/fixtures/match-vectors.mjs";
 import { manifestByteVectors } from "../packages/contracts/test/fixtures/manifest-vectors.mjs";
+import { LEAST } from "../packages/contracts/test/fixtures/sample-manifests.mjs";
 import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
 import { deviceWireVectors, motionLineVectors } from "../packages/contracts/test/fixtures/wire-vectors.mjs";
 import { exportedFilesIn, SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/export-schemas.mjs";
@@ -153,7 +154,6 @@ const LINK_RULES = [
   "utf8-bytes",
   "link.hello.proof",
   "link.hello.unit",
-  "link.health.battery",
   "link.live.moved",
   "link.home.piece",
   "link.home.kept",
@@ -349,20 +349,18 @@ describe("the manifests as they are sent", () => {
       expect(read.ok, `${name}: ${JSON.stringify(read)}`).toBe(valid);
       if (!read.ok && read.error === "invalid") expect(read.why, name).not.toBe("");
     }
-    const refusedAt = (part: object) =>
-      readDeviceManifest(Buffer.from(contracts.canonicalJson({ manifest: 1, device: { model: "x" }, ...part })));
-    const reading = { id: "t", quantity: "temperatureC", unit: "Cel" };
-    expect(refusedAt({ readings: [reading], parts: [{ id: "a", readings: [reading] }] })).toMatchObject({
-      at: "/parts/0/readings/0",
-      why: contracts.MANIFEST_RULES.unique,
+    const refusedAt = (part: object) => readDeviceManifest(Buffer.from(contracts.canonicalJson({ ...LEAST, ...part })));
+    const light = { id: "light", types: ["LightSensor"] };
+    expect(refusedAt({ parts: [light, light] })).toMatchObject({ at: "/parts/1/id", why: "no two parts have one id" });
+    expect(refusedAt({ parts: [light, { ...light, id: "b", types: ["Tavi.Smell"] }] })).toMatchObject({ at: "/parts/1/types/0" });
+    expect(refusedAt({ is: { "Board.Reach": "seldom" } })).toMatchObject({
+      at: "/is/Board.Reach",
+      why: "Board.Reach is one of always, sleeps, comes",
     });
-    const tool = {
-      name: "t",
-      description: "It does.",
-      inputSchema: { type: "object", properties: { a: { type: "string", maxLength: 900 } } },
-      exec: { class: "read" },
-    };
-    expect(refusedAt({ tools: [tool] })).toMatchObject({ at: "/tools/0/inputSchema/properties/a/maxLength" });
+    const command = { id: "Do", says: "It does.", does: "read", fields: [{ id: "A", type: "text", max: 900 }] };
+    expect(refusedAt({ parts: [{ id: "a", types: ["Own.Thing"] }], clusters: [{ id: "Thing", commands: [command] }] })).toMatchObject({
+      at: "/clusters/0/commands/0/fields/0/max",
+    });
   });
 
   it("take no half of a character in a piece or in a call, which no vector can hold", () => {
@@ -385,14 +383,16 @@ describe("the device messages", () => {
       expect(cased.has(schemaName), `a case for ${schemaName}`).toBe(true);
       expect(schemaName.startsWith("Draft"), schemaName).toBe(draft);
       const shape = defs[schemaName]?.properties ?? {};
-      expect([shape["type"]?.const, ...(shape["cap"] === undefined ? [] : [shape["cap"].const])].join(" "), schemaName).toBe(message);
+      expect(shape["type"]?.const, schemaName).toBe(message);
     }
-    expect(new Set(contracts.DEVICE_MESSAGES.map(({ message }) => message)).size).toBe(contracts.DEVICE_MESSAGES.length);
+    // One that a device on its owner's socket says by names goes by numbers on the link.
+    const told = contracts.DEVICE_MESSAGES.flatMap(({ message, carriers }) => carriers.map((carrier) => `${message} on ${carrier}`));
+    expect(new Set(told).size).toBe(told.length);
   });
 
   it("are the table the docs show", () => {
     const row = ({ message, from, carriers, draft, use, schemaName }: contracts.DeviceMessageEntry) => {
-      const fields = Object.keys(defs[schemaName]?.properties ?? {}).filter((field) => field !== "type" && field !== "cap");
+      const fields = Object.keys(defs[schemaName]?.properties ?? {}).filter((field) => field !== "type");
       const shown = fields.map((field) => `\`${field}\``).join(", ");
       return `| \`${message}\`${draft ? " (draft)" : ""} | ${from} | ${carriers.join(", ")} | ${shown || "none"} | ${use} |`;
     };
@@ -415,15 +415,14 @@ describe("the link's page", () => {
     readonly properties?: Record<string, { readonly const?: string }>;
   }
   const defs = contractJsonSchemas().files["link.schema.json"]?.["$defs"] as Record<string, Shape>;
-  /** Each message or capability of a union, with every field its forms have. */
-  const fieldsOf = (union: string, tag: string) => {
+  /** Each message of a union, with every field its forms have. */
+  const fieldsOf = (union: string) => {
     const fields = new Map<string, Set<string>>();
     const visit = (shape: Shape | undefined): void => {
       for (const one of [...(shape?.oneOf ?? []), ...(shape?.anyOf ?? [])]) visit(one);
-      const name = shape?.properties?.[tag]?.const;
+      const name = shape?.properties?.["type"]?.const;
       if (name === undefined) return;
-      // A capability's own fields are in the capabilities' table, and not beside the message that declares it.
-      const has = name === "cap" ? ["cap"] : Object.keys(shape?.properties ?? {}).filter((field) => field !== "type" && field !== tag);
+      const has = Object.keys(shape?.properties ?? {}).filter((field) => field !== "type");
       fields.set(name, new Set([...(fields.get(name) ?? []), ...has]));
     };
     visit(defs[union]);
@@ -431,14 +430,11 @@ describe("the link's page", () => {
   };
 
   it.each([
-    ["2.1", "\n### 2.2 ", "LinkClientMessage", "type"],
-    ["2.2", "\n### 2.3 ", "LinkServerMessage", "type"],
-    ["2.3", "\n## 3. ", "LinkClientMessage", "cap"],
-  ])("%s names each thing the contract has, with its fields", (from, to, union, tag) => {
+    ["2.1", "\n### 2.2 ", "LinkClientMessage"],
+    ["2.2", "\n### 2.3 ", "LinkServerMessage"],
+  ])("%s names each thing the contract has, with its fields", (from, to, union) => {
     const shown = rows(doc.slice(doc.indexOf(`\n### ${from} `), doc.indexOf(to)));
-    // The capabilities' table is headed by the field that names them.
-    if (tag === "cap") shown.delete(tag);
-    const fields = fieldsOf(union, tag);
+    const fields = fieldsOf(union);
     expect(fields.size).toBeGreaterThan(10);
     const errors = new Set<string>(contracts.LINK_ERRORS);
     expect([...shown.keys()].filter((name) => fields.has(name) || !errors.has(name)).sort()).toEqual([...fields.keys()].sort());
@@ -499,24 +495,27 @@ describe("the words a door is announced with", () => {
 
 describe("the link's vectors", () => {
   /** The schema the side a message is not from reads it with, and its name in the exported file. */
-  const readerOf = (from: LinkSide) => (from === "client" ? LinkClientMessageSchema : LinkServerMessageSchema);
+  const readerOf = (from: LinkSide) => (from === "client" ? LinkClientWireSchema : LinkServerWireSchema);
   const definitionOf = (from: LinkSide) => (from === "client" ? "LinkClientMessage" : "LinkServerMessage");
   const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 
   it("accept and refuse every message as it says, and by the schema alone but where a rule decides", () => {
-    const { accept, refuse } = linkMessageVectors();
+    const { accept, pass, refuse } = linkMessageVectors(contracts);
     const exported = contractJsonSchemas().files["link.schema.json"] as object & { $id: string };
     const validator = ajv();
     validator.addSchema(exported);
     const passes = (from: LinkSide, message: unknown): boolean | undefined =>
       validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
-    expect(accept.length + refuse.length).toBe(408);
-    for (const { name, from, message } of accept) {
+    // Whether an element is there and what it may be is the manifest's to say: the form of the message is right.
+    const isRight = [...accept, ...pass, ...refuse.filter(({ by }) => by === "manifest")];
+    const isWrong = refuse.filter(({ by }) => by === undefined);
+    expect([accept.length, pass.length, isRight.length - accept.length - pass.length, isWrong.length]).toEqual([179, 6, 11, 141]);
+    for (const { name, from, message } of isRight) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
       expect(passes(from, message), `${name} (ajv)`).toBe(true);
     }
     const byRule = new Set<string>();
-    for (const { name, from, message, error } of refuse) {
+    for (const { name, from, message, error } of isWrong) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: false, error });
       if (passes(from, message) !== true) continue;
       const said =
@@ -527,32 +526,34 @@ describe("the link's vectors", () => {
       expect(rule, `${name} passes the schema: a rule refuses it`).toBeDefined();
       byRule.add(rule ?? "");
     }
-    expect([...byRule].sort()).toEqual([...LINK_RULES].sort());
+    // What a person did with the pages goes by numbers on the link: who may say what of it is told by names alone.
+    expect([...byRule].sort()).toEqual(LINK_RULES.filter((rule) => rule !== "device.arrange.names").sort());
   });
 
   it("refuse text with half a character, which no vector can hold: a strict JSON parser could not load the file", () => {
     for (const [from, message] of [
-      ["client", { type: "say", id: 1, text: "\ud83d" }],
+      ["client", { type: "event", p: "1/2/0", v: { 1: "\ud83d" }, ageMs: 0 }],
       ["client", { type: "sub", client: "uno", line: "\ude00" }],
-      ["hub", { type: "remind", id: "r1", text: "Tea \ud83d", due: 1 }],
+      ["hub", { type: "call", p: "1/2/0", v: { 5: "Tea \ud83d" } }],
       ["hub", { type: "line", id: "face", text: "\ud83d" }],
     ] as const)
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), message.type).toEqual({ ok: false, error: "malformed" });
-    expect(readLinkMessage<unknown>(JSON.stringify({ type: "say", id: 1, text: "😀" }), readerOf("client"))).toMatchObject({ ok: true });
+    const smile = { type: "event", p: "1/2/0", v: { 1: "😀" }, ageMs: 0 };
+    expect(readLinkMessage<unknown>(JSON.stringify(smile), readerOf("client"))).toMatchObject({ ok: true });
   });
 
   it("read and write every serial line, drop one too long, and refuse every other with its error and its number", () => {
     const { frames, refused, dropped } = linkLineVectors(contracts);
-    expect(frames.length + refused.length + dropped.length).toBe(27);
+    expect(frames.length + refused.length + dropped.length).toBe(24);
     for (const { name, from, seq, message, line } of frames)
       expect(decodeLinkLine<unknown>(line, readerOf(from)), name).toEqual({ ok: true, seq, message });
     for (const { name, line, error, seq } of refused)
-      expect(decodeLinkLine(line, LinkClientMessageSchema), name).toEqual({ ok: false, error, ...(seq === null ? {} : { seq }) });
+      expect(decodeLinkLine(line, LinkClientWireSchema), name).toEqual({ ok: false, error, ...(seq === null ? {} : { seq }) });
     for (const { name, maxLine, line } of dropped) {
       const lines: string[] = [];
       motionLineReader((one) => lines.push(one), maxLine)(`${line}\nnext\n`);
       expect(lines, name).toEqual(["next"]);
-      expect(decodeLinkLine(line, LinkClientMessageSchema, maxLine), name).toEqual({ ok: false, error: "malformed" });
+      expect(decodeLinkLine(line, LinkClientWireSchema, maxLine), name).toEqual({ ok: false, error: "malformed" });
     }
   });
 

@@ -1,5 +1,5 @@
-import type { ModelPort } from "@tavi/contracts";
-import { capture, freePort, temporaryDirectories, waitFor } from "@tavi/test-support";
+import type { LinkCapability, ModelPort } from "@tavi/contracts";
+import { capture, freePort, manifestText, temporaryDirectories, waitFor, type MadeDevice } from "@tavi/test-support";
 import { afterEach } from "vitest";
 
 import { createDoorSecretStore, HOUSEHOLD_ROOT_REF } from "../../src/features/credentials/store.js";
@@ -9,6 +9,7 @@ import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import type { WeatherReader } from "../../src/features/weather/open-meteo.js";
 import { main } from "../../src/main.js";
 import { hubOwner } from "./hub-owner.js";
+import { boardWith } from "./link-board.js";
 import { dialDoor, listens, type LinkClient } from "./link-client.js";
 import { addDevices } from "./named-devices.js";
 
@@ -69,22 +70,16 @@ export async function greenhouse(
 export const rootOf = async (directory: string): Promise<string> =>
   (JSON.parse((await createDoorSecretStore(directory).getSecret(HOUSEHOLD_ROOT_REF)) ?? "{}") as HouseholdRoot).certificate;
 
-/** A board of the greenhouse that was let in with a code, having declared `caps`. */
+/** A board of the greenhouse that was let in with a code: with `has`, and `made` for the rest. */
 export async function joined(
   { port, root, device }: Awaited<ReturnType<typeof greenhouse>>,
   client: string,
-  caps: readonly object[] = [],
+  has: readonly LinkCapability[] = [],
+  made: MadeDevice = {},
 ): Promise<LinkClient> {
   const pair = /the code (\d{6})/.exec((await device("pair", "greenhouse")).out)?.[1];
   const board = await dialDoor(port, root);
-  board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: caps.length, pair });
-  for (const capability of caps) board.send({ type: "cap", ...capability });
+  board.introduce({ client, pair }, manifestText(boardWith(has, made)));
   await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
   return board;
-}
-
-/** Gives the door the manifest it asks `board` for. */
-export async function declares(board: LinkClient, text: string): Promise<void> {
-  await waitFor(() => board.messages.some(({ type }) => type === "want"));
-  board.send({ type: "manifest", n: 0, text, last: true });
 }

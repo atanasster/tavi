@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MANIFEST_CHANNELS, MANIFEST_OVERFLOWS } from "./device-manifest.js";
+import { TAVI_CLUSTERS } from "./clusters.js";
 import { DEVICE_ABOUT_MAX } from "./device-registry.js";
 import { ScreenGridSchema } from "./display.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
@@ -14,7 +14,7 @@ export const TurnDeviceSchema = z.strictObject({
   name: NamedDeviceNameSchema,
   area: NamedDeviceNameSchema.optional(),
   /** How it answers a person: this chooses the chat's base prompt, whether it is read aloud, and how long an answer may be. */
-  channel: z.enum(MANIFEST_CHANNELS),
+  channel: z.enum(TAVI_CLUSTERS.Board.attributes.Channel.values),
   hears: z.boolean(),
   speaks: z.boolean(),
   shows: z.boolean(),
@@ -22,7 +22,7 @@ export const TurnDeviceSchema = z.strictObject({
   /** How much its screen holds, of several the roomiest that shows what it is answered. */
   screen: ScreenGridSchema.extend({
     /** What becomes of what the screen does not hold. */
-    overflow: z.enum(MANIFEST_OVERFLOWS).optional(),
+    overflow: z.enum(TAVI_CLUSTERS.Screen.attributes.Overflow.values).optional(),
     /** It shows the words of a reply, and not only a picture, a card or a short form of it. */
     captions: z.boolean(),
   }).optional(),

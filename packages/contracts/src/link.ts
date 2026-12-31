@@ -17,7 +17,6 @@ import {
   DEVICE_ARRANGE_MESSAGE,
   DEVICE_FILL,
   DEVICE_FILL_MESSAGE,
-  DEVICE_PAGE_HOLDS_MAX,
   DEVICE_PAGES,
   DEVICE_PAGES_MAX,
   DEVICE_SEEN,
@@ -46,7 +45,7 @@ import { definedOnly } from "./util.js";
 import {
   LINK_MAX_LINE,
   LinkNameSchema,
-  ManifestCapabilitySchema,
+  HasMessageSchema,
   ManifestDigestSchema,
   ManifestPieceMessageSchema,
   ReadingMessageSchema,
@@ -61,16 +60,14 @@ import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, ServerNameSchem
 
 /**
  * The link: what a thin client (a board that senses, shows, plays and moves, and runs none of the thinking) and the
- * server it dials say to each other. Both transports carry the same messages, version 1 of them: over a secure
+ * server it dials say to each other. Both transports carry the same messages, version 2 of them: over a secure
  * WebSocket a message is a text frame holding the object with its `type`, and pictures and sound are binary frames
  * with a 16-byte header; over a serial cable it is a line, framed as the motion line is, whose type is the line's.
  *
  * On the wire the server's side is called the hub (`welcome.hub`, a vector's `from`).
  */
 
-export const LINK_VERSION = 1;
-/** The most capabilities one client declares. */
-export const LINK_MAX_CAPS = 16;
+export const LINK_VERSION = 2;
 /** A serial line's length, in bytes with its newline left out: the least a client may name (the most is `LINK_MAX_LINE`), and what it is when it names none. */
 export const LINK_MIN_LINE = 128;
 export const LINK_DEFAULT_LINE = 512;
@@ -88,11 +85,8 @@ export const LINK_WORDS_MAX_BYTES = 512;
 /** What a client can carry: `S` a serial board, `W` a Wi-Fi microcontroller, `L` a Linux board. */
 export const LINK_CLASSES = ["S", "W", "L"] as const;
 export type LinkClass = (typeof LINK_CLASSES)[number];
-export const LINK_SENSOR_FAMILIES = ["presence", "range", "floor", "motion", "air", "light", "touch"] as const;
-/** What a control is: a button, a button held to talk, a mute switch. */
-export const LINK_CONTROLS = ["button", "talk", "mute"] as const;
-/** Why one capability is refused, the rest of the client being taken. */
-export const LINK_REFUSALS = ["class", "later", "malformed", "duplicate", "room"] as const;
+/** Why one part is not taken, the rest of the client being so. */
+export const LINK_REFUSALS = ["class", "later", "room"] as const;
 /** Why a message, or a client, is refused. */
 export const LINK_ERRORS = ["malformed", "checksum", "version", "token", "pair", "unknown", "order", "busy"] as const;
 export type LinkErrorCode = (typeof LINK_ERRORS)[number];
@@ -119,70 +113,12 @@ const words = (least: 0 | 1) =>
 const tunnelled = bounded(/^[^\r\n]+$/, LINK_TUNNEL_MAX_BYTES);
 /** A serial client's line, carried by its gateway as it is. */
 const subLine = bounded(/^[\s\S]+$/, LINK_MAX_LINE);
-const degrees = (most: number) => z.number().min(-most).max(most);
 /** How many samples a second sound has on the link, each way: 16 bits, one channel. */
 export const LINK_SOUND_RATE = 16_000;
-const ONE_SOUND_RATE = z.literal(LINK_SOUND_RATE);
-
-const cap = <const Kind extends string, Shape extends z.ZodRawShape>(kind: Kind, shape: Shape) =>
-  z.strictObject({ type: z.literal("cap"), cap: z.literal(kind), ...shape });
-const bare = <const Kind extends string>(kind: Kind) => cap(kind, {});
-
-/** One thing a client has, declared after its `hello`. */
-export const LinkCapabilitySchema = z.discriminatedUnion("cap", [
-  /** A JPEG camera: its full still, and the small stream's most frames a second. */
-  cap("camera", {
-    id: LinkNameSchema,
-    width: z.number().int().min(16).max(4_096),
-    height: z.number().int().min(16).max(4_096),
-    fps: z.number().int().min(1).max(30),
-  }),
-  /** A microphone; `echo` says whether the board takes its own speaker's sound out of it. */
-  cap("audio.in", { id: LinkNameSchema, rate: ONE_SOUND_RATE, echo: z.enum(["board", "none"]) }),
-  cap("audio.out", { id: LinkNameSchema, rate: ONE_SOUND_RATE }),
-  /** It hears the wake word itself, and streams only the turn. */
-  cap("wake", { word: printable }),
-  cap("sensor", {
-    id: LinkNameSchema,
-    family: z.enum(LINK_SENSOR_FAMILIES),
-    rateHz: z.number().gt(0).max(100),
-    bearingDeg: degrees(180).optional(),
-    pitchDeg: degrees(180).optional(),
-    fieldDeg: z.number().min(0).max(360).optional(),
-  }),
-  cap("input", { id: LinkNameSchema, control: z.enum(LINK_CONTROLS) }),
-  /** Lights that show what the device is doing; `confirm`: it has the light that says a person's yes is waited for. */
-  cap("cue", { confirm: z.boolean() }),
-  /** It carries the lines of serial clients plugged into it. */
-  cap("gateway", { max: z.number().int().min(1).max(8) }),
-  /** A screen's own frames, or a motion controller's own lines, carried by `line`. */
-  cap("display", { id: LinkNameSchema }),
-  cap("motion", { id: LinkNameSchema }),
-  /** It runs on a battery of its own, whose level comes in `health`. */
-  bare("battery"),
-  /** It sends a person's typed words and shows the reply. */
-  bare("text"),
-  /** It is told the time and the language. */
-  bare("clock"),
-  /** It is told the short form of a spoken reply, a due reminder, the numbers kept in view, a card. */
-  bare("brief"),
-  bare("remind"),
-  bare("live"),
-  bare("card"),
-  /** It has pages for the home's sensors, and is told how those are that a person lets it show. `any`: also what Tavi has no word for, and what is comfortable in each room. `things`: also what the home draws, and the lights of its room. */
-  cap("home", { any: z.literal(true).optional(), things: z.literal(true).optional() }),
-  /** It has a page for each thing it was asked for, `holds` of them on one at the most, and says which are looked at (`seen`). */
-  cap("pages", { holds: z.number().int().min(1).max(DEVICE_PAGE_HOLDS_MAX) }),
-  /** It has a manifest, which says what it is: declared last. */
-  ManifestCapabilitySchema,
-]);
-export type LinkCapability = z.infer<typeof LinkCapabilitySchema>;
-export type LinkCapabilityKind = LinkCapability["cap"];
-
 const moved = { type: z.literal("input"), id: LinkNameSchema, ageMs: u32 };
 
-/** What a client says. */
-export const LinkClientMessageSchema = z.discriminatedUnion("type", [
+/** What a client says, on the wire as it is here. */
+export const LINK_CLIENT_PLAIN = [
   /** First on every connection. `link` names the link, so a board on the motion line is never mistaken for one here. */
   z
     .strictObject({
@@ -191,8 +127,6 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
       client: LinkNameSchema,
       class: z.enum(LINK_CLASSES),
       board: printable,
-      /** How many `cap` messages follow. */
-      caps: z.number().int().min(0).max(LINK_MAX_CAPS),
       maxLine: z.number().int().min(LINK_MIN_LINE).max(LINK_MAX_LINE).optional(),
       token: token.optional(),
       pair: z
@@ -222,9 +156,20 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   }),
   /** The value it was bound to, once it has the server's: both can reckon the number now. */
   z.strictObject({ type: z.literal("reveal"), nonce: MatchValueSchema }),
-  LinkCapabilitySchema,
+  /** Which manifest it has. */
+  HasMessageSchema,
   /** A sensor part's reading, taken `ageMs` ago by the client's own clock: `reading.type` says which kind. Only that it has a type is checked here: whoever takes the reading checks its fields first. */
   z.strictObject({ type: z.literal("sensor"), part: LinkNameSchema, ageMs: u32, reading: z.looseObject({ type: z.string() }) }),
+  z.strictObject({ type: z.literal("pong"), n: u32 }),
+  /** A unit keeps the root it was sent beside its own, and trusts both: `root` is the SHA-256 of that certificate. */
+  z.strictObject({ type: z.literal("trusts"), root: ManifestDigestSchema }),
+  ManifestPieceMessageSchema,
+  /** A gateway carrying one of its serial clients' lines, as it is. */
+  z.strictObject({ type: z.literal("sub"), client: LinkNameSchema, line: subLine }),
+  z.strictObject({ type: z.literal("line"), id: LinkNameSchema, text: tunnelled }),
+] as const;
+/** What it says that goes over the wire by where it is in its manifest (`link-wire.ts`), told here by its names. */
+const LINK_CLIENT_NAMED = [
   /** A reading that its manifest declares, by its id there: for what no family of parts reads. */
   ReadingMessageSchema,
   /** Something its manifest declares among its events, by its id there: how a sensor is that says a state (`device-states.ts`). */
@@ -252,18 +197,11 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
       (health) => health.batteryPct !== undefined || (health.charging === undefined && health.batteryMv === undefined),
       "charging and batteryMv come with batteryPct",
     ),
-  z.strictObject({ type: z.literal("pong"), n: u32 }),
-  /** A unit keeps the root it was sent beside its own, and trusts both: `root` is the SHA-256 of that certificate. */
-  z.strictObject({ type: z.literal("trusts"), root: ManifestDigestSchema }),
   /** A unit is being reset: it erases what the household gave it, and is new again. */
   z.strictObject({ type: z.literal("leaving") }),
   /** It heard the wake word itself: the sound of turn `turn` follows. */
   z.strictObject({ type: z.literal("wake"), turn: u32, ageMs: u32 }),
   z.strictObject({ type: z.literal("turn"), turn: u32, event: z.literal("end") }),
-  ManifestPieceMessageSchema,
-  /** A gateway carrying one of its serial clients' lines, as it is. */
-  z.strictObject({ type: z.literal("sub"), client: LinkNameSchema, line: subLine }),
-  z.strictObject({ type: z.literal("line"), id: LinkNameSchema, text: tunnelled }),
   /** A person's words, typed or chosen, not heard. `id` is the client's own count on this connection. */
   z.strictObject({ type: z.literal("say"), id: u32, text: words(1), lang: lang.optional() }),
   /** What the person made of a reminder or a card shown to them. */
@@ -280,7 +218,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("seen"), ...DEVICE_SEEN }),
   /** What a person did with the pages there. */
   z.strictObject({ type: z.literal("arrange"), ...DEVICE_ARRANGE }).refine(arranges, DEVICE_ARRANGE_MESSAGE),
-]);
+] as const;
+export const LinkClientMessageSchema = z.discriminatedUnion("type", [...LINK_CLIENT_PLAIN, ...LINK_CLIENT_NAMED]);
 export type LinkClientMessage = z.infer<typeof LinkClientMessageSchema>;
 
 const card = <Kind extends z.ZodType, Shape extends z.ZodRawShape>(kind: Kind, shape: Shape) =>
@@ -296,8 +235,8 @@ const card = <Kind extends z.ZodType, Shape extends z.ZodRawShape>(kind: Kind, s
 const cardTitle = shownText(DEVICE_CARD_TITLE_MAX);
 const piece = { type: z.literal("reply"), id: u32, n: u32 };
 
-/** What the server says. */
-export const LinkServerMessageSchema = z.discriminatedUnion("type", [
+/** What the server says, on the wire as it is here. */
+export const LINK_SERVER_PLAIN = [
   /** Pairing worked, or the ticket was good: the client keeps this token and says it from now on. */
   z.strictObject({ type: z.literal("paired"), token }),
   /** It is known, and a person has not said yet what it is to be: it stays connected, and is welcomed once one has. */
@@ -322,24 +261,10 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   /** To a unit that is no part of the household any more: it erases what it was given. The connection is closed after it. */
   ReleasedMessageSchema,
   ManifestWantMessageSchema,
-  NamedMessageSchema,
   PeersMessageSchema,
   /** `fatal`: the connection is closed after it. `seq`, on a cable: the line it refuses. */
   z.strictObject({ type: z.literal("error"), error: z.enum(LINK_ERRORS), fatal: z.boolean(), seq: u32.optional() }),
   z.strictObject({ type: z.literal("ping"), n: u32 }),
-  z.strictObject({ type: z.literal("cue"), cue: z.enum(EMBODIMENT_LIFECYCLES), confirm: z.boolean() }),
-  /** One full still, tagged `look`. */
-  z.strictObject({ type: z.literal("look"), camera: LinkNameSchema, look: u32 }),
-  /** The small stream at this rate; 0 stops it. */
-  z.strictObject({ type: z.literal("stream"), camera: LinkNameSchema, fps: z.number().int().min(0).max(30) }),
-  z.strictObject({ type: z.literal("listen"), on: z.boolean() }),
-  /** Stop what the speaker is playing, now. */
-  z.strictObject({ type: z.literal("hush") }),
-  /** Run one of the tools its manifest declares, or stop one under way. */
-  CallMessageSchema,
-  CancelMessageSchema,
-  /** The value wanted for one of the settings its manifest declares. */
-  SetMessageSchema,
   z.strictObject({ type: z.literal("sub"), client: LinkNameSchema, line: subLine }),
   z.strictObject({ type: z.literal("line"), id: LinkNameSchema, text: tunnelled }),
   /** The owner's end of a tunnel closed. */
@@ -350,16 +275,8 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
     z.strictObject({ ...piece, text: words(1), last: z.literal(false) }),
     z.strictObject({ ...piece, text: words(0), last: z.literal(true) }),
   ]),
-  /** The time in seconds since 1970, UTC, and how far the server's zone is ahead of it now, in minutes. */
-  z.strictObject({
-    type: z.literal("clock"),
-    unix: u32,
-    offsetMin: z.number().int().min(-720).max(840),
-    lang: lang.optional(),
-  }),
   /** The one thing of a spoken reply worth keeping in view. `private`: held back until the person asks for it. */
   z.strictObject({ type: z.literal("brief"), brief: deviceBriefForms(shownText), private: z.boolean().optional() }),
-  z.strictObject({ type: z.literal("remind"), id: LinkNameSchema, text: shownText(80), due: u32 }),
   /** Every number kept in view, in place of those before; none takes them off. */
   z.strictObject({
     type: z.literal("live"),
@@ -442,13 +359,39 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
       ...HomeChartSchema.shape,
     })
     .refine(({ n, of }) => n < of, LINK_HOME_MESSAGE),
+] as const;
+/** What it says that goes over the wire by where it is in the client's manifest. */
+const LINK_SERVER_NAMED = [
+  NamedMessageSchema,
+  z.strictObject({ type: z.literal("cue"), cue: z.enum(EMBODIMENT_LIFECYCLES), confirm: z.boolean() }),
+  /** One full still, tagged `look`. */
+  z.strictObject({ type: z.literal("look"), camera: LinkNameSchema, look: u32 }),
+  /** The small stream at this rate; 0 stops it. */
+  z.strictObject({ type: z.literal("stream"), camera: LinkNameSchema, fps: z.number().int().min(0).max(30) }),
+  z.strictObject({ type: z.literal("listen"), on: z.boolean() }),
+  /** Stop what the speaker is playing, now. */
+  z.strictObject({ type: z.literal("hush") }),
+  /** Run one of the tools its manifest declares, or stop one under way. */
+  CallMessageSchema,
+  CancelMessageSchema,
+  /** The value wanted for one of the settings its manifest declares. */
+  SetMessageSchema,
+  /** The time in seconds since 1970, UTC, and how far the server's zone is ahead of it now, in minutes. */
+  z.strictObject({
+    type: z.literal("clock"),
+    unix: u32,
+    offsetMin: z.number().int().min(-720).max(840),
+    lang: lang.optional(),
+  }),
+  z.strictObject({ type: z.literal("remind"), id: LinkNameSchema, text: shownText(80), due: u32 }),
   /** What the person is asked, or told was done, in place of any card before. */
   z.discriminatedUnion("card", [
     z.strictObject({ type: z.literal("card"), id: LinkNameSchema, card: z.literal("gone") }),
     card(z.enum(["ask", "careful"]), { title: cardTitle }),
     card(z.enum(["set", "undone", "app"]), { title: cardTitle.optional() }),
   ]),
-]);
+] as const;
+export const LinkServerMessageSchema = z.discriminatedUnion("type", [...LINK_SERVER_PLAIN, ...LINK_SERVER_NAMED]);
 export type LinkServerMessage = z.infer<typeof LinkServerMessageSchema>;
 
 type HomePiece = Extract<LinkServerMessage, { readonly type: "home" }>;
@@ -547,7 +490,7 @@ export function readLinkMessage<Message>(text: string, schema: z.ZodType<Message
 }
 
 /** A message as its serial line, without the newline. */
-export function encodeLinkLine(seq: number, { type, ...fields }: LinkClientMessage | LinkServerMessage): string {
+export function encodeLinkLine(seq: number, { type, ...fields }: { readonly type: string; readonly [field: string]: unknown }): string {
   const body = `${String(LINK_VERSION)} ${String(seq)} ${type} ${JSON.stringify(fields)}`;
   return `${body}*${motionChecksum(body)}`;
 }
@@ -590,7 +533,7 @@ const LAST = 1;
 /** A binary frame's header. */
 export interface LinkHeader {
   readonly channel: LinkChannel;
-  /** Which capability, by its place among the client's `cap` messages, from 0. */
+  /** Which part of the client it is of, by its number. */
   readonly slot: number;
   /** The last frame of a turn's sound. */
   readonly last: boolean;

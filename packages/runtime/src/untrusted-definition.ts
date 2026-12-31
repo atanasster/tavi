@@ -1,4 +1,11 @@
-import { canonicalJson, type DeviceManifest, foldedText, normaliseUntrustedText, withoutControls } from "@tavi/contracts";
+import {
+  canonicalJson,
+  type DeviceDescription,
+  foldedText,
+  type MakersText,
+  normaliseUntrustedText,
+  withoutControls,
+} from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 
 import { injectionPatternSignals } from "./injection-detector.js";
@@ -139,58 +146,23 @@ export const quantityGivesOrder = (quantity: string): boolean => {
   return instructionLike(words, []) || givesOrder(words);
 };
 
-/** Every text in a manifest that a person or a model is shown, at its JSON pointer, units included: all that is not an id, a number or a word of a fixed list. A model's id, or a quantity, is one where its words give an order. */
-export function manifestTexts(manifest: DeviceManifest): readonly { readonly pointer: string; readonly text: string }[] {
-  const found: { pointer: string; text: string }[] = [];
-  const add = (pointer: string, text: string | undefined): void => {
-    if (text !== undefined) found.push({ pointer, text });
-  };
-  const body = (at: string, { device, readings, tools }: DeviceManifest | NonNullable<DeviceManifest["parts"]>[number]): void => {
-    if (device !== undefined && givesOrder(idWords(device.model))) add(`${at}/device/model`, device.model);
-    add(`${at}/device/title`, device?.title);
-    add(`${at}/device/maker`, device?.maker);
-    for (const [index, reading] of (readings ?? []).entries()) {
-      if (quantityGivesOrder(reading.quantity)) add(`${at}/readings/${String(index)}/quantity`, reading.quantity);
-      add(`${at}/readings/${String(index)}/title`, reading.title);
-      add(`${at}/readings/${String(index)}/unit`, reading.unit);
-    }
-    for (const [index, tool] of (tools ?? []).entries()) {
-      add(`${at}/tools/${String(index)}/title`, tool.title);
-      add(`${at}/tools/${String(index)}/description`, tool.description);
-      for (const [name, property] of Object.entries(tool.inputSchema.properties))
-        if ("unit" in property) add(`${at}/tools/${String(index)}/inputSchema/properties/${name}/unit`, property.unit);
-    }
-  };
-  add("/about", manifest.about);
-  body("", manifest);
-  for (const list of ["catalogs", "settings", "questions", "faults"] as const)
-    for (const [index, item] of (manifest[list] ?? []).entries()) add(`/${list}/${String(index)}/title`, item.title);
-  for (const [index, { about }] of (manifest.faults ?? []).entries()) add(`/faults/${String(index)}/about`, about);
-  for (const [index, setting] of (manifest.settings ?? []).entries())
-    if ("unit" in setting) add(`/settings/${String(index)}/unit`, setting.unit);
-  for (const [index, part] of (manifest.parts ?? []).entries()) body(`/parts/${String(index)}`, part);
-  return found;
-}
+/** The text as its words are read: a model's id and a quantity are run together. */
+const wordsOf = ({ pointer, text }: MakersText): string =>
+  pointer === "/device/model" ? idWords(text) : pointer.endsWith("/Measure.Quantity") ? quantityWords(text) : text;
 
 /**
- * Where a manifest reads like instructions, or hides characters, as JSON pointers: its texts held to what an MCP
+ * Where a manifest reads like instructions, or hides characters, as JSON pointers: its maker's texts held to what an MCP
  * tool's description is held to. Empty for a clean one.
  */
-export function manifestFlags(manifest: DeviceManifest): readonly string[] {
-  const toolsAt = (at: string, tools: DeviceManifest["tools"]) =>
-    (tools ?? []).map((tool, index) => ({ at: `${at}/tools/${String(index)}/`, name: tool.name }));
-  const tools = [
-    ...toolsAt("", manifest.tools),
-    ...(manifest.parts ?? []).flatMap((part, index) => toolsAt(`/parts/${String(index)}`, part.tools)),
-  ];
-  return manifestTexts(manifest).flatMap(({ pointer, text }) => {
+export function manifestFlags({ texts, tools }: Pick<DeviceDescription, "texts" | "tools">): readonly string[] {
+  const own = tools.filter(({ at }) => at !== "").map(({ at, name }) => ({ at: `${at}/`, name }));
+  return texts.flatMap((one) => {
+    const { pointer, text } = one;
     const cleaned = cleanUntrustedText(text);
     // A tool's own words may name it, and what the whole is may name one that is an ordinary word ("an arm with a gripper").
-    const isTools = tools.some((tool) => pointer.startsWith(tool.at));
-    const others = tools.filter((tool) => !pointer.startsWith(tool.at) && (isTools || tool.name.includes("_"))).map((tool) => tool.name);
-    const read = plainly(
-      pointer.endsWith("/device/model") ? idWords(cleaned) : pointer.endsWith("/quantity") ? quantityWords(cleaned) : cleaned,
-    );
+    const isTools = own.some(({ at }) => pointer.startsWith(at));
+    const others = own.filter(({ at, name }) => !pointer.startsWith(at) && (isTools || name.includes("_"))).map(({ name }) => name);
+    const read = plainly(wordsOf({ ...one, text: cleaned }));
     return cleaned !== text || instructionLike(read, others) || givesOrder(read) ? [pointer] : [];
   });
 }

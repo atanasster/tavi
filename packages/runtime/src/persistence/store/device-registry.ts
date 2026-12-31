@@ -117,7 +117,7 @@ const unitOf = (row: UnitRow): WaitingUnit =>
     cable: cableOf(row),
     cameAt: row.came_at,
     seenAt: row.seen_at,
-    manifest: row.manifest_digest === null ? null : { digest: row.manifest_digest, at: row.manifest_at, held: row.manifest_text !== null },
+    manifest: row.manifest_digest === null ? null : { digest: row.manifest_digest, at: row.manifest_at },
   });
 
 const partOf = (row: Pick<ManifestRow, "part">): string | null => (row.part === "" ? null : row.part);
@@ -490,17 +490,13 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return this.units().find(({ cable }) => cable?.port === port);
   }
 
-  takeUnitManifest({ unitId, digest, text, now }: Parameters<DeviceRegistryPort["takeUnitManifest"]>[0]): boolean | undefined {
-    return this.#transaction(() => {
-      const unit = this.units().find(({ id }) => id === unitId);
-      if (unit === undefined) return undefined;
-      if (unit.manifest?.digest === digest && unit.manifest.held) return true;
-      const words = text ?? this.#manifestText(digest);
-      this.#db()
-        .prepare("UPDATE tavi_device_units SET manifest_digest = ?, manifest_text = ?, manifest_at = ? WHERE unit_id = ?")
-        .run(digest, words ?? null, now, unitId);
-      return words !== undefined;
-    });
+  takeUnitManifest({ unitId, digest, text, now }: Parameters<DeviceRegistryPort["takeUnitManifest"]>[0]): void {
+    this.#db()
+      .prepare(
+        `UPDATE tavi_device_units SET manifest_digest = ?, manifest_text = ?, manifest_at = ?
+         WHERE unit_id = ? AND manifest_digest IS NOT ?`,
+      )
+      .run(digest, text, now, unitId, digest);
   }
 
   unitManifest(unitId: string): string | undefined {

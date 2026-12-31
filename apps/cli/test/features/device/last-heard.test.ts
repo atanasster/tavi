@@ -1,4 +1,5 @@
-import type { DeviceManifest, DeviceRecord } from "@tavi/contracts";
+import { descriptionOf, type MadeDevice } from "@tavi/test-support";
+import type { DeviceRecord } from "@tavi/contracts";
 import type { LastReport } from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
 
@@ -43,12 +44,12 @@ const said = (part: string, kind: string, data: Record<string, unknown>, ageMs =
   ageMs,
   holds: true,
 });
-const asked = (last: readonly LastReport[], parts: readonly Part[] = [board("ear")], manifest?: object): AskedDevice => ({
+const asked = (last: readonly LastReport[], parts: readonly Part[] = [board("ear")], manifest?: MadeDevice): AskedDevice => ({
   device: { id: "greenhouse", handle: "greenhouse", name: "Greenhouse", area: null, parts: [...parts] },
   last,
-  approved: new Map(parts.map(({ part }) => [part, { manifest: 1, device: { model: part }, ...manifest } as DeviceManifest])),
+  approved: new Map(parts.map(({ part }) => [part, descriptionOf({ device: { model: part }, ...manifest })])),
 });
-const every = (max: number) => ({ readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel", everyS: { min: 1, max } }] });
+const every = (max: number) => ({ readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel", everyS: { min: 1, max } }] });
 
 describe("what a device last said", () => {
   it("has the last of each thing it told of itself and of what is before it", () => {
@@ -106,13 +107,13 @@ describe("what a device last said", () => {
   it("tells two readings of one quantity on one board apart by what its manifest calls them", () => {
     const declares = {
       readings: [
-        { id: "air.temp", quantity: "temperatureC", unit: "Cel" },
-        { id: "soil.temp", quantity: "temperatureC", unit: "Cel" },
+        { id: "air", quantity: "temperatureC", unit: "Cel" },
+        { id: "soil", quantity: "temperatureC", unit: "Cel" },
       ],
     };
     const of = (id: string, value: number) => said("ear", "device.reading", { reading: id, value });
-    expect(measuredLine([asked([of("air.temp", 24), of("soil.temp", 11)], undefined, declares)])).toMatch(
-      /: 24 °C \("air\.temp"\), 11 °C \("soil\.temp"\), now\.$/u,
+    expect(measuredLine([asked([of("air_temperature", 24), of("soil_temperature", 11)], undefined, declares)])).toMatch(
+      /: 24 °C \("air_temperature"\), 11 °C \("soil_temperature"\), now\.$/u,
     );
   });
 
@@ -263,7 +264,7 @@ describe("what the heartbeat is told of it", () => {
 
   it("is that one is missed of which nothing says when it was here, once its owner listened for as long as its person set", () => {
     const DAY = 24 * HOUR;
-    const comes = { manifest: 1, device: { model: "car" }, capabilities: { reach: { mode: "comes" } } } as DeviceManifest;
+    const comes = descriptionOf({ device: { model: "car" }, capabilities: { reach: { mode: "comes" } } });
     const car: AskedDevice = { ...asked([], []), approved: new Map([[null, comes]]) };
     const away = watched({ ...car, device: { ...car.device, missedAfterDays: 3 } as WatchedDevice["device"] });
     const after = (days: number) => looked(away, { heardSinceMs: undefined, startedMs: NOW - days * DAY });

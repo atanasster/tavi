@@ -1,6 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
 
-import { decodeLinkLine, encodeLinkLine, LinkServerMessageSchema, type LinkClientMessage, type LinkServerMessage } from "@tavi/contracts";
+import {
+  decodeLinkLine,
+  encodeLinkLine,
+  LinkServerWireSchema,
+  type LinkClientMessage,
+  type LinkClientWire,
+  type LinkServerMessage,
+} from "@tavi/contracts";
+
+import { boardSide } from "./link-board.js";
 
 /** The far end of a pseudo-terminal: what comes on stdin is what the board says, and what it is told goes to stdout. */
 const PTY = String.raw`
@@ -33,29 +42,33 @@ export interface PtyBoard {
   readonly unplug: () => void;
 }
 
-export async function ptyBoard(hello: readonly LinkClientMessage[]): Promise<PtyBoard> {
+/** One that is what the manifest `text` says, and sends that when it is asked. */
+export async function ptyBoard(hello: object, text: string): Promise<PtyBoard> {
   const child = spawn("python3", ["-c", PTY]);
   child.stdout.setEncoding("utf8");
   const path = await new Promise<string>((resolve) => child.stderr.once("data", (chunk: Buffer) => resolve(String(chunk).trim())));
   const messages: LinkServerMessage[] = [];
+  const side = boardSide(text);
   let seq = 0;
-  const send = (message: LinkClientMessage): void => void child.stdin.write(`${encodeLinkLine(++seq, message)}\n`);
+  const say = (message: object): void => void child.stdin.write(`${encodeLinkLine(++seq, message as LinkClientWire)}\n`);
   const begin = (): void => {
     seq = 0;
-    hello.forEach(send);
+    side.opening(hello).forEach(say);
   };
   let rest = "";
   child.stdout.on("data", (chunk: string) => {
     const lines = (rest + chunk).split("\n");
     rest = lines.pop() ?? "";
     for (const line of lines) {
-      const read = decodeLinkLine(line, LinkServerMessageSchema, 512);
+      const read = decodeLinkLine(line, LinkServerWireSchema, 512);
       if (!read.ok) throw new Error(`the board was sent a line it cannot read: ${line}`);
-      messages.push(read.message);
-      if (read.message.type === "ping") send({ type: "pong", n: read.message.n });
-      if (read.message.type === "error" && read.message.error === "order") begin();
+      const { message } = read;
+      messages.push(...side.fromWire(message));
+      if (message.type === "ping") say({ type: "pong", n: message.n });
+      if (message.type === "want") side.pieces(48).forEach(say);
+      if (message.type === "error" && message.error === "order") begin();
     }
   });
   begin();
-  return { path, messages, send, unplug: () => void child.kill() };
+  return { path, messages, send: (message) => say(side.toWire(message)), unplug: () => void child.kill() };
 }

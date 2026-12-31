@@ -4,63 +4,60 @@
  * the side a message comes from, `hub` being the server's name on the wire; a message is read by the other side.
  */
 
+import { createHash } from "node:crypto";
+
+import { BENCH, UNO } from "./sample-manifests.mjs";
+
 /** @type {readonly (readonly [name: string, from: "client" | "hub", message: Record<string, unknown>])[]} */
 const ACCEPTED = [
-  ["a camera's hello, pairing", "client", { type: "hello", link: 1, client: "hall-cam", class: "W", board: "xiao-esp32s3-sense", caps: 2, pair: "042917" }],
-  ["a Linux client's hello, paired", "client", { type: "hello", link: 1, client: "garage-pi", class: "L", board: "pi-zero-2-w", caps: 3, token: "3f".repeat(32) }],
-  ["a unit's hello, joining with a ticket", "client", { type: "hello", link: 1, client: "coach", class: "W", board: "esp32-s3", caps: 1, ticket: "7c".repeat(32), unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
-  ["a unit's hello, joined", "client", { type: "hello", link: 1, client: "coach", class: "L", board: "pi-zero-2-w", caps: 0, token: "3f".repeat(32), unit: { id: "0a".repeat(16), kind: "sealed", store: "encrypted" } }],
-  ["a unit's hello, paired with a code", "client", { type: "hello", link: 1, client: "coach", class: "W", board: "esp32-s3", caps: 0, pair: "042917", unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
-  ["a unit that asks to be added", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 80 }],
-  ["a unit that asks, bound to a value for a number", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 80, commit: "5c".repeat(32) }],
+  ["a camera's hello, pairing", "client", { type: "hello", link: 2, client: "hall-cam", class: "W", board: "xiao-esp32s3-sense", pair: "042917" }],
+  ["a Linux client's hello, paired", "client", { type: "hello", link: 2, client: "garage-pi", class: "L", board: "pi-zero-2-w", token: "3f".repeat(32) }],
+  ["a unit's hello, joining with a ticket", "client", { type: "hello", link: 2, client: "coach", class: "W", board: "esp32-s3", ticket: "7c".repeat(32), unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
+  ["a unit's hello, joined", "client", { type: "hello", link: 2, client: "coach", class: "L", board: "pi-zero-2-w", token: "3f".repeat(32), unit: { id: "0a".repeat(16), kind: "sealed", store: "encrypted" } }],
+  ["a unit's hello, paired with a code", "client", { type: "hello", link: 2, client: "coach", class: "W", board: "esp32-s3", pair: "042917", unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
+  ["a unit that asks to be added", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 80 }],
+  ["a unit that asks, bound to a value for a number", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 80, commit: "5c".repeat(32) }],
   ["the value it was bound to", "client", { type: "reveal", nonce: "a1".repeat(32) }],
-  ["a camera", "client", { type: "cap", cap: "camera", id: "cam0", width: 1600, height: 1200, fps: 5 }],
-  ["a microphone that cancels its own echo", "client", { type: "cap", cap: "audio.in", id: "mic", rate: 16000, echo: "board" }],
-  ["a microphone that leaves the echo to the room", "client", { type: "cap", cap: "audio.in", id: "mic", rate: 16000, echo: "none" }],
-  ["a speaker", "client", { type: "cap", cap: "audio.out", id: "spk", rate: 16000 }],
-  ["a wake word heard on the board", "client", { type: "cap", cap: "wake", word: "hey tavi" }],
-  ["a ranger looking ahead", "client", { type: "cap", cap: "sensor", id: "tof", family: "range", rateHz: 10, bearingDeg: 0, fieldDeg: 27 }],
-  ["a button", "client", { type: "cap", cap: "input", id: "b1", control: "button" }],
-  ["a button held to talk", "client", { type: "cap", cap: "input", id: "talk", control: "talk" }],
-  ["a mute switch", "client", { type: "cap", cap: "input", id: "mute", control: "mute" }],
-  ["cue lights with the confirm light", "client", { type: "cap", cap: "cue", confirm: true }],
-  ["a gateway for two", "client", { type: "cap", cap: "gateway", max: 2 }],
   ["a range reading", "client", { type: "sensor", part: "tof", ageMs: 12, reading: { type: "range", distanceMm: 812, status: "valid" } }],
   ["a radar's state from its OUT pin", "client", { type: "sensor", part: "radar", ageMs: 0, reading: { type: "gates", state: "moving" } }],
-  ["a reading its manifest declares", "client", { type: "reading", id: "soil", value: 31.5, ageMs: 40 }],
   ["a door its manifest declares, closed", "client", { type: "event", id: "hatch", ageMs: 0, data: { on: false } }],
-  ["an event with nothing more to say", "client", { type: "event", id: "b1", ageMs: 12 }],
   ["a list of its own, its first piece", "client", { type: "catalog", id: "poses", version: 3, n: 0, last: false, entries: [{ id: "wave", title: "Wave" }] }],
   ["a list's last piece, taught at the device", "client", { type: "catalog", id: "poses", version: 3, n: 1, last: true, entries: [{ id: "wave2", title: "Махане", version: 1 }] }],
   ["a list that holds nothing", "client", { type: "catalog", id: "poses", version: 4294967295, n: 0, last: true, entries: [] }],
   ["a list of faults, read an hour and a half ago", "client", { type: "faults", list: "stored", from: "7E8", ageS: 5400, n: 0, last: true, codes: ["P0420"] }],
   ["one of a device with no parts, that found none", "client", { type: "faults", list: "stored", ageS: 0, n: 0, last: true, codes: [] }],
-  ["the longest piece of one", "client", { type: "faults", list: "f".repeat(32), from: "A-Za-z0-9_.-0123", ageS: 4294967295, n: 0, last: false, codes: Array.from({ length: 16 }, (_, n) => `${"Z".repeat(14)}${String(n + 10)}`), more: false }],
-  ["its last piece, with more on the device", "client", { type: "faults", list: "f".repeat(32), from: "A-Za-z0-9_.-0123", ageS: 4294967295, n: 1, last: true, codes: ["B1A2F-1C"], more: true }],
-  ["a call of a tool its manifest declares", "hub", { type: "call", id: "c1", n: 1, tool: "pose", input: { name: "wave", speed: 0.5, hold: true }, ttlMs: 5000 }],
-  ["one with a list, and words", "hub", { type: "call", id: "c2", n: 4294967295, tool: "sort", input: { bins: ["red", "blue"], note: "щ \"a\\b\"" }, ttlMs: 1 }],
-  ["a call that takes nothing", "hub", { type: "call", id: "c3", n: 3, tool: "tare", input: {}, ttlMs: 5000 }],
+  ["the longest piece of one", "client", { type: "faults", list: "stored", from: "A-Za-z0-9_.-0123", ageS: 4294967295, n: 0, last: false, codes: Array.from({ length: 16 }, (_, n) => `${"Z".repeat(14)}${String(n + 10)}`), more: false }],
+  ["its last piece, with more on the device", "client", { type: "faults", list: "stored", from: "A-Za-z0-9_.-0123", ageS: 4294967295, n: 1, last: true, codes: ["B1A2F-1C"], more: true }],
+  ["a reading its manifest declares", "client", { type: "reading", id: "soil", value: 31, ageMs: 40 }],
+  ["a temperature, in hundredths", "client", { type: "reading", id: "temperature", value: -3.25, ageMs: 40 }],
+  ["one the standard has nothing for", "client", { type: "reading", id: "gas", value: 55.12, ageMs: 0 }],
+  ["a leak", "client", { type: "event", id: "sink", ageMs: 0, data: { on: true } }],
+  ["no smoke", "client", { type: "event", id: "alarm", ageMs: 0, data: { on: false } }],
+  ["carbon monoxide", "client", { type: "event", id: "alarm.co", ageMs: 0, data: { on: true } }],
+  ["a room with somebody in it", "client", { type: "event", id: "hall", ageMs: 5, data: { on: true } }],
+  ["a call of one of its commands", "hub", { type: "call", id: "c1", n: 1, tool: "pose", input: { name: "wave" }, ttlMs: 5000 }],
+  ["one with all that it takes", "hub", { type: "call", id: "c2", n: 4294967295, tool: "grip", input: { width_mm: 41, speed: 0.5, gently: true, mode: "firm", label: "red-1" }, ttlMs: 1 }],
+  ["a call that takes nothing", "hub", { type: "call", id: "c3", n: 3, tool: "sort_tray", input: {}, ttlMs: 5000 }],
   ["a call taken back", "hub", { type: "cancel", id: "c1" }],
-  ["a volume wanted", "hub", { type: "set", id: "volume", value: 40, n: 3 }],
-  ["a switch wanted off", "hub", { type: "set", id: "night_light", value: false, n: 4294967295 }],
-  ["one of a setting's values", "hub", { type: "set", id: "strength", value: "max", n: 0 }],
+  ["a volume wanted, as a level", "hub", { type: "set", id: "volume", value: 40, n: 3 }],
+  ["a switch wanted off", "hub", { type: "set", id: "status_light", value: false, n: 4294967295 }],
+  ["one of a setting's values", "hub", { type: "set", id: "answer_stays", value: "until_press", n: 0 }],
   ["a call taken", "client", { type: "accept", id: "c1" }],
   ["a call not taken", "client", { type: "accept", id: "c2", refused: "busy" }],
   ["half way", "client", { type: "progress", id: "c1", stage: "sorting", index: 2, of: 4, leftS: 30, pct: 50 }],
   ["a call done", "client", { type: "result", id: "c1", outcome: "done" }],
-  ["one done another way, and measured", "client", { type: "result", id: "c1", outcome: "done", output: { width_mm: 41.5, held: true }, applied: { speed: 0.3 }, verified: "measured" }],
-  ["one a person stopped", "client", { type: "result", id: "c1", outcome: "interrupted", reason: "person", latched: true }],
+  ["one done another way, and measured", "client", { type: "result", id: "c2", outcome: "done", output: { width_mm: 41.5, held: true }, applied: { speed: 0.3 }, verified: "measured" }],
+  ["one a person stopped", "client", { type: "result", id: "c3", outcome: "interrupted", reason: "person", latched: true }],
   ["a setting in force, of one nobody chose at the server", "client", { type: "applied", id: "volume", value: 60, status: "applied" }],
   ["one it took as near as it could", "client", { type: "applied", id: "volume", value: 80, status: "clamped", n: 3 }],
   ["one it did not take, and why", "client", { type: "applied", id: "volume", value: 60, status: "refused", reason: "not_now", n: 4 }],
-  ["one changed at the device", "client", { type: "applied", id: "night_light", value: true, status: "local", n: 4 }],
+  ["one changed at the device", "client", { type: "applied", id: "status_light", value: true, status: "local", n: 4 }],
   ["a press", "client", { type: "input", id: "b1", event: "press", ageMs: 4 }],
   ["a button let go", "client", { type: "input", id: "b1", event: "release", ageMs: 31, heldMs: 1840 }],
-  ["the mute switch on", "client", { type: "input", id: "mute", event: "on", ageMs: 0 }],
-  ["the mute switch off", "client", { type: "input", id: "mute", event: "off", ageMs: 1000 }],
+  ["the mute switch on", "client", { type: "input", id: "mic", event: "on", ageMs: 0 }],
+  ["the mute switch off", "client", { type: "input", id: "mic", event: "off", ageMs: 1000 }],
   ["health from an MCU", "client", { type: "health", uptime: 3600, rssi: -61, heapFree: 187000, tempC: 41.5 }],
   ["health from a board that knows only its uptime", "client", { type: "health", uptime: 12 }],
-  ["a battery of its own", "client", { type: "cap", cap: "battery" }],
   ["health from a board on its battery", "client", { type: "health", uptime: 900, rssi: -58, heapFree: 91000, batteryPct: 72, charging: false, batteryMv: 3910 }],
   ["health with a battery's level alone", "client", { type: "health", uptime: 30, batteryPct: 100 }],
   ["a pong", "client", { type: "pong", n: 7 }],
@@ -69,7 +66,7 @@ const ACCEPTED = [
   ["a wake heard", "client", { type: "wake", turn: 3, ageMs: 40 }],
   ["a turn's end", "client", { type: "turn", turn: 3, event: "end" }],
   ["a gateway's client's line", "client", { type: "sub", client: "uno", line: "1 1 input {\"id\":\"b1\",\"event\":\"press\",\"ageMs\":2}*0FC0" }],
-  ["a manifest's digest and size", "client", { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 8192 }],
+  ["which manifest it has", "client", { type: "has", digest: "5e".repeat(32), bytes: 8192 }],
   ["the manifest's last piece", "client", { type: "manifest", n: 7, text: "\"unit\":\"lx\"}]}", last: true }],
   ["a manifest the server has not seen", "hub", { type: "want", digest: "5e".repeat(32) }],
   ["what the household calls it", "hub", { type: "named", handle: "greenhouse", name: "Оранжерия", area: "Garden" }],
@@ -86,8 +83,8 @@ const ACCEPTED = [
   ["asked, and a person said no", "hub", { type: "asked", server: "4f2a9c0711d3e8b6", name: "Tavi 4F2A", refused: "declined" }],
   ["the root that is to take the old one's place", "hub", { type: "root", root: "MIIBdjCCAR2gAwIBAgIQ" }],
   ["a unit the household let go", "hub", { type: "released" }],
-  ["a capability refused for its class", "hub", { type: "refuse", id: "cam0", reason: "class" }],
-  ["welcome", "hub", { type: "welcome", room: "kitchen", hub: 1 }],
+  ["a part refused for its class", "hub", { type: "refuse", id: "cam0", reason: "class" }],
+  ["welcome", "hub", { type: "welcome", room: "kitchen", hub: 2 }],
   ["a fatal error", "hub", { type: "error", error: "token", fatal: true }],
   ["a ping", "hub", { type: "ping", n: 7 }],
   ["thinking, the confirm light off", "hub", { type: "cue", cue: "thinking", confirm: false }],
@@ -95,12 +92,9 @@ const ACCEPTED = [
   ["the stream at two a second", "hub", { type: "stream", camera: "cam0", fps: 2 }],
   ["listen", "hub", { type: "listen", on: true }],
   ["hush", "hub", { type: "hush" }],
-  ["a motion controller's tunnel", "client", { type: "cap", cap: "motion", id: "base" }],
-  ["a screen's tunnel", "client", { type: "cap", cap: "display", id: "face" }],
   ["a controller's line for the owner", "client", { type: "line", id: "base", text: "3 1 hello {\"version\":3}*1A2B" }],
   ["the owner's frame for a screen", "hub", { type: "line", id: "face", text: "{\"type\":\"beat\"}" }],
   ["the owner's end of a tunnel closed", "hub", { type: "closed", id: "face" }],
-  ["typed words", "client", { type: "cap", cap: "text" }],
   ["a question typed", "client", { type: "say", id: 1, text: "What time is it?", lang: "en" }],
   ["one in no language named, with a quote and a backslash", "client", { type: "say", id: 2, text: "say \"a\\b\"" }],
   ["512 bytes of Cyrillic", "client", { type: "say", id: 4294967295, text: "щ".repeat(256), lang: "bg" }],
@@ -113,9 +107,7 @@ const ACCEPTED = [
   ["a piece of 512 bytes, quoted and in Cyrillic", "hub", { type: "reply", id: 1, n: 1, text: " \"щщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщ", last: false }],
   ["a piece past the basic plane", "hub", { type: "reply", id: 1, n: 2, text: " 🙂", last: true }],
   ["a reply ended with no more words", "hub", { type: "reply", id: 1, n: 3, text: "", last: true }],
-  ["a clock to show", "client", { type: "cap", cap: "clock" }],
   ["the time in Sofia, in Bulgarian", "hub", { type: "clock", unix: 1798012282, offsetMin: 120, lang: "bg" }],
-  ["a brief to show", "client", { type: "cap", cap: "brief" }],
   ["a price that rose", "hub", { type: "brief", brief: { kind: "change", title: "Apple", value: "$273.40", change: "1.2%", up: true } }],
   ["a price that fell", "hub", { type: "brief", brief: { kind: "change", value: "$268.15", change: "0.8%", up: false } }],
   ["a figure and a note", "hub", { type: "brief", brief: { kind: "number", title: "Токио", value: "04:05", note: "четвъртък" } }],
@@ -127,18 +119,13 @@ const ACCEPTED = [
   ["a list of the longest things, the person's own", "hub", { type: "brief", brief: { kind: "list", title: "щ".repeat(16), items: ["щ".repeat(21) + "0", "щ".repeat(21) + "1", "щ".repeat(21) + "2", "щ".repeat(21) + "3", "щ".repeat(21) + "4", "щ".repeat(21) + "5"] }, private: true }],
   ["a list, and nothing private", "hub", { type: "brief", brief: { kind: "list", items: ["milk", "eggs"] } }],
   ["a choice", "hub", { type: "brief", brief: { kind: "choice", items: ["Коридор", "Кухня"] } }],
-  ["reminders to show", "client", { type: "cap", cap: "remind" }],
   ["a reminder due", "hub", { type: "remind", id: "Zk3_x-9QpL2a", text: "Call the \"old\" dentist", due: 1798012800 }],
   ["one of 80 letters", "hub", { type: "remind", id: "fire0001", text: "щ".repeat(80), due: 4294967295 }],
   ["a reminder done", "client", { type: "answer", id: "Zk3_x-9QpL2a", answer: "done" }],
   ["a reminder put off", "client", { type: "answer", id: "fire0001", answer: "later" }],
-  ["numbers to keep in view", "client", { type: "cap", cap: "live" }],
   ["a price of now, and one not read of late", "hub", { type: "live", numbers: [{ title: "Apple", value: "$273.40", change: "1.2%", up: true, state: "live", at: 1798038000 }, { title: "Bitcoin", value: "$98,214", state: "paused", at: 1798037520 }] }],
   ["four of the longest", "hub", { type: "live", numbers: [{ title: "щ".repeat(15) + "0", value: "€".repeat(12), change: "щщщщщщщщ", up: false, state: "late", at: 4294967295 }, { title: "щ".repeat(15) + "1", value: "€".repeat(12), change: "щщщщщщщщ", up: false, state: "closed", at: 4294967295 }, { title: "щ".repeat(15) + "2", value: "€".repeat(12), change: "щщщщщщщщ", up: false, state: "live", at: 4294967295 }, { title: "щ".repeat(15) + "3", value: "€".repeat(12), change: "щщщщщщщщ", up: false, state: "paused", at: 4294967295 }] }],
   ["nothing to keep in view", "hub", { type: "live", numbers: [] }],
-  ["pages for the home's sensors", "client", { type: "cap", cap: "home" }],
-  ["pages for sensors of any kind", "client", { type: "cap", cap: "home", any: true }],
-  ["pages for what the home draws and for lights", "client", { type: "cap", cap: "home", any: true, things: true }],
   ["what a home draws, and its lights", "hub", { type: "home", n: 0, of: 1, power: { watts: 1948, today: 4.21, usual: 3.8 }, draws: [{ name: "Radiator", watts: 1840 }, { name: "Хладилник", watts: 92 }], lightsIn: "Хол", lights: [{ id: 4294967295, name: "Таван", on: true, level: 60 }, { id: 7, name: "Лампион", on: false }, { id: 8, name: "Shelf" }] }],
   ["a home that gives to the grid, and is not known otherwise", "hub", { type: "home", n: 0, of: 1, power: { watts: -2400, today: -10000 } }],
   ["a meter that does not say it now", "hub", { type: "home", n: 0, of: 1, power: { watts: null } }],
@@ -173,7 +160,6 @@ const ACCEPTED = [
   ["a chart opened", "client", { type: "open", id: 7, room: "Спалня", reading: "humidity", ago: 0 }],
   ["the oldest day opened", "client", { type: "open", id: 4294967295, room: "Hall \"A\"", reading: "co2", ago: 29 }],
   ["a chart opened of what only its maker has a word for", "client", { type: "open", id: 8, room: "Balcony", reading: "of:soilMoisture", ago: 1 }],
-  ["a page for each thing it was asked for", "client", { type: "cap", cap: "pages", holds: 1 }],
   ["pages of a weather and a price", "hub", { type: "pages", n: 0, of: 1, pages: [{ id: 1, on: [{ id: 2, kind: "weather", title: "София", deep: 0 }] }, { id: 3, on: [{ id: 4, kind: "price", title: "Bitcoin", deep: 0 }] }], go: 3, rest: 1 }],
   ["no page any more", "hub", { type: "pages", n: 0, of: 1, pages: [] }],
   ["a page of three that has a name", "hub", { type: "pages", n: 1, of: 2, pages: [{ id: 65279, name: "Пътуване", on: [{ id: 7, kind: "weather", title: "Sofia", deep: 1 }, { id: 8, kind: "weather", title: "London", deep: 2 }, { id: 9, kind: "price", title: "Apple", deep: 2 }] }] }],
@@ -194,7 +180,6 @@ const ACCEPTED = [
   ["a thing on another page", "client", { type: "arrange", do: "move", thing: 9, page: 1 }],
   ["a thing in the place of another", "client", { type: "arrange", do: "swap", thing: 9, with: 7 }],
   ["an empty page that is up", "client", { type: "arrange", do: "new" }],
-  ["cards to show", "client", { type: "cap", cap: "card" }],
   ["a card that asks", "hub", { type: "card", id: "card-0001", card: "ask", title: "Add \"eggs\" to your to-dos", note: "After a web search", seconds: 60 }],
   ["one of the longest, that cannot be undone", "hub", { type: "card", id: "Zk3_x-9QpL2a", card: "careful", title: "щ".repeat(80), note: "щ".repeat(30), seconds: 600 }],
   ["what was done", "hub", { type: "card", id: "card-0002", card: "set", title: "Call Ana", note: "Today, 16:35", seconds: 8 }],
@@ -209,22 +194,21 @@ const ACCEPTED = [
 /** Refused as `malformed`, but for the one marked `version`. */
 /** @type {readonly (readonly [name: string, from: "client" | "hub", message: Record<string, unknown>, error?: string])[]} */
 const REFUSED = [
-  ["a hello with no link: the owner's own", "client", { type: "hello", client: "x", class: "S", board: "uno-r3", caps: 0 }],
-  ["a link this side does not speak", "client", { type: "hello", link: 2, client: "x", class: "S", board: "uno-r3", caps: 0 }, "version"],
-  ["a link this side does not speak, with a field this one has not", "client", { type: "hello", link: 2, client: "x", class: "S", board: "uno-r3", caps: 0, name: "x" }, "version"],
-  ["a token and a pairing code", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, token: "3f".repeat(32), pair: "123456" }],
-  ["a ticket and a token", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, token: "3f".repeat(32), ticket: "7c".repeat(32), unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
-  ["a ticket and a pairing code", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, pair: "123456", ticket: "7c".repeat(32), unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
-  ["a ticket with no unit", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, ticket: "7c".repeat(32) }],
-  ["a unit whose id is an address", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, token: "3f".repeat(32), unit: { id: "aabbccddeeff", kind: "bench", store: "open" } }],
-  ["a unit that does not say how it keeps things", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, token: "3f".repeat(32), unit: { id: "0a".repeat(16), kind: "bench" } }],
-  ["a class that is not one", "client", { type: "hello", link: 1, client: "x", class: "M", board: "uno-r3", caps: 0 }],
-  ["a name with a space", "client", { type: "hello", link: 1, client: "hall cam", class: "W", board: "x", caps: 0, pair: "123456" }],
-  ["a token in upper case", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, token: "3F".repeat(32) }],
-  ["a code of five digits", "client", { type: "hello", link: 1, client: "x", class: "W", board: "x", caps: 0, pair: "12345" }],
-  ["seventeen caps", "client", { type: "hello", link: 1, client: "x", class: "L", board: "x", caps: 17, token: "3f".repeat(32) }],
-  ["a maxLine under 128", "client", { type: "hello", link: 1, client: "x", class: "S", board: "x", caps: 0, maxLine: 64 }],
-  ["a field the hello does not name", "client", { type: "hello", link: 1, client: "x", class: "S", board: "x", caps: 0, name: "x" }],
+  ["a hello with no link: the owner's own", "client", { type: "hello", client: "x", class: "S", board: "uno-r3" }],
+  ["a link this side does not speak", "client", { type: "hello", link: 3, client: "x", class: "S", board: "uno-r3" }, "version"],
+  ["a link this side does not speak, with a field this one has not", "client", { type: "hello", link: 3, client: "x", class: "S", board: "uno-r3", name: "x" }, "version"],
+  ["a token and a pairing code", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", token: "3f".repeat(32), pair: "123456" }],
+  ["a ticket and a token", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", token: "3f".repeat(32), ticket: "7c".repeat(32), unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
+  ["a ticket and a pairing code", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", pair: "123456", ticket: "7c".repeat(32), unit: { id: "0a".repeat(16), kind: "bench", store: "open" } }],
+  ["a ticket with no unit", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", ticket: "7c".repeat(32) }],
+  ["a unit whose id is an address", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", token: "3f".repeat(32), unit: { id: "aabbccddeeff", kind: "bench", store: "open" } }],
+  ["a unit that does not say how it keeps things", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", token: "3f".repeat(32), unit: { id: "0a".repeat(16), kind: "bench" } }],
+  ["a class that is not one", "client", { type: "hello", link: 2, client: "x", class: "M", board: "uno-r3" }],
+  ["a name with a space", "client", { type: "hello", link: 2, client: "hall cam", class: "W", board: "x", pair: "123456" }],
+  ["a token in upper case", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", token: "3F".repeat(32) }],
+  ["a code of five digits", "client", { type: "hello", link: 2, client: "x", class: "W", board: "x", pair: "12345" }],
+  ["a maxLine under 128", "client", { type: "hello", link: 2, client: "x", class: "S", board: "x", maxLine: 64 }],
+  ["a field the hello does not name", "client", { type: "hello", link: 2, client: "x", class: "S", board: "x", name: "x" }],
   ["seventeen faults in one piece", "client", { type: "faults", list: "stored", ageS: 0, n: 0, last: true, codes: Array.from({ length: 17 }, (_, n) => `P${String(n)}`) }],
   ["a fault of seventeen characters, as a chassis number has", "client", { type: "faults", list: "stored", ageS: 0, n: 0, last: true, codes: ["1".repeat(17)] }],
   ["a fault in words", "client", { type: "faults", list: "stored", ageS: 0, n: 0, last: true, codes: ["engine is hot"] }],
@@ -234,42 +218,32 @@ const REFUSED = [
   ["faults of a part named in words", "client", { type: "faults", list: "stored", from: "the engine", ageS: 0, n: 0, last: true, codes: [] }],
   ["a piece of faults past the last there is", "client", { type: "faults", list: "stored", ageS: 0, n: 32, last: true, codes: [] }],
   ["faults with a place", "client", { type: "faults", list: "stored", ageS: 0, n: 0, last: true, codes: [], at: "home" }],
-  ["asking on a link this side does not speak", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 80 }, "version"],
+  ["asking on a link this side does not speak", "client", { type: "asks", link: 3, unit: "0a".repeat(16), port: 80 }, "version"],
   ["asking with no link", "client", { type: "asks", unit: "0a".repeat(16), port: 80 }],
-  ["asking under an address", "client", { type: "asks", link: 1, unit: "aabbccddeeff", port: 80 }],
-  ["asking to be called back nowhere", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 0 }],
-  ["asking to be called back past the last port", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 65536 }],
-  ["asking to be called back at another's address", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 80, address: "192.168.1.1" }],
-  ["asking with its code", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 80, code: "48151623" }],
-  ["asking, bound to half a value", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 80, commit: "5c".repeat(16) }],
-  ["asking, bound to a value in capitals", "client", { type: "asks", link: 1, unit: "0a".repeat(16), port: 80, commit: "5C".repeat(32) }],
+  ["asking under an address", "client", { type: "asks", link: 2, unit: "aabbccddeeff", port: 80 }],
+  ["asking to be called back nowhere", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 0 }],
+  ["asking to be called back past the last port", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 65536 }],
+  ["asking to be called back at another's address", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 80, address: "192.168.1.1" }],
+  ["asking with its code", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 80, code: "48151623" }],
+  ["asking, bound to half a value", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 80, commit: "5c".repeat(16) }],
+  ["asking, bound to a value in capitals", "client", { type: "asks", link: 2, unit: "0a".repeat(16), port: 80, commit: "5C".repeat(32) }],
   ["nothing said of what it was bound to", "client", { type: "reveal" }],
   ["a value that says its number", "client", { type: "reveal", nonce: "a1".repeat(32), number: "482193" }],
-  ["sound at 44.1 kHz", "client", { type: "cap", cap: "audio.in", id: "mic", rate: 44100, echo: "none" }],
-  ["a capability that is not one", "client", { type: "cap", cap: "relay", id: "r1" }],
-  ["a family that is not one", "client", { type: "cap", cap: "sensor", id: "x", family: "sound", rateHz: 1 }],
-  ["a sensor that never reports", "client", { type: "cap", cap: "sensor", id: "x", family: "range", rateHz: 0 }],
-  ["a camera's stream at 60", "client", { type: "cap", cap: "camera", id: "c", width: 640, height: 480, fps: 60 }],
   ["a reading with a negative age", "client", { type: "sensor", part: "tof", ageMs: -1, reading: { type: "range", distanceMm: 1, status: "valid" } }],
   ["an input that is neither a press nor a switch", "client", { type: "input", id: "b1", event: "hold", ageMs: 0 }],
   ["a button let go with no time held", "client", { type: "input", id: "b1", event: "release", ageMs: 0 }],
   ["a press with a time held", "client", { type: "input", id: "b1", event: "press", ageMs: 0, heldMs: 20 }],
-  ["health with no uptime", "client", { type: "health", rssi: -50 }],
   ["an RSSI above 0", "client", { type: "health", uptime: 1, rssi: 3 }],
   ["a battery over full", "client", { type: "health", uptime: 1, batteryPct: 101 }],
   ["charging with no level", "client", { type: "health", uptime: 1, charging: true }],
   ["a battery's voltage with no level", "client", { type: "health", uptime: 1, batteryMv: 3900 }],
-  ["a battery with a field", "client", { type: "cap", cap: "battery", id: "b" }],
   ["a type the link does not have", "client", { type: "decide", id: "b1" }],
-  ["a hub's message from a client", "client", { type: "welcome", room: "kitchen", hub: 1 }],
+  ["a hub's message from a client", "client", { type: "welcome", room: "kitchen", hub: 2 }],
   ["a cue the owner has not", "hub", { type: "cue", cue: "happy", confirm: false }],
   ["a stream at 31", "hub", { type: "stream", camera: "cam0", fps: 31 }],
   ["a refusal for no reason the link names", "hub", { type: "refuse", id: "cam0", reason: "nope" }],
-  ["a controller's own settings in the hello: the owner's line says them", "client", { type: "cap", cap: "motion", id: "base", deadmanMs: 300 }],
-  ["a screen's tunnel with no id", "client", { type: "cap", cap: "display" }],
   ["two lines in one", "client", { type: "line", id: "base", text: "3 1 stop {}*0000\n3 2 stop {}*0000" }],
   ["an empty line", "hub", { type: "line", id: "face", text: "" }],
-  ["typed words with a field", "client", { type: "cap", cap: "text", id: "t" }],
   ["nothing said", "client", { type: "say", id: 1, text: "" }],
   ["a gateway's line of 1,026 bytes in 513 letters", "client", { type: "sub", client: "uno", line: "ж".repeat(513) }],
   ["words with no id", "client", { type: "say", text: "hello" }],
@@ -281,9 +255,7 @@ const REFUSED = [
   ["an empty piece that is not the last", "hub", { type: "reply", id: 1, n: 0, text: "", last: false }],
   ["a piece over 512 bytes", "hub", { type: "reply", id: 1, n: 0, text: "щ".repeat(257), last: true }],
   ["a piece with a newline", "hub", { type: "reply", id: 1, n: 0, text: "one\ntwo", last: true }],
-  ["a clock with a field", "client", { type: "cap", cap: "clock", id: "c" }],
   ["a time zone past the last one", "hub", { type: "clock", unix: 1798012282, offsetMin: 841 }],
-  ["a brief with a field", "client", { type: "cap", cap: "brief", id: "b" }],
   ["asked, by nobody in particular", "hub", { type: "asked", name: "Our home" }],
   ["asked, by a server with no name", "hub", { type: "asked", server: "4f2a9c0711d3e8b6" }],
   ["asked, by a server whose id is short", "hub", { type: "asked", server: "4f2a", name: "Our home" }],
@@ -306,13 +278,11 @@ const REFUSED = [
   ["a list of seven", "hub", { type: "brief", brief: { kind: "list", items: ["a", "b", "c", "d", "e", "f", "g"] } }],
   ["a list with a number in it", "hub", { type: "brief", brief: { kind: "list", items: ["milk", 2] } }],
   ["a brief with a newline", "hub", { type: "brief", brief: { kind: "words", text: "one\ntwo" } }],
-  ["reminders with a field", "client", { type: "cap", cap: "remind", id: "r" }],
   ["a reminder of nothing", "hub", { type: "remind", id: "fire0001", text: "", due: 1 }],
   ["a reminder of 81 letters", "hub", { type: "remind", id: "fire0001", text: "щ".repeat(81), due: 1 }],
   ["a reminder on two lines", "hub", { type: "remind", id: "fire0001", text: "one\ntwo", due: 1 }],
   ["a reminder due at no time", "hub", { type: "remind", id: "fire0001", text: "Call Ana" }],
   ["a reminder that names itself badly", "hub", { type: "remind", id: "a b", text: "Call Ana", due: 1 }],
-  ["numbers in view with a field", "client", { type: "cap", cap: "live", id: "l" }],
   ["numbers in view that are not said", "hub", { type: "live" }],
   ["five numbers in view", "hub", { type: "live", numbers: Array(5).fill({ title: "Apple", value: "$1", state: "live", at: 1 }) }],
   ["a number in view of nothing", "hub", { type: "live", numbers: [{ title: "", value: "$1", state: "live", at: 1 }] }],
@@ -323,7 +293,6 @@ const REFUSED = [
   ["thirteen lights", "hub", { type: "home", n: 0, of: 1, lightsIn: "Hall", lights: Array.from({ length: 13 }, (_, n) => ({ id: n + 1, name: "Ceiling", on: true })) }],
   ["a light switched to nothing", "client", { type: "switch", light: 7 }],
   ["no light switched", "client", { type: "switch", light: 0, on: true }],
-  ["pages for lights, or not", "client", { type: "cap", cap: "home", things: false }],
   ["a home's piece past its last", "hub", { type: "home", n: 1, of: 1 }],
   ["a home that keeps what is not a reading", "hub", { type: "home", n: 0, of: 1, kept: ["doors"] }],
   ["a home that is comfortable from warm to cold", "hub", { type: "home", n: 0, of: 1, comfortable: { temperature: [24, 19] } }],
@@ -340,7 +309,6 @@ const REFUSED = [
   ["a reading by four digits after the point", "hub", { type: "home", n: 0, of: 1, rooms: [{ name: "Cellar", picture: "room", others: [{ reading: "of:gasResistance", now: 1, digits: 4 }] }] }],
   ["a reading in more digits than a board holds", "hub", { type: "home", n: 0, of: 1, rooms: [{ name: "Cellar", picture: "room", others: [{ reading: "of:gasResistance", now: 129000, digits: 0 }] }] }],
   ["a room that is not outside", "hub", { type: "home", n: 0, of: 1, rooms: [{ name: "Cellar", picture: "room", outside: false }] }],
-  ["pages for sensors of any kind, or not", "client", { type: "cap", cap: "home", any: false }],
   ["a day in short of a step too few", "hub", { type: "spark", room: "Kitchen", reading: "temperature", day: Array(47).fill(200) }],
   ["a day in short of no room", "hub", { type: "spark", reading: "temperature", day: Array(48).fill(200) }],
   ["a page that there is none of", "hub", { type: "page", page: "attic" }],
@@ -371,8 +339,6 @@ const REFUSED = [
   ["an alarm never said to be heard", "hub", { type: "home", n: 0, of: 1, alarms: [{ name: "Sink", is: "water", state: "fine" }] }],
   ["an alarm of a kind the link does not name", "hub", { type: "home", n: 0, of: 1, alarms: [{ name: "Sink", is: "gas", state: "fine", heard: 1 }] }],
   ["thirteen rooms", "hub", { type: "home", n: 0, of: 1, rooms: Array(13).fill({ name: "Room", picture: "room" }) }],
-  ["pages with room for none", "client", { type: "cap", cap: "pages", holds: 0 }],
-  ["pages with room for seven", "client", { type: "cap", cap: "pages", holds: 7 }],
   ["a page of nothing", "hub", { type: "pages", n: 0, of: 1, pages: [{ id: 1, on: [] }] }],
   ["seven pages", "hub", { type: "pages", n: 0, of: 1, pages: Array.from({ length: 7 }, (_, n) => ({ id: n + 1, on: [{ id: n + 11, kind: "price", title: "x", deep: 0 }] })) }],
   ["a page numbered as a board's own", "hub", { type: "pages", n: 0, of: 1, pages: [{ id: 65280, on: [{ id: 2, kind: "price", title: "x", deep: 0 }] }] }],
@@ -397,9 +363,8 @@ const REFUSED = [
   ["one in a state the link does not name", "hub", { type: "live", numbers: [{ title: "Apple", value: "$1", state: "open", at: 1 }] }],
   ["one of no time", "hub", { type: "live", numbers: [{ title: "Apple", value: "$1", state: "live" }] }],
   ["a number in view that is only words", "hub", { type: "live", numbers: ["Apple"] }],
-  ["cards with a field", "client", { type: "cap", cap: "card", id: "c" }],
-  ["a manifest too long to take", "client", { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 8193 }],
-  ["a manifest named by half a digest", "client", { type: "cap", cap: "manifest", digest: "5e".repeat(16), bytes: 100 }],
+  ["a manifest too long to take", "client", { type: "has", digest: "5e".repeat(32), bytes: 8193 }],
+  ["a manifest named by half a digest", "client", { type: "has", digest: "5e".repeat(16), bytes: 100 }],
   ["a manifest's piece with nothing in it", "client", { type: "manifest", n: 0, text: "", last: true }],
   ["a name with no handle", "hub", { type: "named", name: "Greenhouse" }],
   ["a peer of no handle's form", "hub", { type: "peers", n: 0, last: true, handle: "The rover", takes: [] }],
@@ -423,12 +388,9 @@ const REFUSED = [
 
 /** @type {readonly (readonly [name: string, from: "client" | "hub", seq: number, message: { type: string } & Record<string, unknown>])[]} */
 const SERIAL = [
-  ["a Uno's hello", "client", 1, { type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 4, maxLine: 128 }],
-  ["its ranger", "client", 2, { type: "cap", cap: "sensor", id: "tof", family: "range", rateHz: 10 }],
-  ["its radar's OUT pin", "client", 3, { type: "cap", cap: "sensor", id: "radar", family: "presence", rateHz: 5 }],
-  ["its button", "client", 4, { type: "cap", cap: "input", id: "b1", control: "button" }],
-  ["its light", "client", 5, { type: "cap", cap: "cue", confirm: false }],
-  ["welcome", "hub", 1, { type: "welcome", room: "garage", hub: 1 }],
+  ["a Uno's hello", "client", 1, { type: "hello", link: 2, client: "uno", class: "S", board: "uno-r3", maxLine: 128 }],
+  ["what it is", "client", 2, undefined],
+  ["welcome", "hub", 1, { type: "welcome", room: "garage", hub: 2 }],
   ["a range reading", "client", 6, { type: "sensor", part: "tof", ageMs: 3, reading: { type: "range", distanceMm: 812, status: "valid" } }],
   ["a press", "client", 7, { type: "input", id: "b1", event: "press", ageMs: 2 }],
   ["the button let go", "client", 8, { type: "input", id: "b1", event: "release", ageMs: 2, heldMs: 412 }],
@@ -440,33 +402,108 @@ const SERIAL = [
 ];
 /** Refused lines a frame cannot make: [name, line without its checksum, error, the number it names, its checksum when it is not the right one]. */
 const REFUSED_LINES = [
-  ["a checksum that does not match", '1 9 pong {"n":1}', "checksum", null, "*0000"],
-  ["no checksum", '1 9 pong {"n":1}', "malformed", null, ""],
-  ["the link's version 2", '2 9 pong {"n":1}', "version", 9],
+  ["a checksum that does not match", '2 9 pong {"n":1}', "checksum", null, "*0000"],
+  ["no checksum", '2 9 pong {"n":1}', "malformed", null, ""],
+  ["the link's version 1", '1 9 pong {"n":1}', "version", 9],
   ["version 0", '0 9 pong {"n":1}', "version", 9],
-  ["a type in capitals", '1 9 Pong {"n":1}', "malformed", null],
-  ["fields that are not an object", "1 9 pong [1]", "malformed", null],
-  ["a type the link has not", '1 9 goal {"n":1}', "malformed", 9],
-  ["the owner's own hello, which names no link", "1 1 hello {}", "malformed", 1],
-  ["the link's version 2, with fields that are no JSON", "2 9 pong {bad}", "version", 9],
-  ["fields that name another type", '1 9 pong {"type":"wake","n":1}', "malformed", 9],
-  ["a number past 32 bits", '1 4294967296 pong {"n":1}', "malformed", null],
-  ["a field out of range", '1 9 health {"uptime":1,"rssi":5}', "malformed", 9],
+  ["a type in capitals", '2 9 Pong {"n":1}', "malformed", null],
+  ["fields that are not an object", "2 9 pong [1]", "malformed", null],
+  ["a type the link has not", '2 9 goal {"n":1}', "malformed", 9],
+  ["the owner's own hello, which names no link", "2 1 hello {}", "malformed", 1],
+  ["the link's version 1, with fields that are no JSON", "1 9 pong {bad}", "version", 9],
+  ["fields that name another type", '2 9 pong {"type":"wake","n":1}', "malformed", 9],
+  ["a number past 32 bits", '2 4294967296 pong {"n":1}', "malformed", null],
+  ["a field out of range", '2 9 pong {"n":-1}', "malformed", 9],
+];
+
+/** What says nothing: a value, an event, a setting and a command of elements this manifest has not. */
+const PASSED = [
+  ["a value of a part that there is not", "client", { type: "report", v: { "31/1026/0": 2150 }, ageMs: 4 }],
+  ["one of a cluster that its part has not", "client", { type: "report", v: { "10/1029/0": 4800 }, ageMs: 4 }],
+  ["an event of tomorrow", "client", { type: "event", p: "6/59/200", v: { 0: 1 }, ageMs: 0 }],
+  ["a setting in force that it does not declare", "client", { type: "applied", p: "10/1026/0", v: 1, status: "applied" }],
+  ["a value wanted of what is only measured", "hub", { type: "set", p: "10/1026/0", v: 2150, n: 4 }],
+  ["a command that it has not", "hub", { type: "call", p: "8/6/2", ttlMs: 500 }],
+];
+/** Refused as `malformed` by its form, whatever the manifest. */
+const REFUSED_PATHS = [
+  ["values of no time", "client", { type: "report", v: { "10/1026/0": 2150 } }],
+  ["a path of two numbers", "client", { type: "report", v: { "10/1026": 2150 }, ageMs: 4 }],
+  ["a path by names", "client", { type: "report", v: { "air/TemperatureMeasurement/MeasuredValue": 2150 }, ageMs: 4 }],
+  ["a value with a field beside it", "client", { type: "report", v: { "10/1026/0": 2150 }, ageMs: 4, id: "temperature" }],
+  ["a call with a field by its name", "hub", { type: "call", p: "16/4294048775/0", v: { name: "wave" }, id: "c1", n: 1, ttlMs: 5000 }],
+  ["a call with no life", "hub", { type: "call", p: "16/4294048775/0", v: { 0: "wave" }, id: "c1", n: 1, ttlMs: 0 }],
+];
+/** Refused as `malformed` by what the manifest says of the element: the form is right. */
+const REFUSED_BY_MANIFEST = [
+  ["a value that is a word", "client", { type: "report", v: { "10/1026/0": "warm" }, ageMs: 4 }],
+  ["soil wetter than water", "client", { type: "report", v: { "9/1072/1": 101 }, ageMs: 4 }],
+  ["a door that is neither", "client", { type: "report", v: { "12/69/0": 1 }, ageMs: 4 }],
+  ["a button let go with no time held", "client", { type: "event", p: "6/59/3", v: { 0: 1 }, ageMs: 0 }],
+  ["nothing said", "client", { type: "event", p: "18/4294048773/0", v: { 0: 1, 1: "" }, ageMs: 0 }],
+  ["an RSSI above 0", "client", { type: "report", v: { "0/4294048769/2": 3 }, ageMs: 0 }],
+  ["a battery over full", "client", { type: "report", v: { "0/47/12": 201 }, ageMs: 0 }],
+  ["a volume over the top", "hub", { type: "set", p: "2/8/0", v: 255, n: 4 }],
+  ["one of a setting's values by its name", "hub", { type: "set", p: "18/4294048773/5", v: "s10", n: 4 }],
+  ["a cue the owner has not", "hub", { type: "call", p: "8/4294048778/0", v: { 0: 99, 1: false } }],
+  ["a stream at 31", "hub", { type: "call", p: "3/4294048774/1", v: { 0: 31 } }],
 ];
 
 const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-export function linkMessageVectors() {
-  return {
-    accept: ACCEPTED.map(([name, from, message]) => ({ name, from, message })),
-    refuse: REFUSED.map(([name, from, message, error = "malformed"]) => ({ name, from, message, error })),
-  };
+/** The two ends of a link to the device whose manifest this is, each with its own memory of the calls under way. */
+export function linkEnds({ canonicalJson, linkDevice, readDeviceManifest }, manifest) {
+  const bytes = new TextEncoder().encode(canonicalJson(manifest));
+  const read = readDeviceManifest(bytes);
+  if (!read.ok) throw new Error(`${read.error} ${read.at ?? ""} ${read.why ?? ""}`);
+  const claim = { digest: "5e".repeat(32), bytes: bytes.length };
+  return { server: linkDevice(claim, read.description), client: linkDevice(claim, read.description) };
+}
+/** Each message as it goes over the wire, and, of one that goes by numbers there, what it `means` by its names. */
+function onTheWire(ends, from, message) {
+  const wire = from === "hub" ? ends.server.server.send(message) : ends.client.client.send(message);
+  // The other end has read it before the next is written: it knows what a call was of.
+  if (from === "hub") ends.client.server.read(wire);
+  else ends.server.client.read(wire);
+  return JSON.stringify(wire) === JSON.stringify(message) ? { message } : { message: wire, means: message };
 }
 
-/** The serial lines, written by `codec` (the link's own). */
-export function linkLineVectors({ encodeLinkLine, motionChecksum, LINK_MIN_LINE }) {
+/** The messages, each way, of the device whose manifest is `manifest`. */
+export function linkMessageVectors(contracts) {
+  const ends = linkEnds(contracts, BENCH);
   return {
-    frames: SERIAL.map(([name, from, seq, message]) => ({ name, from, seq, message, line: encodeLinkLine(seq, message) })),
+    manifest: BENCH,
+    accept: ACCEPTED.map(([name, from, message]) => ({ name, from, ...onTheWire(ends, from, message) })),
+    pass: PASSED.map(([name, from, message]) => ({ name, from, message })),
+    refuse: [
+      ...[...REFUSED.filter(([, , message]) => !BY_NAME.has(message.type)), ...REFUSED_PATHS].map(
+        ([name, from, message, error = "malformed"]) => ({ name, from, message, error }),
+      ),
+      ...REFUSED_BY_MANIFEST.map(([name, from, message]) => ({ name, from, message, error: "malformed", by: "manifest" })),
+    ],
+  };
+}
+/** The messages that go by names inside, and by numbers over the wire. */
+const BY_NAME = new Set([
+  ...["reading", "event", "faults", "catalog", "applied", "result", "input", "health", "leaving", "wake", "turn", "say", "answer"],
+  ...["open", "switch", "seen", "arrange", "named", "cue", "look", "stream", "listen", "hush", "call", "set", "clock", "remind", "card"],
+]);
+/** What is refused by its names, once it is read. */
+export const linkNamedRefusals = () =>
+  REFUSED.filter(([, , message]) => BY_NAME.has(message.type)).map(([name, from, message]) => ({ name, from, message }));
+
+/** The serial lines, written by `codec` (the link's own). */
+export function linkLineVectors(contracts) {
+  const { canonicalJson, encodeLinkLine, motionChecksum, LINK_MIN_LINE } = contracts;
+  const ends = linkEnds(contracts, UNO);
+  const text = canonicalJson(UNO);
+  const has = { type: "has", digest: createHash("sha256").update(text).digest("hex"), bytes: Buffer.byteLength(text) };
+  return {
+    manifest: UNO,
+    frames: SERIAL.map(([name, from, seq, said = has]) => {
+      const wire = onTheWire(ends, from, said);
+      return { name, from, seq, ...wire, line: encodeLinkLine(seq, wire.message) };
+    }),
     refused: REFUSED_LINES.map(([name, body, error, seq, end = `*${motionChecksum(body)}`]) => ({ name, line: `${body}${end}`, error, seq })),
     dropped: [
       {
@@ -485,7 +522,7 @@ export function linkLineVectors({ encodeLinkLine, motionChecksum, LINK_MIN_LINE 
 }
 
 /** The binary frames' headers, written by `codec`, and what a payload may be. */
-export function linkHeaderVectors({ encodeLinkFrame, LINK_CHANNELS, LINK_HEADER_BYTES, LINK_JPEG_MAX_BYTES, LINK_SOUND_MAX_BYTES }) {
+export function linkHeaderVectors({ encodeLinkFrame, LINK_CHANNELS, LINK_VERSION, LINK_HEADER_BYTES, LINK_JPEG_MAX_BYTES, LINK_SOUND_MAX_BYTES }) {
   const accept = [
     ["a still for look 41, taken 180 ms ago", { channel: "still", slot: 0, last: false, tick: 12, ageMs: 180, ref: 41 }],
     ["a frame of the small stream", { channel: "stream", slot: 0, last: false, tick: 4294967295, ageMs: 30, ref: 0 }],
@@ -496,7 +533,7 @@ export function linkHeaderVectors({ encodeLinkFrame, LINK_CHANNELS, LINK_HEADER_
     return {
       name,
       header: hex(encodeLinkFrame(header, new Uint8Array())),
-      fields: { version: 1, channel, slot, flags: last ? 1 : 0, tick, ageMs, ref },
+      fields: { version: LINK_VERSION, channel, slot, flags: last ? 1 : 0, tick, ageMs, ref },
     };
   });
   const rest = "00".repeat(12);
@@ -505,11 +542,11 @@ export function linkHeaderVectors({ encodeLinkFrame, LINK_CHANNELS, LINK_HEADER_
     channels: LINK_CHANNELS,
     accept,
     refuse: [
-      { name: "version 2", header: `02010000${rest}`, error: "version" },
-      { name: "channel 0", header: `01000000${rest}`, error: "channel" },
-      { name: "channel 5", header: `01050000${rest}`, error: "channel" },
-      { name: "a flag the link does not name", header: `01030002${rest}`, error: "flags" },
-      { name: "fifteen bytes", header: `01010000${rest.slice(2)}`, error: "short" },
+      { name: "version 1", header: `01010000${rest}`, error: "version" },
+      { name: "channel 0", header: `02000000${rest}`, error: "channel" },
+      { name: "channel 5", header: `02050000${rest}`, error: "channel" },
+      { name: "a flag the link does not name", header: `02030002${rest}`, error: "flags" },
+      { name: "fifteen bytes", header: `02010000${rest.slice(2)}`, error: "short" },
     ],
     // A payload is given as hex, or by its length (`bytes`): a JPEG's start and zeros, or silence.
     payloads: {

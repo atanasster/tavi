@@ -1,10 +1,9 @@
 import {
   comesAndGoes,
-  keyedError,
-  manifestBodies,
   TaviError,
   manifestState,
   readDeviceManifest,
+  type DeviceDescription,
   type DeviceManifest,
   type DeviceManifestClaim,
   type DeviceManifestRecord,
@@ -15,18 +14,16 @@ import {
   type HardwareManifest,
   type HardwareManifestReview,
   type WaitingUnit,
-  UNIT_SHOWN,
 } from "@tavi/contracts";
 import { isRecord } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
-import { cleanUntrustedText, cleanUntrustedValue, manifestFlags, manifestTexts, untrustedLine } from "@tavi/runtime";
+import { cleanUntrustedText, cleanUntrustedValue, manifestFlags, untrustedLine } from "@tavi/runtime";
 
 import { definitionDiff } from "../../shared/definition-diff.js";
 import { confirmsInForce } from "./declared.js";
-import { settingsIn } from "./declared-settings.js";
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
-import { buttonIds, confirmButtons } from "./manifest-text.js";
+import { buttonsOf, capabilityNames, confirmButtons } from "./manifest-text.js";
 
 /**
  * The manifests of the devices served by name: taken from a device as it sends them, and shown to the person who
@@ -72,70 +69,26 @@ export async function standingOf(
 
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-function whyNoManifest(text: string): string | undefined {
-  const read = readDeviceManifest(bytesOf(text));
-  if (read.ok) return undefined;
-  return `${read.error}${read.at === undefined || read.at === "" ? "" : ` at ${untrustedLine(read.at, 160)}`}`;
-}
-
 /** Why `text` is no manifest, if it is none, in a line for whoever sent it. */
 function manifestRefusal(text: string): string | undefined {
-  const why = whyNoManifest(text);
-  return why === undefined ? undefined : `the manifest is refused: ${why}; tavi device check-manifest says why`;
+  const read = readDeviceManifest(bytesOf(text));
+  return read.ok ? undefined : `the manifest is refused: ${refusedAt(read)}; tavi device check-manifest says why`;
 }
+/** Why a manifest is refused, and where in it. */
+export const refusedAt = ({ error, at }: { readonly error: string; readonly at?: string | undefined }): string =>
+  at === undefined || at === "" ? error : `${error} at ${untrustedLine(at, 160)}`;
 
-/**
- * Takes the manifest of a board that cannot send its own, from the person who has it: the one the board names, when it
- * has said which that is.
- */
-export async function takeHandedManifest(
-  registry: Pick<DeviceRegistry, "describe" | "named">,
-  id: string,
-  board: string,
-  text: string,
-): Promise<DeviceRecord> {
-  const refusal = manifestRefusal(text);
-  if (refusal !== undefined) throw new TaviError("INVALID_INPUT", refusal);
-  const names = registry.named(id).find(({ part }) => part === board)?.digest;
-  if (names !== undefined) checkNamed(board, names, text);
-  return await registry.describe(id, board, text);
-}
-
-/** As `takeHandedManifest`, of a unit that waits. */
-export async function takeHandedUnitManifest(
-  registry: Pick<DeviceRegistry, "describeUnit" | "units">,
-  unitId: string,
-  text: string,
-): Promise<void> {
-  const why = whyNoManifest(text);
-  if (why !== undefined) throw keyedError("INVALID_INPUT", "error.hardware.notDescription", { why });
-  const unit = (await registry.units()).find(({ id }) => id === unitId);
-  const shown = unitId.slice(0, UNIT_SHOWN);
-  if (unit === undefined) throw keyedError("NOT_FOUND", "error.hardware.noUnit", { unit: shown });
-  if (unit.manifest === null) throw keyedError("CONFLICT", "error.hardware.namesNone", { unit: shown });
-  checkNamed(unit.client, unit.manifest.digest, text);
-  await registry.describeUnit(unitId, unit.manifest.digest, text);
-}
-
-/** Refuses a text that is not the manifest `board` names. */
-function checkNamed(board: string, names: string, text: string): void {
-  const given = sha256Hex(text);
-  if (names !== given)
-    throw keyedError("CONFLICT", "error.hardware.otherManifest", { board, names: names.slice(0, 12), given: given.slice(0, 12) });
-}
-
-/** Takes the manifest a unit that waits says it has, and its text once it sent that. False while nobody has the text. */
+/** Keeps what a unit that waits says it is. */
 export async function takeUnitManifest(
   registry: Pick<DeviceRegistry, "describeUnit">,
   unitId: string,
   digest: string,
-  text: string | undefined,
-): Promise<boolean> {
-  const refusal = text === undefined ? undefined : manifestRefusal(text);
+  text: string,
+): Promise<void> {
+  const refusal = manifestRefusal(text);
   if (refusal !== undefined) throw new TaviError("INVALID_INPUT", refusal);
-  if (text !== undefined && sha256Hex(text) !== digest) throw new TaviError("INVALID_INPUT", "the manifest is not the one of its digest");
-  // One that waits no more is asked for nothing.
-  return (await registry.describeUnit(unitId, digest, text)) ?? true;
+  if (sha256Hex(text) !== digest) throw new TaviError("INVALID_INPUT", "the manifest is not the one of its digest");
+  await registry.describeUnit(unitId, digest, text);
 }
 
 /** What a unit that waits says it is, as a person looks at it before they say what it is to be. */
@@ -143,7 +96,7 @@ export async function unitReview(
   registry: Pick<DeviceRegistry, "list" | "unitManifest">,
   { id, manifest }: WaitingUnit,
 ): Promise<HardwareManifestReview | undefined> {
-  if (manifest === null || !manifest.held) return undefined;
+  if (manifest === null) return undefined;
   const text = (await registry.unitManifest(id)) ?? null;
   const { digest, at } = manifest;
   // As the first description of a device that is none yet.
@@ -175,29 +128,30 @@ export async function takeManifest(
  * The manifest in `text`, which was one when it was kept: a later release may read it more strictly. It is the one of
  * `digest` or none: the device may send another between two reads.
  */
-function readKept(text: string | null | undefined, digest: string | undefined): DeviceManifest | undefined {
+function readKept(text: string | null | undefined, digest: string | undefined): KeptManifest | undefined {
   if (text == null || sha256Hex(text) !== digest) return undefined;
   const read = readDeviceManifest(bytesOf(text));
-  return read.ok ? read.manifest : undefined;
+  return read.ok ? { manifest: read.manifest, description: read.description } : undefined;
+}
+interface KeptManifest {
+  readonly manifest: DeviceManifest;
+  readonly description: DeviceDescription;
 }
 
-/** What a manifest declares, its parts' included, by name alone. */
-function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["declares"]> {
-  const bodies = manifestBodies(manifest);
-  const kinds = bodies.flatMap(({ capabilities }) =>
-    Object.entries(capabilities ?? {}).flatMap(([kind, value]) => (value === undefined ? [] : [kind])),
-  );
+/** What a manifest declares, by name alone. */
+export function declared(description: DeviceDescription): NonNullable<HardwareManifest["declares"]> {
+  const { device, readings, events, tools, settings, faults } = description;
   return {
-    device: cleanUntrustedValue(manifest.device) as DeviceManifest["device"],
-    capabilities: [...new Set(kinds)],
-    readings: bodies.flatMap(({ readings }) => (readings ?? []).map(({ id }) => id)),
-    events: bodies.flatMap(({ events }) => (events ?? []).map(({ id }) => id)),
-    tools: bodies.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name)),
-    settings: settingsIn(manifest).map(({ setting }) => setting.id),
-    faults: (manifest.faults ?? []).map(({ id }) => id),
-    buttons: bodies.flatMap(({ capabilities }) => buttonIds(capabilities)),
-    confirms: bodies.flatMap(({ capabilities }) => confirmButtons(capabilities)),
-    ...(comesAndGoes(manifest) ? { comes: true } : {}),
+    device: cleanUntrustedValue(device) as DeviceDescription["device"],
+    capabilities: [...capabilityNames(description)],
+    readings: readings.map(({ id }) => id),
+    events: events.map(({ id }) => id),
+    tools: tools.map(({ name }) => name),
+    settings: settings.map(({ id }) => id),
+    faults: faults.map(({ id }) => id),
+    buttons: [...buttonsOf(description)],
+    confirms: [...confirmButtons(description)],
+    ...(comesAndGoes(description) ? { comes: true } : {}),
   };
 }
 
@@ -220,7 +174,7 @@ export async function manifestsOf(
         digest: shown.digest,
         sentAt: shown.at,
         approvedAt: kept.approved?.at ?? null,
-        ...(manifest === undefined ? {} : { declares: declared(manifest) }),
+        ...(manifest === undefined ? {} : { declares: declared(manifest.description) }),
       },
     ];
   });
@@ -242,10 +196,14 @@ function nameIn(item: unknown): string | undefined {
   return typeof name === "string" ? name : undefined;
 }
 
-/** Every text of its maker's, and where it is, as the changes say it: `tools.pose.description`. */
-function textsOf(manifest: DeviceManifest): HardwareManifestReview["texts"] {
-  const flags = new Set(manifestFlags(manifest));
-  return manifestTexts(manifest).map(({ pointer, text }) => {
+/**
+ * Every text of its maker's, and where it is, as the changes say it: `parts.pump.says`. A unit or a model's id is no
+ * sentence to be read: it is among them only where it reads like an order.
+ */
+function textsOf({ manifest, description }: KeptManifest): HardwareManifestReview["texts"] {
+  const flags = new Set(manifestFlags(description));
+  const read = description.texts.filter(({ pointer, token }) => token === undefined || flags.has(pointer));
+  return read.map(({ pointer, text }) => {
     let within: unknown = manifest;
     const at = pointer
       .split("/")
@@ -275,10 +233,10 @@ export async function manifestReviews(
     return {
       ...one,
       texts: manifest === undefined ? [] : textsOf(manifest),
-      ...(manifest === undefined ? {} : { manifest: cleanUntrustedValue(manifest) as Record<string, unknown> }),
+      ...(manifest === undefined ? {} : { manifest: cleanUntrustedValue(manifest.manifest) as Record<string, unknown> }),
       ...(one.state !== "changed" || approved === undefined || manifest === undefined
         ? {}
-        : { changes: definitionDiff(byName(approved), byName(manifest)) }),
+        : { changes: definitionDiff(byName(approved.manifest), byName(manifest.manifest)) }),
       alsoOn,
     };
   });

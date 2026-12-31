@@ -1,19 +1,19 @@
-import { canonicalJson, HOME_ROOMS_MAX, type DeviceRecord, type HardwarePayload, type HomePlaces } from "@tavi/contracts";
+import { manifestText } from "@tavi/test-support";
+import { HOME_ROOMS_MAX, type DeviceRecord, type HardwarePayload, type HomePlaces } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { homeWatches } from "../../../src/features/device/home-watches.js";
 import type { StateNow } from "../../../src/features/sensor/states.js";
 
 const AT = Date.parse("2026-12-28T10:00:00.000Z");
-const HATCH = {
-  manifest: 1,
+const HATCH = manifestText({
   device: { model: "made-up" },
   events: [
     { id: "floor", kind: "safety.water" },
     { id: "hatch", kind: "contact.door" },
     { id: "who", kind: "presence.room" },
   ],
-};
+});
 type Place = Omit<Extract<HardwarePayload, { action: "place" }>, "action" | "id">;
 
 /** A device of `boards`, each the same, in a home that is held by hand. */
@@ -29,7 +29,7 @@ function cellar({
   const device = { id: "cellar", parts: boards.flatMap((part) => (part === null ? [] : [{ part }])) } as unknown as DeviceRecord;
   let now = home;
   const watches = homeWatches({
-    registry: { manifests: async () => boards.map((part) => ({ part, approved: canonicalJson(HATCH), waiting: null })) as never },
+    registry: { manifests: async () => boards.map((part) => ({ part, approved: HATCH, waiting: null })) as never },
     home: async () => ({ home: now, reads: true, gives: [] }),
     changeHome: async (edit) => void (now = edit(now)),
     states: async () => states,

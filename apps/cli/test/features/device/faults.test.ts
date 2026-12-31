@@ -1,6 +1,6 @@
-import { canonicalJson, FAULT_LIMITS, type AsyncPersistenceRepositories, type FaultPiece, type HardwareFaults } from "@tavi/contracts";
+import { FAULT_LIMITS, type AsyncPersistenceRepositories, type FaultPiece, type HardwareFaults } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { temporaryDirectories } from "@tavi/test-support";
+import { manifestText, temporaryDirectories, type MadeDevice } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { approvedOf } from "../../../src/features/device/declared.js";
@@ -23,8 +23,8 @@ const NOON = Date.parse("2126-12-25T12:00:00.000Z");
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 const at = (ms: number): string => new Date(NOON + ms).toISOString();
-const reader = (faults: readonly object[] = [{ id: "stored", title: "Stored faults", level: "warn" }]): string =>
-  canonicalJson({ manifest: 1, device: { model: "car-reader" }, capabilities: { reach: { mode: "comes" } }, faults });
+const reader = (faults: MadeDevice["faults"] = [{ id: "stored", title: "Stored faults", level: "warn" }]): string =>
+  manifestText({ device: { model: "car-reader" }, capabilities: { reach: { mode: "comes" } }, faults });
 const codesOf = (count: number, first = 100): string[] => Array.from({ length: count }, (_, n) => `P0${String(first + n)}`);
 
 async function approve(registry: DeviceRegistry, text: string): Promise<void> {

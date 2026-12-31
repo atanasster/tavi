@@ -2,7 +2,7 @@ import { figureWords, readingName, type DeviceCan, type DeviceFacts } from "@tav
 import type { Locale } from "@tavi/contracts/i18n";
 
 import { formatCount, listed } from "../../lib/format.js";
-import { durationText, localDayWithYear, monthYear } from "../../lib/time.js";
+import { durationText, localDayWithYear } from "../../lib/time.js";
 import type { Translate } from "../settings/hardware-now.js";
 
 /** A device's facts in words, a row for each: worked out without a DOM. What it does not say has no row. */
@@ -131,14 +131,12 @@ export function hardwareGroups(
 ): readonly { readonly board: string | null; readonly rows: readonly FactRow[] }[] {
   return boards.map(({ board, made = {}, since }) => {
     const health = now?.reports.find((report) => report.board === board)?.health;
-    const { title, model, maker, firmware, support } = made;
-    const [year = 0, month = 1] = (support?.until ?? "").split("-").map(Number);
+    const { title, model, maker, firmware } = made;
     const rows: readonly (readonly [key: string, label: string, value: string | undefined])[] = [
       ["model", t("device.is.model"), title !== undefined && model !== undefined ? `${title} (${model})` : (title ?? model)],
       ["maker", t("device.is.maker"), maker],
       ["board", t("device.is.board"), made.board],
       ["firmware", t("settings.hardware.firmware"), firmware],
-      ["support", t("device.is.support"), support === undefined ? undefined : monthYear(year, month)],
       [
         "signal",
         t("settings.hardware.signalIs"),
@@ -146,7 +144,7 @@ export function hardwareGroups(
           ? undefined
           : t("device.signal", { words: signalWords(t, health.rssi), value: formatCount(health.rssi) }),
       ],
-      ["running", t("device.is.running"), health === undefined ? undefined : durationText(health.uptime * 1_000, { days: true })],
+      ["running", t("device.is.running"), health?.uptime === undefined ? undefined : durationText(health.uptime * 1_000, { days: true })],
       ["since", t("device.is.since"), since === undefined ? undefined : localDayWithYear(since, timeZone)],
     ];
     return { board, rows: rows.flatMap(([key, label, value]) => (value === undefined ? [] : [{ key, label, value }])) };

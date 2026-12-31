@@ -1,19 +1,18 @@
 import {
   callText,
   LinkNameSchema,
-  manifestBodies,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceRecord,
   type ManifestProperty,
   type ManifestTool,
-  MANIFEST_CALL_DEFAULT_MS,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { manifestFlags, quantityGivesOrder } from "@tavi/runtime";
 import { z } from "zod";
 
 import type { CatalogEntry, CatalogsOf } from "./catalogs.js";
-import { movementOf, type DeviceMoves, type Movement } from "./movers.js";
+import { isMarked } from "./manifest-text.js";
+import { movementOf, moverOf, type DeviceMoves, type Movement } from "./movers.js";
 
 /**
  * The tools that a device's boards declare, as a chat may call them: which there are, what each takes, and whether a
@@ -23,7 +22,7 @@ import { movementOf, type DeviceMoves, type Movement } from "./movers.js";
 
 export interface DeclaredBy {
   readonly device: Pick<DeviceRecord, "parts">;
-  readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+  readonly approved: ReadonlyMap<string | null, DeviceDescription>;
   /** The tools that each board's next manifest, which waits, makes another thing of, or leaves out. */
   readonly changedTools?: ReadonlyMap<string | null, ReadonlySet<string>>;
   /** What its lists hold now. */
@@ -34,8 +33,6 @@ export interface DeviceTool {
   /** The board that runs it: null, a device that is one thing. */
   readonly board: string | null;
   readonly tool: ManifestTool;
-  /** How long a call of it may take, once it began. */
-  readonly maxMs: number;
   /** What its maker says it does, unless that reads like an order. */
   readonly does?: string;
   /** How it moves the device, if it does. */
@@ -52,8 +49,7 @@ export interface DeviceTool {
 export const wordsOfName = (name: string): string => name.replace(/[_.-]+/gu, " ");
 export const isOrder = (name: string): boolean => quantityGivesOrder(wordsOfName(name));
 /** The list that what it takes is of, if of one. */
-const listOf = (property: ManifestProperty): readonly string[] =>
-  property.type === "array" ? [property.items.from] : "from" in property ? [property.from] : [];
+const listOf = (property: ManifestProperty): readonly string[] => ("from" in property ? [property.from] : []);
 /** Whether it is called, or takes, something whose name reads like an order. */
 const givesOrder = ({ name, inputSchema }: ManifestTool): boolean =>
   [
@@ -65,18 +61,13 @@ const givesOrder = ({ name, inputSchema }: ManifestTool): boolean =>
     ]),
   ].some(isOrder);
 
-/** How long a call of `tool` may take, once it began: as it says, or else as its board does of them all. */
-export const callMsOf = ({ exec }: ManifestTool, { limits }: DeviceManifest): number =>
-  exec.maxMs ?? limits?.callMs ?? MANIFEST_CALL_DEFAULT_MS;
-
 /** Whether it moves an arm or a head, and ends when it is taken back: what drives about is moved by nobody from a chat. */
 const canBeStopped = ({ exec }: ManifestTool, moves: DeviceMoves | undefined): boolean =>
   (moves?.kind === "arm" || moves?.kind === "head") && exec.cancel === true;
 
 /**
- * What a chat may be told of: not what only a person may call, nor what drives the device about, or starts something that
- * outlasts the call; nor one that its new firmware does another way, until a person approved that. Of two boards that
- * name a tool alike the first has it, and `taken` are the names that mean something else of this device. `moving`: also
+ * What a chat may be told of: not what only a person may call, nor what drives the device about; nor one that its new
+ * firmware does another way, until a person approved that. Of two boards that name a tool alike the first has it, and `taken` are the names that mean something else of this device. `moving`: also
  * what moves an arm or a head, which a person is asked about each time, so nothing else is told of it, and nothing that
  * a rover does on the spot, which only a rule that a person made sets off.
  */
@@ -93,37 +84,40 @@ export function toolsOf(
     const flags = new Set(manifestFlags(manifest));
     const held = catalogs?.get(board) ?? [];
     const entries = new Map(
-      (manifest.catalogs ?? []).map(({ id, max }) => [
+      manifest.catalogs.map(({ id, max }) => [
         id,
         (held.find((one) => one.id === id)?.entries ?? []).filter((entry) => !isOrder(entry.id)).slice(0, max),
       ]),
     );
-    return manifestBodies(manifest).flatMap(({ capabilities, tools = [] }, body) =>
-      tools.flatMap((tool, at): DeviceTool[] => {
-        const { name, description, exec } = tool;
-        const moves = capabilities?.moves;
-        if (exec.class === "move" && !(moving && canBeStopped(tool, moves))) return [];
-        // Its wheels turn for that too.
-        if (exec.class === "gesture" && moving && moves?.kind === "base") return [];
-        if (exec.audience === "person" || exec.task !== undefined) return [];
-        if (names.has(name) || changedTools?.get(board)?.has(name) === true || givesOrder(tool)) return [];
-        names.add(name);
-        const where = `${body === 0 ? "" : `/parts/${String(body - 1)}`}/tools/${String(at)}/`;
-        return [
-          {
-            ...{ board, tool, maxMs: callMsOf(tool, manifest), entries },
-            ...definedOnly({
-              movement: movementOf(board, tool, moves),
-              stopMs: moves?.stopMs,
-              detectsPeople: moves?.detectsPeople === true ? (true as const) : undefined,
-              does: flags.has(`${where}description`) ? undefined : description,
-            }),
-          },
-        ];
-      }),
-    );
+    return manifest.tools.flatMap((tool): DeviceTool[] => {
+      const { name, description, exec } = tool;
+      const moves = moverOf(manifest, tool);
+      if (exec.class === "move" && !(moving && canBeStopped(tool, moves))) return [];
+      // Its wheels turn for that too.
+      if (exec.class === "gesture" && moving && moves?.kind === "base") return [];
+      if (exec.audience === "person") return [];
+      if (names.has(name) || changedTools?.get(board)?.has(name) === true || givesOrder(tool)) return [];
+      names.add(name);
+      return [
+        {
+          ...{ board, tool, entries },
+          ...definedOnly({
+            movement: movementOf(board, tool, moves),
+            stopMs: moves?.stopMs,
+            detectsPeople: moves?.detectsPeople === true ? (true as const) : undefined,
+            does: isMarked(flags, tool.at, "does") ? undefined : description,
+          }),
+        },
+      ];
+    });
   });
 }
+
+/** A tool as a person approves it, without where its manifest and the wire have it. */
+export const approvedAs = ({ at: _at, path: _path, takes: _takes, answers, ...tool }: ManifestTool) => ({
+  ...tool,
+  answers: [...answers].map(([name, { type, unit }]) => ({ name, type, ...definedOnly({ unit }) })),
+});
 
 /** Whether it may be given words that whoever calls it chose, which the device then has. */
 export const takesWords = ({ inputSchema }: ManifestTool): boolean =>
@@ -144,18 +138,17 @@ function valueOf(property: ManifestProperty, entries: DeviceTool["entries"]): z.
     });
   };
   if (property.type === "boolean") return z.boolean();
-  if (property.type === "integer") return between(z.number().int(), property.minimum, property.maximum);
-  if (property.type === "number") return between(z.number(), property.minimum, property.maximum);
-  if (property.type === "array") return z.array(listed(property.items.from)).max(property.maxItems);
+  if (property.type !== "string")
+    return between(property.type === "integer" ? z.number().int() : z.number(), property.minimum, property.maximum);
   if ("from" in property) return listed(property.from);
   if ("enum" in property) return z.enum(property.enum);
   const text = callText(property.maxLength);
   return property.pattern === undefined ? text : text.regex(new RegExp(property.pattern, "u"));
 }
 
-export type ToolInput = Record<string, number | boolean | string | string[]>;
+export type ToolInput = Record<string, number | boolean | string>;
 
-/** What a call of it takes, as a schema. What is left out and has a default is the device's to fill in. */
+/** What a call of it takes, as a schema. What may be left out is the device's to decide. */
 export function inputOf({ tool: { inputSchema }, entries }: DeviceTool): z.ZodType<ToolInput> {
   const { properties, required = [] } = inputSchema;
   return z.strictObject(
@@ -184,20 +177,17 @@ function takesOf(property: ManifestProperty, entries: DeviceTool["entries"], wor
     if (!words) return `an id of its ${from}, which devices.describe lists`;
     return `one of ${all.map(({ id, title }) => (title === undefined || quantityGivesOrder(title) ? id : `${id} (${JSON.stringify(title)})`)).join(", ")}`;
   };
-  const unless = (value: unknown): string => (value === undefined ? "" : `, else ${String(value)}`);
   switch (property.type) {
     case "integer":
     case "number": {
       const { unit } = property;
-      return `${property.type === "integer" ? "a whole number" : "a number"}${range(property)}${unit === undefined || quantityGivesOrder(unit) ? "" : ` ${unit}`}${unless(property.default)}`;
+      return `${property.type === "integer" ? "a whole number" : "a number"}${range(property)}${unit === undefined || quantityGivesOrder(unit) ? "" : ` ${unit}`}`;
     }
     case "boolean":
-      return `true or false${unless(property.default)}`;
-    case "array":
-      return `a list of at most ${String(property.maxItems)}, each ${listed(property.items.from)}`;
+      return "true or false";
     case "string":
       if ("from" in property) return listed(property.from);
-      if ("enum" in property) return `one of ${property.enum.join(", ")}${unless(property.default)}`;
+      if ("enum" in property) return `one of ${property.enum.join(", ")}`;
       return `at most ${String(property.maxLength)} characters${property.pattern === undefined ? "" : ` that fit ${property.pattern}`}`;
   }
 }

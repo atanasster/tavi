@@ -10,9 +10,9 @@
   "accept": [
     {
       "name": "a still for look 41, taken 180 ms ago",
-      "header": "010100000c000000b400000029000000",
+      "header": "020100000c000000b400000029000000",
       "fields": {
-        "version": 1,
+        "version": 2,
         "channel": "still",
         "slot": 0,
         "flags": 0,
@@ -23,9 +23,9 @@
     },
     {
       "name": "a frame of the small stream",
-      "header": "01020000ffffffff1e00000000000000",
+      "header": "02020000ffffffff1e00000000000000",
       "fields": {
-        "version": 1,
+        "version": 2,
         "channel": "stream",
         "slot": 0,
         "flags": 0,
@@ -36,9 +36,9 @@
     },
     {
       "name": "the last of turn 3's sound",
-      "header": "01030101c80000001400000003000000",
+      "header": "02030101c80000001400000003000000",
       "fields": {
-        "version": 1,
+        "version": 2,
         "channel": "sound-in",
         "slot": 1,
         "flags": 1,
@@ -49,9 +49,9 @@
     },
     {
       "name": "sound to play",
-      "header": "01040200000000000000000000000000",
+      "header": "02040200000000000000000000000000",
       "fields": {
-        "version": 1,
+        "version": 2,
         "channel": "sound-out",
         "slot": 2,
         "flags": 0,
@@ -63,28 +63,28 @@
   ],
   "refuse": [
     {
-      "name": "version 2",
-      "header": "02010000000000000000000000000000",
+      "name": "version 1",
+      "header": "01010000000000000000000000000000",
       "error": "version"
     },
     {
       "name": "channel 0",
-      "header": "01000000000000000000000000000000",
+      "header": "02000000000000000000000000000000",
       "error": "channel"
     },
     {
       "name": "channel 5",
-      "header": "01050000000000000000000000000000",
+      "header": "02050000000000000000000000000000",
       "error": "channel"
     },
     {
       "name": "a flag the link does not name",
-      "header": "01030002000000000000000000000000",
+      "header": "02030002000000000000000000000000",
       "error": "flags"
     },
     {
       "name": "fifteen bytes",
-      "header": "010100000000000000000000000000",
+      "header": "020100000000000000000000000000",
       "error": "short"
     }
   ],

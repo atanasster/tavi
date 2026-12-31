@@ -1,6 +1,5 @@
-import { canonicalJson } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { capture, temporaryDirectories } from "@tavi/test-support";
+import { capture, manifestText, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
@@ -19,12 +18,11 @@ const run = async (dataDirectory: string, ...argv: string[]) => {
   const exit = await deviceCliCommand({ ...device, dataDirectory } as never, said.io, { platform: "linux" } as DeviceCliHost);
   return { exit, out: said.stdout(), err: said.stderr() };
 };
-const BOILER = canonicalJson({
-  manifest: 1,
+const BOILER = manifestText({
   device: { model: "boiler" },
   faults: [{ id: "stored", title: "Stored faults", level: "warn" }],
 });
-const CAR = canonicalJson({ manifest: 1, device: { model: "car-reader" }, capabilities: { reach: { mode: "comes" } } });
+const CAR = manifestText({ device: { model: "car-reader" }, capabilities: { reach: { mode: "comes" } } });
 
 describe("tavi device away", () => {
   it("says before the approval what is kept, and changes it and the days afterwards", async () => {

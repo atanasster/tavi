@@ -7,23 +7,23 @@ import { Readable } from "node:stream";
 
 import type { Connection } from "@tavi/client/node";
 import {
-  canonicalJson,
   decodeLinkLine,
   DISPLAY_MAX_SINKS,
   encodeLinkFrame,
   encodeLinkLine,
   encodeMotionFrame,
   LINK_MAX_LINE,
-  LinkServerMessageSchema,
+  LinkServerWireSchema,
   TODO_ALLOW_RULE_ID,
   type DoorName,
   type DoorStatus,
   type JoinTicket,
+  type LinkCapability,
   type ModelPort,
 } from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
-import { capture, delay, freePort, needsPosix, waitFor } from "@tavi/test-support";
+import { capture, delay, freePort, manifestText, needsPosix, waitFor, type MadeDevice } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it, vi } from "vitest";
 
@@ -47,15 +47,21 @@ import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
 import { closeAll, CODE, onNetwork, simulatedUnit } from "../join/unit.js";
 import { addDevices } from "../support/named-devices.js";
-import { declares, deviceCommand, directories, door, greenhouse, joined, rootOf, running, serving } from "../support/door-home.js";
+import { deviceCommand, directories, door, greenhouse, joined, rootOf, running, serving } from "../support/door-home.js";
 import { hubOwner } from "../support/hub-owner.js";
+import { boardSide, boardWith } from "../support/link-board.js";
 import { dialDoor, listens } from "../support/link-client.js";
 import { localVision, lookingModel } from "../support/looking-model.js";
 import { hasPython, ptyBoard } from "../support/pty-board.js";
 
 /** A board of the greenhouse with keys and a button, once the owner answers what is typed on it. */
-async function typing(home: Awaited<ReturnType<typeof greenhouse>>, client: string, shows: readonly object[] = []) {
-  const board = await joined(home, client, [...shows, { cap: "text" }, { cap: "input", id: client, control: "button" }]);
+async function typing(
+  home: Awaited<ReturnType<typeof greenhouse>>,
+  client: string,
+  shows: readonly LinkCapability[] = [],
+  made?: MadeDevice,
+) {
+  const board = await joined(home, client, [...shows, { cap: "text" }, { cap: "input", id: client, control: "button" }], made);
   const replies = (id: number) => board.messages.filter((message) => message.type === "reply" && message["id"] === id);
   const over = async (id: number) => await waitFor(() => replies(id).at(-1)?.["last"] === true);
   const reply = (id: number) =>
@@ -122,30 +128,30 @@ describe("tavi door", () => {
     );
 
     // Nobody has joined: each is told so, and let go.
-    const hello = { type: "hello", link: 1, client: "ear", class: "W", board: "test", caps: 0 };
+    const hello = { client: "ear" };
     for (const [proof, error] of [
       [{ token: "0".repeat(64) }, "token"],
       [{ pair: "123456" }, "pair"],
     ] as const) {
       const client = await dialDoor(port, await rootOf(directory));
-      client.send({ ...hello, ...proof });
+      client.introduce({ ...hello, ...proof });
       await client.closed;
       expect(client.messages).toContainEqual({ type: "error", error, fatal: true });
     }
     // A unit that asks to be added is told who this is, and that this computer calls nobody back at an address of its own.
     const asks = await dialDoor(port, await rootOf(directory), { trustsAnyone: true });
-    asks.send({ type: "asks", link: 1, unit: "0a".repeat(16), port: 80 });
+    asks.send({ type: "asks", link: 2, unit: "0a".repeat(16), port: 80 });
     await asks.closed;
     const { name } = JSON.parse((await door(directory, "name", "--format", "json")).out) as DoorName;
     expect(asks.messages).toEqual([{ type: "asked", server: expect.stringMatching(/^[0-9a-f]{16}$/), name, refused: "unreachable" }]);
     expect((await door(directory, "name", "Our home")).out).toContain("Our home");
     const again = await dialDoor(port, await rootOf(directory), { trustsAnyone: true });
-    again.send({ type: "asks", link: 1, unit: "0a".repeat(16), port: 80 });
+    again.send({ type: "asks", link: 2, unit: "0a".repeat(16), port: 80 });
     await again.closed;
     expect(again.messages).toMatchObject([{ name: "Our home" }]);
     expect((await door(directory, "name", "--default")).out).toContain(name);
     const early = await dialDoor(port, await rootOf(directory));
-    early.send({ type: "say", id: 1, text: "hello" });
+    early.send({ type: "accept", id: "c1" });
     await early.closed;
     expect(early.messages).toContainEqual({ type: "error", error: "order", fatal: true });
 
@@ -170,7 +176,7 @@ describe("tavi door", () => {
       const pem = new X509Certificate(Buffer.from(root, "base64")).toString();
       const board = await dialDoor(port, pem);
       const { unit: id, kind, store } = JOIN_UNIT;
-      board.send({ type: "hello", link: 1, client, class: "W", board: "esp32-s3", caps: 0, unit: { id, kind, store }, ticket: token });
+      board.introduce({ client, board: "esp32-s3", unit: { id, kind, store }, ticket: token });
       const { code, out } = await joining;
       expect(code).toBe(EXIT.ok);
       expect(out).toContain(`let it in with: tavi device accept ${JOIN_UNIT.unit.slice(0, 8)}`);
@@ -190,18 +196,16 @@ describe("tavi door", () => {
     expect([given.code, given.err]).toEqual([EXIT.ok, expect.stringContaining("good for one unit, until ")]);
     const { token: ticket, hint, client } = JSON.parse(given.out) as { token: string; hint: string; client: string };
     expect([hint, client]).toEqual([`127.0.0.1:${String(port)}`, "coach"]);
-    const text = canonicalJson({ manifest: 1, device: { model: "coach-one", title: "Comfort coach" } });
+    const text = manifestText({ device: { model: "coach-one", title: "Comfort coach" } });
     const unit = { id: "0a".repeat(16), kind: "bench", store: "open" };
-    const hello = { type: "hello", link: 1, client, class: "W", board: "esp32-s3", caps: 1, unit };
+    const hello = { client, board: "esp32-s3", unit };
     const says = async (proof: object) => {
       const board = await dialDoor(port, root);
-      board.send({ ...hello, ...proof });
-      board.send({ type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: text.length });
+      board.introduce({ ...hello, ...proof }, text);
       return board;
     };
     const board = await says({ ticket });
     await waitFor(() => board.messages.some(({ type }) => type === "waiting"));
-    await declares(board, text);
     const spent = await says({ ticket });
     await spent.closed;
     expect(spent.messages).toContainEqual({ type: "error", error: "pair", fatal: true });
@@ -292,16 +296,12 @@ describe("tavi door", () => {
     }));
     const { token: ticket } = JSON.parse((await device("ticket")).out) as { token: string };
     const hello = {
-      type: "hello",
-      link: 1,
       client: "coach",
-      class: "W",
       board: "esp32-s3",
-      caps: 0,
       unit: { id: "0a".repeat(16), kind: "bench", store: "open" },
     };
     const unit = await dialDoor(port, root);
-    unit.send({ ...hello, ticket });
+    unit.introduce({ ...hello, ticket }, manifestText({ device: { model: "coach" } }));
     await waitFor(() => unit.messages.some(({ type }) => type === "waiting"));
     const offered = await door(directory, "renew");
     expect([offered.code, offered.out]).toEqual([EXIT.ok, expect.stringContaining("Do not yet: 0a0a0a0a")]);
@@ -320,7 +320,7 @@ describe("tavi door", () => {
     await unit.closed;
     expect(unit.messages.at(-1)).toEqual({ type: "error", error: "busy", fatal: true });
     const again = await dialDoor(port, new X509Certificate(next).toString());
-    again.send({ ...hello, token: unit.messages.find(({ type }) => type === "paired")?.["token"] });
+    again.introduce({ ...hello, token: unit.messages.find(({ type }) => type === "paired")?.["token"] });
     await waitFor(() => again.messages.some(({ type }) => type === "welcome"));
     expect(again.messages.some(({ type }) => type === "root")).toBe(false);
   });
@@ -343,12 +343,12 @@ describe("tavi door", () => {
     const pair = /the code (\d{6})/.exec(said.out)?.[1];
     // What a person gives the board is what the door shows itself under.
     const root = (await door(directory, "root")).out;
-    const hello = { type: "hello", link: 1, client: "ear", class: "W", board: "test", caps: 0 };
+    const hello = { client: "ear" };
     const board = await dialDoor(port, root);
-    board.send({ ...hello, pair });
+    board.introduce({ ...hello, pair });
     const said1 = (type: string, from = board) => from.messages.find((message) => message.type === type);
     await waitFor(() => said1("welcome") !== undefined);
-    expect(said1("welcome")).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
+    expect(said1("welcome")).toEqual({ type: "welcome", room: "greenhouse", hub: 2 });
     const token = said1("paired")?.["token"];
     expect((await device("list")).out).toContain("\tboards: ear");
     board.socket.close();
@@ -360,12 +360,12 @@ describe("tavi door", () => {
       [{ client: "eye", token }, "token"],
     ] as const) {
       const other = await dialDoor(port, root);
-      other.send({ ...hello, ...proof });
+      other.introduce({ ...hello, ...proof });
       await other.closed;
       expect(other.messages).toContainEqual({ type: "error", error, fatal: true });
     }
     const back = await dialDoor(port, root);
-    back.send({ ...hello, token });
+    back.introduce({ ...hello, token });
     await waitFor(() => said1("welcome", back) !== undefined);
     expect(JSON.parse((await device("list", "--format", "json")).out)).toMatchObject({
       devices: [{ parts: [{ part: "ear", seenAt: expect.any(String) }] }],
@@ -387,7 +387,7 @@ describe("tavi door", () => {
     const join = async (client: string) => {
       const { result } = await terminal.request("hardware", { action: "pair", id: "greenhouse" }, `pair-${client}`);
       const board = await dialDoor(port, root);
-      board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 0, pair: (result as { code: string }).code });
+      board.introduce({ client, pair: (result as { code: string }).code });
       await waitFor(() => board.messages.some((message) => message.type === "welcome"));
       return board;
     };
@@ -421,21 +421,22 @@ describe("tavi door", () => {
 
   it("shows what a board says it is, puts it in force once approved, and keeps that for the board that replaces it", async () => {
     const { port, root, device } = await greenhouse();
-    const text =
-      '{"device":{"model":"ear-one","title":"Ухо"},"manifest":1,"readings":[{"id":"air.temp","quantity":"temperatureC","unit":"Cel"}]}';
+    const text = manifestText(
+      boardWith([{ cap: "input", id: "talk", control: "button" }], {
+        device: { model: "ear-one", title: "Ухо" },
+        readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
+      }),
+    );
     const join = async (client: string, said: string) => {
       const board = await dialDoor(port, root);
-      board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 2, pair: /the code (\d{6})/.exec(said)?.[1] });
-      board.send({ type: "cap", cap: "input", id: "talk", control: "button" });
-      board.send({ type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) });
+      board.introduce({ client, pair: /the code (\d{6})/.exec(said)?.[1] }, text);
       return { board, heard: (type: string) => board.messages.filter((message) => message.type === type) };
     };
     const ear = await join("ear", (await device("pair", "greenhouse")).out);
-    await waitFor(() => ear.heard("want").length === 1);
-    ear.board.send({ type: "manifest", n: 0, text: text.slice(0, 30), last: false });
-    ear.board.send({ type: "manifest", n: 1, text: text.slice(30), last: true });
     await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
-    expect((await device("show", "greenhouse")).out).toContain("ear: Ухо (ear-one), waits for you\n  declares 1 reading (air.temp)\n");
+    expect((await device("show", "greenhouse")).out).toContain(
+      "ear: Ухо (ear-one), waits for you\n  declares inputs; 1 reading (temperature); 1 button (talk)\n",
+    );
     expect((await device("show", "greenhouse")).out).toContain(
       `tavi device approve greenhouse ear --digest ${sha256Hex(text).slice(0, 12)}\n`,
     );
@@ -455,7 +456,7 @@ describe("tavi door", () => {
     const next = await join("ear-2", (await device("replace", "greenhouse", "ear")).out);
     await waitFor(() => next.heard("named").length === 1);
     await ear.board.closed;
-    expect(next.heard("want")).toEqual([]);
+    expect(next.board.asked).toBe(0);
     // What the old one declared under the same name is the new one's, though it was still here.
     expect(next.heard("refuse")).toEqual([]);
     expect((await device("list")).out).toContain("\tboards: ear-2\tear-2: Ухо (ear-one), approved");
@@ -469,23 +470,20 @@ describe("tavi door", () => {
   it("hands on what an approved board senses, how it is, and what its button asks", async () => {
     const home = await greenhouse();
     const { device } = home;
-    const text = canonicalJson({
-      manifest: 1,
+    const board = await joined(home, "ear", [{ cap: "battery" }], {
       device: { model: "ear-one" },
-      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+      readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
     });
-    const board = await joined(home, "ear", [
-      { cap: "sensor", id: "air", family: "air", rateHz: 1 },
-      { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
-    ]);
-    await declares(board, text);
     await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
     await device("approve", "greenhouse", "ear");
     board.send({ type: "health", uptime: 12, rssi: -61, batteryPct: 80 });
-    board.send({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 21.5 } });
     const shown = async () => (await device("show", "greenhouse")).out;
-    await waitFor(async () => (await shown()).includes("temperatureC 21.5 at "));
-    expect(await shown()).toMatch(/\n {4}temperatureC 21\.5 at \S+; battery 80%, signal -61 dBm, up 12 s\n/);
+    // What it says before its door knows that it is approved is not taken.
+    await waitFor(async () => {
+      board.send({ type: "reading", id: "temperature", value: 21.5, ageMs: 0 });
+      return (await shown()).includes("temperature 21.5 °C at ");
+    });
+    expect(await shown()).toMatch(/\n {4}temperature 21\.5 °C at \S+; battery 80%, signal -61 dBm, up 12 s\n/);
 
     expect((await device("button", "greenhouse", "top", "Is it raining?", "--lang", "en")).out).toBe(
       'button top asks "Is it raining?" (en) when it is held\n',
@@ -556,16 +554,9 @@ describe("tavi door", () => {
   it("answers what it sees with a picture its board took for that, once a person approved the camera", async () => {
     const { model, requests } = lookingModel("A row of tomatoes.");
     const home = await greenhouse(model, localVision);
-    const text = canonicalJson({
-      manifest: 1,
+    const { board, reply, over } = await typing(home, "eye", [{ cap: "camera", id: "door", width: 640, height: 480, fps: 5 }], {
       device: { model: "eye-one" },
-      capabilities: { sees: [{ id: "door", maxEdge: 640 }] },
     });
-    const { board, reply, over } = await typing(home, "eye", [
-      { cap: "camera", id: "door", width: 640, height: 480, fps: 5 },
-      { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
-    ]);
-    await declares(board, text);
     await waitFor(async () => (await home.device("show", "greenhouse")).out.includes("waits for you"));
     const looks = () => board.messages.filter(({ type }) => type === "look");
     board.send({ type: "say", id: 100, text: "What do you see?", lang: "en" });
@@ -579,7 +570,7 @@ describe("tavi door", () => {
     await waitFor(() => looks().length === 1);
     const picture = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe]), Buffer.from("tomatoes"), Buffer.from([0xff, 0xd9])]);
     const ref = Number(looks()[0]?.["look"]);
-    board.socket.send(encodeLinkFrame({ channel: "still", slot: 0, last: true, tick: 1, ageMs: 20, ref }, picture));
+    board.socket.send(encodeLinkFrame({ channel: "still", slot: board.slotOf("camera"), last: true, tick: 1, ageMs: 20, ref }, picture));
     await over(101);
     expect(reply(101)).toBe("A row of tomatoes.");
     // The look came first: the model was asked once, with the picture.
@@ -599,7 +590,7 @@ describe("tavi door", () => {
     const { reminders, tasks, toolPolicy } = home.runtime.store.asPort().repositories;
     await toolPolicy.deleteRule("default", TODO_ALLOW_RULE_ID);
     expect((await home.device("approvals", "greenhouse", "on")).code).toBe(0);
-    const screen = [{ cap: "clock" }, { cap: "remind" }, { cap: "card" }, { cap: "cue", confirm: false }];
+    const screen: LinkCapability[] = [{ cap: "clock" }, { cap: "remind" }, { cap: "card" }, { cap: "cue", confirm: false }];
     const { board, reply, over } = await typing(home, "mini", screen);
     const shown = (type: string) => board.messages.filter((message) => message.type === type);
     await waitFor(() => shown("clock").length > 0);
@@ -646,12 +637,10 @@ describe("tavi door", () => {
   it.skipIf(needsPosix(import.meta.url) || !hasPython)(
     "takes a board on a cable by its port, with the door off, and a yes from the one button that is for it",
     async () => {
-      const manifest = {
-        manifest: 1,
+      const text = manifestText({
         device: { model: "uno-room", title: "Uno room" },
-        capabilities: { inputs: [{ id: "b1", kind: "button", approves: true }], lights: { confirm: true } },
-      } as const;
-      const text = canonicalJson(manifest);
+        capabilities: { inputs: [{ id: "b1", approves: true }], lights: { confirm: true } },
+      });
       const milk = { id: "t1", name: "todos.add", input: { text: "milk", operationKey: "milk" } };
       const home = await greenhouse(createFixtureModel({ turns: [{ text: "", toolCalls: [milk] }, { text: "Milk is on it." }] }), {
         approvalRequiredFor: ["mutating"],
@@ -661,30 +650,16 @@ describe("tavi door", () => {
       await toolPolicy.deleteRule("default", TODO_ALLOW_RULE_ID);
       await device("approvals", "greenhouse", "on");
       await door(directory, "off");
-      const uno = await ptyBoard([
-        { type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 3, maxLine: 128 },
-        { type: "cap", cap: "input", id: "b1", control: "button" },
-        { type: "cap", cap: "cue", confirm: true },
-        { type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
-      ]);
+      const uno = await ptyBoard({ client: "uno", class: "S", board: "uno-r3", maxLine: 128 }, text);
       running.push(uno.unplug);
       const got = (type: string) => uno.messages.filter((message) => message.type === type);
       expect((await device("plug", "greenhouse", uno.path)).out).toBe(`cable of greenhouse is the board on ${uno.path}, at 115200 baud\n`);
       await waitFor(() => got("welcome").length > 0);
-      expect(got("welcome")[0]).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
+      expect(got("welcome")[0]).toEqual({ type: "welcome", room: "greenhouse", hub: 2 });
 
       const shown = async () => (await device("show", "greenhouse")).out;
-      const digest = sha256Hex(text).slice(0, 12);
-      await waitFor(async () => (await shown()).includes("names a description nobody has given yet"));
+      await waitFor(async () => (await shown()).includes("waits for you"));
       expect(await shown()).toContain(`\n  board cable, on ${uno.path} at 115200 baud, last connected `);
-      expect(await shown()).toContain(`nobody has given yet, ${digest}: tavi device describe greenhouse cable `);
-      const file = join(directory, "manifest.json");
-      writeFileSync(file, JSON.stringify({ ...manifest, about: "Another." }));
-      expect((await device("describe", "greenhouse", "cable", file)).err).toContain(`it names the one whose digest begins ${digest}`);
-      // As a person would lay it out.
-      writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-      expect((await device("describe", "greenhouse", "cable", file)).out).toContain("cable of greenhouse is described: look at it");
-      expect(await shown()).not.toContain("nobody has given");
       expect((await device("approve", "greenhouse", "cable")).out).toContain("cable: Uno room (uno-room), approved\n");
       uno.send({ type: "health", uptime: 7 });
       await waitFor(async () => (await shown()).includes("\n    up 7 s\n"));
@@ -709,7 +684,7 @@ describe("tavi door", () => {
       expect(await shown()).not.toContain("board cable");
       // Its port is read no more.
       const before = uno.messages.length;
-      uno.send({ type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 0 });
+      uno.send({ type: "health", uptime: 8 });
       await delay(200);
       expect(uno.messages.slice(before)).toEqual([]);
     },
@@ -776,18 +751,16 @@ describe("tavi door", () => {
       buttons: 0,
       text: { scripts: ["latin"], lines: 2, columns: 20 },
     };
-    const text = canonicalJson({ manifest: 1, device: { model: "panel-one" }, capabilities: { shows: capabilities } });
-    const board = await joined(home, "Pi.Panel", [
-      { cap: "display", id: "face" },
-      { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
-    ]);
+    const board = await joined(home, "Pi.Panel", [], {
+      device: { model: "panel-one" },
+      capabilities: { shows: { ...capabilities, id: "face", draws: true } },
+    });
     const says = (message: object): void => board.send({ type: "line", id: "face", text: JSON.stringify(message) });
     const heard = (type: string) =>
       board.messages
         .flatMap((message) => (message.type === "line" ? [JSON.parse(String(message["text"])) as Record<string, unknown>] : []))
         .filter((message) => message["type"] === type);
     const closed = () => board.messages.filter(({ type }) => type === "closed").length;
-    await declares(board, text);
     await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
     says({ type: "hello", capabilities });
     await waitFor(() => closed() === 1);
@@ -805,24 +778,10 @@ describe("tavi door", () => {
     expect(heard("answer")).toEqual([{ type: "answer", inputId: "i1", accepted: true }]);
 
     // New firmware says that it has no screen, and a person takes its word for it.
-    const later = canonicalJson({ manifest: 1, device: { model: "panel-one" } });
+    const later = manifestText({ device: { model: "panel-one" } });
     await home.runtime.devices.describe("greenhouse", "Pi.Panel", later);
     expect((await device("approve", "greenhouse")).code).toBe(EXIT.ok);
     await waitFor(() => closed() === 2);
-  });
-
-  it("opens two screens of one board at a time, so that the owner has room for whoever else asks", async () => {
-    const home = await greenhouse(undefined, { deviceProfile: true });
-    const ids = Array.from({ length: 12 }, (_, n) => `face-${String(n)}`);
-    const board = await joined(
-      home,
-      "pi",
-      ids.map((id) => ({ cap: "display", id })),
-    );
-    for (const id of ids) board.send({ type: "line", id, text: JSON.stringify({ type: "pair", code: "000000" }) });
-    const those = (type: string) => new Set(board.messages.flatMap((message) => (message.type === type ? [message["id"]] : [])));
-    await waitFor(() => those("closed").size === 10 && those("line").size === 2);
-    expect((await home.device("list")).code).toBe(EXIT.ok);
   });
 
   it.skipIf(needsPosix(import.meta.url))(
@@ -906,31 +865,29 @@ describe("tavi door", () => {
     expect((await device("plug", "greenhouse/pi/uno")).err).toContain("greenhouse has no board pi");
     const pi = await joined(home, "pi", [{ cap: "gateway", max: 2 }]);
     /** What a sketch sends: who it is, and that again as it is told that the door did not know it. */
-    const text = canonicalJson({
-      manifest: 1,
+    const text = manifestText({
       device: { model: "uno-room" },
-      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
-      parts: [{ id: "board", capabilities: { inputs: [{ id: "yes", kind: "button", approves: true }] } }],
+      readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
+      capabilities: { inputs: [{ id: "yes", approves: true }] },
     });
-    const caps = [
-      { type: "cap", cap: "sensor", id: "air", family: "air", rateHz: 1 },
-      { type: "cap", cap: "input", id: "yes", control: "button" },
-      { type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
-    ];
+    const side = boardSide(text);
     let seq = 0;
     const says = (message: object): void => pi.send({ type: "sub", client: "uno", line: encodeLinkLine(++seq, message as never) });
     const begins = (): void => {
       seq = 0;
-      for (const message of [
-        { type: "hello", link: 1, client: "uno-room", class: "S", board: "uno-r3", caps: caps.length, maxLine: 256 },
-        ...caps,
-      ])
-        says(message);
+      side.opening({ client: "uno-room", class: "S", board: "uno-r3", maxLine: 256 }).forEach(says);
     };
+    pi.heard.push((named) => {
+      for (const { type, line } of named) {
+        if (type !== "sub") continue;
+        const read = decodeLinkLine(String(line), LinkServerWireSchema, LINK_MAX_LINE);
+        if (read.ok && read.message.type === "want") side.pieces(80).forEach(says);
+      }
+    });
     const told = (): readonly string[] =>
       pi.messages.flatMap((message) => {
         if (message.type !== "sub") return [];
-        const read = decodeLinkLine(String(message["line"]), LinkServerMessageSchema, LINK_MAX_LINE);
+        const read = decodeLinkLine(String(message["line"]), LinkServerWireSchema, LINK_MAX_LINE);
         return read.ok ? [read.message.type] : [];
       });
     begins();
@@ -947,16 +904,13 @@ describe("tavi door", () => {
     const { out } = await looking;
     expect(out).toContain("uno-r3, plugged into greenhouse/pi/uno\n");
     const unit = /^([0-9a-f]{8}) /m.exec(out)?.[1] ?? "";
-    const file = join(home.directory, "uno-room.json");
-    writeFileSync(file, text);
-    await device("describe", unit, file);
     const digest = sha256Hex(text).slice(0, 12);
     expect((await device("accept", unit, "--into", "greenhouse", "--board", "uno", "--digest", digest)).code).toBe(EXIT.ok);
     await waitFor(() => told().includes("welcome"));
     const shown = async () => (await device("show", "greenhouse")).out;
     expect(await shown()).toContain("\n  board uno, on greenhouse/pi/uno, last connected ");
-    says({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 19.5 } });
-    await waitFor(async () => (await shown()).includes("temperatureC 19.5 at "));
+    says(side.toWire({ type: "reading", id: "temperature", value: 19.5, ageMs: 0 }));
+    await waitFor(async () => (await shown()).includes("temperature 19.5 °C at "));
     // Whoever carries it is on the network, and could press it.
     const { devices } = home.runtime;
     const greenhouseNow = devices.get("greenhouse");
@@ -1008,7 +962,7 @@ describe("tavi door", () => {
     await waitFor(async () => await listens(port));
     const client = await dialDoor(port, await rootOf(directory));
     await waitFor(() => client.messages.length > 2);
-    client.send({ type: "hello", link: 1, client: "ear", class: "W", board: "test", caps: 0, token: "0".repeat(64) });
+    client.introduce({ client: "ear", token: "0".repeat(64) });
     await client.closed;
     expect(client.messages.at(-1)).toEqual({ type: "error", error: "token", fatal: true });
   });

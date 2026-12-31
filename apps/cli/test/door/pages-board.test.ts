@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
+import type { LinkClientWire } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
 import type { WeatherReader } from "../../src/features/weather/open-meteo.js";
 import { greenhouse, running } from "../support/door-home.js";
+import { deviceOf } from "../support/link-board.js";
 import { dialDoor, type LinkClient } from "../support/link-client.js";
 import { quoted, quotedPrices } from "../support/quoted-prices.js";
 
@@ -16,21 +19,26 @@ import { quoted, quotedPrices } from "../support/quoted-prices.js";
  */
 const program = process.env["TAVI_PAGES_BOARD"];
 
-const caps = [{ cap: "text" }, { cap: "pages", holds: 1 }];
+/** What it says it is: its own, beside the program. */
+const manifest = (path: string): string => readFileSync(`${path}.json`, "utf8");
 
 /** The program with a socket to the door: what comes is given to it, and what it has to say is sent. */
 function emulated(path: string) {
   const child = spawn(path, ["amoled"], { stdio: ["pipe", "pipe", "inherit"] });
   running.push(() => child.kill());
+  const itself = deviceOf(manifest(path));
   const shown: string[] = [];
   const said: object[] = [];
   let socket: LinkClient | undefined;
   createInterface({ input: child.stdout }).on("line", (line) => {
     if (line.startsWith("shows ")) shown.push(line.slice(6));
     else if (line.startsWith("send ")) {
-      const message = JSON.parse(line.slice(5)) as object;
-      said.push(message);
-      socket?.send(message);
+      const message = JSON.parse(line.slice(5)) as LinkClientWire;
+      const named = itself.client.read(message);
+      if (named === "malformed") throw new Error(`the board said what is malformed: ${line}`);
+      said.push(...named);
+      // It writes the link's own numbers itself.
+      socket?.sendRaw(message);
     } else throw new Error(`the board said: ${line}`);
   });
   let lines = 0;
@@ -55,8 +63,7 @@ function emulated(path: string) {
         const text = data.toString("utf8");
         if (!binary && /"type":"(?:welcome|pages|fill)"/u.test(text)) void does(`hub ${text}`);
       });
-      link.send({ type: "hello", link: 1, client: "glass", class: "W", board: "test", caps: caps.length, ...hello });
-      for (const capability of caps) link.send({ type: "cap", ...capability });
+      link.introduce({ client: "glass", ...hello }, manifest(path));
       await waitFor(() => link.messages.some(({ type }) => type === "welcome"));
       return link;
     },

@@ -4,16 +4,12 @@
   "title": "Tavi device messages: a manifest, a name, calls, readings and a join",
   "description": "What a device with a manifest and its server say to each other, and what is said while a device joins a household. A definition whose name begins Draft may still change.",
   "$defs": {
-    "ManifestCapability": {
+    "HasMessage": {
       "type": "object",
       "properties": {
         "type": {
           "type": "string",
-          "const": "cap"
-        },
-        "cap": {
-          "type": "string",
-          "const": "manifest"
+          "const": "has"
         },
         "digest": {
           "type": "string",
@@ -27,7 +23,6 @@
       },
       "required": [
         "type",
-        "cap",
         "digest",
         "bytes"
       ],
@@ -86,42 +81,882 @@
       ],
       "additionalProperties": false
     },
-    "NamedMessage": {
+    "ReportMessage": {
       "type": "object",
       "properties": {
         "type": {
           "type": "string",
-          "const": "named"
+          "const": "report"
         },
-        "handle": {
-          "type": "string",
-          "maxLength": 24,
-          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-        },
-        "name": {
-          "type": "string",
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+        "v": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]?)\\/(?:0|[1-9][0-9]{0,9})\\/(?:0|[1-9][0-9]{0,4})$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 512,
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  },
+                  "last": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "n",
+                  "last"
+                ],
+                "additionalProperties": {}
+              }
+            ]
+          },
+          "maxProperties": 16,
           "x-tavi-rules": [
             {
-              "rule": "text.whole",
-              "text": "The string holds no half of a surrogate pair."
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
             }
           ]
         },
-        "area": {
+        "ageMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "ageMs"
+      ],
+      "additionalProperties": false
+    },
+    "HappenedMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
           "type": "string",
-          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+          "const": "event"
+        },
+        "p": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]?)\\/(?:0|[1-9][0-9]{0,9})\\/(?:0|[1-9][0-9]{0,4})$"
+        },
+        "v": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,2})$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 512,
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "maxLength": 512,
+                          "x-tavi-rules": [
+                            {
+                              "rule": "text.whole",
+                              "text": "The string holds no half of a surrogate pair."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 512,
+                                "x-tavi-rules": [
+                                  {
+                                    "rule": "text.whole",
+                                    "text": "The string holds no half of a surrogate pair."
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 512,
+                                  "x-tavi-rules": [
+                                    {
+                                      "rule": "text.whole",
+                                      "text": "The string holds no half of a surrogate pair."
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "maxProperties": 16,
           "x-tavi-rules": [
             {
-              "rule": "text.whole",
-              "text": "The string holds no half of a surrogate pair."
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
             }
+          ]
+        },
+        "ageMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "p",
+        "ageMs"
+      ],
+      "additionalProperties": false
+    },
+    "WriteMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "set"
+        },
+        "p": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]?)\\/(?:0|[1-9][0-9]{0,9})\\/(?:0|[1-9][0-9]{0,4})$"
+        },
+        "v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            }
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "p",
+        "v",
+        "n"
+      ],
+      "additionalProperties": false
+    },
+    "WrittenMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "applied"
+        },
+        "p": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]?)\\/(?:0|[1-9][0-9]{0,9})\\/(?:0|[1-9][0-9]{0,4})$"
+        },
+        "v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "maxLength": 512,
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "pending",
+            "clamped",
+            "refused",
+            "local"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "read_only",
+            "out_of_range",
+            "not_now",
+            "level",
+            "unknown"
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "p",
+        "v",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "CommandMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "call"
+        },
+        "p": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]?)\\/(?:0|[1-9][0-9]{0,9})\\/(?:0|[1-9][0-9]{0,4})$"
+        },
+        "v": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,2})$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 512,
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "maxLength": 512,
+                          "x-tavi-rules": [
+                            {
+                              "rule": "text.whole",
+                              "text": "The string holds no half of a surrogate pair."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 512,
+                                "x-tavi-rules": [
+                                  {
+                                    "rule": "text.whole",
+                                    "text": "The string holds no half of a surrogate pair."
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 512,
+                                  "x-tavi-rules": [
+                                    {
+                                      "rule": "text.whole",
+                                      "text": "The string holds no half of a surrogate pair."
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "maxProperties": 16,
+          "x-tavi-rules": [
+            {
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "ttlMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        }
+      },
+      "required": [
+        "type",
+        "p"
+      ],
+      "additionalProperties": false
+    },
+    "CancelMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "cancel"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "AcceptMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "accept"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "refused": {
+          "type": "string",
+          "enum": [
+            "busy",
+            "refused",
+            "invalid",
+            "unknown",
+            "limit",
+            "not_ready",
+            "wrong_mode",
+            "not_in_control",
+            "stale"
           ]
         }
       },
       "required": [
         "type",
-        "handle"
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ProgressMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "progress"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "leftS": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "pct": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ResultWire": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "result"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "done",
+            "started",
+            "failed",
+            "cancelled",
+            "expired",
+            "blocked",
+            "limit",
+            "stopped",
+            "replaced",
+            "interrupted"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "obstacle",
+            "edge",
+            "lifted",
+            "stall",
+            "fault",
+            "deadman",
+            "timeout",
+            "unreachable",
+            "battery",
+            "safety",
+            "person",
+            "app",
+            "schedule",
+            "newer",
+            "link"
+          ]
+        },
+        "v": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,2})$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 512,
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "maxLength": 512,
+                          "x-tavi-rules": [
+                            {
+                              "rule": "text.whole",
+                              "text": "The string holds no half of a surrogate pair."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 512,
+                                "x-tavi-rules": [
+                                  {
+                                    "rule": "text.whole",
+                                    "text": "The string holds no half of a surrogate pair."
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 512,
+                                  "x-tavi-rules": [
+                                    {
+                                      "rule": "text.whole",
+                                      "text": "The string holds no half of a surrogate pair."
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "maxProperties": 16,
+          "x-tavi-rules": [
+            {
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
+            }
+          ]
+        },
+        "applied": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,2})$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 512,
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "maxLength": 512,
+                          "x-tavi-rules": [
+                            {
+                              "rule": "text.whole",
+                              "text": "The string holds no half of a surrogate pair."
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 512,
+                                "x-tavi-rules": [
+                                  {
+                                    "rule": "text.whole",
+                                    "text": "The string holds no half of a surrogate pair."
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 512,
+                                  "x-tavi-rules": [
+                                    {
+                                      "rule": "text.whole",
+                                      "text": "The string holds no half of a surrogate pair."
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "maxProperties": 16,
+          "x-tavi-rules": [
+            {
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
+            }
+          ]
+        },
+        "verified": {
+          "type": "string",
+          "enum": [
+            "measured",
+            "judged",
+            "none"
+          ]
+        },
+        "latched": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "outcome"
       ],
       "additionalProperties": false
     },
@@ -162,6 +997,19 @@
         "type",
         "n",
         "last"
+      ],
+      "additionalProperties": false
+    },
+    "ReleasedMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "released"
+        }
+      },
+      "required": [
+        "type"
       ],
       "additionalProperties": false
     },
@@ -309,11 +1157,6 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 600000
-        },
-        "epoch": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
         }
       },
       "required": [
@@ -323,98 +1166,6 @@
         "tool",
         "input",
         "ttlMs"
-      ],
-      "additionalProperties": false
-    },
-    "CancelMessage": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "const": "cancel"
-        },
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,32}$"
-        }
-      },
-      "required": [
-        "type",
-        "id"
-      ],
-      "additionalProperties": false
-    },
-    "AcceptMessage": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "const": "accept"
-        },
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,32}$"
-        },
-        "refused": {
-          "type": "string",
-          "enum": [
-            "busy",
-            "refused",
-            "invalid",
-            "unknown",
-            "limit",
-            "not_ready",
-            "wrong_mode",
-            "not_in_control",
-            "stale"
-          ]
-        }
-      },
-      "required": [
-        "type",
-        "id"
-      ],
-      "additionalProperties": false
-    },
-    "ProgressMessage": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "const": "progress"
-        },
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,32}$"
-        },
-        "stage": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_]{0,31}$"
-        },
-        "index": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
-        },
-        "of": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
-        },
-        "leftS": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
-        },
-        "pct": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 100
-        }
-      },
-      "required": [
-        "type",
-        "id"
       ],
       "additionalProperties": false
     },
@@ -758,19 +1509,6 @@
       ],
       "additionalProperties": false
     },
-    "ReleasedMessage": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "const": "released"
-        }
-      },
-      "required": [
-        "type"
-      ],
-      "additionalProperties": false
-    },
     "JoinWho": {
       "type": "object",
       "properties": {
@@ -833,19 +1571,6 @@
             "firmware": {
               "type": "string",
               "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$"
-            },
-            "support": {
-              "type": "object",
-              "properties": {
-                "until": {
-                  "type": "string",
-                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
-                }
-              },
-              "required": [
-                "until"
-              ],
-              "additionalProperties": false
             }
           },
           "required": [

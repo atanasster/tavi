@@ -1,11 +1,12 @@
-import type { DevicePages, DeviceSeen, LinkServerMessage } from "@tavi/contracts";
-import { waitFor } from "@tavi/test-support";
+import type { DevicePages, DeviceSeen, LinkCapability, LinkServerMessage } from "@tavi/contracts";
+import { manifestText, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
 import { boardPages } from "../../src/features/door/board-pages.js";
 import type { Screen } from "../../src/features/door/screens.js";
 import { greenhouse, joined } from "../support/door-home.js";
+import { boardWith } from "../support/link-board.js";
 import { dialDoor, type LinkClient } from "../support/link-client.js";
 import { quoted, quotedPrices } from "../support/quoted-prices.js";
 
@@ -297,13 +298,14 @@ const thingOf = (board: LinkClient, title: string): number =>
 const pageOf = (board: LinkClient, title: string): number => listOn(board).find(({ on }) => on.some((one) => one.title === title))?.id ?? 0;
 
 describe("the pages of a board, with a real server and its door", () => {
-  const caps = [{ cap: "text" }, { cap: "pages", holds: 1 }];
+  const has: readonly LinkCapability[] = [{ cap: "text" }, { cap: "pages", holds: 1 }];
+  const text = manifestText(boardWith(has));
 
   it("are asked for, turned, removed and put back, also over a lost connection, and read only in view", { timeout: 60_000 }, async () => {
     const { reads, reader } = quotedPrices();
     const model = createFixtureModel({ turns: [...quoted("Apple"), ...quoted("Tesla")] });
     const home = await greenhouse(model, undefined, undefined, reader);
-    let board = await joined(home, "glass", caps);
+    let board = await joined(home, "glass", has);
     board.send({ type: "seen", things: [], light: "lit" });
     await waitFor(() => board.messages.some(({ type }) => type === "pages"));
     expect(titles(board)).toBe("");
@@ -333,8 +335,7 @@ describe("the pages of a board, with a real server and its door", () => {
     board.socket.terminate();
     await board.closed;
     board = await dialDoor(home.port, home.root);
-    board.send({ type: "hello", link: 1, client: "glass", class: "W", board: "test", caps: caps.length, token });
-    for (const capability of caps) board.send({ type: "cap", ...capability });
+    board.introduce({ client: "glass", token }, text);
     await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
     board.send({ type: "arrange", do: "remove", page: tesla });
     board.send({ type: "seen", things: [], light: "lit" });
@@ -348,8 +349,7 @@ describe("the pages of a board, with a real server and its door", () => {
     board.socket.terminate();
     await board.closed;
     const back = await dialDoor(home.port, home.root);
-    back.send({ type: "hello", link: 1, client: "glass", class: "W", board: "test", caps: caps.length, token });
-    for (const capability of caps) back.send({ type: "cap", ...capability });
+    back.introduce({ client: "glass", token }, text);
     await waitFor(() => back.messages.some(({ type }) => type === "welcome"));
     back.send({ type: "seen", things: [], light: "dark" });
     await waitFor(() => titles(back) === "Apple");

@@ -20,7 +20,7 @@ const WAITS: HardwareUnit = {
   cable: null,
   cameAt: "2026-03-01T08:00:00.000Z",
   seenAt: "2026-03-01T08:00:00.000Z",
-  manifest: null,
+  manifest: { digest: "ab".repeat(32), at: "2026-03-01T08:00:00.000Z" },
 };
 /** Another that is found beside the one that asks. */
 const OTHER = { at: "192.168.1.60:80", says: { ...JOIN_UNIT, unit: "ab".repeat(16) }, sameAs: [] };
@@ -187,8 +187,8 @@ describe("tavi device join", () => {
     expect(await joined(simulatedUnit(), [], { unitAddress: "coach.local" })).toMatchObject({ exit: 2 });
   });
 
-  it("shows a unit that came and has not handed over what it says it is", async () => {
-    const waits: HardwareUnit = { ...WAITS, manifest: { digest: "ab".repeat(32), at: WAITS.cameAt, held: false } };
+  it("shows a unit that came and does not say what it is", async () => {
+    const waits: HardwareUnit = { ...WAITS, manifest: null };
     const { exit, out } = await joined(simulatedUnit(), [CODE], { waits });
     expect({ exit, shown: out.includes(`it waits: ${JOIN_UNIT.unit}`) }).toEqual({ exit: 0, shown: true });
   });

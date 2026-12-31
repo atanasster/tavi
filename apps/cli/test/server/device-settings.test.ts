@@ -1,21 +1,21 @@
-import type { ClientEvent, ManifestSetting } from "@tavi/contracts";
-import { delay, waitFor } from "@tavi/test-support";
+import type { ClientEvent } from "@tavi/contracts";
+import { delay, type MadeSetting, manifestOf, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { deviceCommand } from "../support/door-home.js";
 import { changesSettings, homeWith, programOf } from "../support/device-calls.js";
 
-const SETTINGS: readonly ManifestSetting[] = [
+const SETTINGS: readonly MadeSetting[] = [
   { id: "greets", level: "behaviour", type: "boolean", default: true },
   { id: "camera_on", level: "preference", type: "boolean", default: false },
 ];
-const HALL = {
-  manifest: 1,
+const HALL = manifestOf({
   device: { model: "hall" },
-  style: { channel: "speech" },
-  capabilities: { speaks: { rateHz: 16_000, duplex: "half", volume: { min: 0, max: 100 } } },
+  channel: "speech",
+  capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
+  volume: true,
   settings: SETTINGS,
-};
+});
 type Asked = Extract<ClientEvent, { readonly kind: "device.set" }>;
 
 /** A setting is wanted in a chat, on the page and aloud, and is what the device says it is. */
@@ -123,10 +123,17 @@ describe("the settings of a device served by name", () => {
     await says({ id: "volume", value: 60, status: "applied" });
     const run = deviceCommand(directory);
     const set = await run("setting", "hall", "volume", "95", "--pin");
-    expect(set).toMatchObject({ code: 0, out: expect.stringContaining("volume: 80, the nearest it allows\n  wanted: 95\n  pinned") });
+    expect(set).toMatchObject({
+      code: 0,
+      out: expect.stringContaining('volume ("Volume"): 80 %, the nearest it allows\n  wanted: 95 %\n  pinned'),
+    });
     expect(asked()).toEqual([{ id: "volume", value: 95, n: 1 }]);
     const all = await run("setting", "hall");
-    for (const line of ["greets: the device has not said yet", "camera_on: ", "changed at the device alone, for privacy"])
+    for (const line of [
+      'greets ("Greets"): the device has not said yet',
+      'camera_on ("CameraOn"): ',
+      "changed at the device alone, for privacy",
+    ])
       expect(all.out).toContain(line);
     const refused = await run("setting", "hall", "camera_on", "true");
     expect([refused.code === 0, refused.err]).toEqual([false, expect.stringContaining("is changed at the device itself")]);

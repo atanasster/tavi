@@ -2,13 +2,12 @@ import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { createInterface } from "node:readline";
 
-import { ATTENDED_TASK_POLICY, canonicalJson, deviceOfChat, type ModelOutcome, type ModelPort } from "@tavi/contracts";
-import { sha256Hex } from "@tavi/node-kit";
-import { capture, freePort, waitFor } from "@tavi/test-support";
+import { ATTENDED_TASK_POLICY, deviceOfChat, type ModelOutcome, type ModelPort } from "@tavi/contracts";
+import { capture, freePort, waitFor, type MadeDevice } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
 import { main } from "../../src/main.js";
-import { declares, greenhouse, joined, running } from "../support/door-home.js";
+import { greenhouse, joined, running } from "../support/door-home.js";
 
 /**
  * A little billboard's own code, against a real server and its door: only in tavi-device's `scripts/billboard-lane.sh`, which builds
@@ -57,11 +56,10 @@ const does: ModelPort = {
   },
 };
 
-const AIR = canonicalJson({
-  manifest: 1,
+const AIR: MadeDevice = {
   device: { model: "air-one" },
-  readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
-});
+  readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
+};
 
 describe.skipIf(program === undefined)("a little billboard, with a real server and its door", () => {
   it("joins by the code on its lights, and shows what it is asked for in its chat", { timeout: 120_000 }, async () => {
@@ -69,18 +67,23 @@ describe.skipIf(program === undefined)("a little billboard, with a real server a
     const { device, runtime, terminal } = home;
     const { repositories } = runtime.store.asPort();
     // A sensor in the kitchen.
-    const sensor = await joined(home, "air", [
-      { cap: "sensor", id: "air", family: "air", rateHz: 1 },
-      { cap: "manifest", digest: sha256Hex(AIR), bytes: Buffer.byteLength(AIR) },
-    ]);
-    await declares(sensor, AIR);
+    const sensor = await joined(home, "air", [], AIR);
     await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
     await device("approve", "greenhouse", "air");
-    const place = ["sensor", "place", "greenhouse/air/air.temp", "--is", "temperature", "--room", "Kitchen", "--data-dir", home.directory];
+    const place = [
+      "sensor",
+      "place",
+      "greenhouse/air/temperature",
+      "--is",
+      "temperature",
+      "--room",
+      "Kitchen",
+      "--data-dir",
+      home.directory,
+    ];
     const placed = capture();
     expect([await main(place, { io: placed.io }), placed.err()]).toEqual([0, ""]);
-    const warm = (value: number): void =>
-      sensor.send({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value } });
+    const warm = (value: number): void => sensor.send({ type: "reading", id: "temperature", value, ageMs: 0 });
     warm(21.4);
 
     // Joined by a person who reads its lights.

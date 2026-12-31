@@ -626,9 +626,9 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
             return refusalFrom(error);
           }
         case "unit-manifest":
-          if (devices === undefined) return { ok: true, result: { want: false } };
           try {
-            return { ok: true, result: { want: !(await takeUnitManifest(devices, payload.unitId, payload.digest, payload.text)) } };
+            if (devices !== undefined) await takeUnitManifest(devices, payload.unitId, payload.digest, payload.text);
+            return { ok: true, result: {} };
           } catch (error) {
             return refusalFrom(error);
           }

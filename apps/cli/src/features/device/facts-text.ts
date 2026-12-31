@@ -57,13 +57,12 @@ function hardwareLines({ boards, waits = [] }: DeviceFacts): readonly string[] {
   return [
     ...boards.flatMap(({ board, made }) => {
       if (made === undefined) return [];
-      const { firmware, model, maker, board: design, support } = made;
+      const { firmware, model, maker, board: design } = made;
       const about = [
         `firmware ${firmware ?? "not said"}`,
         ...(model === undefined ? [] : [`model ${model}`]),
         ...(maker === undefined ? [] : [`by ${maker}`]),
         ...(design === undefined ? [] : [`on ${design}`]),
-        ...(support === undefined ? [] : [`updated until ${support.until}`]),
       ];
       return [`${of(board)}${about.join(", ")}`];
     }),

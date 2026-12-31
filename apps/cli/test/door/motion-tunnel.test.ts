@@ -3,7 +3,7 @@ import { createConnection, type Socket } from "node:net";
 import { dirname } from "node:path";
 
 import { LINK_TUNNEL_MAX_BYTES, type LinkServerMessage } from "@tavi/contracts";
-import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { manifestOf, needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { startSimulatedController } from "../../src/features/device/motion-sim.js";
@@ -122,13 +122,12 @@ describe.skipIf(needsPosix(import.meta.url))("a motion controller behind a board
   });
 });
 
-const HEAD = {
-  manifest: 1,
+const HEAD = manifestOf({
   device: { model: "desk-head" },
-  style: { channel: "speech" },
+  channel: "speech",
   capabilities: { moves: { kind: "head", goals: ["look_at"], limits: { panDeg: 60, tiltDeg: 20 }, stopMs: 300 }, speaks: SPEAKS },
   events: [{ id: "lifted", kind: "motion.pickup" }],
-};
+});
 describe.skipIf(needsPosix(import.meta.url))("a head that a chat in another room points", () => {
   it("points its head by name, once it was said there, and stops it with the turn", async () => {
     let input: object = { panDeg: 25 };

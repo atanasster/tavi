@@ -110,7 +110,7 @@ describe("whose a room is", () => {
 
   it("is said by an admin, and stands on the room", async () => {
     const { asked, dialog, press, view } = await page(TAKERS);
-    await press("Whose rooms are they?");
+    await press("Open Whose rooms are they?");
     await vi.waitFor(async () => {
       await settle();
       expect(view.querySelector("dialog")).not.toBeNull();

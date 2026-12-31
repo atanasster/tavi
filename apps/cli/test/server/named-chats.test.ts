@@ -1,6 +1,6 @@
 import { deviceOfChat } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
-import { delay, waitFor } from "@tavi/test-support";
+import { delay, manifestOf, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { firstChatOf } from "../../src/features/device/device-chats.js";
@@ -9,12 +9,11 @@ import { SAM, withSam } from "../support/household.js";
 import { deviceEnd as device, homeOfTwo as home, SPEAKER } from "../support/passing-chats.js";
 
 /** It neither speaks nor shows anything, and says how warm it is. */
-const SENSOR = {
-  manifest: 1,
+const SENSOR = manifestOf({
   device: { model: "sensor" },
-  style: { channel: "none" },
+  channel: "none",
   readings: [{ id: "air", quantity: "temperatureC", unit: "Cel" }],
-};
+});
 
 /** Devices served by name among the chats: written to by their handles, and writing where they were let. */
 
@@ -118,13 +117,13 @@ describe("the chat of a device served by name", () => {
     ["only says what it is told to", { capabilities: { speaks: { rateHz: 16_000, duplex: "half" } } }],
   ])("is there for one that %s", async (_does, says) => {
     const { adds, repositories } = await home();
-    await adds("porch", "Porch", { manifest: 1, device: { model: "porch" }, style: { channel: "none" }, ...says });
+    await adds("porch", "Porch", manifestOf({ device: { model: "porch" }, channel: "none", ...says }));
     await waitFor(async () => (await repositories.tasks.list(20)).some((task) => deviceOfChat(task) === "porch"));
   });
 
   it("is not there for one that has nothing to be asked", async () => {
     const { adds, asks, repositories, runtime, statusIs } = await home();
-    await adds("buttons", "Buttons", { manifest: 1, device: { model: "box" }, style: { channel: "none" } });
+    await adds("buttons", "Buttons", manifestOf({ device: { model: "box" }, channel: "none" }));
     const chat = await asks("one", undefined, "hello");
     await statusIs(chat, "completed");
     expect((await runtime.writableChats(chat)).map(({ handle }) => handle)).not.toContain("buttons");
@@ -305,25 +304,28 @@ describe("the chat of a device served by name", () => {
 
   it("shows the start of its answer where it has a screen and no voice", async () => {
     const { programs, asks, lets, adds, joins } = await home();
-    await adds("panel", "Panel", {
-      manifest: 1,
-      device: { model: "panel" },
-      style: { channel: "screen" },
-      capabilities: {
-        shows: {
-          catalog: ["caption", "card.message"],
-          face: "none",
-          width: 240,
-          height: 240,
-          shape: "rect",
-          color: "rgb565",
-          update: "fast",
-          pointer: "none",
-          buttons: 0,
-          text: { scripts: ["latin"], lines: 4, columns: 20 },
+    await adds(
+      "panel",
+      "Panel",
+      manifestOf({
+        device: { model: "panel" },
+        channel: "screen",
+        capabilities: {
+          shows: {
+            catalog: ["caption", "card.message"],
+            face: "none",
+            width: 240,
+            height: 240,
+            shape: "rect",
+            color: "rgb565",
+            update: "fast",
+            pointer: "none",
+            buttons: 0,
+            text: { scripts: ["latin"], lines: 4, columns: 20 },
+          },
         },
-      },
-    });
+      }),
+    );
     const panel = await joins("panel");
     const chat = await asks("one", undefined, "hello");
     await lets({ kind: "chat", id: chat }, device("panel"), ["ask"]);

@@ -177,7 +177,7 @@ export async function joinUnitCommand(
       if ("exit" in units) return units.exit;
       come = units.result.units.find(({ id }) => id === says.unit);
       // What it says it is may take a moment more.
-      if (come !== undefined && (come.manifest === null || come.manifest.held)) break;
+      if (come !== undefined && come.manifest !== null) break;
     }
     if (come !== undefined) {
       io.stdout(json ? `${JSON.stringify({ unit: come }, null, 2)}\n` : `${shown(come).join("\n")}\n`);

@@ -1,4 +1,4 @@
-import { waitFor } from "@tavi/test-support";
+import { type MadeDevice, type MadeTool, manifestOf, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { programOf } from "../support/device-calls.js";
@@ -6,10 +6,9 @@ import { movingHome, SPEAKS } from "../support/moving-home.js";
 
 /** A chat moves an arm in the room it is in. How it points a head is in `door/motion-tunnel.test.ts`, beside the line to it. */
 
-const ARM = {
-  manifest: 1,
+const ARM: MadeDevice = {
   device: { model: "so-101" },
-  capabilities: { inputs: [{ id: "here", kind: "button" }], moves: { kind: "arm", goals: [], stopMs: 400 } },
+  capabilities: { inputs: [{ id: "here" }], moves: { kind: "arm", goals: [], stopMs: 400 } },
   tools: ["reach", "stop"].map((name) => ({
     name,
     description: `Does ${name}.`,
@@ -22,7 +21,7 @@ describe("a chat that moves an arm in another room", () => {
   it("moves an arm only once somebody is there, ends it with the turn, and begins none of it again after a reconnect", async () => {
     const { directory, runtime, repositories, asks, statusIs, approves, terminal, desk, tells, told } = await movingHome(
       () => ({ device: "desk", tool: "reach", input: {} }),
-      ARM,
+      manifestOf(ARM),
     );
     const holder = { kind: "person", id: "operator" } as const;
     await repositories.permits.set({ holder, device: "desk", can: ["see", "read", "operate", "presence"] }, runtime.clock.now());
@@ -94,11 +93,14 @@ describe("a chat that moves an arm in another room", () => {
   const LETS = ["see", "read", "operate", "presence"] as const;
 
   it("ends it whoever asked, as somebody there lifts it, talks to it or stops it, and says how it ended", async () => {
-    const made = await movingHome(() => ({ device: "desk", tool: "reach", input: {} }), {
-      ...ARM,
-      capabilities: { ...ARM.capabilities, inputs: ["here", "red"].map((id) => ({ id, kind: "button" })) },
-      events: [{ id: "lifted", kind: "motion.pickup" }],
-    });
+    const made = await movingHome(
+      () => ({ device: "desk", tool: "reach", input: {} }),
+      manifestOf({
+        ...ARM,
+        capabilities: { ...ARM.capabilities, inputs: ["here", "red"].map((id) => ({ id })) },
+        events: [{ id: "lifted", kind: "motion.pickup" }],
+      }),
+    );
     const { repositories, runtime, requests, asks, statusIs, terminal, tells } = made;
     await repositories.permits.set({ holder: { kind: "person", id: "operator" }, device: "desk", can: [...LETS] }, runtime.clock.now());
     const rule = { when: { kind: "button.pressed", button: "red" }, does: { do: "stop", device: "desk" } };
@@ -124,16 +126,19 @@ describe("a chat that moves an arm in another room", () => {
   }, 60_000);
 
   it("shows that it is about to move where its speaker is not there, before it moves", async () => {
-    const nods = { ...ARM.tools[0], name: "nod", exec: { class: "gesture", maxMs: 5_000, cancel: true } };
+    const nods: MadeTool = { name: "nod", description: "Nods.", exec: { class: "gesture", maxMs: 5_000, cancel: true } };
     const shows = {
       ...{ catalog: ["card.message"], face: "none", width: 128, height: 64, shape: "rect", color: "mono" },
       ...{ update: "fast", pointer: "none", buttons: 0, text: { scripts: ["latin"], lines: 5, columns: 21 } },
     };
-    const { asks, statusIs, approves, desk, tells } = await movingHome(() => ({ device: "desk", tool: "nod", input: {} }), {
-      ...ARM,
-      capabilities: { speaks: SPEAKS, shows, moves: { kind: "head", goals: [] } },
-      tools: [nods],
-    });
+    const { asks, statusIs, approves, desk, tells } = await movingHome(
+      () => ({ device: "desk", tool: "nod", input: {} }),
+      manifestOf({
+        ...ARM,
+        capabilities: { speaks: SPEAKS, shows, moves: { kind: "head", goals: [] } },
+        tools: [nods],
+      }),
+    );
     const chat = await asks("nod");
     await statusIs(chat, "waiting");
     await approves(chat, "once");
@@ -149,7 +154,7 @@ describe("a chat that moves an arm in another room", () => {
   }, 40_000);
 
   it("ends it as somebody stops, or talks over, the device whose chat had it done in another room", async () => {
-    const made = await movingHome(() => ({ device: "desk", tool: "reach", input: {} }), ARM);
+    const made = await movingHome(() => ({ device: "desk", tool: "reach", input: {} }), manifestOf(ARM));
     const { directory, repositories, runtime, requests, desk } = made;
     await repositories.permits.set({ holder: { kind: "device", id: "hall" }, device: "desk", can: [...LETS] }, runtime.clock.now());
     const hall = await programOf(directory, "hall");

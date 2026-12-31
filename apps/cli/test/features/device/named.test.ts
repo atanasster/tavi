@@ -121,11 +121,9 @@ describe("the devices served by name", () => {
     expect(() => parseDevice(["plug", "/dev/ttyACM0", "--board", "uno"])).toThrow("say which device before the port");
     expect(() => parseDevice(["plug", "/tmp/port"])).toThrow("needs a serial port, such as /dev/ttyACM0");
     expect(() => parseDevice(["plug", "--baud", "9600"])).toThrow("say which");
-    expect(() => parseDevice(["describe", "a"])).toThrow("needs the board");
-    expect(() => parseDevice(["describe", "hall", "uno"])).toThrow("needs a unit: at least the first four characters of its id");
   });
 
-  it("takes a port and a board that waits without a device", () => {
+  it("takes a port without a device", () => {
     const of = (...argv: string[]) => {
       const parsed = parseDevice(argv);
       return parsed.command === "device" ? parsed.device : undefined;
@@ -138,7 +136,6 @@ describe("the devices served by name", () => {
       deviceBoard: "uno",
       port: "/dev/ttyACM0",
     });
-    expect(of("describe", "0a1b2c3d", "uno.json")).toEqual({ action: "describe", unit: "0a1b2c3d", manifestFile: "uno.json" });
   });
 
   it("listens on no port while no owner runs", async () => {

@@ -73,8 +73,8 @@ export const WaitingUnitSchema = UnitFactsSchema.extend({
   cameAt: z.string(),
   /** When it was last connected. */
   seenAt: z.string(),
-  /** The manifest it says it has; `held` once its text is here. */
-  manifest: z.strictObject({ digest: ManifestDigestSchema, at: z.string(), held: z.boolean() }).nullable(),
+  /** The manifest it sent; null until it did. */
+  manifest: z.strictObject({ digest: ManifestDigestSchema, at: z.string() }).nullable(),
 });
 export type WaitingUnit = Readonly<z.infer<typeof WaitingUnitSchema>>;
 

@@ -1,3 +1,4 @@
+import { manifestOf } from "@tavi/test-support";
 import { homeWith, programOf } from "./device-calls.js";
 
 export const SPEAKS = { rateHz: 16_000, duplex: "half" };
@@ -7,7 +8,7 @@ export async function movingHome(next: () => object, manifest: object, motionCon
   const made = await homeWith(
     "hall",
     "Hall",
-    { manifest: 1, device: { model: "ear" }, capabilities: { speaks: SPEAKS } },
+    manifestOf({ device: { model: "ear" }, capabilities: { speaks: SPEAKS } }),
     next,
     undefined,
     motionController,

@@ -1,7 +1,7 @@
-import { canonicalJson, type AsyncPersistenceRepositories } from "@tavi/contracts";
+import type { AsyncPersistenceRepositories } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import type { LastReport } from "@tavi/sensors";
-import { temporaryDirectories } from "@tavi/test-support";
+import { manifestText, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { approvedOf } from "../../../src/features/device/declared.js";
@@ -16,10 +16,9 @@ afterEach(() => directories.cleanup());
 
 const NOON = Date.parse("2126-12-25T12:00:00.000Z");
 const at = (ms: number): string => new Date(NOON + ms).toISOString();
-const FUEL = { id: "car.fuel", quantity: "fuelPct", unit: "%" };
+const FUEL = { id: "fuel", quantity: "fuelPct", unit: "%" };
 const car = (more: object = {}, mode = "comes"): string =>
-  canonicalJson({
-    manifest: 1,
+  manifestText({
     device: { model: "car-reader" },
     capabilities: { reach: { mode } },
     readings: [FUEL, { id: "cabin", quantity: "temperatureC", unit: "Cel" }],
@@ -32,8 +31,8 @@ const said = (kind: string, data: Record<string, unknown>, ageMs = 0, source = "
   ageMs,
   holds: ageMs < 60_000,
 });
-const fuel = (value: number, ageMs = 0): LastReport => said("device.reading", { reading: "car.fuel", value }, ageMs);
-const KEPT_FUEL = { board: null, kind: "device.reading", name: "car.fuel", quantity: "fuelPct", unit: "%", value: 41 };
+const fuel = (value: number, ageMs = 0): LastReport => said("device.reading", { reading: "fuel", value }, ageMs);
+const KEPT_FUEL = { board: null, kind: "device.reading", name: "fuel", quantity: "fuelPct", unit: "%", value: 41 };
 const TOKEN = "3f".repeat(32);
 
 async function approve(registry: DeviceRegistry, text: string, board: string | null = null): Promise<void> {
@@ -85,7 +84,7 @@ describe.each([
     await withCar(
       car(),
       async ({ state, keeps, stored, restarted }) => {
-        state.heard = [from("device.reading", { reading: "car.fuel", value: 41 }, 5_000), cabinAt(21), from("presence.entered", {})];
+        state.heard = [from("device.reading", { reading: "fuel", value: 41 }, 5_000), cabinAt(21), from("presence.entered", {})];
         keeps.said("car");
         keeps.said("car");
         expect(state.timers).toHaveLength(1);
@@ -107,7 +106,7 @@ describe.each([
         // What it says now goes before what is kept.
         expect(await next.read()).toEqual([
           ...next.state.heard,
-          { ...from("device.reading", { reading: "car.fuel", value: 41 }, 86_405_000), holds: false },
+          { ...from("device.reading", { reading: "fuel", value: 41 }, 86_405_000), holds: false },
         ]);
         next.keeps.said("car");
         await next.keeps.stop();
@@ -126,12 +125,12 @@ describe.each([
     await withCar(
       car(),
       async ({ state, keeps, stored }) => {
-        state.heard = [from("device.reading", { reading: "car.fuel", value: 41 })];
+        state.heard = [from("device.reading", { reading: "fuel", value: 41 })];
         keeps.said("car");
         keeps.went("car");
         await expect.poll(stored).toEqual([{ ...kept, at: at(0) }]);
         state.nowMs = 60_000;
-        state.heard = [from("device.reading", { reading: "car.fuel", value: 40 })];
+        state.heard = [from("device.reading", { reading: "fuel", value: 40 })];
         keeps.said("car");
         await keeps.stop();
         expect(await stored()).toEqual([{ ...kept, value: 40, at: at(60_000) }]);
@@ -148,7 +147,7 @@ describe("what a device that comes and goes last measured", () => {
       async ({ registry, state, keeps, stored }) => {
         // By the real clock, as the board's place is.
         state.nowMs = Date.now() - NOON;
-        state.heard = [said("device.reading", { reading: "car.fuel", value: 41 }, 0, "device:car/reader")];
+        state.heard = [said("device.reading", { reading: "fuel", value: 41 }, 0, "device:car/reader")];
         keeps.said("car");
         await expect.poll(() => Date.now() - NOON).toBeGreaterThan(state.nowMs);
         await registry.admit("car", "reader", "4e".repeat(32));

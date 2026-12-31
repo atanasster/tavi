@@ -19,6 +19,7 @@ import {
   type LinkCapability,
   type LinkCapabilityKind,
   type LinkChannel,
+  type LinkDevice,
   type LinkErrorCode,
   type LinkRefused,
   type LinkServerMessage,
@@ -45,11 +46,10 @@ import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
 import { openGateway } from "./gateway.js";
 import { openControllerTunnels, type ControllerTunnel } from "./motion-tunnel.js";
-import { limitScreens, openScreenTunnel, type ScreenOf } from "./screen-tunnel.js";
+import { openScreenTunnel, type ScreenOf } from "./screen-tunnel.js";
 import type { ScreenSocket } from "../../server/display-relay.js";
 import type { LinkTimes } from "./pulse.js";
 import type { KeptTimers } from "./timers-file.js";
-import { manifestClaimOf, manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
 import { boardLooks, camerasOf, type BoardLooks, type Eyes } from "./looks.js";
 import { madeAhead } from "./made-ahead.js";
 import { boardMouth, type BoardMouth, type SaidSoFar, type Speaker, type ToSay } from "./mouth.js";
@@ -73,8 +73,6 @@ const PHRASES: readonly DevicePhraseName[] = ["timerDone", "turnFailed", "modelU
 /** The least a button to talk is held for something to have been said. */
 const TALK_LEAST_MS = 300;
 /** The most words a board may say at once, and how soon it may say more after. */
-/** The screens one board may have open at once: there is room at the owner for four in all. */
-const BOARD_SCREENS_MAX = 2;
 const SAYS_BURST = 5;
 const SAY_EVERY_MS = 1_000;
 /** The same of what is answered on a board's screen. */
@@ -105,6 +103,9 @@ interface RoomBoard {
   readonly part: string;
   readonly connection: LinkConnection;
   readonly slots: readonly LinkSlot[];
+  /** What it is, and its manifest as it sent it. */
+  readonly device: LinkDevice;
+  readonly text: string;
 }
 
 export interface RoomsOptions {
@@ -167,8 +168,6 @@ export interface Rooms {
 
 /** A board of a device, and how far it has been told what there is to tell. */
 interface Member extends RoomBoard, Screen, Eyes {
-  /** Its manifest, when it has one. A board that has none knows nothing of names either: its firmware is older. */
-  readonly pieces: ManifestPieces | undefined;
   readonly senses: BoardSenses;
   readonly speakers: readonly Speaker[];
   /** The tools of its own that chats have it run. */
@@ -180,6 +179,8 @@ interface Member extends RoomBoard, Screen, Eyes {
   readonly settings: BoardSettings;
   /** What it was asked to take since it came, by the setting. */
   readonly asked: Map<string, SetMessage>;
+  /** What it says it is is on its way to the owner. */
+  isDescribing: boolean;
   welcomed: boolean;
   named: Pick<DeviceNamed, "handle" | "name" | "area"> | undefined;
   /** The other devices it was told that its device may reach: nothing yet, on this connection. */
@@ -610,37 +611,32 @@ export function openRooms({
   const relight = (room: Room): void => {
     for (const board of room.boards) if (board.welcomed && confirmsOf(room, board).length > 0) light(room, board);
   };
-  /** Tells each board what the household calls its device, and asks for a manifest the owner has not seen. */
-  const tell = ({ boards, known, peers }: Room): void => {
+  /** Tells each board what the household calls its device, and the owner what a board is that it has not seen. */
+  const tell = (room: Room): void => {
+    const { boards, known, peers } = room;
     if (known === undefined) return;
     const { handle, name, area } = known;
     for (const board of boards) {
-      const { connection, part, pieces } = board;
-      if (!board.welcomed || pieces === undefined) continue;
+      const { connection } = board;
+      if (!board.welcomed) continue;
       if (!isDeepStrictEqual(board.named, { handle, name, area })) {
         board.named = { handle, name, area };
-        connection.send({ type: "named", handle, name, ...(area === null ? {} : { area }) });
+        board.send({ type: "named", handle, name, ...(area === null ? {} : { area }) });
       }
       // That there are none is said too: what it was told on an earlier connection may be old.
       if (peers !== undefined && !isDeepStrictEqual(board.peers, peers)) {
         board.peers = peers;
         sendPeers(connection, peers);
       }
-      const digest = manifestClaimOf(board.slots)?.digest;
-      if (digest === undefined || pieces.waited()) continue;
-      if (!known.manifests.some((one) => one.part === part && one.digest === digest && one.state === "want")) continue;
-      pieces.ask();
-      connection.send({ type: "want", digest });
+      if (manifestKnown(room, board) === "want") void describe(room, board);
     }
   };
   /** How the owner said the manifest stands that `board` has, if it was told of that one. */
   const manifestKnown = (
     { known }: Room,
-    { part, slots }: Member,
-  ): NonNullable<Room["known"]>["manifests"][number]["state"] | undefined => {
-    const digest = manifestClaimOf(slots)?.digest;
-    return known?.manifests.find((one) => one.part === part && one.digest === digest)?.state;
-  };
+    { part, device: { claim } }: RoomBoard,
+  ): NonNullable<Room["known"]>["manifests"][number]["state"] | undefined =>
+    known?.manifests.find((one) => one.part === part && one.digest === claim.digest)?.state;
   const handSetting = (board: Member, message: SetMessage): void => {
     if (!board.welcomed || board.asked.get(message.id) === message) return;
     board.asked.set(message.id, message);
@@ -759,9 +755,9 @@ export function openRooms({
     );
     void room.session.ask(sent.length > 0 ? { action: "result", id, outcome: "done" } : { action: "accept", id, refused: "not_ready" });
   };
-  /** Has the board that a tool is of run it. Only one that has a manifest declares any. */
+  /** Has the board that a tool is of run it. */
   const run = (room: Room, event: Extract<ClientEvent, { readonly kind: "device.call" }>): void => {
-    const board = [...room.boards].find((one) => one.welcomed && one.pieces !== undefined && one.part === event.part);
+    const board = [...room.boards].find((one) => one.welcomed && one.part === event.part);
     if (board === undefined) void room.session.ask({ action: "accept", id: event.id, refused: "not_ready" });
     else board.calls.call(event);
   };
@@ -772,9 +768,12 @@ export function openRooms({
     const taken = await room.session.ask({ action: "sensor", kind: muting.on ? "mute.on" : "mute.off", eventId: prefixedId("door") });
     if (taken !== undefined && room.muting === muting) room.muting = undefined;
   };
-  /** Gives the owner a manifest that has all come. */
-  const describe = async (room: Room, part: string, text: string): Promise<void> => {
-    const kept = await room.session.ask({ action: "manifest", part, text });
+  /** Gives the owner the manifest of a board. */
+  const describe = async (room: Room, board: Member): Promise<void> => {
+    const { part, text } = board;
+    if (board.isDescribing) return;
+    board.isDescribing = true;
+    const kept = await room.session.ask({ action: "manifest", part, text }).finally(() => (board.isDescribing = false));
     if (kept === undefined || room.known === undefined) return;
     room.known = {
       ...room.known,
@@ -789,9 +788,7 @@ export function openRooms({
     join: (device, board) => {
       const room = roomOf(device);
       const refused = refusals([...room.boards], board.slots);
-      const slots = board.slots.filter((slot) => !refused.some((one) => one.slot === slot.slot));
-      const claim = manifestClaimOf(slots);
-      const pieces = claim === undefined ? undefined : manifestPieces(claim);
+      const slots = board.slots.filter((slot) => !refused.some(({ of }) => of === slot));
       const senses = boardSenses({
         slots,
         nowMs,
@@ -842,7 +839,6 @@ export function openRooms({
       const mine: Member = {
         ...board,
         slots,
-        pieces,
         senses,
         shows: (kind) => slots.some(({ capability }) => capability.cap === kind),
         takesThings: () => slots.some(({ capability }) => hasThings(capability)),
@@ -867,13 +863,14 @@ export function openRooms({
         ),
         settings: boardSettings((said) => void room.session.ask({ action: "applied", part: board.part, ...said }), nowMs),
         asked: new Map(),
+        isDescribing: false,
         named: undefined,
         peers: undefined,
       };
       const listed = catalogPieces();
       const faulty = faultPieces();
       const { halfTripMs } = board.connection;
-      const relayed = limitScreens((screen) => relayScreen(screen, { folder: device.folder, part: board.part }), BOARD_SCREENS_MAX);
+      const relayed = (screen: ScreenSocket): void => relayScreen(screen, { folder: device.folder, part: board.part });
       const carriedScreens = new Map(
         slots.flatMap(({ capability }) =>
           capability.cap === "display"
@@ -912,22 +909,16 @@ export function openRooms({
         reader: {
           message: (message) => {
             switch (message.type) {
-              case "manifest": {
-                const taken = pieces?.take(message) ?? "wrong";
-                if (taken === "wrong") refuse("malformed");
-                else if (taken !== "more") void describe(room, board.part, taken.text);
-                return;
-              }
               case "sensor":
                 if (!senses.reading(message, halfTripMs())) refuse("malformed");
                 return;
               case "reading":
-                if (!senses.declared(message, halfTripMs())) refuse("unknown");
+                senses.declared(message, halfTripMs());
                 return;
               case "event":
                 // An alarm that is over must not be told after that.
                 for (const gone of room.untaken) if (gone.part === board.part) gone.senses.outdone(message.id);
-                if (!senses.event(message, halfTripMs())) refuse("unknown");
+                senses.event(message, halfTripMs());
                 return;
               case "accept":
               case "progress":
@@ -935,20 +926,18 @@ export function openRooms({
                 if (!mine.calls.answer(message)) refuse("unknown");
                 return;
               case "catalog": {
-                const whole = pieces === undefined ? "wrong" : listed(message);
-                if (whole === "wrong") refuse(pieces === undefined ? "unknown" : "malformed");
-                if (typeof whole === "string") return;
-                mine.lists.holds(whole);
+                const whole = listed(message);
+                if (whole === "wrong") refuse("malformed");
+                if (typeof whole !== "string") mine.lists.holds(whole);
                 return;
               }
               case "faults": {
-                const whole = pieces === undefined ? "wrong" : faulty(message);
-                if (whole === "wrong") refuse(pieces === undefined ? "unknown" : "malformed");
+                const whole = faulty(message);
+                if (whole === "wrong") refuse("malformed");
                 if (typeof whole !== "string") mine.faults.holds(whole, halfTripMs());
                 return;
               }
               case "applied": {
-                if (pieces === undefined) return refuse("unknown");
                 const { type: _type, ...said } = message;
                 changedThere(room, mine, said);
                 mine.settings.holds(said);
@@ -981,6 +970,9 @@ export function openRooms({
               case "input":
                 senses.moved(message, halfTripMs());
                 return;
+              case "manifest":
+                // It was asked for that before it was let in, and is not asked again.
+                return refuse("malformed");
               case "line": {
                 const carried = carriedScreens.get(message.id) ?? movers.get(message.id);
                 if (carried === undefined) refuse("unknown");
@@ -1003,8 +995,9 @@ export function openRooms({
             }
           },
           frame: (header, payload) => {
-            const from = slots.find(({ slot }) => slot === header.slot)?.capability.cap;
-            if (from === undefined || !SENDS[from]?.includes(header.channel)) refuse("malformed");
+            // One part may be several things: what sends such a frame is asked.
+            const isIts = slots.some(({ slot, capability }) => slot === header.slot && SENDS[capability.cap]?.includes(header.channel));
+            if (!isIts) refuse("malformed");
             else if (header.channel === "sound-in") room.ears.frame(mine, header, payload);
             else room.looks.frame(mine, header, payload, halfTripMs());
           },
@@ -1117,12 +1110,9 @@ const SENDS: Readonly<Partial<Record<LinkCapabilityKind, readonly LinkChannel[]>
 /** What the device can do, by what its boards have between them. */
 function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
   const manifests = [...boards]
-    .flatMap((board) => {
-      const claim = manifestClaimOf(board.slots);
-      return claim === undefined ? [] : [{ part: board.part, digest: claim.digest, bytes: claim.bytes }];
-    })
+    .map(({ part, device: { claim } }) => ({ part, ...claim }))
     .sort((left, right) => (left.part < right.part ? -1 : 1));
-  const kinds = [...new Set([...boards].flatMap(({ slots }) => slots.flatMap(({ capability }) => kindsOf(capability))))].sort();
+  const kinds = [...new Set([...boards].flatMap(kindsOf))].sort();
   // Of two screens that show the same pages, the one with room for less says how much there is for all.
   const holds = [...boards].flatMap(({ slots }) =>
     slots.flatMap(({ capability }) => (capability.cap === "pages" ? [capability.holds] : [])),
@@ -1147,19 +1137,20 @@ const has = (boards: ReadonlySet<RoomBoard>, kind: LinkCapabilityKind): boolean 
   [...boards].some(({ slots }) => slots.some(({ capability }) => capability.cap === kind));
 
 /** What a device does not take of a board: a name another of its boards uses, a camera too many, a wake word of the board's own. */
-function refusals(others: readonly RoomBoard[], slots: readonly LinkSlot[]): readonly (LinkRefused & { readonly slot: number })[] {
+function refusals(others: readonly RoomBoard[], slots: readonly LinkSlot[]): readonly (LinkRefused & { readonly of: LinkSlot })[] {
   const theirs: readonly LinkCapability[] = others.flatMap((other) => other.slots.map(({ capability }) => capability));
   const taken = new Set(theirs.filter(({ cap }) => NAMED.has(cap)).map(linkCapabilityName));
   let cameras = theirs.filter(({ cap }) => cap === "camera").length;
-  return slots.flatMap(({ slot, capability }): (LinkRefused & { readonly slot: number })[] => {
+  return slots.flatMap((of): (LinkRefused & { readonly of: LinkSlot })[] => {
+    const { capability } = of;
     const id = linkCapabilityName(capability);
     // No word a board listens for by itself is good enough yet: it is pushed to talk.
-    if (capability.cap === "wake") return [{ slot, id, reason: "later" }];
+    if (capability.cap === "wake") return [{ of, id, reason: "later" }];
     // A mute switch is spoken of by no name: each board has its own.
     if (capability.cap === "input" && capability.control === "mute") return [];
-    if (NAMED.has(capability.cap) && taken.has(id)) return [{ slot, id, reason: "room" }];
+    if (NAMED.has(capability.cap) && taken.has(id)) return [{ of, id, reason: "room" }];
     if (capability.cap !== "camera") return [];
     cameras += 1;
-    return cameras > DEVICE_MAX_CAMERAS ? [{ slot, id, reason: "room" }] : [];
+    return cameras > DEVICE_MAX_CAMERAS ? [{ of, id, reason: "room" }] : [];
   });
 }

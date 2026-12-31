@@ -1,7 +1,7 @@
-import { canonicalJson, type ClientEvent, type DisplayCapabilities } from "@tavi/contracts";
+import type { ClientEvent, DisplayCapabilities } from "@tavi/contracts";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { sha256Hex } from "@tavi/node-kit";
-import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, manifestText, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
@@ -134,8 +134,7 @@ describe("the pages of a screen on its device's own socket", () => {
       undefined,
       reader,
     );
-    const text = canonicalJson({
-      manifest: 1,
+    const text = manifestText({
       device: { model: "hall-panel" },
       capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, shows: SCREEN },
     });

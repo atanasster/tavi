@@ -1,6 +1,5 @@
 import {
   ATTENDED_TASK_POLICY,
-  canonicalJson,
   TaskSidebarResultSchema,
   HOUSEHOLD_PRINCIPAL_ID,
   type CenterSummaryAnswer,
@@ -14,7 +13,7 @@ import {
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { manifestText, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -294,8 +293,7 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
 
   it("shows nothing on the device's screen of what was up for whoever had it before", async () => {
     const { connect, letIn, runtime, say } = await homeOf();
-    const text = canonicalJson({
-      manifest: 1,
+    const text = manifestText({
       device: { model: "kitchen-panel" },
       capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, shows: SCREEN },
     });

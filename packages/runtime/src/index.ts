@@ -401,7 +401,6 @@ export {
   escapedPattern,
   instructionLike,
   manifestFlags,
-  manifestTexts,
   quantityGivesOrder,
   poisoningLike,
   untrustedLine,

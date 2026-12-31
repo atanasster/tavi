@@ -275,7 +275,9 @@ describe.skipIf(needsPosix(import.meta.url))("a sentence said to a board", () =>
       return listens().at(-1) === true;
     });
     for (let tick = 0; tick < 25; tick += 1)
-      board.socket.send(encodeLinkFrame({ channel: "sound-in", slot: 0, last: false, tick, ageMs: 0, ref: 0 }, sound));
+      board.socket.send(
+        encodeLinkFrame({ channel: "sound-in", slot: board.slotOf("audio.in"), last: false, tick, ageMs: 0, ref: 0 }, sound),
+      );
     board.send({ type: "input", id: "talk", event: "release", ageMs: 0, heldMs: 600 });
     const words = () => board.messages.flatMap((message) => (message.type === "reply" ? [message["text"]] : [])).join("");
     await waitFor(() => words().includes("And to you."), 20_000);
@@ -286,10 +288,10 @@ describe.skipIf(needsPosix(import.meta.url))("a sentence said to a board", () =>
     await waitFor(() => frames.at(-1)?.header.last === true, 20_000);
     // The stand-in's voice is one loud note; what says that no more follows is silence.
     const loud = frames.map(({ payload }) => payload.some((byte) => byte !== 0));
-    expect([loud[0], loud.at(-1), frames.every(({ header }) => header.channel === "sound-out" && header.slot === 3)]).toEqual([
-      true,
-      false,
-      true,
-    ]);
+    expect([
+      loud[0],
+      loud.at(-1),
+      frames.every(({ header }) => header.channel === "sound-out" && header.slot === board.slotOf("audio.out")),
+    ]).toEqual([true, false, true]);
   });
 });

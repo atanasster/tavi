@@ -8,6 +8,7 @@ import {
   type DeviceSettingsResult,
   type DeviceUtteranceResult,
   type LinkCapability,
+  type LinkSlot,
   type LinkClientMessage,
   type LinkErrorCode,
   type LinkHeader,
@@ -15,14 +16,15 @@ import {
   type RecognitionHints,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
-import { sha256Hex } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
-import { delay, waitFor } from "@tavi/test-support";
+import { delay, manifestText, waitFor, type MadeDevice } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LinkConnection } from "../../src/features/door/connection.js";
 import type { Speaking } from "../../src/features/door/speech.js";
 import { openRooms, type Rooms, type RoomsOptions } from "../../src/features/door/rooms.js";
+import { DECLARED_MOST } from "../../src/features/door/senses.js";
+import { claimOf, deviceOf } from "../support/link-board.js";
 
 const open: Rooms[] = [];
 afterEach(() => {
@@ -63,7 +65,7 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
     refuses: (_payload: DevicePayload) => false,
     held: undefined as Promise<void> | undefined,
     watches: undefined as Promise<void> | undefined,
-    knows: false,
+    knows: true,
     buttons: [] as DeviceButton[],
     confirms: undefined as DeviceNamed["confirms"],
     flooded: false,
@@ -160,26 +162,43 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
   });
   open.push(rooms);
   /** `room`: the longest line it takes. */
-  const join = (capabilities: readonly LinkCapability[] = [], deviceId = "hall", part = "ear", room = Infinity) => {
+  const join = (
+    capabilities: readonly LinkCapability[] = [],
+    deviceId = "hall",
+    part = "ear",
+    {
+      room = Infinity,
+      slots = capabilities.map((capability, slot) => ({ slot, capability })),
+      ...made
+    }: MadeDevice & { readonly room?: number; readonly slots?: readonly LinkSlot[] } = {},
+  ) => {
+    const text = manifestText(made);
     const got: LinkServerMessage[] = [];
     const frames: LinkHeader[] = [];
     const connection = {
       from: "192.168.1.30",
+      goBy: () => {},
       send: (message: LinkServerMessage) => JSON.stringify(message).length <= room && got.push(message) > 0,
       sendFrame: (header: LinkHeader) => frames.push(header) > 0,
       read: () => {},
       halfTripMs: () => 0,
       close: (_error?: LinkErrorCode) => {},
     } satisfies LinkConnection;
-    const slots = capabilities.map((capability, slot) => ({ slot, capability }));
-    return { got, frames, ...rooms.join({ deviceId, folder: `/devices/${deviceId}` }, { part, connection, slots }) };
+    return {
+      got,
+      frames,
+      ...rooms.join({ deviceId, folder: `/devices/${deviceId}` }, { part, connection, slots, device: deviceOf(text), text }),
+    };
   };
   return { sessions, log, waits, owner, join, rooms, health, clock };
 }
 
-const button = (id: string): LinkCapability => ({ type: "cap", cap: "input", id, control: "button" });
-const camera = (id: string): LinkCapability => ({ type: "cap", cap: "camera", id, width: 640, height: 480, fps: 5 });
-const card: LinkCapability = { type: "cap", cap: "card" };
+const button = (id: string): LinkCapability => ({ cap: "input", id, control: "button" });
+const camera = (id: string): LinkCapability => ({ cap: "camera", id, width: 640, height: 480, fps: 5 });
+const card: LinkCapability = { cap: "card" };
+
+/** What a board says it is that says no more than that it is one. */
+const ofEar = { part: "ear", ...claimOf(manifestText()) };
 
 describe("a device made of boards", () => {
   it("is one device to its owner, however many boards it has, and another is another", async () => {
@@ -192,7 +211,7 @@ describe("a device made of boards", () => {
     expect(sessions[0]?.asked).toEqual([
       {
         action: "settings",
-        capabilities: { kinds: ["button.pressed"], hints: false, cards: false, home: false, things: false, manifests: [] },
+        capabilities: { kinds: ["button.pressed"], hints: false, cards: false, home: false, things: false, manifests: [ofEar, ofEar] },
       },
       { action: "watch", camera: true, cameras: [{ id: "door", maxEdge: 640, source: "ear" }] },
     ]);
@@ -257,15 +276,15 @@ describe("a device made of boards", () => {
     await waitFor(() => sessions[0]?.asked.length === 2);
     const face = join([card]);
     await waitFor(() => cards()?.length === 2);
-    join([{ type: "cap", cap: "clock" }]);
+    join([{ cap: "clock" }]);
     face.reader.closed();
-    await waitFor(() => cards()?.length === 3);
-    expect(cards()).toEqual([false, true, false]);
+    await waitFor(() => cards()?.at(-1) === false);
+    expect(new Set(cards()?.slice(1, -1))).toEqual(new Set([true]));
   });
 
   it("does not take a name its other board has, a fifth camera, or a board's own wake word", () => {
     const { join } = door();
-    expect(join([button("top"), { type: "cap", cap: "wake", word: "tavi" }]).refused).toEqual([{ id: "wake", reason: "later" }]);
+    expect(join([button("top"), { cap: "wake", word: "tavi" }]).refused).toEqual([{ id: "wake", reason: "later" }]);
     const eye = join([button("top"), ...["a", "b", "c", "d", "e"].map(camera)]);
     expect(eye.refused).toEqual([
       { id: "top", reason: "room" },
@@ -288,7 +307,7 @@ describe("a device made of boards", () => {
     expect(sessions[0]?.closed).toBe(true);
     expect(sessions[1]?.asked[0]).toEqual({
       action: "settings",
-      capabilities: { kinds: [], hints: false, cards: true, home: false, things: false, manifests: [] },
+      capabilities: { kinds: [], hints: false, cards: true, home: false, things: false, manifests: [ofEar, ofEar] },
     });
     expect(log).toEqual(["door: hall: no settings now"]);
     refusals = 1;
@@ -300,8 +319,8 @@ describe("a device made of boards", () => {
 
   it("switches a light from a board with the pages of them alone, and for a stuck finger no more than so often", async () => {
     const { sessions, join, clock } = door();
-    const plain = join([{ type: "cap", cap: "home" }]);
-    const panel = join([{ type: "cap", cap: "home", things: true }]);
+    const plain = join([{ cap: "home" }]);
+    const panel = join([{ cap: "home", things: true }]);
     await waitFor(() => sessions[0]?.asked.length === 2);
     expect(sessions[0]?.asked[0]).toMatchObject({ action: "settings", capabilities: { home: true, things: true } });
     const touch = { type: "switch", light: 7, on: true } as const;
@@ -341,41 +360,30 @@ describe("a device made of boards", () => {
     expect(sessions[0]?.asked).toEqual([]);
   });
 
-  it("asks a board for a manifest the owner has not seen, hands it over whole, and asks no other board", async () => {
+  it("hands the owner what a board is that it has not seen, and that of no other", async () => {
     const { sessions, join, owner } = door();
-    const text = '{"device":{"model":"ear"},"manifest":1}';
-    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: text.length };
-    const ear = join([claim]);
-    const plain = join([], "hall", "old");
-    const wants = () => ear.got.filter(({ type }) => type === "want");
+    owner.knows = false;
+    const made = { device: { model: "ear" } };
+    const text = manifestText(made);
+    const ear = join([], "hall", "ear", made);
     await waitFor(() => sessions[0]?.asked.length === 2);
+    const handed = () => sessions[0]?.asked.filter(({ action }) => action === "manifest");
     // Nothing goes to a board before its welcome.
-    expect(ear.got).toEqual([]);
+    expect([ear.got, handed()]).toEqual([[], []]);
     ear.welcomed();
-    plain.welcomed();
-    expect(ear.got).toEqual([
-      { type: "named", handle: "hall", name: "Hall" },
-      { type: "want", digest: claim.digest },
-    ]);
-    expect(plain.got).toEqual([]);
-    ear.reader.message({ type: "manifest", n: 0, text: text.slice(0, 9), last: false });
-    ear.reader.message({ type: "manifest", n: 1, text: text.slice(9), last: true });
-    await waitFor(() => sessions[0]?.asked.length === 3);
-    expect(sessions[0]?.asked[2]).toEqual({ action: "manifest", part: "ear", text });
-    ear.reader.message({ type: "manifest", n: 0, text, last: true });
-    expect(ear.got.at(-1)).toEqual({ type: "error", error: "malformed", fatal: false });
-    expect(wants()).toHaveLength(1);
-    // An owner that knows it asks for nothing.
+    expect(ear.got).toEqual([{ type: "named", handle: "hall", name: "Hall" }]);
+    await waitFor(() => handed()?.length === 1);
+    expect(handed()).toEqual([{ action: "manifest", part: "ear", text }]);
+    // An owner that knows it is handed nothing.
     owner.knows = true;
     sessions[0]?.drop();
     await waitFor(() => sessions[1]?.asked.length === 2);
-    expect(wants()).toHaveLength(1);
+    expect(sessions[1]?.asked.map(({ action }) => action)).toEqual(["settings", "watch"]);
   });
 
   it("tells its boards what the household calls their device now, and each only once", async () => {
     const { sessions, join } = door();
-    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 };
-    const ear = join([claim]);
+    const ear = join();
     ear.welcomed();
     const names = () => ear.got.filter(({ type }) => type === "named");
     await waitFor(() => sessions[0]?.asked.length === 2);
@@ -386,16 +394,11 @@ describe("a device made of boards", () => {
       { type: "named", handle: "hall", name: "Hall" },
       { type: "named", handle: "hall", name: "Антре", area: "Upstairs" },
     ]);
-    // A board with no manifest is of an older firmware, which knows no such message.
-    const late = join([], "hall", "eye");
-    late.welcomed();
-    expect(late.got).toEqual([]);
   });
 
   it("tells its boards which devices theirs may reach, on the line each has", async () => {
     const { sessions, join } = door();
-    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 };
-    const ear = join([claim]);
+    const ear = join();
     ear.welcomed();
     const told = () => ear.got.filter(({ type }) => type === "peers");
     await waitFor(() => sessions[0]?.asked.length === 2);
@@ -416,15 +419,14 @@ describe("a device made of boards", () => {
       { type: "peers", n: 1, last: true, ...peers[1] },
     ];
     expect(told()).toEqual([none, ...said]);
-    // One that comes later is told as it is welcomed, and one of an older firmware is not.
-    const eye = join([claim], "hall", "eye");
-    const old = join([], "hall", "old");
-    for (const board of [eye, old]) board.welcomed();
-    expect([eye, old].map(({ got }) => got.filter(({ type }) => type === "peers"))).toEqual([said, []]);
+    // One that comes later is told as it is welcomed.
+    const eye = join([], "hall", "eye");
+    eye.welcomed();
+    expect(eye.got.filter(({ type }) => type === "peers")).toEqual(said);
     sessions[0]?.push({ kind: "device.peers", peers: [] });
     expect(told().at(-1)).toEqual(none);
     // A board that was away while they were taken back hears so as it returns.
-    const back = join([claim], "hall", "back");
+    const back = join([], "hall", "back");
     back.welcomed();
     expect(back.got.filter(({ type }) => type === "peers")).toEqual([none]);
   });
@@ -432,15 +434,14 @@ describe("a device made of boards", () => {
   it("hands each board what is wanted of its settings, also as it comes back, and tells the owner what is in force", async () => {
     const { sessions, join, clock, owner } = door();
     owner.knows = true;
-    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 };
-    const [ear, eye, old] = [join([claim]), join([claim], "hall", "eye"), join([], "hall", "old")];
-    for (const board of [ear, eye, old]) board.welcomed();
+    const [ear, eye] = [join(), join([], "hall", "eye")];
+    for (const board of [ear, eye]) board.welcomed();
     await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
     const wants = (part: string, value: number, n: number) => sessions[0]?.push({ kind: "device.set", part, id: "volume", value, n });
     const told = ({ got }: { readonly got: readonly { readonly type: string }[] }) => got.filter(({ type }) => type === "set");
     const set = (value: number, n: number) => ({ type: "set", id: "volume", value, n });
     wants("ear", 40, 1);
-    expect([ear, eye, old].map(told)).toEqual([[set(40, 1)], [], []]);
+    expect([ear, eye].map(told)).toEqual([[set(40, 1)], []]);
     // One that is away has the last, once.
     ear.reader.closed();
     for (const [value, n] of [
@@ -448,21 +449,17 @@ describe("a device made of boards", () => {
       [60, 3],
     ] as const)
       wants("ear", value, n);
-    wants("old", 10, 1);
-    const back = join([claim]);
+    const back = join();
     expect(told(back)).toEqual([]);
     back.welcomed();
     await waitFor(() => told(back).length > 0);
     expect(told(back)).toEqual([set(60, 3)]);
-    expect(told(old)).toEqual([]);
 
     const said = () => sessions[0]?.asked.filter(({ action }) => action === "applied");
     const applied = { type: "applied", id: "volume", value: 60, status: "applied", n: 3 } as const;
     back.reader.message(applied);
     back.reader.message(applied);
     expect(said()).toEqual([{ action: "applied", part: "ear", id: "volume", value: 60, status: "applied", n: 3 }]);
-    old.reader.message(applied);
-    expect(old.got.at(-1)).toEqual({ type: "error", error: "unknown", fatal: false });
     // A knob that is turned fast is told as far as the owner's line has room, and where it came to rest in the end.
     for (let value = 1; value <= 40; value += 1) back.reader.message({ ...applied, value, status: "local" });
     expect(said()?.length).toBeLessThanOrEqual(24);
@@ -480,7 +477,7 @@ describe("a device made of boards", () => {
     const { sessions, join, owner } = door();
     let begins = (): void => {};
     owner.watches = new Promise((resolve) => (begins = resolve));
-    const board = join([{ type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 }]);
+    const board = join();
     board.welcomed();
     const asked = () => sessions[0]?.asked.map(({ action }) => action) ?? [];
     await waitFor(() => asked().includes("watch"));
@@ -495,22 +492,21 @@ describe("a device made of boards", () => {
   it("hands a board nothing that is wanted no more, nor firmware that nobody approved what was wanted before", async () => {
     const { sessions, join, owner } = door();
     owner.knows = true;
-    const claim = (digest: string): LinkCapability => ({ type: "cap", cap: "manifest", digest: digest.repeat(32), bytes: 40 });
     const told = ({ got }: { readonly got: readonly { readonly type: string }[] }) => got.filter(({ type }) => type === "set");
     const settings = () => sessions[0]?.asked.filter(({ action }) => action === "settings").length ?? 0;
     const push = (asked: object) => sessions[0]?.push({ kind: "device.set", part: "ear", ...asked });
     /** A board that is told all that it is to be. */
-    const comes = async (digest: string) => {
+    const comes = async (firmware: string) => {
       const before = settings();
-      const board = join([claim(digest)]);
+      const board = join([], "hall", "ear", { device: { firmware } });
       board.welcomed();
       await waitFor(() => settings() > before);
       await delay(20);
       return board;
     };
     // Another board keeps the room open while the ear is away.
-    join([claim("aa")], "hall", "eye").welcomed();
-    const first = await comes("5e");
+    join([], "hall", "eye").welcomed();
+    const first = await comes("1.0");
     push({ id: "volume", value: 40, n: 1 });
     push({ id: "glow", value: 7, n: 1 });
     expect(told(first)).toHaveLength(2);
@@ -518,30 +514,29 @@ describe("a device made of boards", () => {
     first.reader.message({ type: "applied", id: "glow", value: 9, status: "local", n: 1 });
     first.reader.closed();
     push({ id: "volume", n: 1 });
-    const second = await comes("5e");
+    const second = await comes("1.0");
     expect(told(second)).toEqual([{ type: "set", id: "glow", value: 9, n: 1 }]);
     second.reader.closed();
     // Its firmware is another now, of which the owner has not seen what it says of itself.
     owner.knows = false;
-    const third = await comes("6f");
+    const third = await comes("1.1");
     expect(told(third)).toEqual([]);
     third.reader.closed();
     owner.knows = true;
-    expect(told(await comes("6f"))).toEqual([{ type: "set", id: "glow", value: 9, n: 1 }]);
+    expect(told(await comes("1.1"))).toEqual([{ type: "set", id: "glow", value: 9, n: 1 }]);
   });
 
   it("hands a board that was approved while it was there what was wanted while it was away", async () => {
     const { sessions, join, owner } = door();
-    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 };
     const told = ({ got }: { readonly got: readonly { readonly type: string }[] }) => got.filter(({ type }) => type === "set");
-    const first = join([claim]);
+    const first = join();
     first.welcomed();
     await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
     owner.knows = true;
     first.reader.closed();
     // Nothing is said to the door of an approval, and the board has all it had.
     sessions[0]?.push({ kind: "device.set", part: "ear", id: "volume", value: 30, n: 2 });
-    const back = join([claim]);
+    const back = join();
     back.welcomed();
     await waitFor(() => told(back).length > 0);
     expect(told(back)).toEqual([{ type: "set", id: "volume", value: 30, n: 2 }]);
@@ -549,7 +544,7 @@ describe("a device made of boards", () => {
 
   it("leaves out of what another device takes what a board's line has no room for", async () => {
     const { sessions, join } = door();
-    const short = join([{ type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 }], "hall", "ear", 128);
+    const short = join([], "hall", "ear", { room: 128 });
     short.welcomed();
     await waitFor(() => sessions[0]?.asked.length === 2);
     const takes = Array.from({ length: 16 }, (_, at) => `take_the_pose_${String(at)}`);
@@ -574,8 +569,7 @@ describe("a device made of boards", () => {
   });
 });
 
-const sensor = (id: string, family: "presence" | "range" | "floor" | "motion" | "air" | "light" | "touch"): LinkCapability => ({
-  type: "cap",
+const sensor = (id: string, family: "presence" | "range" | "floor" | "motion"): LinkCapability => ({
   cap: "sensor",
   id,
   family,
@@ -587,11 +581,12 @@ const reads = (part: string, reading: { type: string } & Record<string, unknown>
   ageMs,
   reading,
 });
-const air = (value: number, quantity = "temperatureC") => reads("air", { type: "quantity", quantity, value });
+const range = (distanceMm: number, ageMs = 0) => reads("eye", { type: "range", distanceMm, status: "valid" }, ageMs);
+const near = (distanceMm: number) => ({ kind: "range.distance", distanceMm, bearingDeg: 0 });
 
 describe("words typed on a board", () => {
   const TURN: DeviceUtteranceResult = { kind: "turn", taskId: "t1", subscriptionId: "turn-1", created: true, replay: false };
-  const text: LinkCapability = { type: "cap", cap: "text" };
+  const text: LinkCapability = { cap: "text" };
 
   it("go to the owner, and their reply to the board that asked alone, until a press ends it", async () => {
     const { join, owner, sessions } = door();
@@ -702,11 +697,11 @@ describe("words typed on a board", () => {
 
 describe("a board's small screen and lights", () => {
   const face: readonly LinkCapability[] = [
-    { type: "cap", cap: "clock" },
-    { type: "cap", cap: "remind" },
-    { type: "cap", cap: "card" },
-    { type: "cap", cap: "cue", confirm: false },
-    { type: "cap", cap: "text" },
+    { cap: "clock" },
+    { cap: "remind" },
+    { cap: "card" },
+    { cap: "cue", confirm: false },
+    { cap: "text" },
   ];
   const card = { kind: "device.card", cardId: "card-0001", card: "ask", title: "Open the door?", say: "Open?", lang: "en", seconds: 60 };
 
@@ -718,7 +713,7 @@ describe("a board's small screen and lights", () => {
     welcomed();
     const cue = { type: "cue", cue: "idle", confirm: false };
     const time = { type: "clock", unix: Date.parse("2026-07-01T09:00:00Z") / 1_000, offsetMin: 180, lang: "en" };
-    expect(got).toEqual([cue, time]);
+    expect(got).toEqual([{ type: "named", handle: "hall", name: "Hall" }, cue, time]);
     const dueAt = "2026-07-01T09:00:00.000Z";
     sessions[0]?.push({
       kind: "device.notice",
@@ -730,7 +725,7 @@ describe("a board's small screen and lights", () => {
       dueAt,
     });
     sessions[0]?.push(card);
-    expect(got.slice(2)).toMatchObject([
+    expect(got.slice(3)).toMatchObject([
       { type: "remind", id: "fire-0001" },
       { type: "card", id: "card-0001", card: "ask", seconds: 60 },
     ]);
@@ -769,14 +764,15 @@ describe("a board's small screen and lights", () => {
   it("follow a turn, whichever board asked", async () => {
     const { join, owner, sessions } = door();
     owner.answers = { kind: "turn", taskId: "t1", subscriptionId: "turn-1", created: true, replay: false };
-    const [desk, lamp] = [join(face, "hall", "desk"), join([{ type: "cap", cap: "cue", confirm: true }], "hall", "lamp")];
+    const [desk, lamp] = [join(face, "hall", "desk"), join([{ cap: "cue", confirm: true }], "hall", "lamp")];
     await waitFor(() => sessions[0]?.asked.length === 2);
     for (const { welcomed } of [desk, lamp]) welcomed();
     desk.reader.message({ type: "say", id: 1, text: "Tell me a story" });
-    await waitFor(() => lamp.got.length === 2);
+    const cues = () => lamp.got.flatMap((message) => (message.type === "cue" ? [message.cue] : []));
+    await waitFor(() => cues().length === 2);
     sessions[0]?.push({ kind: "speech.chunk", text: "Once." }, "turn-1");
     sessions[0]?.push({ kind: "approval.required", summary: "Go on?" }, "turn-1");
-    expect(lamp.got.map((message) => message.type === "cue" && message.cue)).toEqual(["idle", "thinking", "speaking", "idle"]);
+    expect(cues()).toEqual(["idle", "thinking", "speaking", "idle"]);
   });
 
   it("light up for a yes that a button on a cable may give, which then answers the card and is no other press", async () => {
@@ -784,7 +780,7 @@ describe("a board's small screen and lights", () => {
     owner.confirms = [{ part: "uno", button: "b1" }];
     owner.answers = { kind: "turn", taskId: "t1", subscriptionId: "turn-1", created: true, replay: false };
     const desk = join(face, "hall", "desk");
-    const lit: LinkCapability = { type: "cap", cap: "cue", confirm: true };
+    const lit: LinkCapability = { cap: "cue", confirm: true };
     const [uno, other] = [join([button("b1"), button("b2"), lit], "hall", "uno"), join([button("b3"), lit], "hall", "other")];
     await waitFor(() => sessions[0]?.asked.length === 2);
     for (const { welcomed } of [desk, uno, other]) welcomed();
@@ -852,10 +848,10 @@ describe("a board's small screen and lights", () => {
 
 describe("what a device's boards sense", () => {
   /** A board that is in, and what its owner is told of its senses, without the ids. */
-  const board = async (capabilities: readonly LinkCapability[], buttons: DeviceButton[] = []) => {
+  const board = async (capabilities: readonly LinkCapability[], buttons: DeviceButton[] = [], made: MadeDevice = {}) => {
     const all = door();
     all.owner.buttons = buttons;
-    const ear = all.join(capabilities);
+    const ear = all.join(capabilities, "hall", "ear", made);
     await waitFor(() => all.sessions[0]?.asked.length === 2);
     /** Each a second after the last. */
     const says = (...messages: LinkClientMessage[]): void => {
@@ -874,23 +870,15 @@ describe("what a device's boards sense", () => {
   };
 
   it("goes to the owner with the board it is from and its age, when it moved enough or long ago", async () => {
-    const { sessions, says, told, clock } = await board([sensor("air", "air"), sensor("sun", "light")]);
-    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["env.reading"] } });
-    says(reads("air", { type: "quantity", quantity: "temperatureC", value: 21 }, 40));
-    expect(sessions[0]?.asked[2]).toMatchObject({ action: "sensor", kind: "env.reading", source: "ear", ageMs: 40 });
-    says(air(21.1), air(20.9), air(21.2), air(41, "humidityPct"), air(42.9, "humidityPct"));
-    const light = (value: number) => reads("sun", { type: "quantity", quantity: "illuminanceLux", value });
-    says(light(1_000), light(1_099), light(1_100));
-    const said = [
-      { kind: "env.reading", quantity: "temperatureC", value: 21 },
-      { kind: "env.reading", quantity: "temperatureC", value: 21.2 },
-      { kind: "env.reading", quantity: "humidityPct", value: 41 },
-      { kind: "env.reading", quantity: "illuminanceLux", value: 1_000 },
-      { kind: "env.reading", quantity: "illuminanceLux", value: 1_100 },
-    ];
+    const { sessions, says, told, clock } = await board([sensor("eye", "range")]);
+    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["range.distance"] } });
+    says(range(800, 40));
+    expect(sessions[0]?.asked[2]).toMatchObject({ action: "sensor", kind: "range.distance", source: "ear", ageMs: 40 });
+    says(range(820), range(790), range(500));
+    const said = [near(800), near(500)];
     expect(told()).toEqual(said);
     clock.ms += 600_000;
-    says(air(21.2));
+    says(range(500));
     expect(told()).toEqual([...said, said[1]]);
   });
 
@@ -933,10 +921,9 @@ describe("what a device's boards sense", () => {
         ],
       },
     });
-    const near = (distanceMm: number, status = "valid") => reads("eye", { type: "range", distanceMm, status });
-    says(near(800), near(820), near(500), near(0, "nothing-in-reach"), near(0, "nothing-in-reach"));
-    const far = (distanceMm: number) => ({ kind: "range.distance", distanceMm, bearingDeg: 0 });
-    expect(told()).toEqual([far(800), far(500), { kind: "range.distance", noReturn: true, bearingDeg: 0 }]);
+    const nothing = reads("eye", { type: "range", distanceMm: 0, status: "nothing-in-reach" });
+    says(range(800), range(820), range(500), nothing, nothing);
+    expect(told()).toEqual([near(800), near(500), { kind: "range.distance", noReturn: true, bearingDeg: 0 }]);
     /** What a part read `stepMs` apart, all of it told at once. */
     const quick = (part: string, readings: readonly object[], stepMs: number): readonly object[] => {
       const before = told().length;
@@ -978,23 +965,20 @@ describe("what a device's boards sense", () => {
     clock.ms += 5_000;
     expect(quick("radar", Array(60).fill(targets(0)), 100)).toEqual([{ kind: "presence.left" }]);
     ear.got.length = 0;
-    says(near(1, "fine"), reads("floor", { type: "floor" } as never), reads("imu", { type: "imu" } as never));
+    says(
+      reads("eye", { type: "range", distanceMm: 1, status: "fine" }),
+      reads("floor", { type: "floor" } as never),
+      reads("imu", { type: "imu" } as never),
+    );
     says(reads("radar", { type: "targets" } as never), reads("eye", { type: "echo" } as never));
     expect(ear.got).toEqual(Array(4).fill({ type: "error", error: "malformed", fatal: false }));
   });
 
-  it("says each press of a pad and of a button once, and never answers what waits for a yes", async () => {
-    const { says, told, sessions } = await board([
-      sensor("pad", "touch"),
-      sensor("held", "touch"),
-      button("top"),
-      { ...button("speak"), control: "talk" } as LinkCapability,
-    ]);
-    const pad = (part: string, pressed: boolean) => reads(part, { type: "pad", pressed });
-    says(pad("held", true), pad("pad", false), pad("pad", true), pad("pad", true));
+  it("says each press of a button once, and never answers what waits for a yes", async () => {
+    const { says, told, sessions } = await board([button("top"), { ...button("speak"), control: "talk" } as LinkCapability]);
     says({ type: "input", id: "top", event: "press", ageMs: 0 }, { type: "input", id: "top", event: "release", ageMs: 0, heldMs: 900 });
     says({ type: "input", id: "speak", event: "press", ageMs: 0 }, { type: "input", id: "nobody", event: "press", ageMs: 0 });
-    expect(told()).toEqual(["pad", "top", "speak"].map((id) => ({ kind: "button.pressed", button: id })));
+    expect(told()).toEqual(["top", "speak"].map((id) => ({ kind: "button.pressed", button: id })));
     expect(new Set(sessions[0]?.asked.map(({ action }) => action))).toEqual(new Set(["settings", "watch", "sensor"]));
   });
 
@@ -1045,32 +1029,32 @@ describe("what a device's boards sense", () => {
 
   it("passes on so many presses, readings and questions, however many a board sends", async () => {
     const { ear, told } = await board(
-      [button("top"), button("side"), sensor("air", "air")],
+      [button("top"), button("side"), sensor("eye", "range")],
       [{ button: "top", say: "What is next?", lang: null, on: "tap" }],
     );
     for (let n = 0; n < 1_000; n += 1) {
       ear.reader.message({ type: "input", id: "top", event: "press", ageMs: 0 });
       ear.reader.message({ type: "input", id: "top", event: "release", ageMs: 0, heldMs: 50 });
       ear.reader.message({ type: "input", id: "side", event: "press", ageMs: 0 });
-      ear.reader.message(air(n % 2 === 0 ? 10 : 30) as Parameters<typeof ear.reader.message>[0]);
+      ear.reader.message(range(n % 2 === 0 ? 100 : 900) as Parameters<typeof ear.reader.message>[0]);
       if (n % 100 === 0) await delay(1);
     }
     const count = (what: object) =>
       told().filter((one) => Object.entries(what).every(([key, value]) => Reflect.get(one, key) === value)).length;
     expect(count({ kind: "button.pressed" })).toBe(10);
     expect(count({ action: "utterance" })).toBe(1);
-    expect(count({ kind: "env.reading" })).toBe(1);
+    expect(count({ kind: "range.distance" })).toBe(1);
   });
 
   it("tries again later what the owner did not take, and says once why", async () => {
-    const { says, told, clock, owner, log } = await board([sensor("air", "air")]);
+    const { says, told, clock, owner, log } = await board([sensor("eye", "range")]);
     owner.refuses = ({ action }) => action === "sensor";
-    says(air(21));
+    says(range(800));
     await waitFor(() => log.length === 1);
-    says(air(30));
+    says(range(300));
     expect(told()).toHaveLength(1);
     clock.ms += 30_000;
-    says(air(30));
+    says(range(300));
     await delay(5);
     expect(told()).toHaveLength(2);
     expect(log).toEqual(["door: hall: sensor: no sensor now"]);
@@ -1078,25 +1062,28 @@ describe("what a device's boards sense", () => {
     owner.refuses = () => false;
     owner.flooded = true;
     clock.ms += 30_000;
-    says(air(30));
+    says(range(300));
     owner.flooded = false;
     await delay(5);
     clock.ms += 30_000;
-    says(air(30), air(30));
+    says(range(300), range(300));
     expect(told()).toHaveLength(4);
   });
 
   it("tells an owner that comes back where the mute switch is, and all it reads", async () => {
-    const { says, told, owner, sessions } = await board([{ ...button("quiet"), control: "mute" } as LinkCapability, sensor("air", "air")]);
-    says(air(21));
+    const { says, told, owner, sessions } = await board([
+      { ...button("quiet"), control: "mute" } as LinkCapability,
+      sensor("eye", "range"),
+    ]);
+    says(range(800));
     owner.away = true;
     sessions[0]?.drop();
     says({ type: "input", id: "quiet", event: "off", ageMs: 0 }, { type: "input", id: "quiet", event: "on", ageMs: 0 });
     expect(told()).toHaveLength(1);
     owner.away = false;
     await waitFor(() => told().length === 2);
-    says(air(21));
-    expect(told().slice(1)).toEqual([{ kind: "mute.on" }, { kind: "env.reading", quantity: "temperatureC", value: 21 }]);
+    says(range(800));
+    expect(told().slice(1)).toEqual([{ kind: "mute.on" }, near(800)]);
     sessions[1]?.drop();
     // On is said to each owner that begins; off, once taken, is the owner's to remember.
     await waitFor(() => told().length === 4);
@@ -1107,6 +1094,28 @@ describe("what a device's boards sense", () => {
     sessions[2]?.drop();
     await waitFor(() => sessions[3]?.asked.length === 2);
     expect(told()).toHaveLength(5);
+  });
+
+  it("is heard by a part whose wake word is refused, and muted by its switch, though the part is a button too", async () => {
+    const parts = [
+      {
+        ...{ id: "mic", types: ["Tavi.Hearing", "Tavi.Button"], has: ["Hearing.Muted", "Hearing.Woke"] },
+        is: { "Hearing.Trigger": "wake", "Hearing.Echo": "none", "Hearing.Word": "hey tavi" },
+      },
+    ];
+    const { slots } = deviceOf(manifestText({ parts }));
+    const { join, sessions } = door();
+    const ear = join([], "hall", "ear", { parts, slots });
+    expect(ear.refused).toEqual([{ id: "wake", reason: "later" }]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    ear.welcomed();
+    const kinds = () => sessions[0]?.asked.flatMap((one) => (one.action === "sensor" ? [one.kind] : []));
+    ear.reader.message({ type: "input", id: "mic", event: "on", ageMs: 0 });
+    ear.reader.message({ type: "input", id: "mic", event: "press", ageMs: 0 });
+    await waitFor(() => (kinds()?.length ?? 0) >= 2);
+    expect(kinds()).toEqual(["mute.on", "button.pressed"]);
+    // Words to be heard better by are asked for of a device that hears.
+    expect(sessions[0]?.asked[0]).toMatchObject({ action: "settings", capabilities: { hints: true } });
   });
 
   it("is muted while the switch of any of its boards is on, whatever each calls it", async () => {
@@ -1142,7 +1151,7 @@ describe("what a device's boards sense", () => {
   });
 
   it("tells how the board is each minute, and its battery when it has one", async () => {
-    const { says, told, health, clock } = await board([{ type: "cap", cap: "battery" }]);
+    const { says, told, health, clock } = await board([{ cap: "battery" }]);
     const well = (batteryPct: number, charging?: boolean): LinkClientMessage => ({
       type: "health",
       uptime: 60,
@@ -1174,9 +1183,9 @@ describe("what a device's boards sense", () => {
   });
 
   it("passes on a reading its manifest declares by its id, as it changes and before it is forgotten", async () => {
-    const claim = { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability;
-    const { sessions, says, told, ear, clock } = await board([claim]);
-    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["device.reading", "device.state"] } });
+    const measures = ["soil", "pot"].map((id) => ({ id, quantity: "moisture", unit: "%", title: id }));
+    const { sessions, says, told, ear, clock } = await board([], [], { readings: measures });
+    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["device.reading"] } });
     const soil = (value: number, id = "soil"): LinkClientMessage => ({ type: "reading", id, value, ageMs: 40 });
     says(soil(31.5), soil(31.5), soil(31.6), soil(12, "pot"));
     const said = [
@@ -1190,14 +1199,14 @@ describe("what a device's boards sense", () => {
     says(soil(31.6));
     expect(told()).toEqual([...said, said[1]]);
     expect(ear.got.filter(({ type }) => type === "error")).toEqual([]);
-    // However many it makes up, no more than 32 are heard.
+    // However many it makes up, no more than so many are heard.
     says(...Array.from({ length: 200 }, (_, n) => soil(n, `x${String(n)}`)));
-    expect(new Set(told().map((one) => (one as { reading?: string }).reading)).size).toBe(32);
+    expect(new Set(told().map((one) => (one as { reading?: string }).reading)).size).toBe(DECLARED_MOST);
   });
 
   it("passes on how a sensor is that its manifest declares, once more where it is said once more", async () => {
-    const claim = { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability;
-    const { says, told, ear, clock } = await board([claim]);
+    const { sessions, says, told, ear, clock } = await board([], [], { events: [{ id: "sink", kind: "safety.water" }] });
+    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["device.state"] } });
     const sink = (on: boolean): LinkClientMessage => ({ type: "event", id: "sink", ageMs: 40, data: { on } });
     says(sink(false), sink(true), { type: "event", id: "b1", ageMs: 0 });
     const said = [false, true].map((on) => ({ kind: "device.state", state: "sink", on }));
@@ -1209,10 +1218,9 @@ describe("what a device's boards sense", () => {
   });
 
   it("holds its session for an alarm the owner did not take of a board that went away, until that board says otherwise", async () => {
-    const claim = { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability;
     const { sessions, join, owner } = door({ heldMs: 10 });
     owner.refuses = ({ action }) => action === "sensor";
-    const ear = join([claim]);
+    const ear = join();
     ear.welcomed();
     await waitFor(() => sessions[0]?.asked.some(({ action }) => action === "watch") === true);
     ear.reader.message({ type: "event", id: "sink", ageMs: 0, data: { on: true } });
@@ -1223,31 +1231,23 @@ describe("what a device's boards sense", () => {
     const said = sessions[0]?.asked.filter(({ action }) => action === "settings") ?? [];
     expect(said.at(-1)).toMatchObject({ capabilities: { manifests: [] } });
     // One that is back for a moment and says nothing takes nothing back.
-    const mute = join([claim]);
+    const mute = join();
     mute.welcomed();
     mute.reader.closed();
     await delay(100);
     expect(sessions[0]?.closed).toBe(false);
-    const back = join([claim]);
+    const back = join();
     back.welcomed();
     back.reader.message({ type: "event", id: "sink", ageMs: 0, data: { on: false } });
     back.reader.closed();
     await waitFor(() => sessions[0]?.closed === true);
   });
 
-  it("refuses one from a board that has no manifest", async () => {
-    const { says, told, ear } = await board([sensor("air", "air")]);
-    says({ type: "reading", id: "soil", value: 31.5, ageMs: 40 }, { type: "event", id: "sink", ageMs: 0, data: { on: true } });
-    expect(ear.got).toEqual(Array(2).fill({ type: "error", error: "unknown", fatal: false }));
-    expect(told()).toEqual([]);
-  });
-
   it("refuses a reading with no value in it, and passes over what it takes nothing of", async () => {
-    const { says, told, ear } = await board([sensor("air", "air"), sensor("far", "range")]);
-    says(reads("air", { type: "quantity", quantity: "temperatureC" }));
+    const { says, told, ear } = await board([sensor("eye", "range")]);
+    says(reads("eye", { type: "range" }));
     expect(ear.got).toEqual([{ type: "error", error: "malformed", fatal: false }]);
-    says(reads("air", { type: "quantity", quantity: "radonBq", value: 3 }), reads("far", { type: "echo", mm: 400 }));
-    says(reads("air", { type: "pad", pressed: true }), reads("none", { type: "quantity" }));
+    says(reads("eye", { type: "echo", mm: 400 }), reads("eye", { type: "gates", state: "still" }), reads("none", { type: "range" }));
     expect(ear.got).toHaveLength(1);
     expect(told()).toEqual([]);
   });
@@ -1365,8 +1365,8 @@ describe("the cameras of a device's boards", () => {
 
 describe("a board that is talked to", () => {
   const talk = { ...button("talk"), control: "talk" } as LinkCapability;
-  const microphone: LinkCapability = { type: "cap", cap: "audio.in", id: "mic", rate: 16_000, echo: "none" };
-  const text: LinkCapability = { type: "cap", cap: "text" };
+  const microphone: LinkCapability = { cap: "audio.in", id: "mic", rate: 16_000, echo: "none" };
+  const text: LinkCapability = { cap: "text" };
   type Board = ReturnType<ReturnType<typeof door>["join"]>;
   const press = ({ reader }: Board) => reader.message({ type: "input", id: "talk", event: "press", ageMs: 0 });
   const release = ({ reader }: Board, heldMs = 600) => reader.message({ type: "input", id: "talk", event: "release", ageMs: 0, heldMs });
@@ -1381,7 +1381,7 @@ describe("a board that is talked to", () => {
     const { sessions, join, owner } = door({ speech: () => ({ hear, say: unsaid }) });
     owner.hints = { revision: 4, phrases: [{ phrase: "Zlatina", soundsLike: ["Slatina"] }] };
     owner.answers = { kind: "intent", intent: "time", text: "It is ten.", lang: "en", effects: [] } as unknown as DeviceUtteranceResult;
-    const [ear, knob] = [join([microphone]), join([talk, text, { type: "cap", cap: "cue", confirm: false }], "hall", "knob")];
+    const [ear, knob] = [join([microphone]), join([talk, text, { cap: "cue", confirm: false }], "hall", "knob")];
     ear.welcomed();
     knob.welcomed();
     const asked = () => sessions[0]?.asked ?? [];
@@ -1425,7 +1425,7 @@ describe("a board that is talked to", () => {
     };
     const { sessions, join, owner } = door({ speech: () => ({ hear: async () => ({ text: "" }), say }) });
     owner.speaks = { language: "bg", voice: "ivan" };
-    join([{ type: "cap", cap: "audio.out", id: "speaker", rate: 16_000 } as LinkCapability]).welcomed();
+    join([{ cap: "audio.out", id: "speaker", rate: 16_000 } as LinkCapability]).welcomed();
     await waitFor(() => spoken.length === 1);
     const named = { kind: "device.named", handle: "hall", name: "Hall", area: null, buttons: [] };
     const settled = () => sessions[0]?.asked.filter(({ action }) => action === "settings").length;
@@ -1441,12 +1441,7 @@ describe("a board that is talked to", () => {
     let heard = 0;
     const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
     const { sessions, join } = door({ speech: () => ({ hear, say: unsaid }) });
-    const ear = join([
-      microphone,
-      talk,
-      { ...button("side"), control: "mute" } as LinkCapability,
-      { type: "cap", cap: "cue", confirm: false },
-    ]);
+    const ear = join([microphone, talk, { ...button("side"), control: "mute" } as LinkCapability, { cap: "cue", confirm: false }]);
     ear.welcomed();
     await waitFor(() => sessions[0]?.asked.length === 2);
     press(ear);
@@ -1531,8 +1526,8 @@ describe("a board that is talked to", () => {
 });
 
 describe("a board that speaks", () => {
-  const speaker: LinkCapability = { type: "cap", cap: "audio.out", id: "speaker", rate: 16_000 };
-  const microphone: LinkCapability = { type: "cap", cap: "audio.in", id: "mic", rate: 16_000, echo: "none" };
+  const speaker: LinkCapability = { cap: "audio.out", id: "speaker", rate: 16_000 };
+  const microphone: LinkCapability = { cap: "audio.in", id: "mic", rate: 16_000, echo: "none" };
   const talk = { ...button("talk"), control: "talk" } as LinkCapability;
 
   /** A device whose speech says each character in a hundred milliseconds, a clause at each comma, and hears "Hello". */
@@ -1674,8 +1669,8 @@ describe("a board that speaks", () => {
       speaker,
       microphone,
       talk,
-      { type: "cap", cap: "text" },
-      { type: "cap", cap: "brief" },
+      { cap: "text" },
+      { cap: "brief" },
     ]);
     const briefs = () => board.got.filter(({ type }) => type === "brief");
     const asks = () => asked().flatMap((one) => (one.action === "brief" ? [one.taskId] : []));
@@ -1739,8 +1734,8 @@ describe("a board that speaks", () => {
   });
 
   it("draws the numbers of an answer where every screen has the pages for them, and nothing over a page that was opened for it", async () => {
-    const screen = [speaker, microphone, talk, { type: "cap", cap: "brief" }] as const;
-    const { clock, owner, board, push, pass, ask, asked } = await speaking([...screen, { type: "cap", cap: "home" }]);
+    const screen = [speaker, microphone, talk, { cap: "brief" }] as const;
+    const { clock, owner, board, push, pass, ask, asked } = await speaking([...screen, { cap: "home" }]);
     const asks = () => asked().filter(({ action }) => action === "brief");
     const figures = {
       kind: "parts",
@@ -1782,7 +1777,7 @@ describe("a board that speaks", () => {
   });
 
   it("puts nothing over the page that somebody just asked for, and the short form where there is no such page", async () => {
-    const screen = [speaker, microphone, talk, { type: "cap", cap: "brief" }] as const;
+    const screen = [speaker, microphone, talk, { cap: "brief" }] as const;
     const brief = { kind: "words", text: "Rain" } as const;
     const pages = [{ id: 2, on: [{ id: 1, kind: "weather", title: "Sofia", deep: 0 }] }];
     const answered = async (room: Awaited<ReturnType<typeof speaking>>, list: object): Promise<void> => {
@@ -1793,7 +1788,7 @@ describe("a board that speaks", () => {
       room.push("task.completed", {}, "sub");
     };
     const asks = (room: Awaited<ReturnType<typeof speaking>>) => room.asked().filter(({ action }) => action === "brief").length;
-    const paged = await speaking([...screen, { type: "cap", cap: "pages", holds: 1 }]);
+    const paged = await speaking([...screen, { cap: "pages", holds: 1 }]);
     paged.owner.answers = turn;
     paged.owner.brief = async () => ({ brief });
     await answered(paged, { pages, go: 2 });
@@ -1803,7 +1798,7 @@ describe("a board that speaks", () => {
     await answered(paged, { pages });
     await waitFor(() => paged.board.got.some(({ type }) => type === "brief"));
     // One with the pages of a home alone has nothing of it to see.
-    const home = await speaking([...screen, { type: "cap", cap: "home" }]);
+    const home = await speaking([...screen, { cap: "home" }]);
     home.owner.answers = turn;
     home.owner.brief = async () => ({ brief });
     await answered(home, { pages, go: 2 });
@@ -1813,8 +1808,8 @@ describe("a board that speaks", () => {
   it("keeps the short form for the screens that have no pages of a home, whatever is drawn on those that do", async () => {
     const { clock, owner, board, join, push, pass, ask, asked } = await speaking([
       ...[speaker, microphone, talk],
-      { type: "cap", cap: "brief" },
-      { type: "cap", cap: "home" },
+      { cap: "brief" },
+      { cap: "home" },
     ]);
     const asks = () => asked().filter(({ action }) => action === "brief");
     const brief = { kind: "words", text: "Mostly heating" } as const;
@@ -1830,7 +1825,7 @@ describe("a board that speaks", () => {
     const late: ReturnType<typeof join>[] = [];
     owner.brief = async () => {
       // A screen with none of those pages comes while the numbers are being picked.
-      const one = join([{ type: "cap", cap: "brief" }], "hall", "desk");
+      const one = join([{ cap: "brief" }], "hall", "desk");
       one.welcomed();
       late.push(one);
       return { figures };
@@ -1875,7 +1870,7 @@ describe("a board that speaks", () => {
   });
 
   it("answers aloud what was spoken and what a button asked, and in text alone what was typed", async () => {
-    const { owner, said, board, ask, sessions } = await speaking([speaker, microphone, talk, button("top"), { type: "cap", cap: "text" }]);
+    const { owner, said, board, ask, sessions } = await speaking([speaker, microphone, talk, button("top"), { cap: "text" }]);
     owner.answers = { kind: "intent", intent: "time", text: "Ten.", lang: "en", effects: [] } as unknown as DeviceUtteranceResult;
     await ask();
     expect(said).toEqual(["en Ten."]);
@@ -1955,7 +1950,7 @@ describe("a board that speaks", () => {
   });
 
   it("says a reminder and tells the owner once, though a screen shows it too", async () => {
-    const { said, asked, push, pass } = await speaking([speaker, { type: "cap", cap: "remind" }]);
+    const { said, asked, push, pass } = await speaking([speaker, { cap: "remind" }]);
     const notice = {
       noticeId: "notice-0001",
       notice: "reminder",
@@ -1974,7 +1969,7 @@ describe("a board that speaks", () => {
   });
 
   it("says and shows what a chat has it, and tells the owner how each ended", async () => {
-    const { said, board, asked, push, pass } = await speaking([speaker, { type: "cap", cap: "brief" }]);
+    const { said, board, asked, push, pass } = await speaking([speaker, { cap: "brief" }]);
     push("device.show", { id: "call_1", text: "Dinner is ready" });
     expect(board.got).toContainEqual({ type: "brief", brief: { kind: "words", text: "Dinner is ready" } });
     push("device.say", { id: "call_2", text: "Dinner.", lang: "en", ttlMs: 30_000 });
@@ -1995,10 +1990,8 @@ describe("a board that speaks", () => {
 
   it("has a board run a tool of its own, and says its lists again to an owner that begins anew", async () => {
     const mine = door();
-    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "0a".repeat(32), bytes: 900 };
-    const plain = mine.join([], "hall", "ear");
-    const arm = mine.join([claim], "hall", "arm");
-    for (const board of [plain, arm]) board.welcomed();
+    const arm = mine.join([], "hall", "arm");
+    arm.welcomed();
     const session = () => mine.sessions.at(-1);
     await waitFor(() => (session()?.asked.length ?? 0) >= 2);
     const asked = (...actions: string[]) => (session()?.asked ?? []).filter(({ action }) => actions.includes(action));
@@ -2015,12 +2008,12 @@ describe("a board that speaks", () => {
       });
     call("call_1", "arm");
     expect(arm.got.at(-1)).toEqual({ type: "call", id: "c1", n: 1, tool: "pose", input: { name: "wave" }, ttlMs: 5_000 });
-    // One that declares nothing runs nothing, nor one that is not there.
-    for (const part of ["ear", "eye", undefined]) call("call_2", part);
-    expect(calls()).toEqual(Array.from({ length: 3 }, () => ({ action: "accept", id: "call_2", refused: "not_ready" })));
+    // One that is not there runs nothing.
+    for (const part of ["eye", undefined]) call("call_2", part);
+    expect(calls()).toEqual(Array.from({ length: 2 }, () => ({ action: "accept", id: "call_2", refused: "not_ready" })));
     arm.reader.message({ type: "accept", id: "c1" });
     arm.reader.message({ type: "result", id: "c1", outcome: "done" });
-    expect(calls().slice(3)).toEqual([
+    expect(calls().slice(2)).toEqual([
       { action: "accept", id: "call_1" },
       { action: "result", id: "call_1", outcome: "done" },
     ]);
@@ -2040,12 +2033,8 @@ describe("a board that speaks", () => {
     expect(asked("catalog")).toEqual([list]);
     const refusals = (got: readonly object[]) => got.filter((one) => "error" in one);
     arm.reader.message(piece(2, true, "nod"));
-    plain.reader.message(piece(0, true, "wave"));
     arm.reader.message({ type: "result", id: "c9", outcome: "done" });
-    expect([refusals(arm.got), refusals(plain.got)]).toMatchObject([
-      [{ error: "malformed" }, { error: "unknown" }],
-      [{ error: "unknown" }],
-    ]);
+    expect(refusals(arm.got)).toMatchObject([{ error: "malformed" }, { error: "unknown" }]);
 
     call("call_4", "arm");
     const before = mine.sessions.length;
@@ -2061,7 +2050,7 @@ describe("a board that speaks", () => {
   });
 
   it("refuses what no board of it can say or show, and more than a few things to say at once", async () => {
-    const mute = await speaking([{ type: "cap", cap: "text" }]);
+    const mute = await speaking([{ cap: "text" }]);
     mute.push("device.say", { id: "call_1", text: "Dinner.", lang: "en", ttlMs: 30_000 });
     mute.push("device.show", { id: "call_2", text: "Dinner" });
     expect(mute.asked()).toEqual([
@@ -2093,12 +2082,7 @@ describe("a board that speaks", () => {
   });
 
   it("answers in text alone what was said before a press, though its words were known after it", async () => {
-    const { owner, board, push, press, ask, said, asked, hears } = await speaking([
-      speaker,
-      microphone,
-      talk,
-      { type: "cap", cap: "text" },
-    ]);
+    const { owner, board, push, press, ask, said, asked, hears } = await speaking([speaker, microphone, talk, { cap: "text" }]);
     owner.answers = turn;
     let known = (): void => {};
     hears.held = new Promise((resolve) => (known = resolve));
@@ -2114,7 +2098,7 @@ describe("a board that speaks", () => {
   });
 
   it("asks what a card asks only once the person who talks has let go", async () => {
-    const { board, said, push, press } = await speaking([speaker, microphone, talk, { type: "cap", cap: "card" }]);
+    const { board, said, push, press } = await speaking([speaker, microphone, talk, { cap: "card" }]);
     press();
     push("device.card", { cardId: "card-00001", card: "ask", title: "Milk", say: "Shall I add milk?", lang: "en", seconds: 60 });
     await delay(150);
@@ -2124,13 +2108,7 @@ describe("a board that speaks", () => {
   });
 
   it("goes on with a reply when a card is answered or a reminder is, and with a card when a reminder is", async () => {
-    const { owner, board, push, ask, said, spoken, pass } = await speaking([
-      speaker,
-      microphone,
-      talk,
-      { type: "cap", cap: "card" },
-      { type: "cap", cap: "remind" },
-    ]);
+    const { owner, board, push, ask, said, spoken, pass } = await speaking([speaker, microphone, talk, { cap: "card" }, { cap: "remind" }]);
     owner.answers = turn;
     await ask();
     push("speech.chunk", chunk("Ten.", 0), "sub");
@@ -2168,7 +2146,7 @@ describe("a board that speaks", () => {
   });
 
   it("says what a card asks until it is answered", async () => {
-    const { said, board, push } = await speaking([speaker, { type: "cap", cap: "card" }]);
+    const { said, board, push } = await speaking([speaker, { cap: "card" }]);
     push("device.card", { cardId: "card-00001", card: "ask", title: "Milk", say: "Shall I add milk?", lang: "en", seconds: 60 });
     await delay(25);
     expect([said, board.frames.length > 0]).toEqual([["en Shall I add milk?"], true]);
@@ -2185,7 +2163,7 @@ describe("a board that speaks", () => {
     board.reader.closed();
     await delay(150);
     expect(sessions[0]?.closed).toBe(false);
-    const other = join([{ type: "cap", cap: "text" }]);
+    const other = join([{ cap: "text" }]);
     other.welcomed();
     answers({ kind: "timer.cancel" });
     other.reader.message({ type: "say", id: 1, text: "Stop the timer." });

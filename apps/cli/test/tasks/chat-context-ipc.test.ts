@@ -1,4 +1,3 @@
-import { canonicalJson } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import type {
   ChatContextAnswer,
@@ -12,7 +11,7 @@ import { nowTimestamp } from "@tavi/contracts/util";
 import { SCREEN_SYSTEM_PROMPT, shippedSystemPrompt, SYSTEM_PROMPT_TEMPLATES } from "@tavi/agent-host/system-prompt";
 import { fixturePromptPolicy } from "../support/prompt-policy.js";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
-import { capture, temporaryDirectories } from "@tavi/test-support";
+import { capture, manifestText, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { UsageError, parseArgs } from "../../src/cli/parse.js";
@@ -224,7 +223,7 @@ describe("chat-context on a live owner", () => {
       buttons: 0,
       text: { scripts: ["latin"], lines: 4, columns: 20 },
     };
-    const text = canonicalJson({ manifest: 1, device: { model: "panel" }, capabilities: { shows } });
+    const text = manifestText({ device: { model: "panel" }, capabilities: { shows } });
     await devices.add("hall", "Hall");
     await devices.describe("hall", null, text);
     await devices.approve("hall", null, sha256Hex(text));
@@ -305,7 +304,7 @@ describe("chat-context on a live owner", () => {
     expect(before.layers.map(({ kind }) => kind)).not.toContain("device");
     expect(before.baseText).toBe(shippedSystemPrompt(true).text);
 
-    const text = canonicalJson({ manifest: 1, device: { model: "panel" }, style: { channel: "text" }, about: "A panel." });
+    const text = manifestText({ device: { model: "panel" }, channel: "text", about: "A panel." });
     await devices.describe("hall", null, text);
     await devices.approve("hall", null, sha256Hex(text));
     const after = await ask("after");
@@ -327,7 +326,7 @@ describe("chat-context on a live owner", () => {
     const { devices, dataDirectory } = handle.runtime;
     await devices.add("hall", "Hall");
     await chat(handle, "device-chat", "default", { builtin: shippedSystemPrompt(true) }, "device:hall:u1");
-    const text = canonicalJson({ manifest: 1, device: { model: "panel" }, style: { channel: "text" } });
+    const text = manifestText({ device: { model: "panel" }, channel: "text" });
     await devices.describe("hall", null, text);
     await devices.approve("hall", null, sha256Hex(text));
     const preview = async (): Promise<string> => {

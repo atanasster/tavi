@@ -72,7 +72,6 @@ export const device = {
   "device.is.model": "Модел",
   "device.is.maker": "Производител",
   "device.is.board": "Платка",
-  "device.is.support": "Обновява се до",
   "device.is.running": "Работи от",
   "device.is.since": "Добавено на",
   "device.hardware": "Хардуер",

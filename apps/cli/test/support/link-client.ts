@@ -1,11 +1,13 @@
 import { generateKeyPairSync } from "node:crypto";
 import type { ConnectionOptions } from "node:tls";
 
-import { decodeLinkHeader, type LinkHeader } from "@tavi/contracts";
+import { decodeLinkHeader, type LinkCapability, type LinkHeader, type LinkServerWire } from "@tavi/contracts";
 
 import type { DoorTls } from "../../src/features/door/listener.js";
 import { makeRoot, signDoor, type HouseholdRoot } from "../../src/features/door/certificates.js";
 import { WebSocket, type ClientOptions } from "ws";
+
+import { boardSide } from "./link-board.js";
 
 /** Whether anything takes a connection there. */
 export async function listens(port: number): Promise<boolean> {
@@ -34,13 +36,31 @@ export function household(now = new Date()): { readonly root: HouseholdRoot; rea
   };
 }
 
+interface LinkSaid {
+  readonly type: string;
+  readonly [field: string]: unknown;
+}
 /** A board on the link, as far as a test drives one. It answers each ping while `answers` is true. */
 export interface LinkClient {
   readonly socket: WebSocket;
-  readonly messages: { readonly type: string; readonly [field: string]: unknown }[];
+  readonly messages: LinkSaid[];
   /** The sound it was sent. */
   readonly frames: { readonly header: LinkHeader; readonly payload: Uint8Array }[];
   answers: boolean;
+  /**
+   * Says who it is and that it is what the manifest `text` says, which it sends when it is asked for it. From then on it
+   * says and hears the names of things, and the wire has their places.
+   */
+  readonly introduce: (hello: object, text?: string) => void;
+  /** The slot of what it has, once it said so. */
+  readonly slotOf: (cap: LinkCapability["cap"]) => number;
+  /** How often it was asked for its manifest. */
+  asked: number;
+  /** Who else hears each message: by its names, and as it was on the wire. */
+  readonly heard: ((named: readonly LinkSaid[], wire: LinkSaid) => void)[];
+  /** A message as it is on the wire, whatever it says. */
+  readonly sendRaw: (message: object) => void;
+  /** A message by its names, once it said what it is; before, as it is. */
   readonly send: (message: object) => void;
   /** Resolves with the code it was closed with. */
   readonly closed: Promise<number>;
@@ -68,12 +88,21 @@ export async function dialDoor(port: number, root: string, options: DialOptions 
   };
   const socket = new WebSocket(`wss://${options.host ?? "127.0.0.1"}:${String(port)}${options.path ?? "/link"}`, trusting);
   const messages: LinkClient["messages"] = [];
+  let side: ReturnType<typeof boardSide> | undefined;
   const client: LinkClient = {
     socket,
     messages,
     frames: [],
     answers: options.answers ?? true,
-    send: (message) => socket.send(JSON.stringify(message)),
+    slotOf: (cap) => side?.slotOf(cap) ?? 0,
+    asked: 0,
+    heard: [],
+    sendRaw: (message) => socket.send(JSON.stringify(message)),
+    introduce: (hello, text) => {
+      side = boardSide(text);
+      side.opening(hello).forEach(client.sendRaw);
+    },
+    send: (message) => client.sendRaw(side?.toWire(message) ?? message),
     closed: new Promise((resolve) => socket.on("close", resolve)),
   };
   socket.on("message", (data: Buffer, binary: boolean) => {
@@ -82,8 +111,15 @@ export async function dialDoor(port: number, root: string, options: DialOptions 
       if (read.ok) client.frames.push(read);
       return;
     }
-    const message = JSON.parse(data.toString("utf8")) as (typeof messages)[number];
-    messages.push(message);
+    const message = JSON.parse(data.toString("utf8")) as LinkSaid;
+    if (message.type === "want" && side !== undefined) {
+      client.asked += 1;
+      for (const piece of side.pieces()) client.send(piece);
+      return;
+    }
+    const named = side?.fromWire(message as unknown as LinkServerWire) ?? [message];
+    messages.push(...(named as readonly LinkSaid[]));
+    for (const hear of client.heard) hear(named as readonly LinkSaid[], message);
     if (message.type === "ping" && client.answers) client.send({ type: "pong", n: message["n"] });
   });
   await new Promise<void>((resolve, reject) => {

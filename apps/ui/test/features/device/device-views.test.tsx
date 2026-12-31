@@ -37,7 +37,7 @@ const VOICE = facts({
     {
       board: null,
       since: AT,
-      made: { model: "hall-voice", title: "Hall speaker", maker: "Example Works", firmware: "2.1.0", support: { until: "2029-06" } },
+      made: { model: "hall-voice", title: "Hall speaker", maker: "Example Works", firmware: "2.1.0" },
     },
   ],
   can: { hears: [{ mics: 2, trigger: "wake" }], speaks: true, power: ["usb"] },
@@ -82,7 +82,6 @@ describe("a device's properties", () => {
       Model: "Hall speaker (hall-voice)",
       Maker: "Example Works",
       Firmware: "2.1.0",
-      "Updated until": "June 2029",
       "Let in on": expect.stringContaining("Sun 1 Mar"),
     });
     expect(page.textContent).toContain("As its maker says.");

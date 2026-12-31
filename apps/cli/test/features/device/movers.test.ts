@@ -1,4 +1,4 @@
-import type { DeviceManifest } from "@tavi/contracts";
+import { descriptionOf } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import type { DeviceCallEnd } from "../../../src/features/device/calls.js";
@@ -15,7 +15,10 @@ function room({ speaks = true }: { readonly speaks?: boolean } = {}) {
   let says: () => Promise<DeviceCallEnd> = async () => DONE;
   const did: string[] = [];
   const last: object[] = [];
-  const presence = { manifest: 1, device: { model: "m" }, events: [{ id: "who", kind: "presence.entered" }] } as unknown as DeviceManifest;
+  const presence = descriptionOf({
+    device: { model: "m" },
+    events: [{ id: "who", kind: "presence.entered" }],
+  });
   const target = {
     device: { id: "desk", handle: "desk", name: "Desk", area: null, parts: [{ part: "pi" }] },
     approved: new Map([["pi", presence]]),

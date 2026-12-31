@@ -1,6 +1,6 @@
-import { canonicalJson, HOUSEHOLD_PRINCIPAL_ID, type ChatsAnswer, type ChatsPayload } from "@tavi/contracts";
+import { HOUSEHOLD_PRINCIPAL_ID, type ChatsAnswer, type ChatsPayload } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { capture, temporaryDirectories } from "@tavi/test-support";
+import { capture, manifestText, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { parseArgs, UsageError } from "../../../src/cli/parse.js";
@@ -176,7 +176,7 @@ describe("what one chat may do with another", () => {
       ["hall", "Hall"],
       ["buttons", "Button box"],
     ]);
-    const silent = canonicalJson({ manifest: 1, device: { model: "box" }, style: { channel: "none" } });
+    const silent = manifestText({ device: { model: "box" }, channel: "none" });
     await withDevices(directory, async (registry, { people }) => {
       await registry.describe("buttons", null, silent);
       await registry.approve("buttons", null, sha256Hex(silent));
@@ -290,7 +290,7 @@ describe("what one chat may do with another", () => {
     const directory = await withChats({ t1: {} });
     await addDevices(directory, ["kitchen"]);
     await asking(directory, { action: "permit", from: "t1", to: "kitchen", can: ["ask"] });
-    const silent = canonicalJson({ manifest: 1, device: { model: "box" }, style: { channel: "none" } });
+    const silent = manifestText({ device: { model: "box" }, channel: "none" });
     await withDevices(directory, async (registry) => {
       await registry.describe("kitchen", null, silent);
       await registry.approve("kitchen", null, sha256Hex(silent));

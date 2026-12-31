@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { ManifestCapabilitiesSchema, ManifestDeviceSchema, ManifestReadingSchema } from "./device-manifest.js";
+import { TAVI_CLUSTERS } from "./clusters.js";
+import { ManifestDeviceSchema, QuantitySchema, UnitSchema } from "./device-manifest.js";
 import { DeviceAreaSchema } from "./device-registry.js";
 import { DISPLAY_SHAPES } from "./display.js";
 import { DeviceWatchSchema, HardwareReportSchema } from "./hardware-ipc.js";
@@ -14,11 +15,12 @@ import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
  */
 
 const board = LinkNameSchema.nullable();
-const capability = ManifestCapabilitiesSchema.shape;
 
 /** What it can do, all its boards together; what none of them says is not there. */
 export const DeviceCanSchema = z.strictObject({
-  hears: z.array(capability.hears.unwrap().pick({ mics: true, trigger: true })).optional(),
+  hears: z
+    .array(z.strictObject({ mics: z.number().int().positive(), trigger: z.enum(TAVI_CLUSTERS.Hearing.attributes.Trigger.values) }))
+    .optional(),
   speaks: z.literal(true).optional(),
   shows: z
     .array(
@@ -33,13 +35,19 @@ export const DeviceCanSchema = z.strictObject({
     .optional(),
   /** How many cameras. */
   sees: z.number().int().positive().optional(),
-  moves: z.array(capability.moves.unwrap().shape.kind).optional(),
+  moves: z.array(z.enum(TAVI_CLUSTERS.Move.attributes.Kind.values)).optional(),
   buttons: z.array(LinkNameSchema).optional(),
   lights: z.literal(true).optional(),
   measures: z
     .array(
-      ManifestReadingSchema.pick({ id: true, quantity: true, title: true, unit: true, min: true, max: true }).extend({
+      z.strictObject({
         board,
+        id: LinkNameSchema,
+        quantity: QuantitySchema,
+        title: z.string().optional(),
+        unit: UnitSchema,
+        min: z.number().optional(),
+        max: z.number().optional(),
         /** The most seconds between two of them. */
         everyS: z.number().int().positive().optional(),
       }),
@@ -50,7 +58,7 @@ export const DeviceCanSchema = z.strictObject({
   /** Its sensors that say a state: a door, a leak, a room. */
   watches: z.array(z.strictObject({ board, id: LinkNameSchema, kind: z.string() })).optional(),
   tools: z.array(z.strictObject({ name: z.string(), title: z.string().optional() })).optional(),
-  power: z.array(capability.power.unwrap().shape.source).optional(),
+  power: z.array(z.enum(["battery", "mains", "usb"])).optional(),
   /** It sleeps, and wakes as often as this where it says so. */
   sleeps: z.strictObject({ everyS: z.number().int().positive().optional() }).optional(),
   /** It comes and goes: that it is away is no fault. */
@@ -84,7 +92,7 @@ export const DeviceFactsSchema = z.strictObject({
   /** How it is now; absent where that is not told (`closed`). */
   now: z
     .strictObject({
-      reports: z.array(HardwareReportSchema.omit({ names: true })).readonly(),
+      reports: z.array(HardwareReportSchema).readonly(),
       watches: z.array(DeviceWatchSchema).readonly(),
       /** When one that comes and goes was last here, while it is away. */
       awaySince: z.string().optional(),

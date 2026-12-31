@@ -1,6 +1,6 @@
-import { canonicalJson, type DeviceHome, HardwareWatchesSchema, HOME_SHOWS, type HomePlaces, NO_HOME, withPlaces } from "@tavi/contracts";
+import { type DeviceHome, HardwareWatchesSchema, HOME_SHOWS, type HomePlaces, NO_HOME, withPlaces } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { capture, waitFor } from "@tavi/test-support";
+import { capture, manifestOf, manifestText, waitFor } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
 import { EXIT } from "../../src/cli/exit.js";
@@ -12,15 +12,14 @@ import { readHome, saveHome } from "../../src/features/sensor/setting.js";
 import { homeWith, PANEL, programOf } from "../support/device-calls.js";
 
 /** Names that no line of Tavi's knows: what each watches is said by the manifest alone. */
-const CELLAR = {
-  manifest: 1,
+const CELLAR = manifestOf({
   device: { model: "wet-foot" },
   events: [
     { id: "floor", kind: "safety.water" },
     { id: "hatch", kind: "contact.door" },
     { id: "who", kind: "presence.room" },
   ],
-};
+});
 
 describe("a door, an alarm and presence of a device's own, in a home", () => {
   const home = async () => {
@@ -140,7 +139,7 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
     const { says, line, directory, runtime } = await home();
     await says("floor", true);
     await waitFor(() => line() === "Sounding: a water leak alarm.");
-    const next = canonicalJson({ ...CELLAR, events: [{ id: "floor", kind: "contact.door" }] });
+    const next = manifestText({ device: { model: "wet-foot" }, events: [{ id: "floor", kind: "contact.door" }] });
     const { client } = await programOf(directory, "cellar", undefined, sha256Hex(next));
     expect(await says("floor", false, client)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
     await runtime.devices.describe("cellar", null, next);

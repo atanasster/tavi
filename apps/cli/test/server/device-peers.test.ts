@@ -1,6 +1,5 @@
-import { canonicalJson } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { waitFor } from "@tavi/test-support";
+import { type MadeDevice, manifestOf, manifestText, waitFor } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
@@ -9,11 +8,10 @@ import { homeWith, programOf, running } from "../support/device-calls.js";
 import { passesOn } from "../support/passing-chats.js";
 import { SCREEN } from "../support/shared-home.js";
 
-const BOX = {
-  manifest: 1,
+const BUTTON_BOX: MadeDevice = {
   device: { model: "button-box" },
-  style: { channel: "none" },
-  capabilities: { inputs: [{ id: "red", kind: "button" }] },
+  channel: "none",
+  capabilities: { inputs: [{ id: "red" }] },
   suggests: [
     { on: "red", do: "stop", to: "mover" },
     { on: "red", do: "say", to: "speaker" },
@@ -22,16 +20,18 @@ const BOX = {
     { on: "red", do: "stop", to: "mover" },
   ],
 };
-const HALL = {
-  manifest: 1,
+const BOX = manifestOf(BUTTON_BOX);
+const SPEAKS = { channel: "speech", capabilities: { speaks: { rateHz: 16_000, duplex: "half" } } } as const satisfies MadeDevice;
+const SPEAKER: MadeDevice = {
   device: { model: "hall" },
-  style: { channel: "speech" },
-  capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
+  ...SPEAKS,
 };
-const ROVER = {
-  manifest: 1,
+const HALL = manifestOf(SPEAKER);
+/** That one, with a screen. */
+const SHOWS = manifestOf({ ...SPEAKER, capabilities: { ...SPEAKS.capabilities, shows: SCREEN } });
+const ROVER = manifestOf({
   device: { model: "rover" },
-  style: { channel: "none" },
+  channel: "none",
   tools: [
     {
       name: "drive",
@@ -47,14 +47,14 @@ const ROVER = {
     },
     { name: "stop", description: "Stops the wheels.", inputSchema: { type: "object", properties: {} }, exec: { class: "gesture" } },
   ],
-};
+});
 
 describe("the devices that a device may reach", () => {
   it("are told to it as a person lets it reach them, and no other is", async () => {
     const home = await homeWith(
       "box",
       "Box",
-      { ...BOX, style: HALL.style, capabilities: { ...BOX.capabilities, ...HALL.capabilities } },
+      manifestOf({ ...BUTTON_BOX, channel: SPEAKS.channel, capabilities: { ...BUTTON_BOX.capabilities, ...SPEAKS.capabilities } }),
       () => ({}),
       (requests) => passesOn(requests),
     );
@@ -94,7 +94,7 @@ describe("the devices that a device may reach", () => {
     await chats(["send", "ask", "wake"]);
     await now([{ ...hall, takes: ["send", "ask"] }, rover]);
     // It has no chat any more, and what was let is no use to it.
-    const mute = canonicalJson({ ...HALL, style: { channel: "none" }, capabilities: {} });
+    const mute = manifestText({ ...SPEAKER, channel: "none", capabilities: {} });
     await home.runtime.devices.describe("hall", null, mute);
     await home.runtime.devices.approve("hall", null, sha256Hex(mute));
     await now([{ handle: "hall", takes: [] }, rover]);
@@ -139,10 +139,9 @@ describe("the devices that a device may reach", () => {
   });
 
   it("are taken in one after another, however many come back at once", async () => {
-    const shows = { ...HALL, capabilities: { ...HALL.capabilities, shows: SCREEN } };
-    const home = await homeWith("kitchen", "Kitchen", shows, () => ({}));
+    const home = await homeWith("kitchen", "Kitchen", SHOWS, () => ({}));
     const ids = ["kitchen", "hall", "attic", "cellar", "porch"];
-    for (const id of ids.slice(1)) await home.adds(id, id, shows);
+    for (const id of ids.slice(1)) await home.adds(id, id, SHOWS);
     const { devices } = home.runtime;
     const { manifests } = devices;
     let [now, most] = [0, 0];
@@ -162,7 +161,7 @@ describe("the devices that a device may reach", () => {
   });
 
   it("watch nothing once they left while they waited to be taken in", async () => {
-    const home = await homeWith("kitchen", "Kitchen", { ...HALL, capabilities: { ...HALL.capabilities, shows: SCREEN } }, () => ({}));
+    const home = await homeWith("kitchen", "Kitchen", SHOWS, () => ({}));
     for (const id of ["hall", "attic"]) await home.adds(id, id, HALL);
     const { devices, deviceCards } = home.runtime;
     const { manifests } = devices;
@@ -221,13 +220,16 @@ describe("the devices that a device may reach", () => {
     await home.adds("hall", "Hall", HALL);
     await home.adds("rover", "Rover", ROVER);
     // It says how full its battery is and which faults it has, and measures nothing.
-    await home.adds("remote", "Remote", {
-      manifest: 1,
-      device: { model: "remote" },
-      style: { channel: "none" },
-      capabilities: { power: { source: "battery", gauge: true } },
-      faults: [{ id: "own", title: "Its own", level: "warn" }],
-    });
+    await home.adds(
+      "remote",
+      "Remote",
+      manifestOf({
+        device: { model: "remote" },
+        channel: "none",
+        capabilities: { power: { source: "battery", gauge: true } },
+        faults: [{ id: "own", title: "Its own", level: "warn" }],
+      }),
+    );
     const red = { kind: "button.pressed", button: "red" };
     expect(await home.terminal.ask("hardware", { action: "rules", id: "box" })).toMatchObject({
       ok: true,

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick } from "../../pick.js";
 import { button, clickSettled, fill, settle, unmountAll } from "../../support/dom.js";
-import { AT, device, DIGEST, ear, facts, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
+import { AT, device, ear, facts, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
 import { groupOf, rowIn, rowNames } from "../../support/setting-rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -701,7 +701,7 @@ describe("Settings → Home devices, a device's page", () => {
             ],
             reports: [
               { board: "ear", readings: [], health: { uptime: 60, at: AT } },
-              { board: "uno", readings: [], names: DIGEST },
+              { board: "uno", readings: [] },
             ],
             buttons: [{ button: "top", say: "What is next?", lang: null, on: "hold" }],
           },
@@ -712,7 +712,7 @@ describe("Settings → Home devices, a device's page", () => {
       expect(says(view, "Firmware")[0]).toBe("2.1.0");
       expect(says(view, "ear")[1]).toBe("Connected now");
       expect(says(view, "eye")[1]).toMatch(/^Last connected /u);
-      expect(says(view, "uno")[1]).toMatch(/ · On the cable at \/dev\/ttyACM0 · Its description is not here yet/u);
+      expect(says(view, "uno")[1]).toMatch(/ · On the cable at \/dev\/ttyACM0/u);
       expect(says(view, "mega")[1]).toContain(" · Plugged into greenhouse/eye, which calls it m1");
       // One on a cable is replaced by plugging another in.
       expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();

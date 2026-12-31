@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { canonicalJson } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { capture, temporaryDirectories } from "@tavi/test-support";
+import { capture, manifestOf, temporaryDirectories, type MadeDevice } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
@@ -13,14 +13,14 @@ import { checkManifest, manifestReportText } from "../../../src/features/device/
 const directories = temporaryDirectories({ prefix: "tavi-manifest-" });
 afterEach(() => directories.cleanup());
 
-const COACH = {
-  manifest: 1,
+const MADE: MadeDevice = {
   device: { model: "room-coach", title: "Room coach", maker: "Example Works", firmware: "1.2.0" },
   about: "Measures the air.",
   capabilities: { lights: { confirm: false } },
-  readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
-  parts: [{ id: "stand", events: [{ id: "b1", kind: "button.pressed" }] }],
+  readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
+  events: [{ id: "b1", kind: "button.pressed" }],
 };
+const COACH = manifestOf(MADE);
 const check = (value: unknown) => checkManifest("m.json", Buffer.from(typeof value === "string" ? value : canonicalJson(value)));
 
 describe("tavi device check-manifest", () => {
@@ -33,8 +33,11 @@ describe("tavi device check-manifest", () => {
         "Manifest in m.json",
         "  Room coach (room-coach), by Example Works, firmware 1.2.0",
         '  "Measures the air."',
-        "  declares lights; 1 reading (air.temp)",
-        "  part stand: 1 event (b1)",
+        "  declares inputs, lights; 1 reading (temperature); 1 button (b1)",
+        "  part 0: nothing",
+        "  part 1 led: Tavi.Cue",
+        "  part 2 temperature: TemperatureSensor",
+        "  part 3 b1: GenericSwitch",
         `  ${String(text.length)} of 8192 bytes, digest ${sha256Hex(text)}`,
         "It conforms.",
       ].join("\n"),
@@ -45,7 +48,7 @@ describe("tavi device check-manifest", () => {
     expect(manifestReportText(check({ ...COACH, area: "Kitchen" }))).toContain("something a household gives a device at /area.");
     expect(manifestReportText(check(`${canonicalJson(COACH)}\n`))).toContain("not in its canonical form");
     expect(manifestReportText(check({ ...COACH, about: "" }))).toContain("does not fit the schema at /about:");
-    expect(manifestReportText(check({ ...COACH, manifest: 2 }))).toContain("a manifest version this Tavi does not read");
+    expect(manifestReportText(check({ ...COACH, manifest: 1 }))).toContain("a manifest version this Tavi does not read");
     expect(manifestReportText(check("[]"))).toContain("not a JSON object");
     expect(manifestReportText(check(" ".repeat(9_000)))).toContain("longer than 8192 bytes");
   });
@@ -54,18 +57,19 @@ describe("tavi device check-manifest", () => {
     const forged = manifestReportText(check({ ...COACH, "a\nIt conforms.\n": 1 }));
     expect(forged.split("\n")).toHaveLength(3);
     expect(forged.split("\n")).not.toContain("It conforms.");
-    const deep = `{"device":{"model":"x"},"ext":{"a":${"[".repeat(31)}${"]".repeat(31)}},"manifest":1}`;
+    const deep = `{"device":{"model":"x"},"ext":{"a":${"[".repeat(31)}${"]".repeat(31)}},"manifest":2}`;
     expect(manifestReportText(check(deep))).toContain("nests over 32 levels");
-    expect(manifestReportText(check({ ...COACH, tools: [{ name: "t" }] }))).toContain("at /tools/0/");
+    expect(manifestReportText(check({ ...COACH, parts: [{ id: "t" }] }))).toContain("at /parts/0/");
   });
 
   it("says what each sensor that says a state watches, and when it is not heard any more", () => {
     const events = [
       { id: "sink", kind: "safety.water" },
       { id: "b1", kind: "button.pressed" },
+      { id: "hatch", kind: "contact.door" },
     ];
-    const parts = [{ id: "stand", events: [{ id: "hatch", kind: "contact.door" }] }];
-    const said = (capabilities: object): string => manifestReportText(check({ ...COACH, capabilities, events, parts }));
+    const said = (capabilities: MadeDevice["capabilities"]): string =>
+      manifestReportText(check(manifestOf({ ...MADE, ...(capabilities === undefined ? {} : { capabilities }), events })));
     expect(said({})).toContain(
       [
         "",
@@ -78,10 +82,10 @@ describe("tavi device check-manifest", () => {
     expect(said({ reach: { mode: "sleeps", wakes: { everyS: 3_600 } } })).toContain(
       "a water leak; not heard after 125 minutes with no word of it\n",
     );
-    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 86_400 } } })).toContain(
+    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 64_800 } } })).toContain(
       "a door; not heard after 6 hours with no word of it\n",
     );
-    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 86_400 } } })).toContain("not heard between two wakes");
+    expect(said({ reach: { mode: "sleeps", wakes: { everyS: 64_800 } } })).toContain("not heard between two wakes");
     expect(said({ reach: { mode: "sleeps", wakes: { everyS: 3_600 } } })).not.toContain("between two wakes");
     expect(said({ reach: { mode: "sleeps" } })).toContain("does not say how often it wakes");
     expect(manifestReportText(check(COACH))).not.toContain("not heard");
@@ -89,10 +93,12 @@ describe("tavi device check-manifest", () => {
 
   it("says of a device that comes and goes how it is told of, and refuses an alarm sensor on one", () => {
     const capabilities = { reach: { mode: "comes" } };
-    expect(manifestReportText(check({ ...COACH, capabilities }))).toContain("\n  comes and goes: its last values are told with their time");
+    expect(manifestReportText(check(manifestOf({ ...MADE, capabilities })))).toContain(
+      "\n  comes and goes: its last values are told with their time",
+    );
     expect(manifestReportText(check(COACH))).not.toContain("comes and goes");
     for (const kind of ["safety.water", "safety.smoke", "safety.co"]) {
-      const leaves = manifestReportText(check({ ...COACH, capabilities, events: [{ id: "alarm", kind }] }));
+      const leaves = manifestReportText(check(manifestOf({ ...MADE, capabilities, events: [{ id: "alarm", kind }] })));
       expect(leaves).toContain("a device that comes and goes has no leak, smoke or carbon monoxide sensor");
       expect(leaves).toContain("It does not conform.");
     }

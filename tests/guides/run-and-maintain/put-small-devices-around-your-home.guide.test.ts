@@ -1,4 +1,4 @@
-import { waitFor } from "@tavi/test-support";
+import { manifestOf, waitFor } from "@tavi/test-support";
 import { afterAll, expect } from "vitest";
 
 import { boardAt } from "../support/device.js";
@@ -7,13 +7,12 @@ import { showChats } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 /** What the walk's stand-in for the kitchen's board says it is: a speaker with a thermometer, a button and a volume. */
-const KITCHEN = {
-  manifest: 1,
+const KITCHEN = manifestOf({
   device: { model: "kitchen-speaker", maker: "Example", firmware: "1.4.0" },
-  capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, inputs: [{ id: "stop", kind: "button" }] },
-  readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+  capabilities: { speaks: { rateHz: 16_000, duplex: "half" }, inputs: [{ id: "stop" }] },
+  readings: [{ id: "temperature", quantity: "temperatureC", unit: "Cel" }],
   settings: [{ id: "volume", title: "Volume", type: "integer", min: 0, max: 100, unit: "%", default: 60, level: "preference" }],
-};
+});
 
 const leaves: (() => void)[] = [];
 afterAll(() => {

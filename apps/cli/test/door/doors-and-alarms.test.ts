@@ -1,6 +1,5 @@
-import { canonicalJson, HardwareWatchesSchema, type HardwarePayload, type HardwareShown } from "@tavi/contracts";
-import { sha256Hex } from "@tavi/node-kit";
-import { capture, delay, freePort, waitFor } from "@tavi/test-support";
+import { HardwareWatchesSchema, type HardwarePayload, type HardwareShown } from "@tavi/contracts";
+import { capture, delay, freePort, manifestText, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OWNER_TIME } from "../../src/features/device/device-time.js";
@@ -17,9 +16,8 @@ const MINUTE = 60_000;
 /** Well before the door tries again by itself what the owner refused. */
 const SOON_MS = 2_500;
 /** A contact on a board that is always there, and a leak sensor on one that wakes once in an hour. */
-const HATCH = canonicalJson({ manifest: 1, device: { model: "reed" }, events: [{ id: "reed", kind: "contact.door" }] });
-const WET = canonicalJson({
-  manifest: 1,
+const HATCH = manifestText({ device: { model: "reed" }, events: [{ id: "reed", kind: "contact.door" }] });
+const WET = manifestText({
   device: { model: "wet-foot" },
   capabilities: { reach: { mode: "sleeps", wakes: { everyS: 3_600 } } },
   events: [{ id: "floor", kind: "safety.water" }],
@@ -33,21 +31,11 @@ function board(port: number, root: string, client: string, manifest: string, sen
   let token: string | undefined;
   return {
     connects: async (pair?: string): Promise<void> => {
-      const claim = { type: "cap", cap: "manifest", digest: sha256Hex(manifest), bytes: Buffer.byteLength(manifest) };
       const dial = async (): Promise<LinkClient> => {
         const dialled = await dialDoor(port, root);
         let isGone = false;
         void dialled.closed.then(() => (isGone = true));
-        dialled.send({
-          type: "hello",
-          link: 1,
-          client,
-          class: "W",
-          board: "test",
-          caps: 1,
-          ...(token === undefined ? { pair } : { token }),
-        });
-        dialled.send(claim);
+        dialled.introduce({ client, ...(token === undefined ? { pair } : { token }) }, manifest);
         const isIn = (): boolean => dialled.messages.some(({ type }) => type === "welcome");
         await waitFor(() => isIn() || isGone);
         // As a board does: the door lets nobody in while it looks for an owner that begins anew.
@@ -56,9 +44,6 @@ function board(port: number, root: string, client: string, manifest: string, sen
       const now = await dial();
       link = now;
       token ??= now.messages.find(({ type }) => type === "paired")?.["token"] as string;
-      if (pair === undefined) return;
-      await waitFor(() => now.messages.some(({ type }) => type === "want"));
-      now.send({ type: "manifest", n: 0, text: manifest, last: true });
     },
     says: (on: boolean): void => link?.send({ type: "event", id: sensor, ageMs: 0, data: { on } }),
     /** Its plug is pulled, or it sleeps. */

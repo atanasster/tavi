@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { canonicalJson, HEARD_ELSEWHERE_SINCE } from "@tavi/contracts";
+import { HEARD_ELSEWHERE_SINCE } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { waitFor } from "@tavi/test-support";
+import { manifestText, waitFor } from "@tavi/test-support";
 
 import { heardOnce } from "../../src/features/device/heard-once.js";
 import { programOf } from "../support/device-calls.js";
@@ -118,7 +118,7 @@ describe("words that two devices hear", () => {
 
   it("are left to the next by a device that answers in no way", async () => {
     const { programs, runtime } = await homeOfTwo();
-    const mute = canonicalJson({ manifest: 1, device: { model: "speaker" }, style: { channel: "none" } });
+    const mute = manifestText({ device: { model: "speaker" }, channel: "none" });
     await runtime.devices.describe("kitchen", null, mute);
     await runtime.devices.approve("kitchen", null, sha256Hex(mute));
     const words = { action: "utterance", text: "What is next today?", lang: "en" };

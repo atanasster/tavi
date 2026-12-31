@@ -89,15 +89,15 @@ describe("the door's listener", () => {
   it("reads messages and frames, and says what it could not read", async () => {
     const { seen, dial } = await door();
     const client = await dial();
-    client.send({ type: "say", id: 1, text: "hello" });
-    client.send({ type: "say", id: 1, text: "hello", loud: true });
-    client.send({ type: "hello", link: 2 });
+    client.send({ type: "line", id: "base", text: "x" });
+    client.send({ type: "line", id: "base", text: "x", loud: true });
+    client.send({ type: "hello", link: 3 });
     client.socket.send("not json");
     client.socket.send(encodeLinkFrame(HEADER, jpeg(LINK_JPEG_MAX_BYTES)));
     client.socket.send(encodeLinkFrame(HEADER, new Uint8Array(4)));
     client.socket.send(new Uint8Array(3));
     await waitFor(() => seen.refused.length === 5);
-    expect(seen.messages).toEqual([{ type: "say", id: 1, text: "hello" }]);
+    expect(seen.messages).toEqual([{ type: "line", id: "base", text: "x" }]);
     expect(seen.refused).toEqual(["malformed", "version", "malformed", "malformed", "malformed"]);
     expect(seen.frames).toEqual([[HEADER, LINK_JPEG_MAX_BYTES]]);
     seen.connections[0]?.close("order");

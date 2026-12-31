@@ -1,4 +1,4 @@
-import { waitFor } from "@tavi/test-support";
+import { manifestOf, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { homeWith, programOf } from "../support/device-calls.js";
@@ -6,30 +6,24 @@ import { passesOn } from "../support/passing-chats.js";
 
 /** What a device sets off by itself, over the owner's own door for each: no model has a part in it but where one is asked. */
 
-const BOX = {
-  manifest: 1,
+const BOX = manifestOf({
   device: { model: "button-box" },
-  style: { channel: "none" },
+  channel: "none",
   capabilities: {
-    inputs: [
-      { id: "red", kind: "button" },
-      { id: "blue", kind: "button" },
-      { id: "mic", kind: "switch" },
-    ],
+    inputs: [{ id: "red" }, { id: "blue" }],
   },
-};
+});
 const NOTHING = { type: "object", properties: {} };
-const ROVER = {
-  manifest: 1,
+const ROVER = manifestOf({
   device: { model: "rover" },
-  style: { channel: "speech" },
+  channel: "speech",
   capabilities: { moves: { kind: "base", goals: [], warnS: 1 }, speaks: { rateHz: 16_000, duplex: "half" } },
   events: [{ id: "lifted", kind: "motion.pickup" }],
   tools: [
     { name: "stop", description: "Stops the wheels.", inputSchema: NOTHING, exec: { class: "gesture", maxMs: 1_000 } },
     { name: "spin", description: "Turns on the spot.", inputSchema: NOTHING, exec: { class: "gesture", maxMs: 30_000 } },
   ],
-};
+});
 
 async function home() {
   const made = await homeWith(

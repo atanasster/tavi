@@ -6,8 +6,7 @@ import {
   devicesOfRule,
   isHousehold,
   keyedError,
-  manifestBodies,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceRecord,
   type DeviceRule,
   type DeviceRuleAction,
@@ -28,7 +27,7 @@ import { inputOf } from "./declared-tools.js";
 import { doesFor, stopsOf } from "./does.js";
 import type { WatchedDevice } from "./last-heard.js";
 import { movesAtAll, type Movement, type Movers } from "./movers.js";
-import { confirmButtons } from "./manifest-text.js";
+import { buttonsOf, confirmButtons } from "./manifest-text.js";
 import { isOfKind } from "./peers.js";
 import { readable, readDevice, somebodyIsAt, STATES_READ } from "./reach.js";
 import { RULE_KEY } from "./device-chats.js";
@@ -132,7 +131,7 @@ function callable(target: WatchedDevice, { tool, input = {} }: Extract<DeviceRul
     return taken.success
       ? {
           how: "own",
-          call: { board: own.board, tool, input: taken.data, maxMs: own.maxMs, moves: own.movement && { stopMs: own.stopMs } },
+          call: { board: own.board, tool, input: taken.data, maxMs: own.tool.exec.maxMs, moves: own.movement && { stopMs: own.stopMs } },
           movement: own.movement,
         }
       : { how: "not", why: "badInput" };
@@ -325,10 +324,7 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
         ? ["CONFLICT", "error.rules.noButton", { id: handle, button: when.button }]
         : ["CONFLICT", "error.rules.noEvent", { id: handle, event: when.kind }];
     // Its press answers a question: it must not do something else beside.
-    if (
-      when.kind === "button.pressed" &&
-      manifests.some((manifest) => manifestBodies(manifest).some(({ capabilities }) => confirmButtons(capabilities).includes(when.button)))
-    )
+    if (when.kind === "button.pressed" && manifests.some((manifest) => confirmButtons(manifest).includes(when.button)))
       return ["CONFLICT", "error.rules.approves", { button: when.button }];
     if (does.do === "ask" && when.kind === "button.pressed")
       return ["CONFLICT", "error.rules.buttonAsks", { id: handle, button: when.button }];
@@ -364,35 +360,32 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
   };
 
   /** The buttons of its boards whose press answers nothing. */
-  const buttonsOf = (manifests: readonly DeviceManifest[]): readonly string[] => {
-    const inputs = manifests.flatMap((manifest) => manifestBodies(manifest).flatMap(({ capabilities }) => capabilities?.inputs ?? []));
-    const approving = new Set(inputs.flatMap(({ id, approves }) => (approves === true ? [id] : [])));
-    return [...new Set(inputs.flatMap(({ id, kind }) => (kind === "switch" || approving.has(id) ? [] : [id])))];
+  const freeButtons = (manifests: readonly DeviceDescription[]): readonly string[] => {
+    const approving = manifests.flatMap(confirmButtons);
+    return [...new Set(manifests.flatMap(buttonsOf))].filter((id) => !approving.includes(id));
   };
 
   /** What the makers of its boards suggest, of what it can set off: with the devices that would do. */
   const suggestedBy = async (
     device: DeviceRecord,
-    manifests: readonly DeviceManifest[],
+    manifests: readonly DeviceDescription[],
     others: readonly WatchedDevice[],
     by: string | undefined,
   ): Promise<DeviceRuleOffers["suggested"]> => {
-    const buttons = buttonsOf(manifests);
+    const buttons = freeButtons(manifests);
     const canDo = async (watched: WatchedDevice, act: (typeof MANIFEST_SUGGESTED_ACTS)[number]): Promise<boolean> =>
       act === "stop" ||
       (act === "tell"
         ? by === deps.mainPerson() && mayBeTold(watched.device.id) && (await converses(watched.device.id))
         : act !== "ask" && doesFor(watched, undefined).acts.includes(act));
     const all = manifests.flatMap((manifest) =>
-      (manifest.suggests ?? []).map(async ({ on, do: act, to }): Promise<DeviceRuleOffers["suggested"]> => {
-        const kind = manifestBodies(manifest)
-          .flatMap(({ events = [] }) => events)
-          .find(({ id }) => id === on)?.kind;
+      manifest.suggests.map(async ({ on, do: act, to }): Promise<DeviceRuleOffers["suggested"]> => {
+        const kinds = manifest.events.flatMap(({ id, kind }) => (id === on ? [kind] : []));
         // Another board's button of that name is not the one it means.
         const when =
-          buttons.includes(on) && buttonsOf([manifest]).includes(on)
+          buttons.includes(on) && freeButtons([manifest]).includes(on)
             ? ({ kind: "button.pressed", button: on } as const)
-            : EVENT_KINDS.flatMap((one) => (one === kind ? [{ kind: one }] : []))[0];
+            : EVENT_KINDS.flatMap((one) => (kinds.includes(one) ? [{ kind: one }] : []))[0];
         // What a button asks is said beside it.
         if (when === undefined || (act === "ask" && (when.kind === "button.pressed" || !(await converses(device.id))))) return [];
         const fits = await Promise.all(others.map(async (one) => (to === undefined || isOfKind(one, to)) && (await canDo(one, act))));
@@ -498,7 +491,7 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
       );
       return {
         when: [
-          ...buttonsOf(manifests).map((button) => ({ kind: "button.pressed" as const, button })),
+          ...freeButtons(manifests).map((button) => ({ kind: "button.pressed" as const, button })),
           ...EVENT_KINDS.flatMap((kind) => (manifests.some((manifest) => reportedBy(manifest, kind, {})) ? [{ kind }] : [])),
         ],
         suggested: await suggestedBy(

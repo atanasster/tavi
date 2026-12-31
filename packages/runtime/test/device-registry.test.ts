@@ -308,16 +308,19 @@ describe("the units that wait", () => {
     const devices = registry();
     await devices.putUnit(unit("a"));
     await devices.putUnit(unit("b"));
-    const manifest = { unitId: waiting.id, digest: digest("1"), now: LATER };
-    expect(await devices.takeUnitManifest(manifest)).toBe(false);
-    expect((await devices.units())[0]?.manifest).toEqual({ digest: digest("1"), at: LATER, held: false });
-    expect(await devices.takeUnitManifest({ ...manifest, text: "{}" })).toBe(true);
-    expect(await devices.takeUnitManifest({ ...manifest, unitId: "b".repeat(32) })).toBe(true);
+    const manifest = { unitId: waiting.id, digest: digest("1"), text: "{}", now: LATER };
+    await devices.takeUnitManifest(manifest);
+    expect((await devices.units()).map((one) => one.manifest)).toEqual([{ digest: digest("1"), at: LATER }, null]);
+    // Said again, it is what came first.
+    await devices.takeUnitManifest({ ...manifest, now: AT });
+    expect((await devices.units())[0]?.manifest).toEqual({ digest: digest("1"), at: LATER });
+    await devices.takeUnitManifest({ ...manifest, unitId: "b".repeat(32) });
     expect(await devices.unitManifest("b".repeat(32))).toBe("{}");
     // A new image: what it said before is no more to be approved.
-    expect(await devices.takeUnitManifest({ ...manifest, digest: digest("2") })).toBe(false);
-    expect(await devices.unitManifest(waiting.id)).toBeUndefined();
-    expect(await devices.takeUnitManifest({ ...manifest, unitId: "c".repeat(32) })).toBeUndefined();
+    await devices.takeUnitManifest({ ...manifest, digest: digest("2"), text: "[]" });
+    expect(await devices.unitManifest(waiting.id)).toBe("[]");
+    await devices.takeUnitManifest({ ...manifest, unitId: "c".repeat(32) });
+    expect(await devices.unitManifest("c".repeat(32))).toBeUndefined();
   });
 
   it("become a device, or a board of one, with the token they have and what was approved", async () => {
@@ -438,7 +441,7 @@ describe("a unit that leaves", () => {
     await devices.seen("hall", "coach", LATER);
     expect([await devices.partByToken(digest("a")), await part()]).toEqual([undefined, expect.objectContaining({ goneAt: LATER })]);
     await devices.putUnit(coach("a", "b"));
-    await devices.takeUnitManifest({ unitId: "a".repeat(32), digest: digest("1"), now: LATER });
+    await devices.takeUnitManifest({ unitId: "a".repeat(32), digest: digest("1"), text: "{}", now: LATER });
     const back = { unitId: "a".repeat(32), cameAt: AT, device: { id: "hall" }, part: "coach", replaces: "coach", now: LATER };
     await devices.acceptUnit({ ...back, approves: digest("1") });
     expect(await part()).toMatchObject({ unitId: "a".repeat(32), goneAt: null });

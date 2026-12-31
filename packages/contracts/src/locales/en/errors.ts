@@ -202,15 +202,11 @@ export const errors = {
   "error.hardware.badBoard": "A board's name is 1 to 32 letters, digits, dots, hyphens or underscores",
   "error.hardware.portTaken": "{port} is {board}'s: take that board out first, with `tavi device forget`",
   "error.hardware.portOwn": "Tavi itself uses {port}: a motion controller or a screen is on it",
-  "error.hardware.notDescription": "That file is no description of a board: {why}",
   "error.hardware.noPort": "{port} is no serial port of Tavi's computer that is free: look at the list again",
-  "error.hardware.namesNone": "Unit {unit} names no description, so there is none to give it",
   "error.hardware.boardDials": "{board} of {id} dials in over the network: give this one another name, or take that one out first",
   "error.hardware.noCables":
     "On Windows, Tavi reads no board on a cable: only one that dials in over the network, or that such a board carries",
   "error.hardware.plugAtTerminal": "Which port a board is on is said at the computer Tavi runs on, with `tavi device plug`",
-  "error.hardware.otherManifest":
-    "That is not {board}'s description: it names the one whose digest begins {names}, and this one's begins {given}",
   "error.hardware.badButton": "A button's question is words on one line, at most 512 bytes, and its id is as the board names it",
   "error.hardware.tooManyButtons": "At most {most} buttons of one device ask something: clear one first",
   "error.hardware.badAbout": "What a device is, in your words, is 1 to {most} characters on one line",

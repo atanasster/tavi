@@ -1,9 +1,8 @@
 import {
-  canonicalJson,
   decodeLinkLine,
   encodeLinkLine,
   LINK_MAX_LINE,
-  LinkServerMessageSchema,
+  LinkServerWireSchema,
   UNITS_WAITING_MAX,
   type DoorAdmission,
   type DoorPayload,
@@ -14,7 +13,7 @@ import {
 import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import type { IpcConnection } from "@tavi/runtime";
-import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, manifestText, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ONE_PERSONS } from "../support/whose.js";
@@ -25,6 +24,7 @@ import { openBoards } from "../../src/features/door/boards.js";
 import { openDoorCables } from "../../src/features/door/cables.js";
 import { openDoor } from "../../src/features/door/owner.js";
 import { hostCaller } from "../../src/features/people/caller.js";
+import { boardSide } from "../support/link-board.js";
 import { ANY_ROOMS, withDevices } from "../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-plugged-" });
@@ -34,25 +34,26 @@ const PORT = "/dev/cu.usbmodem1101";
 /** Another name of that port, as a link has. */
 const LINK = "/dev/serial/by-id/usb-Uno";
 const onto = (port: string): string => (port === LINK ? PORT : port);
-const MANIFEST = canonicalJson({ manifest: 1, device: { model: "uno-room", title: "Uno room" } });
-const HELLO = { type: "hello", link: 1, client: "uno-room", class: "S", board: "uno-r3", caps: 1, maxLine: 192 };
-const CLAIM = { type: "cap", cap: "manifest", digest: sha256Hex(MANIFEST), bytes: MANIFEST.length };
+const MANIFEST = manifestText({ device: { model: "uno-room", title: "Uno room" } });
+const HELLO = { client: "uno-room", class: "S", board: "uno-r3", maxLine: 192 };
 
-/** A board on a port: it says who it is as the port opens, sends what it measures without asking, and answers no `want`. */
+/** A board on a port: it says who it is as the port opens, sends what it measures without asking, and says what it is when asked. */
 function uno(hello: object = HELLO) {
   const heard: string[] = [];
   let says = (_text: string): void => {};
   let ends = (): void => {};
   let seq = 0;
+  const side = boardSide(MANIFEST);
   const say = (message: object): void => says(`${encodeLinkLine(++seq, message as never)}\n`);
   const restart = (as: object = hello): void => {
     seq = 0;
-    for (const message of [as, CLAIM]) say(message);
+    side.opening(as).forEach(say);
   };
   const line: SerialLine = {
     write: (text) => {
-      const read = decodeLinkLine(text.trimEnd(), LinkServerMessageSchema, LINK_MAX_LINE);
+      const read = decodeLinkLine(text.trimEnd(), LinkServerWireSchema, LINK_MAX_LINE);
       heard.push(read.ok ? read.message.type : "?");
+      if (heard.at(-1) === "want") queueMicrotask(() => side.pieces(80).forEach(say));
       return true;
     },
     onData: (listener) => {
@@ -194,7 +195,7 @@ const LISTEN: HardwarePayload = { action: "listen", cable: { port: PORT, baud: 1
 const refusedWith = (key: string) => ({ ok: false, error: { i18n: { key: `error.${key}` } } });
 
 describe("a board without a network, plugged into the server", () => {
-  it("waits once a person had the door listen there, and is described and let in from the page on the line it is on", async () => {
+  it("waits once a person had the door listen there, and is let in from the page on the line it is on", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry) => {
       const board = uno();
@@ -207,7 +208,12 @@ describe("a board without a network, plugged into the server", () => {
       await waitFor(async () => (await units())[0]?.manifest != null);
       const [unit] = await units();
       if (unit === undefined) return expect.fail();
-      expect(unit).toMatchObject({ client: "uno-room", board: "uno-r3", cable: { port: PORT, baud: 115_200 }, manifest: { held: false } });
+      expect(unit).toMatchObject({
+        client: "uno-room",
+        board: "uno-r3",
+        cable: { port: PORT, baud: 115_200 },
+        manifest: { digest: sha256Hex(MANIFEST) },
+      });
       expect(await page({ action: "ports" })).toEqual({ ok: true, result: { ports: [] } });
       // It may think that it is in, and says what it measures: nobody's, and no reason to hang up.
       board.say({ type: "health", uptime: 3 });
@@ -218,12 +224,6 @@ describe("a board without a network, plugged into the server", () => {
       await waitFor(() => board.heard.filter((type) => type === "waiting").length === 2);
       expect((await units())[0]).toMatchObject({ id: unit.id, cameAt: unit.cameAt });
 
-      // The file beside a sketch has more in it than a board says of itself.
-      const source = canonicalJson({ manifest: 1, device: { model: "uno-room" }, sketch: {} });
-      expect(await page({ action: "describe-unit", unit: unit.id, text: source })).toMatchObject(refusedWith("hardware.notDescription"));
-      const other = canonicalJson({ manifest: 1, device: { model: "another" } });
-      expect(await page({ action: "describe-unit", unit: unit.id, text: other })).toMatchObject(refusedWith("hardware.otherManifest"));
-      expect(await page({ action: "describe-unit", unit: unit.id, text: MANIFEST })).toMatchObject({ ok: true });
       const digest = sha256Hex(MANIFEST);
       expect((await units())[0]?.review?.digest).toBe(digest);
       expect(await page({ action: "accept", unit: unit.id, cameAt: unit.cameAt, digest })).toMatchObject({

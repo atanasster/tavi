@@ -4,7 +4,7 @@ import {
   type DeviceFaultList,
   type DeviceFaultsKept,
   type DeviceFaultsRepositoryPort,
-  type DeviceManifest,
+  type DeviceDescription,
   type DeviceRecord,
   type FaultLevel,
   type FaultPiece,
@@ -59,7 +59,7 @@ export interface DeviceFaults {
   /** Takes a piece of a list; false where nothing is made of it now, and it is to be sent again later. */
   readonly taken: (id: string, board: string | null, piece: FaultPiece) => Promise<boolean>;
   /** What is known of a device's faults; undefined for one that has no such lists. */
-  readonly of: (device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>) => Promise<DeviceFaultsNow | undefined>;
+  readonly of: (device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceDescription>) => Promise<DeviceFaultsNow | undefined>;
   /** Has a list matter as a person says, or as its maker does with null. */
   readonly matters: (id: string, of: { readonly board: string | null; readonly list: string }, level: FaultLevel | null) => Promise<void>;
   /** Writes what is not written yet, and follows the devices no more. */
@@ -105,10 +105,10 @@ const isOfBoard =
   ({ board, boardSince }: DeviceFaultList): boolean =>
     board === null ? parts.length === 0 : parts.some(({ part, addedAt }) => part === board && addedAt === boardSince);
 
-const listsIn = (manifest: DeviceManifest | undefined): readonly ManifestFaultList[] => manifest?.faults ?? [];
+const listsIn = (manifest: DeviceDescription | undefined): readonly ManifestFaultList[] => manifest?.faults ?? [];
 
 /** Whether a device says which faults it has, by what is in force of it. */
-export const hasFaultLists = (approved: ReadonlyMap<string | null, DeviceManifest>): boolean =>
+export const hasFaultLists = (approved: ReadonlyMap<string | null, DeviceDescription>): boolean =>
   [...approved.values()].some((manifest) => listsIn(manifest).length > 0);
 
 export function deviceFaults({ registry, kept, now, critical, warn, time = REAL_DEVICE_TIME }: DeviceFaultsDependencies): DeviceFaults {
@@ -123,7 +123,7 @@ export function deviceFaults({ registry, kept, now, critical, warn, time = REAL_
   };
   let isStopped = false;
 
-  const levelsOf = async (device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>) => {
+  const levelsOf = async (device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceDescription>) => {
     const said = await kept.levels(device.id);
     return ({ board, list }: { readonly board: string | null; readonly list: string }): FaultLevel | undefined =>
       said.find((one) => one.board === board && one.list === list)?.level ??
@@ -131,7 +131,7 @@ export function deviceFaults({ registry, kept, now, critical, warn, time = REAL_
   };
 
   /** What is known of `device` now, by what is in force: read of the store once, and again once a person has it kept anew. */
-  const stateOf = async (device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): Promise<State> => {
+  const stateOf = async (device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceDescription>): Promise<State> => {
     let state = states.get(device.id);
     if (state === undefined) {
       const stored = device.keepsSaid ? await kept.read(device.id) : undefined;
@@ -257,12 +257,12 @@ export function deviceFaults({ registry, kept, now, critical, warn, time = REAL_
       ): readonly FaultListNow[] =>
         boardsOfDevice(device).flatMap((board) => {
           const manifest = approved.get(board);
-          const flags = new Set(manifest?.faults === undefined ? [] : manifestFlags(manifest));
+          const flags = new Set(listsIn(manifest).length === 0 || manifest === undefined ? [] : manifestFlags(manifest));
           return listsIn(manifest).map(
-            ({ id, title, about, level }, index): FaultListNow => ({
+            ({ at, id, title, about, level }): FaultListNow => ({
               ...{ board, id, title, made: level, level: levelOf({ board, list: id }) ?? level },
               ...definedOnly({ about }),
-              safe: faultListForModel({ id, title, level, ...definedOnly({ about }) }, index, flags),
+              safe: faultListForModel({ at, id, title, ...definedOnly({ about }) }, flags),
               read: lists
                 .filter((one) => one.board === board && one.list === id)
                 .toSorted((one, other) => ((one.from ?? "") < (other.from ?? "") ? -1 : 1))

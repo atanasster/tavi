@@ -11,7 +11,7 @@ import type { JoiningHost } from "../../../src/features/device/join-unit.js";
 import { parseDevice, type DeviceCliOptions } from "../../../src/features/device/parse.js";
 import { JOIN_UNIT } from "../../../../../packages/contracts/test/fixtures/join-vectors.mjs";
 import { closeAll, CODE, onNetwork, simulatedUnit } from "../../join/unit.js";
-import { benchBoard, type Faults } from "../../support/bench-board.js";
+import { benchBoard, type Bench, type Faults } from "../../support/bench-board.js";
 import { listens } from "../../support/link-client.js";
 
 const running: (() => void)[] = [];
@@ -55,23 +55,23 @@ describe("tavi device check-link", () => {
     return { exit, out, err };
   };
   const setsUp =
-    (caps: readonly object[], faults: Faults = {}) =>
+    (bench: Bench, faults: Faults = {}) =>
     (err: string, port: number): boolean => {
       const [, code, root] = /with the code (\d{6}),[\s\S]*?(-----BEGIN[\s\S]+?END CERTIFICATE-----)/.exec(err) ?? [];
       if (code === undefined || root === undefined) return false;
       expect(err).toContain(`wss://127.0.0.1:${String(port)}/link`);
       expect(err).toContain("This waits 10 minutes for it.");
-      running.push(benchBoard(port, root, { pair: code }, caps, faults).stop);
+      running.push(benchBoard(port, root, { pair: code }, bench, faults).stop);
       return true;
     };
 
   it("says what to set a board up with, and then how each thing it has did", async () => {
-    const alone = await check({ unattended: true }, [], setsUp([{ cap: "text" }, { cap: "battery" }], { level: false }));
+    const alone = await check({ unattended: true }, [], setsUp({ has: [{ cap: "text" }, { cap: "battery" }] }, { level: false }));
     expect(alone.exit).toBe(EXIT.unavailable);
     expect(alone.out).toMatch(/^ {2}ok {3}certificate: .*\n {2}ok {3}pair: /u);
     expect(alone.out).toMatch(/\n {2}skip text: .*nobody is asked\n/u);
     expect(alone.out).toMatch(/\n {2}FAIL battery: /u);
-    const { exit, out } = await check({ format: "json", unattended: true }, [], setsUp([{ cap: "battery" }]));
+    const { exit, out } = await check({ format: "json", unattended: true }, [], setsUp({ has: [{ cap: "battery" }] }));
     expect([exit, JSON.parse(out)]).toEqual([
       EXIT.ok,
       { ok: true, checks: expect.arrayContaining([expect.objectContaining({ name: "battery", result: "pass" })]) },
@@ -79,8 +79,8 @@ describe("tavi device check-link", () => {
   });
 
   it("asks whoever is at it, takes only a yes for one, and goes on without them once nothing more is typed", async () => {
-    const caps = [{ cap: "cue", confirm: false }, { cap: "clock" }, { cap: "brief" }, { cap: "live" }];
-    const { exit, out, err } = await check({}, ["y", ""], setsUp(caps));
+    const has: Bench["has"] = [{ cap: "cue", confirm: false }, { cap: "clock" }, { cap: "brief" }, { cap: "live" }];
+    const { exit, out, err } = await check({}, ["y", ""], setsUp({ has }));
     expect(exit).toBe(EXIT.unavailable);
     expect(err).toContain("Do its lights show that it listens?");
     expect(out).toMatch(/\n {2}ok {3}cue: as the person at it says\n {2}FAIL clock: /u);
@@ -131,7 +131,7 @@ describe("tavi device check-link", () => {
       const { root, token } = unit.given as JoinTicket;
       const pem = new X509Certificate(Buffer.from(root, "base64")).toString();
       const facts = { id: "0a".repeat(16), kind: "bench", store: "open" };
-      running.push(benchBoard(port, pem, { ticket: token, unit: facts }, []).stop);
+      running.push(benchBoard(port, pem, { ticket: token, unit: facts }, {}).stop);
       return true;
     });
     expect([exit, out], err).toEqual([EXIT.ok, expect.stringMatching(/\n {2}ok {3}join: let in with its ticket\n/u)]);

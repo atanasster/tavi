@@ -8,7 +8,6 @@ import {
   DoorCertificateSchema,
   DoorStateSchema,
   DoorToldSchema,
-  DoorUnitManifestSchema,
   DoorWatchResultSchema,
   type DoorPayload,
   type DoorState,
@@ -160,7 +159,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     },
     describe: async (payload) => {
       if (owner === undefined) throw new Error("the owner is away");
-      return (await ask(owner, { action: "unit-manifest", ...payload }, DoorUnitManifestSchema)).want;
+      await ask(owner, { action: "unit-manifest", ...payload }, DoorToldSchema);
     },
     nextRoot: () => known?.next,
     trusts: async (tokenSha256, root) => {

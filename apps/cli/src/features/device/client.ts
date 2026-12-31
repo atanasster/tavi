@@ -36,11 +36,9 @@ import {
   type HardwareTicket,
   type HardwareUnit,
   type HardwareUnits,
-  canonicalJson,
   HEARD_ELSEWHERE,
   makersFigure,
   DEFAULT_CABLE_BAUD,
-  MANIFEST_MAX_BYTES,
   type HardwarePayload,
   type HardwarePurpose,
   type Permit,
@@ -291,8 +289,6 @@ export async function deviceCliCommand(
           );
         }
         return await listPorts(options, io, host);
-      case "describe":
-        return options.unit === undefined ? await describeBoard(options, io, host, id) : await describeUnit(options, io, host);
       case "approvals":
         return await changeDevice(options, io, host, { action: "approvals", id, on: options.deviceApprovals === true }, (device) =>
           device.approves
@@ -603,7 +599,7 @@ async function changeDevice(
   payload: Exclude<
     HardwarePayload,
     {
-      readonly action: "list" | "pair" | "plug" | "show" | "ticket" | "units" | "accept" | "decline" | "ports" | "listen" | "describe-unit";
+      readonly action: "list" | "pair" | "plug" | "show" | "ticket" | "units" | "accept" | "decline" | "ports" | "listen";
     }
   >,
   say: (device: ServedDeviceInfo, atOwner: boolean) => string,
@@ -679,12 +675,9 @@ function unitLines({ review, was, ...unit }: HardwareUnit): string[] {
     `  came ${cameAt}, last connected ${seenAt}`,
     ...(was === undefined ? [] : [`  it was ${was.board} of ${was.device} before it was reset`]),
     ...(manifest === null
-      ? ["  it does not say what it is"]
+      ? ["  it has not said yet what it is"]
       : review === undefined
-        ? [
-            `  it names a description that is not here yet, ${manifest.digest.slice(0, DIGEST_SHOWN)}`,
-            ...(cable === null ? [] : [`  give it with: tavi device describe ${shown} <its description's file>`]),
-          ]
+        ? [`  this tavi cannot read what it says it is, ${manifest.digest.slice(0, DIGEST_SHOWN)}`]
         : reviewText(review)),
     ...keptByIt(review),
     `  let it in with: tavi device accept ${shown}${was === undefined ? "" : ` --into ${was.device} --replace ${was.board}`}${review?.declares === undefined ? "" : ` --digest ${review.digest.slice(0, DIGEST_SHOWN)}${marked}`}`,
@@ -869,46 +862,6 @@ async function listPorts(options: ResolvedDataDirectory<DeviceCliOptions>, io: C
         : `${ports.join("\n")}\nto see which board is on one: tavi device plug <port>\n`,
     );
   });
-}
-
-/** The description in the file a sketch was built with. */
-function descriptionIn(options: DeviceCliOptions): string {
-  const path = resolve(options.manifestFile ?? "");
-  let text: string;
-  try {
-    // Laid out for a person or not: what a board names is the digest of its one canonical form.
-    text = canonicalJson(JSON.parse(readFileSync(path, "utf8")));
-  } catch (error) {
-    throw new TaviError("INVALID_INPUT", `cannot read ${path}: ${errorMessage(error)}`);
-  }
-  if (Buffer.byteLength(text) > MANIFEST_MAX_BYTES)
-    throw new TaviError("INVALID_INPUT", `${path} is longer than ${String(MANIFEST_MAX_BYTES)} bytes: it is no description of a board`);
-  return text;
-}
-
-/** `tavi device describe`: what a board that cannot send its description says it is. */
-async function describeBoard(
-  options: ResolvedDataDirectory<DeviceCliOptions>,
-  io: CliIo,
-  host: DeviceCliHost,
-  id: string,
-): Promise<number> {
-  const board = options.deviceBoard ?? "";
-  const text = descriptionIn(options);
-  return await changeDevice(options, io, host, { action: "describe", id, board, text }, (device) => {
-    const waits = device.manifests.some((one) => one.board === board && one.state !== "approved");
-    return `${board} of ${id} is described${waits ? `: look at it with tavi device show ${id}, and approve it there` : ", and approved"}\n`;
-  });
-}
-
-/** The same, of a board that waits on a cable. */
-async function describeUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
-  const text = descriptionIn(options);
-  return await unitNamed(options, io, host, async (unit) =>
-    changeHardware(options, io, host, { action: "describe-unit", unit: unit.id, text }, (result) =>
-      print(io, options, result, `${unitName(unit)} is described: look at it, and let it in, with tavi device waiting\n`),
-    ),
-  );
 }
 
 const WAITS: Readonly<Record<HardwareManifest["state"], string>> = {
@@ -1127,11 +1080,6 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
           ...(goneAt === null ? [] : [`    gone since ${goneAt}: it was reset, and has to join again`]),
           ...(now === "" ? [] : [`    ${now}`]),
           ...controllers.map((id) => `    controller ${id} passed its check: ${controllerSocket(device.folder, part, id)}`),
-          ...(report?.names === undefined
-            ? []
-            : [
-                `    names a description nobody has given yet, ${report.names.slice(0, DIGEST_SHOWN)}: tavi device describe ${device.id} ${part} <its description's file>`,
-              ]),
         ];
       }),
       ...device.reports.filter(({ board }) => board === null).map((report) => `  ${nowText(report)}`),

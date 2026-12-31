@@ -55,7 +55,7 @@ import { giveDevice } from "./holder.js";
 import type { HomePart } from "./home-part.js";
 import type { HomeWatches } from "./home-watches.js";
 import { DEVICE_SIGNALS_SOURCE } from "./last-heard.js";
-import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
+import { manifestReviews, manifestsOf, unitReview } from "./manifests.js";
 import type { DeviceRooms } from "../sensor/change-home.js";
 import { namedDeviceFolder } from "./named.js";
 import type { PagesOwner } from "./pages.js";
@@ -722,11 +722,6 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return { ok: true, result: { ports: await freePorts() } };
       case "listen":
         return await listen(payload.cable);
-      case "describe-unit":
-        await takeHandedUnitManifest(registry, payload.unit, payload.text);
-        return { ok: true, result: { unit: payload.unit } };
-      case "describe":
-        return await changed(takeHandedManifest(registry, payload.id, payload.board, payload.text));
       case "approve": {
         const { id, board = null, digest } = payload;
         const device = registry.get(id);

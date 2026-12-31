@@ -104,7 +104,12 @@ export function HomeThings({
             label={t("settings.things.whose")}
             help={t("settings.things.whoseAbout")}
             deeds={[
-              { label: t("settings.things.open"), name: t("settings.things.whose"), asks: true, onPress: () => setOpen({ what: "whose" }) },
+              {
+                label: t("settings.things.open"),
+                name: translateCore("things.list.open", { name: t("settings.things.whose") }),
+                asks: true,
+                onPress: () => setOpen({ what: "whose" }),
+              },
             ]}
           />
         ) : null}

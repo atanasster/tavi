@@ -1,17 +1,11 @@
-import type {
-  LINK_REFUSALS,
-  LinkCapability,
-  LinkCapabilityKind,
-  LinkClass,
-  LinkClientMessage,
-  LinkErrorCode,
-  ReadLinkMessage,
-} from "./link.js";
+import type { LINK_REFUSALS, LinkClass, LinkClientMessage, LinkErrorCode, ReadLinkMessage } from "./link.js";
+import type { ManifestClaim } from "./link-manifest.js";
+import type { LinkCapability, LinkCapabilityKind, LinkSlot } from "./link-wire.js";
 import { definedOnly } from "./util.js";
 
 /**
- * The start of a connection on the link, as the server judges it: a `hello`, exactly as many `cap` messages as it said,
- * and what of them is refused. Whose client it is comes after, from whoever keeps the devices.
+ * The start of a connection on the link, as the server judges it: a `hello`, and which manifest the client has. Whose client
+ * it is comes after, from whoever keeps the devices; and what it has, once that manifest is read.
  */
 
 /** How long either side waits for the other until `welcome`. */
@@ -21,32 +15,36 @@ export type LinkTransport = "serial" | "network";
 export type LinkRefusal = (typeof LINK_REFUSALS)[number];
 export type LinkHello = Extract<LinkClientMessage, { readonly type: "hello" }>;
 
-/** What a serial board may declare: the rest needs more than its line carries. */
-const SERIAL_CAPABILITIES: ReadonlySet<LinkCapabilityKind> = new Set(["sensor", "input", "cue", "battery", "manifest"]);
+/** What a serial board may have: the rest needs more than its line carries. */
+const SERIAL_CAPABILITIES: ReadonlySet<LinkCapabilityKind> = new Set(["sensor", "input", "cue", "battery"]);
 
 /** Why a client of this class may not declare a capability, if it may not. */
 export const linkClassRefusal = (clientClass: LinkClass, kind: LinkCapabilityKind): LinkRefusal | undefined =>
   clientClass === "S" && !SERIAL_CAPABILITIES.has(kind) ? "class" : undefined;
 
-/** What a capability is called in `refuse`, and by every message about it: its `id`, or its kind for one a client has at most one of. */
+/** The part that a capability is of, as `refuse` names it; or its kind, for what a client has at most one of. */
 export const linkCapabilityName = (capability: LinkCapability): string => ("id" in capability ? capability.id : capability.cap);
-
-/** A capability taken, by its place among the client's `cap` messages: what a binary frame's `slot` says. */
-export interface LinkSlot {
-  readonly slot: number;
-  readonly capability: LinkCapability;
-}
 
 export interface LinkRefused {
   readonly id: string;
   readonly reason: LinkRefusal;
 }
 
-/** Who a client says it is and what it has, once it has said all of it. */
+/** Who a client says it is, and which manifest says what it has. */
 export interface LinkOpening {
   readonly hello: LinkHello;
-  readonly slots: readonly LinkSlot[];
-  readonly refused: readonly LinkRefused[];
+  readonly claim: ManifestClaim;
+}
+/** What of all that a client has its class may, and what it may not. */
+export function linkSlotsFor(
+  clientClass: LinkClass,
+  slots: readonly LinkSlot[],
+): { readonly slots: readonly LinkSlot[]; readonly refused: readonly LinkRefused[] } {
+  const isTaken = ({ capability }: LinkSlot): boolean => linkClassRefusal(clientClass, capability.cap) === undefined;
+  return {
+    slots: slots.filter(isTaken),
+    refused: slots.flatMap((slot) => (isTaken(slot) ? [] : [{ id: linkCapabilityName(slot.capability), reason: "class" as const }])),
+  };
 }
 
 export type LinkHandshakeStep =
@@ -67,8 +65,8 @@ function helloFits(hello: LinkHello, transport: LinkTransport): boolean {
   return hello.class === "S" ? transport === "serial" && !proved : transport === "network" && proved && hello.maxLine === undefined;
 }
 
-/** What came from a client: a message as it was read, or a binary frame, which has no place before `welcome`. */
-export type LinkHeard = ReadLinkMessage<LinkClientMessage> | "frame";
+/** What came from a client: a message as it was read; or what comes too `early`, a binary frame or what goes by the manifest. */
+export type LinkHeard = ReadLinkMessage<LinkClientMessage> | "early";
 
 /**
  * Judges what a new connection says, one thing at a time. A step that is neither `more` nor `again` is the last: it is
@@ -76,15 +74,8 @@ export type LinkHeard = ReadLinkMessage<LinkClientMessage> | "frame";
  */
 export function linkHandshake(transport: LinkTransport): (read: LinkHeard) => LinkHandshakeStep {
   let hello: LinkHello | undefined;
-  let heard = 0;
-  const names = new Set<string>();
-  const slots: LinkSlot[] = [];
-  const refusals: LinkRefused[] = [];
-  const whole = (said: LinkHello): LinkHandshakeStep =>
-    heard < said.caps ? MORE : { state: "said", opening: { hello: said, slots, refused: refusals } };
-
   const judge = (read: LinkHeard): LinkHandshakeStep => {
-    if (read === "frame") return refused("order");
+    if (read === "early") return refused("order");
     if (hello === undefined) {
       // A board that starts as its port opens says its bootloader's bytes first.
       if (!read.ok) return transport === "serial" ? { state: "again", error: read.error } : refused(read.error);
@@ -96,23 +87,12 @@ export function linkHandshake(transport: LinkTransport): (read: LinkHeard) => Li
       if (read.message.type !== "hello") return refused("order");
       if (!helloFits(read.message, transport)) return refused("malformed");
       hello = read.message;
-      return whole(hello);
+      return MORE;
     }
-    const slot = heard;
-    // One too malformed to read has no name, so it is named by its place.
-    if (!read.ok) refusals.push({ id: `cap-${String(slot)}`, reason: "malformed" });
-    else if (read.message.type !== "cap") return refused("order");
-    else {
-      const capability = read.message;
-      const id = linkCapabilityName(capability);
-      const reason = linkClassRefusal(hello.class, capability.cap) ?? (names.has(id) ? "duplicate" : undefined);
-      if (reason === undefined) {
-        names.add(id);
-        slots.push({ slot, capability });
-      } else refusals.push({ id, reason });
-    }
-    heard += 1;
-    return whole(hello);
+    if (!read.ok) return refused(read.error);
+    if (read.message.type !== "has") return refused("order");
+    const { digest, bytes } = read.message;
+    return { state: "said", opening: { hello, claim: { digest, bytes } } };
   };
 
   let last: LinkHandshakeStep | undefined;

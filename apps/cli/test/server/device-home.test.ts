@@ -1,46 +1,33 @@
 import { HardwareCorrectedSchema, HardwareHomeSchema, HardwareMeasuredSchema, type HardwareReport } from "@tavi/contracts";
-import { waitFor } from "@tavi/test-support";
+import { manifestOf, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { homeWith, PANEL, programOf } from "../support/device-calls.js";
 
-/** Names that no line of Tavi's knows: what they are for is said by the manifest alone. */
-const POOL = {
-  manifest: 1,
+/** Names that no line of Tavi's knows: what they are is said by the manifest alone. */
+const POOL = manifestOf({
   device: { model: "pool-stick" },
   readings: [
     {
       id: "surface",
       quantity: "temperatureC",
       unit: "Cel",
-      correctedBy: "trim",
-      refreshedBy: "dip",
-      everyS: { min: 60, max: 3_600, setting: "rhythm" },
+      min: 0,
+      now: true,
+      offset: { min: -5, max: 5 },
+      every: { min: 60, max: 3_600 },
     },
-    { id: "over_it", quantity: "humidityPct", unit: "%" },
+    { id: "beside", quantity: "humidityPct", unit: "%", min: 0 },
     { id: "cloudy", quantity: "turbidity", title: "Cloudiness", unit: "[NTU]" },
     { id: "wet", quantity: "temperatureC", unit: "[degF]" },
   ],
-  settings: [
-    { id: "rhythm", level: "preference", type: "integer", min: 60, max: 3_600, default: 600, unit: "s" },
-    { id: "trim", level: "behaviour", type: "number", min: -5, max: 5, step: 0.1, default: 0, unit: "Cel" },
-  ],
-  tools: [
-    {
-      name: "dip",
-      description: "Measures the water now.",
-      inputSchema: { type: "object", properties: {} },
-      annotations: { readOnlyHint: true },
-      exec: { class: "read", maxMs: 5_000 },
-    },
-  ],
-};
+});
 
 describe("a device among the home's sensors, from a page", () => {
   const home = async () => {
     const mine = await homeWith("pool", "Pool", POOL, () => ({}));
     const ask = async (payload: object) => (await mine.terminal.ask("hardware", { id: "pool", ...payload } as never)) as never as Answer;
-    /** Its program: its water is so warm, it shows that with what it is trimmed by, and dips when it is asked. */
+    /** Its program: its water is so warm, it shows that with what it is trimmed by, and measures when it is asked. */
     const connects = async (water: number, does: "done" | "failed" = "done", isSaid = true) => {
       const { client, set, called } = await programOf(mine.directory, "pool");
       let count = 0;
@@ -50,7 +37,7 @@ describe("a device among the home's sensors, from a page", () => {
       };
       let trim = 0;
       let read = 0;
-      await tells({ action: "applied", id: "trim", value: trim, status: "applied" });
+      await tells({ action: "applied", id: "surface_offset", value: trim, status: "applied" });
       const shows = async () =>
         await tells({
           action: "sensor",
@@ -63,7 +50,7 @@ describe("a device among the home's sensors, from a page", () => {
       const working = setInterval(() => {
         for (const { id, value, n } of set().slice(seen.set)) {
           seen.set += 1;
-          if (id === "trim") trim = value as number;
+          if (id === "surface_offset") trim = value as number;
           void tells({ action: "applied", id, value, status: "applied", n });
         }
         for (const { id } of called().slice(seen.called)) {
@@ -98,11 +85,11 @@ describe("a device among the home's sensors, from a page", () => {
         quantity: "temperatureC",
         unit: "Cel",
         is: "temperature",
-        measureMs: 5_000,
-        every: "rhythm",
-        correctedBy: "trim",
+        measureMs: 10_000,
+        every: "measure_every",
+        correctedBy: "surface_offset",
       },
-      { board: null, id: "over_it", quantity: "humidityPct", unit: "%", is: "humidity" },
+      { board: null, id: "beside", quantity: "humidityPct", unit: "%", is: "humidity" },
       { board: null, id: "cloudy", quantity: "turbidity", unit: "[NTU]", title: "Cloudiness", is: "of:turbidity" },
       { board: null, id: "wet", quantity: "temperatureC", unit: "[degF]" },
     ]);
@@ -117,7 +104,7 @@ describe("a device among the home's sensors, from a page", () => {
       rooms: [{ id: "r1", name: "Garden" }],
       things: [
         { id: "device:pool/surface", kind: "sensor", room: "Garden", has: [{ is: "temperature" }] },
-        { id: "device:pool/over_it", kind: "sensor", room: "Garden", has: [{ is: "humidity" }] },
+        { id: "device:pool/beside", kind: "sensor", room: "Garden", has: [{ is: "humidity" }] },
         {
           ...{ id: "device:pool/cloudy", kind: "sensor", room: "Garden" },
           has: [{ is: "of:turbidity", measure: { title: "Cloudiness", unit: "[NTU]", digits: 1 } }],
@@ -151,7 +138,7 @@ describe("a device among the home's sensors, from a page", () => {
     expect(Object.keys((await kept()) ?? {}).toSorted()).toEqual(["rooms", "things"]);
     expect((await ask({ action: "room", room: null })).result["readings"]).toMatchObject([
       { id: "surface" },
-      { id: "over_it" },
+      { id: "beside" },
       { id: "cloudy" },
       {},
     ]);
@@ -233,13 +220,13 @@ describe("a device among the home's sensors, from a page", () => {
     expect(trimmed()).toBe(-2.7);
     // What is in force counts: by the same thermometer nothing more is added.
     expect((await ask({ action: "correct", reading: "surface", shows: 18.6 })).result["correction"]).toBe(-2.7);
-    expect(dips()).toEqual(["dip", "dip", "dip"]);
+    expect(dips()).toEqual(["measure_now", "measure_now", "measure_now"]);
     // Too much is said, and changes nothing.
     expect(await ask({ action: "correct", reading: "surface", shows: 10 })).toMatchObject(refusal("error.home.tooFar"));
     expect(trimmed()).toBe(-2.7);
     expect((await ask({ action: "correct", reading: "surface", shows: null })).result["correction"]).toBe(0);
     expect(trimmed()).toBe(0);
-    expect(await ask({ action: "correct", reading: "over_it", shows: 40 })).toMatchObject(refusal("error.home.notCorrected"));
+    expect(await ask({ action: "correct", reading: "beside", shows: 40 })).toMatchObject(refusal("error.home.notCorrected"));
     expect(await ask({ action: "measure", reading: "depth" })).toMatchObject(refusal("error.rules.noReading"));
     leaves();
     await waitFor(async () => (await ask({ action: "settings" })).result["connected"] === false);

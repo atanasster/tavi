@@ -1,5 +1,5 @@
 import type { ChatEnd, ChatPermitName, ModelOutcome, ModelPort, ModelRequest } from "@tavi/contracts";
-import { waitFor } from "@tavi/test-support";
+import { manifestOf, waitFor } from "@tavi/test-support";
 
 import { homeWith, programOf } from "./device-calls.js";
 
@@ -37,12 +37,11 @@ export const passesOn = (
 });
 
 /** Devices that say what they answer. */
-export const SPEAKER = {
-  manifest: 1,
+export const SPEAKER = manifestOf({
   device: { model: "speaker" },
-  style: { channel: "speech" },
+  channel: "speech",
   capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
-};
+});
 export const deviceEnd = (id: string): ChatEnd => ({ kind: "device", id });
 
 /** A home whose main admin has a kitchen speaker and one in the hall of their own, whose chats pass on what they are told, and count beans once `until` lets them. */

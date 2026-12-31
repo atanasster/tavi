@@ -13,9 +13,9 @@ import {
   isReadingKind,
   isRoomQuantity,
   isRoomUnit,
-  manifestBodies,
   type DeviceHomeSensor,
-  type DeviceManifest,
+  type DeviceDescription,
+  type ManifestReading as Reading,
   type DevicePayload,
   type HomeAlarmKind,
   type HomeMeasure,
@@ -37,15 +37,12 @@ import { hourly } from "./hourly.js";
  * is kept also of one with no room: a leak is one wherever it is.
  */
 
-type Reading = NonNullable<DeviceManifest["readings"]>[number];
 type Report = Pick<Extract<DevicePayload, { readonly action: "sensor" }>, "kind" | "data" | "ageMs"> & {
   /** Its person had it sense nothing for now: who is there is not told on. */
   readonly paused?: boolean;
   /** When it came, on the monotonic clock; now by default. */
   readonly cameMs?: number;
 };
-
-const readingsOf = (manifest: DeviceManifest): readonly Reading[] => manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
 
 /** Which kind of the home's a reading is, whatever it measures: none where it is in another unit than its quantity is kept in. */
 export const kindOfReading = ({ quantity, unit }: Pick<Reading, "quantity" | "unit">): HomeReadingKind | undefined =>
@@ -65,8 +62,7 @@ export function measureOf({ title, unit, step, min, max }: Reading): HomeMeasure
 }
 
 /** The reading of `manifest` that a report is of: by its name, or, from a board that says only the quantity, the first of that. */
-function reportedReading(manifest: DeviceManifest, { kind, data = {} }: Report): Reading | undefined {
-  const readings = readingsOf(manifest);
+function reportedReading({ readings }: DeviceDescription, { kind, data = {} }: Report): Reading | undefined {
   if (kind === "device.reading") return readings.find(({ id }) => id === data["reading"]);
   return kind === "env.reading" ? readings.find(({ quantity }) => quantity === data["quantity"]) : undefined;
 }
@@ -92,7 +88,7 @@ const placedOf = (home: HomeSensors | undefined, deviceId: string): readonly str
 
 /** What a person approved of a device's boards, by their names, and what each of its settings is now. */
 export interface KnownBoards {
-  readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+  readonly approved: ReadonlyMap<string | null, DeviceDescription>;
   readonly settings: readonly StandingSetting[];
   /** Of each board whose next manifest waits, its sensors that watch something else in it. */
   readonly changedStates?: ReadonlyMap<string | null, ReadonlySet<string>>;
@@ -156,7 +152,7 @@ export function signOfBoard(
 export function renewed<Of extends HomeSensors>(home: Of, deviceId: string, approved: KnownBoards["approved"]): Of {
   const now = new Map(
     [...approved].flatMap(([board, manifest]) =>
-      readingsOf(manifest).map((reading) => [boardSensorId(deviceId, board, reading.id), reading] as const),
+      manifest.readings.map((reading) => [boardSensorId(deviceId, board, reading.id), reading] as const),
     ),
   );
   let isOther = false;
@@ -296,7 +292,7 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
         const manifest = boards?.approved.get(board);
         if (boards === undefined || manifest === undefined) return;
         const placed = new Set(placedOf(home(), deviceId));
-        for (const reading of readingsOf(manifest)) {
+        for (const reading of manifest.readings) {
           const sensor = boardSensorId(deviceId, board, reading.id);
           if (reading.everyS?.setting !== undefined && placed.has(sensor))
             heard({ sensor, ...definedOnly({ everyMs: everyMsOf(reading, board, boards.settings) }) });
