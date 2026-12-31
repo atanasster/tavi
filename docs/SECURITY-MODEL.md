@@ -1401,7 +1401,7 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   never offered the motion, device display or sensor tools, nor a home camera, and
   is told of the home's sensors (`home.sensors`) only the kinds that a person lets
   its screen show. It is told which lights and plugs are on (`home.things`), not what
-  they draw, and may switch them (`home.set`): where others have accounts, only the
+  they draw (nor is it offered `home.power`), and may switch them (`home.set`): where others have accounts, only the
   lights and the plugs that nobody has to be asked about, and never the whole home at
   once ([HOME.md](HOME.md#when-tavi-asks-first)); its
   own device's camera an admin approved by its manifest, and another device's it

@@ -1,4 +1,4 @@
-import type { HomeHistoryStretch, HomeSensorFact } from "@tavi/contracts";
+import { usedIn, type HomeHistoryStretch, type HomeSensorFact } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { createHomeLedger, createHomeRecorder, createQuietHabits, joinedStretches, READING_SILENT_MS } from "../src/index.js";
@@ -321,5 +321,118 @@ describe("the home's readings by the ten minutes", () => {
     const other: HomeHistoryStretch = { at: 0, low: 190, mean: 230, high: 240, covered: 200 };
     const next: HomeHistoryStretch = { ...other, at: 600 };
     expect(joinedStretches([one, next], [other])).toEqual([{ at: 0, low: 190, mean: 220, high: 240, covered: 300 }, next]);
+  });
+});
+
+describe("what a meter counts", () => {
+  const METER = { sensor: "plug/2", is: "energy" } as const;
+  const counter = (known: { until?: number; counter?: number } = {}) => {
+    const clock = { wall: START, mono: 1_000 };
+    const recorder = createHomeRecorder({ monotonicMs: () => clock.mono, wallMs: () => clock.wall, quiet: createQuietHabits() });
+    recorder.follow([{ ...METER, until: 0, habit: NEW, ...known }]);
+    return {
+      recorder,
+      counts: (value: number, minutes: number): void => {
+        clock.wall = START + minutes * MINUTE;
+        clock.mono = 1_000 + minutes * MINUTE;
+        recorder.counted(METER.sensor, value, clock.wall);
+      },
+      /** The watt-hours of each ten minutes. */
+      used: () =>
+        Object.fromEntries(
+          (recorder.take()[0]?.stretches ?? []).map((one) => [(one.at * 1_000 - START) / MINUTE, Math.round(usedIn(one)) / 1_000]),
+        ),
+    };
+  };
+
+  it("is written as what was used, over the time in which it was", () => {
+    const { counts, used } = counter();
+    counts(1_500_000, 0);
+    // It says so only every quarter of an hour.
+    counts(1_530_000, 15);
+    expect(used()).toEqual({ 0: 20, 10: 10 });
+    counts(1_534_000, 20);
+    expect(used()).toEqual({ 10: 4 });
+  });
+
+  it("goes on from what it said before the owner stopped, and what was used meanwhile is not lost", () => {
+    const { counts, used, recorder } = counter({ until: START / 1_000 - 3_600, counter: 1_000_000 });
+    counts(1_120_000, 60);
+    expect(Object.values(used()).reduce((sum, one) => sum + one, 0)).toBeCloseTo(120, 0);
+    counts(1_130_000, 65);
+    expect(recorder.take()).toMatchObject([{ ...METER, counter: 1_130_000, until: START / 1_000 + 65 * 60 }]);
+  });
+
+  it("begins again from nothing without a figure under nothing, and is not fooled by its rounding", () => {
+    const { counts, used } = counter();
+    counts(5_000_000, 0);
+    counts(2_000, 10);
+    expect(used()).toEqual({ 0: 2 });
+    // A little back is only its rounding: what it goes on by is counted from where it was.
+    counts(1_990, 15);
+    counts(2_010, 20);
+    expect(used()).toEqual({ 10: 0.01 });
+  });
+
+  it("is spread over a sleep of this computer, however soon after it the counter is read", () => {
+    const WATTS = { sensor: METER.sensor, is: "power" } as const;
+    const SLEPT = 8 * 60;
+    for (const [ticksMs, readsMs] of [
+      [undefined, 0],
+      [undefined, 1],
+      [0, 20_000],
+    ] as const) {
+      const clock = { wall: START, mono: 1_000 };
+      const recorder = createHomeRecorder({ monotonicMs: () => clock.mono, wallMs: () => clock.wall, quiet: createQuietHabits() });
+      recorder.follow([WATTS, METER].map((of) => ({ ...of, until: 0, habit: NEW })));
+      const passes = (ms: number): void => {
+        clock.wall += ms;
+        clock.mono += ms;
+      };
+      const looks = (counter: number): void => {
+        recorder.heard(METER.sensor, { is: "power", value: 60_000 }, { at: clock.wall, ms: clock.mono });
+        recorder.counted(METER.sensor, counter, clock.wall);
+      };
+      recorder.tick();
+      looks(1_000_000);
+      passes(SLEPT * MINUTE);
+      if (ticksMs !== undefined) recorder.tick();
+      recorder.heard(METER.sensor, { is: "power", value: 60_000 }, { at: clock.wall, ms: clock.mono });
+      passes(readsMs);
+      recorder.counted(METER.sensor, 1_480_000, clock.wall);
+      const all = recorder.take().find(({ is }) => is === "energy")?.stretches ?? [];
+      expect(all.length).toBeGreaterThanOrEqual(SLEPT / 10);
+      expect(all.reduce((sum, one) => sum + usedIn(one), 0)).toBeCloseTo(480_000, -3);
+      expect(usedIn(all[0] ?? { mean: 0, covered: 0 })).toBeCloseTo(10_000, -2);
+    }
+  });
+
+  it("goes on from one that it had saved before, and leaves what nobody knows to the watts", () => {
+    const { counts, used } = counter();
+    counts(500_000_000, 0);
+    // Back from a power cut with what it was the day before.
+    counts(498_000_000, 1);
+    counts(498_050_000, 11);
+    expect(Object.values(used()).reduce((sum, one) => sum + one, 0)).toBeCloseTo(50, 0);
+    counts(80_000_000, 12);
+    counts(230_000_000, 13);
+    expect(used()).toEqual({});
+  });
+
+  it("takes a jump that no home can draw for another counter", () => {
+    const { counts, used } = counter();
+    counts(1_000, 0);
+    counts(900_000_000_000, 10);
+    expect(used()).toEqual({});
+    counts(900_000_010_000, 20);
+    expect(used()).toEqual({ 10: 10 });
+  });
+
+  it("knows that nothing was used once it has stood still for a while", () => {
+    const { counts, used, recorder } = counter();
+    for (let minutes = 0; minutes <= 59; minutes += 1) counts(1_000, minutes);
+    expect(recorder.open(METER)).toEqual([]);
+    counts(1_000, 60);
+    expect(used()).toEqual({ 0: 0, 10: 0, 20: 0, 30: 0, 40: 0, 50: 0 });
   });
 });

@@ -7,6 +7,7 @@ import {
   nameOffered,
   PLUG_HOLDS,
   staysTogether,
+  type HomeHistoryKeep,
   type PlugHolds,
   type ThingNow,
   type ThingsList,
@@ -174,6 +175,50 @@ export function ThingHolds({
           ...definedOnly({ detail: aboutHolds(holds, translateCore) }),
           onChoose: () => void choose(holds),
         }))}
+      />
+    </>
+  );
+}
+
+/** Whether what a thing draws is remembered, and for how long: nothing is before somebody says so. */
+export function ThingRemember({
+  ids,
+  askThings,
+  onSaid,
+}: {
+  readonly ids: readonly string[];
+  readonly askThings: AskThings;
+  readonly onSaid: (list: ThingsList | undefined) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const choose = async (remember: HomeHistoryKeep): Promise<void> => {
+    setBusy(true);
+    setProblem(undefined);
+    let said: ThingsList | undefined;
+    for (const id of ids) {
+      const answer = await askThings<ThingsList>({ action: "change", id, remember, ...(ids.length > 1 ? { together: true } : {}) });
+      if (!answer.ok) {
+        setBusy(false);
+        return setProblem(answer.message);
+      }
+      said = answer.value;
+    }
+    setBusy(false);
+    onSaid(said);
+  };
+  return (
+    <>
+      <p>{translateCore("things.flow.remember")}</p>
+      <p className="muted">{translateCore("things.flow.rememberAbout")}</p>
+      <Failure message={problem} />
+      <Choices
+        disabled={busy}
+        choices={[
+          { label: translateCore("things.flow.rememberYear"), onChoose: () => void choose("year") },
+          { label: translateCore("things.flow.rememberMonth"), onChoose: () => void choose("month") },
+          { label: translateCore("things.flow.rememberNo"), onChoose: () => onSaid(undefined) },
+        ]}
       />
     </>
   );

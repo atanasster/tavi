@@ -220,6 +220,13 @@ describe("tavi home", () => {
     expect((await tavi("--room", "living room")).out).toBe(
       `Living room\n  floor lamp (light): on, 100%, 2700 K  ${ID(1)}\n  kettle (plug, holds other): on, 8 W, 1.5 kWh  ${ID(5)}\n`,
     );
+    expect((await tavi("power")).out).toContain("  kettle: 8 W now\nSome are not remembered");
+    expect(await tavi("place", ID(5), "--remember", "month")).toMatchObject({ code: EXIT.ok });
+    // Taken from then on: what it counted before that is nobody's.
+    expect((await tavi("power")).out).toBe(
+      "All of them: 8 W now; 0.00 kWh today; still learning\nLiving room: 8 W now; 0.00 kWh today; still learning\n" +
+        "  kettle: 8 W now; 0.00 kWh today; still learning\n",
+    );
     expect(await tavi("set", "floor lamp", "--level", "40")).toEqual({ code: EXIT.ok, out: "floor lamp: done\n", err: "" });
     expect(await tavi("off", "--room", "living room")).toMatchObject({ code: EXIT.ok, out: "floor lamp: done\n" });
     expect(await tavi("undo")).toMatchObject({ code: EXIT.ok, out: "floor lamp: done\n" });

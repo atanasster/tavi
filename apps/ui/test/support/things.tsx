@@ -6,6 +6,7 @@ import type {
   ThingsChecks,
   ThingsList,
   ThingsPayload,
+  ThingsPower,
   ThingsRemoved,
   ThingsSet,
 } from "@tavi/contracts";
@@ -40,6 +41,7 @@ export function thingsOwner({
   isTold = true,
   others = [],
   isFull = false,
+  power = { places: [], rooms: [], things: [] },
 }: {
   things?: ThingNow[];
   rooms?: string[];
@@ -58,6 +60,7 @@ export function thingsOwner({
   others?: readonly string[];
   /** No more can be placed in the home. */
   isFull?: boolean;
+  power?: ThingsPower;
 } = {}) {
   const state = {
     things,
@@ -100,7 +103,7 @@ export function thingsOwner({
         return { ok: true, result: state.adding };
       }
       case "change": {
-        const { id, name, room, holds, together } = payload;
+        const { id, name, room, holds, remember, whole, together } = payload;
         const its = state.things.find((one) => one.id === id);
         if (its === undefined) return refused("NOT_FOUND", "There is no such thing");
         if (isFull) return refused("CONFLICT", "The home has as many as it can hold");
@@ -110,6 +113,10 @@ export function thingsOwner({
         if (name !== undefined && isTwice && together !== true) return refused("DUPLICATE", "That name is there already");
         const { isNew: _isNew, foreign: _foreign, ...rest } = its;
         const next = { ...rest, ...(called === undefined ? {} : { name: called }), ...(holds == null ? {} : { holds }) };
+        if (remember === null) delete next.remember;
+        else if (remember !== undefined) next.remember = remember;
+        if (whole === null) delete next.whole;
+        else if (whole !== undefined) next.whole = whole;
         delete next.room;
         // A sensor that has its place is with the sensors.
         if (its.kind === "sensor") state.things = state.things.filter((one) => one.id !== id);
@@ -133,6 +140,8 @@ export function thingsOwner({
         const result: ThingsSet = { ends: aimed.map(({ id, name = "" }) => ({ id, name, how: state.ends })), leftOut: [], unknown: [] };
         return { ok: true, result };
       }
+      case "power":
+        return { ok: true, result: power };
       case "blink":
         return { ok: true, result: { blinks: true } };
       case "remove": {
@@ -157,7 +166,7 @@ export function thingsOwner({
     request: (command, given) => {
       if (command !== "things") return new Promise<never>(() => undefined);
       const payload = given as ThingsPayload;
-      if (!["list", "adding"].includes(payload.action)) state.asked.push(payload);
+      if (!["list", "adding", "power"].includes(payload.action)) state.asked.push(payload);
       if (needsPassword && ["add", "remove", "replace"].includes(payload.action) && !("password" in payload))
         return Promise.resolve(refused(IPC_PASSWORD_NEEDED, "Your password again") as never);
       return Promise.resolve(answer(payload) as never);

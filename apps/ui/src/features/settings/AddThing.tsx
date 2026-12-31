@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   areFirstHeld,
   deafIn,
+  isMetered,
   minutesOf,
   readThingCode,
   THING_ADD_STAGES,
@@ -33,7 +34,7 @@ import { SwitchField } from "../../ui/SwitchField.js";
 import { CameraButton } from "../chat/CameraButton.js";
 import { Choices } from "./Choices.js";
 import { scanLabel } from "./scan-label.js";
-import { ThingHolds, ThingPlace } from "./ThingPlace.js";
+import { ThingHolds, ThingPlace, ThingRemember } from "./ThingPlace.js";
 import { BRINGS_OTHERS, takenOut, type AskThings } from "./use-things.js";
 
 /** What speaks to lights is started for the first of them, and may have much to read then. */
@@ -59,6 +60,14 @@ type Step =
   | { readonly at: "several"; readonly ids: readonly string[]; readonly brought: number }
   | { readonly at: "place"; readonly ids: readonly string[]; readonly left: readonly string[]; readonly brought: number }
   | { readonly at: "holds"; readonly id: string; readonly left: readonly string[]; readonly brought: number }
+  | {
+      readonly at: "remember";
+      /** What was placed, and which of it measures. */
+      readonly ids: readonly string[];
+      readonly meters: readonly string[];
+      readonly left: readonly string[];
+      readonly brought: number;
+    }
   | { readonly at: "yours"; readonly ids: readonly string[] };
 
 const unplaced = (things: readonly ThingNow[]): readonly string[] => things.flatMap(({ id, isNew }) => (isNew === true ? [id] : []));
@@ -159,12 +168,19 @@ export function AddThing({
     setBringsOthers(gone.code === BRINGS_OTHERS);
     setProblem(gone.message);
   };
-  /** After one has its place: what is plugged in, then the next, or the end. */
-  const placed = (now: ThingsList, { ids, left, brought }: Extract<Step, { readonly at: "place" }>): void => {
+  type Placed = Pick<Extract<Step, { readonly at: "place" }>, "ids" | "left" | "brought">;
+  const onward = ({ ids, left, brought }: Placed): void =>
+    go(left.length > 0 ? { at: "several", ids: left, brought } : { at: "yours", ids });
+  /** After one has its place: what is plugged in, whether its power is remembered, then the next, or the end. */
+  const placed = (now: ThingsList, { ids, left, brought }: Placed): void => {
     onList(now);
     const [plug] = now.things.filter(({ id, kind, holds }) => ids.includes(id) && kind === "plug" && holds === undefined);
     if (plug !== undefined) go({ at: "holds", id: plug.id, left, brought });
-    else go(left.length > 0 ? { at: "several", ids: left, brought } : { at: "yours", ids });
+    else {
+      const meters = now.things.filter((one) => ids.includes(one.id) && isMetered(one) && one.remember === undefined);
+      if (meters.length > 0) go({ at: "remember", ids, meters: meters.map(({ id }) => id), left, brought });
+      else onward({ ids, left, brought });
+    }
   };
 
   const thingOf = (id: string): ThingNow | undefined => things.find((one) => one.id === id);
@@ -200,6 +216,8 @@ export function AddThing({
         return translateCore("things.flow.where");
       case "holds":
         return titleOfThing(thingOf(step.id) ?? { kind: "plug" }, translateCore);
+      case "remember":
+        return titleOfThing(thingOf(step.ids[0] ?? "") ?? { kind: "plug" }, translateCore);
       case "yours":
         return translateCore("things.flow.yours");
       case "ready":
@@ -457,7 +475,17 @@ export function AddThing({
           />
         ) : null}
         {step.at === "holds" ? (
-          <ThingHolds id={step.id} askThings={askThings} onSaid={(now) => placed(now, { ...step, at: "place", ids: [step.id] })} />
+          <ThingHolds id={step.id} askThings={askThings} onSaid={(now) => placed(now, { ...step, ids: [step.id] })} />
+        ) : null}
+        {step.at === "remember" ? (
+          <ThingRemember
+            ids={step.meters}
+            askThings={askThings}
+            onSaid={(now) => {
+              if (now !== undefined) onList(now);
+              onward(step);
+            }}
+          />
         ) : null}
         {step.at === "yours" ? (
           <Yours

@@ -104,3 +104,45 @@ describe("tavi home", () => {
     expect(parseArgs(["home", "add", CODE, "--wifi", "Home", "--keep-wifi"])).toMatchObject({ home: { wifi: "Home", keepWifi: true } });
   });
 });
+
+describe("tavi home power", () => {
+  it("says what the home, its rooms and its things draw and drew", async () => {
+    const { kept, run } = await at();
+    expect((await run("power")).out).toBe("Nothing in your home measures what it draws.\n");
+    const days = [
+      { day: "2026-12-13", kWh: 2 },
+      { day: "2026-12-14", kWh: 1.234 },
+    ];
+    const sum = { watts: 412, today: 1.234, usual: 1.1, days };
+    kept.power = {
+      places: [{ name: "Hall", also: ["corridor"] }, { name: "Attic" }],
+      home: { ...sum, unremembered: 1 },
+      rooms: [
+        { room: "Hall", ...sum },
+        { watts: 5, days: [], unremembered: 1 },
+      ],
+      things: [
+        { id: "a", name: "washer", room: "Hall", ...sum, isWorkedOut: true },
+        { id: "b", name: "fan", watts: 5, days: [], unremembered: 1 },
+        { id: "c", name: "main", room: "Hall", watts: 2_400, days: [], whole: true },
+      ],
+    };
+    const its = "1.23 kWh today, 1.10 by now on an ordinary day; 3.2 kWh in seven days";
+    expect((await run("power")).out).toBe(
+      `All of them: 412 W now; ${its}\nHall: 412 W now; ${its}\n  washer: 412 W now; about ${its}\n` +
+        "In no room: 5 W now\n  fan: 5 W now\nSome are not remembered: tavi home place <id> --remember year\n",
+    );
+    expect((await run("power", "--room", "hall")).out).not.toContain("fan");
+    expect((await run("power", "--room", "corridor")).out).toContain("washer");
+    expect((await run("power", "--room", "attic")).out).toBe("Nothing in Attic measures what it draws.\n");
+    expect((await run("power", "--room", "cellar")).exit).toBe(EXIT.usage);
+    expect(JSON.parse((await run("power", "--format", "json")).out)).toEqual(kept.power);
+  });
+
+  it("has what a meter draws remembered, or forgotten, and one of them stand for the home", () => {
+    const place = (...argv: string[]) => parseArgs(["home", "place", "x", ...argv]);
+    expect(place("--remember", "year", "--whole", "yes")).toMatchObject({ home: { remember: "year", whole: true } });
+    expect(place("--remember", "no", "--whole", "no")).toMatchObject({ home: { remember: null, whole: null } });
+    for (const wrong of [["--remember", "week"], ["--whole", "maybe"], []]) expect(() => place(...wrong)).toThrow();
+  });
+});

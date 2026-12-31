@@ -1,4 +1,5 @@
 import { MotionReflexesSchema } from "./motion-protocol.js";
+import { HomeHistoryMoveSchema } from "./home-history.js";
 import { HomeSchema } from "./home.js";
 import {
   SensorDebounceSchema,
@@ -1138,6 +1139,8 @@ export const SetWorkspaceSettingsInputSchema = z.strictObject({
   expectedRevision: WorkspaceSettingsRevisionSchema,
   actor: WorkspaceSettingsActorSchema,
   now: TimestampSchema,
+  /** What was remembered of a thing that another took the place of, which goes on as that one's. */
+  historyMoved: z.array(HomeHistoryMoveSchema).optional(),
 });
 export type SetWorkspaceSettingsInput = z.infer<typeof SetWorkspaceSettingsInputSchema>;
 

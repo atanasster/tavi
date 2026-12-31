@@ -1,12 +1,11 @@
 import {
   HOME_HISTORY_STEP_S,
-  homeHistoryKept,
   type HomeHistoryBatch,
+  type HomeHistoryKept,
   type HomeHistoryOf,
   type HomeHistoryRepositoryPort,
   type HomeHistoryStep,
   type HomeHistoryStretch,
-  type HomeSensors,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type { HomeRecorder, joinedStretches } from "@tavi/sensors";
@@ -14,8 +13,8 @@ import type { HomeRecorder, joinedStretches } from "@tavi/sensors";
 import { REAL_DEVICE_TIME, type DeviceTime } from "../device/device-time.js";
 
 /**
- * What an owner remembers of the home's readings (`tavi sensor history`): the recorder makes the ten minutes of what is
- * heard, and here they are taken to the store as they fill, and as the owner stops. Nothing of it is logged.
+ * What an owner remembers of the home's readings (`tavi sensor history`), and of what its things draw: the recorder makes the
+ * ten minutes of what is heard, and here they are taken to the store as they fill, and as the owner stops. Nothing of it is logged.
  */
 
 /** How often the recorder is told that this computer is awake: often enough for a sleep of two minutes to show. */
@@ -32,8 +31,8 @@ export interface HomeHistoryDependencies {
 }
 
 export interface HomeHistory {
-  /** The home as a person named it. What they do not have remembered any more is deleted; while its sensors are not read, nothing is. */
-  named(workspaceId: string, home: HomeSensors | undefined, on: boolean): Promise<void>;
+  /** What a person has remembered of the home. While it is not `on`, nothing is heard, and nothing is written. */
+  named(workspaceId: string, kept: readonly HomeHistoryKept[], on: boolean): Promise<void>;
   /** Takes what was written so far to the store. */
   save(): Promise<void>;
   /**
@@ -86,8 +85,7 @@ export function createHomeHistory({ store, recorder, warn, time = REAL_DEVICE_TI
   const followNamed = async (): Promise<void> => {
     if (asked === undefined) return;
     const now = asked;
-    const [workspaceId, home, on] = now;
-    const kept = homeHistoryKept(home);
+    const [workspaceId, kept, on] = now;
     if (!on || kept.length === 0) rest();
     else if (timers.length === 0) timers = [every(HOME_HISTORY_STEP_S * 1_000, () => void save()), every(AWAKE_MS, () => writes?.tick())];
     if (workspace !== workspaceId) waiting = [];

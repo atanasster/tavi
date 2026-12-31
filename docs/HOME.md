@@ -11,6 +11,7 @@ use [`tavi home`](CLI.md#tavi-home) in the terminal. The same list of rooms hold
 - [What Tavi can change](#what-tavi-can-change)
 - [Plain sentences, without a model](#plain-sentences-without-a-model)
 - [When Tavi asks first](#when-tavi-asks-first)
+- [What it draws](#what-it-draws)
 - [Who may switch what](#who-may-switch-what)
 - [A Matter server you run already](#a-matter-server-you-run-already)
 - [Its keys](#its-keys)
@@ -139,6 +140,38 @@ What must stay on is left out of "everything off" and of a whole room, and Tavi 
 Tavi's own code decides this for every call, not the model. After reading something that
 somebody else wrote, such as a web page, Tavi asks about a light too, but not where your
 [plain sentence](#plain-sentences-without-a-model) says it, as no model read that page for it.
+
+## What it draws
+
+A plug that measures says how many watts it draws, and many count the kilowatt-hours too. The
+watts of now are in every list, and you can ask: "how much power do we use?", "what did the
+washing machine use this week?", "what draws the most?".
+
+What was used is remembered only of the things you say, and until then nothing of it is
+written down. The page and the phone app ask it of each thing that measures as you add it:
+
+```bash
+tavi home place <id> --remember year    # or month, or no
+tavi home power                         # now, today and the last seven days, by room and thing
+```
+
+`year` keeps every ten minutes for 30 days and every hour for a year; `month` keeps the 30 days
+alone. `no` deletes what there is, and going from a year to a month what is older. It is in tavi's database on this computer
+([PRIVACY.md](PRIVACY.md)).
+
+- Kilowatt-hours are what the thing itself counts, also over a time in which Tavi did not
+  run. One that says only watts has them worked out from those, and that is said: "about 1.2 kWh". A
+  day that nobody measured is not known, and no 0.
+- For the first day it is still learning. What is usual by this time of day is said once there
+  are seven days to go by.
+- A light that does not measure is in none of the sums, so what is known of a room is what its
+  meters say.
+- One that measures the whole home, as one at the main fuses does, is said to with
+  `--whole yes`: it alone is the home's figure then, and the other meters are parts of it.
+- A new thing in the place of an old one (`tavi home replace`) goes on with its history.
+
+What the home draws says when somebody is in, so only an admin's chats are told of it. A
+device's chat is not, nor a group chat.
 
 ## Who may switch what
 

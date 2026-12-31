@@ -2,8 +2,10 @@ import { deviceKey } from "./device-registry.js";
 import { OWN_MATTER_SERVER } from "./home.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_APPS, type ThingApp } from "./thing-codes.js";
-import type { PlugHolds, ThingKind } from "./things.js";
-import type { ThingNow, ThingsSet } from "./things-ipc.js";
+import type { HomeHistoryKeep } from "./home-sensors.js";
+import { isMeterTrait, type PlugHolds, type ThingKind } from "./things.js";
+import type { PowerSum, ThingNow, ThingsSet } from "./things-ipc.js";
+import { definedOnly } from "./util.js";
 
 /** What the web page and the phone app show alike of the home's things: which are one, how each is, and the name one is offered. */
 
@@ -63,6 +65,11 @@ export function wattsOf({ all }: ThingLine): number | undefined {
   return known.length === 0 ? undefined : known.reduce((sum, one) => sum + one, 0);
 }
 
+/** Whether it says what it draws. */
+export const isMetered = ({ has }: Pick<ThingNow, "has">): boolean => has.some(({ trait }) => isMeterTrait(trait));
+/** The kilowatt-hours of the last seven days, as far as they are known. */
+export const weekOf = ({ days }: Pick<PowerSum, "days">): number => days.reduce((sum, { kWh }) => sum + (kWh ?? 0), 0);
+
 /** Whom a change of `line` is for: the one, or the several by the name and the room that they share. */
 export const aimedAt = ({ first, all }: ThingLine): { readonly id: string } | { readonly thing: string; readonly room?: string } =>
   all.length === 1 || first.name === undefined
@@ -100,6 +107,57 @@ export const kindWords = (core: CanvasCoreT): Readonly<Record<ThingKind, string>
 /** Below ten, its tenths tell a charger that rests from one that works. */
 export const wattsSaid = (watts: number, locale: string): string =>
   `${new Intl.NumberFormat(locale, { maximumFractionDigits: watts < 10 ? 1 : 0 }).format(watts)}\u00a0W`;
+
+export const kWhSaid = (kWh: number, locale: string): string =>
+  `${new Intl.NumberFormat(locale, { maximumFractionDigits: kWh < 10 ? 2 : 1 }).format(kWh)}\u00a0kWh`;
+
+/** For how long all of those that are one are remembered; undefined where one of them is not. */
+export const rememberedOf = ({ all }: ThingLine): HomeHistoryKeep | undefined =>
+  all.some(({ remember }) => remember === undefined) ? undefined : all.every(({ remember }) => remember === "year") ? "year" : "month";
+
+const allOf = (some: readonly (number | undefined)[]): number | undefined => {
+  const known = some.filter((one) => one !== undefined);
+  return known.length === 0 ? undefined : known.reduce((sum, one) => sum + one, 0);
+};
+/** What the several that are one draw and drew together; undefined of none. */
+export function sumsTogether(sums: readonly PowerSum[]): PowerSum | undefined {
+  const [first] = sums;
+  if (first === undefined || sums.length === 1) return first;
+  const known = sums.filter(({ days }) => days.length > 0);
+  return {
+    ...definedOnly({
+      watts: allOf(sums.map(({ watts }) => watts)),
+      today: allOf(known.map(({ today }) => today)),
+      // Of the very same ones that today is of.
+      usual: known.some(({ usual }) => usual === undefined) ? undefined : allOf(known.map(({ usual }) => usual)),
+      isLearning: sums.some(({ isLearning }) => isLearning === true) ? (true as const) : undefined,
+      isWorkedOut: sums.some(({ isWorkedOut }) => isWorkedOut === true) ? (true as const) : undefined,
+      unremembered: allOf(sums.map(({ unremembered }) => unremembered)),
+    }),
+    days: (known[0]?.days ?? []).map(({ day }, at) => ({ day, kWh: allOf(known.map(({ days }) => days[at]?.kWh ?? undefined)) ?? null })),
+  };
+}
+
+/**
+ * What is known of what it used, in a line: today, with what is usual by now, the last seven days, and how many are in none of
+ * that. Undefined where nothing is remembered.
+ */
+export function usedSaid(sum: PowerSum, core: CanvasCoreT, locale: string): string | undefined {
+  const { today, usual, days, isLearning, isWorkedOut, unremembered } = sum;
+  if (days.length === 0) return isLearning === true ? core("things.power.learning") : undefined;
+  const said = (kWh: number): string =>
+    isWorkedOut === true ? core("things.power.about", { used: kWhSaid(kWh, locale) }) : kWhSaid(kWh, locale);
+  const used = ((): string => {
+    if (isLearning === true)
+      return today === undefined ? core("things.power.learning") : core("things.power.learningNow", { today: said(today) });
+    const week = said(weekOf({ days }));
+    if (today === undefined) return core("things.power.week", { week });
+    return usual === undefined
+      ? core("things.power.used", { today: said(today), week })
+      : core("things.power.usedUsual", { today: said(today), week, usual: kWhSaid(usual, locale) });
+  })();
+  return unremembered === undefined ? used : `${used} · ${core("things.power.without", { count: unremembered })}`;
+}
 
 /** What is different about a plug that holds it; nothing for what is switched like any light. */
 export const aboutHolds = (holds: PlugHolds, core: CanvasCoreT): string | undefined =>

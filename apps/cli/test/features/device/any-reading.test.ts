@@ -1,6 +1,6 @@
 import {
   canonicalJson,
-  homeHistoryKept,
+  readingsKept,
   LinkServerMessageSchema,
   readDeviceManifest,
   type ClientEvent,
@@ -108,7 +108,7 @@ async function planted(more: readonly object[] = []) {
   await part.home(plant, { action: "remember", id: "plant", on: ["of:rootThirst", "of:potWeight"] });
   await part.home(plant, { action: "screen", id: "plant", screen: "panel", on: true });
 
-  hub.recorder.follow(homeHistoryKept(home).map((one) => ({ ...one, until: 0, habit: { longestMs: 0, secondMs: 0, followedMs: 0 } })));
+  hub.recorder.follow(readingsKept(home).map((one) => ({ ...one, until: 0, habit: { longestMs: 0, secondMs: 0, followedMs: 0 } })));
   const boards = boardSensors({
     home: () => home,
     known: async () => ({ approved: new Map([[null, read.manifest]]), settings: [] }),

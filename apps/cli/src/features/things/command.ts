@@ -2,11 +2,14 @@ import {
   isMatterServerName,
   matterUrlProblem,
   MATTER_SERVERS_MAX,
+  metersMoved,
   type Home,
+  type HomeHistoryMove,
   type ThingCheck,
   type ThingsAnswer,
   type ThingsList,
   type ThingsPayload,
+  type ThingsPower,
   type ThingsRemoved,
   type ThingsSet,
 } from "@tavi/contracts";
@@ -26,7 +29,15 @@ import { listOf, shownNames } from "./said.js";
 export interface ThingsCommandDependencies {
   readonly things: HomeThings;
   readonly home: () => Promise<Home | undefined>;
-  readonly changeHome: (edit: (home: Home | undefined) => Home | undefined) => Promise<void>;
+  /** `moved`: what was remembered of one that another took the place of, for it to go on as that one's. */
+  readonly changeHome: (
+    edit: (home: Home | undefined) => Home | undefined,
+    moved?: (before: Home | undefined, after: Home) => readonly HomeHistoryMove[],
+  ) => Promise<void>;
+  /** What the home draws and drew. */
+  readonly power: (home: Home | undefined) => Promise<ThingsPower>;
+  /** Writes down what was heard of it so far. */
+  readonly savePower: () => Promise<void>;
   /** Whose changes these are, who may undo them. */
   readonly by: string;
   readonly adding: ThingAdding;
@@ -78,7 +89,8 @@ async function removed(
     things,
     homeNow,
     changeHome,
-  }: { readonly homeNow: ThingsCommandDependencies["home"] } & Pick<ThingsCommandDependencies, "things" | "changeHome">,
+    savePower,
+  }: { readonly homeNow: ThingsCommandDependencies["home"] } & Pick<ThingsCommandDependencies, "things" | "changeHome" | "savePower">,
   id: string,
   { withOthers = false, by }: { readonly withOthers?: boolean | undefined; readonly by?: string },
 ): Promise<IpcAnswer<ThingsRemoved>> {
@@ -97,23 +109,34 @@ async function removed(
   const told = await letGo(things, id, nameOf);
   if (!told.ok) return told;
   const named = [...goes].map(nameOf);
+  if (by !== undefined) await savePower();
   if (home.things.some((one) => goes.has(one.id)))
-    await changeHome((now) => {
-      if (now === undefined) return now;
-      if (by !== undefined) return thingReplaced(now, id, by, things.described(by));
-      return { ...now, things: now.things.filter((one) => !goes.has(one.id)) };
-    });
+    await changeHome(
+      (now) => {
+        if (now === undefined) return now;
+        if (by !== undefined) return thingReplaced(now, id, by, things.described(by));
+        return { ...now, things: now.things.filter((one) => !goes.has(one.id)) };
+      },
+      (before, after) => {
+        const [old, came] = [before?.things.find((one) => one.id === id), after.things.find((one) => one.id === by)];
+        return old === undefined || came === undefined ? [] : metersMoved(old, came);
+      },
+    );
   return { ok: true, result: { isTold: told.result, names: named } };
 }
 
-export async function thingsCommand(
-  { things, home: homeNow, changeHome, by, adding, changed, matter, checks, wifi: kept, unproven }: ThingsCommandDependencies,
-  payload: ThingsPayload,
-): Promise<IpcAnswer<ThingsAnswer>> {
+export async function thingsCommand(dependencies: ThingsCommandDependencies, payload: ThingsPayload): Promise<IpcAnswer<ThingsAnswer>> {
+  const { things, home: homeNow, changeHome, by, adding, changed, matter, checks, wifi: kept, unproven, power, savePower } = dependencies;
+  const listNow = async (): Promise<IpcAnswer<ThingsList>> => ({
+    ok: true,
+    result: listOf(things, await homeNow(), changed),
+  });
   try {
     switch (payload.action) {
       case "list":
-        return { ok: true, result: listOf(things, await homeNow(), changed) };
+        return await listNow();
+      case "power":
+        return { ok: true, result: await power(await homeNow()) };
       case "set": {
         const { action: _action, ...asked } = payload;
         const home = (await homeNow()) ?? { rooms: [], things: [] };
@@ -130,7 +153,7 @@ export async function thingsCommand(
       case "change": {
         const { action: _action, id, ...said } = payload;
         await changeHome((home) => thingChanged(home, id, things.described(id), said));
-        return { ok: true, result: listOf(things, await homeNow(), changed) };
+        return await listNow();
       }
       case "checks": {
         const failed = await checks();
@@ -163,7 +186,7 @@ export async function thingsCommand(
       }
       case "forget-wifi":
         await kept.forget();
-        return { ok: true, result: listOf(things, await homeNow(), changed) };
+        return await listNow();
       case "adding":
       case "stop": {
         const job = payload.action === "stop" ? await adding.stop(payload.job) : adding.look(payload.job);
@@ -175,11 +198,13 @@ export async function thingsCommand(
         return { ok: true, result: { blinks: await provider.blink(payload.id) } };
       }
       case "replace":
-        return (await unproven(payload.password)) ?? (await removed({ things, homeNow, changeHome }, payload.id, { by: payload.by }));
+        return (
+          (await unproven(payload.password)) ?? (await removed({ things, homeNow, changeHome, savePower }, payload.id, { by: payload.by }))
+        );
       case "remove":
         return (
           (await unproven(payload.password)) ??
-          (await removed({ things, homeNow, changeHome }, payload.id, { withOthers: payload.withOthers }))
+          (await removed({ things, homeNow, changeHome, savePower }, payload.id, { withOthers: payload.withOthers }))
         );
       case "server": {
         const { name, url } = payload;
@@ -193,7 +218,7 @@ export async function thingsCommand(
           const { [name]: _before, ...rest } = home.matter ?? {};
           return { ...home, matter: url === null ? rest : { ...rest, [name]: url } };
         });
-        return { ok: true, result: listOf(things, await homeNow(), changed) };
+        return await listNow();
       }
     }
   } catch (error) {

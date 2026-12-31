@@ -17,7 +17,7 @@ import {
   type NamedSensor,
 } from "./home-sensors.js";
 import { matterUrlProblem } from "./sensor-rules.js";
-import { isThingTrait, MiredsSchema, PLUG_HOLDS, THING_KINDS, THING_TRAIT_NAMES, ThingPartNameSchema } from "./things.js";
+import { isMeterTrait, isThingTrait, MiredsSchema, PLUG_HOLDS, THING_KINDS, THING_TRAIT_NAMES, ThingPartNameSchema } from "./things.js";
 import { definedOnly } from "./util.js";
 
 /**
@@ -72,11 +72,17 @@ const HomeThingSchema = z.strictObject({
   foreign: z.literal(true).optional(),
   /** Of a plug, once a person said. */
   holds: z.enum(PLUG_HOLDS).optional(),
+  /** For how long what it draws is remembered, once a person wanted that. */
+  remember: z.enum(HOME_HISTORY_KEEPS).optional(),
+  /** It measures all that the home draws, and so what the other meters say is a part of it. */
+  whole: z.literal(true).optional(),
   /** What says how full its battery is: another sensor of its source, or a part of the thing itself. */
   battery: z.string().refine(isSensorId).optional(),
   has: z.array(HomePartSchema).min(1).max(THING_PARTS_MAX),
 });
 export type HomeThing = z.infer<typeof HomeThingSchema>;
+/** Whether it says what it draws. */
+export const isMeter = ({ has }: Pick<HomeThing, "has">): boolean => has.some(({ is }) => isMeterTrait(is));
 
 export const HomePlaceSchema = z.strictObject({
   /** Stays through a rename, so that what stands in it is known to. */
@@ -103,7 +109,7 @@ export const isMatterServerName = (name: string): boolean => MATTER_SERVER_PATTE
 
 /** Why a home is not one, in the words of its schema. */
 export const HOME_MESSAGE =
-  "each room and each of its names once, each thing once, in a room that is there or with a name, and one kind of reading in one unit";
+  "each room and each of its names once, each thing once, in a room that is there or with a name, one kind of reading in one unit, and what is drawn remembered only of what measures it, one of them the whole home's";
 
 export const HomeSchema = z
   .strictObject({
@@ -152,6 +158,8 @@ export const HomeSchema = z
       // What a room is told by means nothing with no room; a door or an alarm goes by its name too.
       things.every(({ room, has }) => room !== undefined || has.every(({ is }) => isThingTrait(is) || homeShowOf(is) !== is)) &&
       things.every(({ kind, holds }) => holds === undefined || kind === "plug") &&
+      things.every((thing) => (thing.remember === undefined && thing.whole === undefined) || isMeter(thing)) &&
+      things.filter(({ whole }) => whole === true).length <= 1 &&
       parts.every(({ is, measure }) => isOtherKind(is) === (measure !== undefined)) &&
       parts.every(({ is, mireds }) => mireds === undefined || is === "colorTemp") &&
       kinds.size <= HOME_OTHERS_MAX &&

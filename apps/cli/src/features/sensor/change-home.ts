@@ -1,4 +1,4 @@
-import { TaviError, type Home, type WorkspaceSettingsRepositoryPort } from "@tavi/contracts";
+import { TaviError, type Home, type HomeHistoryMove, type WorkspaceSettingsRepositoryPort } from "@tavi/contracts";
 
 import { roomIn } from "./home-rooms.js";
 
@@ -12,17 +12,25 @@ export interface HomeChange {
   readonly now: () => string;
 }
 
-/** Keeps what `edit` makes of the home as it is now (`home`), whatever else is changed of the workspace's settings at that moment. */
+/**
+ * Keeps what `edit` makes of the home as it is now (`home`), whatever else is changed of the workspace's settings at that moment.
+ * `moved`: what was remembered of one thing that goes on as another's by it.
+ */
 export async function changeHome(
   { settings: kept, workspaceId, actor, now }: HomeChange,
   edit: (home: Home | undefined) => Home | undefined,
+  moved?: (before: Home | undefined, after: Home) => readonly HomeHistoryMove[],
 ): Promise<void> {
   for (let tries = 1; ; tries += 1) {
     const { settings, revision } = await kept.get(workspaceId);
     const home = edit(settings.home);
     if (home === undefined || home === settings.home) return;
     try {
-      await kept.set({ workspaceId, settings: { ...settings, home }, expectedRevision: revision, actor, now: now() });
+      const historyMoved = [...(moved?.(settings.home, home) ?? [])];
+      await kept.set({
+        ...{ workspaceId, settings: { ...settings, home }, expectedRevision: revision, actor, now: now() },
+        ...(historyMoved.length === 0 ? {} : { historyMoved }),
+      });
       return;
     } catch (error) {
       if (!(error instanceof TaviError && error.code === "CONFLICT") || tries >= CHANGE_TRIES) throw error;

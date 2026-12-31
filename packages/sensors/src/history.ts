@@ -3,11 +3,12 @@ import {
   joinedStretch,
   type HomeHistoryBatch,
   type HomeHistoryKnown,
+  type HomeHistoryKind,
   type HomeHistoryOf,
   type HomeHistoryStretch,
+  isMeterTrait,
   isOtherKind,
   readingMax,
-  type HomeReadingKind,
   type HomeSensorFact,
 } from "@tavi/contracts";
 
@@ -18,15 +19,35 @@ import type { QuietHabits } from "./quiet.js";
  * The home's readings by the ten minutes, as they come in: the lowest, the average by the time each was so, and the highest.
  * A reading holds until its sensor says another, for many speak only then. Where the sensor was silent for longer than it is
  * used to, where its home system was away or where this computer slept, nobody knows what it was, and nothing is written.
+ * A counter is another matter: what it went on by meanwhile was used, whoever heard of it, and is written over that time.
  * What is written waits here until the store takes it.
  */
 
 const STEP_MS = HOME_HISTORY_STEP_S * 1_000;
 
+/** A counter that goes back by no more, in milliwatt-hours, and by no more than a tenth, was only rounded. */
+const COUNTER_ROUNDED = 100_000;
+/** One that goes back to less than this share of what it was began again from nothing; to more, it is one that it had saved before. */
+const COUNTER_NEW = 0.5;
+/** No home draws more, in milliwatts: a counter that says so is another one now. One that goes on by whole kilowatt-hours is let do so. */
+const DRAWN_MAX = 200_000_000;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+/** What is written covers a second or more, so what was used in less is not written over it. */
+const COUNTED_MIN_MS = 1_000;
+
+/** What a thing draws now, in milliwatts. */
+export interface DrawnFact {
+  readonly is: "power";
+  readonly value: number;
+}
+
 export interface HomeRecorder {
   /** Only these are written from now on, each from where it was left. */
   follow(known: readonly HomeHistoryKnown[]): void;
-  heard(sensor: string, fact: HomeSensorFact | undefined, moment: Moment | undefined): void;
+  heard(sensor: string, fact: HomeSensorFact | DrawnFact | undefined, moment: Moment | undefined): void;
+  /** Its counter said so many milliwatt-hours. */
+  counted(sensor: string, counter: number, at: number): void;
   /** They cannot be heard from now on. */
   away(sensors: readonly string[], since: Moment): void;
   /** They can be heard again. */
@@ -49,7 +70,7 @@ interface Part {
 
 interface Series {
   readonly sensor: string;
-  readonly is: HomeReadingKind;
+  readonly is: HomeHistoryKind;
   /** Until when it is written, on the wall clock. */
   until: number;
   /** What its sensor said last, in tenths, and when it was heard last. */
@@ -59,10 +80,14 @@ interface Series {
   before: number | undefined;
   away: Moment | undefined;
   parts: Map<number, Part>;
+  /** What a counter said last, at `until`, and whether the store has that. */
+  counter: number | undefined;
+  isCounterNew: boolean;
 }
 
-const readingOf = (fact: HomeSensorFact, is: HomeReadingKind): number | undefined => {
+const readingOf = (fact: HomeSensorFact | DrawnFact, is: HomeHistoryKind): number | undefined => {
   if (fact.is !== is || !("value" in fact)) return undefined;
+  if (isMeterTrait(is)) return fact.value;
   const most = readingMax(is);
   const tenths = Math.min(most, Math.max(-most, fact.value)) * 10;
   // How fine a kind of a maker's own is, only its device knows.
@@ -141,7 +166,8 @@ export function createHomeRecorder(options: {
   const isBack = (series: Series, now: Moment): void => {
     const { away } = series;
     series.away = undefined;
-    if (away === undefined || !isLong(away, now)) return;
+    // A counter goes on with nobody there to hear it: what it says next is of all the time since it was written.
+    if (series.is === "energy" || away === undefined || !isLong(away, now)) return;
     hold(series, away);
     series.until = Math.max(series.until, now.at);
     series.before = series.value ?? series.before;
@@ -166,7 +192,7 @@ export function createHomeRecorder(options: {
     follow(known) {
       const now = wake().at;
       const next = new Map<string, Series>();
-      for (const { sensor, is, until, habit } of known) {
+      for (const { sensor, is, until, habit, counter } of known) {
         const key = keyOf({ sensor, is });
         quiet.restore(sensor, habit);
         next.set(
@@ -181,6 +207,8 @@ export function createHomeRecorder(options: {
             before: undefined,
             away: undefined,
             parts: new Map(),
+            counter,
+            isCounterNew: false,
           },
         );
       }
@@ -189,6 +217,7 @@ export function createHomeRecorder(options: {
     heard(sensor, fact, moment) {
       wake();
       for (const series of seriesOf(sensor)) {
+        if (series.is === "energy") continue;
         const value = fact === undefined ? undefined : readingOf(fact, series.is);
         const { last } = series;
         if (moment === undefined) {
@@ -210,6 +239,25 @@ export function createHomeRecorder(options: {
         if (moment.at >= series.until) write(series.parts, value, moment.at, moment.at);
       }
     },
+    counted(sensor, counter, at) {
+      for (const series of seriesOf(sensor)) {
+        if (series.is !== "energy") continue;
+        const { counter: before = counter, until } = series;
+        const ms = at - until;
+        // It may go on only once in an hour, by all that was used in it: before that, one that stands still says nothing.
+        if (series.counter !== undefined && counter === before && ms < HOUR_MS) continue;
+        if (series.counter !== undefined && ms >= 0 && ms < COUNTED_MIN_MS) continue;
+        const back = before - counter;
+        const isRounded = back > 0 && back <= Math.min(COUNTER_ROUNDED, before / 10);
+        // Undefined where nobody knows what was used since: then the watts tell it, where it says those.
+        const used = back <= 0 ? counter - before : isRounded ? 0 : counter < before * COUNTER_NEW ? counter : undefined;
+        if (series.counter !== undefined && ms > 0 && used !== undefined && used * HOUR_MS <= DRAWN_MAX * Math.max(ms, MINUTE_MS))
+          write(series.parts, (used * HOUR_MS) / ms, until, at);
+        series.until = at;
+        series.counter = isRounded ? before : counter;
+        series.isCounterNew = true;
+      }
+    },
     away(sensors, since) {
       wake();
       for (const sensor of sensors) for (const series of seriesOf(sensor)) series.away ??= since;
@@ -226,10 +274,16 @@ export function createHomeRecorder(options: {
       const now = wake();
       return [...followed.values()].flatMap((series) => {
         if (last) hold(series, now);
-        const { sensor, is, parts } = series;
-        if (parts.size === 0) return [];
+        const { sensor, is, parts, counter } = series;
+        if (parts.size === 0 && !series.isCounterNew) return [];
         series.parts = new Map();
-        return [{ sensor, is, until: Math.floor(series.until / 1_000), habit: quiet.of(sensor), stretches: stretchesOf(parts) }];
+        series.isCounterNew = false;
+        return [
+          {
+            ...{ sensor, is, until: Math.floor(series.until / 1_000), habit: quiet.of(sensor), stretches: stretchesOf(parts) },
+            ...(counter === undefined ? {} : { counter }),
+          },
+        ];
       });
     },
     open(of) {

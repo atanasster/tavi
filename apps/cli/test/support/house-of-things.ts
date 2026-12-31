@@ -1,4 +1,11 @@
-import { IPC_PASSWORD_NEEDED, type Home, type ThingCheck, type ThingsPayload } from "@tavi/contracts";
+import {
+  IPC_PASSWORD_NEEDED,
+  type Home,
+  type HomeHistoryMove,
+  type ThingCheck,
+  type ThingsPayload,
+  type ThingsPower,
+} from "@tavi/contracts";
 import { fakeLamp, fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, expect, vi } from "vitest";
 
@@ -34,7 +41,14 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
     running: () => (own.mock.calls.length > 0 ? fake.provider : undefined),
     about: async () => ({ hasBluetooth: true }),
   };
-  const kept: { now?: { name: string; password: string } | undefined; failed?: ThingCheck; asks?: boolean } = {};
+  const kept: {
+    now?: { name: string; password: string } | undefined;
+    failed?: ThingCheck;
+    asks?: boolean;
+    power?: ThingsPower;
+    saved?: number;
+  } = {};
+  const moved: HomeHistoryMove[] = [];
   const ask = async (payload: ThingsPayload) =>
     await thingsCommand(
       {
@@ -50,10 +64,13 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
             ? { ok: false, error: { code: IPC_PASSWORD_NEEDED, message: "the password, please" } }
             : undefined,
         home: async () => home.now,
-        changeHome: async (change) => {
+        changeHome: async (change, moves) => {
           const next = change(home.now);
+          if (next !== undefined) moved.push(...(moves?.(home.now, next) ?? []));
           if (next !== undefined) home.now = next;
         },
+        power: async () => kept.power ?? { places: [], rooms: [], things: [] },
+        savePower: async () => void (kept.saved = moved.length),
       },
       payload,
     );
@@ -62,5 +79,5 @@ async function house(stops: (() => unknown)[], start: Home = { rooms: [{ id: "r1
     if (!answer.ok) throw new Error(JSON.stringify(answer.error));
     return answer.result as Result;
   };
-  return { things, fake, home, own, ask, result, kept, adding };
+  return { things, fake, home, own, ask, result, kept, adding, moved };
 }

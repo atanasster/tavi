@@ -10,7 +10,12 @@ import {
   keyedError,
   NO_HOME,
   partSensorId,
+  isMeter,
+  isMeterTrait,
+  metersMoved,
   type Home,
+  type HomeHistoryKeep,
+  type HomeHistoryMove,
   type HomePart,
   type HomeThing,
   type PlugHolds,
@@ -62,6 +67,8 @@ export interface ThingChanged {
   readonly name?: string | null | undefined;
   readonly room?: string | null | undefined;
   readonly holds?: PlugHolds | null | undefined;
+  readonly remember?: HomeHistoryKeep | null | undefined;
+  readonly whole?: true | null | undefined;
   /** One of its kind in the room has this name too, and that is meant: they are one thing to say. */
   readonly together?: true | undefined;
 }
@@ -80,6 +87,14 @@ const alsoCalled = ({ things }: Home, id: string, name: string, room: string | u
 
 const either = <Value>(said: Value | null | undefined, before: Value | undefined): Value | undefined =>
   said === undefined ? before : (said ?? undefined);
+
+const notWhole = ({ whole: _whole, ...thing }: HomeThing): HomeThing => thing;
+/** One that measures nothing any more has nothing to remember. */
+const asMeter = (thing: HomeThing): HomeThing => {
+  if (isMeter(thing)) return thing;
+  const { remember: _remember, ...rest } = notWhole(thing);
+  return rest;
+};
 
 /** `home` with what a person says of the thing `id`, which comes into the home by it where only its way in had it (`brought`). */
 export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDescription | undefined, said: ThingChanged): Home {
@@ -109,6 +124,8 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
   // How warm it is means nothing with no room that it is so in.
   if (stood === undefined && has.some(({ is }) => !isThingTrait(is) && homeShowOf(is) === is))
     throw keyedError("INVALID_INPUT", "error.home.roomFirst", { id });
+  const [remember, whole] = [either(said.remember, before.remember), either(said.whole, before.whole)];
+  if ((said.remember ?? said.whole ?? null) !== null && !isMeter({ has })) throw keyedError("INVALID_INPUT", "error.home.noMeter", { id });
   const next: HomeThing = {
     ...{ id, kind },
     ...definedOnly({
@@ -117,11 +134,16 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
       // Once a person typed it, it is theirs, whatever it was before.
       foreign: said.name === undefined && name !== undefined ? before.foreign : undefined,
       holds,
+      remember,
+      whole,
       battery: there?.battery ?? (brought === undefined ? undefined : batteryOf(brought)),
     }),
     has,
   };
-  return { ...home, rooms, things: at === -1 ? [...home.things, next] : home.things.with(at, next) };
+  const things = at === -1 ? [...home.things, next] : home.things.with(at, next);
+  // There is one of the whole home.
+  const wholeOnce = said.whole === true ? things.map((one) => (one === next || one.whole !== true ? one : notWhole(one))) : things;
+  return { ...home, rooms, things: wholeOnce };
 }
 
 /** `home` with what its things can do as their ways in say it now, as after a maker's update; the very same where nothing is new. */
@@ -134,20 +156,33 @@ export function asDescribed(home: Home, described: (id: string) => ThingDescript
     // One that has no room yet stays as it is but for what is set of it: how warm it is means nothing without one.
     const reads = (its.reads ?? []).filter(({ is }) => thing.room !== undefined || homeShowOf(is) !== is);
     const senses = its.reads === undefined ? were : sensorsOf(home, thing.id, reads, were);
-    const has = [...partsOf(its), ...senses].slice(0, HAS_MAX);
+    const parts = partsOf(its);
+    // Only a person has it forgotten: where no part says so any more, the one that did stays, for when it is back.
+    const meters =
+      thing.remember === undefined && thing.whole === undefined
+        ? []
+        : thing.has.filter(({ is }) => isMeterTrait(is) && !parts.some((one) => one.is === is));
+    const has = [...parts, ...meters, ...senses].slice(0, HAS_MAX);
     const battery = batteryOf(its) ?? thing.battery;
     if (has.length === 0 || (JSON.stringify(has) === JSON.stringify(thing.has) && battery === thing.battery)) return thing;
     isNew = true;
-    return { ...thing, ...definedOnly({ battery }), has };
+    return asMeter({ ...thing, ...definedOnly({ battery }), has });
   });
   return isNew ? { ...home, things } : home;
 }
 
-/** `home` with `by` in the place of `id`: its room, its name and what it holds, where it stood in the list. */
+/** What was remembered of a meter that another part of its thing is now, once the home is as `asDescribed` has it. */
+export const describedMoves = (before: Home | undefined, after: Home): readonly HomeHistoryMove[] =>
+  after.things.flatMap((thing) => {
+    const was = before?.things.find(({ id }) => id === thing.id);
+    return was === undefined || was.remember === undefined ? [] : metersMoved(was, thing);
+  });
+
+/** `home` with `by` in the place of `id`: its room, its name, what it holds and what is remembered of it, where it stood in the list. */
 export function thingReplaced(home: Home, id: string, by: string, brought: ThingDescription | undefined): Home {
   const old = home.things.find((one) => one.id === id);
   if (old === undefined) throw keyedError("NOT_FOUND", "error.home.noThing", { id });
-  const { room = null, name = null, foreign, holds } = old;
+  const { room = null, name = null, foreign, holds, remember, whole } = old;
   const without = { ...home, things: home.things.filter((one) => one.id !== id) };
   const others = without.things.filter((one) => one.id !== by);
   const came = thingChanged(without, by, brought, { room, name, together: true, ...definedOnly({ holds }) }).things.find(
@@ -156,6 +191,10 @@ export function thingReplaced(home: Home, id: string, by: string, brought: Thing
   if (came === undefined || id === by || came.kind !== old.kind) throw keyedError("INVALID_INPUT", "error.home.notAlike");
   return {
     ...home,
-    things: others.toSpliced(home.things.filter((one) => one.id !== by).indexOf(old), 0, { ...came, ...definedOnly({ foreign }) }),
+    things: others.toSpliced(
+      home.things.filter((one) => one.id !== by).indexOf(old),
+      0,
+      asMeter({ ...came, ...definedOnly({ foreign, remember, whole }) }),
+    ),
   };
 }

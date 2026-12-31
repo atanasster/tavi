@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  homeHistoryKept,
   HOME_ROOMS_MAX,
   HomeSchema,
   isKindWord,
   keptOf,
+  metersMoved,
   movedRooms,
   newPlace,
   NO_HOME,
@@ -164,5 +166,50 @@ describe("what a thing can do, in the standard's numbers and in a person's", () 
   it("goes by words that are poor names for a room", () => {
     expect(["Lamps", " осветление", "socket"].map(isKindWord)).toEqual([true, true, true]);
     expect(["Lampshade store", "Hall", "Хол"].map(isKindWord)).toEqual([false, false, false]);
+  });
+});
+
+describe("what a home remembers of what it draws", () => {
+  const meter = (id: string, more: object = {}) => ({
+    ...{
+      id,
+      kind: "plug",
+      name: id,
+      has: [
+        { part: "1", is: "onOff" },
+        { part: "2", is: "power" },
+        { part: "2", is: "energy" },
+      ],
+    },
+    ...more,
+  });
+  const of = (...things: object[]) => HomeSchema.safeParse({ rooms: [], things });
+
+  it("is asked for of what measures, and one of them at most is the whole home's", () => {
+    expect(of(meter("fake:home/1", { remember: "year", whole: true }), meter("fake:home/2", { remember: "month" })).success).toBe(true);
+    expect(of({ id: "fake:home/1", kind: "light", name: "x", has: [{ is: "onOff" }], remember: "year" }).success).toBe(false);
+    expect(of({ id: "fake:home/1", kind: "light", name: "x", has: [{ is: "onOff" }], whole: true }).success).toBe(false);
+    expect(of(meter("fake:home/1", { whole: true }), meter("fake:home/2", { whole: true })).success).toBe(false);
+  });
+
+  it("is kept by the part and the trait, beside its sensors' readings", () => {
+    const home = HomeSchema.parse({ rooms: [], things: [meter("fake:home/1", { remember: "year" }), meter("fake:home/2")] });
+    expect(homeHistoryKept(home)).toEqual([
+      { sensor: "fake:home/1/2", is: "power", keep: "year" },
+      { sensor: "fake:home/1/2", is: "energy", keep: "year" },
+    ]);
+    expect(homeHistoryKept(undefined)).toEqual([]);
+  });
+
+  it("goes on as another's, trait by trait, also where that has them on another part", () => {
+    const old = HomeSchema.parse({ rooms: [], things: [meter("fake:home/1")] }).things[0];
+    const came = HomeSchema.parse({
+      rooms: [],
+      things: [{ id: "fake:home/9", kind: "plug", name: "new", has: [{ part: "4", is: "power" }] }],
+    }).things[0];
+    if (old === undefined || came === undefined) throw new Error("not there");
+    expect(metersMoved(old, came)).toEqual([
+      { from: { sensor: "fake:home/1/2", is: "power" }, to: { sensor: "fake:home/9/4", is: "power" } },
+    ]);
   });
 });

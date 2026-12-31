@@ -3513,24 +3513,27 @@ tavi home [<action>] [options]
 - `on [<name>]`, `off [<name>]`: Switch one thing, or with `--room` the lights of a room. It waits two seconds for each to say that it did it, prints what became of each, and exits 1 where one did not.
 - `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
-- `place <id>`: Say what a thing is called, which room it is in and what is plugged in there. One that waits comes into the home by this.
+- `power`: What the home, its rooms and its things draw now, and what those that are remembered used today and over the last seven days ([What it draws](HOME.md#what-it-draws)). `about` is before what was worked out from the watts, for one that does not count.
+- `place <id>`: Say what a thing is called, which room it is in, what is plugged in there and whether what it draws is remembered. One that waits comes into the home by this.
 - `check`: Whether this computer can bring things in. It names the first thing that is missing, with what to do about it, and exits 1; else it says whether it has Bluetooth for one that is on no network yet, and which Wi-Fi is kept.
 - `find`: New things that speak Matter and wait to be added, as far as this computer can see. The first time, it starts [their server](#tavi-matter).
 - `add <code>`: Add one ([Adding a light or a plug](HOME.md#adding-a-light-or-a-plug)): the digits printed on it, or what its QR code says, which begins with `MT:`. It says how far it is, takes up to three minutes, and exits 1 with why where it failed. One at a time.
 - `blink <id>`: Have it show which one it is.
 - `remove <id>`: Let go of it, so that another home can have it. One of a [server that the home runs itself](HOME.md#a-matter-server-you-run-already) is taken out of that server, and so of whatever else uses it.
-- `replace <id> <new id>`: Put a new one in the place of another of its kind, as a new bulb in that of one that died: it gets its name, its room and what it holds, and the old one is let go of.
+- `replace <id> <new id>`: Put a new one in the place of another of its kind, as a new bulb in that of one that died: it gets its name, its room, what it holds and what is remembered of it, and the old one is let go of.
 - `forget-wifi`: Delete the Wi-Fi that `--keep-wifi` kept.
 - `server <name> [<address>]`: Bring the things of a [Matter server that the home runs already](HOME.md#a-matter-server-you-run-already), such as `ws://127.0.0.1:5580/ws`. A name is small letters, digits and dashes.
 
 #### Options
-- `--room <room>` (`list`, `on`, `off`, `set`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new.
+- `--room <room>` (`list`, `on`, `off`, `set`, `power`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new.
 - `--kind <light|plug|switch>` (`on`, `off`, `set`): What of the room (default: `light`).
 - `--level <1-100|+20>` (`set`): How bright, in percent, or by how much more. Less is `--level=-20`.
 - `--white <kelvin|word>` (`set`): How warm a white: `2700`, or `warm`, `neutral` or `cool`.
 - `--color <word>` (`set`): `red`, `orange`, `yellow`, `green`, `turquoise`, `blue`, `purple` or `pink`.
 - `--name <name>` (`place`): What you call it, at most 32 characters.
 - `--holds <what>` (`place`): What is plugged in: `lamp`, `screen`, `charger`, `alwaysOn` (a fridge, a router), `heater`, `pump` or `other` ([When Tavi asks first](HOME.md#when-tavi-asks-first)).
+- `--remember <year|month|no>` (`place`): For how long what it draws is remembered: by the hour for a year, or a month alone. `no` deletes what there is.
+- `--whole <yes|no>` (`place`): Whether it measures all that the home draws, so that the others are a part of it. One at most does.
 - `--wifi <name>` (`add`): For one that is on no network yet: the home's Wi-Fi, whose password is asked for, or read from standard input. It needs Bluetooth on this computer.
 - `--keep-wifi` (`add`): Keep the Wi-Fi of `--wifi` for the next one, once this one came in by it.
 - `--kept-wifi` (`add`): Give it the Wi-Fi that is kept.

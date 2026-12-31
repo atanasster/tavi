@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { HomeThingIdSchema } from "./home.js";
-import { HomeNameSchema } from "./home-sensors.js";
+import { HOME_HISTORY_KEEPS, HomeNameSchema } from "./home-sensors.js";
 import { AskedAgainSchema } from "./password-input.js";
 import { PLUG_HOLDS, SET_TRAITS, THING_ADD_FAILS, THING_ADD_STAGES, THING_KINDS, THING_REFUSALS, THING_TRAIT_NAMES } from "./things.js";
 
@@ -34,6 +34,8 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** Puts back what whoever asks changed last. */
   z.strictObject({ action: z.literal("undo") }),
+  /** What the home draws, and drew over the last seven days. */
+  z.strictObject({ action: z.literal("power") }),
   /** What a person says of one; one that is not in the home yet comes into it by this. Null takes back what was said. */
   z.strictObject({
     action: z.literal("change"),
@@ -41,6 +43,10 @@ export const ThingsPayloadSchema = z.discriminatedUnion("action", [
     name: HomeNameSchema.nullable().optional(),
     room: said.nullable().optional(),
     holds: z.enum(PLUG_HOLDS).nullable().optional(),
+    /** For how long what it draws is remembered. Null: no more, and what was is deleted. */
+    remember: z.enum(HOME_HISTORY_KEEPS).nullable().optional(),
+    /** It measures all that the home draws: true takes that from another that did. */
+    whole: z.literal(true).nullable().optional(),
     /** Another of its kind in the room has this name, and the two are one thing to say: they switch and dim together. */
     together: z.literal(true).optional(),
   }),
@@ -96,6 +102,8 @@ export const ThingNowSchema = z.object({
   foreign: z.literal(true).optional(),
   room: z.string().optional(),
   holds: z.enum(PLUG_HOLDS).optional(),
+  remember: z.enum(HOME_HISTORY_KEEPS).optional(),
+  whole: z.literal(true).optional(),
   maker: z.string().optional(),
   /** Nobody placed it yet. */
   isNew: z.literal(true).optional(),
@@ -121,6 +129,39 @@ export const ThingsListSchema = z.object({
   changed: z.object({ bySentence: z.number().int().nonnegative(), byModel: z.number().int().nonnegative() }),
 });
 export type ThingsList = z.infer<typeof ThingsListSchema>;
+
+/** What one thing draws, or several together: in watts and kilowatt-hours, by the days of the home's own time zone. */
+export const PowerSumSchema = z.object({
+  /** Now, of those that can be reached. */
+  watts: z.number().optional(),
+  today: z.number().optional(),
+  /** By this time of an ordinary day: the middle one of those that are remembered, once there are enough. */
+  usual: z.number().optional(),
+  /** The last seven, today the last of them. Null: nothing of it is known. Empty where nothing is remembered. */
+  days: z.array(z.object({ day: z.string(), kWh: z.number().nullable() })),
+  /** There is less than a day of it. */
+  isLearning: z.literal(true).optional(),
+  /** Some of it is worked out from the watts, as there is a meter that does not count. */
+  isWorkedOut: z.literal(true).optional(),
+  /** So many meters of it are not remembered, and are only in its watts. */
+  unremembered: z.number().int().positive().optional(),
+});
+export type PowerSum = z.infer<typeof PowerSumSchema>;
+export const ThingsPowerSchema = z.object({
+  /** The home's rooms by all their names, those with no meter too. */
+  places: ThingsListSchema.shape.rooms,
+  /** Absent where nothing measures. `isWhole`: by the one meter of the whole home, of which the others are parts. */
+  home: PowerSumSchema.extend({ isWhole: z.literal(true).optional() }).optional(),
+  rooms: z.array(PowerSumSchema.extend({ room: z.string().optional() })),
+  things: z.array(
+    PowerSumSchema.extend({
+      ...{ id: z.string(), name: z.string(), room: z.string().optional() },
+      /** It is the whole home's, and no part of the room that it hangs in. */
+      whole: z.literal(true).optional(),
+    }),
+  ),
+});
+export type ThingsPower = z.infer<typeof ThingsPowerSchema>;
 
 /** What became of each: `done` once it said so itself; `replaced` where it was told something else meanwhile. */
 export const THING_ENDS = ["done", "unanswered", "replaced", "refused"] as const;
@@ -191,6 +232,7 @@ export const THINGS_ANSWERS = {
   list: ThingsListSchema,
   set: ThingsSetSchema,
   undo: ThingsSetSchema,
+  power: ThingsPowerSchema,
   change: ThingsListSchema,
   checks: ThingsChecksSchema,
   find: ThingsFoundSchema,

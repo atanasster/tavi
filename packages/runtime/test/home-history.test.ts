@@ -1,4 +1,4 @@
-import { NO_HOME, withPlaces, type Home, type HomeHistoryBatch } from "@tavi/contracts";
+import { homeHistoryKept, metersMoved, NO_HOME, withPlaces, type Home, type HomeHistoryBatch, type HomeHistoryMove } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../src/persistence/store.js";
@@ -171,5 +171,65 @@ describe("what is remembered of a home", () => {
     store.handle.prepare("UPDATE tavi_workspace_settings SET updated_at = 'bad' WHERE workspace_id = 'default'").run();
     set({ rooms: [{ ...hall, name: "Porch" }], things: [] }, 3);
     expect(stand()).toEqual(["Porch", null, "Shed"]);
+  });
+});
+
+describe("what the home's things drew", () => {
+  const PLUG = "fake:home/1";
+  const NEW_PLUG = "fake:home/2";
+  const plug = (id: string, remember?: "month" | "year"): Home["things"][number] => ({
+    ...{ id, kind: "plug", name: "Plug", has: [{ part: "2", is: "energy" as const }] },
+    ...(remember === undefined ? {} : { remember }),
+  });
+  const COUNTER = { sensor: `${PLUG}/2`, is: "energy" } as const;
+  const counted = (of: { sensor: string; is: "energy" }, counter: number): HomeHistoryBatch => ({
+    ...of,
+    until: NOW,
+    habit: { longestMs: 0, secondMs: 0, followedMs: 0 },
+    counter,
+    stretches: [{ at: NOW - 600, low: 6_000, mean: 6_000, high: 6_000, covered: 600 }],
+  });
+  const remembering = (things: Home["things"]) => {
+    const { homeHistory, workspaceSettings, rows } = opened();
+    let revision = 0;
+    const saves = (now: Home["things"], historyMoved?: readonly HomeHistoryMove[]): void => {
+      workspaceSettings.set({
+        ...{
+          workspaceId: "default",
+          settings: { home: { rooms: [], things: now } },
+          expectedRevision: revision,
+          actor: "operator",
+          now: AT,
+        },
+        ...(historyMoved === undefined ? {} : { historyMoved: [...historyMoved] }),
+      });
+      revision += 1;
+    };
+    saves(things);
+    homeHistory.keep("default", homeHistoryKept({ rooms: [], things }));
+    homeHistory.add("default", [counted(COUNTER, 5_000)], NOW);
+    return { homeHistory, saves, rows };
+  };
+
+  it("is kept by the thing, in a room or in none, whatever else is saved, and its counter with it", () => {
+    const { homeHistory, saves, rows } = remembering([plug(PLUG, "month")]);
+    saves([plug(PLUG, "month"), plug(NEW_PLUG)]);
+    expect(rows()).toBe(1);
+    expect(homeHistory.keep("default", [{ ...COUNTER, keep: "month" }])).toMatchObject([{ counter: 5_000, until: NOW }]);
+    saves([plug(PLUG)]);
+    expect(rows()).toBe(0);
+  });
+
+  it("goes on as that of the new one that takes its place, from another counter", () => {
+    const { homeHistory, saves, rows } = remembering([plug(PLUG, "year"), plug(NEW_PLUG, "year")]);
+    const to = { ...COUNTER, sensor: `${NEW_PLUG}/2` };
+    // What the new one had of the same time goes: the two would be counted twice.
+    homeHistory.add("default", [counted(to, 70)], NOW);
+    saves([plug(NEW_PLUG, "year")], metersMoved(plug(PLUG), plug(NEW_PLUG)));
+    expect(homeHistory.stretches("default", to, 600, 0, NOW)).toHaveLength(1);
+    expect(homeHistory.stretches("default", COUNTER, 600, 0, NOW)).toEqual([]);
+    // Ten minutes, and the hour that they are in.
+    expect(rows()).toBe(2);
+    expect(homeHistory.keep("default", [{ ...to, keep: "year" }])[0]).not.toHaveProperty("counter");
   });
 });

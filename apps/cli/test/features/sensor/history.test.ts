@@ -9,6 +9,7 @@ import {
   type HomeReadingKind,
   type HomePlaces,
   NO_HOME,
+  readingsKept,
   withPlaces,
 } from "@tavi/contracts";
 import { DatabaseClient } from "@tavi/runtime";
@@ -81,7 +82,7 @@ async function owner(databasePath: string) {
         actor: "operator",
         now: new Date(clock.wall).toISOString(),
       });
-      await history?.named("default", home, true);
+      await history?.named("default", readingsKept(home), true);
     },
     async start(home: HomePlaces | undefined = HOME) {
       // Another process: its monotonic clock begins again.
@@ -102,7 +103,7 @@ async function owner(databasePath: string) {
           clearInterval: (timer) => void timers.delete(timer as object),
         },
       });
-      await history.named("default", home, true);
+      await history.named("default", readingsKept(home), true);
     },
     of: (sensor: string, is: HomeReadingKind, step: 600 | 3_600 = HOME_HISTORY_STEP_S, from = 0, until = 5e9) =>
       repositories.homeHistory.stretches("default", { sensor, is }, step, from, until),
@@ -343,7 +344,7 @@ describe("what an owner remembers of a home's readings", () => {
     home.hear(QUICK, 21);
     home.pass(10 * MINUTE);
     home.hear(QUICK, 22);
-    await home.history.named("default", HOME, false);
+    await home.history.named("default", readingsKept(HOME), false);
     home.pass(10 * MINUTE);
     home.hear(QUICK, 23);
     await home.history.save();
@@ -406,7 +407,7 @@ describe("what an owner remembers of a home's readings", () => {
       warn: (message) => void home.warned.push(message),
       time: { now: () => home.clock.wall, setInterval: () => ({}), clearInterval: () => {} },
     });
-    await history.named("default", HOME, true);
+    await history.named("default", readingsKept(HOME), true);
     home.hear(QUICK, 21);
     home.pass(10 * MINUTE);
     home.hear(QUICK, 21);
@@ -467,7 +468,7 @@ describe("what an owner remembers of a home's readings", () => {
       warn: (message) => void home.warned.push(message),
       time: { now: () => home.clock.wall, setInterval: (run) => (timers.push(run), {}), clearInterval: () => {} },
     });
-    await history.named("default", HOME, true);
+    await history.named("default", readingsKept(HOME), true);
     expect(home.warned).toHaveLength(1);
     refuses = false;
     timers.forEach((run) => run());

@@ -1,4 +1,12 @@
-import { PLUG_HOLDS, THING_KINDS, type PlugHolds, type SetTrait, type ThingKind } from "@tavi/contracts";
+import {
+  HOME_HISTORY_KEEPS,
+  PLUG_HOLDS,
+  THING_KINDS,
+  type HomeHistoryKeep,
+  type PlugHolds,
+  type SetTrait,
+  type ThingKind,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
@@ -12,6 +20,7 @@ const HOME_ACTIONS = [
   "off",
   "set",
   "undo",
+  "power",
   "place",
   "check",
   "find",
@@ -42,6 +51,9 @@ Actions:
                              of --level, --white and --color
   undo                       Put back what you changed here in the last half
                              minute
+  power                      What the home draws now, and what it used today
+                             and over the last seven days, by room and thing.
+                             Only of those whose power is remembered
   place <id>                 Say what a thing is called, which room it is in
                              and what is plugged in there. One that waits
                              comes into the home by this
@@ -62,7 +74,7 @@ Actions:
                              runs already, such as ws://127.0.0.1:5580/ws
 
 Options:
-  --room <room>              (list, on, off, set) Of this room; (place) the
+  --room <room>              (list, on, off, set, power) Of this room; (place) the
                              room it is in, which is added when it is new.
                              all is the whole home
   --kind <kind>              (on, off, set) What of the room: light, plug or
@@ -77,6 +89,11 @@ Options:
   --holds <what>             (place) What is plugged in: lamp, screen,
                              charger, alwaysOn (a fridge, a router), heater,
                              pump or other. It decides when Tavi asks first
+  --remember <year|month|no> (place) For how long what it draws is remembered:
+                             by the hour for a year, or for a month alone,
+                             which deletes what is older. no deletes all of it
+  --whole <yes|no>           (place) Whether it measures all that the home
+                             draws, of which what the others say is a part
   --wifi <name>              (add) For one that is on no network yet: the
                              home's Wi-Fi, whose password is asked for, or read
                              from standard input. It needs Bluetooth here
@@ -102,6 +119,9 @@ export interface HomeCliOptions {
   readonly value?: string;
   readonly name?: string;
   readonly holds?: PlugHolds;
+  /** Null: no more. */
+  readonly remember?: HomeHistoryKeep | null;
+  readonly whole?: true | null;
   readonly wifi?: string;
   readonly keepWifi?: true;
   readonly keptWifi?: true;
@@ -121,7 +141,8 @@ const FLAGS: Readonly<Record<HomeAction, readonly string[]>> = {
   off: ["--room", "--kind"],
   set: ["--room", "--kind", ...Object.keys(SETS)],
   undo: [],
-  place: ["--room", "--name", "--holds"],
+  power: ["--room"],
+  place: ["--room", "--name", "--holds", "--remember", "--whole"],
   check: [],
   find: [],
   add: ["--wifi"],
@@ -137,7 +158,7 @@ const SWITCHES: Partial<Record<HomeAction, readonly string[]>> = {
 };
 /** What the one word after an action is; those that are not here take a name, and none is `null`. */
 const TAKES: Partial<Record<HomeAction, string | null>> = {
-  ...{ list: null, undo: null, check: null, find: null, "forget-wifi": null, place: "id", blink: "id", remove: "id" },
+  ...{ list: null, undo: null, power: null, check: null, find: null, "forget-wifi": null, place: "id", blink: "id", remove: "id" },
   ...{ add: "code; one with spaces goes in quotes", server: "name and one address", replace: "id and one new id" },
 };
 
@@ -188,9 +209,10 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
     throw wrong("home add needs the code that is printed on it, such as: tavi home add 1234-567-8901");
   if (action === "server" && (thing === undefined || (url === undefined) !== switches.has("--forget")))
     throw wrong("home server needs a name with an address, or with --forget: tavi home server attic ws://127.0.0.1:5580/ws");
-  if (action === "place" && !["--room", "--name", "--holds"].some((flag) => flags.has(flag)))
-    throw wrong("home place needs --room, --name or --holds");
+  if (action === "place" && !FLAGS.place.some((flag) => flags.has(flag))) throw wrong(`home place needs one of ${FLAGS.place.join(", ")}`);
   const [set] = sets;
+  const remember = oneOf(flags, "--remember", [...HOME_HISTORY_KEEPS, "no"]);
+  const whole = oneOf(flags, "--whole", ["yes", "no"]);
   return {
     command: "home",
     home: {
@@ -201,6 +223,8 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
         kind: oneOf(flags, "--kind", THING_KINDS),
         name: flags.get("--name"),
         holds: oneOf(flags, "--holds", PLUG_HOLDS),
+        remember: remember === "no" ? null : remember,
+        whole: whole === undefined ? undefined : whole === "yes" ? (true as const) : null,
         trait: set?.[1] ?? (action === "on" || action === "off" ? ("onOff" as const) : undefined),
         value: set === undefined ? (action === "on" || action === "off" ? action : undefined) : flags.get(set[0]),
         wifi: flags.get("--wifi"),

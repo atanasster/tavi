@@ -193,12 +193,13 @@ import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boa
 import { changeHome, deviceRooms, type HomeChange } from "../features/sensor/change-home.js";
 import { reportOf, reportThings } from "../features/things/report.js";
 import { createThingAdding, type ThingAdding } from "../features/things/adding.js";
-import { THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../features/things/ids.js";
-import { asDescribed } from "../features/things/keep.js";
+import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../features/things/ids.js";
+import { asDescribed, describedMoves } from "../features/things/keep.js";
 import { createMatterWays, hasMatterServer, type MatterWays } from "../features/things/matter.js";
 import { createHomeThings, type HomeThings } from "../features/things/owner.js";
 import { createSensedThings, THING_SENSOR_KINDS, type SensedThings } from "../features/things/sensed.js";
 import { createHomeQuick, type HomeQuick } from "../features/things/quick.js";
+import { createHomePower, METERS_QUIET, type HomePower } from "../features/things/power.js";
 import { registerThingsTools, type ThingsToolDependencies } from "../features/things/tools.js";
 import { sensorsEdited } from "../features/sensor/home-rooms.js";
 import type { HomePartDependencies } from "../features/device/home-part.js";
@@ -269,7 +270,9 @@ import {
   type HomePlaces,
   type InvocationContext,
   type ThingProvider,
+  type ThingsPower,
   placesOf,
+  readingsKept,
   HOUSEHOLD_PRINCIPAL_ID,
   DEVICES_READ_TOOL_ID,
   localeOf,
@@ -1349,6 +1352,7 @@ export async function serve(
       // Offered further only in a home with a light or a plug.
       THINGS_TOOL_ID,
       THINGS_SET_TOOL_ID,
+      THINGS_POWER_TOOL_ID,
     ]);
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
@@ -1459,6 +1463,7 @@ export async function serve(
         if (simulatedClockFolders.has(runtime)) OWNER_TIME.reset();
         stopSensorSources(runtime);
         await withDeadline(homeHistories.get(runtime)?.stop() ?? Promise.resolve(), remaining());
+        await withDeadline(homeThings.get(runtime)?.power.stop() ?? Promise.resolve(), remaining());
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
         //    `ABORTED` failure an attached client sees — rather than run on
@@ -3198,6 +3203,7 @@ interface OpenThings {
   readonly adding: ThingAdding;
   readonly matter: MatterWays;
   readonly quick: HomeQuick;
+  readonly power: HomePower;
   readonly changed: { bySentence: number; byModel: number };
 }
 const homeThings = new WeakMap<TaviRuntime, OpenThings>();
@@ -3235,7 +3241,14 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       }
     },
   });
-  const things = createHomeThings({ monotonicMs, sensors: sensed, warn });
+  const power = createHomePower({
+    ...{ things: () => things, monotonicMs, warn, store: runtime.store.asPort().repositories.homeHistory },
+    recorder: async () => {
+      const { createHomeRecorder, joinedStretches } = await import("@tavi/sensors");
+      return { recorder: createHomeRecorder({ monotonicMs, quiet: METERS_QUIET }), joinedStretches };
+    },
+  });
+  const things: HomeThings = createHomeThings({ monotonicMs, sensors: sensed, onDrawn: power.drawn, warn });
   const adding = createThingAdding(warn);
   const matter = createMatterWays({
     ...{ dataDirectory: runtime.dataDirectory, things, warn },
@@ -3279,7 +3292,7 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       changed.bySentence += 1;
     },
   });
-  homeThings.set(runtime, { things, sensed, adding, matter, quick, changed });
+  homeThings.set(runtime, { things, sensed, adding, matter, quick, power, changed });
   reportThings(runtime, async () => await reportOf(things, matter));
   for (const provider of providers) things.attach(provider);
   const close = (): void => {
@@ -3291,7 +3304,11 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
   things.onChange(() => {
     const home = wholeHomes.get(runtime);
     if (home === undefined || asDescribed(home, things.described) === home) return;
-    void changeHome(homeChangeOf(runtime, workspaceId, "device"), (now) => (now === undefined ? now : asDescribed(now, things.described)))
+    void changeHome(
+      homeChangeOf(runtime, workspaceId, "device"),
+      (now) => (now === undefined ? now : asDescribed(now, things.described)),
+      describedMoves,
+    )
       .then(async () => await refreshSensorSources(runtime, state))
       .catch((error: unknown) => runtime.logger.warn("what a thing can do could not be written down", { error: errorMessage(error) }));
   });
@@ -3301,8 +3318,12 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
       changed[by === "model" ? "byModel" : "bySentence"] += 1;
     },
     deviceOf: async (context) => await deviceOfTurn(runtime, context),
+    power: async (home) => await powerNow(runtime, workspaceId, home),
   });
 }
+/** What the home draws and drew, by the days of its own time zone. */
+const powerNow = async (runtime: TaviRuntime, workspaceId: string, home: Home | undefined): Promise<ThingsPower> =>
+  await homeThingsOf(runtime).power.report(workspaceId, home, await deviceReader(runtime).zoneOf(workspaceId));
 /** The device whose own chat a turn is of, or whose chat it is a worker of. */
 async function deviceOfTurn(runtime: TaviRuntime, { chatTaskId, runId }: InvocationContext): Promise<string | undefined> {
   const chat = await runtime.store.asPort().repositories.tasks.get(chatTaskId ?? runId);
@@ -3337,7 +3358,7 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   if (on && home !== undefined) namedHomes.set(runtime, home);
   else namedHomes.delete(runtime);
   // Before anything is read, so that the first reading is written down too.
-  await homeHistoryOf(runtime).named(workspaceId, home, on);
+  await homeHistoryOf(runtime).named(workspaceId, readingsKept(home), on);
   await startSensorSources(runtime, on ? (settings.sensorSources ?? {}) : {}, {
     home,
     now: () => new Date(runtime.clock.now()),
@@ -3346,6 +3367,7 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
     onNoted: (isAlarm) => sensorNotedOn(runtime, workspaceId, isAlarm),
   });
   const open = homeThings.get(runtime);
+  await open?.power.renew(workspaceId, settings.home);
   open?.sensed.renew(on, new Set((settings.home?.things ?? []).map(({ id }) => id)));
   await open?.matter.renew(settings.home);
   homeScreensOf(runtime).named(workspaceId, on ? home : undefined);
@@ -6162,10 +6184,12 @@ async function dispatchCommand(
         {
           ...homeThingsOf(runtime),
           home: async () => (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.home,
-          changeHome: async (edit) => {
-            await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), edit);
+          changeHome: async (edit, moved) => {
+            await changeHome(homeChangeOf(runtime, state.target.workspaceId, actorOf(caller)), edit, moved);
             await refreshSensorSources(runtime, state);
           },
+          power: async (home) => await powerNow(runtime, state.target.workspaceId, home),
+          savePower: async () => await homeThingsOf(runtime).power.save(),
           by: `${caller.via} ${actorOf(caller)}`,
           checks: firstFailing,
           wifi: createKeptWifi(() => createDoorSecretStore(runtime.dataDirectory)),

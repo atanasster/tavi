@@ -264,3 +264,57 @@ describe("a name that is there already", () => {
     expect(await ask({ action: "set", thing: "ceiling light", trait: "level", value: 40 })).toMatchObject({ ok: false });
   });
 });
+
+describe("what a meter drew", () => {
+  const meter = (id: string, more: Partial<Home["things"][number]> = {}): Home["things"][number] => ({
+    ...{
+      id,
+      kind: "plug",
+      name: id.slice(-1),
+      room: "Hall",
+      has: [
+        { part: "2", is: "power" },
+        { part: "2", is: "energy" },
+      ],
+    },
+    ...more,
+  });
+  const homeOf = (...things: Home["things"]): Home => ({ rooms: [{ id: "r1", name: "Hall" }], things });
+
+  it("is remembered once somebody says so, of what measures alone", async () => {
+    const { ask, home, result } = await house(homeOf(meter("ha:sensor.a")));
+    await result({ action: "change", id: "ha:sensor.a", remember: "year" });
+    expect(home.now.things[0]).toMatchObject({ remember: "year", name: "a", room: "Hall" });
+    await result({ action: "change", id: "ha:sensor.a", name: "washer" });
+    expect(home.now.things[0]).toMatchObject({ remember: "year", name: "washer" });
+    await result({ action: "change", id: "ha:sensor.a", remember: null });
+    expect(home.now.things[0]).not.toHaveProperty("remember");
+    for (const what of [{ remember: "month" }, { whole: true }] as const)
+      expect(await ask({ action: "change", id: "fake:home/1", room: "Hall", ...what })).toMatchObject({
+        ok: false,
+        error: { i18n: { key: "error.home.noMeter" } },
+      });
+  });
+
+  it("is of the whole home by one of them: the next that is said to be takes that from it", async () => {
+    const { home, result } = await house(homeOf(meter("ha:sensor.a", { whole: true }), meter("ha:sensor.b")));
+    await result({ action: "change", id: "ha:sensor.b", whole: true });
+    expect(home.now.things.map(({ whole }) => whole)).toEqual([undefined, true]);
+    await result({ action: "change", id: "ha:sensor.b", whole: null });
+    expect(home.now.things.map(({ whole }) => whole)).toEqual([undefined, undefined]);
+  });
+
+  it("goes on as that of the one that takes its place", async () => {
+    const old = "fake:home/7";
+    const { home, kept, moved, result } = await house(homeOf(meter(old, { remember: "year" })));
+    await result({ action: "add", code: CODE });
+    await vi.waitFor(async () => expect(await result({ action: "adding" })).toMatchObject({ how: "done" }));
+    await result({ action: "replace", id: old, by: "fake:home/5" });
+    expect(home.now.things).toMatchObject([{ id: "fake:home/5", name: "7", room: "Hall", remember: "year" }]);
+    // What was heard of the old one so far was written down before it went.
+    expect(kept.saved).toBe(0);
+    expect(moved).toEqual(
+      (["power", "energy"] as const).map((is) => ({ from: { sensor: `${old}/2`, is }, to: { sensor: "fake:home/5/2", is } })),
+    );
+  });
+});

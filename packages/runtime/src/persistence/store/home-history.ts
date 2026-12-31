@@ -7,11 +7,12 @@ import {
   type HomeHistoryBatch,
   type HomeHistoryKeep,
   type HomeHistoryKept,
+  type HomeHistoryKind,
   type HomeHistoryKnown,
+  type HomeHistoryMove,
   type HomeHistoryOf,
   type HomeHistoryStep,
   type HomeHistoryStretch,
-  type HomeReadingKind,
 } from "@tavi/contracts";
 
 import { noteErasure } from "../erasure.js";
@@ -27,6 +28,7 @@ interface SeriesRow {
   readonly longest_ms: number;
   readonly second_ms: number;
   readonly followed_ms: number;
+  readonly counter: number | null;
 }
 
 const DAY_S = 86_400;
@@ -51,6 +53,27 @@ export function forgetHomeHistory(db: Database, workspaceId: string, but: readon
       db.prepare("DELETE FROM tavi_home_stretches WHERE series = ? AND step = ?").run(row.series, HOME_HISTORY_HOUR_S);
       db.prepare("UPDATE tavi_home_series SET keep = ? WHERE series = ?").run(keep, row.series);
     }
+  }
+}
+
+/**
+ * What was remembered of one thing goes on as another's, which took its place. What was written of that one until then goes: the
+ * two would be of the same time. Its counter is another. Inside a transaction.
+ */
+export function moveHomeHistory(db: Database, workspaceId: string, moves: readonly HomeHistoryMove[]): void {
+  const seriesOf = db.prepare("SELECT series FROM tavi_home_series WHERE workspace_id = ? AND sensor = ? AND kind = ?");
+  for (const { from, to } of moves) {
+    if (seriesOf.get(workspaceId, from.sensor, from.is) === undefined) continue;
+    if (seriesOf.get(workspaceId, to.sensor, to.is) !== undefined) {
+      noteErasure(db);
+      db.prepare("DELETE FROM tavi_home_series WHERE workspace_id = ? AND sensor = ? AND kind = ?").run(workspaceId, to.sensor, to.is);
+    }
+    db.prepare("UPDATE tavi_home_series SET sensor = ?, counter = NULL WHERE workspace_id = ? AND sensor = ? AND kind = ?").run(
+      to.sensor,
+      workspaceId,
+      from.sensor,
+      from.is,
+    );
   }
 }
 
@@ -79,9 +102,10 @@ export class SqliteHomeHistoryRepository implements HomeHistoryRepositoryPort {
       const now = [...this.#series(workspaceId)].filter(([key]) => wanted.has(key));
       return now.map(([, row]) => ({
         sensor: row.sensor,
-        is: row.kind as HomeReadingKind,
+        is: row.kind as HomeHistoryKind,
         until: row.until,
         habit: { longestMs: row.longest_ms, secondMs: row.second_ms, followedMs: row.followed_ms },
+        ...(row.counter === null ? {} : { counter: row.counter }),
       }));
     });
   }
@@ -91,7 +115,9 @@ export class SqliteHomeHistoryRepository implements HomeHistoryRepositoryPort {
       const db = this.#db();
       const all = this.#series(workspaceId);
       const there = db.prepare("SELECT at, low, mean, high, covered FROM tavi_home_stretches WHERE series = ? AND step = ? AND at = ?");
-      const written = db.prepare("UPDATE tavi_home_series SET until = ?, longest_ms = ?, second_ms = ?, followed_ms = ? WHERE series = ?");
+      const written = db.prepare(
+        "UPDATE tavi_home_series SET until = ?, longest_ms = ?, second_ms = ?, followed_ms = ?, counter = ? WHERE series = ?",
+      );
       for (const batch of batches) {
         const row = all.get(keyOf(batch));
         if (row === undefined) continue;
@@ -100,7 +126,7 @@ export class SqliteHomeHistoryRepository implements HomeHistoryRepositoryPort {
           this.#put(row.series, HOME_HISTORY_STEP_S, held === undefined ? stretch : joinedStretch(held, stretch, HOME_HISTORY_STEP_S));
         }
         const { longestMs, secondMs, followedMs } = batch.habit;
-        written.run(batch.until, Math.round(longestMs), Math.round(secondMs), Math.round(followedMs), row.series);
+        written.run(batch.until, Math.round(longestMs), Math.round(secondMs), Math.round(followedMs), batch.counter ?? null, row.series);
         const [first] = batch.stretches;
         const last = batch.stretches.at(-1);
         if ((row.keep as HomeHistoryKeep) === "year" && first !== undefined && last !== undefined)

@@ -6,10 +6,17 @@ import {
   brightnessOf,
   deafIn,
   HOME_NAME_MAX,
+  isMetered,
   PLUG_HOLDS,
+  rememberedOf,
   staysTogether,
+  sumsTogether,
   thingLines,
   titleOfThing,
+  usedSaid,
+  wattsOf,
+  wattsSaid,
+  type HomeHistoryKeep,
   type PlugHolds,
   type ThingLine,
   type ThingsBlinked,
@@ -18,18 +25,70 @@ import {
   type ThingsRemoved,
   type ThingsSet,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
-import { useSetting } from "../../hooks/use-setting.js";
-import { translateCore, translateNow, useT } from "../../lib/i18n.js";
+import { ASKED, useSetting } from "../../hooks/use-setting.js";
+import { translateCore, translateNow, useLocale, useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure, Notice } from "../../ui/Parts.js";
-import { ActionRow, ChoiceRow, SliderRow, TextRow } from "../../ui/SettingRow.js";
+import { ActionRow, ChoiceRow, SliderRow, SwitchRow, TextRow, ValueRow } from "../../ui/SettingRow.js";
 import { Choices } from "./Choices.js";
+import { usePower } from "./HomePower.js";
 import { BRINGS_OTHERS, LET_GO_WAIT_MS, takenOut, type AskThings } from "./use-things.js";
 
-type Asking = "replace" | "remove" | undefined;
+type Change = (what: Omit<Extract<ThingsPayload, { readonly action: "change" }>, "action" | "id">) => Promise<Outcome<unknown>>;
+
+/** What one draws and drew, for how long that is remembered, and of a meter whether it is the whole home's. */
+function ThingPower({
+  line,
+  change,
+  onForget,
+}: {
+  readonly line: ThingLine;
+  readonly change: Change;
+  /** What is remembered of it would be deleted, all of it or what is older than a month: that is asked first. */
+  readonly onForget: (remember: Forgetting) => void;
+}) {
+  const locale = useLocale();
+  const { first, all } = line;
+  const power = usePower(all);
+  const watts = wattsOf(line);
+  const sum = sumsTogether(power.data?.things.filter(({ id }) => all.some((one) => one.id === id)) ?? []);
+  const used = sum === undefined ? undefined : usedSaid(sum, translateCore, locale);
+  const remember = useSetting<string>(rememberedOf(line) ?? "", async (next) => {
+    if (next === "" || (next === "month" && all.some((one) => one.remember === "year"))) {
+      onForget(next === "" ? "all" : "older");
+      return ASKED;
+    }
+    return await change({ remember: next as HomeHistoryKeep });
+  });
+  const whole = useSetting(first.whole === true, async (next) => await change({ whole: next ? true : null }));
+  return (
+    <>
+      <ValueRow
+        label={translateCore("things.power.title")}
+        {...definedOnly({ help: used, value: watts === undefined ? undefined : wattsSaid(watts, locale) })}
+      />
+      <ChoiceRow
+        label={translateCore("things.power.remember")}
+        setting={remember}
+        {...(remember.value === "" ? {} : { help: translateCore("things.power.noAbout") })}
+      >
+        <option value="year">{translateCore("things.power.year")}</option>
+        <option value="month">{translateCore("things.power.month")}</option>
+        <option value="">{translateCore("things.power.no")}</option>
+      </ChoiceRow>
+      {first.kind === "meter" && all.length === 1 ? (
+        <SwitchRow label={translateCore("things.power.whole")} help={translateCore("things.power.wholeAbout")} setting={whole} />
+      ) : null}
+    </>
+  );
+}
+
+type Forgetting = "all" | "older";
+type Asking = "replace" | "remove" | Forgetting | undefined;
 
 /** One light or plug, or the several that are one: its name, its room, what it holds, and taking it out or putting a new one in its place. */
 export function OneThing({
@@ -58,7 +117,7 @@ export function OneThing({
   /** It came with others, and it was said that they go with it. */
   const [bringsOthers, setBringsOthers] = useState(false);
   /** Says the same of each of them, one after the other: they stay one. */
-  const change = async (what: Omit<Extract<ThingsPayload, { readonly action: "change" }>, "action" | "id">): Promise<Outcome<unknown>> => {
+  const change: Change = async (what) => {
     const areOne = staysTogether(all, what);
     let last: Outcome<ThingsList> | undefined;
     for (const [at, { id }] of all.entries()) {
@@ -123,6 +182,22 @@ export function OneThing({
         <Failure message={problem} />
       </Confirm>
     );
+  if (asking === "all" || asking === "older")
+    return (
+      <Confirm
+        title={translateCore("things.power.forgetTitle")}
+        message={translateCore("things.power.noAbout")}
+        action={translateCore("things.power.forget")}
+        onClose={() => ask(undefined)}
+        onConfirm={async () => {
+          const answer = await change({ remember: asking === "all" ? null : "month" });
+          if (!answer.ok) setProblem(answer.message);
+          return answer.ok;
+        }}
+      >
+        <Failure message={problem} />
+      </Confirm>
+    );
   if (asking === "replace")
     return (
       <Modal title={translateCore("things.list.replace")} busy={busy} onClose={() => ask(undefined)}>
@@ -177,6 +252,7 @@ export function OneThing({
             ))}
           </ChoiceRow>
         ) : null}
+        {all.every(isMetered) ? <ThingPower line={line} change={change} onForget={ask} /> : null}
         <ActionRow
           label={translateCore("things.list.blink")}
           {...(note === undefined ? {} : { help: note })}

@@ -5,6 +5,7 @@ import {
   brightnessOf,
   canSwitch,
   deafIn,
+  isMetered,
   isOnNow,
   thingLines,
   thingsByRoom,
@@ -24,6 +25,7 @@ import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow, SwitchRow } from "../../ui/SettingRow.js";
 import { lazyModule } from "../../ui/lazy-module.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
+import { HomePower } from "./HomePower.js";
 import { useThings, type AskThings } from "./use-things.js";
 
 const addThing = lazyModule(() => import("./AddThing.js").then((module) => module.AddThing));
@@ -96,6 +98,7 @@ export function HomeThings({ say }: { readonly say: (note: string) => void }) {
           ))}
         </SettingGroup>
       ))}
+      {things.some(isMetered) ? <HomePower things={things} /> : null}
       {open?.what === "add" || open?.what === "place" ? (
         <ViewBoundary resetKey="add-thing" what="panel" onRetry={addThing.retry}>
           <addThing.Route

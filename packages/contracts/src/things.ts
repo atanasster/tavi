@@ -56,6 +56,11 @@ export const THING_TRAITS = {
 export type ThingTrait = keyof typeof THING_TRAITS;
 export const THING_TRAIT_NAMES = Object.keys(THING_TRAITS) as readonly ThingTrait[];
 export const isThingTrait = (name: string): name is ThingTrait => Object.hasOwn(THING_TRAITS, name);
+/** What a meter says: how much is drawn now, and a counter of all that was ever drawn. */
+export const METER_TRAITS = ["power", "energy"] as const satisfies readonly ThingTrait[];
+export type MeterTrait = (typeof METER_TRAITS)[number];
+export const isMeterTrait = (name: string): name is MeterTrait => (METER_TRAITS as readonly string[]).includes(name);
+
 /** Those that can be set. */
 export const SET_TRAITS = ["onOff", "level", "colorTemp", "color"] as const satisfies readonly ThingTrait[];
 export type SetTrait = (typeof SET_TRAITS)[number];

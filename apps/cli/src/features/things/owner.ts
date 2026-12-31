@@ -88,6 +88,8 @@ export interface ThingSensors {
 export interface HomeThingsOptions {
   readonly monotonicMs: () => number;
   readonly sensors?: ThingSensors;
+  /** Hears of each figure that a meter says. */
+  readonly onDrawn?: (id: string, part: string) => void;
   readonly warn: (message: string, fields: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -120,7 +122,7 @@ export const isColored = (color: ThingValue<"color"> | undefined): boolean => co
 const keyOf = (part: string, trait: ThingTrait): string => `${trait} ${part}`;
 const placeOf = ({ id, part, trait }: Pick<ThingChange, "id" | "part" | "trait">): string => `${id} ${keyOf(part, trait)}`;
 
-export function createHomeThings({ monotonicMs, sensors, warn }: HomeThingsOptions): HomeThings {
+export function createHomeThings({ monotonicMs, sensors, onDrawn, warn }: HomeThingsOptions): HomeThings {
   const attached = new Map<string, Attached>();
   const known = new Map<string, Known>();
   const waiting = new Map<string, Waiting>();
@@ -207,6 +209,7 @@ export function createHomeThings({ monotonicMs, sensors, warn }: HomeThingsOptio
           if (its === undefined) return;
           isIn(id, "there");
           its.said.set(keyOf(part, trait), { value, atMs: monotonicMs() - ageMs });
+          if (trait === "power") onDrawn?.(id, part);
           const waits = waiting.get(placeOf({ id, part, trait: trait as SetTrait }));
           if (waits !== undefined && isSameValue(trait, waits.change.value as typeof value, value)) waits.end("done");
         }),

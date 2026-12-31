@@ -515,3 +515,94 @@ it("getting started offers the same window, and goes on once there is a light", 
     expect(view.querySelector("dialog h2")?.textContent).toBe("Is it new?");
   });
 });
+
+describe("what the home draws", () => {
+  const METER = [
+    { part: "1", trait: "onOff" as const, value: true },
+    { part: "1", trait: "power" as const, value: 800 },
+  ];
+  const DAYS = [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.25].map((kWh, at) => ({ day: `2026-12-${String(at + 8).padStart(2, "0")}`, kWh }));
+  const USED = { watts: 800, today: 1.25, usual: 0.9, days: DAYS };
+
+  it("is asked about once one that measures has its place, and never kept unasked", async () => {
+    for (const [answer, remember] of [
+      ["Yes, for a year", "year"],
+      ["No", undefined],
+    ] as const) {
+      const one = await page({ comes: [thing("p", { kind: "plug", isNew: true, has: METER })] });
+      await addNew(one);
+      await pass();
+      await one.inDialog("Yes, this one");
+      await one.type("room", "Hall");
+      await one.inDialog("Next");
+      await one.choose("A heater");
+      expect(one.dialog().textContent).toContain("Remember its power?");
+      await one.choose(answer);
+      expect(one.title()).toBe("It is yours");
+      expect(one.state.things[0]?.remember).toBe(remember);
+    }
+  });
+
+  it("stands under the rooms, by the home and each of them", async () => {
+    const one = await page({
+      things: [thing("p", { kind: "plug", name: "Kettle", room: "Kitchen", has: METER })],
+      power: { places: [], home: USED, rooms: [{ room: "Kitchen", ...USED }], things: [] },
+    });
+    expect(one.view.textContent).toContain("The whole home");
+    expect(one.view.textContent).toContain("1.25\u00a0kWh today, by now it is usually 0.9\u00a0kWh. 4.25\u00a0kWh in seven days");
+    expect((await page({ things: [thing("a", { name: "Lamp", room: "Hall" })] })).view.textContent).not.toContain("The whole home");
+  });
+
+  it("is said of one of them, which may stand for the whole home and be forgotten", async () => {
+    const one = await page({
+      things: [thing("m", { kind: "meter", name: "Main", room: "Hall", has: [{ part: "", trait: "power", value: 800 }] })],
+      power: { places: [], rooms: [], things: [{ id: "m", name: "Main", watts: 800, days: [], isLearning: true }] },
+    });
+    await clickSettled(one.view.querySelector('button[aria-label="More for Main"]'));
+    await one.press("Open Main");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(one.view.querySelector("dialog")?.textContent).toContain("Still learning what it uses");
+    });
+    await pick(one.dialog().querySelector(".select-trigger"), "month");
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "m", remember: "month" });
+    await clickSettled(one.switchOf("It measures the whole home"));
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "m", whole: true });
+    // What would be deleted is asked about first.
+    await pick(one.dialog().querySelector(".select-trigger"), "");
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "m", whole: true });
+    expect(one.title()).toBe("Delete what is remembered of it?");
+    await one.inDialog("Cancel");
+    expect(one.state.things[0]?.remember).toBe("month");
+    await pick(one.dialog().querySelector(".select-trigger"), "");
+    await one.inDialog("Delete");
+    expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "m", remember: null });
+  });
+
+  it("is one sum of several that are one, and a month in place of a year is asked about", async () => {
+    const both = ["a", "b"].map((id) =>
+      thing(id, { kind: "meter", name: "Rack", room: "Hall", has: METER, ...(id === "a" ? { remember: "year" as const } : {}) }),
+    );
+    const one = await page({
+      things: both,
+      power: {
+        ...{ places: [], rooms: [] },
+        things: [
+          { id: "a", name: "Rack", ...USED },
+          { id: "b", name: "Rack", watts: 5, days: [], unremembered: 1 },
+        ],
+      },
+    });
+    await clickSettled(one.view.querySelector('button[aria-label="More for Rack"]'));
+    await one.press("Open Rack");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(one.dialog().textContent).toContain("in seven days · without 1 that is not remembered");
+    });
+    expect(one.dialog().querySelector(".select-trigger")?.textContent).toBe("No");
+    await pick(one.dialog().querySelector(".select-trigger"), "month");
+    expect(one.title()).toBe("Delete what is remembered of it?");
+    await one.inDialog("Delete");
+    expect(one.state.things.map(({ remember }) => remember)).toEqual(["month", "month"]);
+  });
+});

@@ -1393,6 +1393,13 @@ END`);
       db.exec("ALTER TABLE tavi_devices ADD COLUMN keeps_faults TEXT NOT NULL DEFAULT 'month'");
     },
   },
+  {
+    // What a counter said when it was written last, in milliwatt-hours: NULL of a reading, and until one is heard.
+    id: "0067_home_counter",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_home_series ADD COLUMN counter INTEGER");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

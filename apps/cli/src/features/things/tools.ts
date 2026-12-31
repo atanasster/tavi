@@ -1,9 +1,12 @@
 import {
+  isMeter,
   TaviError,
   zodIssues,
   type CallAssessment,
+  type Home,
   type InvocationContext,
   type TaviErrorCode,
+  type ThingsPower,
   type ToolOfferContext,
 } from "@tavi/contracts";
 import type { ToolRegistry } from "@tavi/runtime";
@@ -15,22 +18,24 @@ import {
   careOfAll,
   changedBy,
   meantBy,
+  PowerSchema,
   refusal,
   SetSchema,
   shownAs,
   ThingsSchema,
   toldEnds,
+  toldPower,
   toldThings,
   type ThingsAsker,
   type ThingsAsking,
 } from "./asking.js";
-import { FIRST_CALL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "./ids.js";
+import { FIRST_CALL_ID, THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "./ids.js";
 import { thingsOf } from "./meant.js";
 import type { HomeThings } from "./owner.js";
 
 /**
- * `home.things` and `home.set`: a chat reads and changes the lights, plugs and switches of a home, whoever made them. How
- * careful each change is is decided here for every call, and not by what a prompt says.
+ * `home.things`, `home.set` and `home.power`: a chat reads and changes the lights, plugs and switches of a home, whoever made
+ * them, and says what they draw. How careful each change is is decided here for every call, and not by what a prompt says.
  */
 
 export interface ThingsToolDependencies {
@@ -40,6 +45,8 @@ export interface ThingsToolDependencies {
   /** Hears of each change that is told: by the model's call, or by one that a plain sentence made (`quick.ts`). */
   readonly onSet?: (by: "model" | "sentence") => void;
   readonly deviceOf: (context: InvocationContext) => Promise<string | undefined>;
+  /** What the home draws and drew. */
+  readonly power: (home: Home) => Promise<ThingsPower>;
 }
 
 /** So many chats are remembered between the step they are offered the tools in and its calls. */
@@ -49,29 +56,30 @@ const refused = (code: TaviErrorCode, message: string): TaviError => new TaviErr
 /** Whose change it is: another person's, or another chat's, is not theirs to undo. */
 const byOf = ({ chatTaskId, runId, principalId }: InvocationContext): string => changedBy(principalId, chatTaskId ?? runId);
 
-export function registerThingsTools(registry: ToolRegistry, { things, asker, onSet, deviceOf }: ThingsToolDependencies): void {
+export function registerThingsTools(registry: ToolRegistry, { things, asker, onSet, deviceOf, power }: ThingsToolDependencies): void {
   /** Who asked last in each chat, for the calls of that step to be judged by. */
   const askers = new Map<string, ThingsAsker>();
   // Never in a group: what is on says who is in.
-  const offered = async ({
+  const askerIn = async ({
     workspaceId,
     principalId,
     taskId: chat,
     deviceId,
     forDeviceId,
     memoryReach,
-  }: ToolOfferContext): Promise<boolean> => {
-    if (memoryReach === "chat-only" || principalId === undefined || chat === undefined) return false;
+  }: ToolOfferContext): Promise<ThingsAsker | undefined> => {
+    if (memoryReach === "chat-only" || principalId === undefined || chat === undefined) return undefined;
     const one = await asker({ workspaceId, principalId, deviceId: forDeviceId ?? deviceId });
     askers.delete(chat);
-    if (one === undefined || thingsOf(one.home).length === 0) return false;
+    if (one === undefined || thingsOf(one.home).length === 0) return undefined;
     askers.set(chat, one);
     for (const oldest of askers.keys()) {
       if (askers.size <= ASKERS_MAX) break;
       askers.delete(oldest);
     }
-    return true;
+    return one;
   };
+  const offered = async (context: ToolOfferContext): Promise<boolean> => (await askerIn(context)) !== undefined;
 
   const assess = (input: unknown, context: InvocationContext): CallAssessment => {
     const one = askers.get(context.runId);
@@ -98,6 +106,30 @@ export function registerThingsTools(registry: ToolRegistry, { things, asker, onS
       const parsed = ThingsSchema.safeParse(input);
       if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
       const told = toldThings(things, await askerNow(context), parsed.data);
+      if ("wrong" in told) throw refused("NOT_FOUND", String(told["wrong"]));
+      return told;
+    },
+  });
+
+  registry.register({
+    id: THINGS_POWER_TOOL_ID,
+    sink: "none",
+    version: "1.0.0",
+    description:
+      'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?".',
+    effect: "read-only",
+    requiredPermissions: ["tools.invoke"],
+    inputSchema: PowerSchema,
+    offered: async (context) => {
+      const one = await askerIn(context);
+      return one !== undefined && one.tellsPower && one.home.things.some(isMeter);
+    },
+    handler: async ({ input, context }) => {
+      const parsed = PowerSchema.safeParse(input);
+      if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_POWER_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
+      const { home, tellsPower } = await askerNow(context);
+      if (!tellsPower) throw refused("NOT_AUTHORIZED", "what the home draws says when somebody is in, and is not told here");
+      const told = toldPower(home, await power(home), parsed.data);
       if ("wrong" in told) throw refused("NOT_FOUND", String(told["wrong"]));
       return told;
     },

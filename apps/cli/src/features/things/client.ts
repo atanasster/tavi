@@ -1,5 +1,8 @@
 import {
   areFirstHeld,
+  weekOf,
+  type PowerSum,
+  type ThingsPower,
   englishOf,
   textRef,
   type ThingAddFail,
@@ -69,6 +72,34 @@ function printList({ things, down, changed }: ThingsList, io: CliIo): void {
     io.stdout(`Changed from chats and boards since Tavi started: ${String(bySentence)} at once, ${String(byModel)} by the model.\n`);
 }
 
+/** `412 W now; 3.2 kWh today, 2.9 by now on an ordinary day; 21.4 kWh in seven days`. */
+function sumWords({ watts, today, usual, days, isLearning, isWorkedOut }: PowerSum): string {
+  const said = [
+    ...(watts === undefined ? [] : [`${String(watts)} W now`]),
+    ...(today === undefined
+      ? []
+      : [
+          `${isWorkedOut === true ? "about " : ""}${today.toFixed(2)} kWh today${usual === undefined ? "" : `, ${usual.toFixed(2)} by now on an ordinary day`}`,
+        ]),
+    ...(days.length === 0 || isLearning === true ? [] : [`${weekOf({ days }).toFixed(1)} kWh in seven days`]),
+    ...(isLearning === true ? ["still learning"] : []),
+  ];
+  return said.length === 0 ? "says nothing yet" : said.join("; ");
+}
+function printPower({ home, rooms, things }: ThingsPower, room: string | undefined, io: CliIo): void {
+  if (home === undefined) return io.stdout("Nothing in your home measures what it draws.\n");
+  if (room === undefined) io.stdout(`${home.isWhole === true ? "The whole home, by its own meter" : "All of them"}: ${sumWords(home)}\n`);
+  if (room !== undefined && !rooms.some((one) => one.room === room))
+    return io.stdout(`Nothing in ${terminalText(room)} measures what it draws.\n`);
+  for (const one of rooms) {
+    if (room !== undefined && one.room !== room) continue;
+    io.stdout(`${one.room === undefined ? "In no room" : terminalText(one.room)}: ${sumWords(one)}\n`);
+    for (const thing of things)
+      if (thing.room === one.room && thing.whole !== true) io.stdout(`  ${terminalText(thing.name)}: ${sumWords(thing)}\n`);
+  }
+  if (home.unremembered !== undefined) io.stdout("Some are not remembered: tavi home place <id> --remember year\n");
+}
+
 const END_WORDS = {
   done: "done",
   unanswered: "did not answer",
@@ -101,17 +132,19 @@ function payloadOf({
   value,
   name,
   holds,
+  remember,
+  whole,
   withOthers,
   together,
   url,
 }: HomeCliOptions): ThingsPayload {
-  if (action === "undo" || action === "find" || action === "forget-wifi") return { action };
+  if (action === "undo" || action === "power" || action === "find" || action === "forget-wifi") return { action };
   if (action === "check") return { action: "checks" };
   if (action === "replace") return { action, id: thing, by: url ?? "" };
   if (action === "blink") return { action, id: thing };
   if (action === "remove") return { action, id: thing, ...definedOnly({ withOthers }) };
   if (action === "server") return { action, name: thing, url: url ?? null };
-  if (action === "place") return { action: "change", id: thing, ...definedOnly({ name, room, holds, together }) };
+  if (action === "place") return { action: "change", id: thing, ...definedOnly({ name, room, holds, remember, whole, together }) };
   if (trait === undefined || value === undefined) return { action: "list" };
   return { action: "set", trait, value, ...definedOnly({ thing: thing === "" ? undefined : thing, room, kind }) };
 }
@@ -224,7 +257,7 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
   if (action === "add") return await addThing(options, io);
   return await runFamily(dataDirectory, "things", io, {
     label: `tavi home ${action}`,
-    mutates: !["list", "check", "find", "blink"].includes(action),
+    mutates: !["list", "power", "check", "find", "blink"].includes(action),
     ...(["check", "find", "remove", "replace"].includes(action) ? { timeoutMs: ADD_BEGINS_WITHIN_MS } : {}),
     build: () => payloadOf(options),
     render: (result) => {
@@ -238,6 +271,22 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
         else if (action === "find") printFound(result as ThingsFound, io);
         else if (action !== "blink") printRemoved(result as ThingsRemoved, action === "replace", io);
         else io.stdout((result as ThingsBlinked).blinks ? "It blinks now.\n" : "It cannot show which one it is.\n");
+        return EXIT.ok;
+      }
+      if (action === "power") {
+        const power = result as ThingsPower;
+        if (format === "json") emitJson(io, power);
+        else {
+          const meant =
+            room === undefined || room === "all"
+              ? undefined
+              : roomCalled({ rooms: power.places.map((one, at) => ({ id: `r${String(at + 1)}`, ...one })) }, room);
+          if (meant !== undefined && "wrong" in meant) {
+            io.stderr(`tavi home: ${terminalText(englishOf(textRef(meant.key, meant.params)))}\n`);
+            return EXIT.usage;
+          }
+          printPower(power, meant?.name, io);
+        }
         return EXIT.ok;
       }
       if (!["list", "place", "server", "forget-wifi"].includes(action)) {

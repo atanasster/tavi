@@ -114,10 +114,10 @@ export function listOf(things: HomeThings, home: Home | undefined, changed: Thin
     down: things.ways().flatMap(({ by, isDown }) => (isDown ? [by] : [])),
     things: [
       ...(home === undefined ? [] : thingsOf(home)).map((thing): ThingNow => {
-        const { id, kind, name, foreign, room, holds, has } = thing;
+        const { id, kind, name, foreign, room, holds, remember, whole, has } = thing;
         return {
           ...{ id, kind, state: things.state(id) },
-          ...definedOnly({ name, foreign, room, holds, maker: things.described(id)?.maker }),
+          ...definedOnly({ name, foreign, room, holds, remember, whole, maker: things.described(id)?.maker }),
           has: nowOf(
             id,
             has.flatMap(({ part = "", is, mireds }) => (isThingTrait(is) ? [{ part, trait: is, mireds }] : [])),

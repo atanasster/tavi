@@ -234,7 +234,9 @@ for you come first.
   on none. Close it while one is being added and that goes on; **See how it goes** opens it again.
   Below, each room has its lights and plugs with a switch, how bright they are and what they draw, and
   **All lights** where there are several. A line's menu opens one: its name, its room, what is
-  plugged in, **Blink it**, **Replace it with a new one** and **Remove**.
+  plugged in, **Blink it**, **Replace it with a new one** and **Remove**; and of one that measures, what
+  it used today and in seven days, and **Remember what it uses**
+  ([HOME.md](HOME.md#what-it-draws)). **Power**, under the rooms, says it of the whole home and by room.
 - **A device that asks to be added** is at the top of the page, and Settings has a dot for as
   long as it asks. It asks because somebody picked this Tavi on its screen
   ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)). The name is what it
