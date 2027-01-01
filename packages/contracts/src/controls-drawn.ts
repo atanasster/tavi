@@ -94,10 +94,16 @@ export async function lookedOfAll(
   return entries;
 }
 
-/** The controls of the home as they were read at one time: each entry as the owner showed it, and how each control was then, by `refKey`. */
+/**
+ * The controls of the home as they were read at one time: each entry as the owner showed it, and how each control was then, by
+ * `refKey`. `written`: the language of the owner's words and the time zone that the home's times are written in, where it
+ * said them. `at`: when it was read, by the clock of whoever read it; nothing that was never read has one.
+ */
 export interface ControlsSnapshot {
   readonly entries: readonly LookedEntry[];
   readonly now: ReadonlyMap<string, ControlNow>;
+  readonly written?: Catalogue["written"];
+  readonly at?: number;
 }
 export const NO_CONTROLS: ControlsSnapshot = { entries: [], now: new Map() };
 export const controlsOf = ({ entries, now }: ControlsSnapshot): ControlsRead => ({ entries, now: (ref) => now.get(refKey(ref)) });
@@ -107,12 +113,14 @@ export const controlsOf = ({ entries, now }: ControlsSnapshot): ControlsRead => 
  * its own for what a board says and is set to. `look` and `read` ask the owner, and throw where it refuses.
  */
 export async function readThingControls(
-  look: () => Promise<Pick<Catalogue, "entries">>,
+  look: () => Promise<Pick<Catalogue, "entries" | "written">>,
   read: (refs: readonly CapabilityRef[]) => Promise<Pick<CatalogueRead, "now">>,
 ): Promise<ControlsSnapshot> {
-  const entries = (await look()).entries.filter(({ is }) => is !== "device");
+  const looked = await look();
+  const entries = looked.entries.filter(({ is }) => is !== "device");
   const refs = entries.flatMap(({ views }) => views.map(({ ref }) => ref));
-  return { entries, now: await nowOfAll(refs, read) };
+  const now = await nowOfAll(refs, read);
+  return { entries, now, at: Date.now(), ...definedOnly({ written: looked.written }) };
 }
 
 /** The entry of one line of a list: the thing's own, or that of the several `ids` that are one to say. */

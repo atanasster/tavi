@@ -162,6 +162,21 @@ describe("the catalogue of a home that is played", () => {
     expect((await now(0))[0]).toEqual({ value: 3_330, state: "there" });
   });
 
+  it("has a lamp's white between the ends that its list says, as a home that is not played has it", () => {
+    const white = (kelvin?: [number, number]) => {
+      const lamp = light("lamp", {
+        has: [has("onOff", true), { ...has("colorTemp", 3_330), ...(kelvin === undefined ? {} : { kelvin }) }],
+      });
+      const view = lookedOfThings({ rooms: [], things: [lamp] })[0]?.views.find(({ ref }) => ref.name === "colorTemp");
+      return view === undefined ? undefined : [drawnAs(view, { value: 3_330 }), view.min, view.max];
+    };
+    // Whichever end the list says first.
+    expect(white([2_000, 5_000])).toEqual(["level", 2_000, 5_000]);
+    expect(white([5_000, 2_000])).toEqual(["level", 2_000, 5_000]);
+    // One whose ends nobody knows is a figure, which is typed.
+    expect(white()).toEqual(["figure", undefined, undefined]);
+  });
+
   it("sets one by the request that an owner would make of it, and says how it is after that", async () => {
     const { played, asked, read } = home();
     const { entries } = await read();
@@ -274,8 +289,9 @@ describe("what a list draws of a control", () => {
     if (lamp === undefined) throw new Error("the played home has no lamp");
     const board = { ...lamp, id: "device:d1", is: "device" as const };
     const asked: number[] = [];
+    const written = { locale: "en" as const, zone: "Europe/Sofia" };
     const read = await readThingControls(
-      async () => ({ entries: [board, ...entries] }),
+      async () => ({ entries: [board, ...entries], written }),
       async (refs) => {
         asked.push(refs.length);
         return { now: refs.map(({ entry }) => ({ value: entry })) };
@@ -285,6 +301,9 @@ describe("what a list draws of a control", () => {
     expect(asked).toEqual([entries.flatMap(({ views }) => views).length]);
     const [first] = lamp.views;
     expect(first === undefined ? undefined : controlsOf(read).now(first.ref)).toEqual({ value: "lamp" });
+    // In whose words it is written, in which time zone its times are, and when it was read, goes with what was read.
+    expect(read.written).toEqual(written);
+    expect(Math.abs((read.at ?? 0) - Date.now())).toBeLessThan(5_000);
   });
 
   it("asks for many days with as few requests as take them all, and has a day of those alone that have one", async () => {

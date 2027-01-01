@@ -31,6 +31,7 @@ import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { HOME_HISTORY_STEP_S } from "./home-history.js";
 import type { ThingNow, ThingsList, ThingsSet } from "./things-ipc.js";
+import { keptOf } from "./things.js";
 import { definedOnly } from "./util.js";
 
 /** The rooms and things of a home as its `things` list shows them. */
@@ -58,6 +59,13 @@ export interface PlayedHome {
   readonly words?: { readonly core: CanvasCoreT; readonly locale: Locale; readonly zone: string } | undefined;
 }
 
+/**
+ * The ends of a white as a home keeps them, where the list says between which kelvin it goes: the most kelvin are the fewest
+ * mireds. With them its white is an amount between two ends, as it is in a home that is not played.
+ */
+const miredsOf = ({ kelvin }: Pick<ThingNow["has"][number], "kelvin">): { readonly mireds?: [number, number] } =>
+  kelvin === undefined ? {} : { mireds: [keptOf("colorTemp", Math.max(...kelvin)), keptOf("colorTemp", Math.min(...kelvin))] };
+
 /** All that a played home has, each entry with its controls and why whoever looks may not set one. */
 export function lookedOfThings({ rooms, things }: PlayedList, isMember = false): readonly LookedEntry[] {
   const home = {
@@ -65,7 +73,7 @@ export function lookedOfThings({ rooms, things }: PlayedList, isMember = false):
     things: things
       .filter(({ isNew }) => isNew !== true)
       .map(({ id, kind, name, foreign, room, holds, remember, has }) => ({
-        ...{ id, kind, has: has.map(({ part, trait }) => ({ part, is: trait })) },
+        ...{ id, kind, has: has.map((its) => ({ part: its.part, is: its.trait, ...miredsOf(its) })) },
         ...definedOnly({ name, foreign, room, holds, remember }),
       })),
   };
