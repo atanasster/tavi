@@ -253,8 +253,10 @@ export function ThingHead({
   const amount = rows.find(({ view, now }) => view.head === "amount" && now?.untold === undefined && now?.wanted === undefined);
   const stateOf = (): string | undefined => {
     if (out !== undefined) return out.reach ?? translateCore(`things.reach.${out.state}`);
-    // What was chosen stands in the switch, and the line under the head says what is in force.
-    const said = lead === undefined || lead.now?.wanted !== undefined ? undefined : saidOf(lead, locale);
+    // What was chosen stands in the switch, and the line under the head says what is in force. One that was read and that
+    // nobody has said is not off: the head says that it is not known, in the owner's words where it gave them.
+    const unsaid = lead?.now === undefined ? undefined : (lead.now.said ?? translateCore("control.unknown"));
+    const said = lead === undefined || lead.now?.wanted !== undefined ? undefined : (saidOf(lead, locale) ?? unsaid);
     const much = said !== undefined && lead?.now?.value === true && amount !== undefined ? saidOf(amount, locale) : undefined;
     const words = [...(said === undefined ? [] : [headWords(locale, said)]), ...[much, also].filter((one) => one !== undefined)];
     return words.length === 0 ? undefined : words.join(" · ");

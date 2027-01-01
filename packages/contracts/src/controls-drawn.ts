@@ -1,15 +1,18 @@
 import { CAPABILITIES_MAX, DAYS_AT_ONCE, READ_AT_ONCE, refKey, type CapabilityRef, type CatalogueEntry } from "./catalogue.js";
-import type {
-  Catalogue,
-  CatalogueDays,
-  CatalogueRead,
-  ControlDay,
-  ControlKind,
-  ControlNow,
-  ControlRefusal,
-  ControlView,
-  LookedEntry,
+import {
+  headWords,
+  type Catalogue,
+  type CatalogueDays,
+  type CatalogueRead,
+  type ControlDay,
+  type ControlKind,
+  type ControlNow,
+  type ControlRefusal,
+  type ControlView,
+  type LookedEntry,
 } from "./controls.js";
+import type { Locale } from "./i18n.js";
+import type { CanvasCoreT } from "./locales/core-canvas.js";
 import type { ThingLine } from "./things-view.js";
 import type { ThingKind } from "./things.js";
 import { definedOnly } from "./util.js";
@@ -202,12 +205,21 @@ export function wattsNow({ entries, now }: ControlsRead, ids: readonly string[])
 export interface LineNow {
   readonly switches: readonly LineView[];
   readonly isOn: boolean;
+  /** Whether any of what switches it has said how it is: one that nobody has said is not off, it is not known. */
+  readonly isSaid: boolean;
   /** What dims it. */
   readonly levels: readonly LineView[];
   /** As the first of them says it, where it does. */
   readonly brightness?: number;
   readonly watts?: number;
 }
+/** Whether a line is on, in the words of a list: nothing of one that has no switch, and of one that nobody has said, that. */
+export const switchWords = (core: CanvasCoreT, locale: Locale, { switches, isOn, isSaid }: LineNow): string | undefined =>
+  switches.length === 0
+    ? undefined
+    : isSaid
+      ? core(isOn ? "things.list.on" : "things.list.off")
+      : headWords(locale, core("control.unknown"));
 export function lineNow(read: ControlsRead, { all }: Pick<ThingLine, "all">): LineNow {
   const ids = all.map(({ id }) => id);
   const switches = viewsOfLine(read.entries, ids, "onOff").filter(({ view }) => view.kind === "toggle");
@@ -217,6 +229,7 @@ export function lineNow(read: ControlsRead, { all }: Pick<ThingLine, "all">): Li
   return {
     switches,
     isOn: switches.some(({ view }) => read.now(view.ref)?.value === true),
+    isSaid: switches.some(({ view }) => read.now(view.ref)?.value !== undefined),
     levels,
     ...definedOnly({ brightness: typeof brightness === "number" ? brightness : undefined, watts: wattsNow(read, ids) }),
   };

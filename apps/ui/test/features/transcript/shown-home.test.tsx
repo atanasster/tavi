@@ -237,6 +237,13 @@ describe("what an answer was about of the home, with it", () => {
     }
   });
 
+  it("says in the head that nobody has said whether it is on, and not that it is off", async () => {
+    const unsaid = thing("fake:1", { name: "Floor lamp", room: "Hall", has: [{ part: "1", trait: "onOff" }] });
+    const { view, switchOf } = await chat({ things: [unsaid] });
+    expect(view.querySelector(".home-card-state")?.textContent).toBe("Not known");
+    expect(switchOf("Floor lamp: Switch")?.getAttribute("aria-checked")).toBe("false");
+  });
+
   it("leaves the line of a press at a row under that row", async () => {
     const lit = [
       { part: "1", trait: "onOff" as const, value: true },

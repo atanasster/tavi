@@ -148,6 +148,8 @@ export function FigureControl(props: ControlProps) {
         lengths === undefined ? pressLine(props, typed) : undefined,
       )}
       setting={typed}
+      // Its ends say the unit with them: with none, the figure would stand bare.
+      {...definedOnly({ unit: range === undefined ? unitWords(view.unit) : undefined })}
       // A phone's number keys have no minus.
       {...(view.min !== undefined && view.min >= 0 ? { inputMode: "decimal" } : {})}
       valid={(value) => figureTyped(value) !== undefined}

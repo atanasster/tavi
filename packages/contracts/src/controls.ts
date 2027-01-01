@@ -448,7 +448,7 @@ export function shownWords(
   locale: Locale,
   entries: readonly (Pick<CatalogueEntry, "id" | "name" | "is" | "types" | "room"> & { readonly views: readonly ControlView[] })[],
   shown: readonly Shown[],
-  now?: readonly Pick<ControlNow, "value" | "stale" | "state" | "reach">[],
+  now?: readonly Pick<ControlNow, "value" | "stale" | "state" | "reach" | "idle">[],
 ): string {
   const byEntry = new Map<string, { readonly name: string | undefined; readonly its: ControlShown[]; reach?: string }>();
   shown.forEach(({ ref }, at) => {
@@ -459,12 +459,17 @@ export function shownWords(
     byEntry.set(entry.id, line);
     const told = now?.[at];
     // It does not answer: an entry is out of reach as a whole, whichever of its controls says so.
-    if (told?.state !== undefined && told.state !== "there") line.reach ??= told.reach ?? core(`things.reach.${told.state}`);
+    const isOut = told?.state !== undefined && told.state !== "there";
+    if (isOut) line.reach ??= told.reach ?? core(`things.reach.${told.state}`);
+    // What is not how the thing is now has no place in a line of how it is: the white that a lamp in a colour had, and
+    // the colour of a lamp in a white, which is none. Of one that does not answer it stays, so that the line says so.
+    if (!isOut && (told?.idle === true || (isColour(told?.value) && !isColoured(told?.value)))) return;
     const value = told?.stale === true ? undefined : told?.value;
     line.its.push(value === undefined ? { view } : { view, value });
   });
   return [...byEntry.values()]
     .map(({ name, its, reach }) => controlWords(core, locale, name, its, { values: now !== undefined, reach }))
+    .filter((words) => words !== "")
     .join(" · ");
 }
 

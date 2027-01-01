@@ -9,6 +9,7 @@ import {
   isRefused,
   lineNow,
   refKey,
+  switchWords,
   thingLines,
   thingsByRoom,
   titleOfThing,
@@ -256,7 +257,9 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
   const admin = useAdmin();
   const { first, all } = line;
   // Several that switch by themselves are each drawn, as the outlets of a strip are.
-  const { switches, isOn, levels, brightness, watts } = lineNow(controls, line);
+  const now = lineNow(controls, line);
+  const { switches, isOn, levels, brightness, watts } = now;
+  const said = switchWords(translateCore, locale, now);
   const toggle = switches[0]?.view;
   const level = levels[0]?.view;
   const title = titleOfThing(first, translateCore);
@@ -278,7 +281,7 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
   if (entry === undefined) {
     const about = isThere
       ? [
-          ...(toggle === undefined ? [] : [translateCore(isOn ? "things.list.on" : "things.list.off")]),
+          ...(said === undefined ? [] : [said]),
           ...(first.kind === "sensor" ? [translateCore("things.kind.sensor")] : []),
           ...(isOn && level !== undefined && brightness !== undefined ? [valueWords(translateCore, locale, level, brightness)] : []),
           ...several,

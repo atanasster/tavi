@@ -563,6 +563,18 @@ describe("the rooms, with their switches", () => {
     expect([isOn("Spare: Switch 1"), isOn("Spare: Switch 2")]).toEqual(["false", "true"]);
   });
 
+  it("says of a strip whose outlets nobody has said anything of that it is not known, and not that it is off", async () => {
+    const outlets = (value?: boolean) =>
+      ["1", "2"].map((part) => ({ part, trait: "onOff" as const, ...(value === undefined ? {} : { value }) }));
+    const strip = (id: string, name: string, value?: boolean) => thing(id, { kind: "plug", name, room: "Hall", has: outlets(value) });
+    const one = await page({ things: [strip("s", "Strip"), strip("t", "Other strip", false)] });
+    const about = (name: string) =>
+      [...one.view.querySelectorAll(".setting-row")]
+        .find((row) => row.querySelector(".setting-name")?.textContent === name)
+        ?.querySelector(".setting-help")?.textContent;
+    expect([about("Strip"), about("Other strip")]).toEqual(["Not known", "Off"]);
+  });
+
   it("says that what each has to switch could not be read, and draws no list without its switches", async () => {
     const one = await page({ things: HOME, noControls: "The home is not answering" });
     expect(one.view.querySelector('[role="alert"]')?.textContent).toContain("The home is not answering");

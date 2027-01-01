@@ -372,6 +372,7 @@ export function TextRow({
   disabled = false,
   valid = (value) => value !== "",
   long = false,
+  unit,
   details,
   ...words
 }: Words & {
@@ -386,6 +387,8 @@ export function TextRow({
   readonly valid?: (value: string) => boolean;
   /** A text too long for a field beside the words, such as a list: its field is under them, as wide as the row. */
   readonly long?: boolean;
+  /** What a typed figure is a figure of ("seconds"), beside its field: a bare figure says nothing of how much it is. */
+  readonly unit?: string;
   readonly details?: ReactNode;
 }) {
   const t = useT();
@@ -424,7 +427,8 @@ export function TextRow({
             autoComplete={autoComplete}
             maxLength={maxLength}
             inputMode={inputMode}
-            aria-describedby={ids.described}
+            // The unit is part of what the figure is: it is read with the field, as the words under the row are.
+            aria-describedby={[ids.described, unit === undefined ? undefined : `${ids.field}-unit`].filter(Boolean).join(" ") || undefined}
             aria-invalid={setting.error === undefined ? undefined : true}
             value={typed}
             disabled={disabled}
@@ -433,6 +437,11 @@ export function TextRow({
               if (setting.error !== undefined) setting.leave();
             }}
           />
+          {unit === undefined ? null : (
+            <span id={`${ids.field}-unit`} className="setting-unit">
+              {unit}
+            </span>
+          )}
           {changed || setting.saving ? (
             <>
               <Button type="submit" size="sm" variant="primary" disabled={disabled || setting.saving || !valid(next)}>

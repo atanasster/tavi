@@ -133,9 +133,23 @@ describe("a control of a home", () => {
     // One whose ends nobody knows is typed.
     const open = await shown(view({ name: "gain", sort: "set", type: "integer", min: 1, title: "Gain" }));
     expect(open.page.querySelector('input[type="range"]')).toBeNull();
+    expect(open.page.querySelector(".setting-unit")).toBeNull();
     await fill(open.page.querySelector("input"), "55");
     await clickSettled(open.page.querySelector('button[type="submit"]'));
     expect(open.sent).toEqual([55]);
+    // A bare figure says nothing of how much it is: its unit stands beside the field, where no ends say it.
+    const every = await shown(view({ name: "every", sort: "set", type: "integer", min: 1, unit: "s", title: "Reports every" }), {
+      value: 30,
+    });
+    expect(every.page.querySelector(".setting-unit")?.textContent).toBe("s");
+    // A reader of the screen is given it with the field.
+    const unit = every.page.querySelector(".setting-unit");
+    expect(every.page.querySelector("input")?.getAttribute("aria-describedby")?.split(" ")).toContain(unit?.id);
+    expect(unit?.id).not.toBe("");
+    const ended = await shown(view({ name: "wait", sort: "set", type: "number", min: 0.5, max: 2.5, unit: "V", title: "Level" }), {
+      value: 1,
+    });
+    expect(ended.page.querySelector(".setting-unit")).toBeNull();
     // An amount that is no whole number and has no step of its own is not a slider of two places.
     const part = await shown(view({ name: "mix", sort: "set", type: "number", min: 0, max: 1 }), { value: 0.35 });
     const fine = part.page.querySelector<HTMLInputElement>('input[type="range"]');

@@ -170,6 +170,13 @@
   min-width: 0;
 }
 
+/* What a typed figure is a figure of: beside its field, as quiet as a row's help. */
+.setting-unit {
+  flex: none;
+  color: hsl(var(--muted-foreground));
+  font-size: var(--text-meta);
+}
+
 /* A slider: the browser's own, of which the thumb alone is seen, over a track that is drawn here, since each browser
    draws its own and none a track in steps of colour. As tall as the least a pointer is promised. */
 .slider {
@@ -198,7 +205,8 @@
   cursor: default;
 }
 
-/* The track, behind the thumb: the line's own grey, with the part up to the amount filled. */
+/* The track, behind the thumb: the grey of a switch that is off, which is told from what is behind it by eyes that tell
+   little apart, with the part up to the amount filled. */
 .slider-track {
   position: absolute;
   inset-inline: 0;
@@ -206,7 +214,7 @@
   height: var(--size-slider-track);
   overflow: hidden;
   border-radius: var(--radius-xs);
-  background: var(--line);
+  background: hsl(var(--border));
 }
 
 /* A thumb's middle goes from half a thumb in to half a thumb from the end: the fill ends under it. */

@@ -223,6 +223,13 @@ describe("what a chat keeps of what a turn showed", () => {
       ),
     ).toBe("Light, Kitchen: няма връзка");
     expect(words([warm], [{ state: "gone" }])).toBe("Shed: taken out");
+    // What is not how it is now is left out: a white that a lamp in a colour had, and the colour of one in a white.
+    expect(words([on, dim], [{ value: true }, { value: 40, idle: true }])).toBe("Light, Kitchen: on");
+    expect(words([on, dim], [{ value: true }, { value: { hue: 0, saturation: 0 } }])).toBe("Light, Kitchen: on");
+    expect(words([dim], [{ value: 40, idle: true }])).toBe("");
+    // One that does not answer says so, whatever of it was shown.
+    expect(words([dim], [{ value: 40, state: "away", idle: true }])).toBe("Light, Kitchen: cannot be reached");
+    expect(words([dim], [{ value: { hue: 0, saturation: 0 }, state: "away" }])).toBe("Light, Kitchen: cannot be reached");
     // One that answers says how it is, and what they are is said the same of either.
     expect(
       words(

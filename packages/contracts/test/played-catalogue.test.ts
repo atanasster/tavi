@@ -17,6 +17,7 @@ import {
   entryOfRoom,
   isRefused,
   lineNow,
+  switchWords,
   daysOfAll,
   lookedOfAll,
   nowOfAll,
@@ -110,8 +111,9 @@ describe("the catalogue of a home that is played", () => {
   it("says how each is now: a thing as its list does, several that are one as those that answer", async () => {
     const { read, lines } = home();
     const controls = await read();
-    const [lamp, ceiling, strip, plug] = (await lines()).map((line) => lineNow(controls, line));
-    expect(lamp).toMatchObject({ isOn: true, brightness: 60 });
+    const allLines = await lines();
+    const [lamp, ceiling, strip, plug] = allLines.map((line) => lineNow(controls, line));
+    expect(lamp).toMatchObject({ isOn: true, isSaid: true, brightness: 60 });
     expect([lamp?.switches.length, lamp?.levels[0]?.view.kind, lamp?.switches[0]?.which, lamp?.watts]).toEqual([
       1,
       "level",
@@ -139,6 +141,14 @@ describe("the catalogue of a home that is played", () => {
       ["power", "2"],
     ]);
     expect([plug?.isOn, plug?.watts]).toEqual([false, undefined]);
+    // One outlet that said is enough for a strip to be said; a line of which nothing was said is not off.
+    expect([strip?.isSaid, plug?.isSaid]).toEqual([true, true]);
+    const [lampLine] = allLines;
+    if (lamp === undefined || plug === undefined || lampLine === undefined) throw new Error("the played home has a lamp and a plug");
+    const unsaid = lineNow({ entries: controls.entries, now: () => undefined }, lampLine);
+    expect([unsaid.switches.length, unsaid.isOn, unsaid.isSaid]).toEqual([1, false, false]);
+    expect([lamp, plug, unsaid].map((now) => switchWords(canvasCoreEnglish, "en", now))).toEqual(["On", "Off", "Not known"]);
+    expect(switchWords(canvasCoreEnglish, "en", { ...unsaid, switches: [] })).toBeUndefined();
     expect(wattsNow(controls, ["strip", "lamp"])).toBe(42);
     const gone: CapabilityRef = { entry: "nothing", sort: "set", name: "onOff" };
     expect(await playedCatalogue(home().played, { action: "read", refs: [gone] })).toEqual({ now: [{ untold: "gone" }] });
