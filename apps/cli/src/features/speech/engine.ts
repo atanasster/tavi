@@ -21,8 +21,8 @@ export type { Speech, SpeechLanguage, SpeechOptions, SpeechSetup } from "@tavi/s
 
 /** Where it runs. */
 export const speechRunsOn = (platform: NodeJS.Platform): boolean => platform === "darwin" || platform === "linux";
-export const SPEECH_PLATFORMS = "it runs on macOS and Linux only";
-export const SPEECH_ADD_ON_MISSING = "@tavi/speech is not installed (`tavi plugins install speech`)";
+const SPEECH_PLATFORMS = "it runs on macOS and Linux only";
+const SPEECH_ADD_ON_MISSING = "@tavi/speech is not installed (`tavi plugins install speech`)";
 
 /** The add-on, or why there is none here. */
 export async function loadSpeechAddOn(platform: NodeJS.Platform): Promise<SpeechAddOn | { readonly refused: string }> {

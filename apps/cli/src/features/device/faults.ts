@@ -96,7 +96,7 @@ interface State {
   readonly sinceMs?: number;
 }
 
-export const boardsOfDevice = ({ parts }: Pick<DeviceRecord, "parts">): readonly (string | null)[] =>
+const boardsOfDevice = ({ parts }: Pick<DeviceRecord, "parts">): readonly (string | null)[] =>
   parts.length === 0 ? [null] : parts.map(({ part }) => part);
 
 /** Whether a list is of a board that is still there, and came from that one and not from the one before it. */

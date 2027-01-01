@@ -1008,6 +1008,6 @@ summary.disclosure {
 .spoken-clip-player {
   display: block;
   width: 100%;
-  max-width: 28rem;
+  max-width: var(--width-player);
   margin-top: var(--space-2);
 }

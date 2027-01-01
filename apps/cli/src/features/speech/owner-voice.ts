@@ -31,13 +31,13 @@ const QUIET_MS = 60_000;
 const BOARD_RATE = 16_000;
 
 /** A voice that is set up: a language's own has no name. */
-export interface InstalledVoice {
+interface InstalledVoice {
   readonly lang: SpeechLanguage;
   readonly name?: string;
 }
 
 /** What was said. */
-export interface Said {
+interface Said {
   /** One clause after another. */
   readonly clauses: readonly Int16Array[];
   /** Their samples in a second: the voice's own. */
