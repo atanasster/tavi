@@ -466,6 +466,19 @@ describe("what a chat shows of the home", () => {
     expect(css).toMatch(/\.home-card-rows \.setting-idle > \.setting-slider > span:last-child,/);
   });
 
+  it("lays a chart's highest and lowest beside its plot, in the column of a card's values, and one line of words under both", () => {
+    const css = canvasCss();
+    const rule = (selector: RegExp): string => selector.exec(css)?.[1] ?? "";
+    const chart = rule(/\n\.day-chart \{([^}]*)\}/);
+    expect(chart).toContain("grid-template-columns: minmax(0, 1fr) var(--width-home-value)");
+    // Its table for readers of the screen is placed by it, and not by the page.
+    expect(chart).toContain("position: relative");
+    expect(rule(/\n\.day-chart-edge \{([^}]*)\}/)).toContain("justify-content: space-between");
+    expect(rule(/\n\.day-chart-hours \{([^}]*)\}/)).toContain("grid-column: 1;");
+    expect(rule(/\n\.day-chart-said \{([^}]*)\}/)).toContain("grid-column: 1 / -1");
+    expect(rule(/\n\.day-chart svg \{([^}]*)\}/)).toContain("height: var(--size-day-chart)");
+  });
+
   it("keeps the chat's way to its latest clear of a card's switches and sliders", () => {
     const jump = /\n\.runs > \.jump-latest \{([^}]*)\}/.exec(canvasCss())?.[1] ?? "";
     expect(jump).toContain("justify-content: flex-start");

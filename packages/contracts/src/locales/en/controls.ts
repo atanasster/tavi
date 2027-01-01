@@ -74,10 +74,17 @@ export const controls = {
   "control.did.set": "Set to {value} here, {time}",
   // The last 24 hours of a reading that the home remembers, drawn under it.
   "control.day.label": "{title}, the last 24 hours: from {low} to {high}",
-  "control.day.range": "Lowest {low} at {lowAt}, highest {high} at {highAt}",
+  // How much of the day a chart is of: all of it, or what the home has kept since it began to.
+  "control.day.whole": "The last 24 hours",
+  "control.day.since": "Kept since {at}",
   "control.day.at": "{value} at {at}",
   "control.day.between": "{value} at {at}, between {low} and {high}",
   "control.day.unread": "Its last 24 hours could not be read: {why}",
+  // The same as a table, for whoever does not see the chart.
+  "control.day.table.when": "When",
+  "control.day.table.mean": "Average",
+  "control.day.table.low": "Lowest",
+  "control.day.table.high": "Highest",
   // Why whoever looks may not set something, and why they are not told how it is.
   "control.cannot.admin": "Only an admin changes it",
   "control.cannot.device": "It is changed at the device alone",

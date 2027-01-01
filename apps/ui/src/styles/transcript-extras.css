@@ -386,6 +386,16 @@ div.chat-notice-summary {
   }
 }
 
+/* A chart: its plot with its highest and its lowest beside it, in the column that a card's values stand in; when it
+   begins and ends under the plot; and one line of words under both. Its table, which only a reader of the screen is
+   given, is placed by it. */
+.day-chart {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--width-home-value);
+  column-gap: var(--space-3);
+}
+
 .day-chart-plot {
   border-radius: var(--radius-sm);
   touch-action: pan-y;
@@ -429,10 +439,33 @@ div.chat-notice-summary {
   margin: 0;
 }
 
+.day-chart > :is(.day-chart-edge, .day-chart-hours) {
+  font-variant-numeric: tabular-nums;
+}
+
+.day-chart-edge {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* A reading that never moved has one line across the middle of its plot, and its one label beside that. */
+.day-chart-edge > :only-child {
+  margin-block: auto;
+}
+
 .day-chart-hours {
+  grid-column: 1;
   display: flex;
   justify-content: space-between;
-  font-variant-numeric: tabular-nums;
+  /* Clear of the ring that the plot has while the keys step through it. */
+  margin-top: var(--space-1);
+}
+
+.day-chart-said {
+  grid-column: 1 / -1;
 }
 
 
