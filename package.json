@@ -58,11 +58,11 @@
     "@types/better-sqlite3": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "ajv": "8.20.0",
+    "ajv": "8.21.0",
     "better-sqlite3": "catalog:",
     "jscpd": "catalog:",
     "knip": "catalog:",
-    "oxc-parser": "0.156.0",
+    "oxc-parser": "0.165.1",
     "turbo": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
