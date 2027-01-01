@@ -1,0 +1,4051 @@
+{
+ "sections": [
+  {
+   "id": "things",
+   "title": "A light and a plug",
+   "note": "As an answer about the living room's lamp and the kettle shows them.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "colorTemp"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "color"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "read",
+      "name": "power"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "read",
+      "name": "energy"
+     }
+    }
+   ]
+  },
+  {
+   "id": "reading",
+   "title": "One reading",
+   "note": "The smallest card there is.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "device:air/board",
+      "sort": "read",
+      "name": "temperature"
+     }
+    }
+   ]
+  },
+  {
+   "id": "board",
+   "title": "A board's own",
+   "note": "A state, one of several, a figure that is typed, a switch, an amount that nobody has said, and something that is only done.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "device:air/board",
+      "sort": "read",
+      "name": "temperature"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:air/board",
+      "sort": "read",
+      "name": "humidity"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "read",
+      "name": "door"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "fan_mode"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "report_every"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "night_light"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "volume"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "do",
+      "name": "water"
+     }
+    }
+   ]
+  },
+  {
+   "id": "held",
+   "title": "Not theirs to set, or to know",
+   "note": "As somebody who is no admin has them: one way only, an admin's, the device's own, unapproved firmware, and what is told to nobody or to admins.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/3",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/4",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/4",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "set",
+      "name": "pin"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "set",
+      "name": "report_every"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "read",
+      "name": "presence"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "read",
+      "name": "temperature"
+     }
+    }
+   ]
+  },
+  {
+   "id": "out",
+   "title": "Out of reach, and old",
+   "note": "A lamp that cannot be reached, a plug that does not answer, a reading that is too old to go by and one that nobody has said.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "colorTemp"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "color"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/6",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/6",
+      "sort": "read",
+      "name": "power"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:cellar/board",
+      "sort": "read",
+      "name": "temperature"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:cellar/board",
+      "sort": "read",
+      "name": "humidity"
+     }
+    }
+   ]
+  },
+  {
+   "id": "waits",
+   "title": "Chosen, and not in force yet",
+   "note": "A board that sleeps has not said what it made of what was chosen.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "device:porch",
+      "sort": "set",
+      "name": "report_every"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:porch",
+      "sort": "set",
+      "name": "brightness"
+     }
+    }
+   ]
+  },
+  {
+   "id": "gone",
+   "title": "Taken out since",
+   "note": "Two of the three things that the answer told of are in the home no more.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "read",
+      "name": "power"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/8",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/9",
+      "sort": "set",
+      "name": "onOff"
+     }
+    }
+   ]
+  },
+  {
+   "id": "unread",
+   "title": "A home that does not answer",
+   "note": "Nothing could be read.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "level"
+     }
+    }
+   ],
+   "fails": "read"
+  },
+  {
+   "id": "press",
+   "title": "A press",
+   "note": "Press each switch: the first takes its time, the second is refused, the third is not heard by its lamp.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/10",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/10",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/10",
+      "sort": "set",
+      "name": "color"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/11",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/11",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/11",
+      "sort": "set",
+      "name": "color"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/12",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/12",
+      "sort": "set",
+      "name": "level"
+     }
+    }
+   ]
+  },
+  {
+   "id": "charts",
+   "title": "A reading's last day",
+   "note": "Ten minutes kept, an hour kept, a whole day with two hours unheard, and something that comes on and goes off.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "device:new/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "day": true
+    },
+    {
+     "ref": {
+      "entry": "device:hour/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "day": true
+    },
+    {
+     "ref": {
+      "entry": "device:garden/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "day": true
+    },
+    {
+     "ref": {
+      "entry": "matter:home/13",
+      "sort": "read",
+      "name": "power"
+     },
+     "day": true
+    }
+   ]
+  },
+  {
+   "id": "day-unread",
+   "title": "A day that could not be read",
+   "note": "How it is now is shown all the same.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "device:garden/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "day": true
+    }
+   ],
+   "fails": "day"
+  },
+  {
+   "id": "many",
+   "title": "Five things, and more",
+   "note": "An answer about the whole home, which told of more than a card holds.",
+   "more": true,
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "read",
+      "name": "power"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:air/board",
+      "sort": "read",
+      "name": "temperature"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:air/board",
+      "sort": "read",
+      "name": "humidity"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/13",
+      "sort": "read",
+      "name": "power"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "read",
+      "name": "door"
+     }
+    }
+   ]
+  }
+ ],
+ "entries": [
+  {
+   "id": "matter:home/1",
+   "is": "thing",
+   "name": "Lamp",
+   "room": "Living room",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour"
+    }
+   ]
+  },
+  {
+   "id": "matter:home/2",
+   "is": "thing",
+   "name": "Kettle",
+   "room": "Kitchen",
+   "types": [
+    "plug"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "power",
+     "sort": "read",
+     "type": "number",
+     "unit": "W",
+     "remembered": true
+    },
+    {
+     "name": "energy",
+     "sort": "read",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "read",
+      "name": "power"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "W",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "read",
+      "name": "energy"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "device:air/board",
+   "is": "device",
+   "name": "Air sensor",
+   "room": "Living room",
+   "types": [
+    "TemperatureSensor",
+    "HumiditySensor"
+   ],
+   "capabilities": [
+    {
+     "name": "temperature",
+     "sort": "read",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "name": "humidity",
+     "sort": "read",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:air/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "device:air/board",
+      "sort": "read",
+      "name": "humidity"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "device:desk",
+   "is": "device",
+   "name": "Desk",
+   "types": [
+    "ContactSensor",
+    "Fan"
+   ],
+   "capabilities": [
+    {
+     "name": "door",
+     "sort": "read",
+     "type": "boolean",
+     "of": "door",
+     "called": "Back door"
+    },
+    {
+     "name": "fan_mode",
+     "sort": "set",
+     "type": "choice",
+     "title": "Fan",
+     "values": [
+      "low",
+      "medium",
+      "high"
+     ]
+    },
+    {
+     "name": "report_every",
+     "sort": "set",
+     "type": "integer",
+     "title": "Reports every",
+     "unit": "s",
+     "min": 1
+    },
+    {
+     "name": "night_light",
+     "sort": "set",
+     "type": "boolean",
+     "title": "Night light"
+    },
+    {
+     "name": "volume",
+     "sort": "set",
+     "type": "integer",
+     "title": "Volume",
+     "min": 0,
+     "max": 10,
+     "step": 1
+    },
+    {
+     "name": "water",
+     "sort": "do",
+     "title": "Water"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "read",
+      "name": "door"
+     },
+     "kind": "state",
+     "type": "boolean",
+     "of": "door",
+     "called": "Back door"
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "fan_mode"
+     },
+     "kind": "choice",
+     "type": "choice",
+     "title": "Fan",
+     "values": [
+      "low",
+      "medium",
+      "high"
+     ]
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "report_every"
+     },
+     "kind": "figure",
+     "type": "integer",
+     "title": "Reports every",
+     "unit": "s",
+     "min": 1
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "night_light"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "title": "Night light"
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "set",
+      "name": "volume"
+     },
+     "kind": "level",
+     "type": "integer",
+     "title": "Volume",
+     "min": 0,
+     "max": 10,
+     "step": 1
+    },
+    {
+     "ref": {
+      "entry": "device:desk",
+      "sort": "do",
+      "name": "water"
+     },
+     "kind": "command",
+     "title": "Water"
+    }
+   ]
+  },
+  {
+   "id": "matter:home/3",
+   "is": "thing",
+   "name": "Heater",
+   "room": "Hall",
+   "types": [
+    "plug"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/3",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "cannot": {
+      "why": "admin",
+      "only": "on"
+     }
+    }
+   ]
+  },
+  {
+   "id": "matter:home/4",
+   "is": "thing",
+   "name": "Porch light",
+   "room": "Hall",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/4",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "cannot": {
+      "why": "admin"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/4",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1,
+     "cannot": {
+      "why": "admin"
+     }
+    }
+   ]
+  },
+  {
+   "id": "device:hall",
+   "is": "device",
+   "name": "Hall sensor",
+   "room": "Hall",
+   "types": [
+    "TemperatureSensor",
+    "OccupancySensor"
+   ],
+   "capabilities": [
+    {
+     "name": "pin",
+     "sort": "set",
+     "type": "boolean",
+     "title": "Pin"
+    },
+    {
+     "name": "report_every",
+     "sort": "set",
+     "type": "integer",
+     "title": "Reports every",
+     "unit": "s",
+     "min": 1
+    },
+    {
+     "name": "presence",
+     "sort": "read",
+     "type": "boolean",
+     "of": "presence"
+    },
+    {
+     "name": "temperature",
+     "sort": "read",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "set",
+      "name": "pin"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "title": "Pin",
+     "cannot": {
+      "why": "device"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "set",
+      "name": "report_every"
+     },
+     "kind": "figure",
+     "type": "integer",
+     "title": "Reports every",
+     "unit": "s",
+     "min": 1,
+     "cannot": {
+      "why": "unapproved"
+     }
+    },
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "read",
+      "name": "presence"
+     },
+     "kind": "state",
+     "type": "boolean",
+     "of": "presence"
+    },
+    {
+     "ref": {
+      "entry": "device:hall",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "matter:home/5",
+   "is": "thing",
+   "name": "Attic lamp",
+   "room": "Attic",
+   "state": "down",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "ref": {
+      "entry": "matter:home/5",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour"
+    }
+   ]
+  },
+  {
+   "id": "matter:home/6",
+   "is": "thing",
+   "name": "Shed plug",
+   "room": "Garden",
+   "state": "away",
+   "types": [
+    "plug"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "power",
+     "sort": "read",
+     "type": "number",
+     "unit": "W",
+     "remembered": true
+    },
+    {
+     "name": "energy",
+     "sort": "read",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/6",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/6",
+      "sort": "read",
+      "name": "power"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "W",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "matter:home/6",
+      "sort": "read",
+      "name": "energy"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "device:cellar/board",
+   "is": "device",
+   "name": "Cellar sensor",
+   "room": "Cellar",
+   "types": [
+    "TemperatureSensor",
+    "HumiditySensor"
+   ],
+   "capabilities": [
+    {
+     "name": "temperature",
+     "sort": "read",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "name": "humidity",
+     "sort": "read",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:cellar/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "device:cellar/board",
+      "sort": "read",
+      "name": "humidity"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "device:porch",
+   "is": "device",
+   "name": "Porch board",
+   "room": "Porch",
+   "types": [
+    "Light"
+   ],
+   "capabilities": [
+    {
+     "name": "report_every",
+     "sort": "set",
+     "type": "integer",
+     "title": "Reports every",
+     "unit": "s",
+     "min": 1
+    },
+    {
+     "name": "brightness",
+     "sort": "set",
+     "type": "integer",
+     "title": "Brightness",
+     "unit": "%",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:porch",
+      "sort": "set",
+      "name": "report_every"
+     },
+     "kind": "figure",
+     "type": "integer",
+     "title": "Reports every",
+     "unit": "s",
+     "min": 1
+    },
+    {
+     "ref": {
+      "entry": "device:porch",
+      "sort": "set",
+      "name": "brightness"
+     },
+     "kind": "level",
+     "type": "integer",
+     "title": "Brightness",
+     "unit": "%",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   ]
+  },
+  {
+   "id": "matter:home/10",
+   "is": "thing",
+   "name": "Slow lamp",
+   "room": "Study",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/10",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/10",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "ref": {
+      "entry": "matter:home/10",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "ref": {
+      "entry": "matter:home/10",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour"
+    }
+   ]
+  },
+  {
+   "id": "matter:home/11",
+   "is": "thing",
+   "name": "Refusing lamp",
+   "room": "Study",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/11",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/11",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "ref": {
+      "entry": "matter:home/11",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "ref": {
+      "entry": "matter:home/11",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour"
+    }
+   ]
+  },
+  {
+   "id": "matter:home/12",
+   "is": "thing",
+   "name": "Deaf lamp",
+   "room": "Study",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/12",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/12",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "ref": {
+      "entry": "matter:home/12",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "ref": {
+      "entry": "matter:home/12",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour"
+    }
+   ]
+  },
+  {
+   "id": "device:new/board",
+   "is": "device",
+   "name": "New sensor",
+   "room": "Nursery",
+   "types": [
+    "TemperatureSensor",
+    "HumiditySensor"
+   ],
+   "capabilities": [
+    {
+     "name": "temperature",
+     "sort": "read",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "name": "humidity",
+     "sort": "read",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:new/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "device:new/board",
+      "sort": "read",
+      "name": "humidity"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "device:hour/board",
+   "is": "device",
+   "name": "Hour-old sensor",
+   "room": "Bedroom",
+   "types": [
+    "TemperatureSensor",
+    "HumiditySensor"
+   ],
+   "capabilities": [
+    {
+     "name": "temperature",
+     "sort": "read",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "name": "humidity",
+     "sort": "read",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:hour/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "device:hour/board",
+      "sort": "read",
+      "name": "humidity"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "device:garden/board",
+   "is": "device",
+   "name": "Garden sensor",
+   "room": "Garden",
+   "types": [
+    "TemperatureSensor",
+    "HumiditySensor"
+   ],
+   "capabilities": [
+    {
+     "name": "temperature",
+     "sort": "read",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "name": "humidity",
+     "sort": "read",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:garden/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "device:garden/board",
+      "sort": "read",
+      "name": "humidity"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ]
+  },
+  {
+   "id": "matter:home/13",
+   "is": "thing",
+   "name": "Fridge",
+   "room": "Kitchen",
+   "types": [
+    "plug"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "power",
+     "sort": "read",
+     "type": "number",
+     "unit": "W",
+     "remembered": true
+    },
+    {
+     "name": "energy",
+     "sort": "read",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/13",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/13",
+      "sort": "read",
+      "name": "power"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "W",
+     "remembered": true
+    },
+    {
+     "ref": {
+      "entry": "matter:home/13",
+      "sort": "read",
+      "name": "energy"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true
+    }
+   ]
+  }
+ ],
+ "now": [
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 40,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "now": {
+    "value": 3330,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "color"
+   },
+   "now": {
+    "value": {
+     "hue": 235,
+     "saturation": 100
+    },
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/2",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/2",
+    "sort": "read",
+    "name": "power"
+   },
+   "now": {
+    "value": 2000.4,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/2",
+    "sort": "read",
+    "name": "energy"
+   },
+   "now": {
+    "value": 0.23,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:air/board",
+    "sort": "read",
+    "name": "temperature"
+   },
+   "now": {
+    "value": 21.4,
+    "ageMs": 60000
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:air/board",
+    "sort": "read",
+    "name": "humidity"
+   },
+   "now": {
+    "value": 45,
+    "ageMs": 60000
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "read",
+    "name": "door"
+   },
+   "now": {
+    "value": true,
+    "sinceMs": 1500000
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "fan_mode"
+   },
+   "now": {
+    "value": "low"
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "report_every"
+   },
+   "now": {
+    "value": 30
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "night_light"
+   },
+   "now": {
+    "value": false
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "volume"
+   },
+   "now": {}
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "do",
+    "name": "water"
+   },
+   "now": {}
+  },
+  {
+   "ref": {
+    "entry": "matter:home/3",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": false,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/4",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/4",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 70,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:hall",
+    "sort": "set",
+    "name": "pin"
+   },
+   "now": {
+    "value": true
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:hall",
+    "sort": "set",
+    "name": "report_every"
+   },
+   "now": {
+    "value": 30
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:hall",
+    "sort": "read",
+    "name": "presence"
+   },
+   "now": {
+    "untold": "nobody"
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:hall",
+    "sort": "read",
+    "name": "temperature"
+   },
+   "now": {
+    "untold": "admin"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/5",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "down"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/5",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 40,
+    "state": "down"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/5",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "now": {
+    "value": 3330,
+    "state": "down"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/5",
+    "sort": "set",
+    "name": "color"
+   },
+   "now": {
+    "value": {
+     "hue": 235,
+     "saturation": 100
+    },
+    "state": "down"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/6",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": false,
+    "state": "away"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/6",
+    "sort": "read",
+    "name": "power"
+   },
+   "now": {
+    "value": 0,
+    "state": "away",
+    "stale": true
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/6",
+    "sort": "read",
+    "name": "energy"
+   },
+   "now": {
+    "value": 4.1,
+    "state": "away",
+    "stale": true
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:cellar/board",
+    "sort": "read",
+    "name": "temperature"
+   },
+   "now": {
+    "value": 12.5,
+    "ageMs": 10800000,
+    "stale": true
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:cellar/board",
+    "sort": "read",
+    "name": "humidity"
+   },
+   "now": {}
+  },
+  {
+   "ref": {
+    "entry": "device:porch",
+    "sort": "set",
+    "name": "report_every"
+   },
+   "now": {
+    "value": 30,
+    "wanted": 60,
+    "waits": true
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:porch",
+    "sort": "set",
+    "name": "brightness"
+   },
+   "now": {
+    "value": 40,
+    "wanted": 70
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/10",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/10",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 40,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/10",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "now": {
+    "value": 3330,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/10",
+    "sort": "set",
+    "name": "color"
+   },
+   "now": {
+    "value": {
+     "hue": 235,
+     "saturation": 100
+    },
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/11",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/11",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 40,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/11",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "now": {
+    "value": 3330,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/11",
+    "sort": "set",
+    "name": "color"
+   },
+   "now": {
+    "value": {
+     "hue": 235,
+     "saturation": 100
+    },
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/12",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/12",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 40,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/12",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "now": {
+    "value": 3330,
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/12",
+    "sort": "set",
+    "name": "color"
+   },
+   "now": {
+    "value": {
+     "hue": 235,
+     "saturation": 100
+    },
+    "state": "there"
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:new/board",
+    "sort": "read",
+    "name": "temperature"
+   },
+   "now": {
+    "value": 22.8,
+    "ageMs": 60000
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:hour/board",
+    "sort": "read",
+    "name": "temperature"
+   },
+   "now": {
+    "value": 20.9,
+    "ageMs": 60000
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:garden/board",
+    "sort": "read",
+    "name": "temperature"
+   },
+   "now": {
+    "value": 2.4,
+    "ageMs": 60000
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/13",
+    "sort": "read",
+    "name": "power"
+   },
+   "now": {
+    "value": 1.2,
+    "state": "there"
+   }
+  }
+ ],
+ "days": {
+  "from": 1780293600000,
+  "stepMs": 600000,
+  "of": [
+   {
+    "ref": {
+     "entry": "device:new/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "steps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     [
+      22.6,
+      22.8,
+      23.4
+     ]
+    ]
+   },
+   {
+    "ref": {
+     "entry": "device:hour/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "steps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     [
+      19.9,
+      20,
+      20.1
+     ],
+     [
+      20.1,
+      20.2,
+      20.3
+     ],
+     [
+      20.3,
+      20.4,
+      20.5
+     ],
+     [
+      20.4,
+      20.5,
+      20.6
+     ],
+     [
+      20.6,
+      20.7,
+      20.8
+     ],
+     [
+      20.8,
+      20.9,
+      21
+     ]
+    ]
+   },
+   {
+    "ref": {
+     "entry": "device:garden/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "steps": [
+     [
+      2.2,
+      2.5,
+      2.8
+     ],
+     [
+      2.4,
+      2.7,
+      3
+     ],
+     [
+      2.5,
+      2.8,
+      3.1
+     ],
+     [
+      2.6,
+      2.9,
+      3.2
+     ],
+     [
+      2.8,
+      3.1,
+      3.4
+     ],
+     [
+      3,
+      3.3,
+      3.6
+     ],
+     [
+      3.1,
+      3.4,
+      3.7
+     ],
+     [
+      3.3,
+      3.6,
+      3.9
+     ],
+     [
+      3.5,
+      3.8,
+      4.1
+     ],
+     [
+      3.8,
+      4.1,
+      4.4
+     ],
+     [
+      4,
+      4.3,
+      4.6
+     ],
+     [
+      4.2,
+      4.5,
+      4.8
+     ],
+     [
+      4.4,
+      4.7,
+      5
+     ],
+     [
+      4.7,
+      5,
+      5.3
+     ],
+     [
+      4.9,
+      5.2,
+      5.5
+     ],
+     [
+      5.2,
+      5.5,
+      5.8
+     ],
+     [
+      5.5,
+      5.8,
+      6.1
+     ],
+     [
+      5.7,
+      6,
+      6.3
+     ],
+     [
+      6,
+      6.3,
+      6.6
+     ],
+     [
+      6.3,
+      6.6,
+      6.9
+     ],
+     [
+      6.6,
+      6.9,
+      7.2
+     ],
+     [
+      6.9,
+      7.2,
+      7.5
+     ],
+     [
+      7.2,
+      7.5,
+      7.8
+     ],
+     [
+      7.5,
+      7.8,
+      8.1
+     ],
+     [
+      7.8,
+      8.1,
+      8.4
+     ],
+     [
+      8.1,
+      8.4,
+      8.7
+     ],
+     [
+      8.4,
+      8.7,
+      9
+     ],
+     [
+      8.7,
+      9,
+      9.3
+     ],
+     [
+      9,
+      9.3,
+      9.6
+     ],
+     [
+      9.3,
+      9.6,
+      9.9
+     ],
+     [
+      9.6,
+      9.9,
+      10.2
+     ],
+     [
+      9.9,
+      10.2,
+      10.5
+     ],
+     [
+      10.2,
+      10.5,
+      10.8
+     ],
+     [
+      10.5,
+      10.8,
+      11.1
+     ],
+     [
+      10.8,
+      11.1,
+      11.4
+     ],
+     [
+      11.1,
+      11.4,
+      11.7
+     ],
+     [
+      11.4,
+      11.7,
+      12
+     ],
+     [
+      11.7,
+      12,
+      12.3
+     ],
+     [
+      11.9,
+      12.2,
+      12.5
+     ],
+     [
+      12.2,
+      12.5,
+      12.8
+     ],
+     [
+      12.5,
+      12.8,
+      13.1
+     ],
+     [
+      12.7,
+      13,
+      13.3
+     ],
+     [
+      13,
+      13.3,
+      13.6
+     ],
+     [
+      13.2,
+      13.5,
+      13.8
+     ],
+     [
+      13.4,
+      13.7,
+      14
+     ],
+     [
+      13.6,
+      13.9,
+      14.2
+     ],
+     [
+      13.9,
+      14.2,
+      14.5
+     ],
+     [
+      14.1,
+      14.4,
+      14.7
+     ],
+     [
+      14.3,
+      14.6,
+      14.9
+     ],
+     [
+      14.4,
+      14.7,
+      15
+     ],
+     [
+      14.6,
+      14.9,
+      15.2
+     ],
+     [
+      14.8,
+      15.1,
+      15.4
+     ],
+     [
+      14.9,
+      15.2,
+      15.5
+     ],
+     [
+      15,
+      15.3,
+      15.6
+     ],
+     [
+      15.2,
+      15.5,
+      15.8
+     ],
+     [
+      15.3,
+      15.6,
+      15.9
+     ],
+     [
+      15.4,
+      15.7,
+      16
+     ],
+     [
+      15.5,
+      15.8,
+      16.1
+     ],
+     [
+      15.5,
+      15.8,
+      16.1
+     ],
+     [
+      15.6,
+      15.9,
+      16.2
+     ],
+     [
+      15.6,
+      15.9,
+      16.2
+     ],
+     [
+      15.7,
+      16,
+      16.3
+     ],
+     [
+      15.7,
+      16,
+      16.3
+     ],
+     [
+      15.7,
+      16,
+      16.3
+     ],
+     [
+      15.7,
+      16,
+      16.3
+     ],
+     [
+      15.7,
+      16,
+      16.3
+     ],
+     [
+      15.6,
+      15.9,
+      16.2
+     ],
+     [
+      15.6,
+      15.9,
+      16.2
+     ],
+     [
+      15.5,
+      15.8,
+      16.1
+     ],
+     [
+      15.5,
+      15.8,
+      16.1
+     ],
+     [
+      15.4,
+      15.7,
+      16
+     ],
+     [
+      15.3,
+      15.6,
+      15.9
+     ],
+     [
+      15.2,
+      15.5,
+      15.8
+     ],
+     [
+      15,
+      15.3,
+      15.6
+     ],
+     [
+      14.9,
+      15.2,
+      15.5
+     ],
+     [
+      14.8,
+      15.1,
+      15.4
+     ],
+     [
+      14.6,
+      14.9,
+      15.2
+     ],
+     [
+      14.4,
+      14.7,
+      15
+     ],
+     [
+      14.3,
+      14.6,
+      14.9
+     ],
+     [
+      14.1,
+      14.4,
+      14.7
+     ],
+     [
+      13.9,
+      14.2,
+      14.5
+     ],
+     [
+      13.6,
+      13.9,
+      14.2
+     ],
+     [
+      13.4,
+      13.7,
+      14
+     ],
+     [
+      13.2,
+      13.5,
+      13.8
+     ],
+     [
+      13,
+      13.3,
+      13.6
+     ],
+     [
+      12.7,
+      13,
+      13.3
+     ],
+     [
+      12.5,
+      12.8,
+      13.1
+     ],
+     [
+      12.2,
+      12.5,
+      12.8
+     ],
+     [
+      11.9,
+      12.2,
+      12.5
+     ],
+     [
+      11.7,
+      12,
+      12.3
+     ],
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     [
+      7.8,
+      8.1,
+      8.4
+     ],
+     [
+      7.5,
+      7.8,
+      8.1
+     ],
+     [
+      7.2,
+      7.5,
+      7.8
+     ],
+     [
+      6.9,
+      7.2,
+      7.5
+     ],
+     [
+      6.6,
+      6.9,
+      7.2
+     ],
+     [
+      6.3,
+      6.6,
+      6.9
+     ],
+     [
+      6,
+      6.3,
+      6.6
+     ],
+     [
+      5.7,
+      6,
+      6.3
+     ],
+     [
+      5.5,
+      5.8,
+      6.1
+     ],
+     [
+      5.2,
+      5.5,
+      5.8
+     ],
+     [
+      4.9,
+      5.2,
+      5.5
+     ],
+     [
+      4.7,
+      5,
+      5.3
+     ],
+     [
+      4.4,
+      4.7,
+      5
+     ],
+     [
+      4.2,
+      4.5,
+      4.8
+     ],
+     [
+      4,
+      4.3,
+      4.6
+     ],
+     [
+      3.8,
+      4.1,
+      4.4
+     ],
+     [
+      3.5,
+      3.8,
+      4.1
+     ],
+     [
+      3.3,
+      3.6,
+      3.9
+     ],
+     [
+      3.1,
+      3.4,
+      3.7
+     ],
+     [
+      3,
+      3.3,
+      3.6
+     ],
+     [
+      2.8,
+      3.1,
+      3.4
+     ],
+     [
+      2.6,
+      2.9,
+      3.2
+     ],
+     [
+      2.5,
+      2.8,
+      3.1
+     ],
+     [
+      2.4,
+      2.7,
+      3
+     ],
+     [
+      2.2,
+      2.5,
+      2.8
+     ],
+     [
+      2.1,
+      2.4,
+      2.7
+     ],
+     [
+      2,
+      2.3,
+      2.6
+     ],
+     [
+      1.9,
+      2.2,
+      2.5
+     ],
+     [
+      1.9,
+      2.2,
+      2.5
+     ],
+     [
+      1.8,
+      2.1,
+      2.4
+     ],
+     [
+      1.8,
+      2.1,
+      2.4
+     ],
+     [
+      1.7,
+      2,
+      2.3
+     ],
+     [
+      1.7,
+      2,
+      2.3
+     ],
+     [
+      1.7,
+      2,
+      2.3
+     ],
+     [
+      1.7,
+      2,
+      2.3
+     ],
+     [
+      1.7,
+      2,
+      2.3
+     ],
+     [
+      1.8,
+      2.1,
+      2.4
+     ],
+     [
+      1.8,
+      2.1,
+      2.4
+     ],
+     [
+      1.9,
+      2.2,
+      2.5
+     ],
+     [
+      1.9,
+      2.2,
+      2.5
+     ],
+     [
+      2,
+      2.3,
+      2.6
+     ],
+     [
+      2.1,
+      2.4,
+      2.7
+     ]
+    ]
+   },
+   {
+    "ref": {
+     "entry": "matter:home/13",
+     "sort": "read",
+     "name": "power"
+    },
+    "steps": [
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      80,
+      82.5,
+      85
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ],
+     [
+      1.1,
+      1.2,
+      1.3
+     ]
+    ]
+   }
+  ]
+ },
+ "does": {
+  "matter:home/10": "slow",
+  "matter:home/11": "refused",
+  "matter:home/12": "deaf",
+  "device:porch": "waits"
+ }
+}
