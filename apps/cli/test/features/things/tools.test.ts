@@ -1,4 +1,13 @@
-import { careOf, evaluateGate, type Home, type HomeThing, type InvocationContext, type ThingsPower, type ToolRule } from "@tavi/contracts";
+import {
+  careOf,
+  catalogueOf,
+  evaluateGate,
+  type Home,
+  type HomeThing,
+  type InvocationContext,
+  type ThingsPower,
+  type ToolRule,
+} from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
 import { fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +46,7 @@ async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
     things,
     asker: async () => ({ home: home.now, here: "Kitchen", isAdmin: true, tellsPower }),
     deviceOf: async () => undefined,
+    entries: async () => catalogueOf({ home: home.now, devices: [] }),
     power: async () => power.now,
     opensPower: async (_context, room) => {
       opened.push(room);

@@ -8,6 +8,7 @@ import {
   TaviError,
   zodIssues,
   type CallAssessment,
+  type CatalogueEntry,
   type InvocationContext,
   type PersistenceRepositories,
   type SettingLevel,
@@ -25,6 +26,7 @@ import { ruleIdOf } from "./call-tool.js";
 import { isTold, mayBeSet, takesOfSetting, takesValue, type SettingShape } from "./declared-settings.js";
 import { findReached, holderOfAsker, type DeviceReach, type ReachedDevice } from "./reach.js";
 import type { DeviceSettings, SettingChange, SettingEnd, StandingSetting } from "./settings.js";
+import { shownOfSet } from "./shown.js";
 
 /**
  * `devices.set`: a chat changes settings of one of the home's devices, up to eight together, all of them or none. What
@@ -142,9 +144,11 @@ export interface DeviceSetToolDependencies {
   readonly reach: DeviceReach;
   readonly settings: Pick<DeviceSettings, "want">;
   readonly rate: CallRate;
+  /** The catalogue as whoever's turn it is has it: what a change shows of the device beside the answer. */
+  readonly entries: (context: InvocationContext) => Promise<readonly CatalogueEntry[]>;
 }
 
-export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings, rate }: DeviceSetToolDependencies): void {
+export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings, rate, entries }: DeviceSetToolDependencies): void {
   /** What a person is shown of the call, and whether they are asked. */
   const assess = (input: unknown, context: InvocationContext): CallAssessment => {
     const t = cardWords(context);
@@ -209,8 +213,12 @@ export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings,
         throw refused("CONFLICT", `${handle} is another device since this was approved: call it again to ask`);
       const key = JSON.stringify([context.runId, context.turnStartedAt, callId, input]);
       rate({ deviceId: target.device.id, key, asked: approvedBy !== undefined });
+      // Read before anything is changed: a change that was made is not to end as unknown because this could not be read.
+      const theirs = await entries(context);
       const ends = await settings.want(target.device, changes);
       return {
+        // Each as it is now: one that was refused, or that the device has not taken yet, is no failure.
+        ...shownOfSet(theirs, target.device.id, changes),
         device: handle,
         settings: changes.map(({ id, board, value, one }, at) => {
           const end = ends[at] ?? { how: "unanswered" };

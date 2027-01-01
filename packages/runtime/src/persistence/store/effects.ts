@@ -8,6 +8,8 @@ import {
   type EffectRecord,
   type EffectState,
   type ContentLabel,
+  type Shown,
+  ToolShowsSchema,
   toolPrefixEnd,
 } from "@tavi/contracts";
 import type { StoreContext } from "./context.js";
@@ -24,9 +26,21 @@ interface EffectRow {
   state: string;
   receipt: string | null;
   label_json: string | null;
+  shows_json: string | null;
   error: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** What a stored result was about. What does not parse is shown as nothing: it only takes away. */
+function shownOf(json: string | null): { readonly shows?: readonly Shown[] } {
+  if (json === null) return {};
+  try {
+    const parsed = ToolShowsSchema.safeParse(JSON.parse(json));
+    return parsed.success && parsed.data.length > 0 ? { shows: parsed.data } : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -108,6 +122,7 @@ export class SqliteEffectRepository implements EffectRepositoryPort {
     readonly state: EffectState;
     readonly receipt?: unknown;
     readonly label?: ContentLabel;
+    readonly shows?: readonly Shown[];
     readonly error?: string;
     readonly now: () => string;
   }): void {
@@ -120,11 +135,14 @@ export class SqliteEffectRepository implements EffectRepositoryPort {
         throw new TaviError("CONFLICT", `Effect ${input.effectKey} is already ${existing.state} and cannot be re-resolved`);
       }
       this.#store.handle
-        .prepare("UPDATE tavi_effects SET state = ?, receipt = ?, label_json = ?, error = ?, updated_at = ? WHERE effect_key = ?")
+        .prepare(
+          "UPDATE tavi_effects SET state = ?, receipt = ?, label_json = ?, shows_json = ?, error = ?, updated_at = ? WHERE effect_key = ?",
+        )
         .run(
           input.state,
           input.receipt === undefined ? null : JSON.stringify(input.receipt),
           input.label === undefined ? null : JSON.stringify(input.label),
+          input.shows === undefined ? null : JSON.stringify(input.shows),
           input.error ?? null,
           input.now(),
           input.effectKey,
@@ -213,6 +231,7 @@ function toEffectRecord(row: EffectRow): EffectRecord {
     receipt: row.receipt === null ? null : (JSON.parse(row.receipt) as unknown),
     // A stored label that does not parse reads as untrusted from an unknown source: it only narrows.
     ...(row.label_json === null ? {} : { label: storedLabelOf(row.label_json) }),
+    ...shownOf(row.shows_json),
     error: row.error,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

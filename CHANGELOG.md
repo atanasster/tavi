@@ -60,6 +60,9 @@ change behaviour or stored data.
   ([All of it as one list](docs/HOME.md#all-of-it-as-one-list)). A page asks the same with the `catalogue` request. A device of a
   kind no code was written for is in it like any other.
 - **One outlet of a strip is switched alone**: `tavi home off strip --part 2`. Without `--part`, every outlet is switched, as before.
+- **A chat's tools say which things of the home an answer was about.** The `tool.completed` event of `home.things`, `home.set`,
+  `home.power`, `home.sensors`, `devices.read` and `devices.set` carries `shows`: references into `catalogue`, in the order the
+  answer told them, a room's group of lights before each light, and nothing of a call that failed. The model is not sent them.
 - **A page reads and sets anything in the home with one request.** `catalogue` gives each capability as a control of one of
   eight kinds, chosen from the form of its value alone, says how each is now (`read`) and sets one (`do`). It tells and does
   for whoever asks what the home's own pages do, and a refusal is the same one ([IPC.md](docs/IPC.md)).

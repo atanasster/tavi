@@ -1,5 +1,6 @@
 import type { ContentLabel } from "../content-label.js";
 import type { AsyncRepository } from "../persistence-types.js";
+import type { Shown } from "../shown.js";
 
 /**
  * Outcome of one external effect.
@@ -37,6 +38,8 @@ export interface EffectRecord {
    * effect resolved before labels, or without a result.
    */
   readonly label?: ContentLabel;
+  /** What of the home the result was about (`TOOL_SHOWS_KEY`), kept with the receipt so a replayed call shows what the first did. */
+  readonly shows?: readonly Shown[];
   readonly error: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -64,6 +67,8 @@ interface EffectRepositoryPortDefinition {
     readonly receipt?: unknown;
     /** The result's label, kept with the receipt (`EffectRecord.label`). */
     readonly label?: ContentLabel;
+    /** What of the home it was about (`EffectRecord.shows`). */
+    readonly shows?: readonly Shown[];
     readonly error?: string;
     readonly now: () => string;
   }): void;

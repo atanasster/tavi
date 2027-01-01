@@ -54,6 +54,7 @@ function home(can: readonly Permit[] = ["see"], settings: readonly StandingSetti
   registerDeviceSetTool(tools, {
     reach,
     rate: createCallRate(() => 0),
+    entries: async () => [],
     settings: {
       want: async (_device, changes) => {
         wanted.push(changes.map(({ board, id, value }) => ({ board, id, value })));

@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   NO_TURN_HOOKS,
   PLUGIN_BOUNDS,
+  TOOL_SHOWS_KEY,
   type InvocationContext,
   type ModEnvelope,
   type ModHookInput,
@@ -355,6 +356,27 @@ describe("tool.result hooks", () => {
     await dispatch(tools, "fixture.write", hooks, effects);
     const replayed = await dispatch(tools, "fixture.write", hooks, effects);
     expect(replayed.isError).toBe(true);
+  });
+
+  it("shows nothing of the home that a withheld result was about, the first time, in its receipt or on replay", async () => {
+    const shows = [{ ref: { entry: "fake:home/1", sort: "set" as const, name: "onOff" } }];
+    const said = () => ({ text: "x", [TOOL_SHOWS_KEY]: shows });
+    const own = { ...write, builtIn: true as const };
+    const effects = createInMemoryEffectRepository();
+    const told = await dispatch(registry(own, said, []), own.id, undefined, effects);
+    expect(told.shows).toEqual(shows);
+    const { turnHooks } = port({ result: () => ({ withhold: "Contains customer data." }) });
+    const hooks = { port: turnHooks, envelope, sensitive: false };
+    const kept = createInMemoryEffectRepository();
+    for (const _run of ["first", "replayed"]) {
+      const message = await dispatch(registry(own, said, []), own.id, hooks, kept);
+      expect(message.isError).toBe(true);
+      expect(message).not.toHaveProperty("shows");
+    }
+    expect((await kept.listForTask("task-1")).map((effect) => effect.shows)).toEqual([undefined]);
+    // A read has no receipt, and shows nothing of a withheld result either.
+    const readOnly = { ...read, builtIn: true as const };
+    expect(await dispatch(registry(readOnly, said, []), readOnly.id, hooks)).not.toHaveProperty("shows");
   });
 
   it("cuts an oversize output by bytes, not characters", async () => {

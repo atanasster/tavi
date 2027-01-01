@@ -493,7 +493,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
         // one that waits runs its step again, and finds what it did by them.
         stmt(
           db,
-          `UPDATE tavi_effects SET inputs = 'null', inputs_hash = ?, receipt = NULL, error = NULL
+          `UPDATE tavi_effects SET inputs = 'null', inputs_hash = ?, receipt = NULL, shows_json = NULL, error = NULL
           WHERE task_id = ? AND created_at < ? AND state IN ('accepted', 'rejected') AND EXISTS (
             SELECT 1 FROM tavi_admissions own JOIN tavi_admissions ended ON ended.task_id = own.task_id AND ended.created_at >= own.created_at
             WHERE own.admission_id = tavi_effects.admission_id AND own.task_id = tavi_effects.task_id

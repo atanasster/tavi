@@ -1,29 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { type DeclaredToolDefinition, type InvocationContext, TaviError, type ToolHandler, type ToolRegistryPort } from "@tavi/contracts";
+import {
+  type DeclaredToolDefinition,
+  type InvocationContext,
+  TaviError,
+  TOOL_SHOWS_KEY,
+  type ToolHandler,
+  type ToolRegistryPort,
+} from "@tavi/contracts";
 import { createInMemoryEffectRepository } from "@tavi/test-support/fakes";
 import { dispatchTool } from "@tavi/agent-host/workflow";
 
 const context: InvocationContext = { workspaceId: "ws1", principalId: "p1", runId: "root", caller: "test" };
 const access = { resolveWorkspace: () => ({ principalId: context.principalId }), missingPermissions: () => [] };
-const tool: DeclaredToolDefinition = {
+/** One of Tavi's own, as the registry marks what it was given at the start. */
+const tool: DeclaredToolDefinition & { readonly builtIn?: true } = {
   id: "devices.call",
   sink: "message",
   version: "1",
   description: "Do",
   effect: "read-only",
   requiredPermissions: [],
+  builtIn: true,
 };
 
-function dispatcher(handler: ToolHandler) {
+function dispatcher(handler: ToolHandler, declared: typeof tool = tool) {
   const effects = createInMemoryEffectRepository();
   const schema = z.looseObject({});
   const registry = {
     get: (id: string) =>
-      id === tool.id ? { ...tool, inputSchema: schema, inputJsonSchema: {}, modelName: "devices_call", handler } : undefined,
+      id === tool.id ? { ...declared, inputSchema: schema, inputJsonSchema: {}, modelName: "devices_call", handler } : undefined,
     inputSchemaOf: () => schema,
-    list: () => [tool],
+    list: () => [declared],
   } as unknown as ToolRegistryPort;
   const run = async (recorded: true | undefined, text = "Dinner") =>
     await dispatchTool(
@@ -50,6 +59,31 @@ describe("a call that a person let before", () => {
     expect((await run(true)).output).toEqual({ replayed: true, state: "accepted", receipt: { outcome: "done" } });
     expect(told).toEqual([["string", true]]);
     expect((await effects.listForTask("task-1")).map(({ state }) => state)).toEqual(["accepted"]);
+  });
+
+  it("shows again what it was about, which is in no output that a model reads", async () => {
+    const shows = [{ ref: { entry: "device:hall", sort: "set" as const, name: "volume" } }];
+    const { effects, run } = dispatcher(async () => ({ outcome: "done", [TOOL_SHOWS_KEY]: shows }));
+    const first = await run(true);
+    expect(first).toMatchObject({ output: { outcome: "done" }, shows });
+    const again = await run(true);
+    expect(again).toMatchObject({ output: { replayed: true, receipt: { outcome: "done" } }, shows });
+    expect((await effects.listForTask("task-1")).map((effect) => effect.shows)).toEqual([shows]);
+    // One that only reads has no ledger to keep it in, and shows it all the same.
+    expect(await run(undefined)).toMatchObject({ output: { outcome: "done" }, shows });
+    expect(JSON.stringify([first.output, again.output])).not.toContain(TOOL_SHOWS_KEY);
+  });
+
+  it("shows nothing that a tool which is not Tavi's own said it was about, and no model reads that either", async () => {
+    const shows = [{ ref: { entry: "device:hall", sort: "set" as const, name: "volume" } }];
+    const { builtIn: _builtIn, ...plugins } = tool;
+    const { effects, run } = dispatcher(async () => ({ outcome: "done", [TOOL_SHOWS_KEY]: shows }), plugins);
+    for (const recorded of [true, undefined, true] as const) {
+      const message = await run(recorded);
+      expect(message).not.toHaveProperty("shows");
+      expect(JSON.stringify(message.output)).not.toContain(TOOL_SHOWS_KEY);
+    }
+    expect((await effects.listForTask("task-1")).map((effect) => effect.shows)).toEqual([undefined]);
   });
 
   it("is not done again when nobody can say what came of it", async () => {

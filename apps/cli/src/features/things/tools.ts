@@ -3,6 +3,7 @@ import {
   TaviError,
   zodIssues,
   type CallAssessment,
+  type CatalogueEntry,
   type Home,
   type InvocationContext,
   type TaviErrorCode,
@@ -33,6 +34,7 @@ import {
 import { FIRST_CALL_ID, THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "./ids.js";
 import { roomCalled, thingsOf } from "./meant.js";
 import type { HomeThings } from "./owner.js";
+import { shownThings } from "./shown.js";
 
 /**
  * `home.things`, `home.set` and `home.power`: a chat reads and changes the lights, plugs and switches of a home, whoever made
@@ -46,6 +48,8 @@ export interface ThingsToolDependencies {
   /** Hears of each change that is told: by the model's call, or by one that a plain sentence made (`quick.ts`). */
   readonly onSet?: (by: "model" | "sentence") => void;
   readonly deviceOf: (context: InvocationContext) => Promise<string | undefined>;
+  /** The catalogue as whoever's turn it is has it: what a result may show of the home beside the answer. */
+  readonly entries: (context: InvocationContext) => Promise<readonly CatalogueEntry[]>;
   /** What the home draws and drew. */
   readonly power: (home: Home) => Promise<ThingsPower>;
   /** Opens the page of what the home draws, or a room of it, on the screen of the device whose own chat asks, and says which it opened. */
@@ -63,7 +67,7 @@ const byOf = ({ chatTaskId, runId, principalId }: InvocationContext): string => 
 
 export function registerThingsTools(
   registry: ToolRegistry,
-  { things, asker, onSet, deviceOf, power, opensPower, opensLights }: ThingsToolDependencies,
+  { things, asker, onSet, deviceOf, entries, power, opensPower, opensLights }: ThingsToolDependencies,
 ): void {
   /** Who asked last in each chat, for the calls of that step to be judged by. */
   const askers = new Map<string, ThingsAsker>();
@@ -114,8 +118,9 @@ export function registerThingsTools(
       const parsed = ThingsSchema.safeParse(input);
       if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
       const one = await askerNow(context);
-      const told = toldThings(things, one, parsed.data);
-      if ("wrong" in told) throw refused("NOT_FOUND", String(told["wrong"]));
+      const said = toldThings(things, one, parsed.data);
+      if ("wrong" in said) throw refused("NOT_FOUND", said.wrong);
+      const { told, of } = said;
       const { room, kind = "light", thing } = parsed.data;
       const place = room === undefined ? undefined : roomCalled(one.home, room);
       // Whoever says no room is shown the lights beside them, though they are told of all.
@@ -124,7 +129,8 @@ export function registerThingsTools(
           ? parsed.data.kind === "light" && one.here !== undefined
           : place !== undefined && !("wrong" in place) && place.name === one.here;
       const onScreenNow = isHere && kind === "light" && thing === undefined ? await opensLights?.(context) : undefined;
-      return { ...told, ...definedOnly({ onScreenNow }) };
+      const asked = of.map(({ id }) => ({ id }));
+      return { ...told, ...definedOnly({ onScreenNow }), ...shownThings(await entries(context), asked, one) };
     },
   });
 
@@ -146,14 +152,19 @@ export function registerThingsTools(
       if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_POWER_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
       const { home, tellsPower } = await askerNow(context);
       if (!tellsPower) throw refused("NOT_AUTHORIZED", "what the home draws says when somebody is in, and is not told here");
-      const told = toldPower(home, await power(home), parsed.data, cardWords(context)("things.power.rest"));
-      if ("wrong" in told) throw refused("NOT_FOUND", String(told["wrong"]));
+      const said = toldPower(home, await power(home), parsed.data, cardWords(context)("things.power.rest"));
+      if ("wrong" in said) throw refused("NOT_FOUND", said.wrong);
+      const { told, of } = said;
       const { room } = told;
       const isPage = parsed.data.thing === undefined;
       // It was read for a while: its page is not opened for somebody who did not wait.
       if (signal.aborted) throw refused("CANCELLED", `${THINGS_POWER_TOOL_ID} was cancelled`);
       const onScreenNow = isPage ? await opensPower?.(context, typeof room === "string" ? room : undefined) : undefined;
-      return { ...told, ...definedOnly({ onScreenNow }) };
+      // What each draws, and no switch of it, also for whoever is not shown what it draws: the answer told of the day and
+      // the week, so its day is drawn where that is kept.
+      const drawn = of.map(({ id }) => ({ id, capability: "power" }));
+      const shown = shownThings(await entries(context), drawn, { tellsPower, isDay: true, onlyNamed: true });
+      return { ...told, ...definedOnly({ onScreenNow }), ...shown };
     },
   });
 
@@ -190,11 +201,18 @@ export function registerThingsTools(
         );
       if (approvedBy !== undefined && approvedContentHash !== shownAs(meant))
         throw refused("CONFLICT", `${THINGS_SET_TOOL_ID}: that is other things since this was approved: call it again to ask`);
+      // Read before anything is changed: a change that was made is not to end as unknown because this could not be read.
+      const theirs = await entries(context);
       const isUndo = (input as { readonly undo?: unknown }).undo === true;
       if (isUndo) things.undone(byOf(context));
       onSet?.(callId?.startsWith(FIRST_CALL_ID) === true ? "sentence" : "model");
       const ends = await things.set(meant.changes, isUndo ? undefined : byOf(context));
-      return toldEnds(one.home, meant, ends);
+      // All that was asked about, as it is now: one that was left as it is, that cannot do it or did not answer is no failure.
+      const asked = [
+        ...meant.changes.map(({ id, trait, part }) => ({ id, capability: trait, part })),
+        ...[...meant.leftOut, ...meant.unable, ...meant.unknown].map(({ id }) => ({ id })),
+      ];
+      return { ...toldEnds(one.home, meant, ends), ...shownThings(theirs, asked, one) };
     },
   });
 }

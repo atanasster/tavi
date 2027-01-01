@@ -1,4 +1,11 @@
-import { DEVICES_READ_TOOL_ID, TaviError, zodIssues, type InvocationContext, type ToolOfferContext } from "@tavi/contracts";
+import {
+  DEVICES_READ_TOOL_ID,
+  TaviError,
+  zodIssues,
+  type CatalogueEntry,
+  type InvocationContext,
+  type ToolOfferContext,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder, type ToolRegistration, type ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
@@ -10,6 +17,7 @@ import { takesOfSetting } from "./declared-settings.js";
 import { toolForModel } from "./declared-tools.js";
 import { doesForChat } from "./does.js";
 import {
+  askedOfDevice,
   declaredBy,
   findReached,
   isAsked,
@@ -24,6 +32,7 @@ import {
   type ReachedDevice,
 } from "./reach.js";
 import { settable, toldSettings } from "./set-tool.js";
+import { shownOfRead } from "./shown.js";
 import type { StandingSetting } from "./settings.js";
 
 /**
@@ -110,6 +119,8 @@ export function registerReachTools(
     now: new Date(),
     timeZone: "UTC",
   }),
+  /** The catalogue as whoever's turn it is has it: what a read shows of the device beside the answer. */
+  entriesOf: (context: InvocationContext) => Promise<readonly CatalogueEntry[]> = async () => [],
 ): void {
   /** The devices this call's chat reaches, and the one it is the chat of. */
   const reached = async (context: InvocationContext) => {
@@ -186,7 +197,12 @@ export function registerReachTools(
               });
         const told = new Set([...measured.map(({ quantity }) => quantity), ...STATES_READ.filter((name) => name in read)]);
         const others = reading === undefined ? [] : readable(found).filter((name) => !told.has(name) && name !== reading.toLowerCase());
-        return { ...read, ...(others.length === 0 ? {} : { notRead: notRead(others) }), ...definedOnly({ onScreenNow }) };
+        return {
+          ...read,
+          ...(others.length === 0 ? {} : { notRead: notRead(others) }),
+          ...definedOnly({ onScreenNow }),
+          ...shownOfRead(await entriesOf(context), found, askedOfDevice(found, reading)),
+        };
       }
       throw new TaviError(
         "NOT_FOUND",

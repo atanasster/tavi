@@ -73,15 +73,18 @@ function forMember(entry: CatalogueEntry, closed: ReadonlySet<string>): readonly
   return capabilities.length === 0 ? [] : [{ ...entry, capabilities }];
 }
 
-interface Seen {
+interface Had {
   readonly entries: readonly CatalogueEntry[];
   /** Which device and board each entry of a device is. */
   readonly boards: ReadonlyMap<string, BoardOf>;
   readonly theirs: Home;
 }
 
-/** The catalogue as whoever asks has it, each entry with whether it answers now where that is known; and their home. */
-async function seen({ home, asker, devices, approved, holderOf, answers, things }: CatalogueCommandDependencies): Promise<Seen> {
+/** Who asks and what the home has: all that says which entries and capabilities are theirs. */
+export type CatalogueAsker = Pick<CatalogueCommandDependencies, "home" | "asker" | "devices" | "approved" | "holderOf">;
+
+/** The catalogue as whoever asks has it, with no word of which of it answers now; and their home. */
+async function had({ home, asker, devices, approved, holderOf }: CatalogueAsker): Promise<Had> {
   const whole = (await home()) ?? { rooms: [], things: [] };
   const closed = asker.isAdmin ? new Set<string>() : closedRooms(whole, asker.id, asker.isHere);
   // Somebody else's is not there for a member, as in their sidebar.
@@ -93,32 +96,55 @@ async function seen({ home, asker, devices, approved, holderOf, answers, things 
       name: device.name,
       ...definedOnly({ room: device.area ?? undefined }),
       boards: [...(await approved(device))].map(([board, description]) => ({ board, description })),
-      state: (await answers(device.id)) ? ("there" as const) : ("away" as const),
     })),
   );
   const boards = new Map(
-    served.flatMap(({ id, boards: its, state }) =>
-      its.map(({ board }) => [deviceEntryId(id, board), { device: id, board, state }] as const),
-    ),
+    served.flatMap(({ id, boards: its }) => its.map(({ board }) => [deviceEntryId(id, board), { device: id, board }] as const)),
   );
   // What the home placed of a device goes with the device, whichever room it was placed in: of one that is not theirs, nothing.
   const placed = whole.things.filter(({ id }) => {
     const device = deviceOfSensor(id);
     return asker.isAdmin || device === undefined || ownIds.has(device);
   });
-  const entries = catalogueOf({ home: { ...whole, things: placed }, devices: served })
-    .flatMap((entry) => (asker.isAdmin ? [entry] : forMember(entry, closed)))
-    .map((entry) => {
-      if (entry.is === "group") return entry;
-      if (entry.is === "device") {
-        const state = boards.get(entry.id)?.state;
-        return state === undefined ? entry : { ...entry, state };
-      }
-      const state = things.state(entry.id);
-      // What no way in brings, a reading that was placed by hand, was never heard of and never will be.
-      return state === "unknown" && things.provider(entry.id) === undefined ? entry : { ...entry, state };
-    });
+  const entries = catalogueOf({ home: { ...whole, things: placed }, devices: served }).flatMap((entry) =>
+    asker.isAdmin ? [entry] : forMember(entry, closed),
+  );
   return { entries, boards, theirs: withoutRooms(whole, closed) };
+}
+
+/**
+ * The entries of whoever asks, with no word of which answer now: what a tool's result may show of the home beside an
+ * answer. A page is never sent the id of what is not theirs to see; what is theirs to see and an admin's to read, a
+ * `read` answers as untold, and the page says so.
+ */
+export const entriesFor = async (asker: CatalogueAsker): Promise<readonly CatalogueEntry[]> => (await had(asker)).entries;
+
+/** The same, each entry with whether it answers now where that is known. */
+async function seen({
+  answers,
+  things,
+  ...asker
+}: CatalogueAsker & {
+  readonly answers: CatalogueCommandDependencies["answers"];
+  readonly things: Pick<HomeThings, "state" | "provider">;
+}): Promise<Had> {
+  const { entries, boards, theirs } = await had(asker);
+  const devices = [...new Set([...boards.values()].map(({ device }) => device))];
+  const stateOf = new Map(
+    await Promise.all(devices.map(async (id) => [id, (await answers(id)) ? ("there" as const) : ("away" as const)] as const)),
+  );
+  const stated = entries.map((entry) => {
+    if (entry.is === "group") return entry;
+    if (entry.is === "device") {
+      const board = boards.get(entry.id);
+      const state = board === undefined ? undefined : stateOf.get(board.device);
+      return state === undefined ? entry : { ...entry, state };
+    }
+    const state = things.state(entry.id);
+    // What no way in brings, a reading that was placed by hand, was never heard of and never will be.
+    return state === "unknown" && things.provider(entry.id) === undefined ? entry : { ...entry, state };
+  });
+  return { entries: stated, boards, theirs };
 }
 
 /** Why a request told whoever asks nothing: it is an admin's to ask, or there is no such thing for them. */
@@ -151,7 +177,7 @@ function heldSetting(all: readonly ShownDeviceSetting[], board: string | null, {
 async function looked(
   { asker }: CatalogueCommandDependencies,
   sources: ReadSources,
-  boards: Seen["boards"],
+  boards: Had["boards"],
   entries: readonly CatalogueEntry[],
 ): Promise<readonly LookedEntry[]> {
   // A device of several boards is several entries, and is asked once.

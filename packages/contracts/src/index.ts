@@ -32,6 +32,7 @@ export * from "./things-view.js";
 export * from "./catalogue.js";
 export * from "./controls.js";
 export * from "./controls-drawn.js";
+export * from "./shown.js";
 export * from "./played-catalogue.js";
 export * from "./html-text.js";
 export * from "./domain-sources.js";

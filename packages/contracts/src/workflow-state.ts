@@ -13,6 +13,7 @@ import { ChatFolderSchema } from "./chat-folders.js";
 import { ContentLabelSchema, trustedLabel } from "./content-label.js";
 // Acyclic: redaction.ts imports nothing.
 import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
+import { ToolShowsSchema } from "./shown.js";
 import { zodIssues } from "./zod-util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { TurnDeviceSchema } from "./turn-device.js";
@@ -150,6 +151,11 @@ export const WorkflowMessageSchema = z.object({
    * masked: how many of each kind, never the values.
    */
   redacted: z.partialRecord(z.enum(TOOL_OUTPUT_REDACTION_KINDS), z.number().int().positive()).optional(),
+  /**
+   * Set on a `role: "tool"` message whose handler said what of the home its result was about (`TOOL_SHOWS_KEY`): a page
+   * shows those beside the answer. Never part of what a model is sent.
+   */
+  shows: ToolShowsSchema.optional(),
 });
 export type WorkflowMessage = z.infer<typeof WorkflowMessageSchema>;
 

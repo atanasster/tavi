@@ -17,12 +17,13 @@ import {
   type SourceKind,
 } from "./content-label.js";
 import { normalizeUrl } from "./known-url.js";
+import { TOOL_SHOWS_KEY, ToolShowsSchema, type Shown } from "./shown.js";
 
 /**
  * What a tool's result carries besides its output: the keys a handler sets
  * for an image, a document or a video the model is shown, for a result that
- * is untrusted though its tool is not, and for the label its content takes
- * (`toolResultLabel`).
+ * is untrusted though its tool is not, for the label its content takes
+ * (`toolResultLabel`), and for what of a home it was about (`TOOL_SHOWS_KEY`).
  */
 
 /**
@@ -89,21 +90,31 @@ export const ToolResultLabelSchema = z.strictObject({
 });
 export type ToolResultLabel = z.infer<typeof ToolResultLabelSchema>;
 
+/** A result without `TOOL_SHOWS_KEY`, and what it said of the home. What the schema refuses is shown as nothing. */
+function shownResult(output: unknown): { readonly output: unknown; readonly shows?: readonly Shown[] } {
+  if (typeof output !== "object" || output === null || Array.isArray(output) || !Object.hasOwn(output, TOOL_SHOWS_KEY)) return { output };
+  const { [TOOL_SHOWS_KEY]: raw, ...rest } = output as Record<string, unknown>;
+  const parsed = ToolShowsSchema.safeParse(raw);
+  return parsed.success && parsed.data.length > 0 ? { output: rest, shows: parsed.data } : { output: rest };
+}
+
 /**
- * A result without `TOOL_UNTRUSTED_KEY` and `TOOL_LABEL_KEY`, and what they
- * said. A label the schema refuses fails safe: the result reads as untrusted.
+ * A result without `TOOL_UNTRUSTED_KEY`, `TOOL_LABEL_KEY` and `TOOL_SHOWS_KEY`, and what they said. A label the schema
+ * refuses fails safe: the result reads as untrusted.
  */
 export function labelledResult(output: unknown): {
   readonly output: unknown;
   readonly untrusted: boolean;
   readonly label?: ToolResultLabel;
+  readonly shows?: readonly Shown[];
 } {
-  const marked = untrustedResult(output);
+  const { output: unshown, shows } = shownResult(output);
+  const marked = { ...untrustedResult(unshown), ...(shows === undefined ? {} : { shows }) };
   const rest = marked.output;
   if (typeof rest !== "object" || rest === null || Array.isArray(rest) || !Object.hasOwn(rest, TOOL_LABEL_KEY)) return marked;
   const { [TOOL_LABEL_KEY]: raw, ...unlabelled } = rest as Record<string, unknown>;
   const parsed = ToolResultLabelSchema.safeParse(raw);
-  return parsed.success ? { output: unlabelled, untrusted: marked.untrusted, label: parsed.data } : { output: unlabelled, untrusted: true };
+  return parsed.success ? { ...marked, output: unlabelled, label: parsed.data } : { ...marked, output: unlabelled, untrusted: true };
 }
 
 /**

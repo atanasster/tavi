@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONTENT_LABEL_LIMITS,
   TOOL_LABEL_KEY,
+  TOOL_SHOWS_KEY,
   TOOL_UNTRUSTED_KEY,
   TRUSTED_PUBLIC,
   UNTRUSTED_UNKNOWN_SOURCE,
@@ -33,6 +34,27 @@ describe("labelledResult", () => {
 
   it("reads a label it cannot parse as untrusted", () => {
     expect(labelledResult({ a: 1, [TOOL_LABEL_KEY]: { confidentiality: "public-ish" } })).toEqual({ output: { a: 1 }, untrusted: true });
+  });
+
+  it("takes out what the result says of the home, beside the other marks, and shows nothing of what it cannot parse", () => {
+    const shows = [{ ref: { entry: "fake:home/1", sort: "set" as const, name: "onOff" } }];
+    expect(labelledResult({ a: 1, [TOOL_SHOWS_KEY]: shows })).toEqual({ output: { a: 1 }, untrusted: false, shows });
+    expect(
+      labelledResult({ a: 1, [TOOL_SHOWS_KEY]: shows, [TOOL_UNTRUSTED_KEY]: true, [TOOL_LABEL_KEY]: { confidentiality: "personal" } }),
+    ).toEqual({
+      output: { a: 1 },
+      untrusted: true,
+      label: { confidentiality: "personal" },
+      shows,
+    });
+    // A label that is refused still fails safe, with what the result was about kept.
+    expect(labelledResult({ a: 1, [TOOL_SHOWS_KEY]: shows, [TOOL_LABEL_KEY]: { confidentiality: "public-ish" } })).toEqual({
+      output: { a: 1 },
+      untrusted: true,
+      shows,
+    });
+    for (const wrong of [[], "all", [{ ref: { entry: "x", sort: "look", name: "onOff" } }], [{ ref: shows[0]?.ref, day: false }]])
+      expect(labelledResult({ a: 1, [TOOL_SHOWS_KEY]: wrong })).toEqual({ output: { a: 1 }, untrusted: false });
   });
 });
 

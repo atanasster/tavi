@@ -209,6 +209,7 @@ function createGraphEventHandlers(
           output: event.output ?? null,
           durationMs: event.durationMs ?? 0,
           ...(event.redacted === undefined ? {} : { redacted: event.redacted }),
+          ...(event.shows === undefined ? {} : { shows: [...event.shows] }),
         });
         return;
       }

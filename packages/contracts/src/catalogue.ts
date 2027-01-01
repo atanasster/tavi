@@ -451,6 +451,21 @@ function boardReading(
 }
 
 /**
+ * The reference of what a thing of the home has under `name`, among the entries of whoever asks: a capability of its own
+ * entry, or, of what a board measures or watches that the home placed as a thing of its own, the board's, since the
+ * catalogue has that once. Undefined where `entries` have no such capability, as of a thing that whoever asks is not shown.
+ */
+export function refOfThing(entries: readonly CatalogueEntry[], thing: HomeThing, name: string, part?: string): CapabilityRef | undefined {
+  const own = entries.find((entry) => entry.is === "thing" && entry.id === thing.id);
+  if (own !== undefined) {
+    const capability = own.capabilities.find((one) => one.name === name && (part === undefined || one.part === part));
+    return capability === undefined ? undefined : refOf(own, capability);
+  }
+  const at = boardReading(thing, new Map(entries.flatMap((entry) => (entry.is === "device" ? [[entry.id, entry] as const] : []))));
+  return at === undefined ? undefined : refOf(at.board, at.capability);
+}
+
+/**
  * All that a home has. What a board measures or watches and the home has placed is one capability, the board's: it says where
  * the home has it when that is another room than the board's, whether it is remembered, and what a person calls it.
  */

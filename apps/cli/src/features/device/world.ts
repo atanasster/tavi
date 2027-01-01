@@ -90,7 +90,11 @@ export function seenLine(visual: VisualSlice, zone?: CameraZone): string | undef
   return `The camera's detector sees: ${named.join(", ")}.`;
 }
 
-/** `sensors.snapshot`: what the sensors say now, read-only; offered beside the device's other tools, never in the voice core. */
+/**
+ * `sensors.snapshot`: what the sensors say now, read-only; offered beside the device's other tools, never in the voice core.
+ * Its result names nothing of the home for a page to show beside the answer: a figure here is the newest of any source
+ * that measures the quantity, and a door goes by its source's own words, so neither is one capability of one entry.
+ */
 export function registerSensorsSnapshotTool(
   tools: ToolRegistry,
   deps: { readonly hub: () => SensorHub | undefined; readonly monotonicMs: () => number },

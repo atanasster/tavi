@@ -122,7 +122,8 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
     await loadCoreLocales([locale]);
     const t = coreIn(locale);
     if (call.tool !== THINGS_SET_TOOL_ID) {
-      const text = settledWords(t, locale, call.settles?.as ?? "on", toldThings(things, one, call.input));
+      const said = toldThings(things, one, call.input);
+      const text = "wrong" in said ? undefined : settledWords(t, locale, call.settles?.as ?? "on", said.told);
       if (text === undefined || !isAllowed(await rules(ask), call.tool)) return { firstCall: call };
       return { answer: { text, isDone: false, locale, line: Promise.resolve(text), late: Promise.resolve(undefined) } };
     }

@@ -73,6 +73,10 @@ const isMeasured = (trait: ThingTrait): boolean => trait === "power" || trait ==
 /** Those that say nothing to anybody by themselves. */
 export const UNSAID: ReadonlySet<ThingTrait> = new Set(["voltage", "current", "press"]);
 
+/** Whether a model is told what a thing has under `name`: a page shows beside an answer only what the answer could say. */
+export const isTold = (name: string, tellsPower: boolean): boolean =>
+  isThingTrait(name) && !UNSAID.has(name) && (tellsPower || !isMeasured(name));
+
 /** One thing as a model reads it. `tellsPower`: whether whoever asks may be told what it draws. */
 export function toldOf(
   things: Pick<HomeThings, "said" | "state">,
@@ -82,7 +86,7 @@ export function toldOf(
 ): Record<string, unknown> {
   const values = new Map<string, PlainValue[]>();
   for (const { is, part = "" } of thing.has) {
-    if (!isThingTrait(is) || UNSAID.has(is) || (isMeasured(is) && !tellsPower)) continue;
+    if (!isThingTrait(is) || !isTold(is, tellsPower)) continue;
     const said = things.said(thing.id, part, is);
     // A lamp in white has the hue it had last.
     if (is === "color" && !isColored(said?.value as ThingValue<"color"> | undefined)) continue;

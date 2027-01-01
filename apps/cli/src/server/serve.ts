@@ -37,6 +37,7 @@ import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { takeOverFormerMarks, uiPreferencesCommand } from "../features/ui/preferences.js";
+import type { CatalogueAsker } from "../features/catalogue/command.js";
 import type { Door } from "../features/door/owner.js";
 import { accountHolders, accountsAreOn, mayAdminister } from "../features/hub/mode.js";
 import { takersOf } from "../features/hub/takers.js";
@@ -275,6 +276,7 @@ import {
   parseCommandPayload,
   RESERVED_OPERATION_KEY_MESSAGE,
   DEFAULT_WORKSPACE_ID,
+  type CatalogueEntry,
   type Home,
   type HomePlaces,
   type InvocationContext,
@@ -1082,13 +1084,15 @@ export async function serve(
     });
     openHomeThings(runtime, state, runtimeOptions.thingProviders ?? []);
     const rate = createCallRate();
-    registerDeviceSetTool(runtime.tools, { reach, rate, settings: settingsOf(runtime) });
+    const entries = async (context: InvocationContext) => await entriesOfTurn(runtime, context);
+    registerDeviceSetTool(runtime.tools, { reach, rate, settings: settingsOf(runtime), entries });
     registerReachTools(
       runtime.tools,
       reach,
       runtime.writableChats,
       async (context, of) => (runtime.tools.has(HOME_TOOL_ID) ? await opensPageOf(homeScreensOf(runtime), context, of) : undefined),
       async ({ workspaceId }) => ({ now: new Date(runtime.clock.now()), timeZone: await deviceReader(runtime).zoneOf(workspaceId) }),
+      entries,
     );
     registerDeviceCallTool(runtime.tools, {
       reach,
@@ -3391,6 +3395,7 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
   });
   registerThingsTools(runtime.tools, {
     ...{ things, asker },
+    entries: async (context) => await entriesOfTurn(runtime, context),
     onSet: (by) => {
       changed[by === "model" ? "byModel" : "bySentence"] += 1;
     },
@@ -3408,6 +3413,33 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
         : opensLightsOf(homeScreensOf(runtime), context, deviceId);
     },
   });
+}
+/** Who asks for the catalogue and what the home has for them: wired once, for a person's own request and for a tool of their turn. */
+function catalogueAskerOf(
+  runtime: TaviRuntime,
+  workspaceId: string,
+  asker: { readonly isAdmin: boolean; readonly id: string },
+): CatalogueAsker {
+  const { repositories } = runtime.store.asPort();
+  return {
+    home: async () => (await repositories.workspaceSettings.get(workspaceId)).settings.home,
+    asker: { ...asker, isHere: runtime.atHome().isHere },
+    devices: () => runtime.devices.list(),
+    approved: async (device) => await approvedOf(runtime.devices, device),
+    holderOf: ({ id }) => runtime.holders.of(id) ?? HOUSEHOLD_PRINCIPAL_ID,
+  };
+}
+/**
+ * The catalogue as the person whose turn it is has it, by the same rules as their `catalogue` request: a tool's result shows
+ * of the home only what is in it.
+ */
+async function entriesOfTurn(
+  runtime: TaviRuntime,
+  { workspaceId, principalId }: Pick<InvocationContext, "workspaceId" | "principalId">,
+): Promise<readonly CatalogueEntry[]> {
+  const { entriesFor } = await import("../features/catalogue/command.js");
+  const isAdmin = await mayAdminister(runtime.store, runtime.store.asPort().repositories.people, workspaceId, principalId);
+  return await entriesFor(catalogueAskerOf(runtime, workspaceId, { isAdmin, id: principalId }));
 }
 /** What the home draws and drew, by the days of its own time zone. */
 const powerNow = async (runtime: TaviRuntime, workspaceId: string, home: Home | undefined): Promise<ThingsPower> =>
@@ -3484,6 +3516,10 @@ async function refreshHome(runtime: TaviRuntime, state: DispatchState): Promise<
       deviceOf: async (context) => await deviceOfTurn(runtime, context),
       fresh: async (sensors) => await homeLiveOf(runtime).fresh(sensors),
       now: () => Date.parse(runtime.clock.now()),
+      shown: async (context) => ({
+        entries: await entriesOfTurn(runtime, context),
+        things: (await runtime.store.asPort().repositories.workspaceSettings.get(context.workspaceId)).settings.home?.things ?? [],
+      }),
     });
   offerSnapshotTool(runtime);
   // The home's cameras go through the same connection: offered, or taken back, with it.
@@ -6339,15 +6375,10 @@ async function dispatchCommand(
       const { catalogueCommand } = await import("../features/catalogue/command.js");
       return await catalogueCommand(
         {
-          home: async () => (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.home,
-          asker: {
+          ...catalogueAskerOf(runtime, state.target.workspaceId, {
             isAdmin: caller.role === "admin",
             id: principalOf(state.target.workspaceId) ?? HOUSEHOLD_PRINCIPAL_ID,
-            isHere: runtime.atHome().isHere,
-          },
-          devices: () => runtime.devices.list(),
-          approved: async (device) => await approvedOf(runtime.devices, device),
-          holderOf: ({ id }) => runtime.holders.of(id) ?? HOUSEHOLD_PRINCIPAL_ID,
+          }),
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           things: homeThingsOf(runtime).things,
           // Through the same gate and the same handler as a request of their own: what it may tell and do is decided there.

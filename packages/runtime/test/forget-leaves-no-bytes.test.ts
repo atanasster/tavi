@@ -136,7 +136,8 @@ describe("forgetting leaves no bytes behind", () => {
     const now = () => AT;
     const said = { effectKey: "said", taskId: "task-1", admissionId: "adm-1", toolId: "devices.call", now };
     effects.begin({ ...said, inputs: { text: long("quagganocturne") } });
-    effects.resolve({ effectKey: "said", state: "accepted", receipt: { note: long("quagganocturne") }, now });
+    const shows = [{ ref: { entry: "device:quagganocturne", sort: "set" as const, name: "volume" } }];
+    effects.resolve({ effectKey: "said", state: "accepted", receipt: { note: long("quagganocturne") }, shows, now });
     effects.begin({ ...said, effectKey: "unknown", inputs: { text: "nobody knows" } });
     const settle = store.handle.prepare("UPDATE tavi_admissions SET result = ? WHERE admission_id = 'adm-1'");
 
@@ -150,6 +151,8 @@ describe("forgetting leaves no bytes behind", () => {
     await logTruncated(path);
     expect(occurrences(path, "quagganocturne")).toEqual({ file: 0, log: 0 });
     expect(effects.get("said")).toMatchObject({ toolId: "devices.call", state: "accepted", inputs: null, receipt: null });
+    // Which things of the home it was about goes with its words.
+    expect(effects.get("said")).not.toHaveProperty("shows");
     expect(effects.get("unknown")?.inputs).toEqual({ text: "nobody knows" });
   });
 

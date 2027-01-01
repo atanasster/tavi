@@ -1400,6 +1400,13 @@ END`);
       db.exec("ALTER TABLE tavi_home_series ADD COLUMN counter INTEGER");
     },
   },
+  {
+    // What of the home a call's result was about, kept with its receipt: a call answered from the ledger shows what the first did.
+    id: "0068_effect_shows",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_effects ADD COLUMN shows_json TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

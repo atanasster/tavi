@@ -317,6 +317,8 @@ export async function dispatchTool(
         ...(definition.sensitivity === "sensitive" ? { sensitivity: "sensitive" as const } : {}),
         ...(isUntrusted(label) && definition.untrustedOutput !== true ? { untrusted: true as const } : {}),
         ...(isTrustedPublic(label) ? {} : { label }),
+        // What the call was about is shown again, as the first time: the receipt alone would show nothing.
+        ...(begun.effect.shows === undefined ? {} : { shows: [...begun.effect.shows] }),
       };
     }
     return {
@@ -422,7 +424,7 @@ export async function dispatchTool(
   }
   // A result the handler marked untrusted taints like an `untrustedOutput` tool's,
   // and its label is the tool's declaration raised by what the handler said of this result.
-  const marked = labelledResult(output);
+  const marked = markedResult(definition, output);
   const declared = toolResultLabel(
     definition,
     call,
@@ -454,6 +456,7 @@ export async function dispatchTool(
       state: "accepted",
       receipt: await archiveToolOutput(artifacts, context, scrubbed.value, storedLabel(scope.contextLabel, declared)),
       label: declared,
+      ...(marked.shows === undefined ? {} : { shows: marked.shows }),
       now: { execution: true },
     });
     throw error;
@@ -470,8 +473,10 @@ export async function dispatchTool(
       effectKey,
       state: "accepted",
       receipt: bounded,
-      // Kept with the receipt, so a replay is labelled as this result was.
+      // Kept with the receipt, so a replay is labelled as this result was, and shows what its message showed:
+      // nothing, where it was withheld.
       label,
+      ...(message.shows === undefined ? {} : { shows: message.shows }),
       now: { execution: true },
     });
     return message;
@@ -481,6 +486,16 @@ export async function dispatchTool(
     await effects.resolve({ effectKey, state: "uncertain", error: detail, now: { execution: true } });
     return { ...base, text: "", output: { error: "TOOL_FAILED", detail }, isError: true, ...(redacted === undefined ? {} : { redacted }) };
   }
+}
+
+/**
+ * What a result said of itself, without the keys it said it under. Which of the home's capabilities it was about is
+ * taken from Tavi's own tools alone, as only they name a source: a plugin's tool or another server's could otherwise
+ * have a page draw a control of the home beside words of its own.
+ */
+function markedResult(definition: { readonly builtIn?: true | undefined }, output: unknown): ReturnType<typeof labelledResult> {
+  const { shows, ...said } = labelledResult(output);
+  return definition.builtIn === true && shows !== undefined ? { ...said, shows } : said;
 }
 
 /**
@@ -511,6 +526,8 @@ async function keptResultMessage(
     ...(masked.redacted === undefined ? {} : { redacted: masked.redacted }),
     ...(marked.untrusted ? { untrusted: true as const } : {}),
     ...(isTrustedPublic(label) && (marked.label?.stored === undefined || definition.builtIn !== true) ? {} : { label }),
+    // Not of a result that was withheld: what nobody is told of, no page shows.
+    ...(marked.shows === undefined || masked.withheld === true ? {} : { shows: [...marked.shows] }),
   };
 }
 
@@ -767,7 +784,7 @@ async function runHandler(
     );
     // A result the handler marked untrusted taints like an `untrustedOutput` tool's,
     // and its label is the tool's declaration raised by what the handler said of this result.
-    const marked = labelledResult(output);
+    const marked = markedResult(definition, output);
     const scrubbed = scrubToolOutput(marked.output, redact);
     const masked = await resultThroughHooks(hooks, call, base.toolName, scrubbed, redact);
     const label = rewrittenLabel(

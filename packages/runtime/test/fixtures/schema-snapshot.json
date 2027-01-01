@@ -2338,7 +2338,7 @@
       "type": "table",
       "name": "tavi_effects",
       "tbl_name": "tavi_effects",
-      "sql": "CREATE TABLE tavi_effects (\n  effect_key   TEXT PRIMARY KEY,\n  task_id      TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  admission_id TEXT NOT NULL,\n  tool_id      TEXT NOT NULL,\n  inputs       TEXT NOT NULL,\n  inputs_hash  TEXT NOT NULL,\n  approval_id  TEXT,\n  state        TEXT NOT NULL,\n  receipt      TEXT,\n  error        TEXT,\n  created_at   TEXT NOT NULL,\n  updated_at   TEXT NOT NULL\n, label_json TEXT)"
+      "sql": "CREATE TABLE tavi_effects (\n  effect_key   TEXT PRIMARY KEY,\n  task_id      TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  admission_id TEXT NOT NULL,\n  tool_id      TEXT NOT NULL,\n  inputs       TEXT NOT NULL,\n  inputs_hash  TEXT NOT NULL,\n  approval_id  TEXT,\n  state        TEXT NOT NULL,\n  receipt      TEXT,\n  error        TEXT,\n  created_at   TEXT NOT NULL,\n  updated_at   TEXT NOT NULL\n, label_json TEXT, shows_json TEXT)"
     },
     {
       "type": "table",
@@ -3843,6 +3843,10 @@
       },
       {
         "migration_id": "0067_home_counter",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0068_effect_shows",
         "applied_at": "<timestamp>"
       }
     ]

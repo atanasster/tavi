@@ -5,6 +5,7 @@ import type { TaskExecutionPolicy } from "../execution-policy.js";
 import type { ModelError, ModelEvent } from "../model.js";
 import type { ModelTarget } from "../models-config.js";
 import type { ToolOutputRedactionKind } from "../redaction.js";
+import type { Shown } from "../shown.js";
 import type { ChatMemoryMode, TaskOrigin, TurnChannel } from "../task-origins.js";
 import type { CheckpointQueryPort } from "./checkpoint-query.js";
 import type { InvocationContext } from "./invocation.js";
@@ -271,6 +272,8 @@ export interface ToolDispatchEvent {
   readonly durationMs?: number;
   /** On `completed`: the credential shapes masked in `output`, by kind. */
   readonly redacted?: Readonly<Partial<Record<ToolOutputRedactionKind, number>>>;
+  /** On `completed`: what of the home the result was about, as its handler said (`TOOL_SHOWS_KEY`). */
+  readonly shows?: readonly Shown[];
 }
 
 /** The model errors a call fails over on: a rate limit, a provider fault. */

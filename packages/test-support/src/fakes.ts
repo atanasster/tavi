@@ -831,6 +831,7 @@ export function createInMemoryEffectRepository(): EffectRepositoryPort {
         state: input.state,
         receipt: input.receipt ?? null,
         ...(input.label === undefined ? {} : { label: input.label }),
+        ...(input.shows === undefined ? {} : { shows: input.shows }),
         error: input.error ?? null,
         updatedAt: fixtureTime(input.now),
       });

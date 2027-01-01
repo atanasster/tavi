@@ -29,6 +29,7 @@ import {
   type HomeView,
 } from "./home-ask.js";
 import type { HomeScreens } from "./home-screens.js";
+import { shownSensors, type HomeShown } from "./shown.js";
 
 /** The tool that answers for the home's sensors. */
 export const HOME_TOOL_ID = "home.sensors";
@@ -67,6 +68,8 @@ export interface HomeToolDependencies {
   /** Has those sensors measured again that were heard too long ago for somebody who asks how it is now. */
   readonly fresh: (sensors: ReturnType<HomeScreens["behind"]>) => Promise<void>;
   readonly now: () => number;
+  /** What a result may show of the home beside the answer, for whoever's turn it is. */
+  readonly shown: (context: InvocationContext) => Promise<HomeShown>;
 }
 
 /**
@@ -180,7 +183,7 @@ function opens(
 }
 
 async function answered(
-  { screens, deviceOf, fresh, now }: HomeToolDependencies,
+  { screens, deviceOf, fresh, now, shown }: HomeToolDependencies,
   input: z.infer<typeof InputSchema>,
   context: InvocationContext,
   signal: AbortSignal,
@@ -216,6 +219,13 @@ async function answered(
       : {}),
     ...(isOpen ? { onScreenNow: pageSaid(view.home, meant) } : {}),
     ...(view.home.measures?.some(({ reading }) => reading !== HOME_POWER) === true ? { [TOOL_LABEL_KEY]: MAKERS_WORDS } : {}),
+    ...shownSensors(await shown(context), {
+      room: meant.room?.name,
+      rooms: view.home.rooms.map(({ name }) => name),
+      // What this device may not say is in no answer, and so beside none.
+      kinds: meant.kinds.filter((kind) => view.may.includes(kind)),
+      isDay: isKnown,
+    }),
   };
 }
 

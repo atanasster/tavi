@@ -2281,6 +2281,26 @@ describe("effect ledger", () => {
     store.close();
   });
 
+  it("keeps what a result was about with its receipt, and shows nothing of what it cannot parse", () => {
+    const { store, taskId } = storeWithTask();
+    const effects = store.asPort().repositories.effects;
+    const shows = [
+      { ref: { entry: "fake:home/1", sort: "set" as const, name: "onOff", part: "1" } },
+      { ref: { entry: "device:shed", sort: "read" as const, name: "temperature" }, day: true as const },
+    ];
+    begin(store, taskId, "k-shows", {});
+    effects.resolve({ effectKey: "k-shows", state: "accepted", receipt: { ok: true }, shows, now: () => "t" });
+    expect(effects.get("k-shows")?.shows).toEqual(shows);
+    begin(store, taskId, "k-none", {});
+    effects.resolve({ effectKey: "k-none", state: "accepted", receipt: {}, now: () => "t" });
+    expect(effects.get("k-none")).not.toHaveProperty("shows");
+    for (const kept of ['[{"ref":{"entry":"x"}}]', "not json", "[]"]) {
+      store.handle.prepare("UPDATE tavi_effects SET shows_json = ? WHERE effect_key = 'k-none'").run(kept);
+      expect(effects.get("k-none"), kept).not.toHaveProperty("shows");
+    }
+    store.close();
+  });
+
   it("refuses to re-resolve a settled effect", () => {
     const { store, taskId } = storeWithTask();
     const effects = store.asPort().repositories.effects;

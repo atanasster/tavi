@@ -212,6 +212,28 @@ export function readFaultsAlone(
 const FAULTS_ALONE = "This chat is told of the faults of this device and of nothing else: say so if more is asked.";
 
 /**
+ * What of a device a read of `only` is about, or of all of it: its readings, the boards whose battery is told, its doors, its
+ * alarm sensors and its settings. One choice for what a model is told (`readDevice`) and for what a page shows beside the
+ * answer, so that the two cannot come apart.
+ */
+export function askedOfDevice(reached: ReachedDevice, only?: string) {
+  const { can } = reached;
+  const reads = can.includes("read");
+  const wants = (...names: readonly string[]): boolean => only === undefined || names.some((name) => same(name, only));
+  const wantsState = ({ id, is, name }: StateNow, all: string): boolean => wants(all, id, is, ...(name === undefined ? [] : [name]));
+  const alarmSensors = reads ? (reached.states ?? []).filter(isAlarmSensor) : [];
+  return {
+    ...{ wants, wantsState, alarmSensors },
+    readings: (reads ? declaredBy(reached) : []).filter((one) => isAsked(one, only)),
+    battery: reads && wants("battery") ? boardsOf(reached) : [],
+    doors: (reads ? statesOf(reached, isDoor) : []).filter((one) => wantsState(one, "doors")),
+    // One that sounds is told whatever else was asked of its device.
+    alarms: alarmSensors.filter((one) => one.said?.on === true || wantsState(one, "alarms")),
+    settings: (reads ? (reached.settings ?? []).filter(isTold) : []).filter(({ setting }) => wants(setting.id)),
+  };
+}
+
+/**
  * What a device last said, for a model: what is too old to go by has no figure, so that none is told as if it held now. Only
  * of a board that comes and goes is the last figure given all the same, with `asOf`, when that was: `when` says it of what is
  * so old, and else it is how long ago.
@@ -229,19 +251,18 @@ export function readDevice(
   const age = (ageMs: number) => ({ ageS: Math.round(ageMs / 1_000), heard: agoOf(ageMs) });
   const comes = (board: string | null): boolean => comesAndGoes(approved.get(board));
   const then = (ageMs: number) => ({ asOf: when(ageMs), heard: agoOf(ageMs), status: "asOf" });
-  const wants = (...names: readonly string[]): boolean => only === undefined || names.some((name) => same(name, only));
+  const asked = askedOfDevice(reached, only);
+  const { wants } = asked;
 
-  const readings = (can.includes("read") ? declaredBy(reached) : [])
-    .filter((one) => isAsked(one, only))
-    .map(({ board, quantity, ids, last }) => {
-      const what = { ...onBoard(board), reading: ids.join(", "), quantity };
-      if (last === undefined) return { ...what, status: "unavailable" };
-      if (last.stale && comes(board)) return { ...what, ...figureOf(last), ...then(last.ageMs) };
-      if (last.stale) return { ...what, status: "stale", lastHeard: agoOf(last.ageMs) };
-      return { ...what, ...figureOf(last), ...age(last.ageMs), status: "ok" };
-    });
+  const readings = asked.readings.map(({ board, quantity, ids, last }) => {
+    const what = { ...onBoard(board), reading: ids.join(", "), quantity };
+    if (last === undefined) return { ...what, status: "unavailable" };
+    if (last.stale && comes(board)) return { ...what, ...figureOf(last), ...then(last.ageMs) };
+    if (last.stale) return { ...what, status: "stale", lastHeard: agoOf(last.ageMs) };
+    return { ...what, ...figureOf(last), ...age(last.ageMs), status: "ok" };
+  });
 
-  const battery = (can.includes("read") && wants("battery") ? boardsOf(reached) : []).flatMap((board) => {
+  const battery = asked.battery.flatMap((board) => {
     const well = reached.health.find(({ part }) => part === board)?.health;
     const last = lasts.find((one) => one.board === board)?.battery;
     const pct = well?.batteryPct ?? last?.pct;
@@ -254,30 +275,25 @@ export function readDevice(
   });
 
   const called = ({ board, id, name, room }: StateNow) => ({ ...onBoard(board), sensor: id, ...definedOnly({ name, room }) });
-  const wantsState = ({ id, is, name }: StateNow, all: string): boolean => wants(all, id, is, ...(name === undefined ? [] : [name]));
-  const doors = (can.includes("read") ? statesOf(reached, isDoor) : [])
-    .filter((one) => wantsState(one, "doors"))
-    .map((one) => {
-      const what = { ...called(one), is: one.is };
-      const { said } = one;
-      if (said === undefined) return { ...what, status: "unavailable" };
-      if (said.lost) return { ...what, status: "stale", lastHeard: agoOf(said.heardMs) };
-      const since = said.on ? { openSince: agoOf(said.sinceMs) } : {};
-      return { ...what, state: said.on ? "open" : "closed", ...since, heard: agoOf(said.heardMs), status: "ok" };
-    });
-  const alarmSensors = can.includes("read") ? (reached.states ?? []).filter(isAlarmSensor) : [];
-  // One that sounds is told whatever else was asked of its device.
-  const alarms = alarmSensors
-    .filter((one) => one.said?.on === true || wantsState(one, "alarms"))
-    .map((one) => {
-      const what = { ...called(one), is: ALARM_SENSORS[one.is] };
-      const { said } = one;
-      if (said === undefined) return { ...what, status: "unavailable" };
-      // One that sounded and then fell silent may stand in the water: it is an alarm until its sensor says otherwise.
-      if (said.on) return { ...what, state: "ALARM", soundsSince: agoOf(said.sinceMs), lastHeard: agoOf(said.heardMs), status: "ok" };
-      if (said.lost) return { ...what, status: "stale", lastHeard: agoOf(said.heardMs) };
-      return { ...what, state: "no alarm", heard: agoOf(said.heardMs), status: "ok" };
-    });
+  const { wantsState } = asked;
+  const doors = asked.doors.map((one) => {
+    const what = { ...called(one), is: one.is };
+    const { said } = one;
+    if (said === undefined) return { ...what, status: "unavailable" };
+    if (said.lost) return { ...what, status: "stale", lastHeard: agoOf(said.heardMs) };
+    const since = said.on ? { openSince: agoOf(said.sinceMs) } : {};
+    return { ...what, state: said.on ? "open" : "closed", ...since, heard: agoOf(said.heardMs), status: "ok" };
+  });
+  const { alarmSensors } = asked;
+  const alarms = asked.alarms.map((one) => {
+    const what = { ...called(one), is: ALARM_SENSORS[one.is] };
+    const { said } = one;
+    if (said === undefined) return { ...what, status: "unavailable" };
+    // One that sounded and then fell silent may stand in the water: it is an alarm until its sensor says otherwise.
+    if (said.on) return { ...what, state: "ALARM", soundsSince: agoOf(said.sinceMs), lastHeard: agoOf(said.heardMs), status: "ok" };
+    if (said.lost) return { ...what, status: "stale", lastHeard: agoOf(said.heardMs) };
+    return { ...what, state: "no alarm", heard: agoOf(said.heardMs), status: "ok" };
+  });
 
   const rooms = (can.includes("presence") ? statesOf(reached, isPresence) : [])
     .filter((one) => wantsState(one, "presence"))
@@ -298,15 +314,13 @@ export function readDevice(
   });
   const presence = [...arrivals, ...rooms];
 
-  const settings = (can.includes("read") ? (reached.settings ?? []).filter(isTold) : [])
-    .filter(({ setting }) => wants(setting.id))
-    .map(({ setting, board, record }) => {
-      const { said, wanted } = record ?? {};
-      const what = { ...onBoard(board), setting: setting.id, ...("unit" in setting ? definedOnly({ unit: setting.unit }) : {}) };
-      // Chosen here, and the device has not said yet that it took it.
-      const waits = wanted !== undefined && wanted !== said?.value && (said?.n ?? -1) < (record?.n ?? 0) ? { wanted } : {};
-      return said === undefined ? { ...what, ...waits, status: "unknown" } : { ...what, inForce: said.value, ...waits };
-    });
+  const settings = asked.settings.map(({ setting, board, record }) => {
+    const { said, wanted } = record ?? {};
+    const what = { ...onBoard(board), setting: setting.id, ...("unit" in setting ? definedOnly({ unit: setting.unit }) : {}) };
+    // Chosen here, and the device has not said yet that it took it.
+    const waits = wanted !== undefined && wanted !== said?.value && (said?.n ?? -1) < (record?.n ?? 0) ? { wanted } : {};
+    return said === undefined ? { ...what, ...waits, status: "unknown" } : { ...what, inForce: said.value, ...waits };
+  });
 
   const hears = hearsFaults(can);
   const faulty = reached.faults === undefined ? undefined : faultsAsked(reached.faults, only);

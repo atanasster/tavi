@@ -482,6 +482,7 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
                 output: finalMessage.output ?? null,
                 durationMs,
                 ...(finalMessage.redacted === undefined ? {} : { redacted: finalMessage.redacted }),
+                ...(finalMessage.shows === undefined ? {} : { shows: finalMessage.shows }),
               },
         );
       }

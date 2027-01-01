@@ -84,6 +84,7 @@ function home({
   registerHomeTool(tools, {
     screens,
     deviceOf: async () => deviceId || undefined,
+    shown: async () => ({ entries: [], things: [] }),
     now: () => NOW,
     fresh: async (sensors) => {
       if (stopped) asking.abort();

@@ -10,6 +10,7 @@ import { AgentWaitOutcomeSchema, AskUserChoicesSchema } from "./agent-communicat
 import { BrowserHandoffSchema, BrowserHandoffSettlementSchema } from "./browser-handoff.js";
 import { ConnectRequestSchema, ConnectSettlementSchema } from "./app-connect.js";
 import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
+import { ToolShowsSchema } from "./shown.js";
 import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { callAsked, CallRefSchema, deviceSay, deviceShow } from "./device-calls.js";
@@ -509,6 +510,8 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     durationMs: z.number().nonnegative(),
     /** The credential shapes masked in `output`, by kind; an older reader drops it. */
     redacted: z.partialRecord(z.enum(TOOL_OUTPUT_REDACTION_KINDS), z.number().int().positive()).optional(),
+    /** What of the home the result was about, for a page to show beside the answer. */
+    shows: ToolShowsSchema.optional(),
   }),
   z.object({
     ...envelope,
