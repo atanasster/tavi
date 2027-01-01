@@ -43,6 +43,8 @@
   --swatch-blue: 220 62% 53%;
   --swatch-purple: 263 51% 57%;
   --swatch-pink: 327 46% 56%;
+  /* The mark in the one that is pressed: dark on every one of them, in both themes, since they are the same in both. */
+  --swatch-mark: 157 25% 10%;
   /* A white light from its warmest to its coolest, in five flat steps: a surface is one colour, so its track is five. */
   --tone-1: 36 90% 60%;
   --tone-2: 40 92% 72%;
@@ -175,6 +177,9 @@
   --size-switch-width: 34px;
   --size-switch-thumb: 16px;
   --size-switch-height: 20px;
+  /* A slider as a page draws it: how thick its track is, and its thumb. */
+  --size-slider-track: 6px;
+  --size-slider-thumb: 16px;
   /* A checkbox or radio: about the height of a capital in 13px text plus its descender. */
   --size-check: 14px;
   --size-grip: 36px;

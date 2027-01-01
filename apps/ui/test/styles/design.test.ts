@@ -361,7 +361,7 @@ describe("what a chat shows of the home", () => {
     expect(rule(/\n\.switch::before \{([^}]*)\}/)).toContain("var(--control-height-xs)");
     expect(rule(/\n\.swatch \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
     expect(rule(/\n\.swatch \{([^}]*)\}/)).toContain("min-width: var(--control-height-xs)");
-    expect(rule(/\n\.setting-slider > input \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
+    expect(rule(/\n\.slider > input \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
     expect(rule(/\n\.home-card-way \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
     expect(css).toMatch(/--size-switch-width: 34px;/);
     expect(rule(/\n\.home-card \{([^}]*)\}/)).toContain("border-radius: var(--radius-sm)");
@@ -389,7 +389,9 @@ describe("what a chat shows of the home", () => {
     expect(row).toContain("min-height: var(--size-touch)");
     expect(rule(/\n\.home-card-head \{([^}]*)\}/)).toContain("min-height: var(--size-touch)");
     // One style of value: a reading's as a slider's, in the ink of a name.
-    const value = rule(/\n\.home-card-rows \.setting-row > \.setting-value,\n\.home-card-rows \.setting-slider > span \{([^}]*)\}/);
+    const value = rule(
+      /\n\.home-card-rows \.setting-row > \.setting-value,\n\.home-card-rows \.setting-slider > span:last-child \{([^}]*)\}/,
+    );
     expect(value).toContain("font-variant-numeric: tabular-nums");
     expect(value).toContain("color: hsl(var(--foreground))");
     // Red is for what was not done alone.
@@ -397,6 +399,71 @@ describe("what a chat shows of the home", () => {
     expect(rule(/\n\.home-card-line \{([^}]*)\}/)).toContain("color: hsl(var(--muted-foreground))");
     // The line that says what a press came to is there before it has words, so that they are heard when they come.
     expect(css).not.toMatch(/\.home-card-line[^{]*\{[^}]*display: none/);
+  });
+
+  it("keeps a switch what it is under a pointer, so that one that is off does not look gone", () => {
+    const css = canvasCss();
+    const rule = (selector: RegExp): string => selector.exec(css)?.[1] ?? "";
+    // A button's own hover paints the page's pale fill: over an off switch that is the card's own colour, nearly.
+    const off = /background: hsl\(var\(--border\)\)/;
+    expect(rule(/\n\.switch \{([^}]*)\}/)).toMatch(off);
+    expect(rule(/\n\.switch:hover:enabled \{([^}]*)\}/)).toMatch(off);
+    expect(rule(/\n\.switch\[aria-checked="true"\]:hover:enabled \{([^}]*)\}/)).toContain("hsl(var(--primary)");
+    expect(rule(/\n\.swatch:hover:enabled \{([^}]*)\}/)).toContain("background: var(--swatch)");
+  });
+
+  it("draws a slider's track itself, with a thumb of a button's corners, and none where nobody has said an amount", () => {
+    const css = canvasCss();
+    // On a phone it goes under its words, as wide as they are, as a field does.
+    const phone = css.slice(css.indexOf("/* On a phone what does not fit beside the words goes under them"));
+    expect(phone).toMatch(
+      /\.setting-row:has\(> \.setting-control > :is\(\.select-trigger, input, \.slider\)\) \{\s*flex-direction: column/,
+    );
+    expect(phone).toMatch(/:is\(\.select-trigger, input, \.slider\)\) > \.setting-control \{\s*max-width: none/);
+    // Forced colours give every thumb the ink of a button, the one over steps of colour too.
+    expect(css).toMatch(
+      /@media \(forced-colors: active\) \{\s*\.slider,\s*\.setting-slider-steps > \.slider \{\s*--slider-thumb: ButtonText/,
+    );
+    const rule = (selector: RegExp): string => selector.exec(css)?.[1] ?? "";
+    expect(rule(/\n\.slider > input \{([^}]*)\}/)).toContain("appearance: none");
+    expect(rule(/\n\.slider-track \{([^}]*)\}/)).toContain("height: var(--size-slider-track)");
+    expect(rule(/\n\.slider-fill \{([^}]*)\}/)).toContain("var(--slider-along)");
+    expect(rule(/\n\.slider:has\(> input:disabled\) > \.slider-track \{([^}]*)\}/)).toContain("opacity: var(--opacity-disabled)");
+    for (const thumb of [/\n\.slider > input::-webkit-slider-thumb \{([^}]*)\}/, /\n\.slider > input::-moz-range-thumb \{([^}]*)\}/]) {
+      expect(rule(thumb)).toContain("border-radius: var(--radius-sm)");
+      expect(rule(thumb)).toContain("width: var(--size-slider-thumb)");
+    }
+    expect(rule(/\n\.setting-slider-unsaid > \.slider > input::-webkit-slider-thumb \{([^}]*)\}/)).toContain("opacity: 0");
+    expect(rule(/\n\.setting-slider-unsaid > \.slider > input::-moz-range-thumb \{([^}]*)\}/)).toContain("opacity: 0");
+    expect(css).toMatch(/--size-slider-thumb: 16px;/);
+  });
+
+  it("gives a finger targets of its own size at a switch, a slider, a colour and a card's foot", () => {
+    const css = canvasCss();
+    const coarse = css.split("@media (hover: none) and (pointer: coarse) {").slice(1).join("\n");
+    expect(coarse).toMatch(/:is\(\.setting-control, \.home-card-how\) > \.switch::before \{[^}]*var\(--size-touch\)/);
+    expect(coarse).toMatch(/\.slider > input \{\s*min-height: var\(--size-touch\)/);
+    expect(coarse).toMatch(/\.slider \{\s*--size-slider-thumb: var\(--control-height-xs\)/);
+    expect(coarse).toMatch(/\.swatch \{[^}]*width: calc\(var\(--size-touch\) - var\(--space-2\)\)/);
+    expect(coarse).toMatch(/\.home-card-way,\s*\.home-card-foot \.button-link \{\s*min-height: var\(--size-touch\)/);
+  });
+
+  it("puts a lamp's colours in two lines of as many each in a card too narrow for one, from where the sliders begin", () => {
+    const css = canvasCss();
+    expect(/\n\.home-card \{([^}]*)\}/.exec(css)?.[1]).toContain("container-type: inline-size");
+    expect(css).toMatch(
+      /@container \(max-width: 24rem\) \{\s*\.home-card-rows \.setting-swatches \{[^}]*repeat\(var\(--swatches-half\), max-content\)/,
+    );
+    expect(/\n\.home-card-rows \.setting-row > \.setting-swatches \{([^}]*)\}/.exec(css)?.[1]).toContain("justify-self: start");
+    expect(/\n\.swatch > \.icon \{([^}]*)\}/.exec(css)?.[1]).toContain("color: hsl(var(--swatch-mark))");
+  });
+
+  it("dims a control while its press is on its way, and the value of what is not in use", () => {
+    const css = canvasCss();
+    expect(css).toMatch(
+      /\.home-card-rows \.setting-saving > \.setting-control > \*,\s*\.home-card-telling \.switch \{\s*opacity: var\(--opacity-soft\)/,
+    );
+    expect(css).toMatch(/\.home-card-rows \.setting-idle > \.setting-slider > span:last-child,/);
   });
 
   it("keeps the chat's way to its latest clear of a card's switches and sliders", () => {

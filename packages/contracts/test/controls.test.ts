@@ -13,6 +13,7 @@ import {
   clockWords,
   ControlNowSchema,
   controlNote,
+  isColoured,
   controlOf,
   ControlRuleSchema,
   controlTitle,
@@ -532,6 +533,22 @@ describe("the words of a control", () => {
     expect(note(colour, { value: { hue: 0, saturation: 100 }, wanted: { hue: 235, saturation: 100 }, waits: true })).toBe(
       "In force: Red. Chosen: Blue, once the device takes it.",
     );
+    // A lamp in a colour still says the white that it had: that it is not in use is said of a white tone, and of nothing else.
+    const tone = view({ kind: "level", type: "integer", unit: "K", min: 2_000, max: 6_500 }, "colorTemp", "matter:home/1");
+    expect(note(tone, { value: 3_330, idle: true })).toBe("Not in use while a colour is on");
+    expect(note(tone, { value: 3_330 })).toBeUndefined();
+    expect(note(level, { value: 40, idle: true })).toBeUndefined();
+    expect(controlNote(WORDS.bg, "bg", tone, { value: 3_330, idle: true })).toBe("Не се използва, докато свети в цвят");
+    expect(saidNow(WORDS.en, "en", tone, { value: 3_330, idle: true })).toMatchObject({
+      idle: true,
+      note: "Not in use while a colour is on",
+    });
+    expect([
+      isColoured({ hue: 235, saturation: 100 }),
+      isColoured({ hue: 235, saturation: 0 }),
+      isColoured(undefined),
+      isColoured(40),
+    ]).toEqual([true, false, false, false]);
     expect(note(reading, { value: 12.5, stale: true, ageMs: 10_800_000 })).toBe("3 hours ago");
     expect(note(reading, { value: 12.5, stale: true })).toBeUndefined();
     expect(note(reading, { value: 12.5, ageMs: 60_000 })).toBeUndefined();

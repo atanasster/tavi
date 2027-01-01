@@ -32,7 +32,7 @@ export interface ControlProps {
   readonly name?: string | undefined;
   readonly state?: ReactNode;
   readonly more?: readonly MenuItem[] | undefined;
-  /** Of a switch: what stands before it while a change is on its way to a thing that takes a moment to answer. */
+  /** What stands in the line under it while a change is on its way to a thing that takes a moment to answer. */
   readonly sending?: string | undefined;
   /** What a press here did, in a line of its own under what else is said of it. */
   readonly did?: string | undefined;
@@ -65,6 +65,13 @@ export const whyNotWords = ({ cannot }: Pick<ControlView, "cannot">): string | u
 /** The one line under a control for how it is now; undefined where its value says all of it. */
 export const noteOf = ({ view, now }: Pick<ControlProps, "view" | "now">, locale: Locale): string | undefined =>
   now === undefined ? undefined : (now.note ?? controlNote(translateCore, locale, view, now));
+
+/**
+ * The line under a control for what became of a press: that it is on its way, while it is, and then what it did. Why it was
+ * not done is the row's own, in red.
+ */
+export const pressLine = ({ sending, did }: Pick<ControlProps, "sending" | "did">, { saving }: { readonly saving: boolean }) =>
+  saving && sending !== undefined ? sending : did;
 
 /** What stands under a control's name: the page's words, or else the control's own, and what a press here did on a line of its own. */
 export const helpOf = (help: string | undefined, own?: string, did?: string): { readonly help?: ReactNode } => {

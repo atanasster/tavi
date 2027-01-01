@@ -3,6 +3,7 @@ import {
   CHARGING,
   healthFigureAt,
   homeFactOf,
+  isColoured,
   isThingTrait,
   partSensorId,
   type Capability,
@@ -90,7 +91,10 @@ function factValue(fact: HomeSensorFact): CapabilityValue {
 function ofThing(sources: ReadSources, id: string, { name, part }: Capability): Told {
   if (isThingTrait(name)) {
     const said = sources.said(id, part ?? "", name);
-    return said === undefined ? {} : { value: saidPlain(name, said.value), ...saidAgo(sources, said.atMs) };
+    if (said === undefined) return {};
+    // A lamp in a colour still says the white that it had.
+    const isIdle = name === "colorTemp" && isColoured(sources.said(id, part ?? "", "color")?.value);
+    return { value: saidPlain(name, said.value), ...saidAgo(sources, said.atMs), ...(isIdle ? { idle: true as const } : {}) };
   }
   // Who is in a room has a permit of its own, and is told to no page.
   if (name === "presence") return { untold: "nobody" };

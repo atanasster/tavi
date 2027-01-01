@@ -338,6 +338,16 @@ a.schedule-title:hover {
   background: hsl(var(--primary));
 }
 
+/* Under a pointer it stays what it is. A button's own hover would wash its track out to the page's pale fill, and a switch
+   that was just pressed off, with the pointer still on it, would look as if it were gone. */
+.switch:hover:enabled {
+  background: hsl(var(--border));
+}
+
+.switch[aria-checked="true"]:hover:enabled {
+  background: hsl(var(--primary) / var(--alpha-hover));
+}
+
 .switch[aria-checked="true"]::after {
   transform: translateX(calc(var(--size-switch-width) - var(--size-switch-thumb) - 2 * var(--space-0-5)));
 }
@@ -382,7 +392,8 @@ a.schedule-title:hover {
 }
 
 /* On, but blocked: the routine is not paused, yet it cannot do its work. */
-.switch-warning[aria-checked="true"] {
+.switch-warning[aria-checked="true"],
+.switch-warning[aria-checked="true"]:hover:enabled {
   background: hsl(var(--warning));
 }
 

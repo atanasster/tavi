@@ -271,6 +271,8 @@ const TONE_COOL_K = 5_000;
 /** How warm a white light of `kelvin` is, in a word. */
 export const whiteTone = (kelvin: number): "warm" | "neutral" | "cool" =>
   kelvin < TONE_NEUTRAL_K ? "warm" : kelvin < TONE_COOL_K ? "neutral" : "cool";
+/** Whether a lamp shows a colour: one in white says a colour with nothing in it, and the white that it had is not in use. */
+export const isColoured = (colour: unknown): boolean => isColour(colour) && colour.saturation > 0;
 /** Whether a control sets how warm a white light is: an amount in kelvin between a least and a most. */
 export const isWhiteTone = ({ kind, unit }: Pick<ControlView, "kind" | "unit">): boolean => kind === "level" && unit === "K";
 
@@ -298,7 +300,7 @@ export function controlTitle(core: CanvasCoreT, locale: Locale, view: ControlVie
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
-const isColour = (value: unknown): value is { readonly hue: number; readonly saturation: number } =>
+export const isColour = (value: unknown): value is { readonly hue: number; readonly saturation: number } =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as { hue?: unknown }).hue === "number" &&
@@ -531,6 +533,11 @@ export const ControlNowSchema = z.strictObject({
   wanted: CapabilityValueSchema.optional(),
   /** Of a setting: the device has not said yet what it made of what is wanted. */
   waits: z.literal(true).optional(),
+  /**
+   * Its value is the last that it had, and is not how the thing is now: something else of the same thing has taken its
+   * place, as a lamp in a colour still says the white that it had. Setting it puts it in force again.
+   */
+  idle: z.literal(true).optional(),
   untold: z.enum(CONTROL_UNTOLD).optional(),
   /**
    * `value` in words, in the language of whoever asks: "on", "open", "2,000 W", and "not known" while nobody has said it.
@@ -633,6 +640,7 @@ export function controlNote(core: CanvasCoreT, locale: Locale, view: ControlView
       : core(key, { value: said(now.value), wanted: said(now.wanted) });
   }
   if (now.stale === true && now.ageMs !== undefined) return core("control.old", { age: aboutAgo(locale, now.ageMs) });
+  if (now.idle === true && isWhiteTone(view)) return core("control.idle.tone");
   if (view.kind === "state" && now.value !== undefined && now.sinceMs !== undefined)
     return core("control.since", { age: aboutAgo(locale, now.sinceMs) });
   return undefined;

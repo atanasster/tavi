@@ -8,7 +8,7 @@ import { Details } from "../../src/ui/Details.js";
 import { SettingGroup } from "../../src/ui/SettingGroup.js";
 import { ActionRow, ChoiceRow, LinkRow, SliderRow, SwitchRow, TextRow, ValueRow } from "../../src/ui/SettingRow.js";
 import { pick, selected } from "../pick.js";
-import { button, clickSettled, fill, flush, mountSettled, rerender, settle } from "../support/dom.js";
+import { button, clickSettled, drag, fill, flush, letGo, mountSettled, rerender, settle } from "../support/dom.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -112,15 +112,10 @@ describe("a setting's row", () => {
     );
     const slider = view.querySelector("input") as HTMLInputElement;
     expect([words(slider, "aria-labelledby"), slider.getAttribute("aria-valuetext")]).toEqual(["Volume", "60%"]);
-    const drag = (value: string): void => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, value);
-      slider.dispatchEvent(new Event("input", { bubbles: true }));
-    };
-    act(() => drag("70"));
-    act(() => drag("80"));
+    await drag(slider, 70);
+    await drag(slider, 80);
     expect([sent, view.textContent]).toEqual([[], "Volume80%"]);
-    act(() => void slider.dispatchEvent(new Event("change", { bubbles: true })));
-    await settle();
+    await letGo(slider);
     expect([sent, slider.value]).toEqual([[80], "80"]);
   });
 

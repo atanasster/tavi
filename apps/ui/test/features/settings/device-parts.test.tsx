@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick, selected } from "../../pick.js";
-import { button, clickSettled, fill, settle } from "../../support/dom.js";
+import { button, clickSettled, fill, settle, slide } from "../../support/dom.js";
 import { AT, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
 import { choiceOf as combo, groupOf, rowIn } from "../../support/setting-rows.js";
 
@@ -291,7 +291,7 @@ describe("Settings → Home devices, all that a device is set to", () => {
       { ...plain, ...lets, id: "strength", title: "Strength", type: "integer", min: 0, max: 10, ...said(3) },
       { ...plain, ...lets, id: "turned", type: "integer", min: 0, max: 270, step: 90, unit: "deg", ...said(90) },
       { ...plain, ...lets, id: "temperature_offset", type: "number", min: -10, max: 10, step: 0.1, unit: "Cel", ...said(-1.5) },
-      // One that has no bounds is typed, and so is one that the device has not said.
+      // One that has no bounds is typed; one that the device has not said is a slider still, with no thumb.
       { ...plain, ...lets, id: "gain", type: "number", ...said(2) },
       { ...plain, ...lets, id: "reach", type: "integer", min: 1, max: 8 },
     ];
@@ -303,15 +303,9 @@ describe("Settings → Home devices, all that a device is set to", () => {
       ["-10", "10", "0.1"],
     ]);
     expect(slider("turned")?.getAttribute("aria-valuetext")).toBe("90°");
-    expect([slider("gain"), slider("reach")]).toEqual([null, null]);
-    const strength = slider("Strength") as HTMLInputElement;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(strength, "7");
-      strength.dispatchEvent(new Event("input", { bubbles: true }));
-      await Promise.resolve();
-    });
-    await act(async () => strength.dispatchEvent(new Event("change", { bubbles: true })));
-    await settle();
+    expect(slider("gain")).toBeNull();
+    expect([slider("reach")?.min, slider("reach")?.max, slider("reach")?.getAttribute("aria-valuetext")]).toEqual(["1", "8", "not known"]);
+    await slide(slider("Strength"), 7);
     expect(asked).toEqual([{ action: "set", id: "hall", setting: "strength", value: 7 }]);
   });
 

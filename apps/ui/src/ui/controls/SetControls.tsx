@@ -1,27 +1,40 @@
-import { figureTyped, isRefused, lengthsToChoose, sliderStep, unitWords, valueWords, type ControlView } from "@tavi/contracts";
+import {
+  figureTyped,
+  figureWords,
+  isRefused,
+  isWhiteTone,
+  lengthsToChoose,
+  sliderStep,
+  unitWords,
+  valueWords,
+  whiteTone,
+  type ControlView,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { useState } from "react";
 
 import { ASKED, useSetting } from "../../hooks/use-setting.js";
 import { translateCore, useLocale } from "../../lib/i18n.js";
 import { ChoiceRow, SliderRow, SwitchRow, TextRow } from "../SettingRow.js";
-import { helpOf, titleOf, whyNotWords, type ControlProps } from "./words.js";
+import { helpOf, noteOf, pressLine, titleOf, whyNotWords, type ControlProps } from "./words.js";
 
 /** The controls that set: a switch, one of several, an amount between two ends, and a figure that is chosen or typed. */
+
+/** The steps of a white light's track, from its warmest to its coolest. */
+const TONE_STEPS = [1, 2, 3, 4, 5].map((step) => `hsl(var(--tone-${String(step)}))`);
 
 const ANOTHER = "\u0000another";
 
 /** A yes or no. Where whoever looks may set it one way alone, it stands still while the next press would be the other. */
 export function ToggleControl(props: ControlProps) {
   const locale = useLocale();
-  const { view, now, set, help, isOut = false, name, more, sending, did } = props;
+  const { view, now, set, help, isOut = false, name, state, more } = props;
   const setting = useSetting(now?.value === true, set);
-  const state = setting.saving && sending !== undefined ? sending : props.state;
   const refused = isRefused(view, !setting.value);
   return (
     <SwitchRow
       label={titleOf(props, locale)}
-      {...helpOf(help, refused ? whyNotWords(view) : undefined, did)}
+      {...helpOf(help, refused ? whyNotWords(view) : undefined, pressLine(props, setting))}
       {...definedOnly({ name, state, more })}
       setting={setting}
       isOut={isOut || refused}
@@ -32,10 +45,10 @@ export function ToggleControl(props: ControlProps) {
 /** One of several named values. */
 export function ChoiceControl(props: ControlProps) {
   const locale = useLocale();
-  const { view, now, set, help, isOut = false, did } = props;
+  const { view, now, set, help, isOut = false } = props;
   const setting = useSetting(typeof now?.value === "string" ? now.value : "", set);
   return (
-    <ChoiceRow label={titleOf(props, locale)} {...helpOf(help, undefined, did)} setting={setting} disabled={isOut}>
+    <ChoiceRow label={titleOf(props, locale)} {...helpOf(help, undefined, pressLine(props, setting))} setting={setting} disabled={isOut}>
       {(view.values ?? []).map((value) => (
         <option key={value} value={value}>
           {value}
@@ -46,31 +59,55 @@ export function ChoiceControl(props: ControlProps) {
 }
 
 /**
- * An amount between two ends: a slider. One that nobody has said yet is typed, since a slider would stand at an amount as if
- * that were it.
+ * An amount between two ends: a slider, also while nobody has said the amount, when it has no thumb. One whose ends nobody
+ * knows is typed.
  */
 export function LevelControl(props: ControlProps) {
   const { view, now } = props;
   const { min, max } = view;
-  return typeof now?.value === "number" && min !== undefined && max !== undefined ? (
-    <Slider {...props} value={now.value} min={min} max={max} />
+  return min !== undefined && max !== undefined ? (
+    <Slider {...props} value={typeof now?.value === "number" ? now.value : undefined} min={min} max={max} />
   ) : (
     <FigureControl {...props} />
   );
 }
 
-function Slider({ value, min, max, ...props }: ControlProps & { readonly value: number; readonly min: number; readonly max: number }) {
+function Slider({
+  value,
+  min,
+  max,
+  ...props
+}: ControlProps & { readonly value: number | undefined; readonly min: number; readonly max: number }) {
   const locale = useLocale();
-  const { view, set, help, isOut = false, did } = props;
+  const { view, now, set, help, isOut = false } = props;
+  const setting = useSetting(value ?? min, set);
+  const isTone = isWhiteTone(view);
+  const isIdle = now?.idle === true;
   return (
     <SliderRow
       label={titleOf(props, locale)}
-      {...helpOf(help, undefined, did)}
-      setting={useSetting(value, set)}
+      // One that is not in use says so: its amount is the last that it had.
+      {...helpOf(help, isIdle ? noteOf(props, locale) : undefined, pressLine(props, setting))}
+      setting={setting}
       min={min}
       max={max}
       step={sliderStep(view)}
       say={(amount) => valueWords(translateCore, locale, view, amount)}
+      // A white's word over its figure: nobody knows which end of a scale of kelvin is the warm one, and both in a line
+      // are wider than the column that every value stands in.
+      {...(isTone
+        ? {
+            steps: TONE_STEPS,
+            show: (amount: number) => (
+              <>
+                <span>{translateCore(`control.tone.${whiteTone(amount)}`)}</span>
+                <span className="setting-amount-figure">{figureWords(locale, amount, view.unit)}</span>
+              </>
+            ),
+          }
+        : {})}
+      unsaid={value === undefined ? translateCore("control.unknown") : undefined}
+      idle={isIdle}
       disabled={isOut}
     />
   );
@@ -86,7 +123,7 @@ const rangeWords = ({ min, max, unit }: Pick<ControlView, "min" | "max" | "unit"
 /** A figure: typed, or a length of time that is chosen among the usual ones, with another that is typed. */
 export function FigureControl(props: ControlProps) {
   const locale = useLocale();
-  const { view, now, set, help, isOut = false, did } = props;
+  const { view, now, set, help, isOut = false } = props;
   const label = titleOf(props, locale);
   const figure = typeof now?.value === "number" ? now.value : undefined;
   const lengths = lengthsToChoose(view, figure);
@@ -108,7 +145,7 @@ export function FigureControl(props: ControlProps) {
       {...helpOf(
         lengths === undefined && help !== undefined ? [help, range].filter(Boolean).join(" ") : range,
         undefined,
-        lengths === undefined ? did : undefined,
+        lengths === undefined ? pressLine(props, typed) : undefined,
       )}
       setting={typed}
       // A phone's number keys have no minus.
@@ -122,7 +159,7 @@ export function FigureControl(props: ControlProps) {
     <>
       <ChoiceRow
         label={label}
-        {...helpOf(help, undefined, did)}
+        {...helpOf(help, undefined, pressLine(props, chosen))}
         setting={another ? { ...chosen, value: ANOTHER } : chosen}
         disabled={isOut}
       >

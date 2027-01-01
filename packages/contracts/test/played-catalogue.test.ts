@@ -144,6 +144,24 @@ describe("the catalogue of a home that is played", () => {
     expect(await playedCatalogue(home().played, { action: "read", refs: [gone] })).toEqual({ now: [{ untold: "gone" }] });
   });
 
+  it("says of a lamp in a colour that its white is not in use, as an owner does, and of one in white nothing", async () => {
+    const lamp = (saturation: number): ThingNow =>
+      light("lamp", { has: [has("onOff", true), has("colorTemp", 3_330), has("color", { hue: 235, saturation })] });
+    const refs = ["colorTemp", "color"].map((name): CapabilityRef => ({ entry: "lamp", part: "1", sort: "set", name }));
+    const now = async (saturation: number) => {
+      const played: PlayedHome = {
+        list: async () => ({ rooms: [], things: [lamp(saturation)] }),
+        set: async () => ({ ends: [], leftOut: [], unknown: [] }),
+      };
+      return CatalogueReadSchema.parse(await playedCatalogue(played, { action: "read", refs })).now;
+    };
+    expect(await now(100)).toEqual([
+      { value: 3_330, state: "there", idle: true },
+      { value: { hue: 235, saturation: 100 }, state: "there" },
+    ]);
+    expect((await now(0))[0]).toEqual({ value: 3_330, state: "there" });
+  });
+
   it("sets one by the request that an owner would make of it, and says how it is after that", async () => {
     const { played, asked, read } = home();
     const { entries } = await read();

@@ -170,15 +170,141 @@
   min-width: 0;
 }
 
-/* As tall as the least a pointer is promised, whatever the browser draws its track as. */
-.setting-slider > input {
+/* A slider: the browser's own, of which the thumb alone is seen, over a track that is drawn here, since each browser
+   draws its own and none a track in steps of colour. As tall as the least a pointer is promised. */
+.slider {
+  --slider-thumb: hsl(var(--primary));
+
+  position: relative;
   flex: 1;
+  display: flex;
+  align-items: center;
   min-width: 0;
-  min-height: var(--control-height-xs);
-  accent-color: hsl(var(--primary));
 }
 
-/* A few colours to press, each the size of the least a pointer is promised. */
+.slider > input {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height-xs);
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+
+.slider > input:disabled {
+  cursor: default;
+}
+
+/* The track, behind the thumb: the line's own grey, with the part up to the amount filled. */
+.slider-track {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  height: var(--size-slider-track);
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: var(--line);
+}
+
+/* A thumb's middle goes from half a thumb in to half a thumb from the end: the fill ends under it. */
+.slider-fill {
+  width: calc(var(--size-slider-thumb) / 2 + (100% - var(--size-slider-thumb)) * var(--slider-along));
+  background: hsl(var(--primary));
+}
+
+/* One that cannot be set now is dimmed whole: its track with its thumb, which the browser dims. */
+.slider:has(> input:disabled) > .slider-track {
+  opacity: var(--opacity-disabled);
+}
+
+/* Steps of colour, each as much of the track as the others, and each flat. */
+.slider-step {
+  flex: 1;
+}
+
+.slider > input::-webkit-slider-runnable-track {
+  height: var(--size-slider-track);
+  background: none;
+}
+
+.slider > input::-moz-range-track {
+  height: var(--size-slider-track);
+  background: none;
+}
+
+/* The thumb has a button's corners, as the switch's has, and an edge in the card's colour that keeps it apart from the track. */
+.slider > input::-webkit-slider-thumb {
+  width: var(--size-slider-thumb);
+  height: var(--size-slider-thumb);
+  margin-top: calc((var(--size-slider-track) - var(--size-slider-thumb)) / 2);
+  border: var(--outline-width) solid hsl(var(--card));
+  border-radius: var(--radius-sm);
+  appearance: none;
+  background: var(--slider-thumb);
+}
+
+.slider > input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--size-slider-thumb);
+  height: var(--size-slider-thumb);
+  border: var(--outline-width) solid hsl(var(--card));
+  border-radius: var(--radius-sm);
+  background: var(--slider-thumb);
+}
+
+/* A track in steps of colour says where along it the thumb stands, not how much: the thumb is the ink's, and no step's
+   colour. Its edge in the card's colour is what keeps it apart from a step as light as the ink of the dark theme is. */
+.setting-slider-steps > .slider {
+  --slider-thumb: hsl(var(--foreground));
+}
+
+/* Nobody has said its amount: a thumb would stand at one as if that were it. */
+.setting-slider-unsaid > .slider > input::-webkit-slider-thumb {
+  opacity: 0;
+}
+
+.setting-slider-unsaid > .slider > input::-moz-range-thumb {
+  opacity: 0;
+}
+
+.setting-slider-unsaid .slider-fill {
+  display: none;
+}
+
+/* What it shows is not in use now: the last that it had, dimmed. Setting it puts it in use again. */
+.setting-idle > .setting-slider > .slider > input::-webkit-slider-thumb {
+  opacity: var(--opacity-disabled);
+}
+
+.setting-idle > .setting-slider > .slider > input::-moz-range-thumb {
+  opacity: var(--opacity-disabled);
+}
+
+.setting-idle > .setting-slider > span:last-child {
+  color: hsl(var(--muted-foreground));
+}
+
+/* Forced colours paint no fill of the page's: the track has an edge, and its filled part the colour of what is chosen. */
+@media (forced-colors: active) {
+  .slider,
+  .setting-slider-steps > .slider {
+    --slider-thumb: ButtonText;
+  }
+
+  .slider-track {
+    border: var(--border-width) solid ButtonText;
+  }
+
+  .slider-fill {
+    background: Highlight;
+  }
+}
+
+/* A few colours to press, each the size of the least a pointer is promised: in one line, or where that does not fit in
+   two of as many each (`--swatches-half`), never as most of them over a few. */
 .setting-swatches {
   flex-wrap: wrap;
   gap: var(--space-1);
@@ -194,6 +320,19 @@
   border-radius: var(--radius-sm);
   background: var(--swatch);
   cursor: pointer;
+}
+
+/* A pointer over it leaves it its colour, which is all that it is. */
+.swatch:hover:enabled {
+  background: var(--swatch);
+}
+
+/* The mark in the one that is pressed. */
+.swatch > .icon {
+  width: var(--size-check);
+  height: var(--size-check);
+  color: hsl(var(--swatch-mark));
+  stroke-width: 3;
 }
 
 /* The one that it is now: a ring in the colour of the text, which stands out from every one of them. */
@@ -213,11 +352,22 @@
   opacity: var(--opacity-disabled);
 }
 
-/* Room for its longest amount, so the slider keeps its length as the number grows. */
-.setting-slider > span {
+/* Room for its longest amount, so the slider keeps its length as the number grows. An amount that is a word and a
+   figure has the word over the figure. */
+.setting-slider > span:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   min-width: var(--space-10);
   font-variant-numeric: tabular-nums;
+  line-height: var(--leading-tight);
   text-align: end;
+}
+
+.setting-amount-figure {
+  font-size: var(--text-sm);
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
 }
 
 .setting-details > summary {
@@ -274,12 +424,12 @@
 
 /* On a phone what does not fit beside the words goes under them, as wide as they are; a switch and a small button stay. */
 @media (--phone) {
-  .setting-row:has(> .setting-control > :is(.select-trigger, input)) {
+  .setting-row:has(> .setting-control > :is(.select-trigger, input, .slider)) {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .setting-row:has(> .setting-control > :is(.select-trigger, input)) > .setting-control {
+  .setting-row:has(> .setting-control > :is(.select-trigger, input, .slider)) > .setting-control {
     max-width: none;
     justify-content: flex-start;
   }
@@ -331,11 +481,40 @@
     padding-block: var(--space-3);
   }
 
-  .setting-control > .switch::before {
+  :is(.setting-control, .home-card-how) > .switch::before {
     inset: calc((var(--size-switch-height) - var(--size-touch)) / 2) calc((var(--size-switch-width) - var(--size-touch)) / 2);
     width: auto;
     height: auto;
     transform: none;
+  }
+
+  /* A slider is as tall as a finger needs, and its thumb as large as the least a pointer is promised. */
+  .slider {
+    --size-slider-thumb: var(--control-height-xs);
+  }
+
+  .slider > input {
+    min-height: var(--size-touch);
+  }
+
+  /* Colours are a finger's width apart from middle to middle, and what a finger presses reaches half way to the next:
+     in two lines, since one of all of them is wider than a phone. */
+  .setting-swatches {
+    display: grid;
+    grid-template-columns: repeat(var(--swatches-half), max-content);
+    gap: var(--space-2);
+  }
+
+  .swatch {
+    position: relative;
+    width: calc(var(--size-touch) - var(--space-2));
+    height: calc(var(--size-touch) - var(--space-2));
+  }
+
+  .swatch::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-1) * -1 - var(--border-width));
   }
 }
 

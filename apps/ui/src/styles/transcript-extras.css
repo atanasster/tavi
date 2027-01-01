@@ -152,6 +152,7 @@ div.chat-notice-summary {
 
 /* A card's corners are a button's: small. */
 .home-card {
+  container-type: inline-size;
   width: 100%;
   min-width: 0;
   max-width: var(--width-home-card-max);
@@ -290,18 +291,29 @@ div.chat-notice-summary {
   max-width: 100%;
 }
 
+/* Colours begin where the sliders begin, and not at the far end under nothing. */
+.home-card-rows .setting-row > .setting-swatches {
+  justify-self: start;
+}
+
+/* A press that is on its way: the control shows what was chosen, dimmed until that is how it is. A slider is laid out
+   as its parts, so each of them is dimmed. */
+.home-card-rows .setting-saving > .setting-control > *,
+.home-card-telling .switch {
+  opacity: var(--opacity-soft);
+}
+
 /* A slider is the control and its amount the value, each in its column. */
 .home-card-rows .setting-row > .setting-slider {
   display: contents;
 }
 
-.home-card-rows .setting-slider > input {
+.home-card-rows .setting-slider > .slider {
   grid-column: 2;
   grid-row: 1;
-  width: 100%;
 }
 
-.home-card-rows .setting-slider > span {
+.home-card-rows .setting-slider > span:last-child {
   grid-column: 3;
   grid-row: 1;
   min-width: 0;
@@ -309,14 +321,22 @@ div.chat-notice-summary {
 
 /* One style of value: a reading's is as strong as a slider's, in the ink of a name, its figures of one width. */
 .home-card-rows .setting-row > .setting-value,
-.home-card-rows .setting-slider > span {
+.home-card-rows .setting-slider > span:last-child {
   font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
   color: hsl(var(--foreground));
 }
 
-/* Out of reach, or as it last was while the home does not answer: what it says is dimmed. */
-:is(.home-card-out, .home-card-unread) :is(.setting-row > .setting-value, .setting-slider > span),
+/* Nobody has said its amount: the words for that are no value, and stand in the column small, on one line. */
+.home-card-rows .setting-slider-unsaid > span:last-child {
+  font-size: var(--text-sm);
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+
+/* Out of reach, as it last was while the home does not answer, or not in use now: what it says is dimmed. */
+.home-card-rows .setting-idle > .setting-slider > span:last-child,
+:is(.home-card-out, .home-card-unread) :is(.setting-row > .setting-value, .setting-slider > span:last-child),
 .home-card-unread .home-card-state {
   color: hsl(var(--muted-foreground));
 }
@@ -415,3 +435,20 @@ div.chat-notice-summary {
   font-variant-numeric: tabular-nums;
 }
 
+
+/* A card too narrow for all of a lamp's colours in one line, beside a name as long as a row's may be, has them in two
+   of as many each. */
+@container (max-width: 24rem) {
+  .home-card-rows .setting-swatches {
+    display: grid;
+    grid-template-columns: repeat(var(--swatches-half), max-content);
+  }
+}
+
+/* What a finger presses in a card's foot is as tall as a finger needs. */
+@media (hover: none) and (pointer: coarse) {
+  .home-card-way,
+  .home-card-foot .button-link {
+    min-height: var(--size-touch);
+  }
+}

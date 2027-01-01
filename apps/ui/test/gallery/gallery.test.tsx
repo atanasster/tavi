@@ -111,6 +111,26 @@ describe("the made-up home of the cards' gallery", () => {
 });
 
 describe("what is set in the made-up home", () => {
+  it("has a lamp in a colour or in a white, one at a time, as an owner says it", async () => {
+    const ask = madeUpRequest(MADE_UP_HOME, section("colour"));
+    const of = (name: string) => {
+      const ref = section("colour").shows.find((one) => one.ref.name === name)?.ref;
+      if (ref === undefined) throw new Error(`the lamp has no ${name}`);
+      return ref;
+    };
+    const refs = [of("colorTemp"), of("color")];
+    const read = async () => (await valueOf(ask<CatalogueRead>({ action: "read", refs }))).now;
+    // As it is made: in a colour, its white the last that it had.
+    expect(await read()).toMatchObject([{ idle: true, note: "Not in use while a colour is on" }, { value: { hue: 235, saturation: 100 } }]);
+    // Set to a white, it is in no colour, and its white is in use.
+    await valueOf(ask<CatalogueDone>({ action: "do", ref: of("colorTemp"), value: 4_000 }));
+    const [white, colour] = await read();
+    expect([white?.value, white?.idle, white?.note, colour?.value]).toEqual([4_000, undefined, undefined, { hue: 0, saturation: 0 }]);
+    // Set to a colour again, its white is as it was and in use no more.
+    await valueOf(ask<CatalogueDone>({ action: "do", ref: of("color"), value: { hue: 0, saturation: 100 } }));
+    expect(await read()).toMatchObject([{ value: 4_000, idle: true, note: "Not in use while a colour is on" }, { said: "Red" }]);
+  });
+
   it("holds what a sleeping board was told as wanted, with what is in force as it was", async () => {
     const ask = madeUpRequest(MADE_UP_HOME, section("waits"));
     const every = { entry: "device:porch", sort: "set" as const, name: "report_every" };

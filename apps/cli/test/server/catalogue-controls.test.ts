@@ -292,6 +292,16 @@ describe("the controls of a home", () => {
     expect(lights).toMatchObject({ value: true });
     expect(nothing).toEqual({ untold: "gone", note: "It is not in the home any more" });
 
+    // A lamp is in a colour or in a white: in a colour it still says the white that it had, and that is said to be not in use.
+    const [white, colour] = [set(ID(1), "colorTemp", "1"), set(ID(1), "color", "1")];
+    expect(await does(admin, white, 3_330)).toMatchObject({ ok: true });
+    expect((await read(admin, [white]))[0]).not.toHaveProperty("idle");
+    expect(await does(admin, colour, { hue: 235, saturation: 100 })).toMatchObject({ ok: true });
+    expect((await read(admin, [white, colour])).map(({ value, idle, note }) => [value, idle, note])).toEqual([
+      [3_330, true, "Not in use while a colour is on"],
+      [{ hue: 235, saturation: 100 }, undefined, undefined],
+    ]);
+
     // A member reads what is on; of the household's device nothing that moves, and nothing of what the home draws.
     const theirs = await read(sam, refs);
     // When it was said is not a member's, as in their own list of things.

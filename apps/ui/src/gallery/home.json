@@ -57,6 +57,41 @@
    ]
   },
   {
+   "id": "colour",
+   "title": "A lamp in a colour",
+   "note": "It is in a colour or in a white, one at a time: the white is the last that it had, and is not in use.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "colorTemp"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "color"
+     }
+    }
+   ]
+  },
+  {
    "id": "reading",
    "title": "One reading",
    "note": "The smallest card there is.",
@@ -646,6 +681,146 @@
     }
    ],
    "label": "Lamp"
+  },
+  {
+   "id": "matter:home/14",
+   "is": "thing",
+   "name": "Reading lamp",
+   "room": "Bedroom",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500,
+     "label": "White tone"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/14",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
+    }
+   ],
+   "label": "Reading lamp"
   },
   {
    "id": "matter:home/2",
@@ -2137,6 +2312,59 @@
    "now": {
     "value": {
      "hue": 235,
+     "saturation": 0
+    },
+    "state": "there",
+    "said": "hue 235°, 0%"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there",
+    "said": "on"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 40,
+    "state": "there",
+    "said": "40%"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "now": {
+    "value": 3330,
+    "state": "there",
+    "idle": true,
+    "said": "Warm · 3,330 K",
+    "note": "Not in use while a colour is on"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "color"
+   },
+   "now": {
+    "value": {
+     "hue": 235,
      "saturation": 100
     },
     "state": "there",
@@ -2395,10 +2623,10 @@
    "now": {
     "value": {
      "hue": 235,
-     "saturation": 100
+     "saturation": 0
     },
     "state": "down",
-    "said": "Blue",
+    "said": "hue 235°, 0%",
     "reach": "Cannot be reached"
    }
   },
@@ -2532,7 +2760,9 @@
    "now": {
     "value": 3330,
     "state": "there",
-    "said": "Warm · 3,330 K"
+    "idle": true,
+    "said": "Warm · 3,330 K",
+    "note": "Not in use while a colour is on"
    }
   },
   {
@@ -2583,7 +2813,9 @@
    "now": {
     "value": 3330,
     "state": "there",
-    "said": "Warm · 3,330 K"
+    "idle": true,
+    "said": "Warm · 3,330 K",
+    "note": "Not in use while a colour is on"
    }
   },
   {
@@ -2634,7 +2866,9 @@
    "now": {
     "value": 3330,
     "state": "there",
-    "said": "Warm · 3,330 K"
+    "idle": true,
+    "said": "Warm · 3,330 K",
+    "note": "Not in use while a colour is on"
    }
   },
   {

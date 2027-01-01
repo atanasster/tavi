@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { close, offered, offeredWords, open, pick } from "../../pick.js";
-import { button, clickSettled, fill, settle, unmountAll } from "../../support/dom.js";
+import { button, clickSettled, drag, fill, letGo, settle, unmountAll } from "../../support/dom.js";
 import { AT, device, ear, facts, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
 import { groupOf, rowIn, rowNames } from "../../support/setting-rows.js";
 
@@ -389,14 +389,10 @@ describe("Settings → Home devices, a device's page", () => {
     const { view, asked } = await hardware({ at: "hall", settings: { connected: true, settings } });
     const slider = rowOf(view, "Volume", "Everyday").querySelector('input[type="range"]') as HTMLInputElement;
     expect(slider.value).toBe("60");
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, "35");
-      slider.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await drag(slider, 35);
     // It is set once it is let go, not at each step on the way.
     expect(asked).toEqual([]);
-    await act(async () => slider.dispatchEvent(new Event("change", { bubbles: true })));
-    await settle();
+    await letGo(slider);
     expect(asked).toEqual([{ action: "set", id: "hall", setting: "volume", value: 35 }]);
     expect(view.textContent).not.toContain("Glow");
     expect(view.querySelector('a[href="/settings/hardware/hall/settings"]')).not.toBeNull();
@@ -542,20 +538,25 @@ describe("Settings → Home devices, a device's page", () => {
     expect(says(both.view, "Who can use it")[0]).toBe("1 person · 1 other device");
   });
 
-  it("has a volume typed while nobody has said what it is, and a figure below zero typed on any keyboard", async () => {
+  it("slides a volume with no thumb while nobody has said what it is, and has a figure below zero typed on any keyboard", async () => {
     const lets = { level: "preference", leastLevel: "preference", restarts: false, pinned: false, waits: false, held: false } as const;
     const settings: ShownDeviceSetting[] = [
       { ...lets, board: null, id: "volume", type: "integer", min: 0, max: 100, unit: "%" },
-      { ...lets, board: null, id: "offset", title: "Offset", type: "number", min: -10, max: 10, default: 0 },
+      // Those with no far end are typed: a phone's number keys have no minus.
+      { ...lets, board: null, id: "offset", title: "Offset", type: "number", min: -10 },
+      { ...lets, board: null, id: "gain", title: "Gain", type: "number", min: 0 },
     ];
-    const { view, asked, press } = await hardware({ at: "hall", settings: { connected: true, settings } });
-    const volume = rowOf(view, "Volume", "Everyday").querySelector("input") as HTMLInputElement;
-    expect([volume.type, volume.inputMode, volume.value]).toEqual(["text", "decimal", ""]);
-    await fill(volume, "0");
-    await press("Save");
+    const { view, asked } = await hardware({ at: "hall", settings: { connected: true, settings } });
+    const row = rowOf(view, "Volume", "Everyday");
+    const volume = row.querySelector("input") as HTMLInputElement;
+    expect([volume.type, volume.getAttribute("aria-valuetext")]).toEqual(["range", "not known"]);
+    expect(row.querySelector(".setting-slider-unsaid")).not.toBeNull();
+    // Let go at the end it is drawn at, it is set to that.
+    await letGo(volume);
     expect(asked).toEqual([{ action: "set", id: "hall", setting: "volume", value: 0 }]);
     const all = await hardware({ at: "hall/settings", settings: { connected: true, settings } });
     expect(rowOf(all.view, "Set to", "Offset").querySelector("input")?.inputMode).toBe("");
+    expect(rowOf(all.view, "Set to", "Gain").querySelector("input")?.inputMode).toBe("decimal");
   });
 
   describe("what a device watches", () => {

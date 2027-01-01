@@ -88,6 +88,7 @@ export const controls = {
   "control.untold.gone": "It is not in the home any more",
   // How old what is shown is, and for how long it has been so.
   "control.old": "{age} ago",
+  "control.idle.tone": "Not in use while a colour is on",
   "control.since": "for {age}",
   // What somebody chose, where the device has not said that it is in force.
   "control.wanted": "In force: {value}. Chosen: {wanted}, once the device takes it.",

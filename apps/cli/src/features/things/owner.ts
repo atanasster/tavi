@@ -1,4 +1,5 @@
 import {
+  isColoured,
   isSameValue,
   partSensorId,
   type Home,
@@ -115,9 +116,6 @@ interface Undoable {
   readonly changes: readonly { readonly set: ThingChange; readonly was: ThingChange }[];
 }
 
-/** A lamp in white says a colour with nothing in it. */
-export const isColored = (color: ThingValue<"color"> | undefined): boolean => color !== undefined && color.saturation > 0;
-
 /** One trait of one part. */
 const keyOf = (part: string, trait: ThingTrait): string => `${trait} ${part}`;
 const placeOf = ({ id, part, trait }: Pick<ThingChange, "id" | "part" | "trait">): string => `${id} ${keyOf(part, trait)}`;
@@ -149,12 +147,12 @@ export function createHomeThings({ monotonicMs, sensors, onDrawn, warn }: HomeTh
     const now = said(id, part, trait);
     if (now === undefined || !isSameValue(trait, now.value, value)) return false;
     // A lamp in a colour still says the white that it had.
-    return trait !== "colorTemp" || !isColored(said(id, part, "color")?.value);
+    return trait !== "colorTemp" || !isColoured(said(id, part, "color")?.value);
   };
   /** What a lamp shows: a colour, or a white. */
   const shownBy = (id: string, part: string): Pick<ThingChange, "trait" | "value"> | undefined => {
     const [color, white] = [said(id, part, "color"), said(id, part, "colorTemp")];
-    if (color !== undefined && (white === undefined || isColored(color.value))) return { trait: "color", value: color.value };
+    if (color !== undefined && (white === undefined || isColoured(color.value))) return { trait: "color", value: color.value };
     return white === undefined ? undefined : { trait: "colorTemp", value: white.value };
   };
 

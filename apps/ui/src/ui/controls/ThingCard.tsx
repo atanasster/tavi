@@ -74,6 +74,7 @@ function Head({
   state,
   lines = [],
   status,
+  isTelling = false,
   linesId,
   children,
 }: {
@@ -84,12 +85,14 @@ function Head({
   readonly lines?: readonly Line[];
   /** What became of the last press at its switch, heard as it comes. */
   readonly status?: string | undefined;
+  /** A press at its switch is on its way: the switch shows what was chosen, dimmed. */
+  readonly isTelling?: boolean;
   readonly linesId?: string;
   readonly children?: ReactNode;
 }) {
   return (
     <>
-      <div className="home-card-head">
+      <div className={isTelling ? "home-card-head home-card-telling" : "home-card-head"}>
         <p className="home-card-name" id={id}>
           {title}
           {room === undefined ? null : <span className="home-card-room"> · {room}</span>}
@@ -153,6 +156,7 @@ function SwitchedHead({
         ...(setting.error === undefined || setting.error === "" ? [] : [{ words: setting.error, isWrong: true }]),
       ]}
       status={setting.saving ? translateCore("things.list.sending") : setting.error === undefined ? did : undefined}
+      isTelling={setting.saving}
     >
       <Switch
         on={setting.value}

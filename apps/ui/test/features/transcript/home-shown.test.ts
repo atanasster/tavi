@@ -230,6 +230,28 @@ it("keeps what a press did for as long as that is how it is, and says nothing of
   expect(home.now().did.size).toBe(0);
 });
 
+it("drops what a press did to a lamp's white once the lamp is in a colour, which leaves its white as it was", async () => {
+  const lamp = thing("fake:1", {
+    name: "Floor lamp",
+    has: [
+      { part: "1", trait: "colorTemp", value: 2_700 },
+      { part: "1", trait: "color", value: { hue: 0, saturation: 0 } },
+    ],
+  });
+  const { home, pass, seenOf } = reader({ things: [lamp] });
+  const [white, colour] = [ref("fake:1", "colorTemp"), ref("fake:1", "color")];
+  home.watch(shown(white, colour));
+  await pass(0);
+  const key = (one: CapabilityRef) => JSON.stringify([one.entry, one.sort, one.part ?? null, one.name]);
+  expect((await home.set(white, 3_330)).ok).toBe(true);
+  expect(home.now().did.get(key(white))).toMatch(/^Set to .* here, 06:00$/);
+  // A colour is pressed: the white is as it was set, and in use no more, so nothing is said of the press that set it.
+  expect((await home.set(colour, { hue: 235, saturation: 100 })).ok).toBe(true);
+  await pass(5_000);
+  expect(seenOf(white)?.now).toMatchObject({ value: 3_330, idle: true });
+  expect([...home.now().did.keys()]).toEqual([key(colour)]);
+});
+
 it("keeps what a press did while its card is not looked at and another is", async () => {
   const { home, pass } = reader();
   const lamp = home.watch(shown(LAMP));

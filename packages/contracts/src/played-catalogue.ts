@@ -11,6 +11,7 @@ import {
   caredCannot,
   doneWords,
   heldView,
+  isColoured,
   requestOf,
   saidNow,
   viewAt,
@@ -94,7 +95,12 @@ export function nowOfThings(things: readonly ThingNow[], entries: readonly Catal
     .flatMap(({ value }) => (value === undefined ? [] : [value]));
   // Those that are one are on where one of them is.
   const value = entry.is === "group" && ref.name === "onOff" ? said.includes(true) : said[0];
-  return { ...definedOnly({ value }), ...(entry.is === "group" ? {} : definedOnly({ state: its[0]?.state })) };
+  if (entry.is === "group") return definedOnly({ value });
+  // A lamp in a colour still says the white that it had.
+  const isIdle =
+    ref.name === "colorTemp" &&
+    its.some(({ has }) => has.some(({ trait, part, value: colour }) => trait === "color" && part === ref.part && isColoured(colour)));
+  return definedOnly({ value, state: its[0]?.state, idle: isIdle ? (true as const) : undefined });
 }
 
 export async function playedCatalogue(

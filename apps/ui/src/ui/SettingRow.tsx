@@ -46,6 +46,8 @@ function Row({
   label,
   help,
   saved = false,
+  saving = false,
+  idle = false,
   error,
   details,
   field = false,
@@ -57,6 +59,10 @@ function Row({
     /** Its control is a field to type in: a press on the name goes to it. */
     readonly field?: boolean;
     readonly saved?: boolean;
+    /** Its change is on its way: the control shows what was chosen, and a page may dim it until that is so. */
+    readonly saving?: boolean;
+    /** What it shows is not in use now: the last that it had. */
+    readonly idle?: boolean;
     readonly error?: string | undefined;
     /** Folded away under the words (`Details`). */
     readonly details?: ReactNode;
@@ -68,7 +74,12 @@ function Row({
   return (
     <div
       id={mark?.id}
-      className={mark?.pointed === true ? "setting-row setting-pointed" : "setting-row"}
+      className={[
+        "setting-row",
+        ...(mark?.pointed === true ? ["setting-pointed"] : []),
+        ...(saving ? ["setting-saving"] : []),
+        ...(idle ? ["setting-idle"] : []),
+      ].join(" ")}
       aria-current={mark?.pointed === true ? true : undefined}
     >
       {icon}
@@ -126,7 +137,7 @@ export function SwitchRow({
   }) {
   const t = useT();
   return (
-    <Row {...words} saved={setting.saved} error={setting.error} details={details}>
+    <Row {...words} saved={setting.saved} saving={setting.saving} error={setting.error} details={details}>
       {(ids) => (
         <span className="setting-control">
           {state === undefined ? null : <span className="setting-value">{state}</span>}
@@ -165,7 +176,7 @@ export function ChoiceRow({
   readonly children: ReactNode;
 }) {
   return (
-    <Row {...words} saved={setting.saved} error={setting.error} details={details}>
+    <Row {...words} saved={setting.saved} saving={setting.saving} error={setting.error} details={details}>
       {(ids) => (
         <span className="setting-control">
           <Select
@@ -184,7 +195,10 @@ export function ChoiceRow({
   );
 }
 
-/** One of a few that are told apart by their colour: each is pressed, and the one that is so now says it. */
+/**
+ * One of a few that are told apart by their colour: each is pressed, and the one that is so now says it, with a mark in it
+ * as well as a ring around it, since a ring alone is lost beside a colour as dark as the ring.
+ */
 export function SwatchRow({
   setting,
   swatches,
@@ -197,9 +211,16 @@ export function SwatchRow({
   readonly disabled?: boolean;
 }) {
   return (
-    <Row {...words} saved={setting.saved} error={setting.error}>
+    <Row {...words} saved={setting.saved} saving={setting.saving} error={setting.error}>
       {(ids) => (
-        <span className="setting-control setting-swatches" role="group" aria-labelledby={ids.label} aria-describedby={ids.described}>
+        <span
+          className="setting-control setting-swatches"
+          role="group"
+          aria-labelledby={ids.label}
+          aria-describedby={ids.described}
+          // Where they do not fit in one line they stand in two of as many each, and not as most of them over a few.
+          style={{ "--swatches-half": Math.ceil(swatches.length / 2) } as CSSProperties}
+        >
           {swatches.map(({ id, label, colour }) => (
             <Button
               key={id}
@@ -211,7 +232,9 @@ export function SwatchRow({
               title={label}
               disabled={disabled}
               onClick={() => setting.set(id)}
-            />
+            >
+              {setting.value === id ? <Icon name="check" /> : null}
+            </Button>
           ))}
         </span>
       )}
@@ -219,13 +242,25 @@ export function SwatchRow({
   );
 }
 
-/** An amount between two ends. It is saved where the slider is let go, not on the way there. */
+/** The keys that move a slider. */
+const SLIDER_KEYS: ReadonlySet<string> = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+
+/**
+ * An amount between two ends. It is saved where the slider is let go, not on the way there. Its track is drawn here, under
+ * the browser's own slider, so that it is the same in every one of them: filled as far as the amount, or in `steps` of
+ * colour where the place along it is a colour and not a quantity, each step flat, since no surface of this page is a
+ * gradient. One that nobody has said yet (`unsaid`) has no thumb, since a thumb would stand at an amount as if that were it.
+ */
 export function SliderRow({
   setting,
   min,
   max,
   step = 1,
   say,
+  show = say,
+  steps,
+  unsaid,
+  idle = false,
   disabled = false,
   ...words
 }: Words & {
@@ -235,13 +270,27 @@ export function SliderRow({
   readonly step?: number;
   /** The amount in words, with its unit ("60%"). */
   readonly say: (value: number) => string;
+  /** The amount as it is drawn beside the slider, where that is more than its words in a line. */
+  readonly show?: (value: number) => ReactNode;
+  /** The colours that its track runs through, from its least to its most, each as much of it as the others. */
+  readonly steps?: readonly string[];
+  /** What is said of its amount while nobody has said one. */
+  readonly unsaid?: string | undefined;
+  /** What it shows is not in use now. */
+  readonly idle?: boolean;
   readonly disabled?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [held, setHeld] = useState<number>();
-  const latest = useRef(setting);
-  latest.current = setting;
+  const latest = useRef({ setting, unsaid });
+  latest.current = { setting, unsaid };
+  /** What one that nobody has said was set to and is on its way: a press says so more than once. */
+  const sent = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!setting.saving) sent.current = undefined;
+  }, [setting.saving]);
   const shown = held ?? setting.value;
+  const isUnsaid = unsaid !== undefined && held === undefined && !setting.saving;
   useEffect(() => {
     const element = input.current;
     if (element === null) return undefined;
@@ -249,29 +298,64 @@ export function SliderRow({
     const letGo = (): void => {
       setHeld(undefined);
       const next = Number(element.value);
-      if (next !== latest.current.value) latest.current.set(next);
+      const { setting: its, unsaid: none } = latest.current;
+      // One that nobody has said is set to where it is let go, also where that is the end it was drawn at.
+      if (none === undefined ? next === its.value : next === sent.current) return;
+      if (none !== undefined) sent.current = next;
+      its.set(next);
+    };
+    // A browser says no `change` of a value that did not move: at the end it was drawn at, the pointer or the key that
+    // is let go says it.
+    const pointerUp = (): void => {
+      if (latest.current.unsaid !== undefined) letGo();
+    };
+    const keyUp = (event: KeyboardEvent): void => {
+      if (latest.current.unsaid !== undefined && SLIDER_KEYS.has(event.key)) letGo();
     };
     element.addEventListener("change", letGo);
-    return () => element.removeEventListener("change", letGo);
+    element.addEventListener("pointerup", pointerUp);
+    element.addEventListener("keyup", keyUp);
+    return () => {
+      element.removeEventListener("change", letGo);
+      element.removeEventListener("pointerup", pointerUp);
+      element.removeEventListener("keyup", keyUp);
+    };
   }, []);
+  const classes = [
+    "setting-control",
+    "setting-slider",
+    ...(steps === undefined ? [] : ["setting-slider-steps"]),
+    ...(isUnsaid ? ["setting-slider-unsaid"] : []),
+  ];
+  /** How far along its track the amount is, from 0 to 1. */
+  const along = max === min || isUnsaid ? 0 : (shown - min) / (max - min);
   return (
-    <Row {...words} saved={setting.saved} error={setting.error}>
+    <Row {...words} saved={setting.saved} saving={setting.saving} idle={idle} error={setting.error}>
       {(ids) => (
-        <span className="setting-control setting-slider">
-          <input
-            ref={input}
-            type="range"
-            aria-labelledby={ids.label}
-            aria-describedby={ids.described}
-            aria-valuetext={say(shown)}
-            min={min}
-            max={max}
-            step={step}
-            value={shown}
-            disabled={disabled}
-            onChange={(event) => setHeld(Number(event.target.value))}
-          />
-          <span aria-hidden="true">{say(shown)}</span>
+        <span className={classes.join(" ")}>
+          <span className="slider" style={{ "--slider-along": along } as CSSProperties}>
+            <span className="slider-track" aria-hidden="true">
+              {steps === undefined ? (
+                <span className="slider-fill" />
+              ) : (
+                steps.map((colour) => <span key={colour} className="slider-step" style={{ background: colour }} />)
+              )}
+            </span>
+            <input
+              ref={input}
+              type="range"
+              aria-labelledby={ids.label}
+              aria-describedby={ids.described}
+              aria-valuetext={isUnsaid ? unsaid : say(shown)}
+              min={min}
+              max={max}
+              step={step}
+              value={shown}
+              disabled={disabled}
+              onChange={(event) => setHeld(Number(event.target.value))}
+            />
+          </span>
+          <span aria-hidden="true">{isUnsaid ? unsaid : show(shown)}</span>
         </span>
       )}
     </Row>
@@ -321,7 +405,7 @@ export function TextRow({
     toField();
   };
   return (
-    <Row {...words} field saved={setting.saved && !changed} error={setting.error} details={details}>
+    <Row {...words} field saved={setting.saved && !changed} saving={setting.saving} error={setting.error} details={details}>
       {(ids) => (
         <form
           className={long ? "setting-control setting-text setting-long" : "setting-control setting-text"}

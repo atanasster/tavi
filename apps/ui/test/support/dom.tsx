@@ -96,6 +96,29 @@ export async function fill(field: Element | null | undefined, text: string): Pro
   });
 }
 
+/** `slider`, which must be there, moved to `to` and held there, as a browser says each step of a drag. */
+export async function drag(slider: Element | null | undefined, to: string | number): Promise<void> {
+  if (!(slider instanceof HTMLInputElement)) throw new Error("there is no slider");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, String(to));
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    await Promise.resolve();
+  });
+}
+
+/** `slider` let go where it is: the browser's own `change`, which comes once. */
+export async function letGo(slider: Element | null | undefined): Promise<void> {
+  if (!(slider instanceof HTMLInputElement)) throw new Error("there is no slider");
+  await act(async () => void slider.dispatchEvent(new Event("change", { bubbles: true })));
+  await settle();
+}
+
+/** `slider` moved to `to` and let go there. */
+export async function slide(slider: Element | null | undefined, to: string | number): Promise<void> {
+  await drag(slider, to);
+  await letGo(slider);
+}
+
 /** The button in `container` whose text is exactly `text`. */
 export const button = (container: ParentNode, text: string): HTMLButtonElement | undefined =>
   [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === text);

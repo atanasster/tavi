@@ -75,7 +75,16 @@ export function madeUpRequest(home: MadeUpHome, section: Pick<MadeUpSection, "fa
     const name = home.entries.find((entry) => entry.id === ref.entry)?.name ?? ref.entry;
     const how = does === "deaf" ? ("unanswered" as const) : ("done" as const);
     if (does === "waits") now.set(key, worded(ref, { ...before, wanted: value, waits: true }));
-    else if (does !== "deaf") now.set(key, worded(ref, { ...before, value }));
+    else if (does !== "deaf") {
+      const { idle: _idle, ...was } = before;
+      now.set(key, worded(ref, { ...was, value }));
+      // A lamp is in a colour or in a white, one at a time: setting the one takes the other out of use.
+      const other = { ...ref, name: ref.name === "color" ? "colorTemp" : "color" };
+      const its = now.get(refKey(other));
+      if (ref.name === "color" && its !== undefined) now.set(refKey(other), worded(other, { ...its, idle: true }));
+      if (ref.name === "colorTemp" && its !== undefined)
+        now.set(refKey(other), worded(other, { ...its, value: { hue: 0, saturation: 0 } }));
+    }
     const isThing = home.entries.some((entry) => entry.id === ref.entry && entry.is === "thing");
     const things = { ends: [{ id: ref.entry, name, how }], leftOut: [], unknown: [] };
     const done = { now: now.get(key) ?? {}, ...(isThing ? { things } : {}) };

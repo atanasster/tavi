@@ -1,5 +1,6 @@
 import {
   homeShowOf,
+  isColoured,
   isThingTrait,
   plainOf,
   saidFigure,
@@ -18,7 +19,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { CoreT } from "@tavi/contracts/locales/core";
 
 import { namesOf, thingsOf } from "./meant.js";
-import { isColored, type HomeThings } from "./owner.js";
+import type { HomeThings } from "./owner.js";
 
 /** How things are, in the units and the words that people use. */
 
@@ -88,7 +89,7 @@ export function toldOf(
     if (!isThingTrait(is) || !isTold(is, tellsPower)) continue;
     const said = things.said(thing.id, part, is);
     // A lamp in white has the hue it had last.
-    if (is === "color" && !isColored(said?.value as ThingValue<"color"> | undefined)) continue;
+    if (is === "color" && !isColoured(said?.value)) continue;
     if (said !== undefined) values.set(FIELDS[is], [...(values.get(FIELDS[is]) ?? []), inWords(is, plainOf(is, said.value))]);
   }
   const state = things.state(thing.id);

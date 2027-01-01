@@ -166,8 +166,8 @@ export function createHomeShown(
       for (const [key, press] of did) {
         // Not read this time, its card being looked at no more: nothing is known of it either way.
         if (!now.has(key)) continue;
-        // Changed from elsewhere since: what the press here did is how it is no more.
-        if (isAsSet(looked.get(key)?.view, press.value, now.get(key)?.value)) continue;
+        // Changed from elsewhere since, or in use no more: what the press here did is how it is no more.
+        if (now.get(key)?.idle !== true && isAsSet(looked.get(key)?.view, press.value, now.get(key)?.value)) continue;
         did.delete(key);
         changed = true;
       }

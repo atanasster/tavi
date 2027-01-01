@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { CONTROL_KINDS, viewOf, type Capability, type CapabilityValue, type ControlNow, type ControlView } from "@tavi/contracts";
+import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Control } from "../../src/ui/controls/Control.js";
-import { clickSettled, fill, mountSettled, unmountAll } from "../support/dom.js";
+import type { ControlProps } from "../../src/ui/controls/words.js";
+import { clickSettled, fill, mountSettled, settle, slide, unmountAll } from "../support/dom.js";
 import { rowIn, rowNames } from "../support/setting-rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,7 +29,11 @@ const VIEWS = {
   command: view({ name: "puff", sort: "do", title: "Puff" }, { why: "chat" }),
 } as const satisfies Readonly<Record<(typeof CONTROL_KINDS)[number], ControlView>>;
 
-async function shown(one: ControlView, now?: ControlNow, more: { readonly isOut?: boolean } = {}) {
+async function shown(
+  one: ControlView,
+  now?: ControlNow,
+  { held, ...more }: Pick<ControlProps, "isOut" | "sending" | "did"> & { readonly held?: Promise<void> } = {},
+) {
   const sent: CapabilityValue[] = [];
   const page = await mountSettled(
     <div className="setting-rows">
@@ -36,7 +42,9 @@ async function shown(one: ControlView, now?: ControlNow, more: { readonly isOut?
         now={now}
         set={async (value) => {
           sent.push(value);
-          return await Promise.resolve({ ok: true, value: undefined });
+          // A thing that takes its time: the press is on its way until it is let through.
+          await held;
+          return { ok: true, value: undefined };
         }}
         {...more}
       />
@@ -82,20 +90,117 @@ describe("a control of a home", () => {
     expect(away.page.querySelector<HTMLButtonElement>("[role=switch]")?.disabled).toBe(true);
   });
 
-  it("slides an amount that somebody has said, and has one that nobody has said typed", async () => {
+  it("slides an amount that somebody has said, and one that nobody has said with no thumb until it is set", async () => {
     const said = await shown(VIEWS.level, { value: 40 });
     const slider = said.page.querySelector<HTMLInputElement>('input[type="range"]');
     expect([slider?.min, slider?.max, slider?.value, slider?.getAttribute("aria-valuetext")]).toEqual(["1", "100", "40", "40%"]);
+    // Its track is drawn under it, filled as far as its amount: 39 of the 99 steps between its ends.
+    const along = (page: Element) => Number(page.querySelector<HTMLElement>(".slider")?.style.getPropertyValue("--slider-along"));
+    expect(along(said.page)).toBeCloseTo(39 / 99);
+    expect(said.page.querySelectorAll(".slider-track > .slider-fill")).toHaveLength(1);
+    expect(said.page.querySelector(".setting-slider-unsaid")).toBeNull();
+    // Nobody has said it: a thumb would stand at an amount as if that were it, so it has none, and says so.
     const unsaid = await shown(VIEWS.level);
-    expect(unsaid.page.querySelector('input[type="range"]')).toBeNull();
-    await fill(unsaid.page.querySelector("input"), "55");
-    await clickSettled(unsaid.page.querySelector('button[type="submit"]'));
-    expect(unsaid.sent).toEqual([55]);
-    expect(unsaid.page.textContent).toContain("From 1 to 100 %");
+    const bare = unsaid.page.querySelector<HTMLInputElement>('input[type="range"]');
+    expect(unsaid.page.querySelector(".setting-slider-unsaid")).not.toBeNull();
+    expect(bare?.getAttribute("aria-valuetext")).toBe("not known");
+    expect(rowIn(unsaid.page, "Brightness").textContent).toBe("Brightnessnot known");
+    expect(along(unsaid.page)).toBe(0);
+    // Let go at the very end that it is drawn at, it is set to that: nothing was there before.
+    await slide(bare, "1");
+    expect(unsaid.sent).toEqual([1]);
+    // A browser says no change of a value that did not move: a key or a pointer that is let go there sets it, once.
+    const byKey = await shown(VIEWS.level);
+    const keyed = byKey.page.querySelector<HTMLInputElement>('input[type="range"]');
+    await act(async () => void keyed?.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab", bubbles: true })));
+    expect(byKey.sent).toEqual([]);
+    await act(async () => {
+      keyed?.dispatchEvent(new KeyboardEvent("keyup", { key: "Home", bubbles: true }));
+      // What a browser that does say the change says after it is the same press.
+      keyed?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(byKey.sent).toEqual([1]);
+    const byPointer = await shown(VIEWS.level);
+    await act(
+      async () => void byPointer.page.querySelector('input[type="range"]')?.dispatchEvent(new Event("pointerup", { bubbles: true })),
+    );
+    await settle();
+    expect(byPointer.sent).toEqual([1]);
+    // One that somebody has said is set by a change alone: a key let go where it stands sets nothing.
+    await act(async () => void slider?.dispatchEvent(new KeyboardEvent("keyup", { key: "Home", bubbles: true })));
+    expect(said.sent).toEqual([]);
+    // One whose ends nobody knows is typed.
+    const open = await shown(view({ name: "gain", sort: "set", type: "integer", min: 1, title: "Gain" }));
+    expect(open.page.querySelector('input[type="range"]')).toBeNull();
+    await fill(open.page.querySelector("input"), "55");
+    await clickSettled(open.page.querySelector('button[type="submit"]'));
+    expect(open.sent).toEqual([55]);
     // An amount that is no whole number and has no step of its own is not a slider of two places.
     const part = await shown(view({ name: "mix", sort: "set", type: "number", min: 0, max: 1 }), { value: 0.35 });
     const fine = part.page.querySelector<HTMLInputElement>('input[type="range"]');
     expect([fine?.step, fine?.value]).toEqual(["0.01", "0.35"]);
+  });
+
+  it("says under a control that a press is on its way, then what it did, and dims nothing once it is done", async () => {
+    let through = (): void => undefined;
+    const held = new Promise<void>((done) => {
+      through = done;
+    });
+    const lamp = await shown(VIEWS.level, { value: 40 }, { held, sending: "Telling it…", did: "Set to 40% here, 06:00" });
+    const row = rowIn(lamp.page, "Brightness");
+    const line = () => [...row.querySelectorAll(".setting-help, .setting-help .setting-line")].at(-1)?.textContent;
+    // What an earlier press did stands under it.
+    expect(line()).toBe("Set to 40% here, 06:00");
+    expect(row.className).not.toContain("setting-saving");
+    await slide(row.querySelector('input[type="range"]'), "70");
+    // On its way: the slider shows what was chosen, its row is marked for the page to dim, and the line says so.
+    expect(row.querySelector<HTMLInputElement>('input[type="range"]')?.value).toBe("70");
+    expect(row.className).toContain("setting-saving");
+    expect(line()).toBe("Telling it…");
+    await act(async () => {
+      through();
+      await held;
+    });
+    await settle();
+    expect(row.className).not.toContain("setting-saving");
+    expect(line()).toBe("Set to 40% here, 06:00");
+    // A switch says it under its row too, and not beside the switch.
+    let pass = (): void => undefined;
+    const slow = new Promise<void>((done) => {
+      pass = done;
+    });
+    const plug = await shown(VIEWS.toggle, { value: false }, { held: slow, sending: "Telling it…" });
+    await clickSettled(plug.page.querySelector("[role=switch]"));
+    expect(rowIn(plug.page, "Switch").querySelector(".setting-help")?.textContent).toBe("Telling it…");
+    expect(rowIn(plug.page, "Switch").querySelector(".setting-control")?.textContent).toBe("");
+    await act(async () => {
+      pass();
+      await slow;
+    });
+  });
+
+  it("draws a white light's tone on a track of flat steps, its word over its figure, and dims one that is not in use", async () => {
+    const tone = view({ name: "colorTemp", sort: "set", type: "integer", unit: "K", min: 2000, max: 6500 });
+    const white = await shown(tone, { value: 3330 });
+    const row = rowIn(white.page, "White tone");
+    expect(row.querySelectorAll(".slider-track > .slider-step")).toHaveLength(5);
+    expect(row.querySelector(".slider-fill")).toBeNull();
+    expect(row.querySelector<HTMLElement>(".slider-step")?.style.background).toBe("hsl(var(--tone-1))");
+    expect([...row.querySelectorAll(".setting-slider > span:last-child > span")].map((part) => part.textContent)).toEqual([
+      "Warm",
+      "3,330\u00a0K",
+    ]);
+    // A reader of the screen hears both in one.
+    expect(row.querySelector("input")?.getAttribute("aria-valuetext")).toBe("Warm · 3,330\u00a0K");
+    expect(row.className).not.toContain("setting-idle");
+    // In a colour, the lamp still says the white that it had: it is dimmed, and says why.
+    const idle = await shown(tone, { value: 3330, idle: true });
+    const dimmed = rowIn(idle.page, "White tone");
+    expect(dimmed.className).toContain("setting-idle");
+    expect(dimmed.querySelector(".setting-help")?.textContent).toBe("Not in use while a colour is on");
+    // Setting it is what puts it in use again.
+    expect(dimmed.querySelector<HTMLInputElement>("input")?.disabled).toBe(false);
   });
 
   it("offers the usual lengths of time, the named values and the named colours", async () => {
@@ -107,8 +212,35 @@ describe("a control of a home", () => {
     const pressed = (): (string | null)[] =>
       [...colour.page.querySelectorAll('[aria-pressed="true"]')].map((one) => one.getAttribute("aria-label"));
     expect(pressed()).toEqual(["Green"]);
+    // Each is drawn in the page's own colour of that name, and the pressed one has a mark in it as well as a ring.
+    const green = colour.page.querySelector<HTMLElement>('[aria-label="Green"]');
+    expect(green?.style.getPropertyValue("--swatch")).toBe("hsl(var(--swatch-green, 120 100% 50%))");
+    expect(colour.page.querySelectorAll(".swatch > .icon")).toHaveLength(1);
+    expect(green?.querySelector(".icon")).not.toBeNull();
+    // Where they do not fit in one line they stand in two of as many each.
+    expect(colour.page.querySelector<HTMLElement>(".setting-swatches")?.style.getPropertyValue("--swatches-half")).toBe("4");
     await clickSettled(colour.page.querySelector('[aria-label="Blue"]'));
     expect(colour.sent).toEqual([{ hue: 235, saturation: 100 }]);
+    // The owner says which colours there are to press, and what each is called to whoever looks.
+    const named = await shown(
+      {
+        ...VIEWS.colour,
+        colours: [
+          { id: "red", label: "Червено", hue: 0, saturation: 100 },
+          { id: "amber", label: "Кехлибар", hue: 40, saturation: 90 },
+        ],
+      },
+      { value: { hue: 0, saturation: 100 } },
+    );
+    expect([...named.page.querySelectorAll(".swatch")].map((one) => one.getAttribute("aria-label"))).toEqual(["Червено", "Кехлибар"]);
+    await clickSettled(named.page.querySelector('[aria-label="Кехлибар"]'));
+    expect(named.sent).toEqual([{ hue: 40, saturation: 90 }]);
+    // One of the owner's that the page has no name for is found pressed all the same.
+    const amber = await shown(
+      { ...VIEWS.colour, colours: [{ id: "amber", label: "Кехлибар", hue: 40, saturation: 90 }] },
+      { value: { hue: 40, saturation: 90 } },
+    );
+    expect(amber.page.querySelector('[aria-label="Кехлибар"]')?.getAttribute("aria-pressed")).toBe("true");
     // One that is none of those that people name shows none of them pressed.
     const odd = await shown(VIEWS.colour, { value: { hue: 200, saturation: 20 } });
     expect(odd.page.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);

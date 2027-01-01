@@ -75,6 +75,7 @@ export const controls = {
   "control.untold.nobody": "Не се показва на никоя страница",
   "control.untold.gone": "Вече не е в дома",
   "control.old": "преди {age}",
+  "control.idle.tone": "Не се използва, докато свети в цвят",
   "control.since": "от {age}",
   "control.wanted": "В сила: {value}. Избрано: {wanted}, щом устройството го приеме.",
   "control.wantedAlone": "Устройството още не е казало какво е в сила. Избрано: {wanted}, щом го приеме.",
