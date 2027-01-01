@@ -188,6 +188,21 @@ export function settingCannot({ level, held }: Pick<ShownDeviceSetting, "level" 
 }
 
 /**
+ * How a device's setting is, as any control's `now`: what is in force, what was chosen where that is something else, and
+ * whether its device has yet to answer. A card, a settings page and a phone say the one sentence of it (`controlNote`).
+ */
+export const settingNow = ({
+  said,
+  wanted,
+  waits,
+}: Pick<ShownDeviceSetting, "said" | "wanted" | "waits">): Pick<ControlNow, "value" | "wanted" | "waits"> =>
+  definedOnly({
+    value: said?.value,
+    wanted: wanted === undefined || wanted === said?.value ? undefined : wanted,
+    waits: waits ? (true as const) : undefined,
+  });
+
+/**
  * A device's setting as its own page has it, as the control that the catalogue makes of it: the same rule chooses, so that a
  * setting looks the same on the device's page, in a room and in a chat.
  */

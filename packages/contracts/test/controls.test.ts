@@ -27,6 +27,7 @@ import {
   namedColour,
   requestOf,
   saidNow,
+  settingNow,
   settingView,
   sliderStep,
   switchOfAmount,
@@ -303,6 +304,21 @@ describe("what a page sets, and why it may not", () => {
     ...{ pinned: false, waits: false, held: false },
     ...more,
   });
+  it("says how a device's setting is as any control's is: what is in force, and what was chosen where that is something else", () => {
+    const said = { value: 30, at: "2026-01-01T00:00:00.000Z", status: "applied" } as const;
+    expect(settingNow(shown())).toEqual({});
+    expect(settingNow(shown({ said }))).toEqual({ value: 30 });
+    // What was chosen and is in force is not still to come.
+    expect(settingNow(shown({ said, wanted: 30, waits: true }))).toEqual({ value: 30, waits: true });
+    expect(settingNow(shown({ said, wanted: 60, waits: true }))).toEqual({ value: 30, wanted: 60, waits: true });
+    expect(settingNow(shown({ wanted: 60 }))).toEqual({ wanted: 60 });
+    const view = settingView("mist", shown({ unit: "s", min: 10, max: 3_600 }));
+    const note = (setting: ShownDeviceSetting) => controlNote(canvasCoreEnglish, "en", view, settingNow(setting));
+    expect(note(shown({ said, wanted: 60, waits: true }))).toBe("In force: 30 seconds. Chosen: 1 minute, once the device takes it.");
+    expect(note(shown({ said, wanted: 60 }))).toBe("In force: 30 seconds. Chosen: 1 minute.");
+    expect(note(shown({ said, wanted: 30 }))).toBeUndefined();
+  });
+
   it("makes of a device's setting, as its own page has it, the control that the catalogue makes of it", () => {
     expect(settingView("mist", shown({ title: "Strength", min: 0, max: 10, default: 3 }))).toEqual({
       ref: { entry: "device:mist", sort: "set", name: "strength" },
@@ -645,6 +661,15 @@ describe("the words of a control", () => {
     });
     for (const one of [now(toggle, { value: true, state: "down" }), now(undefined, { untold: "gone" })])
       expect(ControlNowSchema.safeParse(one).success).toBe(true);
+    // A card's head says in these words that its thing is out, of each way that one is: of one that is there, nothing.
+    const reach = (state: "there" | "away" | "down" | "gone" | "unknown") => now(toggle, { value: true, state }).reach;
+    expect((["there", "away", "down", "gone", "unknown"] as const).map(reach)).toEqual([
+      undefined,
+      "Cannot be reached",
+      "Cannot be reached",
+      "Taken out",
+      "Not heard of yet",
+    ]);
   });
 
   it("name what how much a thing is on is switched by: the one switch of the same part", () => {

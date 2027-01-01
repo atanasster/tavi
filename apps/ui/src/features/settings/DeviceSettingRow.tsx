@@ -1,5 +1,6 @@
 import {
   controlNote,
+  settingNow,
   settingCannot,
   settingView,
   type CapabilityValue,
@@ -29,9 +30,9 @@ export const isSettable = (setting: ShownDeviceSetting): boolean => settingCanno
 
 /** What its control does not say: how it is at the device, where that is something else, and why it cannot be changed. */
 function settingWords(t: Translate, locale: Locale, view: ControlView, setting: ShownDeviceSetting): string | undefined {
-  const { said, wanted, waits, level } = setting;
+  const { said, level } = setting;
   // What is in force against what was chosen is one sentence wherever a control of the home stands, and so here.
-  const inForce = controlNote(translateCore, locale, view, { value: said?.value, wanted, ...(waits ? { waits } : {}) });
+  const inForce = controlNote(translateCore, locale, view, settingNow(setting));
   const words = [
     ...(inForce === undefined ? (said === undefined ? [t("settings.device.unsaid")] : []) : [inForce]),
     ...(said === undefined || said.status === "applied" ? [] : [t(`settings.device.status.${said.status}`)]),

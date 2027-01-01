@@ -68,6 +68,10 @@ describe("a control of a home", () => {
     expect(old.page.querySelector(".muted")?.textContent).toBe("21.4\u00a0°C");
     // Its value is dimmed, and how long ago it was stands under it: that says it is too old to go by.
     expect(old.page.textContent).toContain("2 hours ago");
+    // A door that was open so long ago is as little to go by as a figure.
+    expect((await shown(VIEWS.state, { value: true, said: "Open" })).page.querySelector(".muted")).toBeNull();
+    const ajar = await shown(VIEWS.state, { value: true, said: "Open", ageMs: 7_200_000, stale: true });
+    expect(ajar.page.querySelector(".muted")?.textContent).toBe("Open");
     const door = await shown(VIEWS.state, { value: true, sinceMs: 600_000 });
     expect(rowIn(door.page, "Door").textContent).toContain("open");
     expect(door.page.textContent).toContain("for 10 minutes");
@@ -88,6 +92,18 @@ describe("a control of a home", () => {
     expect(on.page.textContent).not.toContain("Only an admin");
     const away = await shown(VIEWS.toggle, { value: true }, { isOut: true });
     expect(away.page.querySelector<HTMLButtonElement>("[role=switch]")?.disabled).toBe(true);
+    // One that nobody has said anything of says so beside its switch, which stands at off whatever it is.
+    expect(free.page.querySelector(".setting-value")).toBeNull();
+    for (const unsaid of [await shown(VIEWS.toggle), await shown(VIEWS.toggle, {})]) {
+      const words = unsaid.page.querySelector(".setting-value");
+      expect(words?.textContent).toBe("not known");
+      // A screen reader is given the words with the switch, which would else say "off" alone.
+      const box = unsaid.page.querySelector("[role=switch]");
+      expect(box?.getAttribute("aria-describedby")?.split(" ")).toContain(words?.id);
+      // Pressed, it says what was chosen and no more that it is not known.
+      await clickSettled(box);
+      expect(unsaid.page.querySelector(".setting-value")).toBeNull();
+    }
   });
 
   it("slides an amount that somebody has said, and one that nobody has said with no thumb until it is set", async () => {

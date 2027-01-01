@@ -36,6 +36,11 @@ export function ToggleControl(props: ControlProps) {
       label={titleOf(props, locale)}
       {...helpOf(help, refused ? whyNotWords(view) : undefined, pressLine(props, setting))}
       {...definedOnly({ name })}
+      // Nobody has said how it is: a switch that stands at off does not say so by itself. Once it is pressed, it says what
+      // was chosen.
+      {...(typeof now?.value === "boolean" || setting.value
+        ? {}
+        : { state: <span className="muted">{translateCore("control.unknown")}</span> })}
       setting={setting}
       isOut={isOut || refused}
     />

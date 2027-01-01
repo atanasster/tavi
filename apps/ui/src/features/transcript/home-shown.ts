@@ -18,7 +18,7 @@ import {
   type Shown,
   type ShownDay,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
 import { LIVE_POLL_MS } from "../../hooks/use-poll.js";
 import type { Outcome } from "../../lib/ipc.js";
@@ -52,11 +52,13 @@ interface Did {
 /**
  * What was read so far, by `refKey`, and why the last read failed where it did: what was read before it stands. `dayError`
  * is why the days alone could not be read, where all else was. `at`: when the home last answered how things are, by this
- * page's clock. `did`: what a press here did, by `refKey`, for as long as that is how it is.
+ * page's clock. `did`: what a press here did, by `refKey`, for as long as that is how it is. `zone`: the time zone that the
+ * home writes its times in, as it said when it was looked at, so that a card's own times are in the zone of the owner's.
  */
 interface HomeShownNow {
   readonly seen: ReadonlyMap<string, ShownSeen>;
   readonly at?: number;
+  readonly zone?: string;
   readonly did: ReadonlyMap<string, string>;
   readonly error?: string;
   readonly dayError?: string;
@@ -106,6 +108,7 @@ export function createHomeShown(
   let dayError: string | undefined;
   /** How many changes the owner has answered: a read that began before one tells of how things were. */
   let written = 0;
+  let zone: string | undefined;
 
   const publish = (next: HomeShownNow): void => {
     state = next;
@@ -135,7 +138,11 @@ export function createHomeShown(
     reading = true;
     try {
       const [entries, now, ofDay] = await Promise.all([
-        lookedOfAll(unseen, async (part) => await answered<Catalogue>({ action: "look", refs: [...part] })),
+        lookedOfAll(unseen, async (part) => {
+          const said = await answered<Catalogue>({ action: "look", refs: [...part] });
+          zone = said.written?.zone ?? zone;
+          return said;
+        }),
         nowOfAll(refs, async (part) => await answered<CatalogueRead>({ action: "read", refs: [...part] })),
         // A day that could not be read takes nothing else with it: how things are is shown all the same, and why is said.
         asksDays
@@ -162,7 +169,11 @@ export function createHomeShown(
       const at = Date.now();
       // The time that a card says it was read at is written to the minute.
       let changed =
-        state.error !== undefined || state.dayError !== dayError || state.at === undefined || minuteOf(state.at) !== minuteOf(at);
+        state.error !== undefined ||
+        state.dayError !== dayError ||
+        state.zone !== zone ||
+        state.at === undefined ||
+        minuteOf(state.at) !== minuteOf(at);
       for (const [key, press] of did) {
         // Not read this time, its card being looked at no more: nothing is known of it either way.
         if (!now.has(key)) continue;
@@ -186,7 +197,7 @@ export function createHomeShown(
         seen.set(key, next);
         changed = true;
       }
-      if (changed) publish({ seen, at, did: didWords(), ...(dayError === undefined ? {} : { dayError }) });
+      if (changed) publish({ seen, at, did: didWords(), ...definedOnly({ zone, dayError }) });
     } catch (error) {
       // What was to be looked at anew still is.
       looksAgain ||= looksAll;

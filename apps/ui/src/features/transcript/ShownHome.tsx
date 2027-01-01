@@ -44,10 +44,11 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const followed = useMemo(() => shows, [asked]);
   useEffect(() => (inView ? home.watch(followed) : undefined), [home, inView, followed]);
-  const { seen, at, did, error, dayError } = useSyncExternalStore(home.subscribe, home.now);
+  const { seen, at, did, error, dayError, zone } = useSyncExternalStore(home.subscribe, home.now);
 
   const things: { readonly entry: LookedEntry; readonly rows: CardRow[] }[] = [];
-  let gone = 0;
+  // Things, not controls: a lamp that was taken out is one, however many of its controls were shown.
+  const out = new Set<string>();
   let unread = 0;
   for (const { ref, day: hasDay } of followed) {
     const key = refKey(ref);
@@ -59,7 +60,7 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
     const { entry, view, now, day } = one;
     // Somebody who has no such thing is told the same as of one that was taken out of the home.
     if (entry === undefined || view === undefined || now?.untold === "gone") {
-      gone += 1;
+      out.add(ref.entry);
       continue;
     }
     const thing = things.find((it) => it.entry.id === entry.id) ?? { entry, rows: [] };
@@ -80,13 +81,15 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
       {translateCore("control.card.all")}
     </AppLink>
   );
+  // One of whose controls a card still stands is in the home: only what has no card is gone from it.
+  const gone = [...out].filter((id) => !things.some(({ entry }) => entry.id === id)).length;
   return (
     // Many of these stand in one chat, all called the same: each is a group, and none a region of the page to jump to.
     <section className="shown-home" ref={frame} role="group" aria-label={translateCore("control.shown.label")}>
       {things.length > 0 ? (
         <div className="shown-home-things">
           {things.map(({ entry, rows }) => (
-            <ThingCard key={entry.id} entry={entry} rows={rows} set={home.set} read={read} timeZone={timeZone} way={way} />
+            <ThingCard key={entry.id} entry={entry} rows={rows} set={home.set} read={read} timeZone={zone ?? timeZone} way={way} />
           ))}
         </div>
       ) : unread === 0 ? null : error === undefined ? (

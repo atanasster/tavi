@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { TranscriptEntry } from "@tavi/client/browser";
 import {
+  clockWords,
   HOME_CHART_STEPS,
   type Catalogue,
   type CatalogueDays,
@@ -65,6 +66,7 @@ async function chat({
   days,
   noDays,
   nowAs,
+  zone,
   isStrict = false,
   ...given
 }: Parameters<typeof thingsOwner>[0] & {
@@ -74,6 +76,8 @@ async function chat({
   readonly days?: CatalogueDays;
   /** Why the home refuses a day, where it does. */
   readonly noDays?: string;
+  /** The time zone that the home says it writes its times in; none, as a home that is played says, where none is given. */
+  readonly zone?: string;
   /** Drawn as React draws a page while it is written: every effect run, undone and run again. */
   readonly isStrict?: boolean;
   /** What each card shows, where that is not read from this home. */
@@ -101,6 +105,13 @@ async function chat({
       const isDay = command === "catalogue" && (payload as { readonly action: string }).action === "day";
       if (isDay && noDays !== undefined) return Promise.resolve({ ok: false, error: { code: "UNAVAILABLE", message: noDays } } as never);
       if (isDay && days !== undefined) return Promise.resolve({ ok: true, result: days } as never);
+      if (zone !== undefined && command === "catalogue" && (payload as { readonly action: string }).action === "look")
+        return client
+          .request(command, payload)
+          .then(
+            (said) =>
+              ({ ...said, result: { ...(said as { readonly result: Catalogue }).result, written: { locale: "en", zone } } }) as never,
+          );
       if (nowAs !== undefined && command === "catalogue" && (payload as { readonly action: string }).action === "read")
         return client
           .request(command, payload)
@@ -384,13 +395,28 @@ describe("what an answer was about of the home, with it", () => {
     expect(feet(heard.view)[0]).toMatch(/^Last known · \d{2}:\d{2}$/u);
   });
 
+  it("writes when it was read in the zone that the home writes its times in, and not in the page's", async () => {
+    // A zone half an hour off every whole one: no page's own clock says its minutes.
+    const zone = "Asia/Kolkata";
+    const before = clockWords(zone, Date.now());
+    const { view } = await chat({ things: [LAMP], zone });
+    expect([`Now · ${before}`, `Now · ${clockWords(zone, Date.now())}`]).toContain(feet(view)[0]);
+  });
+
   it("says of what is no longer in the home that it is not, in place of its controls", async () => {
     const ghost: CapabilityRef = { entry: "fake:9", sort: "set", name: "onOff" };
-    const { view } = await chat({ things: [LAMP], ghosts: [ghost, { ...ghost, name: "level" }] });
-    expect(view.querySelectorAll(".home-card")).toHaveLength(1);
-    expect([...view.querySelectorAll(".shown-home-foot")].map((foot) => foot.textContent)).toEqual([
+    // A thing that was taken out is one, however many of its controls were shown.
+    const goneFeet = async (ghosts: readonly CapabilityRef[]) => {
+      const { view } = await chat({ things: [LAMP], ghosts });
+      expect(view.querySelectorAll(".home-card")).toHaveLength(1);
+      return [...view.querySelectorAll(".shown-home-foot")].map((foot) => foot.textContent);
+    };
+    expect(await goneFeet([ghost, { ...ghost, name: "level" }])).toEqual(["1 thing shown here is in the home no more"]);
+    expect(await goneFeet([ghost, { ...ghost, name: "level" }, { ...ghost, entry: "fake:8" }])).toEqual([
       "2 things shown here are in the home no more",
     ]);
+    // A lamp of which one thing that was shown is there no more still has its card: it is in the home.
+    expect(await goneFeet([{ ...ghost, entry: LAMP.id, name: "nothing" }])).toEqual([]);
     const alone = await chat({ things: [], ghosts: [ghost] });
     expect(alone.view.querySelector(".shown-home")?.textContent).toBe("1 thing shown here is in the home no more");
   });

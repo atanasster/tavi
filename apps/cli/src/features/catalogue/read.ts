@@ -6,6 +6,7 @@ import {
   isColoured,
   isThingTrait,
   partSensorId,
+  settingNow,
   type Capability,
   type CapabilityRef,
   type CapabilityValue,
@@ -133,13 +134,8 @@ function ofGroup(sources: ReadSources, members: readonly CatalogueEntry[], { nam
 function ofSetting(all: readonly ShownDeviceSetting[], board: string | null, { name }: Capability, nowMs: number): Told {
   const its = all.find((one) => one.board === board && one.id === name);
   if (its === undefined) return {};
-  const { said, wanted, waits } = its;
-  return definedOnly({
-    value: said?.value,
-    ageMs: said === undefined ? undefined : ago(nowMs - Date.parse(said.at)),
-    wanted: wanted === undefined || wanted === said?.value ? undefined : wanted,
-    waits: waits ? (true as const) : undefined,
-  });
+  const { said } = its;
+  return definedOnly({ ...settingNow(its), ageMs: said === undefined ? undefined : ago(nowMs - Date.parse(said.at)) });
 }
 
 function ofBoard(facts: DeviceFacts, board: string | null, { name, element, of }: Capability, nowMs: number): Told {

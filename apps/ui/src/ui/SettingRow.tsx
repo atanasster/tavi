@@ -140,11 +140,16 @@ export function SwitchRow({
     <Row {...words} saved={setting.saved} saving={setting.saving} error={setting.error} details={details}>
       {(ids) => (
         <span className="setting-control">
-          {state === undefined ? null : <span className="setting-value">{state}</span>}
+          {state === undefined ? null : (
+            <span id={`${ids.field}-state`} className="setting-value">
+              {state}
+            </span>
+          )}
           <Switch
             on={setting.value}
             label={name ?? words.label}
-            describedBy={ids.described}
+            // How it is stands beside the switch for the eye, and is read out with it.
+            describedBy={[ids.described, state === undefined ? undefined : `${ids.field}-state`].filter(Boolean).join(" ") || undefined}
             disabled={disabled || isOut}
             onToggle={() => setting.set(!setting.value)}
           />

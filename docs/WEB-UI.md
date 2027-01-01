@@ -1075,7 +1075,10 @@ under it. What is shown, to whom, and what the chart holds is in
   **Set to 50% here, 16:52**), until something else is so. What was not done is
   said there in red.
 - A thing whose switch nobody has said anything of says **Not known**, and not
-  that it is off. A lamp in a colour says of its white that it is not in use.
+  that it is off; a strip's outlet says so beside its switch. A lamp in a
+  colour says of its white that it is not in use. What is too old to go by is
+  dimmed, with how long ago it was under it. Times are in the zone that the
+  home writes its times in.
 - Every control that can be pressed is come to with Tab, in the order it is
   drawn, and shows where the keys are: Space turns a switch, the arrow keys
   move a slider, Enter chooses a colour. A screen reader is given a switch with
