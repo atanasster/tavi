@@ -54,6 +54,13 @@ async function plainHome() {
     const { entries } = await repositories.transcripts.page(taskId, { limit: 20 });
     return entries.findLast(({ turn }) => turn.prompt === prompt)?.turn.outcome.finalText;
   };
+  /** What a chat's turns kept for a page to show of the home, an item a line: each thing and what of it. */
+  const shownIn = async (taskId: string): Promise<readonly string[]> => {
+    const { entries } = await repositories.transcripts.page(taskId, { limit: 20 });
+    return entries.flatMap(({ turn }) =>
+      turn.items.flatMap((item) => (item.kind === "controls" ? [item.shows.map(({ ref }) => `${ref.entry} ${ref.name}`).join(", ")] : [])),
+    );
+  };
   const program = await programOf(directory, "hall");
   const says = async (text: string, to = program, more: Record<string, unknown> = { lang: "en" }) => {
     const utteranceId = `said-${String((count += 1))}`;
@@ -72,7 +79,14 @@ async function plainHome() {
     const lines = await Promise.all(chats.map(async ({ taskId }) => await lineOf(taskId, prompt)));
     return lines.find((line) => line !== undefined);
   };
-  return { ...mine, fake, keeps, program, says, things, types };
+  /** What the board's own chat kept for a page to show, of all its sentences. */
+  const keepsShown = async (): Promise<readonly string[]> => {
+    const chats = (await repositories.tasks.list(20)).filter(({ creationOperationKey }) =>
+      creationOperationKey?.startsWith("device:hall:"),
+    );
+    return (await Promise.all(chats.map(async ({ taskId }) => await shownIn(taskId)))).flat();
+  };
+  return { ...mine, fake, keeps, keepsShown, program, says, shownIn, things, types };
 }
 
 const settled = async (line: () => Promise<string | undefined>): Promise<string | undefined> => {
@@ -82,9 +96,14 @@ const settled = async (line: () => Promise<string | undefined>): Promise<string 
 
 describe("a plain sentence about a lamp", () => {
   it("typed in a chat, is done with one line and no model", async () => {
-    const { fake, requests, things, types } = await plainHome();
-    expect(await settled((await types("Turn off the kitchen lights, please.")).line)).toBe("Done: counter lamp.");
-    expect(await settled((await types("which lights are on?")).line)).toBe("On: hall lamp.");
+    const { fake, requests, shownIn, things, types } = await plainHome();
+    const off = await types("Turn off the kitchen lights, please.");
+    expect(await settled(off.line)).toBe("Done: counter lamp.");
+    const asked = await types("which lights are on?");
+    expect(await settled(asked.line)).toBe("On: hall lamp.");
+    // Each turn of Home keeps what it was about for a page to show beside its line: the switch it changed, then those it told of.
+    expect(asked.taskId).toBe(off.taskId);
+    expect(await shownIn(asked.taskId)).toEqual([`${ID(2)} onOff`, `${ID(1)} onOff, ${ID(2)} onOff`]);
     // In the same chat, which brings a notice of its device with the next message: that is no reason to ask.
     expect(await settled((await types("turn the kitchen lights on")).line)).toBe("Done: counter lamp.");
     expect(await settled((await types("undo that")).line)).toBe("Done: counter lamp.");
@@ -123,7 +142,7 @@ describe("a plain sentence about a lamp", () => {
   });
 
   it("asks a person first where that thing needs it, with the call made already", async () => {
-    const { approves, fake, repositories, requests, statusIs, types } = await plainHome();
+    const { approves, fake, repositories, requests, shownIn, statusIs, types } = await plainHome();
     const { taskId } = await types("turn on the heater");
     await statusIs(taskId, "waiting");
     expect(fake.sent).toEqual([]);
@@ -133,10 +152,13 @@ describe("a plain sentence about a lamp", () => {
       (await repositories.transcripts.page(taskId, { limit: 5 })).entries.at(-1)?.turn.outcome.finalText;
     expect(await settled(last)).toBe("Done: heater.");
     expect(requests).toEqual([]);
+    // Two turns are kept of it, the one that waited and the one that went on, and the heater's switch is shown once.
+    expect((await repositories.transcripts.page(taskId, { limit: 5 })).entries.length).toBeGreaterThan(1);
+    expect(await shownIn(taskId)).toEqual([`${ID(3)} onOff`]);
   });
 
   it("said to a board, is done with a tone in the room it stands in, and written to its chat", async () => {
-    const { fake, keeps, requests, says } = await plainHome();
+    const { fake, keeps, keepsShown, requests, says } = await plainHome();
     expect(await says("turn the lights on")).toMatchObject({
       kind: "intent",
       intent: "home",
@@ -145,6 +167,10 @@ describe("a plain sentence about a lamp", () => {
     });
     expect(await settled(async () => await keeps("turn the lights on"))).toBe("Done: hall lamp.");
     expect(await says("is the counter lamp on")).toMatchObject({ kind: "intent", text: "counter lamp is on.", effects: [] });
+    await settled(async () => await keeps("is the counter lamp on"));
+    // No tool ran, and its chat keeps what each sentence was about all the same: the switch it changed, and all of the one lamp it told of.
+    const counter = ["onOff", "level", "colorTemp", "color"].map((name) => `${ID(2)} ${name}`).join(", ");
+    expect(await keepsShown()).toEqual([`${ID(1)} onOff`, counter]);
     // Typed there, it is read, and nothing sounds.
     expect(await says("lights off", undefined, { typed: true })).toMatchObject({ text: "Done: hall lamp.", effects: [] });
     expect(fake.sent.map(({ value }) => value)).toEqual([true, false]);

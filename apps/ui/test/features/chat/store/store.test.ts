@@ -16,6 +16,7 @@ import { mergeNotices } from "../../../../src/features/chat/store/notices.js";
 import {
   chatPluginStatus,
   decidableRound,
+  savedEntries,
   transcriptWindow,
   TRANSCRIPT_HEAD,
   TRANSCRIPT_TAIL,
@@ -4502,5 +4503,27 @@ describe("plugins' slash commands", () => {
     expect(store.getSnapshot().commandAnswer).toEqual({ name: "remember", text: "Saved." });
     off();
     store.dispose();
+  });
+});
+
+describe("a saved turn as the page's entries", () => {
+  it("keeps what the turn showed of the home where it was saved, after its answer, as an entry that is over", () => {
+    const lamp = { ref: { entry: "fake:home/1", sort: "set" as const, name: "onOff" } };
+    const entries = savedEntries({
+      ...{ taskId: "task-1", admissionId: "adm-1", seq: 3, createdAt: "2026-09-19T12:00:00.000Z" },
+      turn: {
+        admissionKind: "reply",
+        items: [
+          { kind: "tool", callId: "c1", toolName: "home.things", status: "completed" },
+          { kind: "text", text: "The lamp is on." },
+          { kind: "controls", shows: [lamp], more: true },
+        ],
+        outcome: { status: "completed" },
+      },
+    });
+    expect(entries.map(({ kind }) => kind)).toEqual(["tool", "text", "controls"]);
+    const [, , shown] = entries;
+    expect(shown).toEqual({ kind: "controls", key: `${String(shown?.key)}`, shows: [lamp], more: true, ended: true });
+    expect(new Set(entries.map(({ key }) => key)).size).toBe(3);
   });
 });

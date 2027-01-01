@@ -98,6 +98,22 @@ describe("the chat store", () => {
     expect(view().live).toEqual(["third"]);
   });
 
+  it("keeps no row of what a call showed of the home: the line being written after it stays live, whole", () => {
+    const { store, view, texts } = manualStore();
+    store.begin();
+    store.push(started());
+    const shows = [{ ref: { entry: "fake:home/1", sort: "set", name: "onOff" } }];
+    store.push(event("tool.completed", { callId: "c1", toolName: "home.things", output: {}, durationMs: 1, shows }));
+    const before = texts();
+    store.push(delta("The lamp "));
+    store.push(delta("is on"));
+    // Not a line a chunk, as it would be were the text no longer the newest row.
+    expect(texts()).toEqual(before);
+    expect(view().live).toEqual(["The lamp is on"]);
+    store.push(delta(".\n"));
+    expect(texts()).toEqual([...before, "The lamp is on."]);
+  });
+
   it("keeps blank lines: a paragraph break reaches the scrollback", () => {
     const { store, texts } = manualStore();
     store.begin();

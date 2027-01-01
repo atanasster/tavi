@@ -4,12 +4,15 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 import {
+  catalogueOf,
   CLIENT_PROTOCOL_VERSION,
   ClientEventSchema,
   homeConversationId,
   protocolMismatchError,
   unreadableFrameError,
+  viewsOf,
   type ClientEvent,
+  type HomeThing,
   type ModelOutcome,
   type ModelPort,
 } from "@tavi/contracts";
@@ -37,6 +40,30 @@ import { sidebarOf } from "../support/sidebar.js";
  * `tavi chat`: the TUI in a terminal of a fixed size,
  * over a recorded stream and over a live owner.
  */
+
+/**
+ * A home with one lamp, as an owner answers `catalogue` for it: what is there, and how what was asked for is now. `away`
+ * is what it does not answer, and `stale` makes what it last said of the lamp too old to go by.
+ */
+const LAMP = { ref: { entry: "fake:home/1", sort: "set" as const, name: "onOff" } };
+const LAMP_LEVEL = { ref: { ...LAMP.ref, name: "level" } };
+const lampHome =
+  (asked: unknown[], { away, stale = false }: { readonly away?: "look" | "read"; readonly stale?: boolean } = {}) =>
+  (payload: unknown) => {
+    asked.push(payload);
+    const { action, refs = [] } = payload as { readonly action: string; readonly refs?: readonly { readonly name: string }[] };
+    if (action === away) return { ok: false as const, error: { code: "UNAVAILABLE", message: "not now" } };
+    const things: HomeThing[] = [
+      { id: LAMP.ref.entry, kind: "light", room: "Hall", name: "Floor lamp", has: [{ is: "onOff" }, { is: "level" }] },
+    ];
+    const entries = catalogueOf({ home: { rooms: [{ id: "r1", name: "Hall" }], things }, devices: [] });
+    return action === "look"
+      ? { ok: true as const, result: { entries: entries.map((entry) => ({ ...entry, views: viewsOf(entry) })) } }
+      : {
+          ok: true as const,
+          result: { now: refs.map(({ name }) => ({ value: name === "onOff" ? true : 40, ...(stale ? { stale: true } : {}) })) },
+        };
+  };
 
 const owners = useAttachedOwners("tavi-chat-");
 const scratch = temporaryDirectories();
@@ -1413,6 +1440,84 @@ describe("tavi chat over a scripted owner", () => {
       await done;
     });
 
+    /** A turn that showed the lamp, waited on the way and went on: saved as two, the later of which showed the lamp again. */
+    const lampTurns = () => {
+      const turn = (status: string, shows: readonly unknown[], text?: string) => ({
+        admissionKind: "reply",
+        prompt: "is the lamp on?",
+        items: [
+          { kind: "tool", callId: "c1", toolName: "home.things", status: "completed" },
+          ...(text === undefined ? [] : [{ kind: "text", text }]),
+          { kind: "controls", shows },
+        ],
+        outcome: { status, ...(text === undefined ? {} : { finalText: text }) },
+      });
+      return [
+        { taskId: "task-1", seq: 2, turn: turn("approval", [LAMP]), createdAt: "2026-09-18T23:59:00.000Z" },
+        { taskId: "task-1", seq: 3, turn: turn("completed", [LAMP_LEVEL, LAMP], "Yes, at forty percent."), createdAt: AT },
+      ];
+    };
+
+    it("prints what a live turn showed of the home as one line of words under its answer, and no row of it while it runs", async () => {
+      const { client, record, tty, done } = await settledTask();
+      client.answers.reply = () => ({ ok: true, result: { recorded: true } });
+      client.answers.tasks = (payload) =>
+        (payload as { action?: string }).action === "transcript" ? { ok: true, result: { entries: lampTurns() } } : record;
+      const asked: unknown[] = [];
+      client.answers.catalogue = lampHome(asked);
+      tty.type("is the lamp on?\r");
+      await waitFor(() => replies(client).length === 1);
+      client.emit(
+        event(2, "tool.completed", { callId: "c1", toolName: "home.things", output: {}, durationMs: 1, shows: [LAMP, LAMP_LEVEL] }),
+      );
+      client.emit(event(3, "text.delta", { blockId: "b2", text: "Yes, at " }));
+      client.emit(event(4, "text.delta", { blockId: "b2", text: "forty percent." }));
+      // While it runs nothing of it is asked for: its line is the saved turn's.
+      expect(asked).toEqual([]);
+      client.emit(event(5, "task.completed", { finalText: "Yes, at forty percent." }));
+      await waitFor(() => tty.output().includes("Floor lamp: on, 40%"));
+      const output = tty.output();
+      // The answer streamed as one line still, and the line of the lamp comes after it, once: what the turn showed before
+      // it waited and after, each thing once.
+      expect(output).toContain("Yes, at forty percent.");
+      expect(output.lastIndexOf("Yes, at forty percent.")).toBeLessThan(output.indexOf("Floor lamp: on, 40%"));
+      expect(output.match(/Floor lamp:/g)).toHaveLength(1);
+      // Asked once, for just what was shown: what is there, and how it is now.
+      expect(asked).toEqual([
+        { action: "look", refs: [LAMP.ref, LAMP_LEVEL.ref] },
+        { action: "read", refs: [LAMP.ref, LAMP_LEVEL.ref] },
+      ]);
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it.each([
+      ["says what was shown without how it is, where that alone cannot be read", { away: "read" }, "Floor lamp: switch, brightness"],
+      ["says of a value too old to go by that it is not known", { stale: true }, "Floor lamp: not known, not known"],
+      ["prints no line of it where the owner does not say what is there", { away: "look" }, undefined],
+    ] as const)("%s", async (_what, home, line) => {
+      const { client, record, tty, done } = await settledTask();
+      client.answers.reply = () => ({ ok: true, result: { recorded: true } });
+      // What it used is printed after what it showed: the line that says the turn's end was read.
+      const entries = lampTurns().map((entry) => ({
+        ...entry,
+        turn: { ...entry.turn, memoryUsed: { records: [{ recordId: "r1", revisionId: "v1" }], preferences: 0, more: 0 } },
+      }));
+      client.answers.tasks = (payload) =>
+        (payload as { action?: string }).action === "transcript" ? { ok: true, result: { entries } } : record;
+      client.answers.catalogue = lampHome([], home);
+      tty.type("is the lamp on?\r");
+      await waitFor(() => replies(client).length === 1);
+      client.emit(event(2, "text.delta", { blockId: "b2", text: "Yes, at forty percent." }));
+      client.emit(event(3, "task.completed", { finalText: "Yes, at forty percent." }));
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      const output = tty.output();
+      if (line === undefined) expect(output).not.toContain("Floor lamp");
+      else expect(output.indexOf(line)).toBeGreaterThan(output.lastIndexOf("Yes, at forty percent."));
+      tty.type(CTRL_C);
+      await done;
+    });
+
     it("sends a reply the owner did not answer in time once more, as the same message", async () => {
       const { client, tty, done } = await settledTask();
       let sent = 0;
@@ -1740,15 +1845,15 @@ describe("tavi chat over a scripted owner", () => {
           ],
         },
       };
-      const turn = (prompt: string, memoryUsed?: unknown) => ({
+      const turn = (prompt: string, memoryUsed?: unknown, more: readonly unknown[] = []) => ({
         admissionKind: "start",
         prompt,
-        items: [{ kind: "text", text: `${prompt} answered.` }],
+        items: [{ kind: "text", text: `${prompt} answered.` }, ...more],
         outcome: { status: "completed", finalText: "" },
         ...(memoryUsed === undefined ? {} : { memoryUsed }),
       });
       const entries = [
-        { taskId: "task-1", seq: 1, turn: turn("older"), createdAt: AT },
+        { taskId: "task-1", seq: 1, turn: turn("older", undefined, [{ kind: "controls", shows: [LAMP] }]), createdAt: AT },
         { taskId: "task-1", seq: 2, turn: turn("none", { records: [], preferences: 2, more: 0 }), createdAt: AT },
         {
           taskId: "task-1",
@@ -1777,10 +1882,14 @@ describe("tavi chat over a scripted owner", () => {
       ];
       client.answers = {
         tasks: (payload) => ((payload as { action?: string }).action === "transcript" ? { ok: true, result: { entries } } : record),
+        catalogue: lampHome([]),
       };
       const { tty, done } = chatOver(client, { attach: "task-1" });
       await waitFor(() => tty.output().includes("✓ completed (recorded)"));
       const output = tty.output();
+      // What a saved turn showed of the home is a line under it, with how that is now, before the next turn.
+      expect(output.indexOf("older answered.")).toBeLessThan(output.indexOf("Floor lamp: on"));
+      expect(output.indexOf("Floor lamp: on")).toBeLessThan(output.indexOf("none answered."));
       // Only the answer that used memory says so: 2 named and 1 counted past them.
       expect(output.match(/memory: \d+ used/g)).toEqual(["memory: 3 used"]);
       expect(output).toContain("memory: 3 used · /why");

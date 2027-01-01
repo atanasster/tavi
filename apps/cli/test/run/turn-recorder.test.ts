@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { MEMORY_USED_RECORDS_MAX, TranscriptTurnSchema, type AdmissionOutcome, type UnsequencedClientEvent } from "@tavi/contracts";
+import {
+  MEMORY_USED_RECORDS_MAX,
+  TRANSCRIPT_ITEMS_MAX,
+  TranscriptTurnSchema,
+  type AdmissionOutcome,
+  type Shown,
+  type UnsequencedClientEvent,
+} from "@tavi/contracts";
 
 import { createTurnRecorder } from "../../src/features/run/turn-recorder.js";
 
@@ -43,6 +50,83 @@ describe("a turn as a person saw it", () => {
     expect(attached.files).toEqual(["mug.jpg", "notes.pdf"]);
     expect(TranscriptTurnSchema.safeParse(attached).success).toBe(true);
     expect(createTurnRecorder("reply", "hi").turn({ status: "completed", finalText: "Hello." })).not.toHaveProperty("files");
+  });
+
+  it("keeps what its calls showed of the home as one item after its text: each once, the first eight, and nothing of a call that failed", () => {
+    const ref = (n: number): Shown => ({ ref: { entry: `fake:home/${String(n)}`, sort: "set", name: "onOff" } });
+    const completed = (callId: string, shows?: readonly Shown[]): UnsequencedClientEvent =>
+      ({
+        ...base,
+        kind: "tool.completed",
+        callId,
+        toolName: "home.things",
+        output: {},
+        durationMs: 1,
+        ...(shows === undefined ? {} : { shows }),
+      }) as UnsequencedClientEvent;
+    const recorder = createTurnRecorder("reply", "how is the kitchen?");
+    recorder.observe(completed("c1", [ref(1), ref(2)]));
+    recorder.observe({ ...base, kind: "tool.failed", callId: "c2", toolName: "home.set", errorCode: "X", message: "no", durationMs: 1 });
+    recorder.observe(completed("c3", [ref(2), { ...ref(3), day: true as const }]));
+    recorder.observe({ ...base, kind: "text.delta", blockId: "b1", text: "Both are on." } as UnsequencedClientEvent);
+    const turn = recorder.turn({
+      status: "waiting",
+      finalText: "",
+      waitInterrupt: { wait: { waitId: "w", deadlineAt: "2099-01-01T00:00:00Z" }, question: "And the hall?" },
+    });
+    expect(turn.items.map(({ kind }) => kind)).toEqual(["tool", "tool", "tool", "text", "controls", "question"]);
+    expect(turn.items[4]).toEqual({ kind: "controls", shows: [ref(1), ref(2), { ...ref(3), day: true }] });
+    expect(TranscriptTurnSchema.safeParse(turn).success).toBe(true);
+
+    // A turn whose calls showed nothing has no such item, and one that was stopped keeps what was changed.
+    const plain = createTurnRecorder("reply", "hi");
+    plain.observe(completed("c1"));
+    expect(plain.turn({ status: "completed", finalText: "Hello." }).items.map(({ kind }) => kind)).toEqual(["tool"]);
+    const many = createTurnRecorder("reply", "everything off");
+    many.observe(
+      completed(
+        "c1",
+        Array.from({ length: 11 }, (_, n) => ref(n)),
+      ),
+    );
+    const stopped = many.turn({ status: "stopped", finalText: "" });
+    expect(stopped.items.at(-1)).toEqual({ kind: "controls", shows: Array.from({ length: 8 }, (_, n) => ref(n)), more: true });
+    expect(TranscriptTurnSchema.safeParse(stopped).success).toBe(true);
+  });
+
+  it("keeps what was shown and the question of a turn of more items than are kept, which is still saved", () => {
+    const recorder = createTurnRecorder("reply", "everything");
+    for (let n = 0; n < TRANSCRIPT_ITEMS_MAX; n += 1)
+      recorder.observe({
+        ...base,
+        kind: "tool.started",
+        blockId: `t${String(n)}`,
+        callId: `c${String(n)}`,
+        toolName: "home.things",
+        input: {},
+      } as UnsequencedClientEvent);
+    const lamp: Shown = { ref: { entry: "fake:home/1", sort: "set", name: "onOff" } };
+    recorder.observe({
+      ...base,
+      kind: "tool.completed",
+      callId: "c0",
+      toolName: "home.things",
+      output: {},
+      durationMs: 1,
+      shows: [lamp],
+    } as UnsequencedClientEvent);
+    const turn = recorder.turn({
+      status: "waiting",
+      finalText: "",
+      waitInterrupt: { wait: { waitId: "w", deadlineAt: "2099-01-01T00:00:00Z" }, question: "Which room?" },
+    });
+    expect(turn.items).toHaveLength(TRANSCRIPT_ITEMS_MAX);
+    expect(turn.items.slice(-2)).toEqual([
+      { kind: "controls", shows: [lamp] },
+      { kind: "question", text: "Which room?" },
+    ]);
+    expect(turn.truncated).toBe(true);
+    expect(TranscriptTurnSchema.safeParse(turn).success).toBe(true);
   });
 
   it("keeps the question a turn waits on, and bounds a tool's name as the stream does", () => {

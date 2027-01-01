@@ -92,6 +92,8 @@ export async function workerActivity(
   if (ENDED.has(status)) return undefined;
   const items = (await repositories.transcripts.page(taskId, { limit: 1 })).entries.at(-1)?.turn.items ?? [];
   for (const item of [...items].reverse()) {
+    // What its calls showed of the home is no activity of its own: the call before it is.
+    if (item.kind === "controls") continue;
     if (item.kind === "tool") return { kind: "tool", text: item.toolName.slice(0, AGENT_TREE_ACTIVITY_MAX) };
     const line = item.text.replace(/\s+/g, " ").trim();
     if (line !== "")

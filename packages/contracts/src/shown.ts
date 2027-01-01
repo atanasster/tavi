@@ -24,17 +24,26 @@ export const TOOL_SHOWS_KEY = "taviShows";
 export const TOOL_SHOWS_MAX = 64;
 export const ToolShowsSchema = z.array(ShownSchema).max(TOOL_SHOWS_MAX);
 
-/** What a handler adds to its result: each capability once, the first so many; nothing where it was about none. */
-export function showing(shown: readonly Shown[]): { readonly [TOOL_SHOWS_KEY]?: readonly Shown[] } {
+/** Each capability once, where it was first told of: told of twice, it is drawn once, with its day where either asked for that. */
+export function shownOnce(shown: readonly Shown[]): readonly Shown[] {
   const once = new Map<string, Shown>();
   for (const one of shown) {
     const key = refKey(one.ref);
     const before = once.get(key);
-    // Told of twice, it is drawn once, with its day where either asked for that.
     once.set(key, before === undefined || one.day === true ? one : before);
   }
-  return once.size === 0 ? {} : { [TOOL_SHOWS_KEY]: [...once.values()].slice(0, TOOL_SHOWS_MAX) };
+  return [...once.values()];
 }
+
+/** What a handler adds to its result: each capability once, the first so many; nothing where it was about none. */
+export function showing(shown: readonly Shown[]): { readonly [TOOL_SHOWS_KEY]?: readonly Shown[] } {
+  const once = shownOnce(shown);
+  return once.length === 0 ? {} : { [TOOL_SHOWS_KEY]: once.slice(0, TOOL_SHOWS_MAX) };
+}
+
+/** Those of `shown` that `entries` have: what of a chat's controls whoever has these entries is sent. */
+export const shownIn = (entries: readonly CatalogueEntry[], shown: readonly Shown[]): readonly Shown[] =>
+  shown.filter(({ ref }) => capabilityAt(entries, ref) !== undefined);
 
 /** Those of `shown` with the mark that their day is drawn too, where it is kept: of an answer that told how it was at another time. */
 export const withDays = (entries: readonly CatalogueEntry[], shown: readonly Shown[]): readonly Shown[] =>

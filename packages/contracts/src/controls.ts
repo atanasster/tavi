@@ -11,6 +11,7 @@ import {
   deviceEntryId,
   isDeviceEntry,
   READ_AT_ONCE,
+  refKey,
   refOf,
   type Capability,
   type CapabilityRef,
@@ -24,7 +25,8 @@ import { deviceOfSensor } from "./home-sensors.js";
 import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_STATES, ThingsSetSchema } from "./things-ipc.js";
-import { isThingTrait } from "./things.js";
+import type { Shown } from "./shown.js";
+import { isThingTrait, THING_KINDS } from "./things.js";
 import { definedOnly } from "./util.js";
 
 /**
@@ -329,6 +331,49 @@ export function controlWords(
     ...named,
   ];
   return lines.join(" · ");
+}
+
+/**
+ * What an entry is called where its controls are shown: its name; and of what nobody named, what it is with the room it
+ * is in: "Light, Kitchen", and of all of one kind in a room, which are one to set, "All lights, Kitchen". Undefined of
+ * what is none of these.
+ */
+export function entryTitle(
+  core: CanvasCoreT,
+  { name, is, types, room }: Pick<CatalogueEntry, "name" | "is" | "types" | "room">,
+): string | undefined {
+  if (name !== undefined) return name;
+  const kind = is === "device" ? undefined : THING_KINDS.find((one) => types.includes(one));
+  if (kind === undefined) return undefined;
+  const what = core(is === "group" ? `control.all.${kind}` : `things.kind.${kind}`);
+  return room === undefined ? what : core("control.where", { what, room });
+}
+
+/**
+ * What a chat showed of the home, in words: a line an entry, in the order it was shown. `now` is how each is, in the order
+ * of `shown` (`catalogue` `read`); without it the line says what they are and not how, as a chat saved as a file does. A
+ * value that is too old to go by is not said as how it is. What is not among `entries` is left out: it is there no more,
+ * or it is not theirs who reads. An entry may be among them in parts, as when it was looked at with several requests.
+ */
+export function shownWords(
+  core: CanvasCoreT,
+  locale: Locale,
+  entries: readonly (Pick<CatalogueEntry, "id" | "name" | "is" | "types" | "room"> & { readonly views: readonly ControlView[] })[],
+  shown: readonly Shown[],
+  now?: readonly Pick<ControlNow, "value" | "stale">[],
+): string {
+  const byEntry = new Map<string, { readonly name: string | undefined; readonly its: ControlShown[] }>();
+  shown.forEach(({ ref }, at) => {
+    const parts = entries.filter(({ id }) => id === ref.entry);
+    const [entry] = parts;
+    const view = parts.flatMap(({ views }) => views).find((one) => refKey(one.ref) === refKey(ref));
+    if (entry === undefined || view === undefined) return;
+    const line = byEntry.get(entry.id) ?? { name: entryTitle(core, entry), its: [] };
+    byEntry.set(entry.id, line);
+    const value = now?.[at]?.stale === true ? undefined : now?.[at]?.value;
+    line.its.push(value === undefined ? { view } : { view, value });
+  });
+  return [...byEntry.values()].map(({ name, its }) => controlWords(core, locale, name, its, { values: now !== undefined })).join(" · ");
 }
 
 /** An entry as it is sent to whoever looks: what it can be read for, set to and told to do, and each of those that is a control as a view. */

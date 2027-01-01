@@ -876,7 +876,11 @@ own listings ([MEMORY.md](MEMORY.md) B.1). An answer that used memory is
 followed by a dim `memory: 3 used · /why` line, live and in a chat's
 printed saved turns; one whose model listed what is kept says
 `memory: 5 looked through · /why` or `memory: 1 used, 4 looked through · /why`.
-`/why` names them.
+`/why` names them. An answer that told of or changed something of the home is
+followed by a dim line of what that was and how it is now, `Floor lamp: on, 40%`,
+once the turn has ended (one line, each thing once, for a turn that waited for
+you on the way) and in a chat's printed saved turns, where it is as it is when
+the chat is opened. A value too old to go by is `not known`.
 
 With `chat.home` off, `/new` is what it was (an ordinary chat, no parent),
 `/side` still opens a side chat of the chat shown, and `/home` says that Home

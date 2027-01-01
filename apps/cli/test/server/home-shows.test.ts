@@ -19,6 +19,8 @@ import {
   type ThingDescription,
   type ThingsList,
   type ThingTrait,
+  TranscriptPageSchema,
+  type TranscriptPage,
 } from "@tavi/contracts";
 import { fakePlug, fakeThings, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
@@ -325,4 +327,69 @@ describe("what a home tool says its result was about", () => {
     expect(left.map(([entry]) => entry)).not.toContain(ID(3));
     unseenByModels(requests);
   }, 180_000);
+
+  it("is kept with its turn as one item, which a chat opened again is sent, and each reader only what they have of it", async () => {
+    const { mine, asks, does, requests } = await ownerWith([fakePlug(ID(1)), fakePlug(ID(2)), fakePlug(ID(3))]);
+    for (const [id, more] of [
+      [1, { room: "Kitchen", name: "kettle" }],
+      [2, { room: "Kitchen", name: "oven" }],
+      [3, { room: "Hall", name: "lamp" }],
+    ] as const)
+      await asks("things", { action: "change", id: ID(id), ...more });
+    const pageFor = async (taskId: string, ask: (command: string, payload: object) => Promise<unknown>): Promise<TranscriptPage> =>
+      (await ask("tasks", { action: "transcript", taskId, workspaceId: "default" })) as TranscriptPage;
+    const itemsOf = ({ entries }: TranscriptPage) => entries.map(({ turn }) => turn.items);
+    /** The entries that each item shows something of. */
+    const shownOf = (page: TranscriptPage): readonly (readonly string[])[] =>
+      itemsOf(page).flatMap((items) =>
+        items.flatMap((item) => (item.kind === "controls" ? [[...new Set(item.shows.map(({ ref }) => ref.entry))]] : [])),
+      );
+
+    // A turn that read the whole home, then one of the same chat that read the hall alone.
+    const whole = await does({ tool: THINGS_TOOL_ID, input: {} });
+    const { taskId } = whole;
+    const hall = await does({ tool: THINGS_TOOL_ID, input: { room: "Hall" } }, taskId);
+    const mineOf = await pageFor(taskId, asks);
+    // One item a turn, its last, which holds what the call's event said and nothing of how anything is. (This model
+    // streams no text: its line is the turn's outcome.)
+    expect(itemsOf(mineOf).map((items) => items.map(({ kind }) => kind))).toEqual([
+      ["tool", "controls"],
+      ["tool", "controls"],
+    ]);
+    expect(itemsOf(mineOf).map((items) => items.at(-1))).toEqual([
+      { kind: "controls", shows: whole.shows },
+      { kind: "controls", shows: hall.shows },
+    ]);
+    // The kitchen's two plugs are one switch too, which is shown before them.
+    const both = whole.shows[0]?.ref.entry ?? "";
+    expect(both).toMatch(/^group:/);
+    const all = [[both, ID(1), ID(2), ID(3)], [ID(3)]];
+    expect(shownOf(mineOf)).toEqual(all);
+    expect(TranscriptPageSchema.safeParse(mineOf).success).toBe(true);
+
+    // The hall becomes one person's own, and the chat is opened to somebody else: the page that they are sent names
+    // nothing of the hall, and the turn that showed the hall alone shows them nothing.
+    await asks("things", { action: "room", room: "Hall", whose: "operator" });
+    await asks("tasks", { action: "share", taskId, workspaceId: "default", with: [SAM] });
+    const sam = await mine.join("Sam");
+    const asSam = async (command: string, payload: object): Promise<unknown> =>
+      await answered(mine.bridge.ask(command, payload as never, sam.caller) as Promise<Asked>);
+    const sams = await pageFor(taskId, asSam);
+    expect(shownOf(sams)).toEqual([[both, ID(1), ID(2)]]);
+    expect(itemsOf(sams).map((items) => items.map(({ kind }) => kind))).toEqual([["tool", "controls"], ["tool"]]);
+    expect(JSON.stringify(sams)).not.toContain(ID(3));
+    // Whose chat it is still reads all of it.
+    expect(shownOf(await pageFor(taskId, asks))).toEqual(all);
+
+    // Saved as a file, it names what was shown and not how it was, to each as what they have.
+    const fileFor = async (ask: typeof asks): Promise<string> =>
+      ((await ask("chat-context", { action: "export", taskId, workspaceId: "default" })) as { readonly markdown: string }).markdown;
+    const shownLines = (markdown: string) => markdown.split("\n").filter((line) => line.startsWith("**Shown:**"));
+    expect(shownLines(await fileFor(asks))).toEqual([
+      "**Shown:** All plugs, Kitchen: switch · kettle: switch · oven: switch · lamp: switch",
+      "**Shown:** lamp: switch, power, energy used",
+    ]);
+    expect(shownLines(await fileFor(asSam))).toEqual(["**Shown:** All plugs, Kitchen: switch · kettle: switch · oven: switch"]);
+    unseenByModels(requests);
+  }, 120_000);
 });

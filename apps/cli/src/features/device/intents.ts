@@ -1,4 +1,11 @@
-import { localDateTime, type DeviceEffect, type TranscriptRepositoryPort, type TranscriptTurn } from "@tavi/contracts";
+import {
+  controlsItemOf,
+  localDateTime,
+  type DeviceEffect,
+  type Shown,
+  type TranscriptRepositoryPort,
+  type TranscriptTurn,
+} from "@tavi/contracts";
 import { INTL_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
@@ -286,7 +293,7 @@ export function answerFastIntent(intent: FastIntent, context: FastIntentContext)
 
 /**
  * Saves an answered intent in the chat's transcript as a turn of its own, `purpose: "intent"`, so the chat's history
- * shows what was said and answered though no model ran. A "stop" with nothing to say is not saved: it is a control,
+ * shows what was said and answered though no model ran, and what of the home that was about. A "stop" with nothing to say is not saved: it is a control,
  * not an exchange. Idempotent by `admissionId`.
  */
 export async function recordFastIntentTurn(
@@ -300,13 +307,16 @@ export async function recordFastIntentTurn(
     readonly answer: Pick<FastIntentAnswer, "text">;
     readonly createdAt: string;
     readonly first?: boolean;
+    /** What of the home the answer was about: no tool ran to say so, and a page shows it beside the answer all the same. */
+    readonly shows?: readonly Shown[];
   },
 ): Promise<number | undefined> {
   if (input.answer.text.length === 0) return undefined;
+  const controls = controlsItemOf(input.shows ?? []);
   const turn: TranscriptTurn = {
     admissionKind: input.first === true ? "start" : "reply",
     prompt: input.prompt,
-    items: [{ kind: "text", text: input.answer.text }],
+    items: [{ kind: "text", text: input.answer.text }, ...(controls === undefined ? [] : [controls])],
     outcome: { status: "completed", finalText: input.answer.text },
     purpose: "intent",
   };

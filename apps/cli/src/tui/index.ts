@@ -32,6 +32,16 @@ import {
   TaskListResultSchema,
   TaskSidebarResultSchema,
   TranscriptPageSchema,
+  CAPABILITIES_MAX,
+  CatalogueReadSchema,
+  CatalogueSchema,
+  nowOfAll,
+  refKey,
+  shownOnce,
+  shownWords,
+  type IpcPayload,
+  type Shown,
+  type TranscriptEntry,
   TaskLabelAnswerSchema,
   NoticeListResultSchema,
   MemoryCardAnswerSchema,
@@ -188,6 +198,21 @@ const NOT_CONTINUED_CODES: ReadonlySet<string> = new Set(["CANCELLED", "TASK_CAN
 const APPROVALS_PANE_LIMIT = 200;
 
 /** A request that threw, as the refusal the handlers read. */
+/** What a saved turn showed of the home. */
+const shownBy = ({ items }: TranscriptEntry["turn"]): readonly Shown[] =>
+  items.flatMap((item) => (item.kind === "controls" ? item.shows : []));
+
+/** The outcomes of a saved turn that a later one took up again. */
+const WAITED: ReadonlySet<string> = new Set(["waiting", "approval", "review"]);
+
+/** `saved` with the turns before it that it went on from: each ended waiting on an answer, an approval or a review. */
+function withWaits(entries: readonly TranscriptEntry[], saved: TranscriptEntry): readonly TranscriptEntry[] {
+  const at = entries.indexOf(saved);
+  let from = at;
+  while (from > 0 && WAITED.has(entries[from - 1]?.turn.outcome.status ?? "")) from -= 1;
+  return entries.slice(from, at + 1);
+}
+
 const failedOf = (error: unknown) => ({ ok: false as const, error: { code: "FAILED", message: errorMessage(error) } });
 /** Why the owner would not follow a chat, in the chat's language: its refusal (`errorTextIn`), else that it refused. */
 const refusedIn = (error: unknown, t: CoreT): string => (error === undefined ? t("tui.chat.refusedFollow") : errorTextIn(error, t));
@@ -689,11 +714,45 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       return card?.success === true ? memoryCardLine(card.data, t) : noticeLine(notice, t);
     };
     /**
-     * What a turn that just ended here used, as one dim line: read from its saved turn, the
-     * chat's first saved at or after its end (saved just after the end event), a few times while the owner
-     * saves it. Nothing when it used none, or when the read fails.
+     * What was shown of the home, each of `all` as one line of words with how its things are now: asked of the owner as
+     * whoever sits here, once for all of them. No line where nothing of it is theirs or the owner does not say what is
+     * there, and a line without how it is where that alone could not be read.
      */
-    const printMemoryUsed = async (taskId: string, endedAt: string, tries = 0): Promise<void> => {
+    const shownLines = async (all: readonly (readonly Shown[])[]): Promise<readonly (string | undefined)[]> => {
+      const refs = shownOnce(all.flat()).map(({ ref }) => ref);
+      if (refs.length === 0) return all.map(() => undefined);
+      const asked = async (payload: IpcPayload<"catalogue">): Promise<unknown> => {
+        const answer = await owner.request("catalogue", payload, { timeoutMs: READ_TIMEOUT_MS });
+        if (!answer.ok) throw new Error(answer.error?.message ?? "the owner did not say");
+        return answer.result;
+      };
+      // One request takes only so many.
+      const parts = Array.from({ length: Math.ceil(refs.length / CAPABILITIES_MAX) }, (_, at) =>
+        refs.slice(at * CAPABILITIES_MAX, (at + 1) * CAPABILITIES_MAX),
+      );
+      try {
+        const [looked, now] = await Promise.all([
+          Promise.all(parts.map(async (part) => CatalogueSchema.parse(await asked({ action: "look", refs: part })).entries)),
+          nowOfAll(refs, async (part) => CatalogueReadSchema.parse(await asked({ action: "read", refs: part }))).catch(() => undefined),
+        ]);
+        const entries = looked.flat();
+        return all.map((shows) => {
+          const how = now === undefined ? undefined : shows.map(({ ref }) => now.get(refKey(ref)) ?? {});
+          const words = shownWords(t, speaking, entries, shows, how);
+          return words === "" ? undefined : `  ${words}`;
+        });
+      } catch {
+        return all.map(() => undefined);
+      }
+    };
+    /** How far down each chat's saved turns what they showed of the home is printed here. */
+    const shownThrough = new Map<string, number>();
+    /**
+     * What a turn that just ended here showed of the home and what it used, each as one dim line: read from its saved
+     * turn, the chat's first saved at or after its end (saved just after the end event), a few times while the owner
+     * saves it. Nothing when there was none, or when the read fails.
+     */
+    const printTurnEnd = async (taskId: string, endedAt: string, tries = 0): Promise<void> => {
       const after = Date.parse(endedAt);
       if (Number.isNaN(after) || owner.state !== "ready") return;
       const answer = await owner
@@ -703,14 +762,20 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       if (page === undefined || !page.success) return;
       const saved = savedTurnAfter(page.data.entries, endedAt);
       if (saved === undefined) {
-        if (tries < MEMORY_USED_READS) setTimeout(() => void printMemoryUsed(taskId, endedAt, tries + 1), MEMORY_USED_RETRY_MS);
+        if (tries < MEMORY_USED_READS) setTimeout(() => void printTurnEnd(taskId, endedAt, tries + 1), MEMORY_USED_RETRY_MS);
         return;
       }
+      // A turn that waited on the way is saved as several: what all of them showed is one line, each thing once.
+      const since = shownThrough.get(taskId) ?? 0;
+      const its = withWaits(page.data.entries, saved).filter(({ seq }) => seq > since);
+      shownThrough.set(taskId, saved.seq);
+      const [shown] = await shownLines([shownOnce(its.flatMap(({ turn }) => shownBy(turn)))]);
       const used = saved.turn.memoryUsed;
-      if (memorySeenCount(used) === 0) return;
-      // Under the answer: its streamed text is committed first, or the line would print above it.
+      if (shown === undefined && memorySeenCount(used) === 0) return;
+      // Under the answer: its streamed text is committed first, or the lines would print above it.
       store.flush();
-      store.note(memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t), "tool");
+      if (shown !== undefined) store.note(shown, "tool");
+      if (memorySeenCount(used) > 0) store.note(memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t), "tool");
     };
     /** The newest page of a chat's saved history, printed as its turns were; a failed read prints nothing. */
     const showSaved = async (taskId: string, mine: number): Promise<void> => {
@@ -739,6 +804,10 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
               .map(async (notice) => [notice.noticeId, await memoryNoticeLine(notice, workspace)] as const),
           ),
         );
+        // What each turn showed of the home is read now too: how it is today, in words.
+        const showed = page.data.entries.flatMap(({ seq, turn }) => (shownBy(turn).length === 0 ? [] : [{ seq, shows: shownBy(turn) }]));
+        const lines = await shownLines(showed.map(({ shows }) => shows));
+        const shown = new Map(showed.map(({ seq }, at) => [seq, lines[at]]));
         if (mine !== generation || (store.status !== "idle" && store.status !== "unknown")) return;
         const printNotices = (before: number): void => {
           while (notices[0] !== undefined && notices[0].afterSeq < before) {
@@ -747,6 +816,7 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
             store.note(cards.get(notice.noticeId) ?? noticeLine(notice, t), "notice");
           }
         };
+        shownThrough.set(taskId, page.data.entries.at(-1)?.seq ?? 0);
         for (const saved of page.data.entries) {
           printNotices(saved.seq);
           if (saved.turn.prompt !== undefined) store.echo(`${saved.turn.prompt}`);
@@ -755,8 +825,11 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
             if (item.kind === "text") store.note(plainEmphasis(item.text), "text");
             else if (item.kind === "question") store.note(`? ${item.text}`, "notice");
             else if (item.kind === "steer") store.echo(t("tui.chat.steered", { text: item.text }));
+            else if (item.kind === "controls") continue;
             else store.note(`  ${item.toolName} ${item.status}${item.errorCode === undefined ? "" : ` (${item.errorCode})`}`, "notice");
           }
+          const line = shown.get(saved.seq);
+          if (line !== undefined) store.note(line, "tool");
           // What the answer used, dim: `/why` names them.
           const used = saved.turn.memoryUsed;
           if (memorySeenCount(used) > 0) store.note(memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t), "tool");
@@ -917,7 +990,7 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
           }
           if (ends) {
             // What the answer used: not for a replayed turn, whose saved page already said it.
-            if (replay === undefined) void printMemoryUsed(event.runId, event.at);
+            if (replay === undefined) void printTurnEnd(event.runId, event.at);
             // What the chat read now, for the status line's taint chip.
             void refreshTaint(event.runId, mine);
             // A cancelled task is not continued; a long one rolls over.

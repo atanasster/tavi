@@ -1,11 +1,13 @@
 import {
   boundTurnKnownUrls,
+  controlsItemOf,
   MEMORY_USED_RECORDS_MAX,
   TRANSCRIPT_ITEMS_MAX,
   TRANSCRIPT_TEXT_MAX,
   type AdmissionKind,
   type AdmissionOutcome,
   type MemoryUsedRef,
+  type Shown,
   type TurnChannel,
   type TranscriptItem,
   type TranscriptTurn,
@@ -17,7 +19,8 @@ import {
  * its text in the order its blocks began —
  * without the text of an attempt that failed over — and each tool call by name
  * and how it ended. Inputs and outputs are not kept: a saved turn is what the
- * chat showed, not the record of what ran.
+ * chat showed, not the record of what ran. What its calls showed of the home is
+ * one item after all of that, since a page draws it beside the answer.
  */
 export interface TurnRecorder {
   observe(event: UnsequencedClientEvent): void;
@@ -70,6 +73,8 @@ export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string 
   let tainted = false;
   let knownUrls: string[] = [];
   let channel: TurnChannel | undefined;
+  /** What the calls that completed in this admission said of the home, in the order they ended. */
+  const shown: Shown[] = [];
   const textOf = (blockId: string): Extract<Item, { kind: "text" }> | undefined =>
     items.find((item): item is Extract<Item, { kind: "text" }> => item.kind === "text" && item.blockId === blockId);
   const toolOf = (callId: string): Extract<Item, { kind: "tool" }> | undefined =>
@@ -144,6 +149,7 @@ export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string 
           if (room()) items.push({ kind: "tool", callId: event.callId, toolName: toolNameOf(event.toolName), status: "running" });
           return;
         case "tool.completed": {
+          shown.push(...(event.shows ?? []));
           const tool = toolOf(event.callId);
           if (tool === undefined) {
             if (room())
@@ -202,9 +208,20 @@ export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string 
                 ...(item.durationMs === undefined ? {} : { durationMs: item.durationMs }),
               },
       );
+      // After the admission's text, also where it failed or was stopped: what was changed is as it is now.
+      const controls = controlsItemOf(shown);
       // The question the turn waits on is part of what the person saw.
       const question = outcome.waitInterrupt?.question?.trim();
-      if (question !== undefined && question !== "") saved.push({ kind: "question", text: question.slice(0, 2_000) });
+      const last: TranscriptItem[] = [
+        ...(controls === undefined ? [] : [controls]),
+        ...(question === undefined || question === "" ? [] : [{ kind: "question" as const, text: question.slice(0, 2_000) }]),
+      ];
+      // Both have a place among the items kept, however many there were: a turn of more than are kept is still saved.
+      if (saved.length + last.length > TRANSCRIPT_ITEMS_MAX) {
+        saved.length = TRANSCRIPT_ITEMS_MAX - last.length;
+        truncated = true;
+      }
+      saved.push(...last);
       const status =
         outcome.status === "completed"
           ? "completed"

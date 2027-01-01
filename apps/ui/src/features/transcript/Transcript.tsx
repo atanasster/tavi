@@ -105,6 +105,9 @@ const Entry = memo(function Entry({ entry, tainted, knownUrls }: { readonly entr
     case "boundary":
       // `Transcript` reaches this only for a failover outside any group; a resume draws nothing.
       return entry.discarded === true ? <p className="boundary">{failoverText(entry)}</p> : null;
+    case "controls":
+      // References alone: there is nothing to draw of them until they are read for whoever looks.
+      return null;
     case "steer":
       // A message the person sent into the running turn, where the model read it.
       return (

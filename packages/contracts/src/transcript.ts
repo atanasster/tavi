@@ -6,6 +6,8 @@ import { ADMISSION_KINDS } from "./ports/tasks.js";
 import type { MemoryPromptRow, PostMemoryCardInput, PostMemoryListingInput } from "./memory-cards.js";
 import { TurnChannelSchema } from "./task-origins.js";
 import { TurnKnownUrlsSchema } from "./known-url.js";
+import type { CatalogueEntry } from "./catalogue.js";
+import { shownIn, shownOnce, ShownSchema, type Shown } from "./shown.js";
 import { plural } from "./util.js";
 import { storedWords, TextRefSchema, type StoredWords, type TextRef } from "./text-ref.js";
 
@@ -34,6 +36,9 @@ export function turnFileNames(inbound: readonly { readonly files?: readonly stri
     .slice(0, TRANSCRIPT_FILES_MAX);
 }
 
+/** So many controls a turn shows beside its answer; past them a page links to the home's own. */
+export const CONTROLS_SHOWN_MAX = 8;
+
 export const TranscriptItemSchema = z.discriminatedUnion("kind", [
   /** Text the model wrote, in the order its blocks began; text of an attempt that failed over is not kept. */
   z.strictObject({ kind: z.literal("text"), text: z.string().max(TRANSCRIPT_TEXT_MAX) }),
@@ -51,8 +56,33 @@ export const TranscriptItemSchema = z.discriminatedUnion("kind", [
     message: z.string().max(2_000).optional(),
     durationMs: z.number().nonnegative().optional(),
   }),
+  /**
+   * What of the home the turn's tools told of or changed, for a page to draw as controls beside the answer: references
+   * only, so names, values and layout are worked out when it is drawn, for whoever is looking. `more`: the tools told
+   * of more than are kept here.
+   */
+  z.strictObject({
+    kind: z.literal("controls"),
+    shows: z.array(ShownSchema).min(1).max(CONTROLS_SHOWN_MAX),
+    more: z.literal(true).optional(),
+  }),
 ]);
 export type TranscriptItem = z.infer<typeof TranscriptItemSchema>;
+export type ControlsItem = Extract<TranscriptItem, { readonly kind: "controls" }>;
+
+/**
+ * The one item of what a turn's calls showed, each in the order it was first told of: the first so many, and whether
+ * there were more. None where they showed nothing.
+ */
+export function controlsItemOf(shown: readonly Shown[]): ControlsItem | undefined {
+  const once = shownOnce(shown);
+  if (once.length === 0) return undefined;
+  return {
+    kind: "controls",
+    shows: once.slice(0, CONTROLS_SHOWN_MAX),
+    ...(once.length > CONTROLS_SHOWN_MAX ? { more: true as const } : {}),
+  };
+}
 
 export const TRANSCRIPT_OUTCOMES = ["completed", "failed", "stopped", "waiting", "approval", "review"] as const;
 
@@ -394,6 +424,27 @@ export const TranscriptPageSchema = z.strictObject({
   notices: z.array(ChatNoticeSchema).max(NOTICES_PAGE_MAX).optional(),
 });
 export type TranscriptPage = z.infer<typeof TranscriptPageSchema>;
+
+/** Whether a page of saved turns shows anything of the home: only then is it asked what of the home whoever reads it has. */
+export const pageShows = (page: Pick<TranscriptPage, "entries">): boolean =>
+  page.entries.some(({ turn }) => turn.items.some(({ kind }) => kind === "controls"));
+
+/**
+ * A page of saved turns as somebody who has `entries` of the home is sent it: what a turn showed that is not among them
+ * is left out, so that the id of a thing never reaches a reader who would not be shown the thing.
+ */
+export function pageShownIn<Page extends Pick<TranscriptPage, "entries">>(page: Page, entries: readonly CatalogueEntry[]): Page {
+  if (!pageShows(page)) return page;
+  const theirs = (item: TranscriptItem): readonly TranscriptItem[] => {
+    if (item.kind !== "controls") return [item];
+    const shows = shownIn(entries, item.shows);
+    return shows.length === 0 ? [] : [{ ...item, shows: [...shows] }];
+  };
+  return {
+    ...page,
+    entries: page.entries.map((entry) => ({ ...entry, turn: { ...entry.turn, items: entry.turn.items.flatMap(theirs) } })),
+  };
+}
 
 /** IPC `tasks` `action: "transcript"`: a task's saved history, a page at a time. */
 export const TranscriptPageFiltersSchema = z.strictObject({

@@ -1,4 +1,4 @@
-import type { TranscriptTurn } from "@tavi/contracts";
+import { TranscriptTurnSchema, type TranscriptTurn } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -149,5 +149,28 @@ describe("recordFastIntentTurn", () => {
     const stop = answerFastIntent({ kind: "stop" }, { now, timeZone: "UTC", locale: "en" });
     expect(await recordFastIntentTurn(transcripts, { ...input, admissionId: "adm-2", prompt: "stop", answer: stop })).toBeUndefined();
     expect(appended).toHaveLength(1);
+  });
+
+  it("keeps what of the home a plain sentence was about after its line, each once, and nothing where it was about none", async () => {
+    const appended: TranscriptTurn[] = [];
+    const transcripts = { append: async ({ turn }: { turn: TranscriptTurn }) => appended.push(turn) };
+    const lamp = { ref: { entry: "fake:home/1", sort: "set" as const, name: "onOff" } };
+    const input = {
+      taskId: "chat-1",
+      admissionId: "adm-1",
+      prompt: "lights on",
+      answer: { text: "Done: Hall lamp." },
+      createdAt: now.toISOString(),
+    };
+    await recordFastIntentTurn(transcripts, { ...input, shows: [lamp, lamp] });
+    await recordFastIntentTurn(transcripts, { ...input, admissionId: "adm-2", shows: [] });
+    expect(appended.map(({ items }) => items)).toEqual([
+      [
+        { kind: "text", text: "Done: Hall lamp." },
+        { kind: "controls", shows: [lamp] },
+      ],
+      [{ kind: "text", text: "Done: Hall lamp." }],
+    ]);
+    expect(appended.every((turn) => TranscriptTurnSchema.safeParse(turn).success)).toBe(true);
   });
 });

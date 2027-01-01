@@ -9,7 +9,8 @@ import type { TranscriptEntry } from "@tavi/client/browser";
 export type WorkingPhase = "waiting" | "writing" | "working";
 
 export function workingPhase(transcript: readonly TranscriptEntry[]): WorkingPhase {
-  const last = transcript.at(-1);
+  // What the turn showed of the home stays last while it runs, and says nothing of what the turn does now.
+  const last = transcript.findLast((entry) => entry.kind !== "controls");
   if (last?.kind === "text" && last.discarded !== true && last.text !== "") return "writing";
   if (last?.kind === "tool" && last.status === "running") return "working";
   return "waiting";

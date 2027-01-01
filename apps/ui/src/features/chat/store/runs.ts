@@ -164,31 +164,32 @@ export function workedSince(run: Pick<CanvasRun, "lastAt" | "run">, at: string):
 }
 
 /**
- * A saved turn's text and tool lines as transcript entries: what the
+ * A saved turn's text, its tool lines and what its calls showed of the home as transcript entries: what the
  * chat's restored turns and a worker's view-only transcript
  * both render.
  */
 export function savedEntries(saved: SavedTurn): RunState["transcript"] {
   const attemptId = savedAttemptId(saved);
-  return saved.turn.items.map((item, index) =>
-    item.kind === "steer"
-      ? { kind: "steer", key: `${attemptId}:${index}`, messageId: `${attemptId}:${index}`, text: item.text }
-      : item.kind === "text" || item.kind === "question"
-        ? {
-            kind: "text",
-            key: `${attemptId}:${index}`,
-            attemptId,
-            blockId: `${attemptId}:${index}`,
-            text: item.kind === "question" ? `**Asked:** ${item.text}` : item.text,
-          }
-        : {
-            kind: "tool",
-            key: `${attemptId}:${index}`,
-            attemptId,
-            callId: item.callId,
-            toolName: item.toolName,
-            status: item.status,
-            ...definedOnly({ errorCode: item.errorCode, message: item.message, durationMs: item.durationMs }),
-          },
-  );
+  return saved.turn.items.map((item, index): TranscriptEntry => {
+    const key = `${attemptId}:${index}`;
+    switch (item.kind) {
+      case "steer":
+        return { kind: "steer", key, messageId: key, text: item.text };
+      case "text":
+      case "question":
+        return { kind: "text", key, attemptId, blockId: key, text: item.kind === "question" ? `**Asked:** ${item.text}` : item.text };
+      case "controls":
+        return { ...item, key, ended: true };
+      case "tool":
+        return {
+          kind: "tool",
+          key,
+          attemptId,
+          callId: item.callId,
+          toolName: item.toolName,
+          status: item.status,
+          ...definedOnly({ errorCode: item.errorCode, message: item.message, durationMs: item.durationMs }),
+        };
+    }
+  });
 }

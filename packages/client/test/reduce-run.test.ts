@@ -416,7 +416,11 @@ describe("reduceRun continues the newest text block in place", () => {
             : roll < 0.68
               ? { kind: "tool.started", attemptId, blockId: callId, callId, toolName: "t", input: { sequence } }
               : roll < 0.76
-                ? { kind: "tool.completed", attemptId, callId, toolName: "t", output: null, durationMs: 0 }
+                ? {
+                    ...{ kind: "tool.completed", attemptId, callId, toolName: "t", output: null, durationMs: 0 },
+                    // Sometimes it showed something of the home, which then stays the last entry while text goes on before it.
+                    ...(random() < 0.3 ? { shows: [{ ref: { entry: `fake:home/${sequence % 3}`, sort: "set", name: "onOff" } }] } : {}),
+                  }
                 : roll < 0.8
                   ? { kind: "tool.failed", attemptId, callId, toolName: "t", errorCode: "TOOL_FAILED", message: "no", durationMs: 0 }
                   : roll < 0.86
@@ -433,13 +437,16 @@ describe("reduceRun continues the newest text block in place", () => {
         const event = ClientEventSchema.parse({ ...at(sequence), ...raw });
         const next = reduceRun(state, event);
         if (event.kind === "text.delta") {
-          const last = state.transcript.at(-1);
+          const last = state.transcript.findLast((entry) => entry.kind !== "controls");
           if (state.attemptId === event.attemptId && last?.key === `text:${event.attemptId}:${event.blockId}`) fastCases += 1;
           // Without the attempt the stream follows, the same event takes the full path.
           expect(next).toEqual(reduceRun({ ...state, attemptId: undefined }, event));
         }
         state = next;
       }
+      // What was shown of the home stayed the last entry through all of it.
+      const shownAt = state.transcript.findIndex((entry) => entry.kind === "controls");
+      expect(shownAt === -1 || shownAt === state.transcript.length - 1).toBe(true);
     }
     expect(fastCases).toBeGreaterThan(500);
   });
@@ -685,6 +692,66 @@ describe("wait.settled", () => {
     expect(state.transcript.map((entry) => entry.kind)).toEqual(["text", "steer", "text"]);
     expect(state.transcript[1]).toEqual({ kind: "steer", key: "steer:m-1", messageId: "m-1", text: "in kilometres" });
     expect(state.status).toBe("running");
+  });
+
+  it("keeps what a turn's calls showed of the home as its last entry, each thing once, and closes it when the turn ends", () => {
+    const ref = (n: number) => ({ ref: { entry: `fake:home/${String(n)}`, sort: "set", name: "onOff" } });
+    const completed = (sequence: number, callId: string, shows?: readonly object[]) => ({
+      ...{ ...base, sequence, kind: "tool.completed", callId, toolName: "home.things", output: null, durationMs: 0 },
+      ...(shows === undefined ? {} : { shows }),
+    });
+    const events = [
+      { ...base, sequence: 0, kind: "text.delta", blockId: "b1", text: "Looking." },
+      { ...base, sequence: 1, kind: "tool.started", blockId: "c1", callId: "c1", toolName: "home.things", input: {} },
+      completed(2, "c1", [ref(1), ref(2)]),
+      // All that follows in the turn goes before it: an answer, a block that goes on, another call, a message, a resume.
+      { ...base, sequence: 3, kind: "text.delta", blockId: "b2", text: "Both" },
+      { ...base, sequence: 4, kind: "text.delta", blockId: "b2", text: " are on." },
+      completed(5, "c2", [ref(2), { ...ref(3), day: true }]),
+      completed(6, "c3"),
+      { ...base, sequence: 7, kind: "turn.steered", messageId: "m-1", text: "and the hall?" },
+      { ...base, sequence: 8, attemptId: "a2", kind: "attempt.replaced", supersededAttemptId: "a1", reason: "resume" },
+      { ...base, sequence: 9, attemptId: "a2", kind: "text.delta", blockId: "b1", text: "The hall is off." },
+    ].map((event) => ClientEventSchema.parse(event));
+    const running = replayRun(events);
+    expect(running.transcript.map((entry) => entry.kind)).toEqual([
+      "text",
+      "tool",
+      "text",
+      "tool",
+      "tool",
+      "steer",
+      "boundary",
+      "text",
+      "controls",
+    ]);
+    expect(texts(running).map((block) => block.text)).toEqual(["Looking.", "Both are on.", "The hall is off."]);
+    const shown = { kind: "controls", key: "controls:e:2", shows: [ref(1), ref(2), { ...ref(3), day: true }] };
+    expect(running.transcript.at(-1)).toEqual(shown);
+
+    // Ended, it is that turn's: a turn that follows in the same stream shows its own, after it.
+    const ended = reduceRun(
+      running,
+      ClientEventSchema.parse({ ...base, sequence: 10, kind: "task.completed", finalText: "The hall is off." }),
+    );
+    expect(ended.transcript.at(-1)).toEqual({ ...shown, ended: true });
+    const next = [
+      { ...base, sequence: 11, attemptId: "a3", kind: "text.delta", blockId: "b1", text: "Off now." },
+      { ...completed(12, "c1", [ref(1)]), attemptId: "a3" },
+    ].reduce((state, event) => reduceRun(state, ClientEventSchema.parse(event)), ended);
+    expect(next.transcript.slice(-4).map((entry) => entry.key)).toEqual(["controls:e:2", "text:a3:b1", "tool:a3:c1", "controls:e:12"]);
+    expect(next.transcript.at(-1)).toEqual({ kind: "controls", key: "controls:e:12", shows: [ref(1)] });
+
+    // More than a page shows at once: the first eight, and that there were more, also once a later call repeats one.
+    const many = [
+      completed(
+        0,
+        "c1",
+        Array.from({ length: 9 }, (_, n) => ref(n)),
+      ),
+      completed(1, "c2", [ref(0)]),
+    ].reduce((state, event) => reduceRun(state, ClientEventSchema.parse(event)), initialRunState());
+    expect(many.transcript.at(-1)).toMatchObject({ shows: Array.from({ length: 8 }, (_, n) => ref(n)), more: true });
   });
 
   it("keeps why a question was asked", () => {

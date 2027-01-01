@@ -214,6 +214,16 @@ const defaultSchedule = (callback: () => void, ms: number): (() => void) => {
   return () => clearTimeout(timer);
 };
 
+/**
+ * An event without what its call showed of the home. The scrollback is append-only and printed in order, so a row that
+ * stays last while the turn goes on has no place in it: the chat prints that as words once the turn is saved.
+ */
+function withoutShows(event: ClientEvent): ClientEvent {
+  if (event.kind !== "tool.completed" || event.shows === undefined) return event;
+  const { shows: _shows, ...rest } = event;
+  return rest;
+}
+
 export class ChatStore {
   readonly #options: ChatStoreOptions;
   readonly #frameMs: number;
@@ -611,7 +621,7 @@ export class ChatStore {
   /** Apply one event of the current run's stream. */
   push(event: ClientEvent): void {
     const previous = this.#state;
-    this.#state = reduceRun(this.#state, event);
+    this.#state = reduceRun(this.#state, withoutShows(event));
     // What a plugin showed between the turns is applied, but is not the new turn starting — nor a late join.
     if (this.#continuing && event.kind.startsWith("plugin.")) this.#state = { ...this.#state, truncated: false };
     else if (this.#continuing) {
@@ -1160,7 +1170,8 @@ export class ChatStore {
         held = true;
         continue;
       }
-      if (this.#done.has(entry.key)) continue;
+      // Never here (`withoutShows`): what a turn showed of the home is a line under its answer, from its saved turn.
+      if (entry.kind === "controls" || this.#done.has(entry.key)) continue;
       if (entry.kind === "boundary") {
         if (held) {
           live.push(divider(entry.reason, RULES.boundary));

@@ -2,8 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   catalogueOf,
+  CONTROLS_SHOWN_MAX,
+  controlsItemOf,
+  entryTitle,
+  pageShownIn,
+  pageShows,
   refOfThing,
   showing,
+  shownIn,
+  shownWords,
+  TranscriptTurnSchema,
+  viewsOf,
   TOOL_SHOWS_KEY,
   TOOL_SHOWS_MAX,
   ToolShowsSchema,
@@ -11,7 +20,10 @@ import {
   type CapabilityRef,
   type Home,
   type HomeThing,
+  type TranscriptItem,
+  type TranscriptPage,
 } from "../src/index.js";
+import { canvasCoreEnglish } from "../src/locales/core-canvas.js";
 import { COACH } from "./fixtures/sample-manifests.mjs";
 import { describedAs } from "./described.js";
 
@@ -93,5 +105,89 @@ describe("what a result says it was about", () => {
       { ...drawn, day: true },
       { ref: ref("device:shed", "read", "humidity", "air") },
     ]);
+  });
+});
+
+describe("what a chat keeps of what a turn showed", () => {
+  const on = { ref: ref(lamp.id, "set", "onOff") };
+  const dim = { ref: ref(lamp.id, "set", "level") };
+  const warm = { ref: ref("device:shed", "read", "temperature", "air"), day: true as const };
+  const turnOf = (items: readonly TranscriptItem[]) => ({
+    admissionKind: "reply" as const,
+    items: [...items],
+    outcome: { status: "completed" as const },
+  });
+  const pageOf = (...turns: readonly (readonly TranscriptItem[])[]): Pick<TranscriptPage, "entries"> => ({
+    entries: turns.map((items, at) => ({
+      ...{ taskId: "t1", admissionId: `a${String(at)}`, seq: at + 1, createdAt: "2026-10-01T00:00:00.000Z" },
+      turn: turnOf(items),
+    })),
+  });
+
+  it("is one item of each capability once, the first so many and that there were more, and none where nothing was shown", () => {
+    expect(controlsItemOf([])).toBeUndefined();
+    expect(controlsItemOf([on, warm, on])).toEqual({ kind: "controls", shows: [on, warm] });
+    const many = Array.from({ length: CONTROLS_SHOWN_MAX + 1 }, (_, n) => ({ ref: ref(`matter:home/${String(n)}`, "set", "onOff") }));
+    const item = controlsItemOf([...many, many[0] ?? on]);
+    expect(item).toEqual({ kind: "controls", shows: many.slice(0, CONTROLS_SHOWN_MAX), more: true });
+    const turn = turnOf([{ kind: "text", text: "All off." }, ...(item === undefined ? [] : [item])]);
+    expect(TranscriptTurnSchema.safeParse(turn).success).toBe(true);
+    // Never an item that shows nothing, nor one of more than a page shows at once.
+    expect(TranscriptTurnSchema.safeParse(turnOf([{ kind: "controls", shows: [] }])).success).toBe(false);
+    expect(TranscriptTurnSchema.safeParse(turnOf([{ kind: "controls", shows: many }])).success).toBe(false);
+  });
+
+  it("is sent to a reader as what they have of it: nothing of an entry that is not theirs, and no item left empty", () => {
+    const theirs = entries.filter(({ id }) => id !== "device:shed");
+    expect(shownIn(theirs, [on, warm, dim])).toEqual([on, dim]);
+    const page = pageOf(
+      [
+        { kind: "text", text: "It is 21 degrees." },
+        { kind: "controls", shows: [warm] },
+      ],
+      [
+        { kind: "text", text: "On." },
+        { kind: "controls", shows: [on, warm], more: true },
+      ],
+      [{ kind: "text", text: "Hello." }],
+    );
+    expect(pageShows(page)).toBe(true);
+    expect(pageShownIn(page, entries)).toEqual(page);
+    const sent = pageShownIn(page, theirs);
+    expect(sent.entries.map(({ turn }) => turn.items)).toEqual([
+      [{ kind: "text", text: "It is 21 degrees." }],
+      [
+        { kind: "text", text: "On." },
+        { kind: "controls", shows: [on], more: true },
+      ],
+      [{ kind: "text", text: "Hello." }],
+    ]);
+    expect(JSON.stringify(sent)).not.toContain("device:shed");
+    // A page that showed nothing is the page itself: nobody's catalogue is asked for.
+    const plain = pageOf([{ kind: "text", text: "Hello." }]);
+    expect(pageShows(plain)).toBe(false);
+    expect(pageShownIn(plain, [])).toBe(plain);
+  });
+
+  it("is said in words, a line an entry: what they are, and how they are where that was read", () => {
+    const looked = entries.map((entry) => ({ ...entry, views: viewsOf(entry) }));
+    const words = (shown: Parameters<typeof shownWords>[3], now?: Parameters<typeof shownWords>[4]) =>
+      shownWords(canvasCoreEnglish, "en", looked, shown, now);
+    // What nobody named is said by what it is and where.
+    expect(words([on, warm, dim])).toBe("Light, Kitchen: switch, brightness · Shed: temperature");
+    expect(words([on, warm, dim], [{ value: true }, { value: 21.4 }, { value: 40 }])).toBe(
+      "Light, Kitchen: on, 40% · Shed: temperature 21.4\u00a0°C",
+    );
+    // What is not among them is left out, and so is its value: each value goes with the reference it was read for.
+    const theirs = looked.filter(({ id }) => id !== "device:shed");
+    expect(words([warm, on], [{ value: 21.4 }, { value: false }])).toBe("Shed: temperature 21.4\u00a0°C · Light, Kitchen: off");
+    expect(shownWords(canvasCoreEnglish, "en", theirs, [warm, on], [{ value: 21.4 }, { value: false }])).toBe("Light, Kitchen: off");
+    expect(shownWords(canvasCoreEnglish, "en", theirs, [warm])).toBe("");
+    // All of one kind in a room are one to set, and are called that; a device goes by its name alone.
+    const titled = (entry: Parameters<typeof entryTitle>[1]) => entryTitle(canvasCoreEnglish, entry);
+    expect(titled({ is: "group", types: ["plug"], room: "Kitchen" })).toBe("All plugs, Kitchen");
+    expect(titled({ is: "group", types: ["light"], room: "Kitchen", name: "Spots" })).toBe("Spots");
+    expect(titled({ is: "thing", types: ["sensor"] })).toBe("Sensor");
+    expect(titled({ is: "device", types: ["light"], room: "Kitchen" })).toBeUndefined();
   });
 });

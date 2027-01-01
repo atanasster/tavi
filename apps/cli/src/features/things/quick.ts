@@ -1,4 +1,4 @@
-import { evaluateGate, type FirstCall, type ToolRule } from "@tavi/contracts";
+import { evaluateGate, TOOL_SHOWS_KEY, type CatalogueEntry, type FirstCall, type Shown, type ToolRule } from "@tavi/contracts";
 import { coreIn, loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import { errorMessage } from "@tavi/contracts/util";
@@ -20,6 +20,7 @@ import type { ThingsMeant } from "./meant.js";
 import type { HomeThings, ThingEnd } from "./owner.js";
 import { lightSwitched } from "./on-screens.js";
 import { settledWords } from "./settled.js";
+import { askedOfChange, shownThings, type ShownOf } from "./shown.js";
 import { homeAsked, type HomeAsked } from "./spoken.js";
 
 /**
@@ -41,6 +42,8 @@ interface QuickAnswer {
   readonly line: Promise<string>;
   /** What is said after the tone, where a thing did not do it after all. */
   readonly late: Promise<string | undefined>;
+  /** What a page shows beside the line, as a tool's result would have said: known later, and the answer does not wait for it. */
+  readonly shows: Promise<readonly Shown[]>;
 }
 export type Quick = { readonly answer: QuickAnswer } | { readonly firstCall: FirstCall };
 
@@ -69,6 +72,8 @@ export interface HomeQuickDependencies {
   readonly rules: (of: ScreenAsk) => Promise<readonly ToolRule[]>;
   /** Whether a turn of the board's chat would have that tool at all, with no plugin asked about its calls. */
   readonly isOffered: (of: ScreenAsk, toolId: string) => Promise<boolean>;
+  /** What of the home whoever the board answers as has. */
+  readonly entries: (of: ThingsAsking) => Promise<readonly CatalogueEntry[]>;
   readonly warn: (message: string, fields: Readonly<Record<string, unknown>>) => void;
   /** Hears of each change that is told with no large model. */
   readonly onSet?: () => void;
@@ -86,6 +91,7 @@ const isAllowed = (rules: readonly ToolRule[], toolId: string, assessment?: Retu
 
 /** What a board does at once: the change that nobody has to be asked about. */
 interface Change {
+  readonly ask: ThingsAsking;
   readonly one: ThingsAsker;
   readonly meant: ThingsMeant;
   readonly by: string;
@@ -93,7 +99,17 @@ interface Change {
   readonly isUndo: boolean;
 }
 
-export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, actsIn }: HomeQuickDependencies): HomeQuick {
+export function createHomeQuick({ things, asker, rules, isOffered, entries, warn, onSet, actsIn }: HomeQuickDependencies): HomeQuick {
+  /** The things a sentence was about as a page shows them. It is worked out beside the answer: a board is not kept waiting for a page. */
+  const shownOf = async (ask: ThingsAsking, of: readonly ShownOf[], one: ThingsAsker): Promise<readonly Shown[]> => {
+    // It never fails: nobody waits on it while the board is answered, and what was done is done whatever a page shows.
+    try {
+      return shownThings(await entries(ask), of, one)[TOOL_SHOWS_KEY] ?? [];
+    } catch (error) {
+      warn("what a sentence was about could not be worked out for a page to show", { error: errorMessage(error) });
+      return [];
+    }
+  };
   const read = async (
     ask: QuickAsk,
   ): Promise<{ readonly one: ThingsAsker; readonly asked: HomeAsked; readonly by: string } | undefined> => {
@@ -124,8 +140,13 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
     if (call.tool !== THINGS_SET_TOOL_ID) {
       const said = toldThings(things, one, call.input);
       const text = "wrong" in said ? undefined : settledWords(t, locale, call.settles?.as ?? "on", said.told);
-      if (text === undefined || !isAllowed(await rules(ask), call.tool)) return { firstCall: call };
-      return { answer: { text, isDone: false, locale, line: Promise.resolve(text), late: Promise.resolve(undefined) } };
+      if ("wrong" in said || text === undefined || !isAllowed(await rules(ask), call.tool)) return { firstCall: call };
+      const shows = shownOf(
+        ask,
+        said.of.map(({ id }) => ({ id })),
+        one,
+      );
+      return { answer: { text, isDone: false, locale, line: Promise.resolve(text), late: Promise.resolve(undefined), shows } };
     }
     const inForce = await rules(ask);
     const meant = meantBy(things, one, by, call.input);
@@ -141,7 +162,7 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
       !isAllowed(inForce, call.tool, assessChange(t, one, meant))
     )
       return { firstCall: call };
-    return { change: { one, meant, by, locale, isUndo: call.input["undo"] === true } };
+    return { change: { ask, one, meant, by, locale, isUndo: call.input["undo"] === true } };
   };
   /** What could not be read is the model's, as any other sentence: it may have nothing to do with a light. */
   const elseModel = async <Found>(reads: Promise<Found | undefined>): Promise<Found | undefined> =>
@@ -155,6 +176,7 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
     if (found === undefined || !("change" in found)) return found;
     const { one, meant, by, locale, isUndo } = found.change;
     const t = coreIn(locale);
+    const shows = shownOf(found.change.ask, askedOfChange(meant), one);
     if (isUndo) things.undone(by);
     onSet?.();
     const ending = things.set(meant.changes, isUndo ? undefined : by).then(
@@ -179,8 +201,9 @@ export function createHomeQuick({ things, asker, rules, isOffered, warn, onSet, 
     ]).finally(() => clearTimeout(timer));
     const line = ending.then((end) => end.line);
     // Known already: it is said in place of the tone.
-    if (soon?.late !== undefined) return { answer: { text: soon.late, isDone: false, locale, line, late: Promise.resolve(undefined) } };
-    return { answer: { text: "", isDone: true, locale, line, late: ending.then((end) => end.late) } };
+    if (soon?.late !== undefined)
+      return { answer: { text: soon.late, isDone: false, locale, line, late: Promise.resolve(undefined), shows } };
+    return { answer: { text: "", isDone: true, locale, line, late: ending.then((end) => end.late), shows } };
   };
 
   const touched = async (ask: ScreenAsk, light: number, on: boolean): Promise<boolean> => {

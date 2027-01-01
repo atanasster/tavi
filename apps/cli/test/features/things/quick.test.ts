@@ -1,4 +1,4 @@
-import type { Home, ThingDescription, ToolRule } from "@tavi/contracts";
+import { catalogueOf, type Home, type Shown, type ThingDescription, type ToolRule } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { sha256Hex } from "@tavi/node-kit";
 import { delay, fakeLamp, fakePlug, fakeThings } from "@tavi/test-support";
@@ -41,7 +41,10 @@ async function house({
   locales = ["en"],
   isOffered = true,
   closed,
+  noCatalogue = false,
 }: {
+  /** What the home has cannot be read for a page. */
+  readonly noCatalogue?: boolean;
   readonly isAdmin?: boolean;
   readonly here?: string;
   readonly rules?: readonly ToolRule[];
@@ -61,6 +64,10 @@ async function house({
   const home = homeFor(whole, "p", () => true);
   const quick = createHomeQuick({
     ...{ things, onSet, warn, rules: async () => rules, isOffered: async () => isOffered },
+    entries: async () => {
+      if (noCatalogue) throw new Error("the catalogue is away");
+      return catalogueOf({ home, devices: [] });
+    },
     asker: async ({ deviceId }) => ({ home, isAdmin, tellsPower: isAdmin, ...(deviceId === undefined || here === closed ? {} : { here }) }),
     actsIn: new Set(locales),
   });
@@ -75,6 +82,8 @@ const answerOf = (quick: Awaited<ReturnType<Awaited<ReturnType<typeof house>>["s
   if (quick === undefined || !("answer" in quick)) throw new Error(`no answer: ${JSON.stringify(quick)}`);
   return quick.answer;
 };
+/** What a page shows beside an answer, as words. */
+const shownAs = (shows: readonly Shown[]) => shows.map(({ ref }) => `${ref.entry.replace("fake:home/", "")} ${ref.name}`);
 
 describe("a plain sentence at a board", () => {
   it("switches the lights of its room with a tone and no words, and leaves a line", async () => {
@@ -83,6 +92,8 @@ describe("a plain sentence at a board", () => {
     expect(on).toMatchObject({ text: "", isDone: true, locale: "en" });
     expect(await on.line).toBe("Done: Hall lamp.");
     expect(await on.late).toBeUndefined();
+    // What it changed is what a page shows beside the line, as the tool's own result would have said.
+    expect(shownAs(await on.shows)).toEqual(["1 onOff"]);
     expect([isOn(1), isOn(2)]).toEqual([true, false]);
     expect(onSet).toHaveBeenCalledTimes(1);
     // Another room's, by its name.
@@ -99,17 +110,36 @@ describe("a plain sentence at a board", () => {
     const { fake, says } = await house({ isAdmin: false, closed: "Hall" });
     for (const words of ["lights off", "turn on the lights", "hall lamp on", "hall lights on"]) await says(words);
     expect(fake.sent).toEqual([]);
-    expect(JSON.stringify((await says("what is on at home")) ?? "")).not.toContain("Hall");
+    const elsewhere = await says("what is on at home");
+    expect(JSON.stringify(elsewhere ?? "")).not.toContain("Hall");
+    // Nor is its lamp among what a page is given to show.
+    expect(shownAs(await answerOf(elsewhere).shows)).not.toContain("1 onOff");
     // Of a room of everybody's it still does.
     await answerOf(await says("kitchen light on")).line;
     expect(fake.sent).toHaveLength(1);
   });
 
+  it("is done and answered all the same where what it was about cannot be worked out for a page, which is then shown nothing", async () => {
+    const { says, isOn, warn } = await house({ noCatalogue: true });
+    const on = answerOf(await says("lights on"));
+    expect(await on.line).toBe("Done: Hall lamp.");
+    expect(isOn(1)).toBe(true);
+    expect(await on.shows).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[1]).toEqual({ error: "the catalogue is away" });
+  });
+
   it("tells what is on", async () => {
     const { says } = await house();
-    expect(answerOf(await says("are the lights on"))).toMatchObject({ text: "Hall lamp is off.", isDone: false });
+    const told = answerOf(await says("are the lights on"));
+    expect(told).toMatchObject({ text: "Hall lamp is off.", isDone: false });
+    // One thing alone is shown whole: its switch and how bright it is.
+    expect(shownAs(await told.shows)).toEqual(["1 onOff", "1 level"]);
     await answerOf(await says("lights on")).line;
-    expect(answerOf(await says("what is on at home")).text).toBe("On: Hall lamp.");
+    const whole = answerOf(await says("what is on at home"));
+    expect(whole.text).toBe("On: Hall lamp.");
+    // Of several, each thing's switch, and before the kitchen's two plugs the one switch of both: what was asked is what is on.
+    expect(shownAs(await whole.shows)).toEqual(["1 onOff", "2 onOff", "group:r2/plug onOff", "3 onOff", "4 onOff"]);
   });
 
   it("is a turn that begins with the call where a person has to be asked", async () => {

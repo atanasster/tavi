@@ -63,6 +63,11 @@ change behaviour or stored data.
 - **A chat's tools say which things of the home an answer was about.** The `tool.completed` event of `home.things`, `home.set`,
   `home.power`, `home.sensors`, `devices.read` and `devices.set` carries `shows`: references into `catalogue`, in the order the
   answer told them, a room's group of lights before each light, and nothing of a call that failed. The model is not sent them.
+- **A chat keeps what each answer was about.** A saved turn has a `controls` item with those references, at most eight and
+  never a value, and so has a plain sentence that a device answered with no model. Whoever reads the chat is sent what is in
+  their own catalogue, so a chat opened to somebody else names nothing that their pages would not. The terminal prints it as
+  a line under the answer with how each is now (`Floor lamp: on, 40%`), and a chat saved as a file names what was shown
+  ([IPC.md](docs/IPC.md)).
 - **A page reads and sets anything in the home with one request.** `catalogue` gives each capability as a control of one of
   eight kinds, chosen from the form of its value alone, says how each is now (`read`) and sets one (`do`). It tells and does
   for whoever asks what the home's own pages do, and a refusal is the same one ([IPC.md](docs/IPC.md)).

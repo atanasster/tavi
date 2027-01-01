@@ -265,6 +265,8 @@ import {
   IPC_PROTOCOL_VERSION,
   CHECKPOINTS_KEPT,
   TRANSCRIPT_PAGE_DEFAULT,
+  pageShownIn,
+  pageShows,
   HUB_MODE_KEY,
   NOTICES_LIST_DEFAULT,
   TaviError,
@@ -3356,6 +3358,7 @@ function openHomeThings(runtime: TaviRuntime, state: DispatchState, providers: r
   };
   const quick = createHomeQuick({
     ...{ things, asker, warn },
+    entries: async (of) => await entriesOfTurn(runtime, of),
     rules: async ({ workspaceId: whose, principalId, deviceId, chat }) =>
       await runtime.toolRulesInForce(
         whose,
@@ -5163,6 +5166,14 @@ async function dispatchCommand(
   }
   const repositories = runtime.store.asPort().repositories;
   const principalOf = actingAs(runtime.access, caller);
+  /** Whoever this connection is, as somebody who asks what the home has. */
+  const catalogueOfCaller = (workspaceId: string = state.target.workspaceId): CatalogueAsker =>
+    catalogueAskerOf(runtime, workspaceId, { isAdmin: caller.role === "admin", id: principalOf(workspaceId) ?? HOUSEHOLD_PRINCIPAL_ID });
+  /** What of the home they have: all that a chat's page or its export names of it to them. */
+  const homeOfCaller = async (workspaceId?: string): Promise<readonly CatalogueEntry[]> => {
+    const { entriesFor } = await import("../features/catalogue/command.js");
+    return await entriesFor(catalogueOfCaller(workspaceId));
+  };
   const ownOnly = reachesOwnOnly(state, caller);
   // The target this owner runs now, in the workspace the command names,
   // read once a command needs it.
@@ -5526,15 +5537,16 @@ async function dispatchCommand(
       }
       if ("action" in taskInput && taskInput.action === "transcript") {
         // As `prompts`: a task in another workspace reads as one that does not exist.
-        const missing = taskNotFound(await repositories.tasks.get(taskInput.taskId), taskInput);
+        const record = await repositories.tasks.get(taskInput.taskId);
+        const missing = taskNotFound(record, taskInput);
         if (missing !== undefined) return missing;
-        return {
-          ok: true,
-          result: await repositories.transcripts.page(taskInput.taskId, {
-            ...(taskInput.before === undefined ? {} : { before: taskInput.before }),
-            limit: taskInput.limit ?? TRANSCRIPT_PAGE_DEFAULT,
-          }),
-        };
+        const page = await repositories.transcripts.page(taskInput.taskId, {
+          ...(taskInput.before === undefined ? {} : { before: taskInput.before }),
+          limit: taskInput.limit ?? TRANSCRIPT_PAGE_DEFAULT,
+        });
+        // A chat is read by everybody who may open it, and what it showed of the home only by whoever has that: it is
+        // stored as the one who asked saw it, and somebody added since is sent what is theirs of it.
+        return { ok: true, result: pageShows(page) ? pageShownIn(page, await homeOfCaller(record?.workspaceId)) : page };
       }
       if ("action" in taskInput && taskInput.action === "notices") {
         // A chat's newest notices, read as its transcript is.
@@ -6375,10 +6387,7 @@ async function dispatchCommand(
       const { catalogueCommand } = await import("../features/catalogue/command.js");
       return await catalogueCommand(
         {
-          ...catalogueAskerOf(runtime, state.target.workspaceId, {
-            isAdmin: caller.role === "admin",
-            id: principalOf(state.target.workspaceId) ?? HOUSEHOLD_PRINCIPAL_ID,
-          }),
+          ...catalogueOfCaller(),
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           things: homeThingsOf(runtime).things,
           // Through the same gate and the same handler as a request of their own: what it may tell and do is decided there.
@@ -6551,6 +6560,7 @@ async function dispatchCommand(
           memory: runtime.memory,
           dropRetainedEvents: (taskId, before) => void runtime.runEventBus.dropRetained(taskId, before),
           folderOf: async (workspaceId, taskId) => await measureFolder(await runtime.chatFolders.managedFolderPath(workspaceId, taskId)),
+          home: homeOfCaller,
         },
         value,
       );

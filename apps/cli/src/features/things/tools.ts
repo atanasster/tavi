@@ -34,7 +34,7 @@ import {
 import { FIRST_CALL_ID, THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "./ids.js";
 import { roomCalled, thingsOf } from "./meant.js";
 import type { HomeThings } from "./owner.js";
-import { shownThings } from "./shown.js";
+import { askedOfChange, shownThings } from "./shown.js";
 
 /**
  * `home.things`, `home.set` and `home.power`: a chat reads and changes the lights, plugs and switches of a home, whoever made
@@ -207,12 +207,7 @@ export function registerThingsTools(
       if (isUndo) things.undone(byOf(context));
       onSet?.(callId?.startsWith(FIRST_CALL_ID) === true ? "sentence" : "model");
       const ends = await things.set(meant.changes, isUndo ? undefined : byOf(context));
-      // All that was asked about, as it is now: one that was left as it is, that cannot do it or did not answer is no failure.
-      const asked = [
-        ...meant.changes.map(({ id, trait, part }) => ({ id, capability: trait, part })),
-        ...[...meant.leftOut, ...meant.unable, ...meant.unknown].map(({ id }) => ({ id })),
-      ];
-      return { ...toldEnds(one.home, meant, ends), ...shownThings(theirs, asked, one) };
+      return { ...toldEnds(one.home, meant, ends), ...shownThings(theirs, askedOfChange(meant), one) };
     },
   });
 }

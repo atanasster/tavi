@@ -1,6 +1,7 @@
 import { refOf, showing, withDays, type Capability, type CatalogueEntry, type Shown, type TOOL_SHOWS_KEY } from "@tavi/contracts";
 import { groupedBy } from "@tavi/contracts/util";
 
+import type { ThingsMeant } from "./meant.js";
 import { isTold } from "./said.js";
 
 /**
@@ -78,3 +79,9 @@ export function shownThings(
     }),
   );
 }
+
+/** All that a change asked about, as it is now: one that was left as it is, that cannot do it or did not answer is no failure. */
+export const askedOfChange = (meant: Pick<ThingsMeant, "changes" | "leftOut" | "unable" | "unknown">): readonly ShownOf[] => [
+  ...meant.changes.map(({ id, trait, part }) => ({ id, capability: trait, part })),
+  ...[...meant.leftOut, ...meant.unable, ...meant.unknown].map(({ id }) => ({ id })),
+];

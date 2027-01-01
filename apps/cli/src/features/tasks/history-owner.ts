@@ -11,8 +11,12 @@ import {
   CHAT_EXPORT_PAGE_CHARS,
   DEFAULT_WORKSPACE_ID,
   NOTICES_PAGE_MAX,
+  pageShows,
+  shownWords,
   TASK_TITLE_MAX,
   TaviError,
+  viewsOf,
+  type CatalogueEntry,
   type ChatContextAnswer,
   type ChatContextAfreshAnswer,
   type ChatContextCompactAnswer,
@@ -27,8 +31,10 @@ import {
   type MemoryRecord,
   type MemoryServicePort,
   type PersistencePort,
+  type Shown,
   keyedError,
 } from "@tavi/contracts";
+import { coreEnglish } from "@tavi/contracts/locales/core";
 
 import { heldPlaceOf, type HolderOf } from "../device/held-place.js";
 import { pendingRoundRefusal, refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
@@ -43,6 +49,8 @@ export interface ChatContextDependencies {
     Partial<Pick<PersistencePort["repositories"], "agentMailbox">>;
   /** Let go of a thread's older checkpoints, keeping its newest; answers how many went. */
   readonly pruneCheckpoints?: (threadId: string) => Promise<number>;
+  /** What of the home whoever asks has, for an export to name what a turn showed of it; absent, an export names none. */
+  readonly home?: (workspaceId: string) => Promise<readonly CatalogueEntry[]>;
   /** The chat's latest epoch summary, for an export's first page; absent where no workflow runs (offline). */
   readonly epochSummary?: (threadId: string) => Promise<string | undefined>;
   /** Let go of what the owner's event stream still holds of the chat from before an instant — all of it, with none; absent offline. */
@@ -257,8 +265,17 @@ export async function forgetMemoryTaught(
   return { proposals, memories, kept, waiting: [...waiting].sort().slice(0, 16) };
 }
 
-/** A saved turn as Markdown: its prompt as a quote, its text, its tool lines, its question. */
-function turnMarkdown(entry: TranscriptEntry): string {
+/** What of the home whoever exports has, each with its controls: what a turn showed is named from these. */
+type HomeViewed = Parameters<typeof shownWords>[2];
+
+/** What a turn showed of the home, named and without how it was: a file is read long after. None where none of it is theirs who exports. */
+function shownMarkdown(home: HomeViewed, shown: readonly Shown[]): string | undefined {
+  const words = shownWords(coreEnglish, "en", home, shown);
+  return words === "" ? undefined : `**Shown:** ${words}`;
+}
+
+/** A saved turn as Markdown: its prompt as a quote, its text, its tool lines, what it showed of the home, its question. */
+function turnMarkdown(entry: TranscriptEntry, home: HomeViewed): string {
   const lines = [`## Turn ${entry.seq} · ${entry.createdAt}`];
   if (entry.turn.prompt !== undefined)
     lines.push(
@@ -277,7 +294,10 @@ function turnMarkdown(entry: TranscriptEntry): string {
           .map((line) => `> ${line}`)
           .join("\n")}`,
       );
-    else lines.push(`- \`${item.toolName}\` ${item.status}${item.errorCode === undefined ? "" : ` (${item.errorCode})`}`);
+    else if (item.kind === "controls") {
+      const line = shownMarkdown(home, item.shows);
+      if (line !== undefined) lines.push(line);
+    } else lines.push(`- \`${item.toolName}\` ${item.status}${item.errorCode === undefined ? "" : ` (${item.errorCode})`}`);
   }
   if (entry.turn.outcome.status === "failed") {
     // A cancel ends a turn as failed, and its message may name the internal caller.
@@ -377,10 +397,15 @@ export async function chatContextCommand(
             if (notices.length < NOTICES_PAGE_MAX) return true;
           }
         };
+        // What of the home whoever exports has: asked once, and only of an export that showed something.
+        let viewed: HomeViewed | undefined;
+        const homeViewed = async (): Promise<HomeViewed> =>
+          (viewed ??= ((await deps.home?.(workspaceId)) ?? []).map((entry) => ({ ...entry, views: viewsOf(entry) })));
         reading: for (;;) {
           const page = await deps.repositories.transcripts.page(payload.taskId, { after, limit: EXPORT_READ_TURNS });
+          const home = pageShows(page) ? await homeViewed() : [];
           for (const entry of page.entries) {
-            if (!(await writeNotices(entry.seq)) || !add(turnMarkdown(entry))) {
+            if (!(await writeNotices(entry.seq)) || !add(turnMarkdown(entry, home))) {
               full = true;
               break reading;
             }

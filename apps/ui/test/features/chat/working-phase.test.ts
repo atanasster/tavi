@@ -32,6 +32,17 @@ describe("workingPhase", () => {
     expect(workingPhase([text("Looking"), tool("running")])).toBe("working");
   });
 
+  it("goes by the turn's own newest entry, and not by what it showed of the home, which stays last", () => {
+    const shown: TranscriptEntry = {
+      kind: "controls",
+      key: "controls:e:1",
+      shows: [{ ref: { entry: "fake:home/1", sort: "set", name: "onOff" } }],
+    };
+    expect(workingPhase([text("Hel"), shown])).toBe("writing");
+    expect(workingPhase([tool("running"), shown])).toBe("working");
+    expect(workingPhase([tool("completed"), shown])).toBe("waiting");
+  });
+
   it("does not call a failover's discarded text writing", () => {
     expect(workingPhase([text("lost", true)])).toBe("waiting");
   });

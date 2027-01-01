@@ -46,6 +46,7 @@ import {
   type DeviceUtteranceResult,
   type FirstCall,
   type TranscriptPage,
+  type Shown,
   type TranscriptRepositoryPort,
   DEFAULT_VOICE_DIRECTION_MIN_CONFIDENCE,
   newerDeviceFieldMessage,
@@ -858,7 +859,7 @@ async function homeSaidOnDevice(
     operationKey,
     text,
     "home",
-    { text: said, effects: isTone ? [{ kind: "chime", name: "done" }] : [], line: answer.line },
+    { text: said, effects: isTone ? [{ kind: "chime", name: "done" }] : [], line: answer.line, shows: answer.shows },
     answer.locale,
   );
 }
@@ -1005,8 +1006,16 @@ async function answeredAtOnce(
   operationKey: string,
   prompt: string,
   intent: string,
-  /** `line`: what the chat keeps, where that is known only later, or is not what is said. */
-  answer: { readonly text: string; readonly effects: readonly DeviceEffect[]; readonly line?: Promise<string> },
+  /**
+   * `line`: what the chat keeps, where that is known only later, or is not what is said. `shows`: what of the home it was
+   * about, which is waited for where the line is, after the device was answered, and never before.
+   */
+  answer: {
+    readonly text: string;
+    readonly effects: readonly DeviceEffect[];
+    readonly line?: Promise<string>;
+    readonly shows?: Promise<readonly Shown[]>;
+  },
   locale: Locale,
 ): Promise<DeviceAnswer> {
   const asked = deps.now();
@@ -1014,7 +1023,10 @@ async function answeredAtOnce(
   const createdAt = deps.now().toISOString();
   const keep = async (text: string): Promise<void> => {
     if (home !== undefined)
-      await recordFastIntentTurn(deps.transcripts, { taskId: home, admissionId: operationKey, prompt, answer: { text }, createdAt });
+      await recordFastIntentTurn(deps.transcripts, {
+        ...{ taskId: home, admissionId: operationKey, prompt, answer: { text }, createdAt },
+        shows: (await answer.shows) ?? [],
+      });
   };
   if (answer.line === undefined) await keep(answer.text);
   else

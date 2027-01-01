@@ -39,6 +39,13 @@ export const controls = {
   // One thing with how it is, and a value under what it is called.
   "control.line": "{name}: {values}",
   "control.named": "{title} {value}",
+  // What nobody named: all of one kind in a room, which are one to set, and what something is with the room it is in.
+  "control.all.light": "All lights",
+  "control.all.plug": "All plugs",
+  "control.all.switch": "All switches",
+  "control.all.meter": "All meters",
+  "control.all.sensor": "All sensors",
+  "control.where": "{what}, {room}",
   // Why whoever looks may not set something, and why they are not told how it is.
   "control.cannot.admin": "Only an admin changes it",
   "control.cannot.device": "It is changed at the device alone",

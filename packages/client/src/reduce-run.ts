@@ -1,5 +1,6 @@
 import {
   AGENT_TREE_LIMIT,
+  controlsItemOf,
   TaviError,
   type ApprovalDisplay,
   type ApprovalProvenance,
@@ -9,6 +10,7 @@ import {
   type ClientEvent,
   type ConnectRequest,
   type ConnectSettlement,
+  type ControlsItem,
   type ExecutionMetrics,
   type GateVerdict,
   type IpcCursor,
@@ -108,7 +110,19 @@ export interface SteerEntry {
   readonly text: string;
 }
 
-export type TranscriptEntry = TextBlock | ToolCard | AttemptBoundary | SteerEntry;
+/**
+ * What a turn's calls showed of the home, for a front end to draw as controls: references, never values. While its turn
+ * runs it stays the last entry, after the answer, where a chat read back has it; a turn that waited and went on shows
+ * each thing once.
+ */
+interface ControlsEntry extends Omit<ControlsItem, "kind"> {
+  readonly kind: "controls";
+  readonly key: string;
+  /** Its turn ended: what a later turn shows is an entry of its own. */
+  readonly ended?: true;
+}
+
+export type TranscriptEntry = TextBlock | ToolCard | AttemptBoundary | SteerEntry | ControlsEntry;
 
 export interface ApprovalRequest {
   readonly callId: string;
@@ -383,10 +397,48 @@ function upsert(
 ): readonly TranscriptEntry[] {
   // From the end: the entry an event continues is almost always the newest.
   const index = transcript.findLastIndex((entry) => entry.key === key);
-  if (index === -1) return [...transcript, update(undefined)];
+  if (index === -1) return appended(transcript, update(undefined));
   const next = transcript.slice();
   next[index] = update(transcript[index]);
   return next;
+}
+
+/** Whether it is what the turn that runs has shown of the home so far. */
+const isShowing = (entry: TranscriptEntry | undefined): entry is ControlsEntry => entry?.kind === "controls" && entry.ended !== true;
+
+/** Where the running turn's next entry goes: at the end, or before what its calls showed of the home, which stays last. */
+const endOf = (transcript: readonly TranscriptEntry[]): number =>
+  isShowing(transcript.at(-1)) ? transcript.length - 1 : transcript.length;
+
+/** `transcript` with one more entry of the turn that runs. */
+function appended(transcript: readonly TranscriptEntry[], entry: TranscriptEntry): readonly TranscriptEntry[] {
+  const last = transcript.at(-1);
+  return isShowing(last) ? [...transcript.slice(0, -1), entry, last] : [...transcript, entry];
+}
+
+/** `transcript` with what a call showed joined to what the turn's calls showed before, each once, as its last entry. */
+function shownToo(
+  transcript: readonly TranscriptEntry[],
+  event: Extract<ClientEvent, { kind: "tool.completed" }>,
+): readonly TranscriptEntry[] {
+  if (event.shows === undefined || event.shows.length === 0) return transcript;
+  const last = transcript.at(-1);
+  const before = isShowing(last) ? last : undefined;
+  const item = controlsItemOf([...(before?.shows ?? []), ...event.shows]);
+  if (item === undefined) return transcript;
+  const entry: ControlsEntry = {
+    ...item,
+    key: before?.key ?? `controls:${event.epoch}:${event.sequence}`,
+    ...(before?.more === true ? { more: true as const } : {}),
+  };
+  return [...(before === undefined ? transcript : transcript.slice(0, -1)), entry];
+}
+
+/** A turn's entries once it ended: its running cards never finish, and what it showed is not joined by a later turn's. */
+function ofEndedTurn(transcript: readonly TranscriptEntry[]): readonly TranscriptEntry[] {
+  const kept = interrupt(transcript);
+  const last = kept.at(-1);
+  return isShowing(last) ? [...kept.slice(0, -1), { ...last, ended: true as const }] : kept;
 }
 
 /**
@@ -455,7 +507,7 @@ function continuedCard(
 
 /** `entries` with `index` replaced, or `entry` appended when `index` is -1. */
 function place(entries: readonly TranscriptEntry[], index: number, entry: TranscriptEntry): readonly TranscriptEntry[] {
-  if (index === -1) return [...entries, entry];
+  if (index === -1) return appended(entries, entry);
   const next = entries.slice();
   next[index] = entry;
   return next;
@@ -502,13 +554,15 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
       // The common case, once per streamed chunk: the block this continues is
       // the newest entry, of the attempt the stream already follows. Replaced
       // without the transcript scans below: that block's last delta already
-      // interrupted every other attempt's cards, and since then nothing was
-      // appended after it (it is still last), so no card can have started.
+      // interrupted every other attempt's cards, and since then nothing of the
+      // turn was put after it: it is still its newest entry, with at most what
+      // the turn showed of the home behind it, so no card can have started.
       const key = textKey(event.attemptId, event.blockId);
-      const last = base.transcript.at(-1);
+      const newest = endOf(base.transcript) - 1;
+      const last = base.transcript[newest];
       if (state.attemptId === event.attemptId && last?.kind === "text" && last.key === key) {
         const transcript = base.transcript.slice();
-        transcript[transcript.length - 1] = {
+        transcript[newest] = {
           kind: "text",
           key,
           attemptId: event.attemptId,
@@ -554,22 +608,30 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
     case "tool.failed": {
       const index = continuedCard(base.transcript, event);
       const current = base.transcript[index];
+      const carded = (transcript: readonly TranscriptEntry[]): readonly TranscriptEntry[] =>
+        event.kind === "tool.completed" ? shownToo(transcript, event) : transcript;
       return {
         ...base,
         ...RUNNING,
         // A card first seen at its end (a late join) is added without its input.
-        transcript: place(base.transcript, index, {
-          kind: "tool",
-          key: current?.key ?? toolKey(base.transcript, event),
-          attemptId: event.attemptId,
-          callId: event.callId,
-          toolName: event.toolName,
-          ...(current?.kind === "tool" && current.input !== undefined ? { input: current.input } : {}),
-          durationMs: event.durationMs,
-          ...(event.kind === "tool.completed"
-            ? { status: "completed" as const, output: event.output, ...(event.redacted === undefined ? {} : { redacted: event.redacted }) }
-            : { status: "failed" as const, errorCode: event.errorCode, message: event.message }),
-        }),
+        transcript: carded(
+          place(base.transcript, index, {
+            kind: "tool",
+            key: current?.key ?? toolKey(base.transcript, event),
+            attemptId: event.attemptId,
+            callId: event.callId,
+            toolName: event.toolName,
+            ...(current?.kind === "tool" && current.input !== undefined ? { input: current.input } : {}),
+            durationMs: event.durationMs,
+            ...(event.kind === "tool.completed"
+              ? {
+                  status: "completed" as const,
+                  output: event.output,
+                  ...(event.redacted === undefined ? {} : { redacted: event.redacted }),
+                }
+              : { status: "failed" as const, errorCode: event.errorCode, message: event.message }),
+          }),
+        ),
       };
     }
 
@@ -642,17 +704,14 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
         ...base,
         ...RUNNING,
         pending: [],
-        transcript: [
-          ...transcript,
-          {
-            kind: "boundary",
-            key: `boundary:${event.epoch}:${event.sequence}`,
-            attemptId: event.attemptId,
-            supersededAttemptId: event.supersededAttemptId,
-            reason: event.reason,
-            ...(event.discarded === true ? { discarded: true as const } : {}),
-          },
-        ],
+        transcript: appended(transcript, {
+          kind: "boundary",
+          key: `boundary:${event.epoch}:${event.sequence}`,
+          attemptId: event.attemptId,
+          supersededAttemptId: event.supersededAttemptId,
+          reason: event.reason,
+          ...(event.discarded === true ? { discarded: true as const } : {}),
+        }),
       };
     }
 
@@ -783,7 +842,7 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
         metrics: event.metrics,
         outcome: { kind: "completed", finalText: event.finalText },
         ...taintOf(event),
-        transcript: interrupt(base.transcript),
+        transcript: ofEndedTurn(base.transcript),
         pending: [],
         waiting: undefined,
         review: undefined,
@@ -795,7 +854,7 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
         status: "failed",
         metrics: event.metrics,
         outcome: { kind: "failed", errorCode: event.errorCode, message: event.message },
-        transcript: interrupt(base.transcript),
+        transcript: ofEndedTurn(base.transcript),
         pending: [],
         waiting: undefined,
         review: undefined,
@@ -807,7 +866,7 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
         status: "stopped",
         metrics: event.metrics,
         outcome: { kind: "stopped", message: event.message },
-        transcript: interrupt(base.transcript),
+        transcript: ofEndedTurn(base.transcript),
         pending: [],
         waiting: undefined,
         review: undefined,
