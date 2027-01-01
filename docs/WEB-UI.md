@@ -234,9 +234,11 @@ for you come first.
   Home Assistant is one of its choices, and has a line of its own here once it is connected, with how it
   is ([Connect Home Assistant](use-cases/run-and-maintain/connect-home-assistant.md)); **Check the list** has all that
   waits for a room, where that is several. **Other names of your rooms** are what else you call a room.
-  Below, each room has its lights and plugs with a switch, how bright they are and what they draw, and
-  **All lights** where there are several; a strip has a switch for each outlet. A switch that is not yours to
-  press stands still and says why. A line's menu opens one: its name, its room, what is
+  Below, each room has its lights and plugs, each a line with how it is (**On · 40%**, **On · 2,000 W**,
+  **Cannot be reached**) and its switch, and
+  **All lights** where there are several; a strip has a switch for each outlet. A press at the switch of a light or plug says under its line what it did and when. A switch that is not yours to
+  press stands still and says why. A line's menu opens one as the card that a chat shows of it
+  ([below](#what-an-answer-was-about-of-the-home)): its switch, how bright it is, a white's tone and its colour where it has them. Under the card are its name, its room, what is
   plugged in, **Blink it**, **Replace it with a new one** and **Remove**; and of one that measures, what
   it used today and in seven days, and **Remember what it uses**
   ([HOME.md](HOME.md#what-it-draws)). **Power**, under the rooms, says it of the whole home and by room.
@@ -1059,6 +1061,26 @@ answer that told how a reading was earlier has that reading's last 24 hours draw
 under it. What is shown, to whom, and what the chart holds is in
 [HOME.md](HOME.md#what-tavi-can-change). On this page:
 
+- Each thing is a card. Its head is one line: its name and its room and, where
+  the answer told of its switch, how it is in a few words (**On · 40%**,
+  **Off**, **Cannot be reached**) and that switch. A strip's outlets and a
+  board's settings are rows, and their head has no switch. Under the head is a
+  row for each thing more that the answer told of it, such as how
+  bright it is, a white's tone, a colour, what it draws or a board's setting:
+  the name, the control, and the value at the end of the row. The foot says
+  when it was read (**Now · 16:44**; **Last known · 16:52** of one that does
+  not answer; **Could not be read**, with **Read again**), and **All of the
+  home** opens Settings → Home devices.
+- A press says under its row what it did and when (**Switched on here, 16:47**,
+  **Set to 50% here, 16:52**), until something else is so. What was not done is
+  said there in red.
+- A thing whose switch nobody has said anything of says **Not known**, and not
+  that it is off. A lamp in a colour says of its white that it is not in use.
+- Every control that can be pressed is come to with Tab, in the order it is
+  drawn, and shows where the keys are: Space turns a switch, the arrow keys
+  move a slider, Enter chooses a colour. A screen reader is given a switch with
+  the name of its thing, and every other control by its row's name inside the
+  card, which is a group called by the thing's name.
 - The controls are there while the turn still runs, as soon as the step that
   read or changed the thing has ended.
 - A card follows the home only while the card itself is in view and the tab is
@@ -1720,7 +1742,7 @@ their names too, and opens the page of each.
 
 A member's list has Account, Memory, Home devices and Permissions only: the address of any
 other page opens Account, and a search finds nothing of the others. Their Home devices has the lights and
-plugs of the rooms that are theirs or everybody's, to switch and dim, and nothing to add or change. The pages:
+plugs of the rooms that are theirs or everybody's, to switch and to set as on their card, and nothing to add or change. The pages:
 
 - **Account**: [your own](#signing-in) name, password, language, time zone and
   signed-in devices. Where nobody signs in it has the language Tavi speaks in the
