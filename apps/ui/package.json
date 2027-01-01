@@ -31,6 +31,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint:css": "stylelint \"src/styles/**/*.css\"",
     "analyze": "pnpm run build && node scripts/analyze.mjs",
+    "gallery": "vite build -c vite.gallery.config.ts",
     "test": "vitest run"
   },
   "taviBundled": [

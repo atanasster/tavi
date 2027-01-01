@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import {
+  CatalogueDaysSchema,
+  CatalogueDoneSchema,
+  CatalogueReadSchema,
+  CatalogueSchema,
+  CONTROL_KINDS,
+  CONTROLS_SHOWN_MAX,
+  drawnAs,
+  refKey,
+  ShownSchema,
+  type Catalogue,
+  type CatalogueDays,
+  type CatalogueDone,
+  type CatalogueRead,
+} from "@tavi/contracts";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { Gallery } from "../../src/gallery/Gallery.js";
+import { MADE_UP_HOME, madeUpRequest } from "../../src/gallery/made-up-home.js";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const section = (id: string) => {
+  const one = MADE_UP_HOME.sections.find((each) => each.id === id);
+  if (one === undefined) throw new Error(`no section ${id}`);
+  return one;
+};
+const valueOf = async <T,>(asked: Promise<{ readonly ok: boolean; readonly value?: T }>): Promise<T> => {
+  const said = await asked;
+  if (!said.ok) throw new Error("it was refused");
+  return said.value as T;
+};
+
+describe("the made-up home of the cards' gallery", () => {
+  it("answers as an owner's catalogue does, by the contract's own schemas", async () => {
+    for (const one of MADE_UP_HOME.sections) {
+      for (const shown of one.shows) ShownSchema.parse(shown);
+      // A card with more than a chat's is one that no chat draws.
+      expect(one.shows.length).toBeLessThanOrEqual(CONTROLS_SHOWN_MAX);
+      if (one.fails === "read") continue;
+      const ask = madeUpRequest(MADE_UP_HOME, one);
+      const refs = one.shows.map(({ ref }) => ref);
+      CatalogueSchema.parse(await valueOf(ask<Catalogue>({ action: "look", refs })));
+      const { now } = CatalogueReadSchema.parse(await valueOf(ask<CatalogueRead>({ action: "read", refs })));
+      expect(now).toHaveLength(refs.length);
+      if (one.fails !== "day") CatalogueDaysSchema.parse(await valueOf(ask<CatalogueDays>({ action: "day", refs })));
+    }
+  });
+
+  it("shows every kind of control, and each way that one is drawn when it is not whoever looks' to set or to know", () => {
+    const now = new Map(MADE_UP_HOME.now.map((one) => [refKey(one.ref), one.now]));
+    const shown = new Set(MADE_UP_HOME.sections.flatMap(({ shows }) => shows.map(({ ref }) => refKey(ref))));
+    const drawn = new Set(
+      MADE_UP_HOME.entries.flatMap(({ views }) =>
+        views.filter(({ ref }) => shown.has(refKey(ref))).map((view) => drawnAs(view, now.get(refKey(view.ref)))),
+      ),
+    );
+    expect([...drawn].sort()).toEqual([...CONTROL_KINDS, "held", "untold"].sort());
+  });
+
+  it("shows one that is out of reach, one too old to go by, one that waits, one taken out, and a day of each shape", () => {
+    const states = new Set(MADE_UP_HOME.now.map(({ now }) => now.state));
+    expect(states).toContain("down");
+    expect(states).toContain("away");
+    expect(MADE_UP_HOME.now.some(({ now }) => now.stale === true)).toBe(true);
+    expect(MADE_UP_HOME.now.some(({ now }) => now.waits === true)).toBe(true);
+    const known = new Set(MADE_UP_HOME.entries.map(({ id }) => id));
+    expect(section("gone").shows.filter(({ ref }) => !known.has(ref.entry))).toHaveLength(2);
+    const heard = MADE_UP_HOME.days.of.map(({ steps }) => steps.filter((step) => step !== null).length);
+    // Ten minutes, an hour, a day with two hours unheard, and a whole day.
+    expect(heard).toEqual([1, 6, 132, 144]);
+  });
+
+  it("keeps what is set, lets a slow press wait, refuses one, and says of a deaf lamp that it did not answer", async () => {
+    const ask = madeUpRequest(MADE_UP_HOME, section("press"));
+    const lamp = (entry: string) => ({ entry, sort: "set" as const, name: "onOff" });
+    const kettle = { entry: "matter:home/2", sort: "set" as const, name: "onOff" };
+    const done = CatalogueDoneSchema.parse(await valueOf(ask<CatalogueDone>({ action: "do", ref: kettle, value: false })));
+    expect(done.now.value).toBe(false);
+    expect((await valueOf(ask<CatalogueRead>({ action: "read", refs: [kettle] }))).now[0]?.value).toBe(false);
+    expect(await ask({ action: "do", ref: lamp("matter:home/11"), value: false })).toMatchObject({ ok: false });
+    const deaf = await valueOf(ask<CatalogueDone>({ action: "do", ref: lamp("matter:home/12"), value: false }));
+    expect(deaf.things?.ends[0]?.how).toBe("unanswered");
+    expect(deaf.now.value).toBe(true);
+    // A timer, which an answer that came at once would beat.
+    const slow = await Promise.race([
+      ask({ action: "do", ref: lamp("matter:home/10"), value: false }),
+      new Promise((resolve) => setTimeout(() => resolve("still on its way"), 20)),
+    ]);
+    expect(slow).toBe("still on its way");
+  });
+});
+
+describe("what is set in the made-up home", () => {
+  it("holds what a sleeping board was told as wanted, with what is in force as it was", async () => {
+    const ask = madeUpRequest(MADE_UP_HOME, section("waits"));
+    const every = { entry: "device:porch", sort: "set" as const, name: "report_every" };
+    const done = CatalogueDoneSchema.parse(await valueOf(ask<CatalogueDone>({ action: "do", ref: every, value: 120 })));
+    expect(done.now).toMatchObject({ value: 30, wanted: 120, waits: true });
+    expect(done.things).toBeUndefined();
+  });
+
+  it("stays in the card where it was set", async () => {
+    const lamp = { entry: "matter:home/1", sort: "set" as const, name: "onOff" };
+    await madeUpRequest(MADE_UP_HOME, section("many"))({ action: "do", ref: lamp, value: false });
+    const elsewhere = await valueOf(madeUpRequest(MADE_UP_HOME, section("things"))<CatalogueRead>({ action: "read", refs: [lamp] }));
+    expect(elsewhere.now[0]?.value).toBe(true);
+  });
+});
+
+describe("the gallery's page", () => {
+  let host: HTMLElement;
+  let root: Root;
+  beforeEach(() => {
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+  const settled = async (): Promise<void> => {
+    // A card reads a moment after it is drawn, and the answers come one after another.
+    for (let turn = 0; turn < 8; turn += 1) await act(async () => await new Promise((resolve) => setTimeout(resolve, 0)));
+  };
+
+  it("draws every card with the chat's own code, and asks no owner", async () => {
+    act(() => root.render(<Gallery home={MADE_UP_HOME} />));
+    await settled();
+    expect(host.querySelectorAll(".gallery-card")).toHaveLength(MADE_UP_HOME.sections.length);
+    expect(host.querySelectorAll(".shown-home")).toHaveLength(MADE_UP_HOME.sections.length);
+    const things = host.querySelector("#things");
+    expect(things?.querySelectorAll(".shown-home-thing")).toHaveLength(2);
+    expect(things?.querySelectorAll('[role="switch"]')).toHaveLength(2);
+    expect(host.querySelector("#charts")?.querySelectorAll(".day-chart")).toHaveLength(4);
+    expect(host.querySelector("#many")?.querySelectorAll(".shown-home-thing")).toHaveLength(5);
+    expect(host.querySelectorAll(".shown-home-more")).toHaveLength(1);
+  });
+
+  it("leaves one card where one is asked for", async () => {
+    act(() => root.render(<Gallery home={MADE_UP_HOME} only="out" />));
+    await settled();
+    expect([...host.querySelectorAll(".gallery-card")].map(({ id }) => id)).toEqual(["out"]);
+    expect(host.querySelector('.gallery-nav [aria-current="page"]')?.textContent).toBe("Out of reach, and old");
+  });
+});
