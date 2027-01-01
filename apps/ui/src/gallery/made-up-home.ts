@@ -50,6 +50,8 @@ export interface MadeUpHome {
   readonly does: Readonly<Record<string, Does>>;
   /** The language that its words are in, and the time zone that its times are written in. */
   readonly written: NonNullable<Catalogue["written"]>;
+  // The file also says what each press comes to (`presses`) and what the rules that draw a control answer (`rules`), for
+  // Studio's gallery, which has none of those rules: this one goes by the rules themselves, below, and reads neither.
 }
 
 // JSON's strings are no unions to the compiler; `test/gallery/gallery.test.tsx` holds the file to the contract's schemas.

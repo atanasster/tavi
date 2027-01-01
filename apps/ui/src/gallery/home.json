@@ -1078,6 +1078,10 @@
      },
      "kind": "command",
      "title": "Water",
+     "cannot": {
+      "why": "chat",
+      "says": "Ask for it in a chat"
+     },
      "label": "Water"
     }
    ],
@@ -4690,6 +4694,3037 @@
   "matter:home/11": "refused",
   "matter:home/12": "deaf",
   "device:porch": "waits"
+ },
+ "presses": [
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": false,
+      "state": "there",
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "level"
+   },
+   "to": [
+    {
+     "value": 1,
+     "now": {
+      "value": 1,
+      "state": "there",
+      "said": "1%"
+     },
+     "did": "Set to 1% here, {time}"
+    },
+    {
+     "value": 11,
+     "now": {
+      "value": 11,
+      "state": "there",
+      "said": "11%"
+     },
+     "did": "Set to 11% here, {time}"
+    },
+    {
+     "value": 21,
+     "now": {
+      "value": 21,
+      "state": "there",
+      "said": "21%"
+     },
+     "did": "Set to 21% here, {time}"
+    },
+    {
+     "value": 31,
+     "now": {
+      "value": 31,
+      "state": "there",
+      "said": "31%"
+     },
+     "did": "Set to 31% here, {time}"
+    },
+    {
+     "value": 41,
+     "now": {
+      "value": 41,
+      "state": "there",
+      "said": "41%"
+     },
+     "did": "Set to 41% here, {time}"
+    },
+    {
+     "value": 51,
+     "now": {
+      "value": 51,
+      "state": "there",
+      "said": "51%"
+     },
+     "did": "Set to 51% here, {time}"
+    },
+    {
+     "value": 60,
+     "now": {
+      "value": 60,
+      "state": "there",
+      "said": "60%"
+     },
+     "did": "Set to 60% here, {time}"
+    },
+    {
+     "value": 70,
+     "now": {
+      "value": 70,
+      "state": "there",
+      "said": "70%"
+     },
+     "did": "Set to 70% here, {time}"
+    },
+    {
+     "value": 80,
+     "now": {
+      "value": 80,
+      "state": "there",
+      "said": "80%"
+     },
+     "did": "Set to 80% here, {time}"
+    },
+    {
+     "value": 90,
+     "now": {
+      "value": 90,
+      "state": "there",
+      "said": "90%"
+     },
+     "did": "Set to 90% here, {time}"
+    },
+    {
+     "value": 100,
+     "now": {
+      "value": 100,
+      "state": "there",
+      "said": "100%"
+     },
+     "did": "Set to 100% here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "to": [
+    {
+     "value": 2000,
+     "now": {
+      "value": 2000,
+      "state": "there",
+      "said": "Warm · 2,000 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,000 K here, {time}"
+    },
+    {
+     "value": 2450,
+     "now": {
+      "value": 2450,
+      "state": "there",
+      "said": "Warm · 2,450 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,450 K here, {time}"
+    },
+    {
+     "value": 2900,
+     "now": {
+      "value": 2900,
+      "state": "there",
+      "said": "Warm · 2,900 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,900 K here, {time}"
+    },
+    {
+     "value": 3350,
+     "now": {
+      "value": 3350,
+      "state": "there",
+      "said": "Warm · 3,350 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 3,350 K here, {time}"
+    },
+    {
+     "value": 3800,
+     "now": {
+      "value": 3800,
+      "state": "there",
+      "said": "Neutral · 3,800 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 3,800 K here, {time}"
+    },
+    {
+     "value": 4250,
+     "now": {
+      "value": 4250,
+      "state": "there",
+      "said": "Neutral · 4,250 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 4,250 K here, {time}"
+    },
+    {
+     "value": 4700,
+     "now": {
+      "value": 4700,
+      "state": "there",
+      "said": "Neutral · 4,700 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 4,700 K here, {time}"
+    },
+    {
+     "value": 5150,
+     "now": {
+      "value": 5150,
+      "state": "there",
+      "said": "Cool · 5,150 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 5,150 K here, {time}"
+    },
+    {
+     "value": 5600,
+     "now": {
+      "value": 5600,
+      "state": "there",
+      "said": "Cool · 5,600 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 5,600 K here, {time}"
+    },
+    {
+     "value": 6050,
+     "now": {
+      "value": 6050,
+      "state": "there",
+      "said": "Cool · 6,050 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 6,050 K here, {time}"
+    },
+    {
+     "value": 6500,
+     "now": {
+      "value": 6500,
+      "state": "there",
+      "said": "Cool · 6,500 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 6,500 K here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/1",
+    "sort": "set",
+    "name": "color"
+   },
+   "to": [
+    {
+     "value": {
+      "hue": 0,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 0,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Red"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to red here, {time}"
+    },
+    {
+     "value": {
+      "hue": 30,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 30,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Orange"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to orange here, {time}"
+    },
+    {
+     "value": {
+      "hue": 55,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 55,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Yellow"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to yellow here, {time}"
+    },
+    {
+     "value": {
+      "hue": 120,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 120,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Green"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to green here, {time}"
+    },
+    {
+     "value": {
+      "hue": 175,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 175,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Turquoise"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to turquoise here, {time}"
+    },
+    {
+     "value": {
+      "hue": 235,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 235,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Blue"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to blue here, {time}"
+    },
+    {
+     "value": {
+      "hue": 275,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 275,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Purple"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to purple here, {time}"
+    },
+    {
+     "value": {
+      "hue": 325,
+      "saturation": 65
+     },
+     "now": {
+      "value": {
+       "hue": 325,
+       "saturation": 65
+      },
+      "state": "there",
+      "said": "Pink"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/1",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to pink here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": false,
+      "state": "there",
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "level"
+   },
+   "to": [
+    {
+     "value": 1,
+     "now": {
+      "value": 1,
+      "state": "there",
+      "said": "1%"
+     },
+     "did": "Set to 1% here, {time}"
+    },
+    {
+     "value": 11,
+     "now": {
+      "value": 11,
+      "state": "there",
+      "said": "11%"
+     },
+     "did": "Set to 11% here, {time}"
+    },
+    {
+     "value": 21,
+     "now": {
+      "value": 21,
+      "state": "there",
+      "said": "21%"
+     },
+     "did": "Set to 21% here, {time}"
+    },
+    {
+     "value": 31,
+     "now": {
+      "value": 31,
+      "state": "there",
+      "said": "31%"
+     },
+     "did": "Set to 31% here, {time}"
+    },
+    {
+     "value": 41,
+     "now": {
+      "value": 41,
+      "state": "there",
+      "said": "41%"
+     },
+     "did": "Set to 41% here, {time}"
+    },
+    {
+     "value": 51,
+     "now": {
+      "value": 51,
+      "state": "there",
+      "said": "51%"
+     },
+     "did": "Set to 51% here, {time}"
+    },
+    {
+     "value": 60,
+     "now": {
+      "value": 60,
+      "state": "there",
+      "said": "60%"
+     },
+     "did": "Set to 60% here, {time}"
+    },
+    {
+     "value": 70,
+     "now": {
+      "value": 70,
+      "state": "there",
+      "said": "70%"
+     },
+     "did": "Set to 70% here, {time}"
+    },
+    {
+     "value": 80,
+     "now": {
+      "value": 80,
+      "state": "there",
+      "said": "80%"
+     },
+     "did": "Set to 80% here, {time}"
+    },
+    {
+     "value": 90,
+     "now": {
+      "value": 90,
+      "state": "there",
+      "said": "90%"
+     },
+     "did": "Set to 90% here, {time}"
+    },
+    {
+     "value": 100,
+     "now": {
+      "value": 100,
+      "state": "there",
+      "said": "100%"
+     },
+     "did": "Set to 100% here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "to": [
+    {
+     "value": 2000,
+     "now": {
+      "value": 2000,
+      "state": "there",
+      "said": "Warm · 2,000 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,000 K here, {time}"
+    },
+    {
+     "value": 2450,
+     "now": {
+      "value": 2450,
+      "state": "there",
+      "said": "Warm · 2,450 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,450 K here, {time}"
+    },
+    {
+     "value": 2900,
+     "now": {
+      "value": 2900,
+      "state": "there",
+      "said": "Warm · 2,900 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,900 K here, {time}"
+    },
+    {
+     "value": 3350,
+     "now": {
+      "value": 3350,
+      "state": "there",
+      "said": "Warm · 3,350 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 3,350 K here, {time}"
+    },
+    {
+     "value": 3800,
+     "now": {
+      "value": 3800,
+      "state": "there",
+      "said": "Neutral · 3,800 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 3,800 K here, {time}"
+    },
+    {
+     "value": 4250,
+     "now": {
+      "value": 4250,
+      "state": "there",
+      "said": "Neutral · 4,250 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 4,250 K here, {time}"
+    },
+    {
+     "value": 4700,
+     "now": {
+      "value": 4700,
+      "state": "there",
+      "said": "Neutral · 4,700 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 4,700 K here, {time}"
+    },
+    {
+     "value": 5150,
+     "now": {
+      "value": 5150,
+      "state": "there",
+      "said": "Cool · 5,150 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 5,150 K here, {time}"
+    },
+    {
+     "value": 5600,
+     "now": {
+      "value": 5600,
+      "state": "there",
+      "said": "Cool · 5,600 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 5,600 K here, {time}"
+    },
+    {
+     "value": 6050,
+     "now": {
+      "value": 6050,
+      "state": "there",
+      "said": "Cool · 6,050 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 6,050 K here, {time}"
+    },
+    {
+     "value": 6500,
+     "now": {
+      "value": 6500,
+      "state": "there",
+      "said": "Cool · 6,500 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 6,500 K here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/14",
+    "sort": "set",
+    "name": "color"
+   },
+   "to": [
+    {
+     "value": {
+      "hue": 0,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 0,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Red"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to red here, {time}"
+    },
+    {
+     "value": {
+      "hue": 30,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 30,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Orange"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to orange here, {time}"
+    },
+    {
+     "value": {
+      "hue": 55,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 55,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Yellow"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to yellow here, {time}"
+    },
+    {
+     "value": {
+      "hue": 120,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 120,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Green"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to green here, {time}"
+    },
+    {
+     "value": {
+      "hue": 175,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 175,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Turquoise"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to turquoise here, {time}"
+    },
+    {
+     "value": {
+      "hue": 235,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 235,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Blue"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to blue here, {time}"
+    },
+    {
+     "value": {
+      "hue": 275,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 275,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Purple"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to purple here, {time}"
+    },
+    {
+     "value": {
+      "hue": 325,
+      "saturation": 65
+     },
+     "now": {
+      "value": {
+       "hue": 325,
+       "saturation": 65
+      },
+      "state": "there",
+      "said": "Pink"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/14",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to pink here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/2",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": false,
+      "state": "there",
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "fan_mode"
+   },
+   "to": [
+    {
+     "value": "low",
+     "now": {
+      "value": "low",
+      "said": "low"
+     },
+     "did": "Set to low here, {time}"
+    },
+    {
+     "value": "medium",
+     "now": {
+      "value": "medium",
+      "said": "medium"
+     },
+     "did": "Set to medium here, {time}"
+    },
+    {
+     "value": "high",
+     "now": {
+      "value": "high",
+      "said": "high"
+     },
+     "did": "Set to high here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "report_every"
+   },
+   "to": [
+    {
+     "value": 1,
+     "now": {
+      "value": 1,
+      "said": "1 second"
+     },
+     "did": "Set to 1 second here, {time}"
+    },
+    {
+     "value": 2,
+     "now": {
+      "value": 2,
+      "said": "2 seconds"
+     },
+     "did": "Set to 2 seconds here, {time}"
+    },
+    {
+     "value": 5,
+     "now": {
+      "value": 5,
+      "said": "5 seconds"
+     },
+     "did": "Set to 5 seconds here, {time}"
+    },
+    {
+     "value": 10,
+     "now": {
+      "value": 10,
+      "said": "10 seconds"
+     },
+     "did": "Set to 10 seconds here, {time}"
+    },
+    {
+     "value": 15,
+     "now": {
+      "value": 15,
+      "said": "15 seconds"
+     },
+     "did": "Set to 15 seconds here, {time}"
+    },
+    {
+     "value": 30,
+     "now": {
+      "value": 30,
+      "said": "30 seconds"
+     },
+     "did": "Set to 30 seconds here, {time}"
+    },
+    {
+     "value": 45,
+     "now": {
+      "value": 45,
+      "said": "45 seconds"
+     },
+     "did": "Set to 45 seconds here, {time}"
+    },
+    {
+     "value": 60,
+     "now": {
+      "value": 60,
+      "said": "1 minute"
+     },
+     "did": "Set to 1 minute here, {time}"
+    },
+    {
+     "value": 90,
+     "now": {
+      "value": 90,
+      "said": "90 seconds"
+     },
+     "did": "Set to 90 seconds here, {time}"
+    },
+    {
+     "value": 120,
+     "now": {
+      "value": 120,
+      "said": "2 minutes"
+     },
+     "did": "Set to 2 minutes here, {time}"
+    },
+    {
+     "value": 300,
+     "now": {
+      "value": 300,
+      "said": "5 minutes"
+     },
+     "did": "Set to 5 minutes here, {time}"
+    },
+    {
+     "value": 600,
+     "now": {
+      "value": 600,
+      "said": "10 minutes"
+     },
+     "did": "Set to 10 minutes here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "night_light"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": false,
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "device:desk",
+    "sort": "set",
+    "name": "volume"
+   },
+   "to": [
+    {
+     "value": 0,
+     "now": {
+      "value": 0,
+      "said": "0"
+     },
+     "did": "Set to 0 here, {time}"
+    },
+    {
+     "value": 1,
+     "now": {
+      "value": 1,
+      "said": "1"
+     },
+     "did": "Set to 1 here, {time}"
+    },
+    {
+     "value": 2,
+     "now": {
+      "value": 2,
+      "said": "2"
+     },
+     "did": "Set to 2 here, {time}"
+    },
+    {
+     "value": 3,
+     "now": {
+      "value": 3,
+      "said": "3"
+     },
+     "did": "Set to 3 here, {time}"
+    },
+    {
+     "value": 4,
+     "now": {
+      "value": 4,
+      "said": "4"
+     },
+     "did": "Set to 4 here, {time}"
+    },
+    {
+     "value": 5,
+     "now": {
+      "value": 5,
+      "said": "5"
+     },
+     "did": "Set to 5 here, {time}"
+    },
+    {
+     "value": 6,
+     "now": {
+      "value": 6,
+      "said": "6"
+     },
+     "did": "Set to 6 here, {time}"
+    },
+    {
+     "value": 7,
+     "now": {
+      "value": 7,
+      "said": "7"
+     },
+     "did": "Set to 7 here, {time}"
+    },
+    {
+     "value": 8,
+     "now": {
+      "value": 8,
+      "said": "8"
+     },
+     "did": "Set to 8 here, {time}"
+    },
+    {
+     "value": 9,
+     "now": {
+      "value": 9,
+      "said": "9"
+     },
+     "did": "Set to 9 here, {time}"
+    },
+    {
+     "value": 10,
+     "now": {
+      "value": 10,
+      "said": "10"
+     },
+     "did": "Set to 10 here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/3",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": false,
+      "state": "there",
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "device:porch",
+    "sort": "set",
+    "name": "report_every"
+   },
+   "to": [
+    {
+     "value": 1,
+     "now": {
+      "value": 30,
+      "wanted": 1,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 1 second, once the device takes it."
+     }
+    },
+    {
+     "value": 2,
+     "now": {
+      "value": 30,
+      "wanted": 2,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 2 seconds, once the device takes it."
+     }
+    },
+    {
+     "value": 5,
+     "now": {
+      "value": 30,
+      "wanted": 5,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 5 seconds, once the device takes it."
+     }
+    },
+    {
+     "value": 10,
+     "now": {
+      "value": 30,
+      "wanted": 10,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 10 seconds, once the device takes it."
+     }
+    },
+    {
+     "value": 15,
+     "now": {
+      "value": 30,
+      "wanted": 15,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 15 seconds, once the device takes it."
+     }
+    },
+    {
+     "value": 30,
+     "now": {
+      "value": 30,
+      "wanted": 30,
+      "waits": true,
+      "said": "30 seconds"
+     }
+    },
+    {
+     "value": 45,
+     "now": {
+      "value": 30,
+      "wanted": 45,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 45 seconds, once the device takes it."
+     }
+    },
+    {
+     "value": 60,
+     "now": {
+      "value": 30,
+      "wanted": 60,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 1 minute, once the device takes it."
+     }
+    },
+    {
+     "value": 90,
+     "now": {
+      "value": 30,
+      "wanted": 90,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 90 seconds, once the device takes it."
+     }
+    },
+    {
+     "value": 120,
+     "now": {
+      "value": 30,
+      "wanted": 120,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 2 minutes, once the device takes it."
+     }
+    },
+    {
+     "value": 300,
+     "now": {
+      "value": 30,
+      "wanted": 300,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 5 minutes, once the device takes it."
+     }
+    },
+    {
+     "value": 600,
+     "now": {
+      "value": 30,
+      "wanted": 600,
+      "waits": true,
+      "said": "30 seconds",
+      "note": "In force: 30 seconds. Chosen: 10 minutes, once the device takes it."
+     }
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "device:porch",
+    "sort": "set",
+    "name": "brightness"
+   },
+   "to": [
+    {
+     "value": 0,
+     "now": {
+      "value": 40,
+      "wanted": 0,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 0%, once the device takes it."
+     }
+    },
+    {
+     "value": 10,
+     "now": {
+      "value": 40,
+      "wanted": 10,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 10%, once the device takes it."
+     }
+    },
+    {
+     "value": 20,
+     "now": {
+      "value": 40,
+      "wanted": 20,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 20%, once the device takes it."
+     }
+    },
+    {
+     "value": 30,
+     "now": {
+      "value": 40,
+      "wanted": 30,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 30%, once the device takes it."
+     }
+    },
+    {
+     "value": 40,
+     "now": {
+      "value": 40,
+      "wanted": 40,
+      "waits": true,
+      "said": "40%"
+     }
+    },
+    {
+     "value": 50,
+     "now": {
+      "value": 40,
+      "wanted": 50,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 50%, once the device takes it."
+     }
+    },
+    {
+     "value": 60,
+     "now": {
+      "value": 40,
+      "wanted": 60,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 60%, once the device takes it."
+     }
+    },
+    {
+     "value": 70,
+     "now": {
+      "value": 40,
+      "wanted": 70,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 70%, once the device takes it."
+     }
+    },
+    {
+     "value": 80,
+     "now": {
+      "value": 40,
+      "wanted": 80,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 80%, once the device takes it."
+     }
+    },
+    {
+     "value": 90,
+     "now": {
+      "value": 40,
+      "wanted": 90,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 90%, once the device takes it."
+     }
+    },
+    {
+     "value": 100,
+     "now": {
+      "value": 40,
+      "wanted": 100,
+      "waits": true,
+      "said": "40%",
+      "note": "In force: 40%. Chosen: 100%, once the device takes it."
+     }
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/12",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/12",
+    "sort": "set",
+    "name": "level"
+   },
+   "to": [
+    {
+     "value": 1,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 11,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 21,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 31,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 41,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 51,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 60,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 70,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 80,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 90,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    },
+    {
+     "value": 100,
+     "now": {
+      "value": 40,
+      "state": "there",
+      "said": "40%"
+     },
+     "wrong": "It did not answer. Is it switched off at the wall?"
+    }
+   ]
+  }
+ ],
+ "rules": {
+  "views": [
+   {
+    "ref": {
+     "entry": "matter:home/1",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/1",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/1",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/1",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/14",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/14",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/14",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/14",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/2",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/2",
+     "sort": "read",
+     "name": "power"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/2",
+     "sort": "read",
+     "name": "energy"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:air/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:air/board",
+     "sort": "read",
+     "name": "humidity"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:desk",
+     "sort": "read",
+     "name": "door"
+    },
+    "drawn": "state",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:desk",
+     "sort": "set",
+     "name": "fan_mode"
+    },
+    "drawn": "choice",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:desk",
+     "sort": "set",
+     "name": "report_every"
+    },
+    "drawn": "figure",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:desk",
+     "sort": "set",
+     "name": "night_light"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:desk",
+     "sort": "set",
+     "name": "volume"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "device:desk",
+     "sort": "do",
+     "name": "water"
+    },
+    "drawn": "command",
+    "held": [
+     true,
+     true
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/3",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     true,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/4",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     true,
+     true
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/4",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "held",
+    "held": [
+     true,
+     true
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "device:hall",
+     "sort": "set",
+     "name": "pin"
+    },
+    "drawn": "held",
+    "held": [
+     true,
+     true
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:hall",
+     "sort": "set",
+     "name": "report_every"
+    },
+    "drawn": "held",
+    "held": [
+     true,
+     true
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:hall",
+     "sort": "read",
+     "name": "presence"
+    },
+    "drawn": "untold",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:hall",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "drawn": "untold",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/5",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/5",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/5",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/5",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/6",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/6",
+     "sort": "read",
+     "name": "power"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/6",
+     "sort": "read",
+     "name": "energy"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:cellar/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:cellar/board",
+     "sort": "read",
+     "name": "humidity"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:porch",
+     "sort": "set",
+     "name": "report_every"
+    },
+    "drawn": "figure",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:porch",
+     "sort": "set",
+     "name": "brightness"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/10",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/10",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/10",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/10",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/11",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/11",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/11",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/11",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/12",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/12",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/12",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/12",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:new/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:new/board",
+     "sort": "read",
+     "name": "humidity"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:hour/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:hour/board",
+     "sort": "read",
+     "name": "humidity"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:garden/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:garden/board",
+     "sort": "read",
+     "name": "humidity"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/13",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/13",
+     "sort": "read",
+     "name": "power"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/13",
+     "sort": "read",
+     "name": "energy"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   }
+  ],
+  "asSet": [
+   {
+    "view": {
+     "min": 0,
+     "max": 100
+    },
+    "set": 40,
+    "now": 40,
+    "is": true
+   },
+   {
+    "view": {
+     "min": 0,
+     "max": 100
+    },
+    "set": 40,
+    "now": 42,
+    "is": true
+   },
+   {
+    "view": {
+     "min": 0,
+     "max": 100
+    },
+    "set": 40,
+    "now": 42.5,
+    "is": false
+   },
+   {
+    "view": {
+     "min": 0,
+     "max": 100
+    },
+    "set": 40,
+    "now": 37.5,
+    "is": false
+   },
+   {
+    "set": 40,
+    "now": 40,
+    "is": true
+   },
+   {
+    "set": 40,
+    "now": 40.5,
+    "is": false
+   },
+   {
+    "view": {
+     "min": 2000,
+     "max": 6500
+    },
+    "set": 3330,
+    "now": 3400,
+    "is": true
+   },
+   {
+    "view": {
+     "min": 2000,
+     "max": 6500
+    },
+    "set": 3330,
+    "now": 3500,
+    "is": false
+   },
+   {
+    "view": {
+     "min": 0,
+     "max": 100
+    },
+    "set": true,
+    "now": true,
+    "is": true
+   },
+   {
+    "view": {
+     "min": 0,
+     "max": 100
+    },
+    "set": true,
+    "now": false,
+    "is": false
+   },
+   {
+    "set": "away",
+    "now": "away",
+    "is": true
+   },
+   {
+    "set": "away",
+    "now": "home",
+    "is": false
+   },
+   {
+    "view": {
+     "min": 0,
+     "max": 100
+    },
+    "set": 40,
+    "is": false
+   },
+   {
+    "set": {
+     "hue": 0,
+     "saturation": 100
+    },
+    "now": {
+     "hue": 0,
+     "saturation": 100
+    },
+    "is": true
+   },
+   {
+    "set": {
+     "hue": 0,
+     "saturation": 100
+    },
+    "now": {
+     "hue": 7,
+     "saturation": 98
+    },
+    "is": true
+   },
+   {
+    "set": {
+     "hue": 0,
+     "saturation": 100
+    },
+    "now": {
+     "hue": 353,
+     "saturation": 100
+    },
+    "is": true
+   },
+   {
+    "set": {
+     "hue": 0,
+     "saturation": 100
+    },
+    "now": {
+     "hue": 8,
+     "saturation": 100
+    },
+    "is": false
+   },
+   {
+    "set": {
+     "hue": 0,
+     "saturation": 100
+    },
+    "now": {
+     "hue": 0,
+     "saturation": 97
+    },
+    "is": false
+   },
+   {
+    "set": {
+     "hue": 0,
+     "saturation": 100
+    },
+    "now": true,
+    "is": false
+   }
+  ],
+  "clock": [
+   {
+    "zone": "UTC",
+    "at": 1780370460000,
+    "says": "03:21"
+   },
+   {
+    "zone": "Europe/Sofia",
+    "at": 1780434300000,
+    "says": "00:05"
+   },
+   {
+    "zone": "Asia/Kolkata",
+    "at": 1767311100000,
+    "says": "05:15"
+   },
+   {
+    "zone": "America/Los_Angeles",
+    "at": 1767254340000,
+    "says": "23:59"
+   }
+  ]
  },
  "written": {
   "locale": "en",
