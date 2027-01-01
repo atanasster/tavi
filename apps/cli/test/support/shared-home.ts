@@ -3,7 +3,6 @@ import {
   deviceOperationKey,
   type ClientEvent,
   type DeviceUtteranceResult,
-  type DisplayCapabilities,
   type ModelOutcome,
   type ModelPort,
 } from "@tavi/contracts";
@@ -20,6 +19,7 @@ import { connectTo, ownerOf, type OwnerOptions, withSam } from "./household.js";
 import { PASSWORD } from "./hub-owner.js";
 import { addDevices } from "./named-devices.js";
 import { quotedPrices } from "./quoted-prices.js";
+import { SCREEN } from "./screen.js";
 
 /** A home with one device in a room anybody walks into, on a real owner. */
 
@@ -27,18 +27,7 @@ export const DEVICE = "kitchen";
 export const ADMIN = "operator";
 export const WHERE = { workspaceId: "default", principalId: ADMIN } as const;
 
-export const SCREEN = {
-  catalog: ["face", "caption", "card.message", "status"],
-  face: "procedural",
-  width: 1280,
-  height: 720,
-  shape: "rect",
-  color: "rgb888",
-  update: "fast",
-  pointer: "coarse",
-  buttons: 0,
-  text: { scripts: ["latin"], lines: 3, columns: 60 },
-} satisfies DisplayCapabilities;
+export { SCREEN };
 
 type Call = readonly [tool: string, input: Record<string, unknown>];
 

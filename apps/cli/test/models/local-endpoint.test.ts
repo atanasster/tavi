@@ -91,6 +91,9 @@ describe("real prompt → model → tool → model result over real HTTP", () =>
     process.env["TAVI_API_KEY_FILE"] = keyFile;
     // A local endpoint's chat has the short tool set unless told otherwise; this reads the whole one off the wire.
     process.env["TAVI_TOOL_PROFILE"] = "full";
+    // Left to itself it defers the rarely used tools only where there are more than one request may list, which is
+    // as many as this computer has programs for: FFmpeg, a desktop, a browser.
+    expect(await main(["config", "set", "models.toolDeferral", "on", "--data-dir", directory], { io: capture().io })).toBe(EXIT.ok);
 
     const captured = capture();
     // The default runtime factory: the real adapter, the real composition, the

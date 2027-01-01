@@ -11,7 +11,7 @@ import { deviceReports } from "../../../src/features/device/reports.js";
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
 import { ANY_ROOMS, NO_PORTS, withDevices } from "../../support/named-devices.js";
-import { SCREEN } from "../../support/shared-home.js";
+import { SCREEN } from "../../support/screen.js";
 import { ONE_PERSONS } from "../../support/whose.js";
 
 /** What a device is, can do and is like now, and who is told what of it (`hardware` `facts`). */

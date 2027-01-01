@@ -2015,7 +2015,8 @@ describe("the prebuilt installer", () => {
         () => {
           const { status, output, home } = fullInstall();
           expect(status, output).toBe(0);
-          expect(output).toContain("next: tavi start");
+          // By its path: the gate's install leaves PATH as it is.
+          expect(output).toContain(`next: ${join(home, "bin", "tavi")} start`);
           const cliVersion = (JSON.parse(readFileSync(join(repositoryRoot, "apps", "cli", "package.json"), "utf8")) as { version: string })
             .version;
           const data = join(home, "data");
@@ -2122,10 +2123,10 @@ describe("the prebuilt installer", () => {
           const app = join(device.home, "tavi", "app");
           const data = join(device.home, "data");
           mkdirSync(data, { recursive: true, mode: 0o700 });
-          // The installed tavi, run by node (never exec'd: it was written by this test), with no registry to reach.
+          // The installed tavi, its start script run by a shell (never exec'd: it was written by this test), with no registry to reach.
           const { TAVI_PROFILE, TAVI_INSTALL_PROFILE, TAVI_PACKS, TAVI_VERSION, ...inherited } = process.env;
           const tavi = (...args: string[]) => {
-            const result = spawnSync(process.execPath, [join(device.home, "bin", "tavi"), ...args], {
+            const result = spawnSync("/bin/sh", [join(device.home, "bin", "tavi"), ...args], {
               encoding: "utf8",
               env: {
                 ...inherited,
@@ -2275,7 +2276,7 @@ describe("the prebuilt installer", () => {
           () => {
             const { home } = coreOnlyInstall();
             const data = temporaryDirectory("tavi-release-core-doctor-", 0o700);
-            const doctor = spawnSync(process.execPath, [join(home, "bin", "tavi"), "doctor", "--data-dir", data], {
+            const doctor = spawnSync("/bin/sh", [join(home, "bin", "tavi"), "doctor", "--data-dir", data], {
               encoding: "utf8",
               env: installedEnvironment(data),
             });
@@ -2320,7 +2321,7 @@ describe("the prebuilt installer", () => {
                 dataDirectory: string,
               ) => Promise<{ request(method: string, params: unknown): Promise<unknown>; close(): void }>;
             };
-            const owner = spawn(process.execPath, [join(home, "bin", "tavi"), "serve", "--data-dir", data, "--profile", "device"], {
+            const owner = spawn("/bin/sh", [join(home, "bin", "tavi"), "serve", "--data-dir", data, "--profile", "device"], {
               env: installedEnvironment(data),
               stdio: ["ignore", "ignore", "pipe"],
             });
@@ -2369,9 +2370,9 @@ describe("the prebuilt installer", () => {
           expect(markerOf(pdf.home)["packs"]).toEqual(["core", "pdf"]);
           expect(taviPackages(pdf.home)).toEqual(packageNames(["core", "pdf"]));
           expect(taviPackages(device.home)).toEqual(packageNames(["core"]));
-          // Each `tavi` is its own install's: the link and the command it runs.
+          // Each `tavi` is its own install's: the link, the start script it is to and the command that runs.
           for (const { home } of [pdf, device]) {
-            expect(realpathSync(join(home, "bin", "tavi")).startsWith(realpathSync(join(home, "tavi", "app")))).toBe(true);
+            expect(realpathSync(join(home, "bin", "tavi")).startsWith(`${realpathSync(join(home, "tavi"))}/`)).toBe(true);
             const data = join(home, "data");
             mkdirSync(data, { recursive: true, mode: 0o700 });
             expect(

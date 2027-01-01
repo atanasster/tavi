@@ -674,10 +674,10 @@ describe("browser close", () => {
     expect(report.browser.display).toBe("headless");
     if (process.platform === "darwin")
       expect(report.browser).toMatchObject({ confined: false, why: expect.stringContaining("Chromium's own sandbox") });
-    // Whether a Chromium is there to launch, and how to install one when it is not (Mac mini tests).
+    // Whether a Chromium is there to launch, comes with the first chat that opens a page, or how to install one when it does not.
     const { chromium, install } = report.browser as { chromium?: string; install?: string };
-    expect(["installed", "missing"]).toContain(chromium);
-    expect(install === undefined).toBe(chromium === "installed");
+    expect(["installed", "at-first-use", "missing"]).toContain(chromium);
+    expect(install === undefined).toBe(chromium !== "missing");
     if (install !== undefined) expect(install).toContain("playwright install chromium");
     const closed = await run("close", "--inactive");
     expect(closed.code, closed.err).toBe(EXIT.ok);
