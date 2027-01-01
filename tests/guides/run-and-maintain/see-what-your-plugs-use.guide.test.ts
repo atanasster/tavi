@@ -88,7 +88,10 @@ walkGuide("run-and-maintain/see-what-your-plugs-use", {
       const screen = await walk.terminal({ title: "tavi home power", args: ["home", "power"], cols: 130 });
       expect(screen.join("\n")).toMatch(/washing machine/);
       const { things } = walk.taviJson<ThingsPower>("home", "power");
-      expect(things.find(({ name }) => name === "washing machine")?.usual).toBeGreaterThan(0);
+      const usualOf = (thing: string): number | undefined => things.find(({ name }) => name === thing)?.usual;
+      // Known, if nothing at all just after midnight, for what has its ten days; not known yet for the kettle.
+      expect(usualOf("washing machine")).toBeGreaterThanOrEqual(0);
+      expect(usualOf("kettle")).toBeUndefined();
     },
     "put-it-on-a-screen": async (walk) => {
       walk.tavi("device", "add", "kitchen", "--name", "Kitchen screen");

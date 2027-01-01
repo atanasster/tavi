@@ -9,9 +9,12 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { PluginsSettings } from "../../../src/features/settings/PluginsSettings.js";
 import { setLocale } from "../../../src/lib/i18n.js";
 import { announced, freshAnnouncer } from "../../announced.js";
+import { onDay } from "../../support/day.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { button, click, clickSettled, fill as type, mountSettled, pageOf, unmountAll } from "../../support/dom.js";
 import { choose, groupOf, isOn, rowIn, rowNames, switchOf } from "../../support/setting-rows.js";
+
+onDay("2026-11-02T10:00:00.000Z");
 
 beforeEach(() => void freshAnnouncer());
 

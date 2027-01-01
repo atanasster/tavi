@@ -642,7 +642,7 @@ describe("the New reminder form", () => {
     await type(times()[1], "20:00");
     await click(button(form, "Weekdays"));
     for (const day of ["Tuesday", "Thursday"]) await click(form.querySelector(`button:has(abbr[title="${day}"])`));
-    await type(form.querySelector('input[aria-label="Until"]'), "2026-12-31");
+    await type(form.querySelector('input[aria-label="Until"]'), "2099-12-31");
     await click(
       [...form.querySelectorAll("label")]
         .find((label) => label.textContent === "Also start a task with this prompt")
@@ -652,7 +652,7 @@ describe("the New reminder form", () => {
     await click(button(form, "Save reminder"));
     expect(asked.find((item) => item.payload["action"] === "create")?.payload).toMatchObject({
       text: "Take your pills",
-      when: { kind: "repeat", times: ["08:00", "20:00"], daysOfWeek: [1, 3, 5], until: "2026-12-31" },
+      when: { kind: "repeat", times: ["08:00", "20:00"], daysOfWeek: [1, 3, 5], until: "2099-12-31" },
       timezone: "Europe/Berlin",
       prompt: "Check the pharmacy is open",
     });

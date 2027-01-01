@@ -12,6 +12,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { ViewBoundary } from "../../../src/ui/ViewBoundary.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { mount, settle, unmountAll } from "../../support/dom.js";
+import { onDay } from "../../support/day.js";
 import { inspectorAnswer, inspectorPage } from "../../support/routines.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,6 +32,8 @@ function Routed(props: Omit<Parameters<typeof Schedule>[0], "onOpenRoutine" | "r
 }
 
 const answering = (result: unknown): SettingsClient => ({ request: async () => ({ ok: true, result }) as never });
+
+onDay("2026-11-02T10:00:00.000Z");
 
 describe("the routines in Schedule", () => {
   it("reads an answer without a routines list as a failure, not a list", async () => {

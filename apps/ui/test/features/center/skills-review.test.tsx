@@ -7,7 +7,10 @@ import { SkillsPane } from "../../../src/features/center/Skills.js";
 import { requestSkillFocus } from "../../../src/features/center/skills-api.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { button, clickSettled as click, mountSettled as mount } from "../../support/dom.js";
+import { onDay } from "../../support/day.js";
 import { InWorkspace } from "../../support/workspace.js";
+
+onDay("2026-11-02T10:00:00.000Z");
 
 /**
  * Memory & skills → Skills, reviewing an agent's proposal: the tool trace of

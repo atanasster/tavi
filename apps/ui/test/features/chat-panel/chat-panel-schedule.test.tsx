@@ -9,8 +9,11 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { Session } from "../../../src/features/shell/shell.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { mountSettled as mount } from "../../support/dom.js";
+import { onDay } from "../../support/day.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+onDay("2026-11-02T10:00:00.000Z");
 
 const at = "2026-10-01T10:00:00.000Z";
 const reminder = (

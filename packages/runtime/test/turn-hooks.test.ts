@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { modFolderLabels, type ModEnvelope, type ModHookDeclaration, type ModHookInput } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
+import { delay } from "@tavi/test-support";
 
 import { TurnHookRegistry, type TurnHookDecision, type TurnHookFailure } from "../src/plugin-host/turn-hooks.js";
 
@@ -65,17 +66,16 @@ describe("TurnHookRegistry", () => {
     // The clock is the test's: twice 40 of 100 is too near on a computer that is busy.
     vi.useFakeTimers();
     onTestFinished(() => void vi.useRealTimers());
-    const wait = async (ms: number): Promise<void> => await new Promise((resolve) => setTimeout(resolve, ms));
     const failures: TurnHookFailure[] = [];
     const registry = new TurnHookRegistry({ budgetMs: 100, onFailure: (failure) => failures.push(failure) });
     registry.register("acme.twice", declare("tool.check"), "tool.check", undefined, async (e, next) => {
-      await wait(40);
+      await delay(40);
       const [a] = await Promise.all([next(e), next(e)]);
-      await wait(40);
+      await delay(40);
       return a;
     });
     const slowCore = async () => {
-      await wait(150);
+      await delay(150);
       return { decision: "allow" as const };
     };
     const [{ result }] = await Promise.all([registry.dispatch("tool.check", check(), slowCore), vi.advanceTimersByTimeAsync(500)]);

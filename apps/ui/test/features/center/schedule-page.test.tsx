@@ -10,7 +10,10 @@ import { Schedule as ChatSchedule } from "../../../src/features/chat-panel/Sched
 import type { Session } from "../../../src/features/shell/shell.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { button, mountSettled as mount, rerender, settle } from "../../support/dom.js";
+import { onDay } from "../../support/day.js";
 import { InWorkspace } from "../../support/workspace.js";
+
+onDay("2026-11-02T10:00:00.000Z");
 
 /**
  * A plain schedule's page (`/center/schedule/schedules/<id>`): its prompt,
