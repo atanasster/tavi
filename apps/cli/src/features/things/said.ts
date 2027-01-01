@@ -2,6 +2,8 @@ import {
   homeShowOf,
   isThingTrait,
   plainOf,
+  saidFigure,
+  saidMeasured,
   THING_TRAITS,
   type DeviceTakers,
   type Home,
@@ -38,12 +40,9 @@ export function stateWords(t: CoreT, trait: ThingTrait, value: ThingValue): stri
   }
 }
 
-/** A person reads no more of a watt than its tenth, and of a kilowatt-hour its hundredth. */
-const DIGITS: Partial<Record<ThingTrait, number>> = { power: 1, energy: 2, voltage: 0, current: 2 };
-const inWords = (trait: ThingTrait, value: PlainValue): PlainValue => {
-  const digits = DIGITS[trait];
-  return typeof value === "number" && digits !== undefined ? Number(value.toFixed(digits)) : value;
-};
+/** A figure as every page says it, a meter's no finer than a person reads it. */
+export const saidOfThing = (trait: ThingTrait, value: number): number => saidFigure(saidMeasured(trait, value));
+const inWords = (trait: ThingTrait, value: PlainValue): PlainValue => (typeof value === "number" ? saidOfThing(trait, value) : value);
 /** What a thing said, as a person reads it: in percent, kelvin and watts, and no finer than they read. */
 export const saidPlain = <Trait extends ThingTrait>(trait: Trait, value: ThingValue<Trait>): PlainValue =>
   inWords(trait, plainOf(trait, value));

@@ -11,10 +11,10 @@ import {
 import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useInView } from "../../hooks/use-in-view.js";
-import { translateCore, useLocale, useT } from "../../lib/i18n.js";
+import { translateCore, useLocale } from "../../lib/i18n.js";
 import { Control } from "../../ui/controls/Control.js";
 import { DayChart } from "../../ui/controls/DayChart.js";
-import { chosenWords, whyNotWords } from "../../ui/controls/words.js";
+import { noteOf, whyNotWords } from "../../ui/controls/words.js";
 import { AppLink } from "../shell/AppLink.js";
 import { settingsPath } from "../shell/route.js";
 import { useTimeZone } from "../shell/Workspace.js";
@@ -27,6 +27,16 @@ import { createHomeShown, type HomeShown } from "./home-shown.js";
  * of is its last day, where the home remembers it. It follows the home only while it is looked
  * at, and everything on the page that does is read together.
  */
+
+/**
+ * How a control is with what was chosen standing for its value, where something was: the owner's words for the value in
+ * force stay with that value, under the control, and are not said of what was chosen.
+ */
+function chosenNow(now: ControlNow | undefined): ControlNow | undefined {
+  if (now?.wanted === undefined) return now;
+  const { said: _inForce, ...rest } = now;
+  return { ...rest, value: now.wanted };
+}
 
 interface Row {
   readonly key: string;
@@ -118,21 +128,20 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
 
 /** One thing, a room's lights as one, or a device: what it is called, whether it answers, and its controls. */
 function ShownThing({ entry, rows, home }: { readonly entry: LookedEntry; readonly rows: readonly Row[]; readonly home: HomeShown }) {
-  const t = useT();
   const locale = useLocale();
   const timeZone = useTimeZone();
   const id = useId();
-  const title = entryTitle(translateCore, entry) ?? entry.id;
+  const title = entry.label ?? entryTitle(translateCore, entry) ?? entry.id;
   /**
-   * Of a setting that was chosen and that its device has not said is in force: what is in force and what was chosen, as
-   * on the device's own page, with why it is not set here, which the control would have said.
+   * Of a setting that was chosen and that its device has not said is in force: what is in force and what was chosen, in
+   * the owner's one sentence, with why it is not set here, which the control would have said.
    */
   const chosenOf = (view: ControlView, now: ControlNow | undefined): string | undefined => {
     if (now?.wanted === undefined) return undefined;
-    const { inForce, chosen } = chosenWords(t, locale, view, now);
-    return [inForce, chosen, whyNotWords(view)].filter((words) => words !== undefined).join(" ");
+    return [noteOf({ view, now }, locale), whyNotWords(view)].filter((words) => words !== undefined).join(" ");
   };
-  const state = rows.find(({ now }) => now?.state !== undefined)?.now?.state;
+  const out = rows.find(({ now }) => now?.state !== undefined)?.now;
+  const state = out?.state;
   const isOut = state !== undefined && state !== "there";
   return (
     <div className="shown-home-thing" role="group" aria-labelledby={id}>
@@ -140,19 +149,19 @@ function ShownThing({ entry, rows, home }: { readonly entry: LookedEntry; readon
         {title}
         {entry.name === undefined || entry.room === undefined ? null : <span className="meta-base"> · {entry.room}</span>}
       </p>
-      {isOut ? <p className="meta-base">{translateCore(`things.state.${state}`)}</p> : null}
+      {isOut ? <p className="meta-base">{out?.reach ?? translateCore(`things.state.${state}`)}</p> : null}
       <div className="setting-rows">
         {rows.map(({ key, view, now, day, dayError }) => {
           // Several of one name, as the outlets of a strip, each say which of them it is.
           const alike = rows.filter((one) => one.view.ref.name === view.ref.name && one.view.ref.sort === view.ref.sort);
           const which = alike.length < 2 ? "" : (view.ref.part ?? String(alike.findIndex((one) => one.key === key) + 1));
-          const label = `${controlTitle(translateCore, locale, view)} ${which}`.trim();
+          const label = `${view.label ?? controlTitle(translateCore, locale, view)} ${which}`.trim();
           return (
             <Fragment key={key}>
               <Control
                 view={view}
                 // What was chosen stands in the control, as on every other page: the home has it, whatever the device made of it.
-                now={now?.wanted === undefined ? now : { ...now, value: now.wanted }}
+                now={chosenNow(now)}
                 help={chosenOf(view, now)}
                 set={async (value) => await home.set(view.ref, value)}
                 label={label}

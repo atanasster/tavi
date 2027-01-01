@@ -1,4 +1,5 @@
 import {
+  controlNote,
   settingCannot,
   settingView,
   type CapabilityValue,
@@ -10,7 +11,6 @@ import type { Locale } from "@tavi/contracts/i18n";
 
 import { translateCore, useLocale, useT } from "../../lib/i18n.js";
 import { Control } from "../../ui/controls/Control.js";
-import { chosenWords } from "../../ui/controls/words.js";
 import type { ChangeSetting } from "./use-device-settings.js";
 
 type Translate = ReturnType<typeof useT>;
@@ -30,11 +30,11 @@ export const isSettable = (setting: ShownDeviceSetting): boolean => settingCanno
 /** What its control does not say: how it is at the device, where that is something else, and why it cannot be changed. */
 function settingWords(t: Translate, locale: Locale, view: ControlView, setting: ShownDeviceSetting): string | undefined {
   const { said, wanted, waits, level } = setting;
-  const { inForce, chosen } = chosenWords(t, locale, view, { value: said?.value, wanted, waits });
+  // What is in force against what was chosen is one sentence wherever a control of the home stands, and so here.
+  const inForce = controlNote(translateCore, locale, view, { value: said?.value, wanted, ...(waits ? { waits } : {}) });
   const words = [
-    ...(inForce === undefined ? [] : [inForce]),
+    ...(inForce === undefined ? (said === undefined ? [t("settings.device.unsaid")] : []) : [inForce]),
     ...(said === undefined || said.status === "applied" ? [] : [t(`settings.device.status.${said.status}`)]),
-    ...(chosen === undefined ? [] : [chosen]),
     // Why the device alone changes it is this page's to say: the view says only that it does.
     ...(view.cannot === undefined
       ? []

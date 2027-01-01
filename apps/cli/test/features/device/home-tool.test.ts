@@ -1,7 +1,17 @@
-import { HOME_POWER, HOME_SHOWS, type DeviceHome, type HomeChart, type HomeShow, type InvocationContext } from "@tavi/contracts";
+import {
+  catalogueOf,
+  HOME_POWER,
+  HOME_SHOWS,
+  type DeviceHome,
+  type Home,
+  type HomeChart,
+  type HomeShow,
+  type InvocationContext,
+} from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
+import { UNDER_ANSWER_KEY } from "../../../src/features/catalogue/under-answer.js";
 import type { HomeSubject } from "../../../src/features/device/home-ask.js";
 import {
   HOME_TOOL_ID,
@@ -22,6 +32,18 @@ const HOME: DeviceHome = {
   doors: [],
   alarms: [],
 };
+/** The home's own sensors, as what is shown beside an answer is read from them. */
+const SENSED: Home = {
+  rooms: [
+    { id: "r1", name: "Bedroom" },
+    { id: "r2", name: "Kitchen" },
+  ],
+  things: [
+    { id: "ha:home/bed", kind: "sensor", room: "Bedroom", has: [{ is: "temperature" }] },
+    { id: "ha:home/pot", kind: "sensor", room: "Kitchen", has: [{ is: "temperature" }, { is: "humidity" }] },
+  ],
+  history: { kinds: ["temperature"], keep: "month" },
+};
 const CHART: HomeChart = { day: [194, null, 201], past: [null, [180, 210, 195], [190, 220, 205]], hours: [] } as unknown as HomeChart;
 
 function home({
@@ -34,6 +56,7 @@ function home({
   deviceId = "hall",
   warmed = 23.1,
   stopped = false,
+  hasSensors = false,
 }: {
   may?: readonly HomeShow[];
   chart?: HomeChart | undefined;
@@ -47,6 +70,8 @@ function home({
   warmed?: number;
   /** Whoever asked stops it while it is measured. */
   stopped?: boolean;
+  /** The home has sensors of its own in its rooms, which stand beside an answer. */
+  hasSensors?: boolean;
 } = {}) {
   const asked: unknown[] = [];
   const opened: unknown[] = [];
@@ -84,7 +109,8 @@ function home({
   registerHomeTool(tools, {
     screens,
     deviceOf: async () => deviceId || undefined,
-    shown: async () => ({ entries: [], things: [] }),
+    shown: async () =>
+      hasSensors ? { entries: catalogueOf({ home: SENSED, devices: [] }), things: SENSED.things } : { entries: [], things: [] },
     now: () => NOW,
     fresh: async (sensors) => {
       if (stopped) asking.abort();
@@ -217,6 +243,34 @@ describe("home.sensors", () => {
       { deviceId: "hall", page: { page: "room", room: "Kitchen" }, subject: { room: "Kitchen", when: "now" } },
     ]);
     expect(asked).toEqual([]);
+  });
+
+  it("takes a room that a model wrote empty as no room, and says that how a reading was is kept too", async () => {
+    const { ask } = home();
+    // An empty room is the one on the screen, as one that was left out is.
+    expect(await ask({ room: "" })).toEqual(await ask({}));
+    // Asked how it is now, it says that the last day can be asked for: only of what is remembered.
+    const bedroom = await ask({ room: "bedroom", what: "temperature" });
+    expect(bedroom["howItWas"]).toContain('when "today"');
+    expect(await ask({ room: "bedroom", what: "temperature", when: "yesterday" })).not.toHaveProperty("howItWas");
+    expect(await ask({ room: "kitchen", what: "humidity" })).not.toHaveProperty("howItWas");
+    // What of it came empty is all of it, as where it was left out.
+    expect(await ask({ room: "kitchen", what: "" })).toEqual(await ask({ room: "kitchen" }));
+  });
+
+  it("says what the person sees under the answer where they read it on a page, and not in a device's own chat", async () => {
+    const onPage = home({ deviceId: "", hasSensors: true });
+    const typed = { frontEnd: "web" as const };
+    const now = await onPage.ask({ room: "bedroom", what: "temperature" }, typed);
+    expect(now[UNDER_ANSWER_KEY]).toContain("The person sees these under your answer, each as it is now. Answer");
+    // A day is promised only where the answer told how it was, out of what is kept.
+    expect((await onPage.ask({ room: "bedroom", what: "temperature", when: "today" }, typed))[UNDER_ANSWER_KEY]).toContain(
+      "last 24 hours are drawn",
+    );
+    // What the home began itself was typed nowhere.
+    expect(await onPage.ask({ room: "bedroom", what: "temperature" })).not.toHaveProperty(UNDER_ANSWER_KEY);
+    const spoken = home({ hasSensors: true });
+    expect(await spoken.ask({ room: "bedroom", what: "temperature" }, typed)).not.toHaveProperty(UNDER_ANSWER_KEY);
   });
 
   it("says how it was yesterday and over a week, out of what is remembered", async () => {

@@ -14,6 +14,8 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
 
 import { cardWords } from "../approvals/card-words.js";
+import { readsUnderAnswer, toldUnderAnswer } from "../catalogue/under-answer.js";
+import { namesAsked } from "../device/home-ask.js";
 import {
   askedOf,
   assessChange,
@@ -117,20 +119,22 @@ export function registerThingsTools(
     handler: async ({ input, context }) => {
       const parsed = ThingsSchema.safeParse(input);
       if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
+      const asking = namesAsked(parsed.data);
       const one = await askerNow(context);
-      const said = toldThings(things, one, parsed.data);
+      const said = toldThings(things, one, asking);
       if ("wrong" in said) throw refused("NOT_FOUND", said.wrong);
       const { told, of } = said;
-      const { room, kind = "light", thing } = parsed.data;
+      const { room, kind = "light", thing } = asking;
       const place = room === undefined ? undefined : roomCalled(one.home, room);
       // Whoever says no room is shown the lights beside them, though they are told of all.
       const isHere =
         room === undefined
-          ? parsed.data.kind === "light" && one.here !== undefined
+          ? asking.kind === "light" && one.here !== undefined
           : place !== undefined && !("wrong" in place) && place.name === one.here;
       const onScreenNow = isHere && kind === "light" && thing === undefined ? await opensLights?.(context) : undefined;
       const asked = of.map(({ id }) => ({ id }));
-      return { ...told, ...definedOnly({ onScreenNow }), ...shownThings(await entries(context), asked, one) };
+      const shown = shownThings(await entries(context), asked, one);
+      return { ...told, ...definedOnly({ onScreenNow }), ...toldUnderAnswer(shown, readsUnderAnswer(context, await deviceOf(context))) };
     },
   });
 
@@ -152,11 +156,12 @@ export function registerThingsTools(
       if (!parsed.success) throw refused("INVALID_INPUT", `${THINGS_POWER_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
       const { home, tellsPower } = await askerNow(context);
       if (!tellsPower) throw refused("NOT_AUTHORIZED", "what the home draws says when somebody is in, and is not told here");
-      const said = toldPower(home, await power(home), parsed.data, cardWords(context)("things.power.rest"));
+      const asking = namesAsked(parsed.data);
+      const said = toldPower(home, await power(home), asking, cardWords(context)("things.power.rest"));
       if ("wrong" in said) throw refused("NOT_FOUND", said.wrong);
       const { told, of } = said;
       const { room } = told;
-      const isPage = parsed.data.thing === undefined;
+      const isPage = asking.thing === undefined;
       // It was read for a while: its page is not opened for somebody who did not wait.
       if (signal.aborted) throw refused("CANCELLED", `${THINGS_POWER_TOOL_ID} was cancelled`);
       const onScreenNow = isPage ? await opensPower?.(context, typeof room === "string" ? room : undefined) : undefined;
@@ -164,7 +169,7 @@ export function registerThingsTools(
       // the week, so its day is drawn where that is kept.
       const drawn = of.map(({ id }) => ({ id, capability: "power" }));
       const shown = shownThings(await entries(context), drawn, { tellsPower, isDay: true, onlyNamed: true });
-      return { ...told, ...definedOnly({ onScreenNow }), ...shown };
+      return { ...told, ...definedOnly({ onScreenNow }), ...toldUnderAnswer(shown, readsUnderAnswer(context, await deviceOf(context))) };
     },
   });
 

@@ -50,6 +50,20 @@ describe("the made-up home of the cards' gallery", () => {
     }
   });
 
+  it("has the owner's words on all of it: what each is called, how each is, and what is said of one that is gone", async () => {
+    const ask = madeUpRequest(MADE_UP_HOME, section("gone"));
+    const refs = section("gone").shows.map(({ ref }) => ref);
+    const { entries, written } = await valueOf(ask<Catalogue>({ action: "look", refs }));
+    expect(written).toEqual({ locale: "en", zone: "UTC" });
+    expect(entries.every(({ label, views }) => label !== undefined && views.every((view) => view.label !== undefined))).toBe(true);
+    const { now } = await valueOf(ask<CatalogueRead>({ action: "read", refs }));
+    const gone = now.filter(({ untold }) => untold === "gone");
+    expect(gone).toHaveLength(2);
+    expect(gone.every(({ note }) => note === "It is not in the home any more")).toBe(true);
+    for (const { ref, now: told } of MADE_UP_HOME.now)
+      expect(told.untold !== undefined || ref.sort === "do" || told.said !== undefined, `${refKey(ref)} says nothing`).toBe(true);
+  });
+
   it("shows every kind of control, and each way that one is drawn when it is not whoever looks' to set or to know", () => {
     const now = new Map(MADE_UP_HOME.now.map((one) => [refKey(one.ref), one.now]));
     const shown = new Set(MADE_UP_HOME.sections.flatMap(({ shows }) => shows.map(({ ref }) => refKey(ref))));
@@ -79,8 +93,9 @@ describe("the made-up home of the cards' gallery", () => {
     const lamp = (entry: string) => ({ entry, sort: "set" as const, name: "onOff" });
     const kettle = { entry: "matter:home/2", sort: "set" as const, name: "onOff" };
     const done = CatalogueDoneSchema.parse(await valueOf(ask<CatalogueDone>({ action: "do", ref: kettle, value: false })));
-    expect(done.now.value).toBe(false);
-    expect((await valueOf(ask<CatalogueRead>({ action: "read", refs: [kettle] }))).now[0]?.value).toBe(false);
+    // In the words that an owner says it in, as every answer of the home is.
+    expect(done.now).toMatchObject({ value: false, said: "off" });
+    expect((await valueOf(ask<CatalogueRead>({ action: "read", refs: [kettle] }))).now[0]).toMatchObject({ value: false, said: "off" });
     expect(await ask({ action: "do", ref: lamp("matter:home/11"), value: false })).toMatchObject({ ok: false });
     const deaf = await valueOf(ask<CatalogueDone>({ action: "do", ref: lamp("matter:home/12"), value: false }));
     expect(deaf.things?.ends[0]?.how).toBe("unanswered");
@@ -99,7 +114,10 @@ describe("what is set in the made-up home", () => {
     const ask = madeUpRequest(MADE_UP_HOME, section("waits"));
     const every = { entry: "device:porch", sort: "set" as const, name: "report_every" };
     const done = CatalogueDoneSchema.parse(await valueOf(ask<CatalogueDone>({ action: "do", ref: every, value: 120 })));
-    expect(done.now).toMatchObject({ value: 30, wanted: 120, waits: true });
+    expect(done.now).toMatchObject({
+      ...{ value: 30, wanted: 120, waits: true, said: "30 seconds" },
+      note: "In force: 30 seconds. Chosen: 2 minutes, once the device takes it.",
+    });
     expect(done.things).toBeUndefined();
   });
 

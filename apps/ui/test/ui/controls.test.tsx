@@ -58,7 +58,8 @@ describe("a control of a home", () => {
     expect(rowIn(fresh.page, "Temperature").textContent).toBe("Temperature21.4\u00a0°C");
     const old = await shown(VIEWS.reading, { value: 21.4, ageMs: 7_200_000, stale: true });
     expect(old.page.querySelector(".muted")?.textContent).toBe("21.4\u00a0°C");
-    expect(old.page.textContent).toContain("2 hours ago, which is too long ago to go by");
+    // Its value is dimmed, and how long ago it was stands under it: that says it is too old to go by.
+    expect(old.page.textContent).toContain("2 hours ago");
     const door = await shown(VIEWS.state, { value: true, sinceMs: 600_000 });
     expect(rowIn(door.page, "Door").textContent).toContain("open");
     expect(door.page.textContent).toContain("for 10 minutes");

@@ -25,6 +25,7 @@ import {
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import type { HomeMonth, HomeSpan, HomeYear } from "@tavi/sensors";
+import { z } from "zod";
 
 import { ALARM_SENSORS } from "./reach.js";
 
@@ -46,6 +47,18 @@ export const HOME_WHENS = ["now", "today", "night", "yesterday", "week", "month"
 export type HomeWhen = (typeof HOME_WHENS)[number];
 /** In place of a room: the whole home, whatever a screen shows. */
 export const EVERY_ROOM = "all";
+/**
+ * A room, a thing or what is measured, as a model names it. It may come empty: some models write "" for what they leave
+ * out, and a call is held to its schema before anything of it is read, so the schema takes that, and `namesAsked` reads it
+ * as left out.
+ */
+export const AskedNameSchema = z.string().trim().max(64).optional();
+const ASKED_NAMES = ["room", "thing", "what"] as const;
+/** `asked` without the names that came empty. */
+export function namesAsked<Asked extends { readonly [Name in (typeof ASKED_NAMES)[number]]?: string | undefined }>(asked: Asked): Asked {
+  const empty = ASKED_NAMES.filter((name) => asked[name] === "");
+  return empty.length === 0 ? asked : { ...asked, ...Object.fromEntries(empty.map((name) => [name, undefined])) };
+}
 
 export interface HomeQuestion {
   readonly room?: string | undefined;

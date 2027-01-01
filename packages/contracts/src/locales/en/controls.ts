@@ -28,7 +28,7 @@ export const controls = {
   // What a light, a plug or a meter has.
   "control.trait.onOff": "Switch",
   "control.trait.level": "Brightness",
-  "control.trait.colorTemp": "White",
+  "control.trait.colorTemp": "White tone",
   "control.trait.color": "Colour",
   "control.trait.power": "Power",
   "control.trait.energy": "Energy used",
@@ -36,6 +36,13 @@ export const controls = {
   "control.trait.current": "Current",
   "control.trait.press": "Button",
   "control.colour": "hue {hue}, {saturation}",
+  // A white light by how warm it is, with its figure: "Warm · 3,330 K".
+  "control.tone": "{tone} · {value}",
+  // The same inside a line of several values, where a dot stands between two things.
+  "control.toneInLine": "{tone} {value}",
+  "control.tone.warm": "Warm",
+  "control.tone.neutral": "Neutral",
+  "control.tone.cool": "Cool",
   // One thing with how it is, and a value under what it is called.
   "control.line": "{name}: {values}",
   "control.named": "{title} {value}",
@@ -71,8 +78,14 @@ export const controls = {
   "control.untold.nobody": "It is shown on no page",
   "control.untold.gone": "It is not in the home any more",
   // How old what is shown is, and for how long it has been so.
-  "control.old": "{age} ago, which is too long ago to go by",
+  "control.old": "{age} ago",
   "control.since": "for {age}",
+  // What somebody chose, where the device has not said that it is in force.
+  "control.wanted": "In force: {value}. Chosen: {wanted}, once the device takes it.",
+  "control.wantedAlone": "The device has not said yet what is in force. Chosen: {wanted}, once it takes it.",
+  // And where the device answered and made something else of it: nothing more is to come.
+  "control.chosen": "In force: {value}. Chosen: {wanted}.",
+  "control.chosenAlone": "The device has not said yet what is in force. Chosen: {wanted}.",
   // A figure that is typed, and a length of time that is none of the usual ones.
   "control.range": "From {min} to {max}",
   "control.rangeIn": "From {min} to {max} {unit}",

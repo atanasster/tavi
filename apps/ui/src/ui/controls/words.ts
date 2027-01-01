@@ -1,5 +1,5 @@
 import {
-  aboutHowLong,
+  controlNote,
   controlTitle,
   deafIn,
   valueWords,
@@ -11,7 +11,7 @@ import {
 import type { Locale } from "@tavi/contracts/i18n";
 import type { ReactNode } from "react";
 
-import { translateCore, type useT } from "../../lib/i18n.js";
+import { translateCore } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import type { MenuItem } from "../Menu.js";
 
@@ -39,49 +39,30 @@ export interface ControlProps {
 /** What a change came to at a control: the owner's refusal, or what is wrong where a thing that was told did not do it. */
 export const outcomeOfDone = (done: Outcome<CatalogueDone>): Outcome<unknown> => {
   if (!done.ok) return done;
-  const deaf = done.value.things === undefined ? undefined : deafIn(done.value.things, translateCore);
+  // The owner says it in the language of whoever asked; a home that is read by a request of this page's own has none.
+  const deaf = done.value.wrong ?? (done.value.things === undefined ? undefined : deafIn(done.value.things, translateCore));
   return deaf === undefined ? done : { ok: false, message: deaf };
 };
 
+/**
+ * The owner says what a control of the home is called and how it is, in the language of whoever looks, and the page shows
+ * those words. A page that made a view for itself, of a setting that it read by a request of its own, has none of them:
+ * then the same rules say them here.
+ */
 export const titleOf = ({ view, label }: Pick<ControlProps, "view" | "label">, locale: Locale): string =>
-  label ?? controlTitle(translateCore, locale, view);
+  label ?? view.label ?? controlTitle(translateCore, locale, view);
 
 /** How its value is said; undefined where nobody has said one. */
 export const saidOf = ({ view, now }: Pick<ControlProps, "view" | "now">, locale: Locale): string | undefined =>
-  now?.value === undefined ? undefined : valueWords(translateCore, locale, view, now.value);
+  now?.value === undefined ? undefined : (now.said ?? valueWords(translateCore, locale, view, now.value));
 
 /** Why it is not set here, in words; undefined of one that is. */
 export const whyNotWords = ({ cannot }: Pick<ControlView, "cannot">): string | undefined =>
-  cannot === undefined ? undefined : translateCore(`control.cannot.${cannot.why}`);
+  cannot === undefined ? undefined : (cannot.says ?? translateCore(`control.cannot.${cannot.why}`));
 
-/** How long ago `ms` was, about: "3 minutes". */
-export const agoWords = (locale: Locale, ms: number): string => aboutHowLong(locale, Math.round(ms / 1_000), "s") ?? "";
-
-/**
- * Of a setting that a device holds: what is in force there, where nobody has said it or it is something else than what was
- * chosen, and what was chosen. Each page says the rest: what the device made of it, and why it is not set from there.
- */
-export function chosenWords(
-  t: ReturnType<typeof useT>,
-  locale: Locale,
-  view: ControlView,
-  {
-    value,
-    wanted,
-    waits,
-  }: { readonly value?: CapabilityValue | undefined; readonly wanted?: CapabilityValue | undefined; readonly waits?: boolean | undefined },
-): { readonly inForce?: string; readonly chosen?: string } {
-  const differs = wanted !== undefined && wanted !== value;
-  const inWords = (one: CapabilityValue): string => valueWords(translateCore, locale, view, one);
-  return {
-    ...(value === undefined
-      ? { inForce: t("settings.device.unsaid") }
-      : differs
-        ? { inForce: t("settings.device.inForce", { value: inWords(value) }) }
-        : {}),
-    ...(differs ? { chosen: t(waits === true ? "settings.device.waits" : "settings.device.wanted", { value: inWords(wanted) }) } : {}),
-  };
-}
+/** The one line under a control for how it is now; undefined where its value says all of it. */
+export const noteOf = ({ view, now }: Pick<ControlProps, "view" | "now">, locale: Locale): string | undefined =>
+  now === undefined ? undefined : (now.note ?? controlNote(translateCore, locale, view, now));
 
 /** What stands under a control's name: the page's words, or else the control's own. */
 export const helpOf = (help: string | undefined, own?: string): { readonly help?: string } => {

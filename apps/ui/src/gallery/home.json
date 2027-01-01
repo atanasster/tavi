@@ -552,7 +552,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -565,7 +567,9 @@
      "unit": "%",
      "min": 1,
      "max": 100,
-     "step": 1
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
     },
     {
      "ref": {
@@ -577,7 +581,8 @@
      "type": "integer",
      "unit": "K",
      "min": 2000,
-     "max": 6500
+     "max": 6500,
+     "label": "White tone"
     },
     {
      "ref": {
@@ -586,9 +591,61 @@
       "name": "color"
      },
      "kind": "colour",
-     "type": "colour"
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
     }
-   ]
+   ],
+   "label": "Lamp"
   },
   {
    "id": "matter:home/2",
@@ -627,7 +684,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -638,7 +697,8 @@
      "kind": "reading",
      "type": "number",
      "unit": "W",
-     "remembered": true
+     "remembered": true,
+     "label": "Power"
     },
     {
      "ref": {
@@ -649,9 +709,11 @@
      "kind": "reading",
      "type": "number",
      "unit": "kWh",
-     "remembered": true
+     "remembered": true,
+     "label": "Energy used"
     }
-   ]
+   ],
+   "label": "Kettle"
   },
   {
    "id": "device:air/board",
@@ -691,7 +753,8 @@
      "type": "number",
      "of": "temperatureC",
      "unit": "Cel",
-     "remembered": true
+     "remembered": true,
+     "label": "Temperature"
     },
     {
      "ref": {
@@ -703,9 +766,11 @@
      "type": "number",
      "of": "humidityPct",
      "unit": "%",
-     "remembered": true
+     "remembered": true,
+     "label": "Humidity"
     }
-   ]
+   ],
+   "label": "Air sensor"
   },
   {
    "id": "device:desk",
@@ -773,7 +838,8 @@
      "kind": "state",
      "type": "boolean",
      "of": "door",
-     "called": "Back door"
+     "called": "Back door",
+     "label": "Back door"
     },
     {
      "ref": {
@@ -788,7 +854,8 @@
       "low",
       "medium",
       "high"
-     ]
+     ],
+     "label": "Fan"
     },
     {
      "ref": {
@@ -800,7 +867,8 @@
      "type": "integer",
      "title": "Reports every",
      "unit": "s",
-     "min": 1
+     "min": 1,
+     "label": "Reports every"
     },
     {
      "ref": {
@@ -810,7 +878,8 @@
      },
      "kind": "toggle",
      "type": "boolean",
-     "title": "Night light"
+     "title": "Night light",
+     "label": "Night light"
     },
     {
      "ref": {
@@ -823,7 +892,8 @@
      "title": "Volume",
      "min": 0,
      "max": 10,
-     "step": 1
+     "step": 1,
+     "label": "Volume"
     },
     {
      "ref": {
@@ -832,9 +902,11 @@
       "name": "water"
      },
      "kind": "command",
-     "title": "Water"
+     "title": "Water",
+     "label": "Water"
     }
-   ]
+   ],
+   "label": "Desk"
   },
   {
    "id": "matter:home/3",
@@ -862,10 +934,14 @@
      "type": "boolean",
      "cannot": {
       "why": "admin",
-      "only": "on"
-     }
+      "only": "on",
+      "says": "Only an admin changes it"
+     },
+     "label": "Switch",
+     "head": "switch"
     }
-   ]
+   ],
+   "label": "Heater"
   },
   {
    "id": "matter:home/4",
@@ -901,8 +977,11 @@
      "kind": "toggle",
      "type": "boolean",
      "cannot": {
-      "why": "admin"
-     }
+      "why": "admin",
+      "says": "Only an admin changes it"
+     },
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -917,10 +996,14 @@
      "max": 100,
      "step": 1,
      "cannot": {
-      "why": "admin"
-     }
+      "why": "admin",
+      "says": "Only an admin changes it"
+     },
+     "label": "Brightness",
+     "head": "amount"
     }
-   ]
+   ],
+   "label": "Porch light"
   },
   {
    "id": "device:hall",
@@ -972,8 +1055,10 @@
      "type": "boolean",
      "title": "Pin",
      "cannot": {
-      "why": "device"
-     }
+      "why": "device",
+      "says": "It is changed at the device alone"
+     },
+     "label": "Pin"
     },
     {
      "ref": {
@@ -987,8 +1072,10 @@
      "unit": "s",
      "min": 1,
      "cannot": {
-      "why": "unapproved"
-     }
+      "why": "unapproved",
+      "says": "Its new firmware makes something else of it: look at that and approve it first"
+     },
+     "label": "Reports every"
     },
     {
      "ref": {
@@ -998,7 +1085,8 @@
      },
      "kind": "state",
      "type": "boolean",
-     "of": "presence"
+     "of": "presence",
+     "label": "Presence"
     },
     {
      "ref": {
@@ -1010,9 +1098,11 @@
      "type": "number",
      "of": "temperatureC",
      "unit": "Cel",
-     "remembered": true
+     "remembered": true,
+     "label": "Temperature"
     }
-   ]
+   ],
+   "label": "Hall sensor"
   },
   {
    "id": "matter:home/5",
@@ -1060,7 +1150,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -1073,7 +1165,9 @@
      "unit": "%",
      "min": 1,
      "max": 100,
-     "step": 1
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
     },
     {
      "ref": {
@@ -1085,7 +1179,8 @@
      "type": "integer",
      "unit": "K",
      "min": 2000,
-     "max": 6500
+     "max": 6500,
+     "label": "White tone"
     },
     {
      "ref": {
@@ -1094,9 +1189,61 @@
       "name": "color"
      },
      "kind": "colour",
-     "type": "colour"
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
     }
-   ]
+   ],
+   "label": "Attic lamp"
   },
   {
    "id": "matter:home/6",
@@ -1136,7 +1283,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -1147,7 +1296,8 @@
      "kind": "reading",
      "type": "number",
      "unit": "W",
-     "remembered": true
+     "remembered": true,
+     "label": "Power"
     },
     {
      "ref": {
@@ -1158,9 +1308,11 @@
      "kind": "reading",
      "type": "number",
      "unit": "kWh",
-     "remembered": true
+     "remembered": true,
+     "label": "Energy used"
     }
-   ]
+   ],
+   "label": "Shed plug"
   },
   {
    "id": "device:cellar/board",
@@ -1200,7 +1352,8 @@
      "type": "number",
      "of": "temperatureC",
      "unit": "Cel",
-     "remembered": true
+     "remembered": true,
+     "label": "Temperature"
     },
     {
      "ref": {
@@ -1212,9 +1365,11 @@
      "type": "number",
      "of": "humidityPct",
      "unit": "%",
-     "remembered": true
+     "remembered": true,
+     "label": "Humidity"
     }
-   ]
+   ],
+   "label": "Cellar sensor"
   },
   {
    "id": "device:porch",
@@ -1255,7 +1410,8 @@
      "type": "integer",
      "title": "Reports every",
      "unit": "s",
-     "min": 1
+     "min": 1,
+     "label": "Reports every"
     },
     {
      "ref": {
@@ -1269,9 +1425,11 @@
      "unit": "%",
      "min": 0,
      "max": 100,
-     "step": 1
+     "step": 1,
+     "label": "Brightness"
     }
-   ]
+   ],
+   "label": "Porch board"
   },
   {
    "id": "matter:home/10",
@@ -1318,7 +1476,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -1331,7 +1491,9 @@
      "unit": "%",
      "min": 1,
      "max": 100,
-     "step": 1
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
     },
     {
      "ref": {
@@ -1343,7 +1505,8 @@
      "type": "integer",
      "unit": "K",
      "min": 2000,
-     "max": 6500
+     "max": 6500,
+     "label": "White tone"
     },
     {
      "ref": {
@@ -1352,9 +1515,61 @@
       "name": "color"
      },
      "kind": "colour",
-     "type": "colour"
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
     }
-   ]
+   ],
+   "label": "Slow lamp"
   },
   {
    "id": "matter:home/11",
@@ -1401,7 +1616,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -1414,7 +1631,9 @@
      "unit": "%",
      "min": 1,
      "max": 100,
-     "step": 1
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
     },
     {
      "ref": {
@@ -1426,7 +1645,8 @@
      "type": "integer",
      "unit": "K",
      "min": 2000,
-     "max": 6500
+     "max": 6500,
+     "label": "White tone"
     },
     {
      "ref": {
@@ -1435,9 +1655,61 @@
       "name": "color"
      },
      "kind": "colour",
-     "type": "colour"
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
     }
-   ]
+   ],
+   "label": "Refusing lamp"
   },
   {
    "id": "matter:home/12",
@@ -1484,7 +1756,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -1497,7 +1771,9 @@
      "unit": "%",
      "min": 1,
      "max": 100,
-     "step": 1
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
     },
     {
      "ref": {
@@ -1509,7 +1785,8 @@
      "type": "integer",
      "unit": "K",
      "min": 2000,
-     "max": 6500
+     "max": 6500,
+     "label": "White tone"
     },
     {
      "ref": {
@@ -1518,9 +1795,61 @@
       "name": "color"
      },
      "kind": "colour",
-     "type": "colour"
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
     }
-   ]
+   ],
+   "label": "Deaf lamp"
   },
   {
    "id": "device:new/board",
@@ -1560,7 +1889,8 @@
      "type": "number",
      "of": "temperatureC",
      "unit": "Cel",
-     "remembered": true
+     "remembered": true,
+     "label": "Temperature"
     },
     {
      "ref": {
@@ -1572,9 +1902,11 @@
      "type": "number",
      "of": "humidityPct",
      "unit": "%",
-     "remembered": true
+     "remembered": true,
+     "label": "Humidity"
     }
-   ]
+   ],
+   "label": "New sensor"
   },
   {
    "id": "device:hour/board",
@@ -1614,7 +1946,8 @@
      "type": "number",
      "of": "temperatureC",
      "unit": "Cel",
-     "remembered": true
+     "remembered": true,
+     "label": "Temperature"
     },
     {
      "ref": {
@@ -1626,9 +1959,11 @@
      "type": "number",
      "of": "humidityPct",
      "unit": "%",
-     "remembered": true
+     "remembered": true,
+     "label": "Humidity"
     }
-   ]
+   ],
+   "label": "Hour-old sensor"
   },
   {
    "id": "device:garden/board",
@@ -1668,7 +2003,8 @@
      "type": "number",
      "of": "temperatureC",
      "unit": "Cel",
-     "remembered": true
+     "remembered": true,
+     "label": "Temperature"
     },
     {
      "ref": {
@@ -1680,9 +2016,11 @@
      "type": "number",
      "of": "humidityPct",
      "unit": "%",
-     "remembered": true
+     "remembered": true,
+     "label": "Humidity"
     }
-   ]
+   ],
+   "label": "Garden sensor"
   },
   {
    "id": "matter:home/13",
@@ -1721,7 +2059,9 @@
       "name": "onOff"
      },
      "kind": "toggle",
-     "type": "boolean"
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
     },
     {
      "ref": {
@@ -1732,7 +2072,8 @@
      "kind": "reading",
      "type": "number",
      "unit": "W",
-     "remembered": true
+     "remembered": true,
+     "label": "Power"
     },
     {
      "ref": {
@@ -1743,9 +2084,11 @@
      "kind": "reading",
      "type": "number",
      "unit": "kWh",
-     "remembered": true
+     "remembered": true,
+     "label": "Energy used"
     }
-   ]
+   ],
+   "label": "Fridge"
   }
  ],
  "now": [
@@ -1757,7 +2100,8 @@
    },
    "now": {
     "value": true,
-    "state": "there"
+    "state": "there",
+    "said": "on"
    }
   },
   {
@@ -1768,7 +2112,8 @@
    },
    "now": {
     "value": 40,
-    "state": "there"
+    "state": "there",
+    "said": "40%"
    }
   },
   {
@@ -1779,7 +2124,8 @@
    },
    "now": {
     "value": 3330,
-    "state": "there"
+    "state": "there",
+    "said": "Warm · 3,330 K"
    }
   },
   {
@@ -1793,7 +2139,8 @@
      "hue": 235,
      "saturation": 100
     },
-    "state": "there"
+    "state": "there",
+    "said": "Blue"
    }
   },
   {
@@ -1804,7 +2151,8 @@
    },
    "now": {
     "value": true,
-    "state": "there"
+    "state": "there",
+    "said": "on"
    }
   },
   {
@@ -1815,7 +2163,8 @@
    },
    "now": {
     "value": 2000.4,
-    "state": "there"
+    "state": "there",
+    "said": "2,000 W"
    }
   },
   {
@@ -1826,7 +2175,8 @@
    },
    "now": {
     "value": 0.23,
-    "state": "there"
+    "state": "there",
+    "said": "0.23 kWh"
    }
   },
   {
@@ -1837,7 +2187,8 @@
    },
    "now": {
     "value": 21.4,
-    "ageMs": 60000
+    "ageMs": 60000,
+    "said": "21.4 °C"
    }
   },
   {
@@ -1848,7 +2199,8 @@
    },
    "now": {
     "value": 45,
-    "ageMs": 60000
+    "ageMs": 60000,
+    "said": "45%"
    }
   },
   {
@@ -1859,7 +2211,9 @@
    },
    "now": {
     "value": true,
-    "sinceMs": 1500000
+    "sinceMs": 1500000,
+    "said": "open",
+    "note": "for 25 minutes"
    }
   },
   {
@@ -1869,7 +2223,8 @@
     "name": "fan_mode"
    },
    "now": {
-    "value": "low"
+    "value": "low",
+    "said": "low"
    }
   },
   {
@@ -1879,7 +2234,8 @@
     "name": "report_every"
    },
    "now": {
-    "value": 30
+    "value": 30,
+    "said": "30 seconds"
    }
   },
   {
@@ -1889,7 +2245,8 @@
     "name": "night_light"
    },
    "now": {
-    "value": false
+    "value": false,
+    "said": "off"
    }
   },
   {
@@ -1898,7 +2255,9 @@
     "sort": "set",
     "name": "volume"
    },
-   "now": {}
+   "now": {
+    "said": "not known"
+   }
   },
   {
    "ref": {
@@ -1916,7 +2275,8 @@
    },
    "now": {
     "value": false,
-    "state": "there"
+    "state": "there",
+    "said": "off"
    }
   },
   {
@@ -1927,7 +2287,8 @@
    },
    "now": {
     "value": true,
-    "state": "there"
+    "state": "there",
+    "said": "on"
    }
   },
   {
@@ -1938,7 +2299,8 @@
    },
    "now": {
     "value": 70,
-    "state": "there"
+    "state": "there",
+    "said": "70%"
    }
   },
   {
@@ -1948,7 +2310,8 @@
     "name": "pin"
    },
    "now": {
-    "value": true
+    "value": true,
+    "said": "on"
    }
   },
   {
@@ -1958,7 +2321,8 @@
     "name": "report_every"
    },
    "now": {
-    "value": 30
+    "value": 30,
+    "said": "30 seconds"
    }
   },
   {
@@ -1968,7 +2332,8 @@
     "name": "presence"
    },
    "now": {
-    "untold": "nobody"
+    "untold": "nobody",
+    "note": "It is shown on no page"
    }
   },
   {
@@ -1978,7 +2343,8 @@
     "name": "temperature"
    },
    "now": {
-    "untold": "admin"
+    "untold": "admin",
+    "note": "Only an admin is told how it is"
    }
   },
   {
@@ -1989,7 +2355,9 @@
    },
    "now": {
     "value": true,
-    "state": "down"
+    "state": "down",
+    "said": "on",
+    "reach": "Cannot be reached now"
    }
   },
   {
@@ -2000,7 +2368,9 @@
    },
    "now": {
     "value": 40,
-    "state": "down"
+    "state": "down",
+    "said": "40%",
+    "reach": "Cannot be reached now"
    }
   },
   {
@@ -2011,7 +2381,9 @@
    },
    "now": {
     "value": 3330,
-    "state": "down"
+    "state": "down",
+    "said": "Warm · 3,330 K",
+    "reach": "Cannot be reached now"
    }
   },
   {
@@ -2025,7 +2397,9 @@
      "hue": 235,
      "saturation": 100
     },
-    "state": "down"
+    "state": "down",
+    "said": "Blue",
+    "reach": "Cannot be reached now"
    }
   },
   {
@@ -2036,7 +2410,9 @@
    },
    "now": {
     "value": false,
-    "state": "away"
+    "state": "away",
+    "said": "off",
+    "reach": "Does not answer. Is it switched off at the wall?"
    }
   },
   {
@@ -2048,7 +2424,9 @@
    "now": {
     "value": 0,
     "state": "away",
-    "stale": true
+    "stale": true,
+    "said": "0 W",
+    "reach": "Does not answer. Is it switched off at the wall?"
    }
   },
   {
@@ -2060,7 +2438,9 @@
    "now": {
     "value": 4.1,
     "state": "away",
-    "stale": true
+    "stale": true,
+    "said": "4.1 kWh",
+    "reach": "Does not answer. Is it switched off at the wall?"
    }
   },
   {
@@ -2072,7 +2452,9 @@
    "now": {
     "value": 12.5,
     "ageMs": 10800000,
-    "stale": true
+    "stale": true,
+    "said": "12.5 °C",
+    "note": "3 hours ago"
    }
   },
   {
@@ -2081,7 +2463,9 @@
     "sort": "read",
     "name": "humidity"
    },
-   "now": {}
+   "now": {
+    "said": "not known"
+   }
   },
   {
    "ref": {
@@ -2092,7 +2476,9 @@
    "now": {
     "value": 30,
     "wanted": 60,
-    "waits": true
+    "waits": true,
+    "said": "30 seconds",
+    "note": "In force: 30 seconds. Chosen: 1 minute, once the device takes it."
    }
   },
   {
@@ -2103,7 +2489,9 @@
    },
    "now": {
     "value": 40,
-    "wanted": 70
+    "wanted": 70,
+    "said": "40%",
+    "note": "In force: 40%. Chosen: 70%."
    }
   },
   {
@@ -2114,7 +2502,8 @@
    },
    "now": {
     "value": true,
-    "state": "there"
+    "state": "there",
+    "said": "on"
    }
   },
   {
@@ -2125,7 +2514,8 @@
    },
    "now": {
     "value": 40,
-    "state": "there"
+    "state": "there",
+    "said": "40%"
    }
   },
   {
@@ -2136,7 +2526,8 @@
    },
    "now": {
     "value": 3330,
-    "state": "there"
+    "state": "there",
+    "said": "Warm · 3,330 K"
    }
   },
   {
@@ -2150,7 +2541,8 @@
      "hue": 235,
      "saturation": 100
     },
-    "state": "there"
+    "state": "there",
+    "said": "Blue"
    }
   },
   {
@@ -2161,7 +2553,8 @@
    },
    "now": {
     "value": true,
-    "state": "there"
+    "state": "there",
+    "said": "on"
    }
   },
   {
@@ -2172,7 +2565,8 @@
    },
    "now": {
     "value": 40,
-    "state": "there"
+    "state": "there",
+    "said": "40%"
    }
   },
   {
@@ -2183,7 +2577,8 @@
    },
    "now": {
     "value": 3330,
-    "state": "there"
+    "state": "there",
+    "said": "Warm · 3,330 K"
    }
   },
   {
@@ -2197,7 +2592,8 @@
      "hue": 235,
      "saturation": 100
     },
-    "state": "there"
+    "state": "there",
+    "said": "Blue"
    }
   },
   {
@@ -2208,7 +2604,8 @@
    },
    "now": {
     "value": true,
-    "state": "there"
+    "state": "there",
+    "said": "on"
    }
   },
   {
@@ -2219,7 +2616,8 @@
    },
    "now": {
     "value": 40,
-    "state": "there"
+    "state": "there",
+    "said": "40%"
    }
   },
   {
@@ -2230,7 +2628,8 @@
    },
    "now": {
     "value": 3330,
-    "state": "there"
+    "state": "there",
+    "said": "Warm · 3,330 K"
    }
   },
   {
@@ -2244,7 +2643,8 @@
      "hue": 235,
      "saturation": 100
     },
-    "state": "there"
+    "state": "there",
+    "said": "Blue"
    }
   },
   {
@@ -2255,7 +2655,8 @@
    },
    "now": {
     "value": 22.8,
-    "ageMs": 60000
+    "ageMs": 60000,
+    "said": "22.8 °C"
    }
   },
   {
@@ -2266,7 +2667,8 @@
    },
    "now": {
     "value": 20.9,
-    "ageMs": 60000
+    "ageMs": 60000,
+    "said": "20.9 °C"
    }
   },
   {
@@ -2277,7 +2679,8 @@
    },
    "now": {
     "value": 2.4,
-    "ageMs": 60000
+    "ageMs": 60000,
+    "said": "2.4 °C"
    }
   },
   {
@@ -2288,7 +2691,8 @@
    },
    "now": {
     "value": 1.2,
-    "state": "there"
+    "state": "there",
+    "said": "1.2 W"
    }
   }
  ],
@@ -4047,5 +4451,9 @@
   "matter:home/11": "refused",
   "matter:home/12": "deaf",
   "device:porch": "waits"
+ },
+ "written": {
+  "locale": "en",
+  "zone": "UTC"
  }
 }

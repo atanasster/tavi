@@ -2,6 +2,7 @@ import {
   capabilityAt,
   caredCannot,
   catalogueOf,
+  deafIn,
   deviceEntryId,
   deviceOfSensor,
   heldView,
@@ -9,15 +10,19 @@ import {
   isMembers,
   lookedAt,
   requestOf,
+  saidNow,
   settingCannot,
   viewOf,
+  wordedEntry,
   type Capability,
+  type CapabilityRef,
   type Catalogue,
   type CatalogueDays,
   type CatalogueDone,
   type CatalogueEntry,
   type CataloguePayload,
   type CatalogueRead,
+  type ControlNow,
   type ControlUntold,
   type ControlView,
   type DeviceDescription,
@@ -28,6 +33,8 @@ import {
   type ShownDeviceSetting,
   type ThingsSet,
 } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
+import type { CanvasCoreT } from "@tavi/contracts/locales/core-canvas";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { refuse, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
@@ -61,6 +68,14 @@ export interface CatalogueCommandDependencies {
   readonly clocks: Pick<ReadSources, "nowMs" | "monotonicMs">;
   readonly sensed: ReadSources["sensed"];
   readonly kept: DaySources["kept"];
+  /** The words of whoever asks, in their language, and the time zone that the home writes its times in. */
+  readonly words: () => Promise<CatalogueWords>;
+}
+
+interface CatalogueWords {
+  readonly core: CanvasCoreT;
+  readonly locale: Locale;
+  readonly zone: string;
 }
 
 /**
@@ -208,6 +223,22 @@ async function looked(
   );
 }
 
+/** How each of `refs` is now, as it is read and as the owner says it: every surface is given the same words. */
+async function saidOf(
+  dependencies: CatalogueCommandDependencies,
+  all: Had,
+  refs: readonly CapabilityRef[],
+  { core, locale }: CatalogueWords,
+): Promise<readonly ControlNow[]> {
+  const now = await readNow(sourcesOf(dependencies), all, refs);
+  return refs.map((ref, at) => {
+    const entry = all.entries.find(({ id }) => id === ref.entry);
+    const capability = entry === undefined ? undefined : capabilityAt([entry], ref);
+    const view = entry === undefined || capability === undefined ? undefined : viewOf(entry, capability);
+    return saidNow(core, locale, view, now[at] ?? {});
+  });
+}
+
 export async function catalogueCommand(
   dependencies: CatalogueCommandDependencies,
   payload: CataloguePayload,
@@ -220,10 +251,17 @@ export async function catalogueCommand(
       const meant = payload.room === undefined ? undefined : roomCalled(all.theirs, payload.room);
       if (meant !== undefined && "wrong" in meant) return refuseKeyed("INVALID_INPUT", meant.key, meant.params);
       const entries = lookedAt(all.entries, { room: meant?.name, entry, refs });
-      return { ok: true, result: { entries: [...(await looked(dependencies, sourcesOf(dependencies), all.boards, entries))] } };
+      const { core, locale, zone } = await dependencies.words();
+      const seenAs = await looked(dependencies, sourcesOf(dependencies), all.boards, entries);
+      // What stands in an entry's head is counted of all that it has, whatever part of it was looked at.
+      const whole = new Map(all.entries.map((one) => [one.id, one]));
+      return {
+        ok: true,
+        result: { entries: seenAs.map((one) => wordedEntry(core, locale, one, whole.get(one.id))), written: { locale, zone } },
+      };
     }
     case "read":
-      return { ok: true, result: { now: [...(await readNow(sourcesOf(dependencies), all, payload.refs))] } };
+      return { ok: true, result: { now: [...(await saidOf(dependencies, all, payload.refs, await dependencies.words()))] } };
     case "day": {
       const { refs } = payload;
       const now = await readNow(sourcesOf(dependencies), all, refs);
@@ -247,8 +285,11 @@ export async function catalogueCommand(
       if (asked === undefined) return refuseKeyed("NOT_FOUND", "error.catalogue.unknown", { entry: ref.entry });
       const answer = await dependencies.ask(asked.command, asked.payload);
       if (!answer.ok) return answer;
-      const [now = {}] = await readNow(sourcesOf(dependencies), all, [ref]);
-      return { ok: true, result: { now, ...(asked.command === "things" ? { things: answer.result as ThingsSet } : {}) } };
+      const words = await dependencies.words();
+      const [now = {}] = await saidOf(dependencies, all, [ref], words);
+      if (asked.command !== "things") return { ok: true, result: { now } };
+      const things = answer.result as ThingsSet;
+      return { ok: true, result: { now, things, ...definedOnly({ wrong: deafIn(things, words.core) }) } };
     }
   }
 }

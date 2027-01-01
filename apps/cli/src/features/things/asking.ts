@@ -17,31 +17,29 @@ import { clip, definedOnly, groupedBy } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { z } from "zod";
 
-import { EVERY_ROOM } from "../device/home-ask.js";
+import { AskedNameSchema, EVERY_ROOM, namesAsked } from "../device/home-ask.js";
 import { THINGS_SET_TOOL_ID } from "./ids.js";
 import { namesOf, roomCalled, thingCalled, thingsMeant, thingsOf, type ThingsMeant } from "./meant.js";
 import type { HomeThings, ThingEnd } from "./owner.js";
-import { stateWords, toldOf } from "./said.js";
+import { saidOfThing, stateWords, toldOf } from "./said.js";
 
 /**
  * What a call of `home.things` or `home.set` means, who may have it done, and what is told of it: the same for a model's
  * call (`tools.ts`) and for a plain sentence that no model reads (`quick.ts`).
  */
 
-const RoomSchema = z.string().trim().min(1).max(64);
-
 export const ThingsSchema = z.strictObject({
-  room: RoomSchema.optional().describe(`One room, as the person said it. Left out: the whole home`),
+  room: AskedNameSchema.describe(`One room, as the person said it. Left out: the whole home`),
   kind: z.enum(THING_KINDS).optional(),
-  thing: z.string().trim().min(1).max(64).optional().describe("One thing, by its name"),
+  thing: AskedNameSchema.describe("One thing, by its name"),
 });
 
 export const SetSchema = z.strictObject({
-  room: RoomSchema.optional().describe(
+  room: AskedNameSchema.describe(
     `The room, as the person said it: "living room". Left out, it is the room this device stands in. "${EVERY_ROOM}": the whole home, only if they said so`,
   ),
   kind: z.enum(["light", "plug", "switch"]).optional().describe("Which things of the room. Left out: its lights"),
-  thing: z.string().trim().min(1).max(64).optional().describe('One thing by its name, as home.things says it: "floor lamp"'),
+  thing: AskedNameSchema.describe('One thing by its name, as home.things says it: "floor lamp"'),
   trait: z.enum(SET_TRAITS).optional().describe("onOff; level, how bright; colorTemp, how warm a white; color"),
   value: z
     .union([z.boolean(), z.number(), z.string().max(32), z.strictObject({ hue: z.number(), saturation: z.number() })])
@@ -72,8 +70,8 @@ export interface ThingsAsking {
 }
 
 export const PowerSchema = z.strictObject({
-  room: RoomSchema.optional().describe("One room, as the person said it. Left out: the whole home, by room"),
-  thing: z.string().trim().min(1).max(64).optional().describe('One thing by its name, as home.things says it: "washing machine"'),
+  room: AskedNameSchema.describe("One room, as the person said it. Left out: the whole home, by room"),
+  thing: AskedNameSchema.describe('One thing by its name, as home.things says it: "washing machine"'),
 });
 
 /** A home of more is told by the room. */
@@ -104,7 +102,7 @@ export function meantBy(
 ): ThingsMeant | { readonly wrong: string } {
   const parsed = SetSchema.safeParse(input);
   if (!parsed.success) return { wrong: zodIssues(parsed.error, "input").join("; ") };
-  const { trait, value, undo, ...of } = parsed.data;
+  const { trait, value, undo, ...of } = namesAsked(parsed.data);
   const isAlone = [trait, value, ...Object.values(of)].every((one) => one === undefined);
   if (undo === true ? !isAlone : trait === undefined || value === undefined) return { wrong: "give trait and value, or undo alone" };
   if (undo === true)
@@ -217,6 +215,9 @@ export function toldThings(
   return { told, of: [...byRoom.values()].flat() };
 }
 
+const said = (trait: "power" | "energy", value: number | undefined): number | undefined =>
+  value === undefined ? undefined : saidOfThing(trait, value);
+
 /** So many are named of a whole home: those that draw most, and those that drew most today. */
 const MOST_NAMED = 5;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
@@ -224,8 +225,16 @@ const toldSum = (
   { watts, today, usual, days, isLearning, isWorkedOut, unremembered }: PowerSum,
   isShort = false,
 ): Record<string, unknown> => ({
-  ...definedOnly({ wattsNow: watts, todayKWh: today, usuallyByThisTimeKWh: usual }),
-  ...(days.length === 0 ? {} : { last7DaysKWh: Math.round(days.reduce((sum, { kWh }) => sum + (kWh ?? 0), 0) * 100) / 100 }),
+  // Each as a page says it, so that an answer and what stands under it say one figure.
+  ...definedOnly({ wattsNow: said("power", watts), todayKWh: said("energy", today), usuallyByThisTimeKWh: said("energy", usual) }),
+  ...(days.length === 0
+    ? {}
+    : {
+        last7DaysKWh: saidOfThing(
+          "energy",
+          days.reduce((sum, { kWh }) => sum + (kWh ?? 0), 0),
+        ),
+      }),
   ...(isShort || days.length === 0
     ? {}
     : {

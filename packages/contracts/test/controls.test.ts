@@ -9,6 +9,9 @@ import {
   CONTROL_COLOURS,
   CONTROL_KINDS,
   CONTROL_RULES,
+  CatalogueSchema,
+  ControlNowSchema,
+  controlNote,
   controlOf,
   ControlRuleSchema,
   controlTitle,
@@ -18,12 +21,15 @@ import {
   figureWords,
   namedColour,
   requestOf,
+  saidNow,
   settingView,
   sliderStep,
   thingEntry,
   valueWords,
   viewOf,
   viewsOf,
+  whiteTone,
+  wordedEntry,
   type Capability,
   type CatalogueEntry,
   type ControlView,
@@ -400,8 +406,27 @@ describe("the words of a control", () => {
     expect(en(view({ kind: "reading", type: "integer", unit: "By" }), 183_000)).toBe("179\u00a0kB");
     expect(en(view({ kind: "choice", type: "choice", values: ["pine", "citrus"] }), "pine")).toBe("pine");
     expect(en(view({ kind: "colour", type: "colour" }), { hue: 120, saturation: 80 })).toBe("hue 120°, 80%");
+    // One of the colours that people name is said by its name.
+    expect(en(view({ kind: "colour", type: "colour" }), { hue: 235, saturation: 100 })).toBe("Blue");
+    expect(valueWords(WORDS.bg, "bg", view({ kind: "colour", type: "colour" }), { hue: 0, saturation: 100 })).toBe("Червено");
+    // What a meter says to three places is said no finer than a person reads it.
+    expect(en(view({ kind: "reading", type: "number", unit: "W" }), 2_000.4)).toBe("2,000\u00a0W");
+    // A plug's meter is read to a watt's tenth, as an answer about it says it; a board's own reading in watts as it came.
+    const [, meter] = things;
+    expect(en(viewNamed(meter, "read", "power"), 12.34)).toBe("12.3\u00a0W");
+    expect(en(view({ kind: "reading", type: "number", unit: "W" }, "power"), 12.34)).toBe("12.34\u00a0W");
     expect(en(view({ kind: "reading", type: "number", unit: "Cel" }), undefined)).toBe("not known");
     expect(en(view({ kind: "reading", type: "number" }), Number.NaN)).toBe("not known");
+  });
+
+  it("say how warm a white light is in a word, with its figure", () => {
+    const white = view({ kind: "level", type: "integer", unit: "K", min: 2_200, max: 6_500 });
+    expect(valueWords(WORDS.en, "en", white, 3_330)).toBe("Warm · 3,330\u00a0K");
+    expect(valueWords(WORDS.en, "en", white, 4_000)).toBe("Neutral · 4,000\u00a0K");
+    expect(valueWords(WORDS.bg, "bg", white, 6_500)).toBe("Студено · 6500\u00a0K");
+    expect([whiteTone(3_499), whiteTone(3_500), whiteTone(4_999), whiteTone(5_000)]).toEqual(["warm", "neutral", "neutral", "cool"]);
+    // A reading in kelvin is a figure: only what is set between a least and a most is a white's tone.
+    expect(valueWords(WORDS.en, "en", view({ kind: "reading", type: "number", unit: "K" }), 300)).toBe("300\u00a0K");
   });
 
   it("say a yes or no by what is watched, and plainly of anything else", () => {
@@ -428,6 +453,136 @@ describe("the words of a control", () => {
     expect(controlTitle(WORDS.bg, "bg", view({ kind: "level" }, "level", "matter:home/1"))).toBe("Яркост");
   });
 
+  it("are the owner's for whoever looks: what an entry and each control is called, why one is held, and what stands in its head", () => {
+    const [bulb, plug] = things;
+    if (bulb === undefined || plug === undefined) throw new Error("no bulb or no plug");
+    const held = {
+      ...bulb,
+      views: viewsOf(bulb).map((one) => (one.ref.name === "level" ? { ...one, cannot: { why: "admin" as const } } : one)),
+    };
+    const worded = wordedEntry(WORDS.en, "en", held);
+    expect(worded.label).toBe("Floor lamp");
+    expect(worded.views.map(({ label, head }) => [label, head])).toEqual([
+      ["Switch", "switch"],
+      ["Brightness", "amount"],
+      ["White tone", undefined],
+      ["Colour", undefined],
+    ]);
+    expect(worded.views[1]?.cannot).toEqual({ why: "admin", says: "Only an admin changes it" });
+    // A colour offers the ones that people name, each by its word.
+    expect(worded.views[3]?.colours?.slice(0, 2)).toEqual([
+      { id: "red", label: "Red", hue: 0, saturation: 100 },
+      { id: "orange", label: "Orange", hue: 30, saturation: 100 },
+    ]);
+    expect(worded.views.slice(0, 3).every(({ colours }) => colours === undefined)).toBe(true);
+    const bulgarian = wordedEntry(WORDS.bg, "bg", held);
+    expect(bulgarian.views.map(({ label }) => label)).toEqual(["Ключ", "Яркост", "Тон на бялото", "Цвят"]);
+    expect(bulgarian.views[3]?.colours?.[0]?.label).toBe("Червено");
+    // A strip's outlets are each a row: none of them is the strip's own switch, also where one alone is looked at.
+    const [outlet] = viewsOf(plug);
+    if (outlet === undefined) throw new Error("no switch");
+    const outlets = ["1", "2"].map((part) => ({ ...outlet, ref: { ...outlet.ref, part } }));
+    const whole = {
+      ...plug,
+      capabilities: outlets.map(({ ref }) => ({ ...plug.capabilities[0], sort: ref.sort, name: ref.name, part: ref.part })),
+    } as typeof plug;
+    const strip = wordedEntry(WORDS.en, "en", { ...whole, views: outlets });
+    expect(strip.views.map(({ head }) => head)).toEqual([undefined, undefined]);
+    const one = { ...whole, capabilities: whole.capabilities.slice(0, 1), views: outlets.slice(0, 1) };
+    expect(wordedEntry(WORDS.en, "en", one, whole).views.map(({ head }) => head)).toEqual([undefined]);
+    // A plug with one switch has it in its head, and all of a room's lights are switched and dimmed as one.
+    expect(wordedEntry(WORDS.en, "en", { ...plug, views: [...viewsOf(plug)] }).views[0]?.head).toBe("switch");
+    const room = wordedEntry(WORDS.en, "en", {
+      ...bulb,
+      id: "group:kitchen:light",
+      is: "group",
+      name: undefined,
+      room: "Kitchen",
+      views: [...viewsOf(bulb)],
+    });
+    expect([room.label, ...room.views.slice(0, 2).map(({ head }) => head)]).toEqual(["All lights, Kitchen", "switch", "amount"]);
+    // A board's own switch of that name is a row like its other settings.
+    const board = view({ kind: "toggle", type: "boolean" }, "onOff");
+    expect(wordedEntry(WORDS.en, "en", { ...bulb, id: board.ref.entry, is: "device", views: [board] }).views[0]?.head).toBeUndefined();
+    // What it sends is what the schema of a look takes, with the language and the zone that it is written in.
+    expect(CatalogueSchema.safeParse({ entries: [worded, strip], written: { locale: "en", zone: "Europe/Sofia" } }).success).toBe(true);
+    expect(CatalogueSchema.safeParse({ entries: [], written: { locale: "xx", zone: "UTC" } }).success).toBe(false);
+  });
+
+  it("say in one line what else there is to know of how it is now", () => {
+    const note = (one: ControlView | undefined, now: Parameters<typeof controlNote>[3]): string | undefined =>
+      controlNote(WORDS.en, "en", one, now);
+    const level = view({ kind: "level", type: "integer", unit: "%", min: 1, max: 100 });
+    const door = view({ kind: "state", type: "boolean", of: "door" });
+    const reading = view({ kind: "reading", type: "number", unit: "Cel" });
+    expect(note(level, { value: 40 })).toBeUndefined();
+    // What was chosen and is not in force: still to come while the device has not answered, and no more once it has.
+    expect(note(level, { value: 40, wanted: 70, waits: true })).toBe("In force: 40%. Chosen: 70%, once the device takes it.");
+    expect(note(level, { wanted: 70, waits: true })).toBe("The device has not said yet what is in force. Chosen: 70%, once it takes it.");
+    expect(note(level, { value: 40, wanted: 70 })).toBe("In force: 40%. Chosen: 70%.");
+    expect(note(level, { wanted: 70 })).toBe("The device has not said yet what is in force. Chosen: 70%.");
+    expect(note(level, { value: 70, wanted: 70 })).toBeUndefined();
+    // Two colours of one hue and strength are one, though each is an object of its own.
+    const colour = view({ kind: "colour", type: "colour" }, "color", "matter:home/1");
+    expect(note(colour, { value: { hue: 0, saturation: 100 }, wanted: { hue: 0, saturation: 100 }, waits: true })).toBeUndefined();
+    expect(note(colour, { value: { hue: 0, saturation: 100 }, wanted: { hue: 235, saturation: 100 }, waits: true })).toBe(
+      "In force: Red. Chosen: Blue, once the device takes it.",
+    );
+    expect(note(reading, { value: 12.5, stale: true, ageMs: 10_800_000 })).toBe("3 hours ago");
+    expect(note(reading, { value: 12.5, stale: true })).toBeUndefined();
+    expect(note(reading, { value: 12.5, ageMs: 60_000 })).toBeUndefined();
+    expect(note(door, { value: true, sinceMs: 1_500_000 })).toBe("for 25 minutes");
+    // A figure is not so since some moment, and a state that nobody has said is not so for any time.
+    expect(note(reading, { value: 3, sinceMs: 1_500_000 })).toBeUndefined();
+    expect(note(door, { sinceMs: 1_500_000 })).toBeUndefined();
+    // Why it is not told comes before all else, and is said of what is in the home no more, which has no view.
+    expect(note(door, { untold: "admin", sinceMs: 5 })).toBe("Only an admin is told how it is");
+    expect(note(undefined, { untold: "gone" })).toBe("It is not in the home any more");
+    expect(controlNote(WORDS.bg, "bg", level, { value: 40, wanted: 70, waits: true })).toBe(
+      "В сила: 40%. Избрано: 70%, щом устройството го приеме.",
+    );
+    expect(controlNote(WORDS.bg, "bg", level, { value: 40, wanted: 70 })).toBe("В сила: 40%. Избрано: 70%.");
+  });
+
+  it("say how one is now in the owner's words: its value, the line under it, and why its entry does not answer", () => {
+    const now = (one: ControlView | undefined, told: Parameters<typeof saidNow>[3]) => saidNow(WORDS.en, "en", one, told);
+    const toggle = view({ kind: "toggle", type: "boolean" });
+    expect(now(toggle, { value: true, state: "there" })).toEqual({ value: true, state: "there", said: "on" });
+    expect(now(toggle, { value: false, state: "away", stale: true })).toEqual({
+      value: false,
+      state: "away",
+      stale: true,
+      said: "off",
+      reach: "Does not answer. Is it switched off at the wall?",
+    });
+    // Nobody has said it: that is said, and a slider has nowhere to stand.
+    expect(now(view({ kind: "level", type: "integer", min: 0, max: 10 }), {})).toEqual({ said: "not known" });
+    // What is not told has no value in words, and what a device does has none to say.
+    expect(now(view({ kind: "state", type: "boolean", of: "presence" }), { untold: "nobody" })).toEqual({
+      untold: "nobody",
+      note: "It is shown on no page",
+    });
+    expect(now(view({ kind: "command" }), {})).toEqual({});
+    expect(now(undefined, { untold: "gone" })).toEqual({ untold: "gone", note: "It is not in the home any more" });
+    // Words that it came with are of how it was: none of them outlives what is said now.
+    const level = view({ kind: "level", type: "integer", unit: "%", min: 1, max: 100 });
+    const waited = now(level, { value: 40, wanted: 70, waits: true, state: "down" });
+    expect(waited).toMatchObject({
+      said: "40%",
+      note: "In force: 40%. Chosen: 70%, once the device takes it.",
+      reach: "Cannot be reached now",
+    });
+    expect(now(level, { ...waited, value: 70, wanted: 70, waits: undefined, state: "there" })).toEqual({
+      value: 70,
+      wanted: 70,
+      waits: undefined,
+      state: "there",
+      said: "70%",
+    });
+    for (const one of [now(toggle, { value: true, state: "down" }), now(undefined, { untold: "gone" })])
+      expect(ControlNowSchema.safeParse(one).success).toBe(true);
+  });
+
   it("say the controls of one entry in a line", () => {
     const [bulb, , door] = things;
     const en = (name: string | undefined, shown: Parameters<typeof controlWords>[3], values = true): string =>
@@ -437,6 +592,11 @@ describe("the words of a control", () => {
       { view: viewNamed(bulb, "set", "level"), value: 40 },
     ];
     expect(en("Floor lamp", lamp)).toBe("Floor lamp: on, 40%");
+    // A white's tone and a colour's name stand in a line as its other words do: small, and with no dot, which parts two things.
+    const tone = { view: viewNamed(bulb, "set", "colorTemp"), value: 3_330 };
+    const colour = { view: viewNamed(bulb, "set", "color"), value: { hue: 0, saturation: 100 } };
+    expect(en("Floor lamp", [...lamp, tone, colour])).toBe("Floor lamp: on, 40%, warm 3,330\u00a0K, red");
+    expect(controlWords(WORDS.bg, "bg", "Лампа", [tone, colour])).toBe("Лампа: топло 3330\u00a0K, червено");
     expect(en("Floor lamp", lamp, false)).toBe("Floor lamp: switch, brightness");
     expect(controlWords(WORDS.bg, "bg", "Лампа", lamp)).toBe("Лампа: включено, 40%");
     const air = [
