@@ -44,7 +44,7 @@ const DAY_BEAT_MS = 60_000;
  * What was read so far, by `refKey`, and why the last read failed where it did: what was read before it stands. `dayError`
  * is why the days alone could not be read, where all else was.
  */
-export interface HomeShownNow {
+interface HomeShownNow {
   readonly seen: ReadonlyMap<string, ShownSeen>;
   readonly error?: string;
   readonly dayError?: string;
@@ -220,5 +220,3 @@ export function createHomeShown(
     },
   };
 }
-
-export { HomeShownContext } from "./home-shown-context.js";
