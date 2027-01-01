@@ -264,7 +264,8 @@ tavi home off strip --part 2            # the second outlet alone
 ```
 
 A page draws each of these as a control of one of eight kinds (a reading, a state, a switch, a
-figure, a slider, a choice, a colour, a button), chosen from the form of the value alone. It asks
+figure, a slider, a choice, a colour, and something a device does, which is asked for in a chat and
+has no button), chosen from the form of the value alone. It asks
 the owner how each is now and sets it with the same request ([IPC.md](IPC.md)), which tells and
 does for whoever asks what the home's own pages tell and do for them, and nothing more.
 

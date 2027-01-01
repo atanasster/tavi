@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import type { Setting } from "../hooks/use-setting.js";
 import { useResetOnChange } from "../hooks/use-reset-on-change.js";
@@ -178,6 +178,41 @@ export function ChoiceRow({
           >
             {children}
           </Select>
+        </span>
+      )}
+    </Row>
+  );
+}
+
+/** One of a few that are told apart by their colour: each is pressed, and the one that is so now says it. */
+export function SwatchRow({
+  setting,
+  swatches,
+  disabled = false,
+  ...words
+}: Words & {
+  readonly setting: Setting<string>;
+  /** Each with what it is called, and the colour that it is drawn in. */
+  readonly swatches: readonly { readonly id: string; readonly label: string; readonly colour: string }[];
+  readonly disabled?: boolean;
+}) {
+  return (
+    <Row {...words} saved={setting.saved} error={setting.error}>
+      {(ids) => (
+        <span className="setting-control setting-swatches" role="group" aria-labelledby={ids.label} aria-describedby={ids.described}>
+          {swatches.map(({ id, label, colour }) => (
+            <Button
+              key={id}
+              variant="bare"
+              className="swatch"
+              style={{ "--swatch": colour } as CSSProperties}
+              aria-label={label}
+              aria-pressed={setting.value === id}
+              title={label}
+              disabled={disabled}
+              onClick={() => setting.set(id)}
+            />
+          ))}
         </span>
       )}
     </Row>

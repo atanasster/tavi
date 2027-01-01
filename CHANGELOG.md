@@ -17,6 +17,14 @@ change behaviour or stored data.
 - **New** is one button, with a menu: a chat, a chat with a purpose, a private chat, a side chat of the one on screen, a device. **New chat**
   now always begins a chat of its own.
 - On a phone the list has the whole page and folds when you choose something, and Back closes what covers the chat.
+- **On the web, what a home's pages show and set is drawn from one list of controls.** A light's switch and brightness, a
+  room's lights, a device's settings and its readings each get the control that the form of their value calls for, so a
+  setting of a kind of device that nobody wrote a page for looks like any other. A strip has a switch for each outlet. Any
+  number with a least and a most that is no length of time is a slider: of Tavi's own devices that changes two settings
+  that were typed, how far a screen is turned (`turned`, 0 to 270° in steps of 90) and a temperature sensor's correction
+  (`temperature_offset`, -10 to 10 °C). A value that nobody has said yet is still typed. Under a switch that is an admin's,
+  a member reads **Only an admin changes it**.
+- Switches on the web have small corners, like every other control.
 - `/chats` in the terminal shows the same parts as the web page.
 - An owner serves up to 64 devices at once, where it was 16.
 - **A chat on a local model starts sooner and fits a 16K context.** `tools.profile` has a new default, `auto`: on a local model a

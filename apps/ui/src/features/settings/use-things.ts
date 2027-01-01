@@ -5,12 +5,16 @@ import { LIVE_POLL_MS, usePoll } from "../../hooks/use-poll.js";
 import { ask, type AskOptions, type Outcome } from "../../lib/ipc.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
+import { useHomeControls } from "./use-home-controls.js";
 
 /** One request about the home's lights and plugs, sent; an admin who signed in a while ago gives their password for it first. */
 export type AskThings = <T>(payload: ThingsPayload, options?: AskOptions) => Promise<Outcome<T>>;
 
-/** The home's lights, plugs, switches and meters, read again as they change, and whether one is being added now. */
-export function useThings() {
+/**
+ * The home's lights, plugs, switches and meters, read again as they change, with the controls of each, and whether one is
+ * being added now. `withControls` is false for a page that switches nothing: it asks for none.
+ */
+export function useThings({ withControls = true }: { readonly withControls?: boolean } = {}) {
   const { client } = useWorkspace();
   const admin = useAdmin();
   const { askProven, dialog } = useProven();
@@ -29,14 +33,29 @@ export function useThings() {
     // Only an admin adds anything.
     { serial: true, enabled: admin },
   );
+  const home = useHomeControls(withControls);
+  const waits = withControls && !home.isRead;
   const look = (): void => {
     reload();
     adding.reload();
+    home.reload();
   };
   usePoll(look, LIVE_POLL_MS);
   const askThings: AskThings = async <T>(payload: ThingsPayload, options?: AskOptions) =>
     await askProven((password) => ask<T>(client, "things", password === undefined ? payload : { ...payload, password }, options));
-  return { list: data, error, loading, look, replace, isAdding: adding.data?.how === "going", askThings, dialog };
+  return {
+    // A list that is drawn before its controls are read is one without switches: the page waits for both, and says which of
+    // the two could not be read.
+    list: waits ? undefined : data,
+    controls: home.controls,
+    error: error ?? home.error,
+    loading: loading || (waits && home.error === undefined),
+    look,
+    replace,
+    isAdding: adding.data?.how === "going",
+    askThings,
+    dialog,
+  };
 }
 
 /** A thing that does not answer is waited for before it is let go of untold. */

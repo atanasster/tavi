@@ -1,37 +1,31 @@
 import { useState } from "react";
 
 import {
-  aimedAt,
-  brightnessOf,
-  careOf,
-  canSwitch,
-  deafIn,
+  controlTitle,
   isListToCheck,
   isMetered,
-  isOnNow,
   thingLines,
   thingsByRoom,
   titleOfThing,
-  wattsOf,
+  valueWords,
   wattsSaid,
   type DeviceTakers,
   type ThingLine,
   type ThingsList,
-  type ThingsPayload,
-  type ThingsSet,
 } from "@tavi/contracts";
 
-import { useSetting } from "../../hooks/use-setting.js";
 import { translateCore, useLocale, useT } from "../../lib/i18n.js";
-import type { Outcome } from "../../lib/ipc.js";
+import { Control } from "../../ui/controls/Control.js";
+import { isRefused, whyNotWords } from "../../ui/controls/words.js";
 import { LoadState, Notice } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
-import { ActionRow, SwitchRow } from "../../ui/SettingRow.js";
+import { ActionRow } from "../../ui/SettingRow.js";
 import { lazyModule } from "../../ui/lazy-module.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
 import { useAdmin, usePerson } from "../shell/Workspace.js";
 import { HomePower } from "./HomePower.js";
-import { useThings, type AskThings } from "./use-things.js";
+import { viewNamed, viewsOfLine, wattsNow, type HomeControls } from "./use-home-controls.js";
+import { useThings } from "./use-things.js";
 
 const addThing = lazyModule(() => import("./AddThing.js").then((module) => module.AddThing));
 const oneThing = lazyModule(() => import("./OneThing.js").then((module) => module.OneThing));
@@ -56,7 +50,7 @@ export function HomeThings({
   readonly takers?: DeviceTakers | undefined;
 }) {
   const t = useT();
-  const { list, error, loading, look, replace, isAdding, askThings, dialog } = useThings();
+  const { list, controls, error, loading, look, replace, isAdding, askThings, dialog } = useThings();
   const [open, setOpen] = useState<Open>();
   const close = (): void => {
     setOpen(undefined);
@@ -155,7 +149,7 @@ export function HomeThings({
           ))
         )}
       </SettingGroup>
-      <RoomsOfThings list={list} askThings={askThings} look={look} onOpen={(id) => setOpen({ what: "one", id })} />
+      <RoomsOfThings list={list} controls={controls} onOpen={(id) => setOpen({ what: "one", id })} />
       {open?.what === "whose" && takers !== undefined && list !== undefined ? (
         <ViewBoundary resetKey="whose-rooms" what="panel" onRetry={whoseRooms.retry}>
           <whoseRooms.Route rooms={list.rooms} takers={takers} askThings={askThings} onList={replace} onClose={close} />
@@ -177,6 +171,7 @@ export function HomeThings({
           <oneThing.Route
             line={line}
             list={list}
+            controls={controls}
             askThings={askThings}
             onList={replace}
             onGone={(note) => {
@@ -196,13 +191,11 @@ export function HomeThings({
 /** The rooms with what is in each, a switch a line. */
 export function RoomsOfThings({
   list,
-  askThings,
-  look,
+  controls,
   onOpen,
 }: {
   readonly list: ThingsList | undefined;
-  readonly askThings: AskThings;
-  readonly look: () => void;
+  readonly controls: HomeControls;
   readonly onOpen: (id: string) => void;
 }) {
   const t = useT();
@@ -213,101 +206,101 @@ export function RoomsOfThings({
       whose === undefined ? undefined : whose.id === me ? t("settings.things.roomMine") : t("settings.things.roomOf", { name: whose.name });
     return (
       <SettingGroup key={room ?? ""} title={room ?? translateCore("things.list.noRoom")} about={about} list>
-        <RoomLights room={room} lines={lines} askThings={askThings} look={look} />
+        <RoomLights room={room} lines={lines} controls={controls} />
         {lines.map((one) => (
-          <ThingRow key={one.first.id} line={one} askThings={askThings} look={look} onOpen={() => onOpen(one.first.id)} />
+          <ThingRow key={one.first.id} line={one} controls={controls} onOpen={() => onOpen(one.first.id)} />
         ))}
       </SettingGroup>
     );
   });
 }
 
-/** Switches what `payload` names, and says what is wrong where one of them did not do it. */
-async function switched(
-  askThings: AskThings,
-  payload: Omit<Extract<ThingsPayload, { readonly action: "set" }>, "action">,
-): Promise<Outcome<unknown>> {
-  const answer = await askThings<ThingsSet>({ action: "set", ...payload });
-  if (!answer.ok) return answer;
-  const deaf = deafIn(answer.value, translateCore);
-  return deaf === undefined ? answer : { ok: false, message: deaf };
-}
+const idsOf = ({ all }: ThingLine): readonly string[] => all.map(({ id }) => id);
+/** What switches a line on and off: each of them where several switch by themselves, as the outlets of a strip do. */
+const switchesOf = (controls: HomeControls, line: ThingLine) =>
+  viewsOfLine(controls, idsOf(line), "onOff").filter(({ view }) => view.kind === "toggle");
 
 /** A switch over all the lights of a room, where it has several. */
 function RoomLights({
   room,
   lines,
-  askThings,
-  look,
+  controls,
 }: {
   readonly room: string | undefined;
   readonly lines: readonly ThingLine[];
-  readonly askThings: AskThings;
-  readonly look: () => void;
+  readonly controls: HomeControls;
 }) {
-  const lights = lines.filter((line) => line.first.kind === "light" && canSwitch(line));
-  const setting = useSetting(lights.some(isOnNow), async (on) => {
-    const answer = await switched(askThings, { ...(room === undefined ? {} : { room }), kind: "light", trait: "onOff", value: on });
-    look();
-    return answer;
-  });
-  if (room === undefined || lights.length < 2) return null;
+  const lights = lines.filter((line) => line.first.kind === "light" && switchesOf(controls, line).length > 0);
+  const view = room === undefined ? undefined : viewNamed(controls.ofRoom(room, "light"), "onOff");
+  if (room === undefined || view === undefined || lights.length < 2) return null;
   return (
-    <SwitchRow
+    <Control
+      view={view}
+      now={controls.now(view.ref)}
+      set={async (value) => await controls.set(view.ref, value)}
       label={translateCore("things.list.allLights")}
       name={`${translateCore("things.list.allLights")}: ${room}`}
-      setting={setting}
-      {...(setting.saving ? { state: translateCore("things.list.sending") } : {})}
+      sending={translateCore("things.list.sending")}
     />
   );
 }
 
-function ThingRow({
-  line,
-  askThings,
-  look,
-  onOpen,
-}: {
-  readonly line: ThingLine;
-  readonly askThings: AskThings;
-  readonly look: () => void;
-  readonly onOpen: () => void;
-}) {
-  const t = useT();
+function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readonly controls: HomeControls; readonly onOpen: () => void }) {
   const locale = useLocale();
   const admin = useAdmin();
   const { first, all } = line;
-  const setting = useSetting(isOnNow(line), async (on) => {
-    const answer = await switched(askThings, { ...aimedAt(line), trait: "onOff", value: on });
-    look();
-    return answer;
-  });
+  const switches = switchesOf(controls, line);
+  const toggle = switches[0]?.view;
+  const level = viewsOfLine(controls, idsOf(line), "level")[0]?.view;
+  const isOn = switches.some(({ view }) => controls.now(view.ref)?.value === true);
   const title = titleOfThing(first, translateCore);
   const isThere = all.some(({ state }) => state === "there");
-  const [brightness, watts] = [brightnessOf(line), wattsOf(line)];
-  const help = isThere
+  const brightness = level === undefined ? undefined : controls.now(level.ref)?.value;
+  const watts = wattsNow(controls, all);
+  const about = isThere
     ? [
-        ...(canSwitch(line) ? [translateCore(setting.value ? "things.list.on" : "things.list.off")] : []),
+        ...(toggle === undefined ? [] : [translateCore(isOn ? "things.list.on" : "things.list.off")]),
         ...(first.kind === "sensor" ? [translateCore("things.kind.sensor")] : []),
-        ...(setting.value && brightness !== undefined ? [`${String(brightness)}%`] : []),
+        ...(isOn && level !== undefined && brightness !== undefined ? [valueWords(translateCore, locale, level, brightness)] : []),
         ...(all.length > 1 ? [translateCore("things.list.several", { count: all.length })] : []),
       ].join(" · ")
     : translateCore(first.state === "there" ? "things.state.away" : `things.state.${first.state}`);
   // A member dims what they switch, and all else there is to one is an admin's.
-  const isAdmins = !admin && all.some((one) => careOf(one, "onOff", !isOnNow(line)) !== "free");
+  const isAdmins = toggle !== undefined && isRefused(toggle, !isOn);
   const more =
     !admin && (isAdmins || brightness === undefined)
       ? []
       : [{ label: translateCore("things.list.open", { name: title }), onSelect: onOpen }];
-  const state = setting.saving ? translateCore("things.list.sending") : watts === undefined ? undefined : wattsSaid(watts, locale);
-  if (!canSwitch(line)) return <ActionRow label={title} help={help} deeds={[]} more={more} {...(state === undefined ? {} : { state })} />;
+  const state = watts === undefined ? undefined : wattsSaid(watts, locale);
+  if (toggle === undefined || switches.length > 1) {
+    return (
+      <>
+        <ActionRow label={title} help={about} deeds={[]} more={more} {...(state === undefined ? {} : { state })} />
+        {/* Several that switch by themselves: each has its switch, under what they are together. */}
+        {switches.map(({ view, which = "" }) => (
+          <Control
+            key={`${view.ref.entry} ${which}`}
+            view={view}
+            now={controls.now(view.ref)}
+            set={async (value) => await controls.set(view.ref, value)}
+            label={`${title}: ${controlTitle(translateCore, locale, view)} ${which}`.trim()}
+            isOut={!isThere}
+            sending={translateCore("things.list.sending")}
+          />
+        ))}
+      </>
+    );
+  }
   return (
-    <SwitchRow
+    <Control
+      view={toggle}
+      now={controls.now(toggle.ref)}
+      set={async (value) => await controls.set(toggle.ref, value)}
       label={title}
-      help={isAdmins ? `${help} · ${t("settings.things.adminsAlone")}` : help}
-      setting={setting}
-      isOut={!isThere || isAdmins}
+      help={isAdmins ? `${about} · ${whyNotWords(toggle) ?? ""}` : about}
+      isOut={!isThere}
       more={more}
+      sending={translateCore("things.list.sending")}
       {...(state === undefined ? {} : { state })}
     />
   );

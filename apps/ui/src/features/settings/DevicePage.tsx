@@ -164,7 +164,7 @@ function Main(props: Props) {
         give={give}
       />
       {asking}
-      <DeviceNow reports={device.reports} watches={watched.watches} isAway={watched.isAway} />
+      <DeviceNow device={id} reports={device.reports} watches={watched.watches} isAway={watched.isAway} />
       {device.hasFaults === undefined ? null : (
         <DeviceFaults device={device} save={async (next) => await change({ action: "away", id, ...next })} />
       )}

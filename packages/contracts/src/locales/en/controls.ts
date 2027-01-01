@@ -39,4 +39,29 @@ export const controls = {
   // One thing with how it is, and a value under what it is called.
   "control.line": "{name}: {values}",
   "control.named": "{title} {value}",
+  // Why whoever looks may not set something, and why they are not told how it is.
+  "control.cannot.admin": "Only an admin changes it",
+  "control.cannot.device": "It is changed at the device alone",
+  "control.cannot.unapproved": "Its new firmware makes something else of it: look at that and approve it first",
+  "control.cannot.chat": "Ask for it in a chat",
+  "control.untold.admin": "Only an admin is told how it is",
+  "control.untold.nobody": "It is shown on no page",
+  "control.untold.gone": "It is not in the home any more",
+  // How old what is shown is, and for how long it has been so.
+  "control.old": "{age} ago, which is too long ago to go by",
+  "control.since": "for {age}",
+  // A figure that is typed, and a length of time that is none of the usual ones.
+  "control.range": "From {min} to {max}",
+  "control.rangeIn": "From {min} to {max} {unit}",
+  "control.another": "Another…",
+  "control.anotherValue": "Another value",
+  // The colours that people name.
+  "control.colour.red": "Red",
+  "control.colour.orange": "Orange",
+  "control.colour.yellow": "Yellow",
+  "control.colour.green": "Green",
+  "control.colour.turquoise": "Turquoise",
+  "control.colour.blue": "Blue",
+  "control.colour.purple": "Purple",
+  "control.colour.pink": "Pink",
 } as const;

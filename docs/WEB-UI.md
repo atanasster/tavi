@@ -235,7 +235,8 @@ for you come first.
   is ([Connect Home Assistant](use-cases/run-and-maintain/connect-home-assistant.md)); **Check the list** has all that
   waits for a room, where that is several. **Other names of your rooms** are what else you call a room.
   Below, each room has its lights and plugs with a switch, how bright they are and what they draw, and
-  **All lights** where there are several. A line's menu opens one: its name, its room, what is
+  **All lights** where there are several; a strip has a switch for each outlet. A switch that is not yours to
+  press stands still and says why. A line's menu opens one: its name, its room, what is
   plugged in, **Blink it**, **Replace it with a new one** and **Remove**; and of one that measures, what
   it used today and in seven days, and **Remember what it uses**
   ([HOME.md](HOME.md#what-it-draws)). **Power**, under the rooms, says it of the whole home and by room.
@@ -307,7 +308,9 @@ you. The line opens the device's own page, which has an address of its own (`/se
   another device ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)); what its maker suggests is listed to
   fill the form in.
 - **All its settings** has every setting of the device: the value it says is in force, what was wanted where that is
-  another, and a control to change it, also while the device is away. You can pin a value, so that it comes back when
+  another, and a control to change it, also while the device is away: a switch, a slider for a number with a least and
+  a most, a choice among its words or among the usual lengths of time, and a field to type any other number, or one
+  that nobody has said yet. You can pin a value, so that it comes back when
   it is changed at the device, and say who may change it. What keeps somebody safe or unseen is only shown
   ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)).
 - **About this device** has what it is in your own words, kept beside its maker's sentence, its

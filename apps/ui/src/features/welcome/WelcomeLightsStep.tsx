@@ -15,7 +15,7 @@ const addThing = lazyModule(() => import("../settings/AddThing.js").then((module
 /** The home's lights and plugs, added one after the other by the same window that Home devices has. */
 export function LightsStep({ onDone }: StepProps) {
   const t = useT();
-  const { list, error, look, replace, askThings, dialog } = useThings();
+  const { list, error, look, replace, askThings, dialog } = useThings({ withControls: false });
   const [isAdding, setAdding] = useState(false);
   if (list === undefined) return <Pending error={error} reload={look} status />;
   const placed = thingLines(list.things.filter(({ isNew }) => isNew !== true));

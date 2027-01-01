@@ -1,18 +1,17 @@
 import {
   capabilityAt,
+  caredCannot,
   catalogueOf,
   deviceEntryId,
   deviceOfSensor,
   heldView,
-  isDeviceEntry,
   isHousehold,
-  isSetFromAfar,
   isThingTrait,
   lookedAt,
+  requestOf,
+  settingCannot,
   viewOf,
   type Capability,
-  type CapabilityRef,
-  type CapabilityValue,
   type Catalogue,
   type CatalogueDone,
   type CatalogueEntry,
@@ -142,22 +141,10 @@ function sourcesOf({ asker, things, ask, clocks, sensed }: CatalogueCommandDepen
   };
 }
 
-/**
- * Why whoever asks may not set a thing's trait, by what its own request asks an admin for (`adminsAlone`): something that
- * somebody is asked about. Of a switch, one way where only that way is.
- */
-function heldThing({ name, care = "free", careOff = care }: Capability): ControlView["cannot"] {
-  const [on, off] = [care !== "free", careOff !== "free"];
-  if (name !== "onOff" || on === off) return on ? { why: "admin" } : undefined;
-  return { why: "admin", only: on ? "on" : "off" };
-}
-
-/** Why a device's setting cannot be set from a page: it is set at the device itself, or its new firmware is not approved. */
+/** Why a device's setting cannot be set from a page; nothing of one that its settings do not have. */
 function heldSetting(all: readonly ShownDeviceSetting[], board: string | null, { name }: Capability): ControlView["cannot"] {
   const its = all.find((one) => one.board === board && one.id === name);
-  if (its === undefined) return undefined;
-  if (!isSetFromAfar(its.level)) return { why: "device" };
-  return its.held ? { why: "unapproved" } : undefined;
+  return its === undefined ? undefined : settingCannot(its);
 }
 
 /** Each entry with its controls, and of each that whoever asks may not set, why. */
@@ -178,7 +165,8 @@ async function looked(
         // What a device does is a model's to call, with its class checked there.
         if (capability.sort === "do") return { why: "chat" };
         if (capability.sort !== "set") return undefined;
-        if (at === undefined) return asker.isAdmin ? undefined : heldThing(capability);
+        // What a thing's own request asks an admin for (`adminsAlone`).
+        if (at === undefined) return asker.isAdmin ? undefined : caredCannot(capability);
         if (settings === undefined) return undefined;
         return typeof settings === "string" ? { why: "admin" } : heldSetting(settings, at.board, capability);
       };
@@ -189,38 +177,6 @@ async function looked(
       return { ...entry, views };
     }),
   );
-}
-
-/** The device and the board that an entry's id names, of one that whoever asks does not have: its own request says what is wrong with it. */
-function boardNamed(entry: string): BoardOf | undefined {
-  const device = deviceOfSensor(entry);
-  if (!isDeviceEntry(entry) || device === undefined) return undefined;
-  const cut = entry.indexOf("/");
-  return { device, board: cut < 0 ? null : entry.slice(cut + 1) };
-}
-
-/** The request that sets `ref` today. A group goes as a room goes: by the room and the kind, and by the name that its things share where it has one. */
-function settingOf(
-  { entries, boards }: Seen,
-  { entry: id, name, part }: CapabilityRef,
-  value: CapabilityValue,
-): { readonly command: "things" | "hardware"; readonly payload: object } | undefined {
-  const entry = entries.find((one) => one.id === id);
-  if (entry?.is === "group") {
-    const [kind] = entry.types;
-    return {
-      command: "things",
-      payload: { action: "set", ...definedOnly({ thing: entry.name }), room: entry.room, kind, trait: name, value },
-    };
-  }
-  if (id.startsWith("group:")) return undefined;
-  const at = boards.get(id) ?? (entry === undefined ? boardNamed(id) : undefined);
-  if (at !== undefined)
-    return {
-      command: "hardware",
-      payload: { action: "set", id: at.device, ...definedOnly({ board: at.board ?? undefined }), setting: name, value },
-    };
-  return { command: "things", payload: { action: "set", id, ...definedOnly({ part }), trait: name, value } };
 }
 
 export async function catalogueCommand(
@@ -247,7 +203,7 @@ export async function catalogueCommand(
       const theirs = all.entries.find(({ id }) => id === ref.entry);
       if (theirs !== undefined && capabilityAt([theirs], ref) === undefined)
         return refuseKeyed("NOT_FOUND", "error.catalogue.unknown", { entry: `${ref.entry} ${ref.name}` });
-      const asked = settingOf(all, ref, value);
+      const asked = requestOf(all.entries, ref, value);
       if (asked === undefined) return refuseKeyed("NOT_FOUND", "error.catalogue.unknown", { entry: ref.entry });
       const answer = await dependencies.ask(asked.command, asked.payload);
       if (!answer.ok) return answer;

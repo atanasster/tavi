@@ -1,11 +1,11 @@
-import { isSetFromAfar, SETTING_LEVELS, stricterLevel, type SettingLevel, type ShownDeviceSetting } from "@tavi/contracts";
+import { SETTING_LEVELS, stricterLevel, type SettingLevel, type ShownDeviceSetting } from "@tavi/contracts";
 
 import { useSetting } from "../../hooks/use-setting.js";
 import { useT } from "../../lib/i18n.js";
 import { LoadState, Notice } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ChoiceRow, SwitchRow } from "../../ui/SettingRow.js";
-import { DeviceSettingRow, nameOf } from "./DeviceSettingRow.js";
+import { DeviceSettingRow, isSettable, nameOf } from "./DeviceSettingRow.js";
 import { useDeviceSettings, type ChangeSetting } from "./use-device-settings.js";
 
 /** Everything a device can be set to, each with who may change it. */
@@ -18,8 +18,8 @@ export function DeviceSettings({ id }: { readonly id: string }) {
       {data === undefined || data.connected ? null : <Notice>{t("settings.device.away")}</Notice>}
       {data?.settings.map((one) => (
         <SettingGroup key={`${one.board ?? ""}/${one.id}`} title={nameOf(t, one)}>
-          <DeviceSettingRow setting={one} label={t("settings.device.value")} change={change} />
-          {isSetFromAfar(one.level) && !one.held ? <Pinned setting={one} change={change} /> : null}
+          <DeviceSettingRow device={id} setting={one} label={t("settings.device.value")} change={change} />
+          {isSettable(one) ? <Pinned setting={one} change={change} /> : null}
           <Level setting={one} change={change} />
         </SettingGroup>
       ))}

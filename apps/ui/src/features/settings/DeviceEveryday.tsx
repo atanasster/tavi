@@ -52,7 +52,13 @@ export function DeviceEveryday({
       <DeviceWhoseRow whose={whose} give={give} />
       {home === undefined ? null : <DeviceRooms device={device} home={home} stand={stand} changeHome={changeHome} />}
       {settings.data?.settings.filter(isEveryday).map((one) => (
-        <DeviceSettingRow key={`${one.board ?? ""}/${one.id}`} setting={one} label={nameOf(t, one)} change={settings.change} />
+        <DeviceSettingRow
+          key={`${one.board ?? ""}/${one.id}`}
+          device={device.id}
+          setting={one}
+          label={nameOf(t, one)}
+          change={settings.change}
+        />
       ))}
     </SettingGroup>
   );

@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   aboutHowLong,
+  boardOfEntry,
   CAPABILITY_SORTS,
   CAPABILITY_TYPES,
+  caredCannot,
+  CONTROL_COLOURS,
   CONTROL_KINDS,
   CONTROL_RULES,
   controlOf,
@@ -13,6 +16,10 @@ import {
   controlWords,
   deviceEntries,
   figureWords,
+  namedColour,
+  requestOf,
+  settingView,
+  sliderStep,
   thingEntry,
   valueWords,
   viewOf,
@@ -21,6 +28,7 @@ import {
   type CatalogueEntry,
   type ControlView,
   type HomeThing,
+  type ShownDeviceSetting,
 } from "../src/index.js";
 import { TOLD_TITLES } from "../src/cluster-words.js";
 import { createTranslator, SUPPORTED_LOCALES, type Locale } from "../src/i18n.js";
@@ -264,6 +272,114 @@ describe("a view", () => {
     const told = all.flatMap((entry) => entry.capabilities.filter((one) => one.takes !== undefined).map((one) => viewOf(entry, one)));
     expect(told.length).toBeGreaterThan(0);
     expect(told.every((view) => view === undefined)).toBe(true);
+  });
+});
+
+describe("what a page sets, and why it may not", () => {
+  it("holds from a member what somebody is asked about, one way where only that way is", () => {
+    expect(caredCannot({ name: "onOff" })).toBeUndefined();
+    expect(caredCannot({ name: "onOff", care: "once" })).toEqual({ why: "admin" });
+    expect(caredCannot({ name: "onOff", care: "each", careOff: "free" })).toEqual({ why: "admin", only: "on" });
+    expect(caredCannot({ name: "onOff", care: "free", careOff: "once" })).toEqual({ why: "admin", only: "off" });
+    // Anything but a switch goes one way.
+    expect(caredCannot({ name: "level", care: "once" })).toEqual({ why: "admin" });
+    expect(caredCannot({ name: "level", care: "free", careOff: "once" })).toBeUndefined();
+  });
+
+  const shown = (more: Partial<ShownDeviceSetting> = {}): ShownDeviceSetting => ({
+    ...{ board: null, id: "strength", type: "integer", restarts: false, level: "preference", leastLevel: "preference" },
+    ...{ pinned: false, waits: false, held: false },
+    ...more,
+  });
+  it("makes of a device's setting, as its own page has it, the control that the catalogue makes of it", () => {
+    expect(settingView("mist", shown({ title: "Strength", min: 0, max: 10, default: 3 }))).toEqual({
+      ref: { entry: "device:mist", sort: "set", name: "strength" },
+      ...{ kind: "level", type: "integer", title: "Strength", min: 0, max: 10, default: 3 },
+    });
+    const scent = settingView("mist", shown({ id: "scent", type: "string", values: ["pine", "citrus"], board: "ear", restarts: true }));
+    expect(scent).toMatchObject({ ref: { entry: "device:mist/ear" }, kind: "choice", type: "choice", restarts: true });
+    expect(settingView("mist", shown({ unit: "s", min: 60, max: 3_600 })).kind).toBe("figure");
+    expect(settingView("mist", shown({ type: "number" })).kind).toBe("figure");
+    // Whatever the catalogue makes of a setting in a manifest, the page of its device makes the same of it.
+    if (aroma === undefined) throw new Error("no entry");
+    const sets = aroma.capabilities.filter(({ sort }) => sort === "set");
+    expect(sets.length).toBeGreaterThan(0);
+    for (const { name, type, min, max, step, unit, values } of sets) {
+      const form = type === "choice" || type === "colour" || type === undefined ? "string" : type;
+      const its = shown({ id: name, type: form, ...(values === undefined ? {} : { values: [...values] }) });
+      const one = settingView("mist", {
+        ...its,
+        ...Object.fromEntries(Object.entries({ min, max, step, unit }).filter(([, is]) => is !== undefined)),
+      });
+      expect([name, one.kind]).toEqual([name, kindOf(aroma, "set", name)]);
+    }
+  });
+
+  it("says of a setting why no page sets it: it is set at the device, or its firmware waits to be approved", () => {
+    expect(settingView("mist", shown()).cannot).toBeUndefined();
+    expect(settingView("mist", shown({ level: "safety" })).cannot).toEqual({ why: "device" });
+    expect(settingView("mist", shown({ level: "private", held: true })).cannot).toEqual({ why: "device" });
+    expect(settingView("mist", shown({ held: true })).cannot).toEqual({ why: "unapproved" });
+  });
+
+  it("names the request that sets a thing, one outlet, those that are one, and a device's setting", () => {
+    const lights: CatalogueEntry = {
+      ...{ id: "group:r1/light", is: "group", types: ["light"], room: "Kitchen", members: [BULB.id] },
+      capabilities: [{ name: "onOff", sort: "set", type: "boolean" }],
+    };
+    const ceiling: CatalogueEntry = { ...lights, id: "group:r1/light/ceiling", name: "ceiling" };
+    const entries = [...all, lights, ceiling];
+    const set = (entry: string, name: string, part?: string) => ({
+      entry,
+      sort: "set" as const,
+      name,
+      ...(part === undefined ? {} : { part }),
+    });
+    expect(requestOf(entries, set(BULB.id, "onOff", "1"), true)).toEqual({
+      command: "things",
+      payload: { action: "set", id: BULB.id, part: "1", trait: "onOff", value: true },
+    });
+    expect(requestOf(entries, set(lights.id, "onOff"), false)?.payload).toEqual({
+      ...{ action: "set", room: "Kitchen", kind: "light", trait: "onOff", value: false },
+    });
+    // By its kind too: something of another kind may be called the same there.
+    expect(requestOf(entries, set(ceiling.id, "level"), 40)?.payload).toEqual({
+      ...{ action: "set", thing: "ceiling", room: "Kitchen", kind: "light", trait: "level", value: 40 },
+    });
+    expect(requestOf(entries, set("group:r9/light", "onOff"), true)).toBeUndefined();
+    expect(requestOf(entries, set("device:mist", "strength", "mist"), 7)).toEqual({
+      command: "hardware",
+      payload: { action: "set", id: "mist", setting: "strength", value: 7 },
+    });
+    expect(requestOf(entries, set("device:hall/ear", "volume"), 7)?.payload).toEqual({
+      ...{ action: "set", id: "hall", board: "ear", setting: "volume", value: 7 },
+    });
+    // One that nobody has goes to its own request, which says what is wrong with it.
+    expect(requestOf(entries, set("fake:home/9", "onOff"), true)?.command).toBe("things");
+    expect([boardOfEntry("device:hall"), boardOfEntry("device:hall/ear"), boardOfEntry("fake:home/9")]).toEqual([
+      { device: "hall", board: null },
+      { device: "hall", board: "ear" },
+      undefined,
+    ]);
+  });
+
+  it("steps a slider by its own step, by one for a whole number, and finely for any other", () => {
+    expect(sliderStep({ type: "number", min: -10, max: 10, step: 0.5 })).toBe(0.5);
+    expect(sliderStep({ type: "integer", min: 0, max: 270 })).toBe(1);
+    expect(sliderStep({ type: "number", min: 0, max: 1 })).toBe(0.01);
+    expect(sliderStep({ type: "number", min: -10, max: 10 })).toBe(0.2);
+    // One without ends is no slider: whatever is asked of it is a step that a slider can have.
+    expect(sliderStep({ type: "number" })).toBe(1);
+  });
+
+  it("knows which of the colours that people name a colour is, each with a word in both languages", () => {
+    expect(namedColour({ hue: 325, saturation: 65 })?.id).toBe("pink");
+    expect(namedColour({ hue: 326, saturation: 65 })).toBeUndefined();
+    expect(namedColour(true)).toBeUndefined();
+    for (const { id } of CONTROL_COLOURS) {
+      expect(CORE_CANVAS_EN[`control.colour.${id}`], id).toBeTypeOf("string");
+      expect(CORE_CANVAS_BG[`control.colour.${id}`], id).toBeTypeOf("string");
+    }
   });
 });
 

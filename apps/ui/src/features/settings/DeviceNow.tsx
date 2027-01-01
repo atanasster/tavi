@@ -2,6 +2,7 @@ import type { DeviceWatch, HardwareReport } from "@tavi/contracts";
 
 import { useLocale, useT } from "../../lib/i18n.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ReadingControl } from "../../ui/controls/ReadControls.js";
 import { ValueRow } from "../../ui/SettingRow.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { nowRows } from "./hardware-now.js";
@@ -9,6 +10,7 @@ import { stateWords, watchName } from "./DeviceWatches.js";
 
 /** How things are at a device: what it measures and notices, its doors and alarms, its battery. */
 export function DeviceNow({
+  device,
   reports,
   watches,
   isAway,
@@ -16,6 +18,7 @@ export function DeviceNow({
   connection,
   isSignalElsewhere = false,
 }: {
+  readonly device: string;
   readonly reports: readonly Omit<HardwareReport, "names">[];
   readonly watches: readonly DeviceWatch[];
   /** Tavi was not reached just now: nobody knows how its doors and alarms are. */
@@ -32,7 +35,7 @@ export function DeviceNow({
   const timeZone = useTimeZone();
   const several = reports.length > 1;
   const rows = reports.flatMap((report) =>
-    nowRows(t, locale, timeZone, report)
+    nowRows(t, locale, timeZone, device, report)
       .filter(({ key }) => !(isSignalElsewhere && key === "signal"))
       .map((row) => ({
         ...row,
@@ -52,14 +55,19 @@ export function DeviceNow({
           value={stateWords(t, one, isAway, timeZone)}
         />
       ))}
-      {rows.map(({ key, label, value, help, isOld }) => (
-        <ValueRow
-          key={key}
-          label={label}
-          value={isOld === true ? <span className="muted">{value}</span> : value}
-          {...(help === undefined ? {} : { help })}
-        />
-      ))}
+      {rows.map((row) =>
+        "reading" in row ? (
+          <ReadingControl
+            key={row.key}
+            view={row.reading.view}
+            now={{ value: row.reading.value, ...(row.isOld ? { stale: true as const } : {}) }}
+            label={row.label}
+            help={row.help}
+          />
+        ) : (
+          <ValueRow key={row.key} label={row.label} value={row.value} {...(row.help === undefined ? {} : { help: row.help })} />
+        ),
+      )}
       {runsOn === undefined ? null : <ValueRow label={t("device.power")} value={runsOn} />}
     </SettingGroup>
   );

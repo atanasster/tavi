@@ -8,14 +8,19 @@ import {
   CapabilitySchema,
   CapabilityValueSchema,
   CatalogueEntrySchema,
+  deviceEntryId,
   isDeviceEntry,
   READ_AT_ONCE,
   refOf,
   type Capability,
+  type CapabilityRef,
+  type CapabilityValue,
   type CatalogueEntry,
 } from "./catalogue.js";
+import { isSetFromAfar, type ShownDeviceSetting } from "./device-settings.js";
 import { HOME_STATE_KINDS, type HomeStateKind } from "./device-states.js";
 import { aboutHowLong, figureWords, isTimeUnit, readingTitle } from "./figure-words.js";
+import { deviceOfSensor } from "./home-sensors.js";
 import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_STATES, ThingsSetSchema } from "./things-ipc.js";
@@ -118,10 +123,7 @@ export const ControlViewSchema = z.strictObject({
 });
 export type ControlView = Readonly<z.infer<typeof ControlViewSchema>>;
 
-/** The view of one capability of `entry`; undefined of one that is no control. */
-export function viewOf(entry: Pick<CatalogueEntry, "id">, capability: Capability): ControlView | undefined {
-  const kind = controlOf(capability);
-  if (kind === undefined) return undefined;
+function viewAs(entry: Pick<CatalogueEntry, "id">, capability: Capability, kind: ControlKind): ControlView {
   const { type, of, title, called, unit, min, max, step, values, room, remembered, restarts } = capability;
   return {
     ref: refOf(entry, capability),
@@ -130,9 +132,109 @@ export function viewOf(entry: Pick<CatalogueEntry, "id">, capability: Capability
   };
 }
 
+/** The view of one capability of `entry`; undefined of one that is no control. */
+export function viewOf(entry: Pick<CatalogueEntry, "id">, capability: Capability): ControlView | undefined {
+  const kind = controlOf(capability);
+  return kind === undefined ? undefined : viewAs(entry, capability, kind);
+}
+
 /** The view with why whoever looks may not set it, where they may not. */
 export const heldView = (view: ControlView, cannot: ControlView["cannot"]): ControlView =>
   cannot === undefined ? view : { ...view, cannot };
+
+/**
+ * Why somebody who is no admin may not set a thing's trait, by what its own request asks an admin for: something that
+ * somebody is asked about. Of a switch, one way where only that way is.
+ */
+export function caredCannot({ name, care = "free", careOff = care }: Pick<Capability, "name" | "care" | "careOff">): ControlView["cannot"] {
+  const [on, off] = [care !== "free", careOff !== "free"];
+  if (name !== "onOff" || on === off) return on ? { why: "admin" } : undefined;
+  return { why: "admin", only: on ? "on" : "off" };
+}
+
+/** Why a device's setting cannot be set from a page: it is set at the device itself, or its new firmware is not approved. */
+export function settingCannot({ level, held }: Pick<ShownDeviceSetting, "level" | "held">): ControlView["cannot"] {
+  if (!isSetFromAfar(level)) return { why: "device" };
+  return held ? { why: "unapproved" } : undefined;
+}
+
+/**
+ * A device's setting as its own page has it, as the control that the catalogue makes of it: the same rule chooses, so that a
+ * setting looks the same on the device's page, in a room and in a chat.
+ */
+export function settingView(device: string, setting: ShownDeviceSetting): ControlView {
+  const { board, id, type, title, min, max, step, unit, values, restarts } = setting;
+  const capability: Capability = {
+    ...{ name: id, sort: "set", type: type === "string" ? "choice" : type },
+    ...definedOnly({ title, min, max, step, unit, values, default: setting.default, restarts: restarts ? (true as const) : undefined }),
+  };
+  // Every form of a value that is set has a rule: a figure is the plainest of them.
+  const view = viewAs({ id: deviceEntryId(device, board) }, capability, controlOf(capability) ?? "figure");
+  return heldView(view, settingCannot(setting));
+}
+
+/** The device and the board that an entry's id names; undefined of one that is no device's. */
+export function boardOfEntry(entry: string): { readonly device: string; readonly board: string | null } | undefined {
+  const device = deviceOfSensor(entry);
+  if (!isDeviceEntry(entry) || device === undefined) return undefined;
+  const cut = entry.indexOf("/");
+  return { device, board: cut < 0 ? null : entry.slice(cut + 1) };
+}
+
+/** A request of today that sets something, as its own command checks and answers it. */
+export interface ControlRequest {
+  readonly command: "things" | "hardware";
+  readonly payload: Readonly<Record<string, unknown>> & { readonly action: "set" };
+}
+
+/**
+ * The request that sets `ref` today; undefined of a group that is none of `entries`. A group goes as a room goes, by the room
+ * and the kind, and by the name that its things share where it has one. One that is none of `entries` goes to its own
+ * request all the same, which says what is wrong with it.
+ */
+export function requestOf(
+  entries: readonly CatalogueEntry[],
+  { entry: id, name, part }: CapabilityRef,
+  value: CapabilityValue,
+): ControlRequest | undefined {
+  const entry = entries.find((one) => one.id === id);
+  if (entry?.is === "group") {
+    const [kind] = entry.types;
+    return {
+      command: "things",
+      payload: { action: "set", ...definedOnly({ thing: entry.name }), room: entry.room, kind, trait: name, value },
+    };
+  }
+  if (id.startsWith("group:")) return undefined;
+  const at = entry?.is === "thing" ? undefined : boardOfEntry(id);
+  if (at !== undefined) {
+    const board = definedOnly({ board: at.board ?? undefined });
+    return { command: "hardware", payload: { action: "set", id: at.device, ...board, setting: name, value } };
+  }
+  return { command: "things", payload: { action: "set", id, ...definedOnly({ part }), trait: name, value } };
+}
+
+/**
+ * The step of a slider of `view`: its own, else one for a whole number, and for any other a hundredth of what lies between its
+ * ends, so that an amount from 0 to 1 is not a slider of two places.
+ */
+export function sliderStep({ type, min = 0, max = 0, step }: Pick<ControlView, "type" | "min" | "max" | "step">): number {
+  if (step !== undefined) return step;
+  return type === "integer" || max <= min ? 1 : (max - min) / 100;
+}
+
+/** The colours that people name, as a page offers them to press: a hue in degrees, with how strong it is in percent. */
+export const CONTROL_COLOURS = [
+  { id: "red", hue: 0, saturation: 100 },
+  { id: "orange", hue: 30, saturation: 100 },
+  { id: "yellow", hue: 55, saturation: 100 },
+  { id: "green", hue: 120, saturation: 100 },
+  { id: "turquoise", hue: 175, saturation: 100 },
+  { id: "blue", hue: 235, saturation: 100 },
+  { id: "purple", hue: 275, saturation: 100 },
+  { id: "pink", hue: 325, saturation: 65 },
+] as const;
+export type ControlColour = (typeof CONTROL_COLOURS)[number];
 
 /** The views of an entry, in the order of its capabilities. */
 export const viewsOf = (entry: Pick<CatalogueEntry, "id" | "capabilities">): readonly ControlView[] =>
@@ -163,6 +265,10 @@ const isColour = (value: unknown): value is { readonly hue: number; readonly sat
   value !== null &&
   typeof (value as { hue?: unknown }).hue === "number" &&
   typeof (value as { saturation?: unknown }).saturation === "number";
+
+/** Which of the colours that people name `value` is; undefined of one that is none of them, or no colour. */
+export const namedColour = (value: unknown): ControlColour | undefined =>
+  isColour(value) ? CONTROL_COLOURS.find((one) => one.hue === value.hue && one.saturation === value.saturation) : undefined;
 
 /**
  * How `value` of a control is said: "on", "open", "21.4 °C", "3 days", "warm". A yes or no goes by what is watched, where Tavi

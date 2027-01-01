@@ -267,7 +267,7 @@ describe("Settings → Home devices, all that a device is set to", () => {
     expect(names.map((name) => value(name).querySelector(".setting-help")?.textContent)).toEqual([
       "In force: 80%. That is the nearest it allows. You wanted 95%.",
       "The device has not said yet what is in force.",
-      "The device has not said yet what is in force. Off is wanted, once the device takes it.",
+      "The device has not said yet what is in force. Wanted: off, once the device takes it.",
       "The device has not said yet what is in force. It is changed at the device alone, for privacy.",
     ]);
     await clickSettled(rowIn(groupOf(view, "Volume"), "Go back to this when it is changed at the device").querySelector('[role="switch"]'));
@@ -282,6 +282,37 @@ describe("Settings → Home devices, all that a device is set to", () => {
       { ...set, setting: "greets", value: true },
       { ...set, setting: "volume", level: "behaviour" },
     ]);
+  });
+
+  it("draws a setting that nobody wrote a page for by the form of its value alone", async () => {
+    const said = (value: number) => ({ said: { value, status: "applied" as const, at: AT } });
+    const made: ShownDeviceSetting[] = [
+      // A cluster of a maker's own, and two of Tavi's that were typed until a slider went by bounds.
+      { ...plain, ...lets, id: "strength", title: "Strength", type: "integer", min: 0, max: 10, ...said(3) },
+      { ...plain, ...lets, id: "turned", type: "integer", min: 0, max: 270, step: 90, unit: "deg", ...said(90) },
+      { ...plain, ...lets, id: "temperature_offset", type: "number", min: -10, max: 10, step: 0.1, unit: "Cel", ...said(-1.5) },
+      // One that has no bounds is typed, and so is one that the device has not said.
+      { ...plain, ...lets, id: "gain", type: "number", ...said(2) },
+      { ...plain, ...lets, id: "reach", type: "integer", min: 1, max: 8 },
+    ];
+    const { view, asked } = await hardware({ at: "hall/settings", settings: { connected: true, settings: made } });
+    const slider = (name: string) => rowIn(groupOf(view, name), "Set to").querySelector<HTMLInputElement>('input[type="range"]');
+    expect(["Strength", "turned", "temperature_offset"].map((name) => [slider(name)?.min, slider(name)?.max, slider(name)?.step])).toEqual([
+      ["0", "10", "1"],
+      ["0", "270", "90"],
+      ["-10", "10", "0.1"],
+    ]);
+    expect(slider("turned")?.getAttribute("aria-valuetext")).toBe("90°");
+    expect([slider("gain"), slider("reach")]).toEqual([null, null]);
+    const strength = slider("Strength") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(strength, "7");
+      strength.dispatchEvent(new Event("input", { bubbles: true }));
+      await Promise.resolve();
+    });
+    await act(async () => strength.dispatchEvent(new Event("change", { bubbles: true })));
+    await settle();
+    expect(asked).toEqual([{ action: "set", id: "hall", setting: "strength", value: 7 }]);
   });
 
   it("offers how often in minutes and hours, and not in seconds", async () => {

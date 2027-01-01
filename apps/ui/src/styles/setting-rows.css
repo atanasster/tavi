@@ -176,6 +176,41 @@
   accent-color: hsl(var(--primary));
 }
 
+/* A few colours to press, each the size of the least a pointer is promised. */
+.setting-swatches {
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.swatch {
+  flex: none;
+  width: var(--control-height-xs);
+  min-width: var(--control-height-xs);
+  height: var(--control-height-xs);
+  min-height: var(--control-height-xs);
+  border: var(--border-width) solid hsl(var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--swatch);
+  cursor: pointer;
+}
+
+/* The one that it is now: a ring in the colour of the text, which stands out from every one of them. */
+.swatch[aria-pressed="true"] {
+  outline: var(--outline-width) solid hsl(var(--foreground));
+  outline-offset: var(--space-px);
+}
+
+/* Its own ring would hide that the keyboard is on it: there it is the ring of every other control. */
+.swatch[aria-pressed="true"]:focus-visible {
+  outline-color: hsl(var(--ring));
+  outline-offset: var(--focus-offset);
+}
+
+.swatch:disabled {
+  cursor: default;
+  opacity: var(--opacity-disabled);
+}
+
 /* Room for its longest amount, so the slider keeps its length as the number grows. */
 .setting-slider > span {
   min-width: var(--space-10);

@@ -1,4 +1,14 @@
-import { figureWords, gatewayOf, readingName, type DeviceButton, type HardwareReport, type ServedDeviceInfo } from "@tavi/contracts";
+import {
+  deviceEntryId,
+  figureWords,
+  gatewayOf,
+  readingName,
+  viewOf,
+  type ControlView,
+  type DeviceButton,
+  type HardwareReport,
+  type ServedDeviceInfo,
+} from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -106,20 +116,37 @@ interface Charge {
 const chargeOf = ({ battery, health }: HardwareReport): Charge | undefined =>
   health?.batteryPct === undefined ? battery : { pct: health.batteryPct, ...definedOnly({ charging: health.charging }) };
 
+/** A reading as the control that the owner's rule gives a figure that is read. */
+function readingOf(
+  device: string,
+  { board }: Pick<HardwareReport, "board">,
+  { id, quantity, unit }: { readonly id: string; readonly quantity: string; readonly unit: string | undefined },
+  value: number,
+): { readonly view: ControlView; readonly value: number } {
+  const capability = { name: id, sort: "read", type: "number", of: quantity, ...(unit === undefined ? {} : { unit }) } as const;
+  const view = viewOf({ id: deviceEntryId(device, board) }, capability);
+  if (view === undefined) throw new Error(`a figure that is read is a reading: ${id}`);
+  return { view, value };
+}
+
+/** One thing that a board says: in words, or what it measures as a control of the home shows a figure. */
+export type NowRow = { readonly key: string; readonly label: string; readonly help?: string } & (
+  | { readonly value: string }
+  | {
+      readonly reading: { readonly view: ControlView; readonly value: number };
+      /** Measured too long ago to go by. */
+      readonly isOld: boolean;
+    }
+);
+
 /** What a board measured last and how it is, a row for each with when that was. */
 export function nowRows(
   t: Translate,
   locale: Locale,
   timeZone: string | undefined,
+  device: string,
   report: HardwareReport,
-): readonly {
-  readonly key: string;
-  readonly label: string;
-  readonly value: string;
-  readonly help?: string;
-  /** Measured too long ago to go by. */
-  readonly isOld?: boolean;
-}[] {
+): readonly NowRow[] {
   // What one that comes and goes measured before it left is told as what was so then.
   const { comes = false, noticed = [], pressed, lists = [], health } = report;
   const all = withIds(report);
@@ -127,10 +154,10 @@ export function nowRows(
   const charge = chargeOf(report);
   const told = (at: string): string => t("settings.hardware.toldAt", { when: when(at, timeZone) });
   return [
-    ...all.map(({ id, quantity, title, unit, value, at, stale }) => ({
+    ...all.map(({ id, quantity, title, unit = UNITS[quantity], value, at, stale }) => ({
       key: `reading ${id}`,
       label: readingName(locale, { board: null, id, quantity, title }, named),
-      value: figureWords(locale, Math.round(value * 100) / 100, unit ?? UNITS[quantity]),
+      reading: readingOf(device, report, { id, quantity, unit }, Math.round(value * 100) / 100),
       help: t(!stale ? "settings.hardware.measuredAt" : comes ? "settings.hardware.measuredThen" : "settings.hardware.measuredLong", {
         when: when(at, timeZone),
       }),

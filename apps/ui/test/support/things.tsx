@@ -1,4 +1,8 @@
 import type {
+  CapabilityRef,
+  CataloguePayload,
+  ControlNow,
+  LookedEntry,
   ThingCheck,
   ThingKind,
   ThingNow,
@@ -12,7 +16,8 @@ import type {
   ThingsSet,
   ThingsSystems,
 } from "@tavi/contracts";
-import { IPC_PASSWORD_NEEDED } from "@tavi/contracts";
+import { capabilityAt, caredCannot, catalogueOf, heldView, IPC_PASSWORD_NEEDED, requestOf, viewsOf } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import type { SettingsClient } from "../../src/lib/ipc.js";
 
@@ -51,7 +56,12 @@ export function thingsOwner({
   systems = [],
   homeAssistant,
   connects = [{ how: "waiting" }, { how: "done" }],
+  isMember = false,
+  noControls,
+  controlsAfter,
 }: {
+  /** Whoever looks is no admin: what takes care is not theirs to switch. */
+  isMember?: boolean;
   things?: ThingNow[];
   rooms?: string[];
   /** What is wrong with this computer, a check each time it is asked; the last stands. */
@@ -81,6 +91,10 @@ export function thingsOwner({
   homeAssistant?: ThingsList["homeAssistant"];
   /** How signing in goes, a look each; the last stands. Once it is done, what `comes` is there. */
   connects?: readonly Omit<ThingsConnecting, "page">[];
+  /** Why the owner does not say what each has to switch. */
+  noControls?: string;
+  /** Each question about the controls is answered once this is over, as one is that a thing itself has to answer. */
+  controlsAfter?: () => Promise<void>;
 } = {}) {
   const state = {
     things,
@@ -187,10 +201,12 @@ export function thingsOwner({
             (payload.room === undefined || one.room === payload.room) &&
             (payload.kind === undefined || one.kind === payload.kind),
         );
+        const isSet = (has: ThingNow["has"][number]): boolean =>
+          has.trait === payload.trait && (payload.part === undefined || has.part === payload.part);
         if (state.ends === "done")
           state.things = state.things.map((one) =>
             aimed.includes(one)
-              ? { ...one, has: one.has.map((has) => (has.trait === payload.trait ? { ...has, value: payload.value as boolean } : has)) }
+              ? { ...one, has: one.has.map((has) => (isSet(has) ? { ...has, value: payload.value as boolean } : has)) }
               : one,
           );
         const result: ThingsSet = { ends: aimed.map(({ id, name = "" }) => ({ id, name, how: state.ends })), leftOut: [], unknown: [] };
@@ -218,8 +234,56 @@ export function thingsOwner({
         return { ok: true, result: list() };
     }
   };
+  /** All that the home has, as the owner makes it of its things, with what whoever looks may not set. */
+  const looked = (): readonly LookedEntry[] => {
+    const placed = state.things.filter(({ isNew }) => isNew !== true);
+    const home = {
+      rooms: rooms.map((name, at) => ({ id: `r${String(at + 1)}`, name })),
+      things: placed.map(({ id, kind, name, foreign, room, holds, remember, has }) => ({
+        ...{ id, kind, has: has.map(({ part, trait }) => ({ part, is: trait })) },
+        ...definedOnly({ name, foreign, room, holds, remember }),
+      })),
+    };
+    const entries = catalogueOf({ home, devices: [] });
+    return entries.map((entry) => ({
+      ...entry,
+      views: viewsOf(entry).map((view) => {
+        const capability = capabilityAt([entry], view.ref);
+        return heldView(view, isMember && capability !== undefined ? caredCannot(capability) : undefined);
+      }),
+    }));
+  };
+  /** How one capability is now: a thing's as it says, and of several that are one, as the first that answers says. */
+  const nowOf = (entries: readonly LookedEntry[], { entry: id, name, part }: CapabilityRef): ControlNow => {
+    const entry = entries.find((one) => one.id === id);
+    const its = state.things.filter((one) => (entry?.members ?? [id]).includes(one.id));
+    const said = its
+      .filter(({ state: how }) => how === "there")
+      .flatMap(({ has }) => has.filter((one) => one.trait === name && (part === undefined || one.part === part)))
+      .flatMap(({ value }) => (value === undefined ? [] : [value]));
+    const [first] = its;
+    if (entry === undefined || first === undefined) return { untold: "gone" };
+    const value = name === "onOff" && entry.is === "group" ? said.includes(true) : said[0];
+    return { ...definedOnly({ value }), ...(entry.is === "group" ? {} : { state: first.state }) };
+  };
+  const catalogue = (payload: CataloguePayload): unknown => {
+    if (noControls !== undefined) return refused("UNAVAILABLE", noControls);
+    const entries = looked();
+    if (payload.action === "look") return { ok: true, result: { entries } };
+    if (payload.action === "read") return { ok: true, result: { now: payload.refs.map((ref) => nowOf(entries, ref)) } };
+    // What sets it is the very request that the owner makes of it.
+    const asked = requestOf(entries, payload.ref, payload.value);
+    if (asked?.command !== "things") return refused("NOT_FOUND", "There is no such thing");
+    // The made-up ids of these tests are none that a home would take: it is the owner that checks a request.
+    const set = asked.payload as ThingsPayload;
+    state.asked.push(set);
+    const done = answer(set) as { readonly ok: boolean; readonly result?: ThingsSet };
+    return done.ok ? { ok: true, result: { now: nowOf(looked(), payload.ref), things: done.result } } : done;
+  };
   const client: SettingsClient = {
     request: (command, given) => {
+      if (command === "catalogue")
+        return (controlsAfter?.() ?? Promise.resolve()).then(() => catalogue(given as CataloguePayload) as never);
       if (command !== "things") return new Promise<never>(() => undefined);
       const payload = given as ThingsPayload;
       if (!["list", "adding", "power", "systems", "connecting"].includes(payload.action)) state.asked.push(payload);

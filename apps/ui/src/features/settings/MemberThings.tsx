@@ -11,7 +11,7 @@ import { useThings } from "./use-things.js";
 /** Settings → Home devices for a member: the lights and plugs that are theirs too, to switch and to dim. */
 export function MemberThings() {
   const t = useT();
-  const { list, error, loading, look, askThings } = useThings();
+  const { list, controls, error, loading, look } = useThings();
   const [dimmed, setDimmed] = useState<string>();
   const line = thingLines(list?.things ?? []).find(({ all }) => all.some(({ id }) => id === dimmed));
   return (
@@ -19,7 +19,7 @@ export function MemberThings() {
       <PageHead className="settings-head" title={t("settings.hardware.title")} description={t("settings.things.yours")} />
       <LoadState error={error} reload={look} loading={loading && list === undefined} />
       {list?.things.length === 0 ? <Notice>{t("settings.things.noneYours")}</Notice> : null}
-      <RoomsOfThings list={list} askThings={askThings} look={look} onOpen={setDimmed} />
+      <RoomsOfThings list={list} controls={controls} onOpen={setDimmed} />
       {line === undefined ? null : (
         <Modal
           title={titleOfThing(line.first, translateCore)}
@@ -29,7 +29,7 @@ export function MemberThings() {
           }}
         >
           <div className="setting-rows">
-            <Brightness line={line} askThings={askThings} />
+            <Brightness line={line} controls={controls} />
           </div>
         </Modal>
       )}

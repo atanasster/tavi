@@ -18,7 +18,7 @@ const plug = (id: string, over: Parameters<typeof thing>[1]) =>
   thing(id, { kind: "plug", has: [{ part: "1", trait: "onOff", value: false }], ...over });
 
 async function member(given: Parameters<typeof thingsOwner>[0]) {
-  const { client, state } = thingsOwner(given);
+  const { client, state } = thingsOwner({ ...given, isMember: true });
   const reads: string[] = [];
   const counted: typeof client = {
     request: (command, payload) => {
@@ -41,9 +41,9 @@ describe("the lights and plugs at home, for a member", () => {
       things: [thing("fake:1", { name: "Lamp", room: "Kitchen" }), plug("fake:2", { name: "Screen", room: "Kitchen", holds: "screen" })],
     });
     await clickSettled(switchOf("Lamp"));
-    expect(state.asked).toEqual([{ action: "set", id: "fake:1", trait: "onOff", value: true }]);
+    expect(state.asked).toEqual([{ action: "set", id: "fake:1", part: "1", trait: "onOff", value: true }]);
     // What only an admin may ask is not asked.
-    expect(new Set(reads)).toEqual(new Set(["things list", "things set"]));
+    expect(new Set(reads)).toEqual(new Set(["things list", "catalogue look", "catalogue read", "catalogue do"]));
     expect(view.textContent).not.toContain("Add");
     // One that cannot be dimmed has nothing more to it.
     const more = [...view.querySelectorAll<HTMLElement>('button[aria-haspopup="menu"]')];
@@ -65,7 +65,7 @@ describe("the lights and plugs at home, for a member", () => {
       ],
     });
     expect(["Heater off", "Heater on", "Fridge", "Something"].map((name) => switchOf(name)?.disabled)).toEqual([true, false, true, true]);
-    expect(view.textContent?.match(/Only an admin switches it/gu)).toHaveLength(3);
+    expect(view.textContent?.match(/Only an admin changes it/gu)).toHaveLength(3);
   });
 
   it("say so where there is none", async () => {

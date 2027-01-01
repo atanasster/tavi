@@ -74,7 +74,7 @@ const Rows = ({ rows }: { readonly rows: readonly FactRow[] }) =>
   rows.map(({ key, label, value, help }) => <ValueRow key={key} label={label} value={value} {...(help === undefined ? {} : { help })} />);
 
 /** Whether it is there, what it measured and noticed last, its doors and alarms, and what it runs on. */
-function FactsNow({ facts: { connected, closed, now, can }, isAway }: { readonly facts: DeviceFacts; readonly isAway: boolean }) {
+function FactsNow({ facts: { id, connected, closed, now, can }, isAway }: { readonly facts: DeviceFacts; readonly isAway: boolean }) {
   const t = useT();
   const power = can.power?.map((source) => t(`device.power.${source}`)).join(", ");
   const timeZone = useTimeZone();
@@ -83,7 +83,15 @@ function FactsNow({ facts: { connected, closed, now, can }, isAway }: { readonly
     : (awaySinceWords(t, timeZone, now) ?? t(connected ? "sessions.device.connected" : "sessions.device.notConnected"));
   if (now !== undefined)
     return (
-      <DeviceNow reports={now.reports} watches={now.watches} isAway={isAway} power={power} connection={connection} isSignalElsewhere />
+      <DeviceNow
+        device={id}
+        reports={now.reports}
+        watches={now.watches}
+        isAway={isAway}
+        power={power}
+        connection={connection}
+        isSignalElsewhere
+      />
     );
   return closed === undefined ? null : (
     <SettingGroup title={t("settings.hardware.now")}>

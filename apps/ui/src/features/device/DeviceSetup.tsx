@@ -96,7 +96,7 @@ export function DeviceSetup({
       {settings.length === 0 ? null : (
         <SettingGroup title={t("device.own")} {...(own.data?.connected === false ? { about: t("settings.device.away") } : {})}>
           {settings.map((one) => (
-            <DeviceSettingRow key={`${one.board ?? ""}/${one.id}`} setting={one} label={nameOf(t, one)} change={own.change} />
+            <DeviceSettingRow key={`${one.board ?? ""}/${one.id}`} device={id} setting={one} label={nameOf(t, one)} change={own.change} />
           ))}
         </SettingGroup>
       )}

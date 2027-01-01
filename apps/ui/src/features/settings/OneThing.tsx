@@ -12,7 +12,6 @@ import {
   staysElsewhere,
   titleOfThing,
   usedSaid,
-  wattsOf,
   wattsSaid,
   type HomeHistoryKeep,
   type PlugHolds,
@@ -34,6 +33,7 @@ import { ActionRow, ChoiceRow, SwitchRow, TextRow, ValueRow } from "../../ui/Set
 import { Choices } from "./Choices.js";
 import { usePower } from "./HomePower.js";
 import { Brightness } from "./Brightness.js";
+import { wattsNow, type HomeControls } from "./use-home-controls.js";
 import { BRINGS_OTHERS, LET_GO_WAIT_MS, takenOut, type AskThings } from "./use-things.js";
 
 type Change = (what: Omit<Extract<ThingsPayload, { readonly action: "change" }>, "action" | "id">) => Promise<Outcome<unknown>>;
@@ -41,10 +41,12 @@ type Change = (what: Omit<Extract<ThingsPayload, { readonly action: "change" }>,
 /** What one draws and drew, for how long that is remembered, and of a meter whether it is the whole home's. */
 function ThingPower({
   line,
+  controls,
   change,
   onForget,
 }: {
   readonly line: ThingLine;
+  readonly controls: HomeControls;
   readonly change: Change;
   /** What is remembered of it would be deleted, all of it or what is older than a month: that is asked first. */
   readonly onForget: (remember: Forgetting) => void;
@@ -52,7 +54,7 @@ function ThingPower({
   const locale = useLocale();
   const { first, all } = line;
   const power = usePower(all);
-  const watts = wattsOf(line);
+  const watts = wattsNow(controls, all);
   const sum = sumsTogether(power.data?.things.filter(({ id }) => all.some((one) => one.id === id)) ?? []);
   const used = sum === undefined ? undefined : usedSaid(sum, translateCore, locale);
   const remember = useSetting<string>(rememberedOf(line) ?? "", async (next) => {
@@ -92,6 +94,7 @@ type Asking = "replace" | "remove" | Forgetting | undefined;
 export function OneThing({
   line,
   list,
+  controls,
   askThings,
   onList,
   onGone,
@@ -99,6 +102,7 @@ export function OneThing({
 }: {
   readonly line: ThingLine;
   readonly list: ThingsList | undefined;
+  readonly controls: HomeControls;
   readonly askThings: AskThings;
   readonly onList: (list: ThingsList) => void;
   /** It is in the home no more, and what is to be said of that. */
@@ -216,7 +220,7 @@ export function OneThing({
           {[...(first.maker === undefined ? [] : [first.maker]), translateCore(`things.kind.${first.kind}`)].join(" · ")}
         </p>
         {isAway ? <Notice>{translateCore(`things.state.${all.find(({ state }) => state !== "there")?.state as "away"}`)}</Notice> : null}
-        <Brightness line={line} askThings={askThings} />
+        <Brightness line={line} controls={controls} />
         <TextRow label={translateCore("things.flow.name")} setting={name} name="name" maxLength={HOME_NAME_MAX} autoComplete="off" />
         <TextRow
           label={translateCore("things.flow.room")}
@@ -236,7 +240,7 @@ export function OneThing({
             ))}
           </ChoiceRow>
         ) : null}
-        {all.every(isMetered) ? <ThingPower line={line} change={change} onForget={ask} /> : null}
+        {all.every(isMetered) ? <ThingPower line={line} controls={controls} change={change} onForget={ask} /> : null}
         <ActionRow
           label={translateCore("things.list.blink")}
           {...(note === undefined ? {} : { help: note })}

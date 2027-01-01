@@ -485,7 +485,8 @@ describe("where it can go wrong", () => {
     ]);
     await one.inDialog("Done");
     await clickSettled(one.switchOf("Ceiling light"));
-    expect(one.state.asked.at(-1)).toEqual({ action: "set", thing: "Ceiling light", room: "Kitchen", trait: "onOff", value: true });
+    // They are all the lights that the kitchen has: its lights are told.
+    expect(one.state.asked.at(-1)).toEqual({ action: "set", room: "Kitchen", kind: "light", trait: "onOff", value: true });
   });
 
   it("the password is asked for again over the window, and what was typed stays", async () => {
@@ -532,6 +533,60 @@ describe("the rooms, with their switches", () => {
     await clickSettled(one.switchOf("All lights: Hall"));
     expect(one.state.asked.at(-1)).toEqual({ action: "set", room: "Hall", kind: "light", trait: "onOff", value: false });
     expect(one.switchOf("Sofa lamp")?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("gives a strip a switch for each outlet, and several of one name that stand in no room each their own", async () => {
+    const strip = thing("s", {
+      kind: "plug",
+      name: "Strip",
+      room: "Hall",
+      has: [
+        { part: "1", trait: "onOff", value: true },
+        { part: "2", trait: "onOff", value: false },
+      ],
+    });
+    // The home has no one entry for two that share a name and no room.
+    const one = await page({ things: [strip, thing("x", { name: "Spare" }), thing("y", { name: "Spare" })] });
+    const isOn = (label: string) => one.switchOf(label)?.getAttribute("aria-checked");
+    expect([one.switchOf("Strip"), one.switchOf("Spare")]).toEqual([null, null]);
+    expect([isOn("Strip: Switch 1"), isOn("Strip: Switch 2")]).toEqual(["true", "false"]);
+    await clickSettled(one.switchOf("Strip: Switch 2"));
+    expect(one.state.asked.at(-1)).toEqual({ action: "set", id: "s", part: "2", trait: "onOff", value: true });
+    await clickSettled(one.switchOf("Spare: Switch 2"));
+    expect(one.state.asked.at(-1)).toEqual({ action: "set", id: "y", part: "1", trait: "onOff", value: true });
+    expect([isOn("Spare: Switch 1"), isOn("Spare: Switch 2")]).toEqual(["false", "true"]);
+  });
+
+  it("says that what each has to switch could not be read, and draws no list without its switches", async () => {
+    const one = await page({ things: HOME, noControls: "The home is not answering" });
+    expect(one.view.querySelector('[role="alert"]')?.textContent).toContain("The home is not answering");
+    expect(one.view.textContent).not.toContain("Sofa lamp");
+  });
+
+  it("keeps a switch as it was put while one that was pressed after it is answered", async () => {
+    // Every question about the controls waits until it is let through.
+    let held: (() => void)[] = [];
+    const answer = async (): Promise<void> => {
+      const all = held;
+      held = [];
+      for (const one of all) one();
+      await settle();
+    };
+    const one = await page({ things: HOME, controlsAfter: async () => await new Promise<void>((resolve) => held.push(resolve)) });
+    // What the home has, and then how each is.
+    await answer();
+    await answer();
+    const isOn = (label: string) => one.switchOf(label)?.getAttribute("aria-checked");
+    expect([isOn("Shelf"), isOn("Sofa lamp")]).toEqual(["false", "true"]);
+    await clickSettled(one.switchOf("Shelf"));
+    await clickSettled(one.switchOf("Sofa lamp"));
+    expect(held).toHaveLength(2);
+    // Both are answered, and neither is read again yet.
+    await answer();
+    expect([isOn("Shelf"), isOn("Sofa lamp")]).toEqual(["true", "false"]);
+    await answer();
+    await answer();
+    expect([isOn("Shelf"), isOn("Sofa lamp")]).toEqual(["true", "false"]);
   });
 
   it("goes back to how it is where it did not answer, and says so", async () => {
