@@ -190,12 +190,18 @@ describe("the world state", () => {
   });
 
   it("tells when a thing was said from when it was taken", () => {
-    const time = clock();
-    const world = createWorldState(time);
-    world.observe(stamped(time, "env.reading", { source: "ear", data: { quantity: "temperatureC", value: 20 }, ageMs: 14_000 }));
-    expect(world.last()).toMatchObject([{ ageMs: 14_000, saidMs: 0 }]);
-    time.advance(1_000);
-    expect(world.last()).toMatchObject([{ ageMs: 15_000, saidMs: 1_000 }]);
+    // The computer's own clock counts too, and may be a millisecond on between the two lines.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const time = clock();
+      const world = createWorldState(time);
+      world.observe(stamped(time, "env.reading", { source: "ear", data: { quantity: "temperatureC", value: 20 }, ageMs: 14_000 }));
+      expect(world.last()).toMatchObject([{ ageMs: 14_000, saidMs: 0 }]);
+      time.advance(1_000);
+      expect(world.last()).toMatchObject([{ ageMs: 15_000, saidMs: 1_000 }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("counts the time its computer slept in the age of the last a source said", () => {
