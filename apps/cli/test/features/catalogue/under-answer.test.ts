@@ -43,6 +43,9 @@ describe("what a model is told stands under its answer", () => {
     expect(said[UNDER_ANSWER_KEY]).toContain(`up to ${String(CONTROLS_SHOWN_MAX)} of what this answer told of`);
     expect(said[UNDER_ANSWER_KEY]).toContain("is told where the rest is");
     expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(CONTROLS_SHOWN_MAX) }, true)[UNDER_ANSWER_KEY]).toContain("sees these");
+    // It is things that are counted: so many lamps, each by its switch and how bright it is, are all there.
+    const dimmed = shown(CONTROLS_SHOWN_MAX, { sort: "set" }).flatMap((one) => [one, { ref: { ...one.ref, name: "level" } }]);
+    expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: dimmed }, true)[UNDER_ANSWER_KEY]).toContain("sees these");
   });
 
   it("says nothing where nothing is shown, or nobody sees it", () => {

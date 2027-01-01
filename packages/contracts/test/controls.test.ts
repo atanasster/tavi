@@ -29,6 +29,7 @@ import {
   saidNow,
   settingView,
   sliderStep,
+  switchOfAmount,
   thingEntry,
   valueWords,
   viewOf,
@@ -646,6 +647,32 @@ describe("the words of a control", () => {
       expect(ControlNowSchema.safeParse(one).success).toBe(true);
   });
 
+  it("name what how much a thing is on is switched by: the one switch of the same part", () => {
+    const [bulb] = things;
+    if (bulb === undefined) throw new Error("no bulb");
+    const named = (name: string, from = bulb.capabilities): Capability => {
+      const one = from.find((capability) => capability.name === name);
+      if (one === undefined) throw new Error(`no ${name}`);
+      return one;
+    };
+    const lead = (entry: CatalogueEntry, amount: Capability) => {
+      const one = switchOfAmount(entry, amount);
+      return one === undefined ? undefined : `${one.name} ${one.part ?? ""}`.trim();
+    };
+    expect(lead(bulb, named("level"))).toBe(`onOff ${named("onOff").part ?? ""}`.trim());
+    // Nothing but how much it is on has one, and that has none where the thing has no switch.
+    expect(lead(bulb, named("onOff"))).toBeUndefined();
+    expect(lead({ ...bulb, capabilities: bulb.capabilities.filter(({ name }) => name !== "onOff") }, named("level"))).toBeUndefined();
+    // Of a dimmer of two channels each amount has its own channel's switch, and none where two switch one part.
+    const channels = ["1", "2"].flatMap((part) => [named("onOff"), named("level")].map((one) => ({ ...one, part })));
+    const dimmer = { ...bulb, capabilities: channels };
+    expect(channels.filter(({ name }) => name === "level").map((amount) => lead(dimmer, amount))).toEqual(["onOff 1", "onOff 2"]);
+    const twice = { ...bulb, capabilities: [...channels, { ...named("onOff"), part: "1" }] };
+    expect(lead(twice, named("level", channels))).toBeUndefined();
+    // A board's setting of that name is no thing's brightness.
+    expect(lead({ ...dimmer, id: view({ kind: "toggle", type: "boolean" }, "onOff").ref.entry }, named("level", channels))).toBeUndefined();
+  });
+
   it("say the controls of one entry in a line", () => {
     const [bulb, , door] = things;
     const en = (name: string | undefined, shown: Parameters<typeof controlWords>[3], values = true): string =>
@@ -673,6 +700,13 @@ describe("the words of a control", () => {
     expect(en("Hall sensor", [placed])).toBe("Back door: closed");
     expect(en("Hall sensor", [air[0] ?? placed, placed])).toBe("Hall sensor: temperature 21.4\u00a0°C · Back door: closed");
     expect(en("Hall sensor", [placed], false)).toBe("Back door");
+    // One that does not answer says so, once for what is its own and for each thing that a person named of it.
+    const reach = (shown: Parameters<typeof controlWords>[3], values = true): string =>
+      controlWords(WORDS.en, "en", "Hall sensor", shown, { values, reach: "Cannot be reached" });
+    expect(controlWords(WORDS.en, "en", "Floor lamp", lamp, { reach: "Cannot be reached" })).toBe("Floor lamp: cannot be reached");
+    expect(reach([air[0] ?? placed, air[1] ?? placed, placed])).toBe("Hall sensor: cannot be reached · Back door: cannot be reached");
+    expect(reach([placed])).toBe("Back door: cannot be reached");
+    expect(reach([air[0] ?? placed, placed], false)).toBe("Hall sensor: temperature · Back door");
     expect(en(undefined, lamp)).toBe("on, 40%");
     // A title that is no plain word stays as it is written.
     const co2 = { view: view({ kind: "reading", type: "number", of: "co2Ppm", unit: "[ppm]" }, "co2"), value: 612 };

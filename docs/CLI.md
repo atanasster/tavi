@@ -880,7 +880,8 @@ printed saved turns; one whose model listed what is kept says
 followed by a dim line of what that was and how it is now, `Floor lamp: on, 40%`,
 once the turn has ended (one line, each thing once, for a turn that waited for
 you on the way) and in a chat's printed saved turns, where it is as it is when
-the chat is opened. A value too old to go by is `not known`.
+the chat is opened. A value too old to go by is `not known`. A thing that does
+not answer says so, with no value: `Floor lamp: cannot be reached`.
 
 With `chat.home` off, `/new` is what it was (an ordinary chat, no parent),
 `/side` still opens a side chat of the chat shown, and `/home` says that Home

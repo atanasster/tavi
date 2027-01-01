@@ -146,6 +146,17 @@ describe("what a chat keeps of what a turn showed", () => {
     expect(item).toEqual({ kind: "controls", shows: many.slice(0, CONTROLS_SHOWN_MAX), more: true });
     const turn = turnOf([{ kind: "text", text: "All off." }, ...(item === undefined ? [] : [item])]);
     expect(TranscriptTurnSchema.safeParse(turn).success).toBe(true);
+    // So many things, and not so many of their controls: a room of lamps that were dimmed is each by its switch and how
+    // bright it is, and all of them are there.
+    const lamps = Array.from({ length: CONTROLS_SHOWN_MAX }, (_, n) => `matter:home/${String(n)}`);
+    const dimmed = lamps.flatMap((id) => [{ ref: ref(id, "set", "onOff") }, { ref: ref(id, "set", "level") }]);
+    expect(controlsItemOf(dimmed)).toEqual({ kind: "controls", shows: dimmed });
+    // One more is left out whole: how bright the last one kept is does not go without its switch, nor the other way.
+    const ninth = [{ ref: ref("matter:home/9", "set", "onOff") }, { ref: ref("matter:home/9", "set", "level") }];
+    const cut = controlsItemOf([...dimmed.slice(0, -1), ...ninth, ...dimmed.slice(-1)]);
+    expect(cut).toEqual({ kind: "controls", shows: dimmed, more: true });
+    expect(TranscriptTurnSchema.safeParse(turnOf(cut === undefined ? [] : [cut])).success).toBe(true);
+    expect(TranscriptTurnSchema.safeParse(turnOf([{ kind: "controls", shows: [...dimmed, ...ninth] }])).success).toBe(false);
     // Never an item that shows nothing, nor one of more than a page shows at once.
     expect(TranscriptTurnSchema.safeParse(turnOf([{ kind: "controls", shows: [] }])).success).toBe(false);
     expect(TranscriptTurnSchema.safeParse(turnOf([{ kind: "controls", shows: many }])).success).toBe(false);
@@ -197,6 +208,32 @@ describe("what a chat keeps of what a turn showed", () => {
     expect(words([warm, on], [{ value: 21.4 }, { value: false }])).toBe("Shed: temperature 21.4\u00a0°C · Light, Kitchen: off");
     expect(shownWords(canvasCoreEnglish, "en", theirs, [warm, on], [{ value: 21.4 }, { value: false }])).toBe("Light, Kitchen: off");
     expect(shownWords(canvasCoreEnglish, "en", theirs, [warm])).toBe("");
+    // One that does not answer says that, in the owner's words where it gave them, and not what was last heard of it.
+    const away = { value: true, state: "away" as const };
+    expect(words([on, dim, warm], [away, { ...away, value: 40 }, { value: 21.4 }])).toBe(
+      "Light, Kitchen: cannot be reached · Shed: temperature 21.4\u00a0°C",
+    );
+    expect(
+      words(
+        [on, dim],
+        [
+          { ...away, reach: "Няма връзка" },
+          { value: 40, state: "there" },
+        ],
+      ),
+    ).toBe("Light, Kitchen: няма връзка");
+    expect(words([warm], [{ state: "gone" }])).toBe("Shed: taken out");
+    // One that answers says how it is, and what they are is said the same of either.
+    expect(
+      words(
+        [on, dim],
+        [
+          { value: false, state: "there" },
+          { value: 40, state: "there" },
+        ],
+      ),
+    ).toBe("Light, Kitchen: off, 40%");
+    expect(words([on, dim])).toBe("Light, Kitchen: switch, brightness");
     // All of one kind in a room are one to set, and are called that; a device goes by its name alone.
     const titled = (entry: Parameters<typeof entryTitle>[1]) => entryTitle(canvasCoreEnglish, entry);
     expect(titled({ is: "group", types: ["plug"], room: "Kitchen" })).toBe("All plugs, Kitchen");

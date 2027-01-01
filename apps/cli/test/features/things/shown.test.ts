@@ -46,6 +46,47 @@ describe("what is shown of the things an answer told of", () => {
     expect(shown([{ id: ID(2), capability: "level", part: "" }])).toEqual([`${ID(2)} set onOff`]);
   });
 
+  it("is how bright a lamp is with what it is switched by before it: an amount alone does not say whether it is on", () => {
+    expect(shown([{ id: ID(1), capability: "level", part: "" }])).toEqual([`${ID(1)} set onOff`, `${ID(1)} set level`]);
+    // Where the switch was asked about too it is there once, as the thing lists them.
+    const both = [
+      { id: ID(1), capability: "level", part: "" },
+      { id: ID(1), capability: "onOff", part: "" },
+    ];
+    expect(shown(both)).toEqual([`${ID(1)} set onOff`, `${ID(1)} set level`]);
+    // Of several, each.
+    const dimmed = [
+      { id: ID(1), capability: "level", part: "" },
+      { id: ID(4), capability: "level", part: "" },
+    ];
+    expect(shown(dimmed)).toEqual([`${ID(1)} set onOff`, `${ID(1)} set level`, `${ID(4)} set onOff`, `${ID(4)} set level`]);
+    // All of a room's lights as one: the group's switch before the group's amount, and then each.
+    const hall = catalogueOf({
+      home: { rooms: ROOMS, things: [4, 5].map((n) => thing(n, "light", "Hall", ["onOff", "level"])) },
+      devices: [],
+    });
+    const each = [4, 5].map((n) => ({ id: ID(n), capability: "level", part: "" }));
+    expect(shown(each, {}, hall)).toEqual([
+      "group:r2/light set onOff",
+      "group:r2/light set level",
+      `${ID(4)} set onOff`,
+      `${ID(4)} set level`,
+      `${ID(5)} set onOff`,
+      `${ID(5)} set level`,
+    ]);
+  });
+
+  it("is each channel of a dimmer with that channel's own switch before it", () => {
+    const [lamp] = catalogueOf({ home: { rooms: ROOMS, things: [thing(6, "light", "Hall", ["onOff", "level"])] }, devices: [] });
+    if (lamp === undefined) throw new Error("no lamp");
+    // Two channels, each switched and dimmed by itself.
+    const dimmer = { ...lamp, capabilities: ["1", "2"].flatMap((part) => lamp.capabilities.map((one) => ({ ...one, part }))) };
+    const parts = (of: readonly ShownOf[]) =>
+      (shownThings([dimmer], of, { tellsPower: true })[TOOL_SHOWS_KEY] ?? []).map(({ ref }) => `${ref.name} ${ref.part ?? ""}`);
+    expect(parts([{ id: ID(6), capability: "level", part: "1" }])).toEqual(["onOff 1", "level 1"]);
+    expect(parts([{ id: ID(6), capability: "level" }])).toEqual(["onOff 1", "level 1", "onOff 2", "level 2"]);
+  });
+
   it("is a room's group first, by its switch, and then each by what it is switched by", () => {
     expect(shown([{ id: ID(1) }, { id: ID(2) }])).toEqual(["group:r1/light set onOff", `${ID(1)} set onOff`, `${ID(2)} set onOff`]);
     // Not all of a group is no group; and each room has its own.
@@ -63,7 +104,11 @@ describe("what is shown of the things an answer told of", () => {
     const on = [1, 2].map((n) => ({ id: ID(n), capability: "onOff", part: "" }));
     expect(shown(on)).toEqual(["group:r1/light set onOff", `${ID(1)} set onOff`, `${ID(2)} set onOff`]);
     // One of the two cannot be dimmed, so there is no group to dim: it is shown as it is, after the one that was.
-    expect(shown([{ id: ID(1), capability: "level", part: "" }, { id: ID(2) }])).toEqual([`${ID(1)} set level`, `${ID(2)} set onOff`]);
+    expect(shown([{ id: ID(1), capability: "level", part: "" }, { id: ID(2) }])).toEqual([
+      `${ID(1)} set onOff`,
+      `${ID(1)} set level`,
+      `${ID(2)} set onOff`,
+    ]);
   });
 
   it("has the day of what a meter draws where that is remembered, and is once whatever was told twice", () => {

@@ -1,4 +1,14 @@
-import { refOf, showing, withDays, type Capability, type CatalogueEntry, type Shown, type TOOL_SHOWS_KEY } from "@tavi/contracts";
+import {
+  refKey,
+  refOf,
+  showing,
+  switchOfAmount,
+  withDays,
+  type Capability,
+  type CatalogueEntry,
+  type Shown,
+  type TOOL_SHOWS_KEY,
+} from "@tavi/contracts";
 import { groupedBy } from "@tavi/contracts/util";
 
 import type { ThingsMeant } from "./meant.js";
@@ -21,10 +31,26 @@ const refsOf = (entry: CatalogueEntry, which: (one: Capability) => boolean): rea
   entry.capabilities.filter(which).map((one) => ({ ref: refOf(entry, one) }));
 
 /**
+ * `shown` of `entry`, and before how much it is on what that is switched by, where its switch is not among them: "40%"
+ * alone does not say whether the lamp is on.
+ */
+function withSwitch(entry: CatalogueEntry, shown: readonly Shown[]): readonly Shown[] {
+  const keys = new Set(shown.map(({ ref }) => refKey(ref)));
+  return shown.flatMap((one) => {
+    const key = refKey(one.ref);
+    const its = entry.capabilities.find((capability) => refKey(refOf(entry, capability)) === key);
+    const lead = its === undefined ? undefined : switchOfAmount(entry, its);
+    const before = lead === undefined ? undefined : refOf(entry, lead);
+    return before === undefined || keys.has(refKey(before)) ? [one] : [{ ref: before }, one];
+  });
+}
+
+/**
  * The capabilities that stand for each of `of` beside an answer, in the order it told of them. One thing alone is shown
- * by all that was told of it. Of several, those that are all of one group are that group first, and then each by the one
- * capability that it was asked about, or that it is switched by. `onlyNamed`: nothing else stands for a thing that does
- * not have what was asked about, as its switch does not for what it draws.
+ * by all that was told of it. Of several, those that are all of one group are that group first, and then each by what it
+ * was asked about, or by what it is switched by. How much one is on is never shown alone: what it is switched by stands
+ * before it (`withSwitch`). `onlyNamed`: nothing else stands for a thing that does not have what was asked about, as its
+ * switch does not for what it draws.
  */
 export function shownThings(
   entries: readonly CatalogueEntry[],
@@ -39,10 +65,13 @@ export function shownThings(
   const asked = groupedBy(of, ({ id }) => id);
   const theirs = [...asked.keys()].flatMap((id) => byId.get(id) ?? []);
   const told = ({ name, sort }: Capability): boolean => sort === "set" || (sort === "read" && isTold(name, tellsPower));
-  /** What one is asked about, where the answer named it and the entry has it. */
+  /** What one is asked about, where the answer named it and the entry has it, with its switch before how much it is on. */
   const named = (entry: CatalogueEntry, its: readonly ShownOf[]): readonly Shown[] =>
-    refsOf(entry, (one) =>
-      its.some(({ capability, part }) => capability === one.name && (part === undefined || part === (one.part ?? ""))),
+    withSwitch(
+      entry,
+      refsOf(entry, (one) =>
+        its.some(({ capability, part }) => capability === one.name && (part === undefined || part === (one.part ?? ""))),
+      ),
     );
   /** Else what it is switched by, or the first that is told of it: a lamp that cannot be dimmed is shown as it is. */
   const main = (entry: CatalogueEntry): readonly Shown[] => {
@@ -68,13 +97,17 @@ export function shownThings(
       const group = entries.find(
         ({ is, members = [] }) => is === "group" && members.length === ids.size && members.every((member) => ids.has(member)),
       );
-      // A group is shown by what was asked of all of it, or, where nothing was, by its switch: never by another of its own choosing.
+      // A group is shown by what was asked of all of it, with its switch before how much it is on, or by its switch where
+      // nothing was asked: by nothing else of its own choosing.
       const first =
         group === undefined
           ? []
           : names.length === 0
             ? main(group)
-            : refsOf(group, ({ name, sort }) => sort === "set" && names.includes(name));
+            : withSwitch(
+                group,
+                refsOf(group, ({ name, sort }) => sort === "set" && names.includes(name)),
+              );
       return [...first, ...its.flatMap(shownBy)];
     }),
   );

@@ -133,7 +133,7 @@ Settings → Home devices: nothing is asked first, and nothing is written into t
 read later shows them as they are then. What has left the home since is said to have, a
 thing that does not answer says so, and what is an admin's to change stands still for a
 member. A device's setting that was chosen and that its board has not taken yet shows what was
-chosen, with what is in force under it. An answer about more than eight shows the first eight and a link to the home's page.
+chosen, with what is in force under it. An answer about more than eight things shows the first eight, each with all that the answer told of it, and a link to the home's page.
 The terminal says the same as one line of words ([CLI.md](CLI.md)).
 
 An answer that told how something was at another time, such as how the bedroom's warmth

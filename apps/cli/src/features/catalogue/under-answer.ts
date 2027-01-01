@@ -1,4 +1,4 @@
-import { CONTROLS_SHOWN_MAX, TOOL_SHOWS_KEY, type InvocationContext, type Shown } from "@tavi/contracts";
+import { CONTROLS_SHOWN_MAX, thingsShown, TOOL_SHOWS_KEY, type InvocationContext, type Shown } from "@tavi/contracts";
 
 /**
  * What a model is told of what stands under its answer. A page and a terminal put what an answer was about under it, each
@@ -38,9 +38,9 @@ export const readsUnderAnswer = (
 export function toldUnderAnswer<T extends Marked>(marked: T, isRead: boolean): T & { readonly [UNDER_ANSWER_KEY]?: string } {
   const shown = marked[TOOL_SHOWS_KEY] ?? [];
   if (!isRead || shown.length === 0) return marked;
-  // So many stand under one answer, whatever number of calls told of them: more than that are surely not all there.
+  // So many things stand under one answer, whatever number of calls told of them: more than that are surely not all there.
   const which =
-    shown.length > CONTROLS_SHOWN_MAX
+    thingsShown(shown) > CONTROLS_SHOWN_MAX
       ? `The person sees up to ${String(CONTROLS_SHOWN_MAX)} of what this answer told of under it, each as it is now, and is told where the rest is.`
       : "The person sees these under your answer, each as it is now.";
   const sets = shown.some(({ ref }) => ref.sort === "set") ? " What can be set there has its control." : "";

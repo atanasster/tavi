@@ -7,7 +7,7 @@ import type { MemoryPromptRow, PostMemoryCardInput, PostMemoryListingInput } fro
 import { TurnChannelSchema } from "./task-origins.js";
 import { TurnKnownUrlsSchema } from "./known-url.js";
 import type { CatalogueEntry } from "./catalogue.js";
-import { shownIn, shownOnce, ShownSchema, type Shown } from "./shown.js";
+import { shownIn, shownOnce, ShownSchema, TOOL_SHOWS_MAX, type Shown } from "./shown.js";
 import { plural } from "./util.js";
 import { storedWords, TextRefSchema, type StoredWords, type TextRef } from "./text-ref.js";
 
@@ -36,8 +36,13 @@ export function turnFileNames(inbound: readonly { readonly files?: readonly stri
     .slice(0, TRANSCRIPT_FILES_MAX);
 }
 
-/** So many controls a turn shows beside its answer; past them a page links to the home's own. */
+/**
+ * Of so many things a turn shows the controls beside its answer; past them a page links to the home's own. It counts things
+ * and not their controls: a lamp is one to whoever looks, whether the answer told of its switch alone or of its colour too.
+ */
 export const CONTROLS_SHOWN_MAX = 8;
+/** How many of the home's entries `shown` is of. */
+export const thingsShown = (shown: readonly Shown[]): number => new Set(shown.map(({ ref }) => ref.entry)).size;
 
 export const TranscriptItemSchema = z.discriminatedUnion("kind", [
   /** Text the model wrote, in the order its blocks began; text of an attempt that failed over is not kept. */
@@ -58,12 +63,16 @@ export const TranscriptItemSchema = z.discriminatedUnion("kind", [
   }),
   /**
    * What of the home the turn's tools told of or changed, for a page to draw as controls beside the answer: references
-   * only, so names, values and layout are worked out when it is drawn, for whoever is looking. `more`: the tools told
-   * of more than are kept here.
+   * only, so names, values and layout are worked out when it is drawn, for whoever is looking. They are of
+   * `CONTROLS_SHOWN_MAX` things at most. `more`: the tools told of more than are kept here.
    */
   z.strictObject({
     kind: z.literal("controls"),
-    shows: z.array(ShownSchema).min(1).max(CONTROLS_SHOWN_MAX),
+    shows: z
+      .array(ShownSchema)
+      .min(1)
+      .max(TOOL_SHOWS_MAX)
+      .refine((shows) => thingsShown(shows) <= CONTROLS_SHOWN_MAX),
     more: z.literal(true).optional(),
   }),
 ]);
@@ -71,17 +80,16 @@ export type TranscriptItem = z.infer<typeof TranscriptItemSchema>;
 export type ControlsItem = Extract<TranscriptItem, { readonly kind: "controls" }>;
 
 /**
- * The one item of what a turn's calls showed, each in the order it was first told of: the first so many, and whether
- * there were more. None where they showed nothing.
+ * The one item of what a turn's calls showed, each in the order it was first told of: all that was shown of the first so
+ * many things, and whether there was more. A thing is kept whole or not at all, so that how much a lamp is on is never
+ * there without its switch. None where they showed nothing.
  */
 export function controlsItemOf(shown: readonly Shown[]): ControlsItem | undefined {
   const once = shownOnce(shown);
   if (once.length === 0) return undefined;
-  return {
-    kind: "controls",
-    shows: once.slice(0, CONTROLS_SHOWN_MAX),
-    ...(once.length > CONTROLS_SHOWN_MAX ? { more: true as const } : {}),
-  };
+  const kept = new Set([...new Set(once.map(({ ref }) => ref.entry))].slice(0, CONTROLS_SHOWN_MAX));
+  const shows = once.filter(({ ref }) => kept.has(ref.entry)).slice(0, TOOL_SHOWS_MAX);
+  return { kind: "controls", shows, ...(shows.length < once.length ? { more: true as const } : {}) };
 }
 
 export const TRANSCRIPT_OUTCOMES = ["completed", "failed", "stopped", "waiting", "approval", "review"] as const;

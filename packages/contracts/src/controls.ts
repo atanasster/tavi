@@ -366,26 +366,36 @@ export interface ControlShown {
  * The controls of one entry as a line: "Floor lamp: on, 40%", "Air sensor: temperature 21.4 °C, humidity 45%", and what a
  * person named by that name, "Back door: open". Without `values`, what they are and not how: "Floor lamp: switch, brightness".
  * A value is said without its title where it says what it is of: what a light or a plug has, and first in the line a state
- * that Tavi has words for. Something that is only told to do is named, with or without values.
+ * that Tavi has words for. Something that is only told to do is named, with or without values. `reach` is why the entry
+ * does not answer now, in the owner's words: then the line says that, "Floor lamp: cannot be reached", and no value, since
+ * the last that was heard of it is not how it is.
  */
 export function controlWords(
   core: CanvasCoreT,
   locale: Locale,
   name: string | undefined,
   shown: readonly ControlShown[],
-  { values = true }: { readonly values?: boolean } = {},
+  { values = true, reach }: { readonly values?: boolean; readonly reach?: string | undefined } = {},
 ): string {
   const said = ({ view, value }: ControlShown): string => valueWords(core, locale, view, value, { inLine: true });
   const title = (view: ControlView): string => controlTitle(core, locale, view);
   const own = shown.filter(({ view }) => view.called === undefined);
   const inLine = (words: string): string => small(locale, words);
-  const parts = own.map((one, at) => {
-    if (!values || one.view.kind === "command") return inLine(title(one.view));
-    const bare = traitOf(one.view) !== undefined || (at === 0 && one.view.kind === "state" && isStateKind(one.view.of));
-    return bare ? said(one) : core("control.named", { title: inLine(title(one.view)), value: said(one) });
-  });
+  const away = reach === undefined || !values ? undefined : inLine(reach);
+  const parts =
+    away !== undefined
+      ? own.length === 0
+        ? []
+        : [away]
+      : own.map((one, at) => {
+          if (!values || one.view.kind === "command") return inLine(title(one.view));
+          const bare = traitOf(one.view) !== undefined || (at === 0 && one.view.kind === "state" && isStateKind(one.view.of));
+          return bare ? said(one) : core("control.named", { title: inLine(title(one.view)), value: said(one) });
+        });
   const named = shown.flatMap((one) =>
-    one.view.called === undefined ? [] : [values ? core("control.line", { name: one.view.called, values: said(one) }) : one.view.called],
+    one.view.called === undefined
+      ? []
+      : [values ? core("control.line", { name: one.view.called, values: away ?? said(one) }) : one.view.called],
   );
   const lines = [
     ...(parts.length === 0 ? [] : [name === undefined ? parts.join(", ") : core("control.line", { name, values: parts.join(", ") })]),
@@ -430,27 +440,32 @@ export function viewAt<Entry extends Pick<CatalogueEntry, "id"> & { readonly vie
 /**
  * What a chat showed of the home, in words: a line an entry, in the order it was shown. `now` is how each is, in the order
  * of `shown` (`catalogue` `read`); without it the line says what they are and not how, as a chat saved as a file does. A
- * value that is too old to go by is not said as how it is. What is not among `entries` is left out: it is there no more,
- * or it is not theirs who reads.
+ * value that is too old to go by is not said as how it is, and of an entry that does not answer the line says that and no
+ * value. What is not among `entries` is left out: it is there no more, or it is not theirs who reads.
  */
 export function shownWords(
   core: CanvasCoreT,
   locale: Locale,
   entries: readonly (Pick<CatalogueEntry, "id" | "name" | "is" | "types" | "room"> & { readonly views: readonly ControlView[] })[],
   shown: readonly Shown[],
-  now?: readonly Pick<ControlNow, "value" | "stale">[],
+  now?: readonly Pick<ControlNow, "value" | "stale" | "state" | "reach">[],
 ): string {
-  const byEntry = new Map<string, { readonly name: string | undefined; readonly its: ControlShown[] }>();
+  const byEntry = new Map<string, { readonly name: string | undefined; readonly its: ControlShown[]; reach?: string }>();
   shown.forEach(({ ref }, at) => {
     const shownAs = viewAt(entries, ref);
     if (shownAs === undefined) return;
     const { entry, view } = shownAs;
     const line = byEntry.get(entry.id) ?? { name: entryTitle(core, entry), its: [] };
     byEntry.set(entry.id, line);
-    const value = now?.[at]?.stale === true ? undefined : now?.[at]?.value;
+    const told = now?.[at];
+    // It does not answer: an entry is out of reach as a whole, whichever of its controls says so.
+    if (told?.state !== undefined && told.state !== "there") line.reach ??= told.reach ?? core(`things.reach.${told.state}`);
+    const value = told?.stale === true ? undefined : told?.value;
     line.its.push(value === undefined ? { view } : { view, value });
   });
-  return [...byEntry.values()].map(({ name, its }) => controlWords(core, locale, name, its, { values: now !== undefined })).join(" · ");
+  return [...byEntry.values()]
+    .map(({ name, its, reach }) => controlWords(core, locale, name, its, { values: now !== undefined, reach }))
+    .join(" · ");
 }
 
 /**
@@ -475,6 +490,34 @@ export const CatalogueSchema = z.strictObject({
 export type Catalogue = Readonly<z.infer<typeof CatalogueSchema>>;
 
 /**
+ * What of a thing or a group stands in the head of its card: what it is switched by, where it has one such and no more, and
+ * with that how much it is on, where that is one too. A board's own entry has no head, whatever its settings are called:
+ * `wordedEntry` asks of a control's trait first.
+ */
+function headOfEntry(whole: Pick<CatalogueEntry, "capabilities">): {
+  readonly switch?: Capability;
+  readonly amount?: Capability;
+} {
+  const only = (name: ThingTrait): Capability | undefined => {
+    const all = whole.capabilities.filter((one) => one.sort === "set" && one.name === name);
+    return all.length === 1 ? all[0] : undefined;
+  };
+  const lead = only("onOff");
+  return definedOnly({ switch: lead, amount: lead === undefined ? undefined : only("level") });
+}
+
+/**
+ * What `amount` of a thing or a group is switched by, where `amount` is how much it is on: the one switch of the same part.
+ * How bright a lamp is says little of a lamp that may be off, so whoever shows the amount shows the switch before it; of a
+ * dimmer of several channels, each channel's own. A board's settings are no thing's traits, and have none.
+ */
+export function switchOfAmount(whole: Pick<CatalogueEntry, "id" | "capabilities">, amount: Capability): Capability | undefined {
+  if (isDeviceEntry(whole.id) || amount.sort !== "set" || amount.name !== "level") return undefined;
+  const all = whole.capabilities.filter((one) => one.sort === "set" && one.name === "onOff" && (one.part ?? "") === (amount.part ?? ""));
+  return all.length === 1 ? all[0] : undefined;
+}
+
+/**
  * An entry as the owner says it to whoever looks: what it is called, what each of its controls is called, why one is not
  * theirs to set, the colours that one offers by their names, and what of it stands in its head. What a light or a plug is
  * switched by is its head's where it has one such and no more, and so is how bright it is: the outlets of a strip are each
@@ -487,11 +530,10 @@ export function wordedEntry(
   entry: LookedEntry,
   whole: Pick<CatalogueEntry, "capabilities"> = entry,
 ): LookedEntry {
-  const sets = (name: ThingTrait): boolean => whole.capabilities.filter((one) => one.sort === "set" && one.name === name).length === 1;
-  const isSwitched = sets("onOff");
+  const heads = headOfEntry(whole);
   const headOf = (view: ControlView): NonNullable<ControlView["head"]> | undefined => {
-    const trait = view.ref.sort === "set" && isSwitched ? traitOf(view) : undefined;
-    return trait === "onOff" ? "switch" : trait === "level" && sets("level") ? "amount" : undefined;
+    const trait = view.ref.sort === "set" && heads.switch !== undefined ? traitOf(view) : undefined;
+    return trait === "onOff" ? "switch" : trait === "level" && heads.amount !== undefined ? "amount" : undefined;
   };
   const colours = CONTROL_COLOURS.map(({ id, hue, saturation }) => ({ id, label: core(`control.colour.${id}`), hue, saturation }));
   const label = entryTitle(core, entry);

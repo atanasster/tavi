@@ -6,6 +6,7 @@ import {
   CatalogueSchema,
   CONTROL_KINDS,
   CONTROLS_SHOWN_MAX,
+  thingsShown,
   drawnAs,
   refKey,
   ShownSchema,
@@ -40,7 +41,7 @@ describe("the made-up home of the cards' gallery", () => {
     for (const one of MADE_UP_HOME.sections) {
       for (const shown of one.shows) ShownSchema.parse(shown);
       // A card with more than a chat's is one that no chat draws.
-      expect(one.shows.length).toBeLessThanOrEqual(CONTROLS_SHOWN_MAX);
+      expect(thingsShown(one.shows)).toBeLessThanOrEqual(CONTROLS_SHOWN_MAX);
       if (one.fails === "read") continue;
       const ask = madeUpRequest(MADE_UP_HOME, one);
       const refs = one.shows.map(({ ref }) => ref);
