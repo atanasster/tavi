@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { TranscriptEntry } from "@tavi/client/browser";
-import type { Catalogue, CapabilityRef, Shown, ThingNow } from "@tavi/contracts";
+import { HOME_CHART_STEPS, type Catalogue, type CatalogueDays, type CapabilityRef, type Shown, type ThingNow } from "@tavi/contracts";
 import axe from "axe-core";
 import { act, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HomeShownProvider } from "../../../src/features/transcript/HomeShownProvider.js";
 import { Transcript } from "../../../src/features/transcript/Transcript.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { clickSettled, mountSettled, rerender, settle } from "../../support/dom.js";
+import { clickSettled, mountSettled, rerender, settle, unmountAll } from "../../support/dom.js";
 import { playedScreen, tabShown } from "../../support/in-view.js";
 import { thing, thingsOwner } from "../../support/things.js";
 import { InWorkspace } from "../../support/workspace.js";
@@ -50,9 +50,15 @@ async function chat({
   more = false,
   ghosts = [],
   shown,
+  days,
+  noDays,
   isStrict = false,
   ...given
 }: Parameters<typeof thingsOwner>[0] & {
+  /** What the home remembers of what is asked a day of; nothing, as a home that is played does, where none is given. */
+  readonly days?: CatalogueDays;
+  /** Why the home refuses a day, where it does. */
+  readonly noDays?: string;
   /** Drawn as React draws a page while it is written: every effect run, undone and run again. */
   readonly isStrict?: boolean;
   /** What each card shows, where that is not read from this home. */
@@ -77,6 +83,9 @@ async function chat({
       if (command === "catalogue") asked.push((payload as { readonly action: string }).action);
       if (owner.refuses !== undefined)
         return Promise.resolve({ ok: false, error: { code: "UNAVAILABLE", message: owner.refuses } } as never);
+      const isDay = command === "catalogue" && (payload as { readonly action: string }).action === "day";
+      if (isDay && noDays !== undefined) return Promise.resolve({ ok: false, error: { code: "UNAVAILABLE", message: noDays } } as never);
+      if (isDay && days !== undefined) return Promise.resolve({ ok: true, result: days } as never);
       return client.request(command, payload);
     },
   };
@@ -278,6 +287,73 @@ describe("what an answer was about of the home, under it", () => {
     expect(switchOf("Fridge: Switch")?.getAttribute("aria-checked")).toBe("true");
     expect(switchOf("Fridge: Switch")?.disabled).toBe(true);
     expect(view.querySelector(".shown-home")?.textContent).toContain("Only an admin changes it");
+  });
+
+  it("draws the last day under a reading whose past the answer told of, from what the home keeps, and under no other", async () => {
+    const heater = plug("fake:9", {
+      name: "Heater",
+      room: "Hall",
+      has: [
+        { part: "1", trait: "onOff", value: true },
+        { part: "1", trait: "power", value: 1_500_000 },
+      ],
+    });
+    const { client } = thingsOwner({ things: [heater] });
+    const all = await shownOf(client, ["fake:9"]);
+    const power = all.find(({ ref }) => ref.name === "power");
+    if (power === undefined) throw new Error("the heater says what it draws");
+    const steps = Array.from({ length: HOME_CHART_STEPS }, (_, at) =>
+      at < 3 ? ([1_000 + at * 100, 1_050 + at * 100, 1_100 + at * 100] as [number, number, number]) : null,
+    );
+    // The answer told what the heater drew over the day, and that it is on.
+    const { view, asked } = await chat({
+      things: [heater],
+      shown: all.map((one) => (one === power ? { ...one, day: true as const } : one)),
+      days: { from: Date.parse("2026-06-01T00:00:00.000Z"), stepMs: 600_000, days: [{ steps }] },
+    });
+    // One look, one read, and one request for the day of the one reading that the answer told the past of.
+    expect(asked).toEqual(["look", "read", "day"]);
+    const charts = [...view.querySelectorAll(".day-chart")];
+    expect(charts).toHaveLength(1);
+    const plot = charts[0]?.querySelector('[role="slider"]');
+    expect(plot?.getAttribute("aria-label")).toMatch(/^Heater: .+, the last 24 hours: from 1,000\sW to 1,300\sW$/u);
+    // It stands right under its own reading.
+    const rows = [...(view.querySelector(".setting-rows")?.children ?? [])];
+    const at = rows.indexOf(charts[0] as Element);
+    expect(rows[at - 1]?.textContent).toContain("1,500");
+    expect((await axe.run(view, AXE)).violations.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
+  });
+
+  it("draws no chart where the home remembers nothing of what the answer told the past of", async () => {
+    const { view, asked, shows } = await chat({ things: [LAMP] });
+    expect(view.querySelector(".day-chart")).toBeNull();
+    expect(asked).not.toContain("day");
+    unmountAll();
+    // A home that is played remembers nothing: the day is asked for once, and the card stands as without it.
+    const told = await chat({ things: [LAMP], shown: shows.map((one) => ({ ...one, day: true as const })) });
+    expect(told.asked).toEqual(["look", "read", "day"]);
+    expect(told.view.querySelector(".day-chart")).toBeNull();
+    expect(told.view.querySelector(".day-unread")).toBeNull();
+    expect(told.switchOf("Floor lamp: Switch")).not.toBeNull();
+  });
+
+  it("says why under the reading where its day could not be read, and draws the control all the same", async () => {
+    const { shows } = await chat({ things: [LAMP] });
+    unmountAll();
+    const [first, ...rest] = shows;
+    if (first === undefined) throw new Error("the lamp shows nothing");
+    // The answer told the past of the first alone: the others say nothing of a day.
+    const refused = await chat({
+      things: [LAMP],
+      shown: [{ ...first, day: true }, ...rest],
+      noDays: "what the home remembers could not be read",
+    });
+    expect(refused.view.querySelector(".day-chart")).toBeNull();
+    const why = [...refused.view.querySelectorAll(".day-unread")];
+    expect(why.map((one) => one.textContent)).toEqual(["Its last 24 hours could not be read: what the home remembers could not be read"]);
+    expect(refused.view.querySelector(".shown-home")?.textContent).toContain("As it is now");
+    expect(refused.switchOf("Floor lamp: Switch")).not.toBeNull();
+    expect((await axe.run(refused.view, AXE)).violations.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
   });
 
   it("links to the home's page where an answer was about more than it shows", async () => {

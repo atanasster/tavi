@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { sinceDeviceProtocol } from "./device-since.js";
+import { HOME_HISTORY_STEP_S } from "./home-history.js";
 import { OTHERS_SINCE, homeDigits, HomeNameSchema, homeRead, homeReads, HomeToldKindSchema } from "./home-sensors.js";
 
 /**
@@ -12,6 +13,9 @@ import { OTHERS_SINCE, homeDigits, HomeNameSchema, homeRead, homeReads, HomeTold
 export const HOME_CHART_STEPS = 144;
 export const HOME_CHART_DAYS = 30;
 export const HOME_CHART_HOURS = 7 * 24;
+/** The ten minutes that the last 24 hours begin with, those of `now` being their last: both in milliseconds since 1970. */
+export const lastDayFrom = (now: number): number =>
+  (Math.floor(now / (HOME_HISTORY_STEP_S * 1_000)) + 1 - HOME_CHART_STEPS) * HOME_HISTORY_STEP_S * 1_000;
 /** A chart of one reading. A part that is not there is one of which nothing is known. */
 export const HomeChartSchema = z.object({
   /** Of another kind of reading: its numbers have so many digits after the point, or stand for so many tens where it is under nothing. */

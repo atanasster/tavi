@@ -1,5 +1,15 @@
-import { CAPABILITIES_MAX, READ_AT_ONCE, refKey, type CapabilityRef, type CatalogueEntry } from "./catalogue.js";
-import type { Catalogue, CatalogueRead, ControlKind, ControlNow, ControlRefusal, ControlView, LookedEntry } from "./controls.js";
+import { CAPABILITIES_MAX, DAYS_AT_ONCE, READ_AT_ONCE, refKey, type CapabilityRef, type CatalogueEntry } from "./catalogue.js";
+import type {
+  Catalogue,
+  CatalogueDays,
+  CatalogueRead,
+  ControlDay,
+  ControlKind,
+  ControlNow,
+  ControlRefusal,
+  ControlView,
+  LookedEntry,
+} from "./controls.js";
 import type { ThingLine } from "./things-view.js";
 import type { ThingKind } from "./things.js";
 import { definedOnly } from "./util.js";
@@ -24,6 +34,31 @@ export interface ControlsRead {
   readonly entries: readonly LookedEntry[];
   /** How one is now; undefined until it is read. */
   readonly now: (ref: CapabilityRef) => ControlNow | undefined;
+}
+
+/** The last 24 hours of one capability as a page draws them: when they began, how long each part of them is, and the parts. */
+export interface ShownDay extends Pick<CatalogueDays, "from" | "stepMs"> {
+  readonly steps: NonNullable<ControlDay["steps"]>;
+}
+
+/**
+ * The day of each of `refs` that has one, by `refKey`, asked of the owner with as few requests as take them all. One that is
+ * not remembered, in which nothing was heard, or that whoever asks is not told of has none.
+ */
+export async function daysOfAll(
+  refs: readonly CapabilityRef[],
+  ask: (refs: readonly CapabilityRef[]) => Promise<CatalogueDays>,
+): Promise<ReadonlyMap<string, ShownDay>> {
+  const days = new Map<string, ShownDay>();
+  for (let at = 0; at < refs.length; at += DAYS_AT_ONCE) {
+    const asked = refs.slice(at, at + DAYS_AT_ONCE);
+    const { from, stepMs, days: answered } = await ask(asked);
+    for (const [index, ref] of asked.entries()) {
+      const steps = answered[index]?.steps;
+      if (steps !== undefined) days.set(refKey(ref), { from, stepMs, steps });
+    }
+  }
+  return days;
 }
 
 /**

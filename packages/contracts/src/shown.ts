@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { capabilityAt, CapabilityRefSchema, refKey, type CatalogueEntry } from "./catalogue.js";
+import { capabilityAt, CapabilityRefSchema, hasCourse, refKey, type CatalogueEntry } from "./catalogue.js";
 
 /**
  * What of a home an answer was about: the capabilities that a tool read or changed, for a page to show beside the answer as
@@ -45,6 +45,13 @@ export function showing(shown: readonly Shown[]): { readonly [TOOL_SHOWS_KEY]?: 
 export const shownIn = (entries: readonly CatalogueEntry[], shown: readonly Shown[]): readonly Shown[] =>
   shown.filter(({ ref }) => capabilityAt(entries, ref) !== undefined);
 
-/** Those of `shown` with the mark that their day is drawn too, where it is kept: of an answer that told how it was at another time. */
+/**
+ * Those of `shown` with the mark that their day is drawn too, where a course of it is kept: of an answer that told how it was
+ * at another time.
+ */
 export const withDays = (entries: readonly CatalogueEntry[], shown: readonly Shown[]): readonly Shown[] =>
-  shown.map((one) => (capabilityAt(entries, one.ref)?.remembered === true ? { ...one, day: true as const } : one));
+  shown.map((one) => {
+    const entry = entries.find(({ id }) => id === one.ref.entry);
+    const capability = entry === undefined ? undefined : capabilityAt([entry], one.ref);
+    return entry !== undefined && capability !== undefined && hasCourse(entry, capability) ? { ...one, day: true as const } : one;
+  });

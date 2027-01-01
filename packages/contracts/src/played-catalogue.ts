@@ -13,6 +13,7 @@ import {
   requestOf,
   viewsOf,
   type Catalogue,
+  type CatalogueDays,
   type CatalogueDone,
   type CatalogueRead,
   type ControlNow,
@@ -20,6 +21,8 @@ import {
   type LookedEntry,
 } from "./controls.js";
 import { keyedError } from "./errors.js";
+import { lastDayFrom } from "./home-charts.js";
+import { HOME_HISTORY_STEP_S } from "./home-history.js";
 import type { ThingNow, ThingsList, ThingsSet } from "./things-ipc.js";
 import { definedOnly } from "./util.js";
 
@@ -83,7 +86,10 @@ export function nowOfThings(things: readonly ThingNow[], entries: readonly Catal
   return { ...definedOnly({ value }), ...(entry.is === "group" ? {} : definedOnly({ state: its[0]?.state })) };
 }
 
-export async function playedCatalogue(home: PlayedHome, payload: CataloguePayload): Promise<Catalogue | CatalogueRead | CatalogueDone> {
+export async function playedCatalogue(
+  home: PlayedHome,
+  payload: CataloguePayload,
+): Promise<Catalogue | CatalogueRead | CatalogueDays | CatalogueDone> {
   const list = await home.list();
   const entries = lookedOfThings(list, home.isMember);
   switch (payload.action) {
@@ -97,6 +103,9 @@ export async function playedCatalogue(home: PlayedHome, payload: CataloguePayloa
       };
     case "read":
       return { now: payload.refs.map((ref) => nowOfThings(list.things, entries, ref)) };
+    case "day":
+      // A home that is played remembers nothing: no day of anything is drawn in it.
+      return { from: lastDayFrom(Date.now()), stepMs: HOME_HISTORY_STEP_S * 1_000, days: payload.refs.map(() => ({})) };
     case "do": {
       const { ref, value } = payload;
       // As an owner does: what is read is not set, and it is one capability of what the home has, and no other.

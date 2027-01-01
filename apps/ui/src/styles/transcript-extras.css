@@ -164,6 +164,61 @@ div.chat-notice-summary {
   border-radius: var(--radius-sm);
 }
 
+/* A reading's last day, or why it is not drawn, belongs to the row above it: no line between them. */
+.setting-rows > :is(.day-chart, .day-unread) {
+  border-top: 0;
+  padding: 0 var(--space-4) var(--space-2-5);
+}
+
+.day-chart-plot {
+  border-radius: var(--radius-sm);
+  touch-action: pan-y;
+}
+
+.day-chart svg {
+  display: block;
+  width: 100%;
+  height: var(--size-day-chart);
+  overflow: visible;
+}
+
+/* Drawn as wide as the row is, with lines that stay as thick as they are. */
+.day-chart :is(line, path) {
+  vector-effect: non-scaling-stroke;
+}
+
+.day-chart-grid {
+  stroke: var(--line-soft);
+  stroke-width: var(--border-width);
+}
+
+.day-chart-band {
+  fill: hsl(var(--primary) / var(--tint-strong));
+}
+
+.day-chart-line {
+  fill: none;
+  stroke: hsl(var(--primary));
+  stroke-width: var(--border-width-thick);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.day-chart-at {
+  stroke: hsl(var(--muted-foreground));
+  stroke-width: var(--border-width);
+}
+
+.day-chart > p {
+  margin: 0;
+}
+
+.day-chart-hours {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
 /* A link on a line of its own, as tall as the least a pointer is promised. */
 .shown-home-more {
   display: inline-flex;

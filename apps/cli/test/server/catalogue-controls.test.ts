@@ -1,9 +1,13 @@
 import {
   canonicalJson,
+  CatalogueDaysSchema,
   CatalogueDoneSchema,
   CatalogueReadSchema,
   CatalogueSchema,
+  HOME_CHART_STEPS,
+  HOME_HISTORY_STEP_S,
   refOf,
+  type CatalogueDays,
   type CatalogueDone,
   type CapabilityRef,
   type ClientEvent,
@@ -118,13 +122,16 @@ describe("the controls of a home", () => {
       CatalogueSchema.parse(await answered(as, "catalogue", { action: "look", ...more })).entries;
     const read = async (as: Who, refs: readonly CapabilityRef[]): Promise<readonly ControlNow[]> =>
       CatalogueReadSchema.parse(await answered(as, "catalogue", { action: "read", refs })).now;
+    const day = async (as: Who, refs: readonly CapabilityRef[]): Promise<CatalogueDays> =>
+      CatalogueDaysSchema.parse(await answered(as, "catalogue", { action: "day", refs }));
     const does = async (as: Who, ref: CapabilityRef, value: unknown): Promise<Asked> => {
       const answer = await asks(as, "catalogue", { action: "do", ref, value });
       return answer.ok ? { ok: true, result: CatalogueDoneSchema.parse(answer.result) } : answer;
     };
-    const types = async (...argv: string[]): Promise<number> =>
-      await main(["home", ...argv, "--data-dir", directory], { io: capture().io });
-    return { mine, admin, sam, asks, answered, look, read, does, connects, types };
+    /** What a person types at the terminal, of any command. */
+    const typed = async (...argv: string[]): Promise<number> => await main([...argv, "--data-dir", directory], { io: capture().io });
+    const types = async (...argv: string[]): Promise<number> => await typed("home", ...argv);
+    return { mine, admin, sam, asks, answered, look, read, day, does, connects, types, typed };
   };
   const set = (entry: string, name: string, part?: string): CapabilityRef => ({
     entry,
@@ -243,6 +250,98 @@ describe("the controls of a home", () => {
     await mine.owner.handle.runtime.devices.belongs("shed", "p-sam");
     expect((await read(sam, refs))[3]).toMatchObject({ value: 21.4 });
     expect((await read(sam, refs))[6]).toMatchObject({ untold: "admin" });
+  });
+
+  it("gives the last day of what the home remembers to whoever may read it, and none of what it does not", async () => {
+    const { mine, admin, sam, day, look, types } = await home();
+    const power = reads(ID(3), "power", "2");
+    expect(await types("place", ID(3), "--remember", "month")).toBe(EXIT.ok);
+    const step = HOME_HISTORY_STEP_S;
+    const newest = Math.floor(Date.now() / 1_000 / step) * step - step;
+    // An hour ago it drew little, and then much: the last three of the ten minutes that are over.
+    const stretches = [300, 1_200_000, 1_500_000].map((mean, at) => ({
+      ...{ at: newest - (2 - at) * step, low: mean, mean, high: mean + 500, covered: step },
+    }));
+    const { homeHistory } = mine.owner.handle.runtime.store.asPort().repositories;
+    const batch = { sensor: `${ID(3)}/2`, is: "power" as const, until: newest + step, habit: { longestMs: 0, secondMs: 0, followedMs: 0 } };
+    // Kept once the owner has taken it up that it is to be remembered.
+    await waitFor(async () => {
+      await homeHistory.add("default", [{ ...batch, stretches }], newest + step);
+      return (await homeHistory.stretches("default", { sensor: batch.sensor, is: "power" }, step, 0, 5e9)).length >= stretches.length;
+    });
+    // The catalogue says of it that it is remembered, which is what a page asks the day by.
+    const [plug] = await look(admin, { refs: [power] });
+    expect(plug?.capabilities).toMatchObject([{ name: "power", remembered: true }]);
+
+    const refs = [power, set(ID(1), "onOff", "1"), reads("device:shed", "temperature", "air"), reads(ID(9), "power")];
+    const told = await day(admin, refs);
+    expect(told.stepMs).toBe(step * 1_000);
+    expect(told.from % told.stepMs).toBe(0);
+    // The ten minutes of now are the last of the day; those may be the next by the time it is asked.
+    const first = ((newest - 2 * step) * 1_000 - told.from) / told.stepMs;
+    expect([HOME_CHART_STEPS - 4, HOME_CHART_STEPS - 5]).toContain(first);
+    const [ofPower, ofSwitch, ofBoard, ofNothing] = told.days;
+    expect(ofPower?.steps).toHaveLength(HOME_CHART_STEPS);
+    // In watts, as it is read; and nothing of the ten minutes in which nothing was kept.
+    expect(ofPower?.steps?.slice(first, first + 3)).toEqual([
+      [0.3, 0.3, 0.8],
+      [1_200, 1_200, 1_200.5],
+      [1_500, 1_500, 1_500.5],
+    ]);
+    expect(ofPower?.steps?.filter((one) => one !== null)).toHaveLength(3);
+    // What is set has no day, and neither has what nobody said is to be remembered.
+    expect(ofSwitch).toEqual({});
+    expect(ofBoard).toEqual({});
+    expect(ofNothing).toEqual({ untold: "gone" });
+
+    // What a thing draws is not a member's to read, now or of the day; nor is what a household's device measures.
+    expect((await day(sam, refs)).days).toEqual([{ untold: "gone" }, {}, { untold: "admin" }, { untold: "gone" }]);
+  });
+
+  it("gives the day of what a board measures to an admin and to whose device it is, and to no other member", async () => {
+    const { mine, admin, sam, day, look, answered, typed } = await home();
+    const { devices } = mine.owner.handle.runtime;
+    const warm = reads("device:shed", "temperature", "air");
+    // The home has the shed's temperature in the kitchen, and remembers temperatures.
+    await answered(admin, "hardware", { action: "room", id: "shed", reading: "temperature", room: "Kitchen" });
+    expect(await typed("sensor", "history", "--kinds", "temperature")).toBe(EXIT.ok);
+    const step = HOME_HISTORY_STEP_S;
+    const newest = Math.floor(Date.now() / 1_000 / step) * step - step;
+    const stretches = [205, 214].map((mean, at) => ({ at: newest - (1 - at) * step, low: mean - 5, mean, high: mean + 5, covered: step }));
+    const { homeHistory } = mine.owner.handle.runtime.store.asPort().repositories;
+    // Kept under the reading as the home placed it, which is no entry of its own.
+    const of = { sensor: "device:shed/temperature", is: "temperature" as const };
+    await waitFor(async () => {
+      await homeHistory.add(
+        "default",
+        [{ ...of, until: newest + step, habit: { longestMs: 0, secondMs: 0, followedMs: 0 }, stretches }],
+        newest + step,
+      );
+      return (await homeHistory.stretches("default", of, step, 0, 5e9)).length >= stretches.length;
+    });
+    expect((await look(admin, { refs: [warm] }))[0]?.capabilities).toMatchObject([{ name: "temperature", remembered: true }]);
+    const heard = async (as: typeof admin) => (await day(as, [warm])).days[0]?.steps?.filter((one) => one !== null);
+    const degrees = [
+      [20, 20.5, 21],
+      [20.9, 21.4, 21.9],
+    ];
+    expect(await heard(admin)).toEqual(degrees);
+
+    // A household's device tells a member nothing that moves, of now or of the day.
+    expect((await day(sam, [warm])).days).toEqual([{ untold: "admin" }]);
+    // Their own device tells them its day, as it tells them how warm it is.
+    await devices.belongs("shed", "p-sam");
+    expect(await heard(sam)).toEqual(degrees);
+    // Measured in a room that is one person's and not theirs, it goes with the room.
+    await answered(admin, "hardware", { action: "room", id: "shed", reading: "temperature", room: "Bedroom" });
+    await answered(admin, "things", { action: "room", room: "Bedroom", whose: "operator" });
+    expect((await day(sam, [warm])).days).toEqual([{ untold: "gone" }]);
+    expect(await heard(admin)).toEqual(degrees);
+    await answered(admin, "things", { action: "room", room: "Bedroom", whose: "household" });
+    expect(await heard(sam)).toEqual(degrees);
+    // Of somebody else's device a member has nothing.
+    await devices.belongs("shed", "operator");
+    expect((await day(sam, [warm])).days).toEqual([{ untold: "gone" }]);
   });
 
   it("sets a value as the request that sets it today does, for an admin, a member and a member of another's room", async () => {

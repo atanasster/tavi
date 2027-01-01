@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { CatalogueDoneSchema, CatalogueReadSchema, CatalogueSchema, viewAt, type Catalogue, type ControlView } from "../src/controls.js";
+import {
+  CatalogueDaysSchema,
+  CatalogueDoneSchema,
+  CatalogueReadSchema,
+  CatalogueSchema,
+  viewAt,
+  type Catalogue,
+  type ControlView,
+} from "../src/controls.js";
+import { HOME_CHART_STEPS } from "../src/home-charts.js";
 import {
   controlsOf,
   drawnAs,
@@ -8,6 +17,7 @@ import {
   entryOfRoom,
   isRefused,
   lineNow,
+  daysOfAll,
   lookedOfAll,
   nowOfAll,
   readThingControls,
@@ -17,7 +27,7 @@ import {
   wattsNow,
   type ControlsRead,
 } from "../src/controls-drawn.js";
-import { CAPABILITIES_MAX, READ_AT_ONCE, refKey, type CapabilityRef } from "../src/catalogue.js";
+import { CAPABILITIES_MAX, DAYS_AT_ONCE, READ_AT_ONCE, refKey, type CapabilityRef } from "../src/catalogue.js";
 import { lookedOfThings, playedCatalogue, type PlayedHome } from "../src/played-catalogue.js";
 import type { ThingNow, ThingsSet } from "../src/things-ipc.js";
 import { thingLines } from "../src/things-view.js";
@@ -239,6 +249,35 @@ describe("what a list draws of a control", () => {
     expect(asked).toEqual([entries.flatMap(({ views }) => views).length]);
     const [first] = lamp.views;
     expect(first === undefined ? undefined : controlsOf(read).now(first.ref)).toEqual({ value: "lamp" });
+  });
+
+  it("asks for many days with as few requests as take them all, and has a day of those alone that have one", async () => {
+    const refs = Array.from(
+      { length: DAYS_AT_ONCE + 2 },
+      (_, at): CapabilityRef => ({ entry: "sensor", sort: "read", name: "temperature", part: String(at) }),
+    );
+    const steps = Array.from({ length: HOME_CHART_STEPS }, (_, at) => (at === 0 ? ([20, 21, 22] as [number, number, number]) : null));
+    const asked: number[] = [];
+    const days = await daysOfAll(refs, async (some) => {
+      asked.push(some.length);
+      // The first of each request has a day; of the next nothing is remembered, and the third is an admin's.
+      return CatalogueDaysSchema.parse({
+        from: 600_000,
+        stepMs: 600_000,
+        days: some.map((_, at) => [{ steps }, {}, { untold: "admin" }][at] ?? {}),
+      });
+    });
+    expect(asked).toEqual([DAYS_AT_ONCE, 2]);
+    expect([...days.keys()]).toEqual([refKey(refs[0] as CapabilityRef), refKey(refs[DAYS_AT_ONCE] as CapabilityRef)]);
+    expect(days.get(refKey(refs[0] as CapabilityRef))).toEqual({ from: 600_000, stepMs: 600_000, steps });
+  });
+
+  it("remembers nothing of a home that is played: a day is asked for and none is drawn", async () => {
+    const { played } = home();
+    const ref: CapabilityRef = { entry: "lamp", sort: "set", name: "onOff" };
+    const answer = CatalogueDaysSchema.parse(await playedCatalogue(played, { action: "day", refs: [ref, ref] }));
+    expect(answer.days).toEqual([{}, {}]);
+    expect(await daysOfAll([ref], async () => answer)).toEqual(new Map());
   });
 
   it("looks at many with as few requests as take them all, and finds a control among entries that came in parts", async () => {

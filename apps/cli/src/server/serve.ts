@@ -6408,6 +6408,7 @@ async function dispatchCommand(
           },
           clocks: { nowMs: () => Date.parse(runtime.clock.now()), monotonicMs },
           sensed: (sensor, is) => loadedSensorHub(runtime)?.home.now(sensor, is),
+          kept: async (of, from) => await homeHistoryOf(runtime).stretches(state.target.workspaceId, of, from),
         },
         value,
       );

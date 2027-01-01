@@ -106,6 +106,20 @@ describe("what a result says it was about", () => {
       { ref: ref("device:shed", "read", "humidity", "air") },
     ]);
   });
+
+  it("has no day of what a plug used, which is a count and no course", () => {
+    const meter: HomeThing = {
+      id: "matter:home/3",
+      kind: "plug",
+      room: "Kitchen",
+      remember: "month",
+      has: [{ is: "power" }, { is: "energy" }],
+    };
+    const metered = catalogueOf({ home: { rooms: ROOMS, things: [meter] }, devices: [] });
+    const used = { ref: ref(meter.id, "read", "energy") };
+    const draws = { ref: ref(meter.id, "read", "power") };
+    expect(withDays(metered, [used, draws])).toEqual([used, { ...draws, day: true }]);
+  });
 });
 
 describe("what a chat keeps of what a turn showed", () => {

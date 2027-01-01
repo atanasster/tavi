@@ -135,6 +135,16 @@ thing that does not answer says so, and what is an admin's to change stands stil
 member. An answer about more than eight shows the first eight and a link to the home's page.
 The terminal says the same as one line of words ([CLI.md](CLI.md)).
 
+An answer that told how something was at another time, such as how warm the bedroom was
+today or what the heater drew, has the last 24 hours of that reading drawn under it, where
+the home remembers it (a plug's watts as in [What it draws](#what-it-draws), a room's
+readings as in [DEVICE.md](DEVICE.md#what-is-remembered-of-the-home)). The line is what it was
+on average in each ten minutes, the band around it goes from its lowest to its highest,
+and it has a gap where nothing was heard. Every figure on it is one that the home kept:
+none is the model's. Point at it, or step through it with the arrow keys, to read one of
+the ten minutes; Home and End go to its first and its last. Where the day could not be read,
+that is said under the reading. The terminal draws no day.
+
 ## Plain sentences, without a model
 
 "Turn on the kitchen lights", "set the floor lamp to 40%", "are the lights on?",

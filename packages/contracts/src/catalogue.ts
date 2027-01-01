@@ -8,7 +8,8 @@ import { deviceKey } from "./device-registry.js";
 import { homeKindOfState, isDeviceStateKind } from "./device-states.js";
 import { SETTING_LEVELS } from "./device-settings.js";
 import { BOARD_SENSOR_SOURCE, homeKindOf, homeQuantityOf, isOtherKind, isReadingKind, type HomeSensorKind } from "./home-sensors.js";
-import type { Home, HomePart, HomeThing } from "./home.js";
+import type { HomeHistoryOf } from "./home-history.js";
+import { partSensorId, type Home, type HomePart, type HomeThing } from "./home.js";
 import { plainName, type PartAttribute } from "./manifest-parts.js";
 import { THING_STATES } from "./things-ipc.js";
 import {
@@ -466,6 +467,39 @@ export function refOfThing(entries: readonly CatalogueEntry[], thing: HomeThing,
 }
 
 /**
+ * Whether what a home keeps of a capability is a course of its own figure, of which a day can be drawn. Not of one that is
+ * not remembered, and not of a counter: what is kept of it is what was drawn while it went on.
+ */
+export function hasCourse(entry: CatalogueEntry, { remembered, name }: Pick<Capability, "remembered" | "name">): boolean {
+  if (remembered !== true) return false;
+  if (entry.is === "device") return true;
+  return entry.is === "thing" && (isReadingKind(name) || (isMeterTrait(name) && name !== "energy"));
+}
+
+/**
+ * The series that a home keeps of a capability it remembers: of a thing's own reading and of what it draws, its own; of what
+ * a board measures and the home placed, that of the placed thing. Nothing of one that has no course of its own.
+ */
+export function seriesOf(entries: readonly CatalogueEntry[], things: readonly HomeThing[], ref: CapabilityRef): HomeHistoryOf | undefined {
+  const entry = entries.find(({ id }) => id === ref.entry);
+  const capability = entry === undefined ? undefined : capabilityAt([entry], ref);
+  if (entry === undefined || capability === undefined || !hasCourse(entry, capability)) return undefined;
+  if (entry.is === "thing") {
+    const { name, part } = capability;
+    return isReadingKind(name) || isMeterTrait(name) ? { sensor: partSensorId(entry.id, part), is: name } : undefined;
+  }
+  const boards = new Map([[entry.id, entry]]);
+  for (const thing of things) {
+    if (boardReading(thing, boards)?.capability !== capability) continue;
+    const reading = thing.has.find(({ is }) => isReadingKind(is));
+    return reading === undefined || !isReadingKind(reading.is)
+      ? undefined
+      : { sensor: partSensorId(thing.id, reading.part), is: reading.is };
+  }
+  return undefined;
+}
+
+/**
  * All that a home has. What a board measures or watches and the home has placed is one capability, the board's: it says where
  * the home has it when that is another room than the board's, whether it is remembered, and what a person calls it.
  */
@@ -549,6 +583,8 @@ export type CapabilityValue = z.infer<typeof CapabilityValueSchema>;
 
 /** The most capabilities that are read at once. */
 export const READ_AT_ONCE = 256;
+/** The most whose day is asked for at once. */
+export const DAYS_AT_ONCE = 32;
 
 /** What is asked of the catalogue. */
 export const CataloguePayloadSchema = z.discriminatedUnion("action", [
@@ -560,6 +596,8 @@ export const CataloguePayloadSchema = z.discriminatedUnion("action", [
   }),
   /** How given capabilities are now. */
   z.strictObject({ action: z.literal("read"), refs: z.array(CapabilityRefSchema).min(1).max(READ_AT_ONCE) }),
+  /** The last 24 hours of given capabilities, as the home remembers them. */
+  z.strictObject({ action: z.literal("day"), refs: z.array(CapabilityRefSchema).min(1).max(DAYS_AT_ONCE) }),
   /** Sets one to a value, as a person does at a control. */
   z.strictObject({ action: z.literal("do"), ref: CapabilityRefSchema, value: CapabilityValueSchema }),
 ]);

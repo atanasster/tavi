@@ -8,6 +8,7 @@ import {
   CapabilitySchema,
   CapabilityValueSchema,
   CatalogueEntrySchema,
+  DAYS_AT_ONCE,
   deviceEntryId,
   isDeviceEntry,
   READ_AT_ONCE,
@@ -21,6 +22,7 @@ import {
 import { isSetFromAfar, type ShownDeviceSetting } from "./device-settings.js";
 import { HOME_STATE_KINDS, type HomeStateKind } from "./device-states.js";
 import { aboutHowLong, figureWords, isTimeUnit, readingTitle } from "./figure-words.js";
+import { HOME_CHART_STEPS } from "./home-charts.js";
 import { deviceOfSensor } from "./home-sensors.js";
 import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
@@ -432,6 +434,34 @@ export type ControlNow = Readonly<z.infer<typeof ControlNowSchema>>;
 /** What `read` answers: one of each that was asked for, in the order asked. */
 export const CatalogueReadSchema = z.strictObject({ now: z.array(ControlNowSchema).max(READ_AT_ONCE) });
 export type CatalogueRead = Readonly<z.infer<typeof CatalogueReadSchema>>;
+
+/**
+ * The last 24 hours of one capability: what the home kept of it, and no figure of anybody's making. Without `steps` where it
+ * is not remembered, or nothing of it was heard in them; `untold` as a `read` of it says.
+ */
+export const ControlDaySchema = z.strictObject({
+  /**
+   * Each ten minutes, the oldest first, in the unit its view says: the lowest, the average and the highest that were heard in
+   * it, and null where nothing was.
+   */
+  steps: z
+    .array(z.tuple([z.number(), z.number(), z.number()]).nullable())
+    .length(HOME_CHART_STEPS)
+    .optional(),
+  untold: z.enum(CONTROL_UNTOLD).optional(),
+});
+export type ControlDay = Readonly<z.infer<typeof ControlDaySchema>>;
+
+/**
+ * What `day` answers: when the first ten minutes began, in milliseconds since 1970, how long each is, and one day of each
+ * that was asked for, in the order asked.
+ */
+export const CatalogueDaysSchema = z.strictObject({
+  from: z.number().int().nonnegative(),
+  stepMs: z.number().int().positive(),
+  days: z.array(ControlDaySchema).max(DAYS_AT_ONCE),
+});
+export type CatalogueDays = Readonly<z.infer<typeof CatalogueDaysSchema>>;
 
 /** What `do` answers: how it is now, and of things what became of each, as `things` `set` says it. */
 export const CatalogueDoneSchema = z.strictObject({ now: ControlNowSchema, things: ThingsSetSchema.optional() });

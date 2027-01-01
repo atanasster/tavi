@@ -133,6 +133,8 @@
   --size-touch: 44px;
   --size-touch-row: 48px;
   --size-setting-row: 56px;
+  /* How tall a reading's last day is drawn under its row. */
+  --size-day-chart: 64px;
   --size-avatar-xs: 22px;
   --size-avatar-sm: 24px;
   --size-avatar: 28px;

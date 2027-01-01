@@ -11,8 +11,13 @@ import {
   UI_BRIDGE_COMMANDS,
   deviceEntries,
   deviceEntryId,
+  HOME_CHART_STEPS,
+  HOME_HISTORY_STEP_S,
+  keptFigure,
+  lastDayFrom,
   refKey,
   refOf,
+  seriesOf,
   thingEntry,
   type Capability,
   type CatalogueEntry,
@@ -355,6 +360,57 @@ describe("all that a home has", () => {
     expect(board?.capabilities.find(({ name }) => name === "temperature")).toMatchObject({ room: "Garden", remembered: true });
     expect(board?.capabilities.find(({ name }) => name === "humidity")?.room).toBeUndefined();
   });
+
+  it("says which series the home keeps of what it remembers, and none of what it does not or of a counter", () => {
+    const placed: HomeThing = { id: "device:shed/coach/temperature", kind: "sensor", room: "Garden", has: [{ is: "temperature" }] };
+    const sensor: HomeThing = {
+      ...{ id: "ha:home/9", kind: "sensor", room: "Garden" },
+      has: [
+        { part: "t", is: "temperature" },
+        { part: "h", is: "humidity" },
+      ],
+    };
+    const plug: HomeThing = {
+      ...{ id: "matter:home/3", kind: "plug", room: "Kitchen", remember: "month" },
+      has: [
+        { part: "1", is: "onOff" },
+        { part: "1", is: "power" },
+        { part: "1", is: "energy" },
+      ],
+    };
+    const things = [placed, sensor, plug];
+    const entries = catalogueOf({ home: { rooms: ROOMS, things, history: { kinds: ["temperature"] } }, devices: [coach] });
+    const series = (entry: string, name: string, part?: string) =>
+      seriesOf(entries, things, { entry, sort: "read", name, ...(part === undefined ? {} : { part }) });
+    // What a board measures is kept as the thing that the home placed of it.
+    const [board] = entries;
+    const ofBoard = (name: string) => {
+      const capability = board?.capabilities.find((one) => one.name === name);
+      return board === undefined || capability === undefined ? undefined : seriesOf(entries, things, refOf(board, capability));
+    };
+    expect(ofBoard("temperature")).toEqual({ sensor: "device:shed/coach/temperature", is: "temperature" });
+    expect(board?.capabilities.some(({ name }) => name === "humidity")).toBe(true);
+    expect(ofBoard("humidity")).toBeUndefined();
+    expect(series("ha:home/9", "temperature", "t")).toEqual({ sensor: "ha:home/9/t", is: "temperature" });
+    expect(series("ha:home/9", "humidity", "h")).toBeUndefined();
+    expect(series("matter:home/3", "power", "1")).toEqual({ sensor: "matter:home/3/1", is: "power" });
+    // What is kept of a counter is what was drawn while it went on: no course of its own figure.
+    expect(series("matter:home/3", "energy", "1")).toBeUndefined();
+    expect(seriesOf(entries, things, { entry: "matter:home/3", sort: "set", name: "onOff", part: "1" })).toBeUndefined();
+    expect(series("matter:home/nowhere", "power")).toBeUndefined();
+  });
+
+  it("begins the last 24 hours with the ten minutes that leave those of now as their last, and says a kept figure in its unit", () => {
+    const step = HOME_HISTORY_STEP_S * 1_000;
+    const now = Date.parse("2026-06-01T12:34:56.000Z");
+    const from = lastDayFrom(now);
+    expect(from % step).toBe(0);
+    expect(from + HOME_CHART_STEPS * step).toBe(Date.parse("2026-06-01T12:40:00.000Z"));
+    expect(lastDayFrom(Date.parse("2026-06-01T12:40:00.000Z"))).toBe(from + step);
+    // A reading is kept in tenths, and what a thing draws in milliwatts.
+    expect(keptFigure("temperature", 214)).toBe(21.4);
+    expect(keptFigure("power", 1_500)).toBe(1.5);
+  });
 });
 
 describe("what of it is looked at", () => {
@@ -411,12 +467,17 @@ describe("what of it is looked at", () => {
       { action: "look", refs: [{ entry: "x", sort: "say", name: "y" }] },
       { action: "read" },
       { action: "read", refs: [] },
+      { action: "day" },
+      { action: "day", refs: [] },
+      { action: "day", ref: refs()[0] },
+      { action: "day", refs: Array.from({ length: 33 }, () => refs()[0]) },
       { action: "do", ref: refs()[0] },
       { action: "do", ref: refs()[0], value: null },
       { action: "do", refs: [...refs()], value: true },
     ])
       expect(takes(payload), JSON.stringify(payload)).toBe(false);
     expect(takes({ action: "read", refs: [...refs()] })).toBe(true);
+    expect(takes({ action: "day", refs: [...refs()] })).toBe(true);
     for (const value of [true, 40, "pine", { hue: 120, saturation: 80 }])
       expect(takes({ action: "do", ref: refs()[0], value }), JSON.stringify(value)).toBe(true);
     expect(IPC_COMMANDS).toContain("catalogue");
@@ -425,6 +486,8 @@ describe("what of it is looked at", () => {
     expect(pageAccessLevel("catalogue", { action: "look" })).toBe("member");
     // What is read and set is held by the request that each asks of.
     expect(pageAccessLevel("catalogue", { action: "read" })).toBe("member");
+    // A day tells nobody more than how it is now does: the same request decides who is told.
+    expect(pageAccessLevel("catalogue", { action: "day" })).toBe("member");
     expect(pageAccessLevel("catalogue", { action: "do" })).toBe("member");
     expect(pageAccessLevel("catalogue", { action: "call" })).toBeUndefined();
   });

@@ -56,6 +56,12 @@ export const controls = {
     other: "{count} things that were shown here are not in the home any more",
   },
   "control.shown.more": "The rest is under Home devices",
+  // The last 24 hours of a reading that the home remembers, drawn under it.
+  "control.day.label": "{title}, the last 24 hours: from {low} to {high}",
+  "control.day.range": "Lowest {low} at {lowAt}, highest {high} at {highAt}",
+  "control.day.at": "{value} at {at}",
+  "control.day.between": "{value} at {at}, between {low} and {high}",
+  "control.day.unread": "Its last 24 hours could not be read: {why}",
   // Why whoever looks may not set something, and why they are not told how it is.
   "control.cannot.admin": "Only an admin changes it",
   "control.cannot.device": "It is changed at the device alone",

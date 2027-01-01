@@ -67,6 +67,11 @@ change behaviour or stored data.
   answer told of or changed is drawn under it, as it is now, and is pressed there as on the home's own page: no approval is
   asked and nothing is written into the chat. The controls of every chat on screen are read together, once every five
   seconds, and not at all while they are scrolled away or the tab is hidden ([HOME.md](docs/HOME.md#what-tavi-can-change)).
+- **An answer about how a reading was has its last day under it.** Ask how warm a room was today or what a plug drew, and
+  on the web page the reading stands under the answer with its last 24 hours as a line: the average of each ten minutes,
+  a band from the lowest to the highest, and a gap where nothing was heard. It is drawn from what the home keeps
+  (`catalogue` with `action: "day"`, [IPC.md](docs/IPC.md)), so no figure on it is the model's, and only of what you had
+  remembered. It is read with the arrow keys too.
 - **A chat keeps what each answer was about.** A saved turn has a `controls` item with those references, at most eight and
   never a value, and so has a plain sentence that a device answered with no model. Whoever reads the chat is sent what is in
   their own catalogue, so a chat opened to somebody else names nothing that their pages would not. The terminal prints it as

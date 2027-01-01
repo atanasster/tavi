@@ -442,6 +442,7 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "things undo": HOUSEHOLD,
   "catalogue look": ({ lamp, roomName }) => [{}, { entry: `matter:home/${lamp}` }, { room: roomName }],
   "catalogue read": ({ lamp }) => [{ refs: [{ entry: `matter:home/${lamp}`, sort: "set", name: "onOff" }] }],
+  "catalogue day": ({ lamp }) => [{ refs: [{ entry: `matter:home/${lamp}`, sort: "read", name: "power" }] }],
   "catalogue do": ({ lamp }) => [{ ref: { entry: `matter:home/${lamp}`, sort: "set", name: "onOff" }, value: false }],
   // Who is told of which device is read in facts.test.ts.
   "hardware facts": () => [{ id: "nowhere" }],

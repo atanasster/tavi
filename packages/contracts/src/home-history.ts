@@ -37,6 +37,9 @@ export interface HomeHistoryStretch {
   readonly covered: number;
 }
 
+/** A figure of a stretch in the unit its reading is told in: a reading's is kept in tenths, and what a thing draws in milliwatts. */
+export const keptFigure = (is: HomeHistoryKind, kept: number): number => kept / (isMeterTrait(is) ? 1_000 : 10);
+
 /** What was used in a stretch of what a thing draws, or of its counter, in milliwatt-hours. */
 export const usedIn = ({ mean, covered }: Pick<HomeHistoryStretch, "mean" | "covered">): number => (mean * covered) / 3_600;
 

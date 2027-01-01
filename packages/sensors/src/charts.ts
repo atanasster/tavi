@@ -7,6 +7,7 @@ import {
   HOME_HISTORY_STEP_S,
   HOME_HISTORY_YEAR_DAYS,
   instantForLocalTime,
+  lastDayFrom,
   localDateTime,
   shiftLocalDate,
   type HomeChart,
@@ -96,9 +97,6 @@ function midnights(now: number, zone: string, first: number): readonly number[] 
 /** From when on `homeChartOf` wants what is remembered. */
 export const homeChartFrom = (now: number): number => now - (HOME_CHART_DAYS + 1) * DAY_MS;
 
-/** The ten minutes that the last 24 hours begin with, those of now being their last. */
-const firstOf = (now: number, count: number): number => (Math.floor(now / STEP_MS) + 1 - count) * STEP_MS;
-
 export function homeChartOf(
   stretches: readonly HomeHistoryStretch[],
   { ago, now, zone, ...of }: HomeDrawn & { readonly ago: number; readonly now: number; readonly zone: string },
@@ -109,7 +107,7 @@ export function homeChartOf(
   const day = new Places(HOME_CHART_STEPS);
   const past = new Places(HOME_CHART_DAYS);
   const hours = new Places(HOME_CHART_HOURS);
-  const recent = firstOf(now, HOME_CHART_STEPS);
+  const recent = lastDayFrom(now);
   const { weekday } = localDateTime(new Date(first), zone);
 
   let which = 0;
@@ -232,7 +230,7 @@ export function homeSpanOf(
 }
 
 /** From when on `homeDayOf` wants it. */
-export const homeDayFrom = (now: number): number => firstOf(now, HOME_CHART_STEPS);
+export const homeDayFrom = lastDayFrom;
 
 /** The last 24 hours in short (`HomeDay`). */
 export function homeDayOf(stretches: readonly HomeHistoryStretch[], of: HomeDrawn, now: number): Pick<HomeDay, "day" | "digits"> {

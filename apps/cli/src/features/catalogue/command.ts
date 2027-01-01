@@ -13,6 +13,7 @@ import {
   viewOf,
   type Capability,
   type Catalogue,
+  type CatalogueDays,
   type CatalogueDone,
   type CatalogueEntry,
   type CataloguePayload,
@@ -29,16 +30,17 @@ import {
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
-import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
+import { refuse, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { roomCalled } from "../things/meant.js";
 import type { HomeThings } from "../things/owner.js";
 import { closedRooms, withoutRooms } from "../things/shared-rooms.js";
 
+import { daysOf, type DaySources } from "./day.js";
 import { once, readNow, type BoardOf, type ReadSources } from "./read.js";
 
 /**
  * The `catalogue` command: all that a home has, of its devices and of its things, as whoever asks may have it; how it is
- * now; and a value set at a control. It keeps nothing and decides nothing of its own: what is read is asked where it is
+ * now; how what is remembered of it was in the last day; and a value set at a control. It keeps nothing and decides nothing of its own: what is read is asked where it is
  * kept, and what is set is asked of the request that sets it today, with that request's own checks and its own answer.
  */
 
@@ -58,6 +60,7 @@ export interface CatalogueCommandDependencies {
   readonly ask: (command: "things" | "hardware", payload: object) => Promise<IpcAnswer<unknown>>;
   readonly clocks: Pick<ReadSources, "nowMs" | "monotonicMs">;
   readonly sensed: ReadSources["sensed"];
+  readonly kept: DaySources["kept"];
 }
 
 /**
@@ -208,7 +211,7 @@ async function looked(
 export async function catalogueCommand(
   dependencies: CatalogueCommandDependencies,
   payload: CataloguePayload,
-): Promise<IpcAnswer<Catalogue | CatalogueRead | CatalogueDone>> {
+): Promise<IpcAnswer<Catalogue | CatalogueRead | CatalogueDays | CatalogueDone>> {
   const all = await seen(dependencies);
   switch (payload.action) {
     case "look": {
@@ -221,6 +224,17 @@ export async function catalogueCommand(
     }
     case "read":
       return { ok: true, result: { now: [...(await readNow(sourcesOf(dependencies), all, payload.refs))] } };
+    case "day": {
+      const { refs } = payload;
+      const now = await readNow(sourcesOf(dependencies), all, refs);
+      const days = await daysOf(
+        { nowMs: dependencies.clocks.nowMs, kept: dependencies.kept },
+        { entries: all.entries, things: all.theirs.things },
+        refs,
+        now,
+      );
+      return days === undefined ? refuse("UNAVAILABLE", "what the home remembers could not be read") : { ok: true, result: days };
+    }
     case "do": {
       const { ref, value } = payload;
       if (ref.sort === "do") return refuseKeyed("NOT_AUTHORIZED", "error.catalogue.inChat", { name: ref.name });

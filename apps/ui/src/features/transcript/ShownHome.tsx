@@ -1,16 +1,28 @@
-import { controlTitle, entryTitle, refKey, type ControlNow, type ControlView, type LookedEntry, type Shown } from "@tavi/contracts";
-import { useContext, useEffect, useId, useMemo, useSyncExternalStore } from "react";
+import {
+  controlTitle,
+  entryTitle,
+  refKey,
+  type ControlNow,
+  type ControlView,
+  type LookedEntry,
+  type Shown,
+  type ShownDay,
+} from "@tavi/contracts";
+import { Fragment, useContext, useEffect, useId, useMemo, useSyncExternalStore } from "react";
 
 import { useInView } from "../../hooks/use-in-view.js";
 import { translateCore, useLocale } from "../../lib/i18n.js";
 import { Control } from "../../ui/controls/Control.js";
+import { DayChart } from "../../ui/controls/DayChart.js";
 import { AppLink } from "../shell/AppLink.js";
 import { settingsPath } from "../shell/route.js";
+import { useTimeZone } from "../shell/Workspace.js";
 import { HomeShownContext, OpenHomePageContext, type HomeShown, type HomeShownNow } from "./home-shown.js";
 
 /**
  * What an answer was about of the home, under it: each thing with the controls that the answer read or changed, as they are
- * now and not as they were then, and set from here as from the home's own page. It follows the home only while it is looked
+ * now and not as they were then, and set from here as from the home's own page. Under a reading whose past the answer told
+ * of is its last day, where the home remembers it. It follows the home only while it is looked
  * at, and everything on the page that does is read together.
  */
 
@@ -22,32 +34,36 @@ interface Row {
   readonly key: string;
   readonly view: ControlView;
   readonly now: ControlNow | undefined;
+  /** Its last 24 hours, of one whose past the answer told of. */
+  readonly day: ShownDay | undefined;
+  /** Why they are not drawn, where they could not be read. */
+  readonly dayError: string | undefined;
 }
 
 export function ShownHome({ shows, more = false }: { readonly shows: readonly Shown[]; readonly more?: boolean | undefined }) {
   const home = useContext(HomeShownContext);
   const openHomePage = useContext(OpenHomePageContext);
   const [inView, frame] = useInView<HTMLElement>();
-  const asked = shows.map(({ ref }) => refKey(ref)).join("\n");
+  const asked = shows.map(({ ref, day }) => `${refKey(ref)}${day === true ? "\tday" : ""}`).join("\n");
   // The same references are the same to follow, however often a running turn hands them over anew: `asked` says what
   // `shows` holds.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const refs = useMemo(() => shows.map(({ ref }) => ref), [asked]);
-  useEffect(() => (home === undefined || !inView ? undefined : home.watch(refs)), [home, inView, refs]);
-  const { seen, error } = useSyncExternalStore(home?.subscribe ?? never, home?.now ?? nothing);
+  const followed = useMemo(() => shows, [asked]);
+  useEffect(() => (home === undefined || !inView ? undefined : home.watch(followed)), [home, inView, followed]);
+  const { seen, error, dayError } = useSyncExternalStore(home?.subscribe ?? never, home?.now ?? nothing);
   if (home === undefined) return null;
 
   const things: { readonly entry: LookedEntry; readonly rows: Row[] }[] = [];
   let gone = 0;
   let unread = 0;
-  for (const ref of refs) {
+  for (const { ref, day: hasDay } of followed) {
     const key = refKey(ref);
     const one = seen.get(key);
     if (one === undefined) {
       unread += 1;
       continue;
     }
-    const { entry, view, now } = one;
+    const { entry, view, now, day } = one;
     // Somebody who has no such thing is told the same as of one that was taken out of the home.
     if (entry === undefined || view === undefined || now?.untold === "gone") {
       gone += 1;
@@ -55,7 +71,8 @@ export function ShownHome({ shows, more = false }: { readonly shows: readonly Sh
     }
     const thing = things.find((it) => it.entry.id === entry.id) ?? { entry, rows: [] };
     if (thing.rows.length === 0) things.push(thing);
-    thing.rows.push({ key, view, now });
+    const told = hasDay === true ? day : undefined;
+    thing.rows.push({ key, view, now, day: told, dayError: hasDay === true && told === undefined ? dayError : undefined });
   }
   return (
     // Many of these stand in one chat, all called the same: each is a group, and none a region of the page to jump to.
@@ -90,6 +107,7 @@ export function ShownHome({ shows, more = false }: { readonly shows: readonly Sh
 /** One thing, a room's lights as one, or a device: what it is called, whether it answers, and its controls. */
 function ShownThing({ entry, rows, home }: { readonly entry: LookedEntry; readonly rows: readonly Row[]; readonly home: HomeShown }) {
   const locale = useLocale();
+  const timeZone = useTimeZone();
   const id = useId();
   const title = entryTitle(translateCore, entry) ?? entry.id;
   const state = rows.find(({ now }) => now?.state !== undefined)?.now?.state;
@@ -102,22 +120,27 @@ function ShownThing({ entry, rows, home }: { readonly entry: LookedEntry; readon
       </p>
       {isOut ? <p className="meta-base">{translateCore(`things.state.${state}`)}</p> : null}
       <div className="setting-rows">
-        {rows.map(({ key, view, now }) => {
+        {rows.map(({ key, view, now, day, dayError }) => {
           // Several of one name, as the outlets of a strip, each say which of them it is.
           const alike = rows.filter((one) => one.view.ref.name === view.ref.name && one.view.ref.sort === view.ref.sort);
           const which = alike.length < 2 ? "" : (view.ref.part ?? String(alike.findIndex((one) => one.key === key) + 1));
           const label = `${controlTitle(translateCore, locale, view)} ${which}`.trim();
           return (
-            <Control
-              key={key}
-              view={view}
-              now={now}
-              set={async (value) => await home.set(view.ref, value)}
-              label={label}
-              name={`${title}: ${label}`}
-              isOut={isOut}
-              sending={translateCore("things.list.sending")}
-            />
+            <Fragment key={key}>
+              <Control
+                view={view}
+                now={now}
+                set={async (value) => await home.set(view.ref, value)}
+                label={label}
+                name={`${title}: ${label}`}
+                isOut={isOut}
+                sending={translateCore("things.list.sending")}
+              />
+              {day === undefined ? null : <DayChart day={day} view={view} label={`${title}: ${label}`} timeZone={timeZone} />}
+              {dayError === undefined ? null : (
+                <p className="day-unread meta-base">{translateCore("control.day.unread", { why: dayError })}</p>
+              )}
+            </Fragment>
           );
         })}
       </div>
