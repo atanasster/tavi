@@ -63,11 +63,13 @@ change behaviour or stored data.
 - **A chat's tools say which things of the home an answer was about.** The `tool.completed` event of `home.things`, `home.set`,
   `home.power`, `home.sensors`, `devices.read` and `devices.set` carries `shows`: references into `catalogue`, in the order the
   answer told them, a room's group of lights before each light, and nothing of a call that failed. The model is not sent them.
+  Somebody who follows a chat that was opened to them is sent only those that are theirs, as in the chat's saved page.
 - **An answer about the home has its controls under it.** On the web page, a switch, a slider or a reading of what the
   answer told of or changed is drawn under it, as it is now, and is pressed there as on the home's own page: no approval is
   asked and nothing is written into the chat. The controls of every chat on screen are read together, once every five
   seconds, and not at all while they are scrolled away or the tab is hidden ([HOME.md](docs/HOME.md#what-tavi-can-change)).
-- **An answer about how a reading was has its last day under it.** Ask how warm a room was today or what a plug drew, and
+  A device's setting that was chosen and that its board has not taken yet shows what was chosen, with what is in force under it.
+- **An answer about how a reading was has its last day under it.** Ask how a room's temperature went over the last day or what a plug drew, and
   on the web page the reading stands under the answer with its last 24 hours as a line: the average of each ten minutes,
   a band from the lowest to the highest, and a gap where nothing was heard. It is drawn from what the home keeps
   (`catalogue` with `action: "day"`, [IPC.md](docs/IPC.md)), so no figure on it is the model's, and only of what you had

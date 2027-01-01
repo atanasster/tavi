@@ -132,11 +132,12 @@ how things are now, and not how they were when the answer was written, and are p
 Settings → Home devices: nothing is asked first, and nothing is written into the chat. A chat
 read later shows them as they are then. What has left the home since is said to have, a
 thing that does not answer says so, and what is an admin's to change stands still for a
-member. An answer about more than eight shows the first eight and a link to the home's page.
+member. A device's setting that was chosen and that its board has not taken yet shows what was
+chosen, with what is in force under it. An answer about more than eight shows the first eight and a link to the home's page.
 The terminal says the same as one line of words ([CLI.md](CLI.md)).
 
-An answer that told how something was at another time, such as how warm the bedroom was
-today or what the heater drew, has the last 24 hours of that reading drawn under it, where
+An answer that told how something was at another time, such as how the bedroom's warmth
+went over the last day or what the heater drew, has the last 24 hours of that reading drawn under it, where
 the home remembers it (a plug's watts as in [What it draws](#what-it-draws), a room's
 readings as in [DEVICE.md](DEVICE.md#what-is-remembered-of-the-home)). The line is what it was
 on average in each ten minutes, the band around it goes from its lowest to its highest,

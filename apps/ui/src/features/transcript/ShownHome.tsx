@@ -11,9 +11,10 @@ import {
 import { Fragment, useContext, useEffect, useId, useMemo, useSyncExternalStore } from "react";
 
 import { useInView } from "../../hooks/use-in-view.js";
-import { translateCore, useLocale } from "../../lib/i18n.js";
+import { translateCore, useLocale, useT } from "../../lib/i18n.js";
 import { Control } from "../../ui/controls/Control.js";
 import { DayChart } from "../../ui/controls/DayChart.js";
+import { chosenWords, whyNotWords } from "../../ui/controls/words.js";
 import { AppLink } from "../shell/AppLink.js";
 import { settingsPath } from "../shell/route.js";
 import { useTimeZone } from "../shell/Workspace.js";
@@ -106,10 +107,20 @@ export function ShownHome({ shows, more = false }: { readonly shows: readonly Sh
 
 /** One thing, a room's lights as one, or a device: what it is called, whether it answers, and its controls. */
 function ShownThing({ entry, rows, home }: { readonly entry: LookedEntry; readonly rows: readonly Row[]; readonly home: HomeShown }) {
+  const t = useT();
   const locale = useLocale();
   const timeZone = useTimeZone();
   const id = useId();
   const title = entryTitle(translateCore, entry) ?? entry.id;
+  /**
+   * Of a setting that was chosen and that its device has not said is in force: what is in force and what was chosen, as
+   * on the device's own page, with why it is not set here, which the control would have said.
+   */
+  const chosenOf = (view: ControlView, now: ControlNow | undefined): string | undefined => {
+    if (now?.wanted === undefined) return undefined;
+    const { inForce, chosen } = chosenWords(t, locale, view, now);
+    return [inForce, chosen, whyNotWords(view)].filter((words) => words !== undefined).join(" ");
+  };
   const state = rows.find(({ now }) => now?.state !== undefined)?.now?.state;
   const isOut = state !== undefined && state !== "there";
   return (
@@ -129,7 +140,9 @@ function ShownThing({ entry, rows, home }: { readonly entry: LookedEntry; readon
             <Fragment key={key}>
               <Control
                 view={view}
-                now={now}
+                // What was chosen stands in the control, as on every other page: the home has it, whatever the device made of it.
+                now={now?.wanted === undefined ? now : { ...now, value: now.wanted }}
+                help={chosenOf(view, now)}
                 set={async (value) => await home.set(view.ref, value)}
                 label={label}
                 name={`${title}: ${label}`}

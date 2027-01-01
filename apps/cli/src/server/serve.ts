@@ -267,6 +267,8 @@ import {
   TRANSCRIPT_PAGE_DEFAULT,
   pageShownIn,
   pageShows,
+  shownIn,
+  type Shown,
   HUB_MODE_KEY,
   NOTICES_LIST_DEFAULT,
   TaviError,
@@ -2655,6 +2657,12 @@ function openSubscription(
   requestId: string,
   /** What a device turn's subscription sends in place of each event, and when its turn is over (`speechStream`). */
   transform?: SpeechTransform,
+  /**
+   * Of what an event shows of the home, what whoever is sent it has: a turn's events hold it as the one who asked has it,
+   * and a chat's events go to everybody it was opened to, also on a subscription that a turn of their own began. None
+   * where a device is sent its turn as speech.
+   */
+  theirs?: (shows: readonly Shown[]) => Promise<readonly Shown[]>,
 ): ReservedSubscription {
   const subscriptionId = prefixedId("sub");
   // A device turn's subscription that ended with its turn: dropped from the transport now, when its frames are
@@ -2718,6 +2726,41 @@ function openSubscription(
   // Latched, so a release that runs before the bus side exists still releases
   // it once it does.
   let released = false;
+  /** The events that wait behind one whose follower's part of the home is still being read, so that all come in order. */
+  let behind: Promise<void> | undefined;
+  /** Sends an event in its place. One that shows something of the home is sent once it is known what of that is the follower's. */
+  const sendInOrder = (event: ClientEvent): void => {
+    const shown =
+      theirs !== undefined && event.kind === "tool.completed" && event.shows !== undefined
+        ? { event, shows: event.shows, theirs }
+        : undefined;
+    if (behind === undefined && shown === undefined) {
+      if (!send(event)) release();
+      return;
+    }
+    const sent = (behind ?? Promise.resolve()).then(async () => {
+      if (released) return;
+      // Where what is theirs could not be read, nothing of the home is shown to them.
+      const out =
+        shown === undefined
+          ? event
+          : withShows(
+              shown.event,
+              await shown.theirs(shown.shows).catch((error: unknown): readonly Shown[] => {
+                runtime.logger.warn("what a follower has of the home could not be read; its event is sent without what it showed", {
+                  subscriptionId,
+                  error: errorMessage(error),
+                });
+                return [];
+              }),
+            );
+      if (!released && !send(out)) release();
+    });
+    behind = sent;
+    void sent.finally(() => {
+      if (behind === sent) behind = undefined;
+    });
+  };
   const release = (): void => {
     released = true;
     spokenTurns.delete(takeBack);
@@ -2747,9 +2790,7 @@ function openSubscription(
           taskId,
           ...(from === undefined ? {} : { from }),
           // A delivery the connection refuses means the subscription is gone.
-          deliver: (event) => {
-            if (!send(event)) release();
-          },
+          deliver: sendInOrder,
         });
         bus = result.subscription;
         if (released) bus.unsubscribe();
@@ -2757,12 +2798,10 @@ function openSubscription(
         // Replay, then the resync marker, then live events. The transport holds
         // them until the creating response is written, so they always follow it.
         for (const event of result.replayed) {
-          if (!send(event)) {
-            release();
-            break;
-          }
+          if (released) break;
+          sendInOrder(event);
         }
-        if (result.resync !== null && !released && !send(result.resync)) release();
+        if (result.resync !== null && !released) sendInOrder(result.resync);
         return {
           replayed: result.replayed.length,
           resync: result.resync !== null,
@@ -2780,6 +2819,12 @@ function openSubscription(
       }
     },
   };
+}
+
+/** A tool's event with `shows` as all that it shows of the home, and with nothing of it where that is none. */
+function withShows(event: Extract<ClientEvent, { kind: "tool.completed" }>, shows: readonly Shown[]): ClientEvent {
+  const { shows: _asked, ...rest } = event;
+  return shows.length === 0 ? rest : { ...rest, shows: [...shows] };
 }
 
 /** Of what a turn sends a device, that it is over, and nothing of what it came to. */
@@ -5174,6 +5219,11 @@ async function dispatchCommand(
     const { entriesFor } = await import("../features/catalogue/command.js");
     return await entriesFor(catalogueOfCaller(workspaceId));
   };
+  /** Of what a chat's event shows of the home, what they have: read when the event comes, since a home changes. */
+  const shownToCaller =
+    (workspaceId: string) =>
+    async (shows: readonly Shown[]): Promise<readonly Shown[]> =>
+      shownIn(await homeOfCaller(workspaceId), shows);
   const ownOnly = reachesOwnOnly(state, caller);
   // The target this owner runs now, in the workspace the command names,
   // read once a command needs it.
@@ -5662,10 +5712,11 @@ async function dispatchCommand(
     subscribe: async (input) => {
       // Refused for an unknown task, as `abort` is: subscribing used to create
       // an event ring for any id a client named, and nothing evicted it.
-      if ((await repositories.tasks.get(input.taskId)) === undefined) {
+      const followed = await repositories.tasks.get(input.taskId);
+      if (followed === undefined) {
         return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.taskId });
       }
-      const subscription = openSubscription(runtime, state, connection, requestId);
+      const subscription = openSubscription(runtime, state, connection, requestId, undefined, shownToCaller(followed.workspaceId));
       // Read in the same turn as the attach, so no event lands between them.
       const cursor = input.from === undefined ? runtime.runEventBus.head(input.taskId) : undefined;
       const attached = subscription.attach(input.taskId, input.from);
@@ -5739,6 +5790,8 @@ async function dispatchCommand(
                     speechStream(speech, spokenOptions(runtime, state, true, voice, value.operationKey, connection)),
                     value.operationKey,
                   ),
+              // It stays on the chat after its own turn, when somebody else's may run there.
+              speech === undefined ? shownToCaller(value.workspaceId) : undefined,
             ),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           answering: state.answeringRuns,

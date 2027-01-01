@@ -11,7 +11,7 @@ import {
 import type { Locale } from "@tavi/contracts/i18n";
 import type { ReactNode } from "react";
 
-import { translateCore } from "../../lib/i18n.js";
+import { translateCore, type useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import type { MenuItem } from "../Menu.js";
 
@@ -56,6 +56,32 @@ export const whyNotWords = ({ cannot }: Pick<ControlView, "cannot">): string | u
 
 /** How long ago `ms` was, about: "3 minutes". */
 export const agoWords = (locale: Locale, ms: number): string => aboutHowLong(locale, Math.round(ms / 1_000), "s") ?? "";
+
+/**
+ * Of a setting that a device holds: what is in force there, where nobody has said it or it is something else than what was
+ * chosen, and what was chosen. Each page says the rest: what the device made of it, and why it is not set from there.
+ */
+export function chosenWords(
+  t: ReturnType<typeof useT>,
+  locale: Locale,
+  view: ControlView,
+  {
+    value,
+    wanted,
+    waits,
+  }: { readonly value?: CapabilityValue | undefined; readonly wanted?: CapabilityValue | undefined; readonly waits?: boolean | undefined },
+): { readonly inForce?: string; readonly chosen?: string } {
+  const differs = wanted !== undefined && wanted !== value;
+  const inWords = (one: CapabilityValue): string => valueWords(translateCore, locale, view, one);
+  return {
+    ...(value === undefined
+      ? { inForce: t("settings.device.unsaid") }
+      : differs
+        ? { inForce: t("settings.device.inForce", { value: inWords(value) }) }
+        : {}),
+    ...(differs ? { chosen: t(waits === true ? "settings.device.waits" : "settings.device.wanted", { value: inWords(wanted) }) } : {}),
+  };
+}
 
 /** What stands under a control's name: the page's words, or else the control's own. */
 export const helpOf = (help: string | undefined, own?: string): { readonly help?: string } => {

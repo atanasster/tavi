@@ -378,6 +378,25 @@ describe("what a home tool says its result was about", () => {
     expect(shownOf(sams)).toEqual([[both, ID(1), ID(2)]]);
     expect(itemsOf(sams).map((items) => items.map(({ kind }) => kind))).toEqual([["tool", "controls"], ["tool"]]);
     expect(JSON.stringify(sams)).not.toContain(ID(3));
+    // Followed as a page that has the chat open follows it, what its events show of the home is Sam's part too: the
+    // call that showed the hall alone shows them nothing. (What a tool answered is in the event for every follower, as
+    // it is in the chat.)
+    const heard: { readonly subscriptionId: string; readonly event: ClientEvent }[] = [];
+    mine.bridge.connection.onEvent((pushed) => void heard.push(pushed));
+    const { subscriptionId, replayed } = (await asSam("subscribe", { taskId, from: "beginning" })) as SubscribeResult;
+    const followed = (): readonly ClientEvent[] => heard.flatMap((one) => (one.subscriptionId === subscriptionId ? [one.event] : []));
+    await waitFor(() => followed().length >= replayed);
+    const told = followed().flatMap((event) => (event.kind === "tool.completed" ? [event] : []));
+    expect(told.map(({ shows }) => (shows === undefined ? undefined : [...new Set(shows.map(({ ref }) => ref.entry))]))).toEqual([
+      [both, ID(1), ID(2)],
+      undefined,
+    ]);
+    // In the order they were sent, though some waited for what is Sam's of the home to be read.
+    expect(followed().map(({ sequence }) => sequence)).toEqual(
+      followed()
+        .map(({ sequence }) => sequence)
+        .sort((one, other) => one - other),
+    );
     // Whose chat it is still reads all of it.
     expect(shownOf(await pageFor(taskId, asks))).toEqual(all);
 
@@ -390,6 +409,17 @@ describe("what a home tool says its result was about", () => {
       "**Shown:** lamp: switch, power, energy used",
     ]);
     expect(shownLines(await fileFor(asSam))).toEqual(["**Shown:** All plugs, Kitchen: switch · kettle: switch · oven: switch"]);
+
+    // A turn that runs while Sam follows: its events come as they are made, and show the kitchen alone again.
+    const before = followed().length;
+    await does({ tool: THINGS_TOOL_ID, input: {} }, taskId);
+    await waitFor(() => followed().some((event, at) => at >= before && event.kind === "task.completed"));
+    const live = followed().slice(before);
+    expect(live.flatMap((event) => (event.kind === "tool.completed" ? [event.shows?.map(({ ref }) => ref.entry)] : []))).toEqual([
+      [both, ID(1), ID(2)],
+    ]);
+    expect(live.map(({ sequence }) => sequence)).toEqual(live.map(({ sequence }) => sequence).sort((one, other) => one - other));
+    await asSam("unsubscribe", { subscriptionId });
     unseenByModels(requests);
-  }, 120_000);
+  }, 180_000);
 });

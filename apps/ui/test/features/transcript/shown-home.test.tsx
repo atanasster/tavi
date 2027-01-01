@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 import type { TranscriptEntry } from "@tavi/client/browser";
-import { HOME_CHART_STEPS, type Catalogue, type CatalogueDays, type CapabilityRef, type Shown, type ThingNow } from "@tavi/contracts";
+import {
+  HOME_CHART_STEPS,
+  type Catalogue,
+  type CatalogueDays,
+  type CatalogueRead,
+  type CapabilityRef,
+  type ControlNow,
+  type Shown,
+  type ThingNow,
+} from "@tavi/contracts";
 import axe from "axe-core";
 import { act, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -52,9 +61,12 @@ async function chat({
   shown,
   days,
   noDays,
+  nowAs,
   isStrict = false,
   ...given
 }: Parameters<typeof thingsOwner>[0] & {
+  /** What the home says of how each is now, made of what the played home said: a played home has no board with settings. */
+  readonly nowAs?: (read: CatalogueRead) => CatalogueRead;
   /** What the home remembers of what is asked a day of; nothing, as a home that is played does, where none is given. */
   readonly days?: CatalogueDays;
   /** Why the home refuses a day, where it does. */
@@ -86,6 +98,10 @@ async function chat({
       const isDay = command === "catalogue" && (payload as { readonly action: string }).action === "day";
       if (isDay && noDays !== undefined) return Promise.resolve({ ok: false, error: { code: "UNAVAILABLE", message: noDays } } as never);
       if (isDay && days !== undefined) return Promise.resolve({ ok: true, result: days } as never);
+      if (nowAs !== undefined && command === "catalogue" && (payload as { readonly action: string }).action === "read")
+        return client
+          .request(command, payload)
+          .then((said) => ({ ...said, result: nowAs((said as unknown as { readonly result: CatalogueRead }).result) }) as never);
       return client.request(command, payload);
     },
   };
@@ -287,6 +303,46 @@ describe("what an answer was about of the home, under it", () => {
     expect(switchOf("Fridge: Switch")?.getAttribute("aria-checked")).toBe("true");
     expect(switchOf("Fridge: Switch")?.disabled).toBe(true);
     expect(view.querySelector(".shown-home")?.textContent).toContain("Only an admin changes it");
+  });
+
+  it("shows what was chosen of a setting whose device has not taken it, with what is in force and that it waits under it", async () => {
+    // The lamp's level stands for a board's setting: the owner says both of one as it does of the other.
+    const chosen = async (as: Partial<ControlNow>) =>
+      await chat({
+        things: [LAMP],
+        nowAs: ({ now }) => ({
+          now: now.map(({ value, ...one }) => (value === 60 ? { ...one, value, wanted: 25, ...as } : { ...one, value })),
+        }),
+      });
+    const level = (view: Element) => view.querySelector<HTMLInputElement>('input[type="range"]')?.value;
+    const waiting = await chosen({ waits: true });
+    expect(level(waiting.view)).toBe("25");
+    expect(waiting.view.querySelector(".shown-home")?.textContent).toContain("In force: 60%. Wanted: 25%, once the device takes it.");
+    expect((await axe.run(waiting.view, AXE)).violations.map((violation) => violation.id)).toEqual([]);
+    unmountAll();
+    // The device made something else of it: that is said, and what was chosen still stands in the control.
+    const other = await chosen({});
+    expect(level(other.view)).toBe("25");
+    expect(other.view.querySelector(".shown-home")?.textContent).toContain("In force: 60%. You wanted 25%.");
+    unmountAll();
+    // And one that the device has said nothing of yet.
+    const unsaid = await chosen({ value: undefined, waits: true });
+    expect(level(unsaid.view)).toBe("25");
+    expect(unsaid.view.querySelector(".shown-home")?.textContent).toContain(
+      "The device has not said yet what is in force. Wanted: 25%, once the device takes it.",
+    );
+  });
+
+  it("still says whose a chosen setting is to change, where that is not whoever looks", async () => {
+    const on = [{ part: "1", trait: "onOff" as const, value: true }];
+    const { view, switchOf } = await chat({
+      things: [plug("fake:1", { name: "Fridge", room: "Hall", holds: "alwaysOn", has: on })],
+      isMember: true,
+      nowAs: ({ now }) => ({ now: now.map((one) => (one.value === true ? { ...one, wanted: false } : one)) }),
+    });
+    // The page's words stand in place of the control's own, so they say why it is held too.
+    expect(switchOf("Fridge: Switch")?.getAttribute("aria-checked")).toBe("false");
+    expect(view.querySelector(".shown-home")?.textContent).toContain("In force: on. You wanted off. Only an admin changes it");
   });
 
   it("draws the last day under a reading whose past the answer told of, from what the home keeps, and under no other", async () => {
