@@ -241,7 +241,8 @@ describe("Gmail through the UI", () => {
 
     // Ana's labelled mail started a turn: the agent replied in the thread, then sent to Bo.
     await expect.poll(() => gmail.sent.length, { timeout: 30_000 }).toBe(2);
-    expect(gmail.modified).toEqual(["m1"]);
+    // Marked only once the owner has recorded it, which its turn does not wait for.
+    await expect.poll(() => gmail.modified, { timeout: 30_000 }).toEqual(["m1"]);
     const [reply, note] = gmail.sent.map((sent) => ({ threadId: sent.threadId, raw: Buffer.from(sent.raw, "base64url").toString("utf8") }));
     expect(reply?.threadId).toBe("thread-1");
     expect(reply?.raw).toContain(`From: ${ACCOUNT}\r\nTo: ana@example.com\r\nSubject: Re: Plans\r\nIn-Reply-To: <m1@mail>`);
