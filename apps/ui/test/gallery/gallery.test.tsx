@@ -177,7 +177,11 @@ describe("the gallery's page", () => {
     expect(things?.querySelectorAll('.home-card-head [role="switch"]')).toHaveLength(2);
     expect([...(things?.querySelectorAll(".home-card-state") ?? [])].map((state) => state.textContent)).toEqual(["On · 40%", "On"]);
     expect(host.querySelector("#charts")?.querySelectorAll(".day-chart")).toHaveLength(4);
-    expect(host.querySelector("#many")?.querySelectorAll(".home-card")).toHaveLength(5);
+    expect(host.querySelector("#many")?.querySelectorAll(".home-card")).toHaveLength(CONTROLS_SHOWN_MAX);
+    // A plug that is off says so; of a lamp that has said nothing, "Off" would be a guess.
+    const off = host.querySelector("#off");
+    expect([...(off?.querySelectorAll(".home-card-state") ?? [])].map((state) => state.textContent)).toEqual(["Off", "Not known"]);
+    expect(off?.querySelectorAll('[role="switch"]:not(:disabled)')).toHaveLength(2);
     expect([...host.querySelectorAll(".shown-home > .shown-home-foot")].map((foot) => foot.textContent)).toContain(
       "And more · All of the home",
     );

@@ -92,6 +92,41 @@
    ]
   },
   {
+   "id": "off",
+   "title": "Off, and not said yet",
+   "note": "A plug that is off and can be pressed, and a lamp of which nobody has said whether it is on.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/15",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/15",
+      "sort": "read",
+      "name": "power"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/16",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/16",
+      "sort": "set",
+      "name": "level"
+     }
+    }
+   ]
+  },
+  {
    "id": "reading",
    "title": "One reading",
    "note": "The smallest card there is.",
@@ -478,7 +513,7 @@
   },
   {
    "id": "many",
-   "title": "Five things, and more",
+   "title": "Eight things, and more",
    "note": "An answer about the whole home, which told of more than a card holds.",
    "more": true,
    "shows": [
@@ -536,6 +571,34 @@
       "entry": "device:desk",
       "sort": "read",
       "name": "door"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/4",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/4",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/15",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/3",
+      "sort": "set",
+      "name": "onOff"
      }
     }
    ]
@@ -946,6 +1009,214 @@
     }
    ],
    "label": "Air sensor"
+  },
+  {
+   "id": "matter:home/15",
+   "is": "thing",
+   "name": "Towel rail",
+   "room": "Bathroom",
+   "types": [
+    "plug"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "power",
+     "sort": "read",
+     "type": "number",
+     "unit": "W",
+     "remembered": true
+    },
+    {
+     "name": "energy",
+     "sort": "read",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/15",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/15",
+      "sort": "read",
+      "name": "power"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "W",
+     "remembered": true,
+     "label": "Power"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/15",
+      "sort": "read",
+      "name": "energy"
+     },
+     "kind": "reading",
+     "type": "number",
+     "unit": "kWh",
+     "remembered": true,
+     "label": "Energy used"
+    }
+   ],
+   "label": "Towel rail"
+  },
+  {
+   "id": "matter:home/16",
+   "is": "thing",
+   "name": "Mirror light",
+   "room": "Bathroom",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/16",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/16",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/16",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500,
+     "label": "White tone"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/16",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
+    }
+   ],
+   "label": "Mirror light"
   },
   {
    "id": "device:desk",
@@ -2433,6 +2704,52 @@
     "value": 45,
     "ageMs": 60000,
     "said": "45%"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/15",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": false,
+    "state": "there",
+    "said": "off"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/15",
+    "sort": "read",
+    "name": "power"
+   },
+   "now": {
+    "value": 0,
+    "state": "there",
+    "said": "0 W"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/16",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "state": "there",
+    "said": "not known"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/16",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "state": "there",
+    "said": "not known"
    }
   },
   {
@@ -6099,6 +6416,168 @@
   },
   {
    "ref": {
+    "entry": "matter:home/15",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": false,
+      "state": "there",
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/16",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "state": "there",
+      "value": true,
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "state": "there",
+      "value": false,
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/16",
+    "sort": "set",
+    "name": "level"
+   },
+   "to": [
+    {
+     "value": 1,
+     "now": {
+      "state": "there",
+      "value": 1,
+      "said": "1%"
+     },
+     "did": "Set to 1% here, {time}"
+    },
+    {
+     "value": 11,
+     "now": {
+      "state": "there",
+      "value": 11,
+      "said": "11%"
+     },
+     "did": "Set to 11% here, {time}"
+    },
+    {
+     "value": 21,
+     "now": {
+      "state": "there",
+      "value": 21,
+      "said": "21%"
+     },
+     "did": "Set to 21% here, {time}"
+    },
+    {
+     "value": 31,
+     "now": {
+      "state": "there",
+      "value": 31,
+      "said": "31%"
+     },
+     "did": "Set to 31% here, {time}"
+    },
+    {
+     "value": 41,
+     "now": {
+      "state": "there",
+      "value": 41,
+      "said": "41%"
+     },
+     "did": "Set to 41% here, {time}"
+    },
+    {
+     "value": 51,
+     "now": {
+      "state": "there",
+      "value": 51,
+      "said": "51%"
+     },
+     "did": "Set to 51% here, {time}"
+    },
+    {
+     "value": 60,
+     "now": {
+      "state": "there",
+      "value": 60,
+      "said": "60%"
+     },
+     "did": "Set to 60% here, {time}"
+    },
+    {
+     "value": 70,
+     "now": {
+      "state": "there",
+      "value": 70,
+      "said": "70%"
+     },
+     "did": "Set to 70% here, {time}"
+    },
+    {
+     "value": 80,
+     "now": {
+      "state": "there",
+      "value": 80,
+      "said": "80%"
+     },
+     "did": "Set to 80% here, {time}"
+    },
+    {
+     "value": 90,
+     "now": {
+      "state": "there",
+      "value": 90,
+      "said": "90%"
+     },
+     "did": "Set to 90% here, {time}"
+    },
+    {
+     "value": 100,
+     "now": {
+      "state": "there",
+      "value": 100,
+      "said": "100%"
+     },
+     "did": "Set to 100% here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
     "entry": "device:desk",
     "sort": "set",
     "name": "fan_mode"
@@ -6935,6 +7414,99 @@
      "name": "humidity"
     },
     "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/15",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/15",
+     "sort": "read",
+     "name": "power"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/15",
+     "sort": "read",
+     "name": "energy"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/16",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/16",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/16",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/16",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
     "held": [
      false,
      false
