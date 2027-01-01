@@ -1051,6 +1051,23 @@ durations.
 The files a chat saved, and the folder it works in, are in the panel's
 [**Files**](#files) tab.
 
+### What an answer was about of the home
+
+An answer that read or changed something of the home has it under the answer as
+it is now, as controls that are pressed as on **Settings → Home devices**, and an
+answer that told how a reading was earlier has that reading's last 24 hours drawn
+under it. What is shown, to whom, and what the chart holds is in
+[HOME.md](HOME.md#what-tavi-can-change). On this page:
+
+- The controls are there while the turn still runs, as soon as the step that
+  read or changed the thing has ended.
+- A card follows the home only while the card itself is in view and the tab is
+  shown, every five seconds. All the cards in view are read in one request, and
+  what is scrolled away is not read.
+- Pointing at the chart, or stepping through it with the arrow keys, puts those
+  ten minutes in the line under it: the average and the time, with the lowest
+  and the highest where they differ.
+
 ### Workers in the conversation
 
 An agent the chat handed work to shows as a card under the turn that started

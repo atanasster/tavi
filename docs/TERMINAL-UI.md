@@ -24,6 +24,14 @@ now. Code stays exact, in a fence or a span, and so does a `**` that isn't
 emphasis (`x ** 2`, `**kwargs`, `src/**/*.ts`). With `NO_COLOR` set, it sends no
 colour.
 
+An answer that read or changed something of the home is followed, once its turn
+has ended, by one line that says what it was about and how that is now, such as
+`Floor lamp: on, 40%` ([CLI.md](CLI.md#tavi-chat)). It is asked of the owner as
+whoever sits at the terminal, so it names nothing that is not theirs to see, and
+a chat opened later prints it as things are then. The terminal draws no chart of
+a reading's last 24 hours; the web page does
+([WEB-UI.md](WEB-UI.md#what-an-answer-was-about-of-the-home)).
+
 ## Continuing a chat
 
 Once the chat's turn has ended (completed, failed, or aborted), your next

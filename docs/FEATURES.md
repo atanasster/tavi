@@ -123,6 +123,9 @@ and the lights and plugs of any maker that speak Matter are switched by the room
 with a plain sentence and no model asked, from a chat, a page, the phone or a device's touch screen:
 [Add your lights and plugs](use-cases/get-started/add-your-lights.md). Those that measure say what the home
 uses, and the heartbeat can tell you what was left on: [See what your plugs use](use-cases/run-and-maintain/see-what-your-plugs-use.md).
+On the web page, an answer about a light, a plug or a reading has it under the answer as it is now, to press or move
+there, and an answer about how a reading was earlier has its last 24 hours drawn under it
+([HOME.md](HOME.md#what-tavi-can-change)).
 Home Assistant's lights, plugs, meters and sensors come into the home by one sign-in on its own page,
 `tavi home connect` (or what Zigbee2MQTT's broker says with no Home Assistant, `tavi home broker`):
 [Connect Home Assistant](use-cases/run-and-maintain/connect-home-assistant.md).
