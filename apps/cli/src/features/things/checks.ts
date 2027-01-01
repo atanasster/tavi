@@ -35,6 +35,8 @@ const HEARD_WITHIN_MS = 700;
 
 /** Whether what is said to everybody on the network `name` is heard, by saying something that this computer hears itself. */
 async function hearsOn(name: string): Promise<boolean> {
+  // Linux takes a name that it does not know for any network, and would answer for another than the one asked about.
+  if (networkInterfaces()[name] === undefined) return false;
   const socket = createSocket({ type: "udp6", reuseAddr: true });
   const scope = process.platform === "win32" ? "" : `%${name}`;
   const said = question(randomBytes(2));
