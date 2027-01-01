@@ -169,4 +169,23 @@ export const UNO = {
 };
 
 /** All of them, by name. */
+/** A cluster that no code of Tavi's knows: a yes or no, an amount, a length of time, one of two words, and something to do. No sample: the vectors hold none of it. */
+export const AROMA = {
+  ...HEAD,
+  device: { model: "aroma" },
+  parts: [{ id: "mist", title: "Mist", types: ["Own.Aroma"] }],
+  clusters: [
+    {
+      id: "Aroma",
+      attributes: [
+        { id: "Diffusing", title: "Diffusing", type: "boolean", level: "preference", default: false },
+        { id: "Strength", title: "Strength", type: "integer", min: 0, max: 10, default: 3, level: "preference" },
+        { id: "Lasts", title: "Lasts", type: "integer", min: 60, max: 3600, unit: "s", default: 600, level: "preference" },
+        { id: "Scent", title: "Scent", type: "enum", values: ["pine", "citrus"], default: "pine", level: "behaviour" },
+      ],
+      commands: [{ id: "Puff", says: "One puff now.", does: "write" }],
+    },
+  ],
+};
+
 export const SAMPLES = { least: LEAST, coach: COACH, speaker: SPEAKER, car: CAR, probe: PROBE, arm: ARM, bench: BENCH, uno: UNO };

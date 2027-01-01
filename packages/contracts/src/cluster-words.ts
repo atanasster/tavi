@@ -40,6 +40,18 @@ export const OFFSET_TITLES: Readonly<Record<string, string>> = {
 };
 export const OFFSET_TITLE = "Correction";
 
+/** What a board says of itself is called, by its element: what is no reading, no state and no setting of it. */
+export const TOLD_TITLES: Readonly<Record<string, string>> = {
+  "Board.HeapFree": "Free memory",
+  "Board.Rssi": "Wi-Fi signal",
+  "Board.TempC": "Chip temperature",
+  "GeneralDiagnostics.UpTime": "Running for",
+  "Hearing.Muted": "Microphone muted",
+  "PowerSource.BatChargeState": "Charging",
+  "PowerSource.BatPercentRemaining": "Battery",
+  "PowerSource.BatVoltage": "Battery voltage",
+};
+
 /** What a command is called, and what it does, for a person and for a model. */
 export const COMMAND_WORDS: Readonly<Record<string, { readonly title: string; readonly says: string }>> = {
   "OnOff.On": { title: "Turn on", says: "Turns it on." },

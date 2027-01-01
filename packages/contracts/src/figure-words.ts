@@ -30,6 +30,16 @@ const SAID_IN = [
   ["second", SECOND],
 ] as const;
 
+/** How many seconds one of `unit` is; undefined of a unit that counts no time. */
+const secondsIn = (unit: string | undefined): number | undefined =>
+  unit !== undefined && Object.hasOwn(TIMES, unit) ? TIMES[unit] : undefined;
+/** Whether `unit` counts a length of time. */
+export const isTimeUnit = (unit: string | undefined): boolean => secondsIn(unit) !== undefined;
+
+/** What bytes are counted in as they grow, each 1,024 of the one before. */
+const BYTES = ["B", "kB", "MB", "GB"] as const;
+const BYTE_STEP = 1_024;
+
 /** How a unit is written for a person, where UCUM writes it otherwise. */
 const WRITTEN: Readonly<Record<string, string>> = {
   Cel: "°C",
@@ -60,7 +70,7 @@ export function unitWords(unit: string | undefined): string | undefined {
 /** `value` in `unit`, in words: "10 minutes", "-2.7 °C", "45%". */
 export function figureWords(locale: Locale, value: number, unit: string | undefined): string {
   const tag = INTL_LOCALE[locale];
-  const second = unit === undefined || !Object.hasOwn(TIMES, unit) ? undefined : TIMES[unit];
+  const second = secondsIn(unit);
   if (second !== undefined) {
     const seconds = value * second;
     // The longest that it is a whole number of: 90 seconds are no "1.5 minutes".
@@ -69,11 +79,35 @@ export function figureWords(locale: Locale, value: number, unit: string | undefi
       seconds / length,
     );
   }
+  if (unit === "By") {
+    // In the largest that it is one of at the least: nobody reads memory in bytes.
+    const at = Math.min(BYTES.length - 1, Math.max(0, Math.floor(Math.log(Math.abs(value)) / Math.log(BYTE_STEP))));
+    const scaled = value / BYTE_STEP ** at;
+    // To three digits, and never fewer than the whole ones: 1,023 bytes are no "1,020".
+    const digits = Math.abs(scaled) >= 100 ? 0 : Math.abs(scaled) >= 10 ? 1 : 2;
+    const written = new Intl.NumberFormat(tag, { maximumFractionDigits: digits }).format(scaled);
+    return `${written}\u00a0${BYTES[at] ?? "B"}`;
+  }
   const figure = makersFigure(value, unit);
   // Never minus nothing, which nobody measures.
   const written = new Intl.NumberFormat(tag, { maximumFractionDigits: 6 }).format(figure.value + 0);
   const said = unitWords(figure.unit);
   return said === undefined ? written : `${written}${CLOSE.includes(said) ? "" : "\u00a0"}${said}`;
+}
+
+/**
+ * About how long `value` in `unit` is, as a person says how long something has run: "3 days" of 262,143 seconds. In the
+ * longest that it is one of at the least, and whole; what is under a minute, and what is less than nothing, as it is.
+ * Undefined for a unit that counts no time.
+ */
+export function aboutHowLong(locale: Locale, value: number, unit: string | undefined): string | undefined {
+  const second = secondsIn(unit);
+  if (second === undefined) return undefined;
+  const seconds = value * second;
+  if (seconds < MINUTE) return figureWords(locale, value, unit);
+  const [name, length] = SAID_IN.find(([, one]) => seconds >= one) ?? ["second", SECOND];
+  const options = { style: "unit", unit: name, unitDisplay: "long", maximumFractionDigits: 0 } as const;
+  return new Intl.NumberFormat(INTL_LOCALE[locale], options).format(Math.floor(seconds / length));
 }
 
 /** What is measured, as a page and a screen call it, of what Tavi has words for. */
@@ -133,7 +167,7 @@ export function lengthsToChoose(
   { type, min, max, step = type === "integer" ? 1 : undefined, unit }: NumberToChoose,
   now: number | undefined,
 ): readonly number[] | undefined {
-  const second = unit === undefined || !Object.hasOwn(TIMES, unit) ? undefined : TIMES[unit];
+  const second = secondsIn(unit);
   if (second === undefined || min === undefined || max === undefined) return undefined;
   const isStep = (value: number): boolean => {
     const steps = step === undefined ? 0 : (value - min) / step;

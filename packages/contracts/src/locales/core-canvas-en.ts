@@ -11,6 +11,7 @@ import { agent } from "./en/agent.js";
 import { reports } from "./en/reports.js";
 import { apps } from "./en/apps.js";
 import { things } from "./en/things.js";
+import { controls } from "./en/controls.js";
 
 /**
  * The `core` words the canvas says, in English: the parts of the `core`
@@ -38,6 +39,7 @@ export const CORE_CANVAS_EN = {
   ...reports,
   ...apps,
   ...things,
+  ...controls,
 } as const;
 
 export type CanvasCoreKey = keyof typeof CORE_CANVAS_EN;

@@ -1,0 +1,217 @@
+import { z } from "zod";
+
+import {
+  CAPABILITY_SORTS,
+  CAPABILITY_TYPES,
+  CapabilityRefSchema,
+  CapabilitySchema,
+  isDeviceEntry,
+  refOf,
+  type Capability,
+  type CatalogueEntry,
+} from "./catalogue.js";
+import { HOME_STATE_KINDS, type HomeStateKind } from "./device-states.js";
+import { aboutHowLong, figureWords, isTimeUnit, readingTitle } from "./figure-words.js";
+import type { Locale } from "./i18n.js";
+import type { CanvasCoreT } from "./locales/core-canvas.js";
+import { isThingTrait } from "./things.js";
+import { definedOnly } from "./util.js";
+
+/**
+ * What a capability of the home looks like, wherever it is shown: a page, a chat, a phone, a bench, and a board's own glass.
+ * One list of rules chooses among a few kinds of control by the capability's data alone (its sort, the form of its value, its
+ * bounds and its unit), so that a device of a kind nobody wrote code for gets a control like any other, and the same one
+ * everywhere. Whoever shows it draws the kind that it is given, and decides nothing.
+ */
+
+/**
+ * `reading`: a number it says. `state`: a yes or no, or one of several named values, that it says. `toggle`: a yes or no to
+ * choose. `figure`: a number to type, or a length of time to choose among the usual ones. `level`: a number between a least
+ * and a most. `choice`: one of several named values. `colour`: a hue with how strong it is. `command`: something it does when
+ * it is told, which takes nothing.
+ */
+export const CONTROL_KINDS = ["reading", "state", "toggle", "figure", "level", "choice", "colour", "command"] as const;
+export type ControlKind = (typeof CONTROL_KINDS)[number];
+
+/**
+ * One rule: the kind, and what a capability has to be for it. All that a rule can ask is here, and none of it is what the
+ * capability is called, what it measures or whose it is.
+ */
+export const ControlRuleSchema = z.strictObject({
+  kind: z.enum(CONTROL_KINDS),
+  sort: z.enum(CAPABILITY_SORTS),
+  /** Its value has one of these forms. */
+  types: z.array(z.enum(CAPABILITY_TYPES)).min(1).readonly().optional(),
+  /** Whether it has both a least and a most. */
+  bounded: z.boolean().optional(),
+  /** Whether its unit counts a length of time. */
+  timed: z.boolean().optional(),
+  /** Whether it takes values when it is told. */
+  takes: z.boolean().optional(),
+});
+export type ControlRule = Readonly<z.infer<typeof ControlRuleSchema>>;
+
+const FIGURES = ["integer", "number"] as const;
+
+/** The rules, in the order they are tried: the first that a capability fits decides. */
+export const CONTROL_RULES = [
+  { kind: "command", sort: "do", takes: false },
+  { kind: "reading", sort: "read", types: FIGURES },
+  { kind: "state", sort: "read", types: ["boolean", "choice", "colour"] },
+  { kind: "toggle", sort: "set", types: ["boolean"] },
+  { kind: "choice", sort: "set", types: ["choice"] },
+  { kind: "colour", sort: "set", types: ["colour"] },
+  // Nobody finds an hour on a slider of seconds: a length of time is chosen among the usual ones, or typed.
+  { kind: "figure", sort: "set", types: FIGURES, timed: true },
+  { kind: "level", sort: "set", types: FIGURES, bounded: true },
+  { kind: "figure", sort: "set", types: FIGURES },
+] as const satisfies readonly ControlRule[];
+
+/** All of a capability that a rule is shown. */
+export type RuledBy = Pick<Capability, "sort" | "type" | "min" | "max" | "step" | "unit" | "takes">;
+
+/** The kind of control that a capability is; undefined of one that is none: a tool that takes values, which a model calls. */
+export function controlOf(capability: RuledBy, rules: readonly ControlRule[] = CONTROL_RULES): ControlKind | undefined {
+  const { sort, type, min, max, unit, takes } = capability;
+  const fits = (rule: ControlRule): boolean =>
+    rule.sort === sort &&
+    (rule.types === undefined || (type !== undefined && rule.types.includes(type))) &&
+    (rule.bounded === undefined || rule.bounded === (min !== undefined && max !== undefined)) &&
+    (rule.timed === undefined || rule.timed === isTimeUnit(unit)) &&
+    (rule.takes === undefined || rule.takes === (takes !== undefined && takes.length > 0));
+  return rules.find(fits)?.kind;
+}
+
+/** Why whoever looks may not set something: it is an admin's, it is set at the device itself, the device's program is not approved, or it is done in a chat. */
+export const CONTROL_REFUSALS = ["admin", "device", "unapproved", "chat"] as const;
+export type ControlRefusal = (typeof CONTROL_REFUSALS)[number];
+
+/**
+ * What a surface is given to show one capability: which it is, the kind of control, and the data that the control is drawn
+ * from. Its value is not in it: that is read when it is shown.
+ */
+export const ControlViewSchema = z.strictObject({
+  ref: CapabilityRefSchema,
+  kind: z.enum(CONTROL_KINDS),
+  ...CapabilitySchema.pick({
+    type: true,
+    of: true,
+    title: true,
+    called: true,
+    unit: true,
+    min: true,
+    max: true,
+    step: true,
+    default: true,
+    values: true,
+    room: true,
+    remembered: true,
+    restarts: true,
+  }).shape,
+  /** Whoever looks may not set it, and why; of a yes or no that they may set one way, `only` is the way that they may not. */
+  cannot: z.strictObject({ why: z.enum(CONTROL_REFUSALS), only: z.enum(["on", "off"]).optional() }).optional(),
+});
+export type ControlView = Readonly<z.infer<typeof ControlViewSchema>>;
+
+/** The view of one capability of `entry`; undefined of one that is no control. */
+export function viewOf(entry: Pick<CatalogueEntry, "id">, capability: Capability): ControlView | undefined {
+  const kind = controlOf(capability);
+  if (kind === undefined) return undefined;
+  const { type, of, title, called, unit, min, max, step, values, room, remembered, restarts } = capability;
+  return {
+    ref: refOf(entry, capability),
+    kind,
+    ...definedOnly({ type, of, title, called, unit, min, max, step, default: capability.default, values, room, remembered, restarts }),
+  };
+}
+
+/** The views of an entry, in the order of its capabilities. */
+export const viewsOf = (entry: Pick<CatalogueEntry, "id" | "capabilities">): readonly ControlView[] =>
+  entry.capabilities.flatMap((capability) => viewOf(entry, capability) ?? []);
+
+const isStateKind = (of: string | undefined): of is HomeStateKind =>
+  of !== undefined && (HOME_STATE_KINDS as readonly string[]).includes(of);
+/** Whether it is what a light, a plug or a meter has, which Tavi has words for: a board may call a reading of its own the same. */
+const traitOf = ({ ref }: Pick<ControlView, "ref">) => (!isDeviceEntry(ref.entry) && isThingTrait(ref.name) ? ref.name : undefined);
+
+/**
+ * What a control is called: as a person called it, else in Tavi's words where it has them (a trait, a quantity, what is
+ * watched), else as its maker called it, and with none of these its name in words.
+ */
+export function controlTitle(core: CanvasCoreT, locale: Locale, view: ControlView): string {
+  if (view.called !== undefined) return view.called;
+  const trait = traitOf(view);
+  if (trait !== undefined) return core(`control.trait.${trait}`);
+  if (isStateKind(view.of)) return core(`control.is.${view.of}`);
+  if (view.of !== undefined) return readingTitle(locale, view.of, view.title);
+  if (view.title !== undefined) return view.title;
+  const words = view.ref.name.replaceAll("_", " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+const isColour = (value: unknown): value is { readonly hue: number; readonly saturation: number } =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as { hue?: unknown }).hue === "number" &&
+  typeof (value as { saturation?: unknown }).saturation === "number";
+
+/**
+ * How `value` of a control is said: "on", "open", "21.4 °C", "3 days", "warm". A yes or no goes by what is watched, where Tavi
+ * has words for that, and is a plain yes or no of anything else that is only read. A value that nobody knows is said so.
+ */
+export function valueWords(core: CanvasCoreT, locale: Locale, view: ControlView, value: unknown): string {
+  if (typeof value === "boolean") {
+    const way = value ? "on" : "off";
+    if (view.kind === "toggle") return core(`control.${way}`);
+    return isStateKind(view.of) ? core(`control.state.${view.of}.${way}`) : core(value ? "control.yes" : "control.no");
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    // How long something has run is said about; how long it is set to, as it is.
+    return (view.kind === "reading" ? aboutHowLong(locale, value, view.unit) : undefined) ?? figureWords(locale, value, view.unit);
+  }
+  if (typeof value === "string" && value !== "") return value;
+  if (isColour(value)) {
+    return core("control.colour", { hue: figureWords(locale, value.hue, "deg"), saturation: figureWords(locale, value.saturation, "%") });
+  }
+  return core("control.unknown");
+}
+
+/** A control with how it is now; `value` is absent of one that is only named. */
+export interface ControlShown {
+  readonly view: ControlView;
+  readonly value?: unknown;
+}
+
+/**
+ * The controls of one entry as a line: "Floor lamp: on, 40%", "Air sensor: temperature 21.4 °C, humidity 45%", and what a
+ * person named by that name, "Back door: open". Without `values`, what they are and not how: "Floor lamp: switch, brightness".
+ * A value is said without its title where it says what it is of: what a light or a plug has, and first in the line a state
+ * that Tavi has words for. Something that is only told to do is named, with or without values.
+ */
+export function controlWords(
+  core: CanvasCoreT,
+  locale: Locale,
+  name: string | undefined,
+  shown: readonly ControlShown[],
+  { values = true }: { readonly values?: boolean } = {},
+): string {
+  const said = ({ view, value }: ControlShown): string => valueWords(core, locale, view, value);
+  const title = (view: ControlView): string => controlTitle(core, locale, view);
+  const own = shown.filter(({ view }) => view.called === undefined);
+  // A title inside a line begins small where it begins with a plain word: "CO₂" and "Wi-Fi signal" stay as they are.
+  const inLine = (words: string): string =>
+    /^\p{Lu}\p{Ll}*(?:\s|$)/u.test(words) ? `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}` : words;
+  const parts = own.map((one, at) => {
+    if (!values || one.view.kind === "command") return inLine(title(one.view));
+    const bare = traitOf(one.view) !== undefined || (at === 0 && one.view.kind === "state" && isStateKind(one.view.of));
+    return bare ? said(one) : core("control.named", { title: inLine(title(one.view)), value: said(one) });
+  });
+  const named = shown.flatMap((one) =>
+    one.view.called === undefined ? [] : [values ? core("control.line", { name: one.view.called, values: said(one) }) : one.view.called],
+  );
+  const lines = [
+    ...(parts.length === 0 ? [] : [name === undefined ? parts.join(", ") : core("control.line", { name, values: parts.join(", ") })]),
+    ...named,
+  ];
+  return lines.join(" · ");
+}

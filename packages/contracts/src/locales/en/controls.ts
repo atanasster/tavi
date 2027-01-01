@@ -1,0 +1,42 @@
+/** The `core` words for a control: how a value of something in the home is said, on a page, in a chat and in a terminal alike, in English. */
+export const controls = {
+  "control.on": "on",
+  "control.off": "off",
+  "control.yes": "yes",
+  "control.no": "no",
+  "control.unknown": "not known",
+  // What a yes and a no are, by what is watched.
+  "control.state.door.on": "open",
+  "control.state.door.off": "closed",
+  "control.state.window.on": "open",
+  "control.state.window.off": "closed",
+  "control.state.water.on": "wet",
+  "control.state.water.off": "dry",
+  "control.state.smoke.on": "smoke",
+  "control.state.smoke.off": "no smoke",
+  "control.state.co.on": "carbon monoxide",
+  "control.state.co.off": "no carbon monoxide",
+  "control.state.presence.on": "somebody is there",
+  "control.state.presence.off": "nobody is there",
+  // What is watched, where nobody gave it a name.
+  "control.is.door": "Door",
+  "control.is.window": "Window",
+  "control.is.water": "Leak sensor",
+  "control.is.smoke": "Smoke alarm",
+  "control.is.co": "Carbon monoxide alarm",
+  "control.is.presence": "Presence",
+  // What a light, a plug or a meter has.
+  "control.trait.onOff": "Switch",
+  "control.trait.level": "Brightness",
+  "control.trait.colorTemp": "White",
+  "control.trait.color": "Colour",
+  "control.trait.power": "Power",
+  "control.trait.energy": "Energy used",
+  "control.trait.voltage": "Voltage",
+  "control.trait.current": "Current",
+  "control.trait.press": "Button",
+  "control.colour": "hue {hue}, {saturation}",
+  // One thing with how it is, and a value under what it is called.
+  "control.line": "{name}: {values}",
+  "control.named": "{title} {value}",
+} as const;

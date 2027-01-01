@@ -19,7 +19,7 @@ import {
   type Home,
   type HomeThing,
 } from "../src/index.js";
-import { ARM, BENCH, COACH, HEAD, PROBE, SAMPLES } from "./fixtures/sample-manifests.mjs";
+import { ARM, AROMA, BENCH, COACH, HEAD, PROBE, SAMPLES } from "./fixtures/sample-manifests.mjs";
 import { describedAs } from "./described.js";
 
 const boardOf = (manifest: object, board: string | null = null): CatalogueEntry => {
@@ -32,24 +32,6 @@ const named = ({ capabilities }: CatalogueEntry, sort: Capability["sort"], name:
 
 /** What every board says of itself: how well it hears the network, its free memory, how warm it is and how long it has run. */
 const ITSELF = ["rssi", "heap_free", "temp_c", "up_time"];
-
-/** A cluster that no code of Tavi's knows: a yes or no, an amount, one of two words, and something to do. */
-const AROMA = {
-  ...HEAD,
-  device: { model: "aroma" },
-  parts: [{ id: "mist", title: "Mist", types: ["Own.Aroma"] }],
-  clusters: [
-    {
-      id: "Aroma",
-      attributes: [
-        { id: "Diffusing", title: "Diffusing", type: "boolean", level: "preference", default: false },
-        { id: "Strength", title: "Strength", type: "integer", min: 0, max: 10, default: 3, level: "preference" },
-        { id: "Scent", title: "Scent", type: "enum", values: ["pine", "citrus"], default: "pine", level: "behaviour" },
-      ],
-      commands: [{ id: "Puff", says: "One puff now.", does: "write" }],
-    },
-  ],
-};
 
 describe("what a board can be read for, set to and told to do", () => {
   it("is each reading, setting and tool of its description, under the name the rest of Tavi calls it", () => {
@@ -142,6 +124,7 @@ describe("what a board can be read for, set to and told to do", () => {
     ).toEqual([
       ["diffusing", "set", "boolean", "preference"],
       ["strength", "set", "integer", "preference"],
+      ["lasts", "set", "integer", "preference"],
       ["scent", "set", "choice", "behaviour"],
       ["puff", "do", undefined, undefined],
     ]);

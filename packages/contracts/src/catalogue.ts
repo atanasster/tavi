@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { TOLD_TITLES } from "./cluster-words.js";
 import { fromScale, type ClusterField } from "./clusters.js";
 import type { DeviceDescription, ManifestSetting, ManifestTool } from "./device-description.js";
 import { roomUnitOf } from "./device-manifest.js";
@@ -150,6 +151,9 @@ export function capabilityAt(entries: readonly CatalogueEntry[], ref: Capability
 export const deviceEntryId = (deviceId: string, board: string | null): string =>
   `${BOARD_SENSOR_SOURCE}:${deviceId}${board === null ? "" : `/${board}`}`;
 
+/** Whether an id is a device's: a board of it, or a thing that one of its boards measures (`device:<device>/<reading>`), which the id alone does not tell from a board. */
+export const isDeviceEntry = (id: string): boolean => id.startsWith(`${BOARD_SENSOR_SOURCE}:`);
+
 /** A home as the catalogue needs it: its rooms, its things, and which kinds of reading it keeps. */
 export interface CatalogueHome {
   readonly rooms: readonly Pick<Home["rooms"][number], "id" | "name">[];
@@ -196,15 +200,16 @@ const takesOf = ({ takes }: ManifestTool): CapabilityField[] => [...takes].map((
 function toldOf(
   element: string,
   { word, type, values, min, max, unit, scale }: PartAttribute,
-): Pick<Capability, "name" | "type" | "unit" | "min" | "max" | "values"> | undefined {
-  const name = word ?? plainName(element.slice(element.indexOf(".") + 1));
-  if (type === "boolean") return { name, type };
-  if (type === "enum") return values === undefined ? undefined : { name, type: "choice", values: [...values] };
+): Pick<Capability, "name" | "title" | "type" | "unit" | "min" | "max" | "values"> | undefined {
+  // Called in Tavi's words where it is the standard's, as a setting is.
+  const called = { name: word ?? plainName(element.slice(element.indexOf(".") + 1)), ...definedOnly({ title: TOLD_TITLES[element] }) };
+  if (type === "boolean") return { ...called, type };
+  if (type === "enum") return values === undefined ? undefined : { ...called, type: "choice", values: [...values] };
   // A list and words are for no control to show.
   if (type !== "integer" && type !== "number") return undefined;
   const plain = (value: number | undefined): number | undefined => (value === undefined ? undefined : fromScale(scale, value));
   return {
-    name,
+    ...called,
     type: scale === undefined ? type : "number",
     ...definedOnly({ unit: unit === "1" ? undefined : unit, min: plain(min), max: plain(max) }),
   };
@@ -416,7 +421,7 @@ function boardReading(
   boards: ReadonlyMap<string, CatalogueEntry>,
 ): { readonly board: CatalogueEntry; readonly capability: Capability } | undefined {
   const cut = id.lastIndexOf("/");
-  if (!id.startsWith(`${BOARD_SENSOR_SOURCE}:`) || cut < 0) return undefined;
+  if (!isDeviceEntry(id) || cut < 0) return undefined;
   const board = boards.get(id.slice(0, cut));
   const reading = id.slice(cut + 1);
   const isIt = ({ type, of, unit }: Capability): boolean =>

@@ -12,4 +12,5 @@ export declare const GRIPPING: Readonly<Record<string, unknown>>;
 export declare const ARM: Sample;
 export declare const BENCH: Sample;
 export declare const UNO: Sample;
+export declare const AROMA: Sample;
 export declare const SAMPLES: Readonly<Record<string, Sample>>;

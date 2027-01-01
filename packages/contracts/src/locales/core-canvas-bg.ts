@@ -13,6 +13,7 @@ import { agent } from "./bg/agent.js";
 import { reports } from "./bg/reports.js";
 import { apps } from "./bg/apps.js";
 import { things } from "./bg/things.js";
+import { controls } from "./bg/controls.js";
 
 /** The `core` words the canvas says, in Bulgarian: its own chunk, loaded only when Bulgarian is chosen. */
 export const CORE_CANVAS_BG = {
@@ -29,4 +30,5 @@ export const CORE_CANVAS_BG = {
   ...reports,
   ...apps,
   ...things,
+  ...controls,
 } as const satisfies CatalogFor<typeof CORE_CANVAS_EN>;
