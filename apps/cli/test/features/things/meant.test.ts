@@ -1,7 +1,9 @@
-import type { Home, HomeThing, SetTrait, ThingTrait, ThingValue } from "@tavi/contracts";
+import { CONTROL_COLOURS, type Home, type HomeThing, type SetTrait, type ThingTrait, type ThingValue } from "@tavi/contracts";
+import { CORE_CANVAS_BG } from "@tavi/contracts/locales/core-canvas-bg";
 import { describe, expect, it } from "vitest";
 
 import { namesOf, roomCalled, thingsMeant, type ThingsAsked } from "../../../src/features/things/meant.js";
+import { COLOR_WORDS } from "../../../src/features/things/words.js";
 
 const LAMP = [{ is: "onOff" }, { is: "level" }, { is: "colorTemp", mireds: [153, 454] }, { is: "color" }] as HomeThing["has"];
 const thing = (id: string, more: Partial<HomeThing> = {}): HomeThing => ({ id: `fake:home/${id}`, kind: "light", has: LAMP, ...more });
@@ -160,6 +162,16 @@ describe("which things somebody means", () => {
     expect(one("color", "red")).toEqual([["1", "color", { hue: 0, saturation: 254 }]]);
     expect(one("color", "червено")).toEqual(one("color", "red"));
     expect(one("color", "plaid")).toContain("color takes");
+  });
+
+  it("knows each colour by what a page calls it to press, in both languages", () => {
+    // The Bulgarian names are written beside the code that reads them, so that an owner need not load that language's
+    // catalogue: here they are held to it.
+    for (const { id, hue, saturation } of CONTROL_COLOURS) {
+      expect(COLOR_WORDS[id], id).toEqual({ hue, saturation });
+      expect(COLOR_WORDS[CORE_CANVAS_BG[`control.colour.${id}`].toLocaleLowerCase("bg")], id).toEqual({ hue, saturation });
+    }
+    expect(Object.keys(COLOR_WORDS)).toHaveLength(CONTROL_COLOURS.length * 2);
   });
 
   it("makes it brighter from what it is, and lights one that is off", () => {
