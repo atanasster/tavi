@@ -17,7 +17,7 @@ import { nowTimestamp } from "@tavi/contracts/util";
 import { createFixtureSandbox } from "@tavi/test-support/sandbox";
 import { ToolRegistry } from "@tavi/runtime";
 import { temporaryDirectories } from "@tavi/test-support";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
@@ -25,6 +25,11 @@ import { splitCommandLine } from "../../src/features/sandbox/command-line.js";
 import { assessBrowserBatch } from "../../src/features/approvals/call-assessors.js";
 import { blockHint, registerBrowserTools } from "../../src/features/sandbox/tools.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+
+// No test here asks a DNS server.
+vi.mock("../../src/features/browser/address-guard.js", async (original) =>
+  (await import("../support/public-addresses.js")).withPublicAddresses(await original()),
+);
 
 /** The context an assessor is given with a call; these tools do not read it. */
 const assessContext = { workspaceId: "default", principalId: "operator", runId: "task-1", caller: "test" };

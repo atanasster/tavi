@@ -59,6 +59,11 @@ import { ROUTED, compose as composeRouted, run, scope, seed } from "../router/ro
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 import { directSandbox as direct } from "../support/direct-sandbox.js";
 
+// No test here asks a DNS server.
+vi.mock("../../src/features/browser/address-guard.js", async (original) =>
+  (await import("../support/public-addresses.js")).withPublicAddresses(await original()),
+);
+
 /**
  * Tier 4's reference replacements (examples/plugins/acme-*): each built-in a
  * plugin may stand in for is disabled, the matching example is installed,
