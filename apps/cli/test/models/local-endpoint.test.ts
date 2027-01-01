@@ -78,6 +78,7 @@ afterEach(() => {
   delete process.env["TAVI_BASE_URL"];
   delete process.env["TAVI_API_KEY_FILE"];
   delete process.env["TAVI_TOOL_PROFILE"];
+  delete process.env["TAVI_BROWSER_DOWNLOAD"];
 });
 
 describe("real prompt → model → tool → model result over real HTTP", () => {
@@ -91,6 +92,8 @@ describe("real prompt → model → tool → model result over real HTTP", () =>
     process.env["TAVI_API_KEY_FILE"] = keyFile;
     // A local endpoint's chat has the short tool set unless told otherwise; this reads the whole one off the wire.
     process.env["TAVI_TOOL_PROFILE"] = "full";
+    // Where it may be downloaded the browser is offered before it is here, on a computer that has Playwright alone.
+    process.env["TAVI_BROWSER_DOWNLOAD"] = "0";
     // Left to itself it defers the rarely used tools only where there are more than one request may list, which is
     // as many as this computer has programs for: FFmpeg, a desktop, a browser.
     expect(await main(["config", "set", "models.toolDeferral", "on", "--data-dir", directory], { io: capture().io })).toBe(EXIT.ok);
@@ -147,7 +150,7 @@ describe("real prompt → model → tool → model result over real HTTP", () =>
       const names = offered.map((entry) => entry.name);
       for (const name of names) expect(name).toMatch(/^[a-zA-Z0-9_-]+$/);
       // Every tool by name, rather than just "at least one", so an accidental removal of a feature's tools from the
-      // composition fails here. The browser's own are offered only while Chromium is installed: CI has none.
+      // composition fails here. The browser's own are offered only while Chromium is installed, as it may not be downloaded: CI has none.
       const browser = [
         "browser_act",
         "browser_batch",

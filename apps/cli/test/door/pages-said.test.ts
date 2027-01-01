@@ -34,6 +34,8 @@ it("removes the page that is up, puts it back and leaves the milk to the model",
   const list = () =>
     board.messages.findLast(({ type }) => type === "pages")?.["pages"] as { readonly on: readonly { readonly id: number }[] }[];
   board.send({ type: "seen", light: "lit", things: [] });
+  // It is sent its pages once the door has the device's session with the owner: what is said before then only fails.
+  await waitFor(() => list() !== undefined);
   await says("What does Apple cost?");
   await waitFor(() => list()?.length === 1);
   board.send({ type: "seen", light: "lit", things: [list()[0]?.on[0]?.id] });
