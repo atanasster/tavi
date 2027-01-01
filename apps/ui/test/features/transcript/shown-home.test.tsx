@@ -12,10 +12,10 @@ import {
 } from "@tavi/contracts";
 import axe from "axe-core";
 import { act, StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { HomeShownProvider } from "../../../src/features/transcript/HomeShownProvider.js";
-import { Transcript } from "../../../src/features/transcript/Transcript.js";
+import { Transcript, transcriptPartsReady } from "../../../src/features/transcript/Transcript.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { clickSettled, mountSettled, rerender, settle, unmountAll } from "../../support/dom.js";
 import { playedScreen, tabShown } from "../../support/in-view.js";
@@ -28,6 +28,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+// The card is a chunk of its own, fetched the first time one is drawn.
+beforeAll(transcriptPartsReady);
 
 /** WCAG 2.2 AA; colour contrast is checked from the tokens (`contrast.test.ts`). */
 const AXE = {

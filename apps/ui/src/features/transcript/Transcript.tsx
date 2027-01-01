@@ -1,12 +1,18 @@
-import { Fragment, memo, useMemo } from "react";
+import { Fragment, memo, Suspense, useMemo } from "react";
 
 import type { AttemptBoundary, SettledWait, ToolCard, TranscriptEntry } from "@tavi/client/browser";
 import { Markdown } from "../../ui/Markdown.js";
-import { useT } from "../../lib/i18n.js";
+import { translateCore, useT } from "../../lib/i18n.js";
 import { QuestionReceipt } from "../needs/NeedCard.js";
 import { HandoffReceipt } from "./Receipts.js";
-import { ShownHome } from "./ShownHome.js";
+import { lazyModule } from "../../ui/lazy-module.js";
 import { EntryBoundary, Tool, ToolGroup, countRender, failoverText } from "./ToolCards.js";
+
+// What an answer was about of the home, with what reads it, is its own chunk: most chats show none of it.
+const shownHome = lazyModule(() => import("./ShownHome.js").then((module) => module.ShownHome));
+const ShownHome = shownHome.Route;
+/** Settles once the card of the home is in, so a test reads it synchronously. */
+export const transcriptPartsReady = async (): Promise<void> => void (await shownHome.ready());
 
 /**
  * How a transcript is drawn.
@@ -107,7 +113,11 @@ const Entry = memo(function Entry({ entry, tainted, knownUrls }: { readonly entr
       // `Transcript` reaches this only for a failover outside any group; a resume draws nothing.
       return entry.discarded === true ? <p className="boundary">{failoverText(entry)}</p> : null;
     case "controls":
-      return <ShownHome shows={entry.shows} more={entry.more} />;
+      return (
+        <Suspense fallback={<p className="meta-base">{translateCore("control.shown.reading")}</p>}>
+          <ShownHome shows={entry.shows} more={entry.more} />
+        </Suspense>
+      );
     case "steer":
       // A message the person sent into the running turn, where the model read it.
       return (
@@ -203,7 +213,7 @@ export function Transcript({
               )}
           </Fragment>
         ) : (
-          <EntryBoundary key={group.key} what={BOUNDARY_OF[group.entry.kind]}>
+          <EntryBoundary key={group.key} what={BOUNDARY_OF[group.entry.kind]} onRetry={shownHome.retry}>
             <Entry entry={group.entry} tainted={tainted} knownUrls={knownUrls} />
           </EntryBoundary>
         ),

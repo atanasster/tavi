@@ -273,13 +273,22 @@ const UNRENDERED: Readonly<Record<EntryKind, UiKey>> = {
   connectCard: "transcript.unrendered.connectCard",
 };
 
-export function EntryBoundary({ children, what }: { readonly children: ReactNode; readonly what: EntryKind }) {
+export function EntryBoundary({
+  children,
+  what,
+  onRetry,
+}: {
+  readonly children: ReactNode;
+  readonly what: EntryKind;
+  readonly onRetry?: (() => void) | undefined;
+}) {
   // A card that threw mid-flight — a half-written payload — is tried again
   // once its payload changes, rather than staying an error row for the rest
   // of the session. One that is genuinely undrawable simply fails again.
   return (
     <ErrorBoundary
       resetOn={children}
+      onRetry={onRetry}
       logAs="a transcript entry"
       fallback={(failed) => <p className="unrendered">{translateNow(UNRENDERED[what], { failed })}</p>}
     >

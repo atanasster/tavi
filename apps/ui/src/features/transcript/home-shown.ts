@@ -18,7 +18,6 @@ import {
   type ShownDay,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
-import { createContext } from "react";
 
 import { LIVE_POLL_MS } from "../../hooks/use-poll.js";
 import type { Outcome } from "../../lib/ipc.js";
@@ -222,8 +221,4 @@ export function createHomeShown(
   };
 }
 
-/** The page's reader of what its chats show of the home; none above a transcript that is drawn without the app around it. */
-export const HomeShownContext = createContext<HomeShown | undefined>(undefined);
-
-/** Opens the home's page, where all of it is. */
-export const OpenHomePageContext = createContext<(() => void) | undefined>(undefined);
+export { HomeShownContext } from "./home-shown-context.js";

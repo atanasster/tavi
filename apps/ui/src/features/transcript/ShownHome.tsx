@@ -8,7 +8,7 @@ import {
   type Shown,
   type ShownDay,
 } from "@tavi/contracts";
-import { Fragment, useContext, useEffect, useId, useMemo, useSyncExternalStore } from "react";
+import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useInView } from "../../hooks/use-in-view.js";
 import { translateCore, useLocale, useT } from "../../lib/i18n.js";
@@ -18,7 +18,8 @@ import { chosenWords, whyNotWords } from "../../ui/controls/words.js";
 import { AppLink } from "../shell/AppLink.js";
 import { settingsPath } from "../shell/route.js";
 import { useTimeZone } from "../shell/Workspace.js";
-import { HomeShownContext, OpenHomePageContext, type HomeShown, type HomeShownNow } from "./home-shown.js";
+import { HomeShownContext, MakeHomeShownContext, OpenHomePageContext } from "./home-shown-context.js";
+import { createHomeShown, type HomeShown } from "./home-shown.js";
 
 /**
  * What an answer was about of the home, under it: each thing with the controls that the answer read or changed, as they are
@@ -26,10 +27,6 @@ import { HomeShownContext, OpenHomePageContext, type HomeShown, type HomeShownNo
  * of is its last day, where the home remembers it. It follows the home only while it is looked
  * at, and everything on the page that does is read together.
  */
-
-const NOTHING: HomeShownNow = { seen: new Map() };
-const nothing = (): HomeShownNow => NOTHING;
-const never = (): (() => void) => () => undefined;
 
 interface Row {
   readonly key: string;
@@ -41,8 +38,23 @@ interface Row {
   readonly dayError: string | undefined;
 }
 
-export function ShownHome({ shows, more = false }: { readonly shows: readonly Shown[]; readonly more?: boolean | undefined }) {
+interface ShownHomeProps {
+  readonly shows: readonly Shown[];
+  readonly more?: boolean | undefined;
+}
+
+export function ShownHome(props: ShownHomeProps) {
   const home = useContext(HomeShownContext);
+  const makeHome = useContext(MakeHomeShownContext);
+  // Before the page is painted, so that the first card does not go and come back while the reader is made.
+  useLayoutEffect(() => {
+    if (home === undefined) makeHome?.(createHomeShown);
+  }, [home, makeHome]);
+  // The card itself comes with its reader: it follows its own frame from the moment that it is drawn.
+  return home === undefined ? null : <HomeCard {...props} home={home} />;
+}
+
+function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly home: HomeShown }) {
   const openHomePage = useContext(OpenHomePageContext);
   const [inView, frame] = useInView<HTMLElement>();
   const asked = shows.map(({ ref, day }) => `${refKey(ref)}${day === true ? "\tday" : ""}`).join("\n");
@@ -50,9 +62,8 @@ export function ShownHome({ shows, more = false }: { readonly shows: readonly Sh
   // `shows` holds.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const followed = useMemo(() => shows, [asked]);
-  useEffect(() => (home === undefined || !inView ? undefined : home.watch(followed)), [home, inView, followed]);
-  const { seen, error, dayError } = useSyncExternalStore(home?.subscribe ?? never, home?.now ?? nothing);
-  if (home === undefined) return null;
+  useEffect(() => (inView ? home.watch(followed) : undefined), [home, inView, followed]);
+  const { seen, error, dayError } = useSyncExternalStore(home.subscribe, home.now);
 
   const things: { readonly entry: LookedEntry; readonly rows: Row[] }[] = [];
   let gone = 0;

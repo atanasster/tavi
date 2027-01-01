@@ -54,7 +54,9 @@ import { run } from "./support/process.js";
  * each stage, what is likely where one fails, what other apps have a person press, and the rooms' switches, in both languages; the
  * window itself is a chunk of its own (then 589 KiB and 1235 KiB). The same day by 5 KiB and 10 KiB, for a home's Home Assistant:
  * signing in to it, the list of what it brings with a tick and a room each, and their words in both languages (then 591 KiB and
- * 1242 KiB).
+ * 1242 KiB). On 2027-01-01 by 5 KiB and 15 KiB, for what an answer was about of the home: a chat's turns keep it and the page
+ * checks it as it reads them, and its words in both languages; the card that draws it, with its controls, a reading's last day
+ * and what reads the home for them, is a chunk of its own (then 597 KiB and 1261 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -73,8 +75,8 @@ if (!built) {
 }
 
 const KIB = 1024;
-const FIRST_LOAD_GZIP_BUDGET = 595 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1250 * KIB;
+const FIRST_LOAD_GZIP_BUDGET = 600 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1265 * KIB;
 
 interface BundleReport {
   readonly entry: string;
