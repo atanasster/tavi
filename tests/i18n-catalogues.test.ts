@@ -377,10 +377,13 @@ function folderOf(path: string): string {
   return parts.length === 1 ? "app" : (parts[0] ?? "");
 }
 
+/** The gallery of cards, which its own config builds for whoever works on them: no page of Tavi has its words. */
+const isGallery = (name: string): boolean => name.startsWith(`gallery${sep}`);
+
 function inlineCounts(): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const name of readdirSync(UI_SOURCE, { recursive: true }) as string[]) {
-    if (!name.endsWith(".tsx")) continue;
+    if (!name.endsWith(".tsx") || isGallery(name)) continue;
     const path = join(UI_SOURCE, name);
     const found = inlineWords(name, readFileSync(path, "utf8"));
     if (found === 0) continue;
