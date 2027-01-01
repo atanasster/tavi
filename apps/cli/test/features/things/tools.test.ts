@@ -12,6 +12,7 @@ import { ToolRegistry } from "@tavi/runtime";
 import { fakePlug, fakeThings } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { UNDER_ANSWER_KEY } from "../../../src/features/catalogue/under-answer.js";
 import { figureChoices } from "../../../src/features/device/answer-figures.js";
 import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../../../src/features/things/ids.js";
 import { createHomeThings, THING_UNDO_MS } from "../../../src/features/things/owner.js";
@@ -26,13 +27,16 @@ afterEach(async () => {
 });
 
 const plug = (n: number, more?: Partial<HomeThing>): HomeThing => plugWith([{ part: "1", is: "onOff" }], n, more);
-const context = { workspaceId: "default", principalId: "operator", runId: "chat" } as InvocationContext;
+// A turn that a person typed in a terminal of the owner's own.
+const context = { workspaceId: "default", principalId: "operator", runId: "chat", frontEnd: "ipc" } as InvocationContext;
 const OFFER = { workspaceId: "default", principalId: "operator", taskId: "chat" };
 
 async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
   const power: { now: ThingsPower } = { now: { places: [], rooms: [], things: [] } };
   const clock = { nowMs: 1_000 };
   const opened: (string | undefined)[] = [];
+  /** The device whose own chat asks; none, a person's. */
+  const device: { id: string | undefined } = { id: undefined };
   const things = createHomeThings({ monotonicMs: () => clock.nowMs, warn: () => undefined });
   const fake = fakeThings(
     "fake:home",
@@ -45,7 +49,7 @@ async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
   registerThingsTools(tools, {
     things,
     asker: async () => ({ home: home.now, here: "Kitchen", isAdmin: true, tellsPower }),
-    deviceOf: async () => undefined,
+    deviceOf: async () => device.id,
     entries: async () => catalogueOf({ home: home.now, devices: [] }),
     power: async () => power.now,
     opensPower: async (_context, room) => {
@@ -61,7 +65,7 @@ async function kitchen(plugs: readonly HomeThing[], tellsPower = true) {
   const offers = async (more: object = {}) => (await tools.listOffered({ ...OFFER, ...more } as never)).map(({ id }) => id);
   await offers();
   return {
-    ...{ clock, fake, home, offers, opened, power, tool, tools },
+    ...{ clock, device, fake, home, offers, opened, power, tool, tools },
     assess: (input: unknown) => {
       const assessment = tool?.assess?.(input, context);
       if (assessment === undefined) throw new Error("it is not judged");
@@ -192,6 +196,46 @@ describe("home.power", () => {
       { day: "2026-12-08", weekday: "Tuesday", "used (kWh)": null },
       { day: "2026-12-09", weekday: "Wednesday", "used (kWh)": 1.5 },
     ]);
+  });
+
+  it("takes a room that a model wrote empty as no room, and says each figure as a page says it", async () => {
+    const at = await measured();
+    expect(await at.asks({ room: "" })).toMatchObject({ home: { wattsNow: 1_200 }, rooms: [{ room: "Kitchen" }] });
+    expect(await at.asks({ room: "  " })).toMatchObject({ rooms: [{ room: "Kitchen" }] });
+    await expect(at.asks({ room: "cellar" })).rejects.toThrow();
+    // What a meter says finer than a person reads it: whole from a thousand watts, a kilowatt-hour to its hundredth.
+    at.power.now = { ...POWER, home: { ...SUM, watts: 2_000.4, today: 1.236, usual: 0.004 } };
+    expect(await at.asks({})).toMatchObject({ home: { wattsNow: 2_000, todayKWh: 1.24, usuallyByThisTimeKWh: 0 } });
+    const listed = (await at.tools.get(THINGS_TOOL_ID)?.handler({ input: { room: "", thing: "", kind: "plug" }, context } as never)) as {
+      rooms: unknown[];
+    };
+    expect(listed.rooms).toMatchObject([{ room: "Kitchen" }]);
+    // A thing that came empty is no thing either: the room's sum is told, and not one thing's.
+    expect(await at.asks({ room: "kitchen", thing: "" })).toEqual(await at.asks({ room: "kitchen" }));
+  });
+
+  it("says what the person sees under the answer where they read it on a page, and not where it is sent or spoken", async () => {
+    const at = await measured();
+    const asksFrom = async (more: Partial<InvocationContext>) =>
+      (await at.tools.get(THINGS_POWER_TOOL_ID)?.handler({
+        input: { room: "kitchen" },
+        context: { ...context, ...more },
+        signal: new AbortController().signal,
+      } as never)) as Record<string, unknown>;
+    const onPage = await asksFrom({});
+    expect(onPage[UNDER_ANSWER_KEY]).toContain("The person sees these under your answer");
+    // Nothing is remembered of these meters, so no day is drawn, and none is promised.
+    expect(onPage[UNDER_ANSWER_KEY]).not.toContain("24 hours");
+    expect(await asksFrom({ heldChannel: "messaging" })).not.toHaveProperty(UNDER_ANSWER_KEY);
+    // What the home began itself was typed nowhere, and a worker's answer is read by the model that asked it.
+    expect(await asksFrom({ frontEnd: undefined })).not.toHaveProperty(UNDER_ANSWER_KEY);
+    expect(await asksFrom({ memoryScopeRestricted: true })).not.toHaveProperty(UNDER_ANSWER_KEY);
+    // A device says its answer aloud, and nothing stands under that.
+    at.device.id = "hall";
+    expect(await asksFrom({})).not.toHaveProperty(UNDER_ANSWER_KEY);
+    at.device.id = undefined;
+    const listed = (await at.tools.get(THINGS_TOOL_ID)?.handler({ input: { kind: "plug" }, context } as never)) as Record<string, unknown>;
+    expect(listed[UNDER_ANSWER_KEY]).toContain("do not list it all again");
   });
 
   it("of the home can be drawn: its days as bars, and what draws the most as parts of all that is drawn", async () => {

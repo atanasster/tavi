@@ -22,13 +22,14 @@ import {
 import { isSetFromAfar, type ShownDeviceSetting } from "./device-settings.js";
 import { HOME_STATE_KINDS, type HomeStateKind } from "./device-states.js";
 import { aboutHowLong, figureWords, isTimeUnit, readingTitle } from "./figure-words.js";
+import { SUPPORTED_LOCALES } from "./i18n.js";
 import { HOME_CHART_STEPS } from "./home-charts.js";
 import { deviceOfSensor } from "./home-sensors.js";
 import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_STATES, ThingsSetSchema } from "./things-ipc.js";
 import type { Shown } from "./shown.js";
-import { isThingTrait, THING_KINDS } from "./things.js";
+import { isThingTrait, saidMeasured, THING_KINDS, type ThingTrait } from "./things.js";
 import { definedOnly } from "./util.js";
 
 /**
@@ -100,6 +101,10 @@ export function controlOf(capability: RuledBy, rules: readonly ControlRule[] = C
 export const CONTROL_REFUSALS = ["admin", "device", "unapproved", "chat"] as const;
 export type ControlRefusal = (typeof CONTROL_REFUSALS)[number];
 
+/** So long at most is anything that the owner says in words of a control. */
+const SAID_MAX = 512;
+const SaidSchema = z.string().min(1).max(SAID_MAX);
+
 /**
  * What a surface is given to show one capability: which it is, the kind of control, and the data that the control is drawn
  * from. Its value is not in it: that is read when it is shown.
@@ -122,8 +127,27 @@ export const ControlViewSchema = z.strictObject({
     remembered: true,
     restarts: true,
   }).shape,
-  /** Whoever looks may not set it, and why; of a yes or no that they may set one way, `only` is the way that they may not. */
-  cannot: z.strictObject({ why: z.enum(CONTROL_REFUSALS), only: z.enum(["on", "off"]).optional() }).optional(),
+  /**
+   * Whoever looks may not set it, and why; of a yes or no that they may set one way, `only` is the way that they may not.
+   * `says` is the why in words, as the owner says it to whoever looks.
+   */
+  cannot: z.strictObject({ why: z.enum(CONTROL_REFUSALS), only: z.enum(["on", "off"]).optional(), says: SaidSchema.optional() }).optional(),
+  /**
+   * What it is called, in the language of whoever looks: the owner says it (`wordedEntry`), so that a surface with no words
+   * of its own calls it as every other does. Absent of a view that a page made for itself.
+   */
+  label: SaidSchema.optional(),
+  /**
+   * It stands in its entry's head, and is no row of its own: `switch`, what the entry is switched by; `amount`, what is said
+   * beside that while it is on, as how bright a lamp is. The owner marks them of a whole entry, whatever part of it is
+   * looked at: one outlet of a strip is no strip's switch.
+   */
+  head: z.enum(["switch", "amount"]).optional(),
+  /** Of a colour: the colours that people name, to press, each with its word in the language of whoever looks. */
+  colours: z
+    .array(z.strictObject({ id: z.string().min(1).max(32), label: SaidSchema, hue: z.number(), saturation: z.number() }))
+    .max(32)
+    .optional(),
 });
 export type ControlView = Readonly<z.infer<typeof ControlViewSchema>>;
 
@@ -240,6 +264,15 @@ export const CONTROL_COLOURS = [
 ] as const;
 export type ControlColour = (typeof CONTROL_COLOURS)[number];
 
+/** Under this many kelvin a white light is called warm here, and from this many cool; between them it is neither. */
+const TONE_NEUTRAL_K = 3_500;
+const TONE_COOL_K = 5_000;
+/** How warm a white light of `kelvin` is, in a word. */
+export const whiteTone = (kelvin: number): "warm" | "neutral" | "cool" =>
+  kelvin < TONE_NEUTRAL_K ? "warm" : kelvin < TONE_COOL_K ? "neutral" : "cool";
+/** Whether a control sets how warm a white light is: an amount in kelvin between a least and a most. */
+export const isWhiteTone = ({ kind, unit }: Pick<ControlView, "kind" | "unit">): boolean => kind === "level" && unit === "K";
+
 /** The views of an entry, in the order of its capabilities. */
 export const viewsOf = (entry: Pick<CatalogueEntry, "id" | "capabilities">): readonly ControlView[] =>
   entry.capabilities.flatMap((capability) => viewOf(entry, capability) ?? []);
@@ -274,22 +307,47 @@ const isColour = (value: unknown): value is { readonly hue: number; readonly sat
 export const namedColour = (value: unknown): ControlColour | undefined =>
   isColour(value) ? CONTROL_COLOURS.find((one) => one.hue === value.hue && one.saturation === value.saturation) : undefined;
 
+/** Words inside a line begin small where they begin with a plain word: "CO₂" and "Wi-Fi signal" stay as they are. */
+const small = (locale: Locale, words: string): string =>
+  /^\p{Lu}\p{Ll}*(?:\s|$)/u.test(words) ? `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}` : words;
+
 /**
  * How `value` of a control is said: "on", "open", "21.4 °C", "3 days", "warm". A yes or no goes by what is watched, where Tavi
  * has words for that, and is a plain yes or no of anything else that is only read. A value that nobody knows is said so.
  */
-export function valueWords(core: CanvasCoreT, locale: Locale, view: ControlView, value: unknown): string {
+export function valueWords(
+  core: CanvasCoreT,
+  locale: Locale,
+  view: ControlView,
+  value: unknown,
+  /** `inLine`: among other values in one line, where a word begins small and no dot stands inside a value. */
+  { inLine = false }: { readonly inLine?: boolean } = {},
+): string {
   if (typeof value === "boolean") {
     const way = value ? "on" : "off";
     if (view.kind === "toggle") return core(`control.${way}`);
     return isStateKind(view.of) ? core(`control.state.${view.of}.${way}`) : core(value ? "control.yes" : "control.no");
   }
   if (typeof value === "number" && Number.isFinite(value)) {
+    // Nobody knows which end of a scale of kelvin is the warm one: the word says it, and the figure follows.
+    if (isWhiteTone(view)) {
+      const tone = core(`control.tone.${whiteTone(value)}`);
+      const figure = figureWords(locale, value, view.unit);
+      return inLine
+        ? core("control.toneInLine", { tone: small(locale, tone), value: figure })
+        : core("control.tone", { tone, value: figure });
+    }
+    // What a thing's meter says is cut as an answer about it cuts it, so that a card and the words above it say one figure.
+    const trait = traitOf(view);
+    const figure = trait === undefined ? value : saidMeasured(trait, value);
     // How long something has run is said about; how long it is set to, as it is.
-    return (view.kind === "reading" ? aboutHowLong(locale, value, view.unit) : undefined) ?? figureWords(locale, value, view.unit);
+    return (view.kind === "reading" ? aboutHowLong(locale, figure, view.unit) : undefined) ?? figureWords(locale, figure, view.unit);
   }
   if (typeof value === "string" && value !== "") return value;
   if (isColour(value)) {
+    // One of the colours that people name is said by its name: nobody reads a hue in degrees.
+    const named = namedColour(value);
+    if (named !== undefined) return inLine ? small(locale, core(`control.colour.${named.id}`)) : core(`control.colour.${named.id}`);
     return core("control.colour", { hue: figureWords(locale, value.hue, "deg"), saturation: figureWords(locale, value.saturation, "%") });
   }
   return core("control.unknown");
@@ -314,12 +372,10 @@ export function controlWords(
   shown: readonly ControlShown[],
   { values = true }: { readonly values?: boolean } = {},
 ): string {
-  const said = ({ view, value }: ControlShown): string => valueWords(core, locale, view, value);
+  const said = ({ view, value }: ControlShown): string => valueWords(core, locale, view, value, { inLine: true });
   const title = (view: ControlView): string => controlTitle(core, locale, view);
   const own = shown.filter(({ view }) => view.called === undefined);
-  // A title inside a line begins small where it begins with a plain word: "CO₂" and "Wi-Fi signal" stay as they are.
-  const inLine = (words: string): string =>
-    /^\p{Lu}\p{Ll}*(?:\s|$)/u.test(words) ? `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}` : words;
+  const inLine = (words: string): string => small(locale, words);
   const parts = own.map((one, at) => {
     if (!values || one.view.kind === "command") return inLine(title(one.view));
     const bare = traitOf(one.view) !== undefined || (at === 0 && one.view.kind === "state" && isStateKind(one.view.of));
@@ -394,12 +450,59 @@ export function shownWords(
   return [...byEntry.values()].map(({ name, its }) => controlWords(core, locale, name, its, { values: now !== undefined })).join(" · ");
 }
 
-/** An entry as it is sent to whoever looks: what it can be read for, set to and told to do, and each of those that is a control as a view. */
-export const LookedEntrySchema = CatalogueEntrySchema.extend({ views: z.array(ControlViewSchema).max(CAPABILITIES_MAX) });
+/**
+ * An entry as it is sent to whoever looks: what it can be read for, set to and told to do, and each of those that is a
+ * control as a view. `label` is what it is called where its controls are shown, in the language of whoever looks
+ * (`entryTitle`): absent of what has no name and is of no kind that Tavi has a word for.
+ */
+export const LookedEntrySchema = CatalogueEntrySchema.extend({
+  views: z.array(ControlViewSchema).max(CAPABILITIES_MAX),
+  label: SaidSchema.optional(),
+});
 export type LookedEntry = Readonly<z.infer<typeof LookedEntrySchema>>;
-/** The catalogue as it is sent to whoever asks to look. */
-export const CatalogueSchema = z.strictObject({ entries: z.array(LookedEntrySchema).max(4_096) });
+/**
+ * The catalogue as it is sent to whoever asks to look. `written`: the language that its words are in, and the time zone
+ * that the home's times are written in, each as `11:24` on a clock of 24 hours and a day as `Thu 31 Dec`: a surface that
+ * writes a time of its own beside these words writes it so.
+ */
+export const CatalogueSchema = z.strictObject({
+  entries: z.array(LookedEntrySchema).max(4_096),
+  written: z.strictObject({ locale: z.enum(SUPPORTED_LOCALES), zone: z.string().min(1).max(64) }).optional(),
+});
 export type Catalogue = Readonly<z.infer<typeof CatalogueSchema>>;
+
+/**
+ * An entry as the owner says it to whoever looks: what it is called, what each of its controls is called, why one is not
+ * theirs to set, the colours that one offers by their names, and what of it stands in its head. What a light or a plug is
+ * switched by is its head's where it has one such and no more, and so is how bright it is: the outlets of a strip are each
+ * a row. `whole` is the entry with all that it has, where `entry` is a part that was looked at: what stands in a head is
+ * counted there.
+ */
+export function wordedEntry(
+  core: CanvasCoreT,
+  locale: Locale,
+  entry: LookedEntry,
+  whole: Pick<CatalogueEntry, "capabilities"> = entry,
+): LookedEntry {
+  const sets = (name: ThingTrait): boolean => whole.capabilities.filter((one) => one.sort === "set" && one.name === name).length === 1;
+  const isSwitched = sets("onOff");
+  const headOf = (view: ControlView): NonNullable<ControlView["head"]> | undefined => {
+    const trait = view.ref.sort === "set" && isSwitched ? traitOf(view) : undefined;
+    return trait === "onOff" ? "switch" : trait === "level" && sets("level") ? "amount" : undefined;
+  };
+  const colours = CONTROL_COLOURS.map(({ id, hue, saturation }) => ({ id, label: core(`control.colour.${id}`), hue, saturation }));
+  const label = entryTitle(core, entry);
+  return {
+    ...entry,
+    ...(label === undefined ? {} : { label }),
+    views: entry.views.map((view) => ({
+      ...view,
+      label: controlTitle(core, locale, view),
+      ...definedOnly({ head: headOf(view), colours: view.kind === "colour" ? colours : undefined }),
+      ...(view.cannot === undefined ? {} : { cannot: { ...view.cannot, says: core(`control.cannot.${view.cannot.why}`) } }),
+    })),
+  };
+}
 
 /**
  * Why how something is now is not told to whoever asks: it is told to admins; it is told to no page, as who is in a room;
@@ -428,8 +531,64 @@ export const ControlNowSchema = z.strictObject({
   /** Of a setting: the device has not said yet what it made of what is wanted. */
   waits: z.literal(true).optional(),
   untold: z.enum(CONTROL_UNTOLD).optional(),
+  /**
+   * `value` in words, in the language of whoever asks: "on", "open", "2,000 W", and "not known" while nobody has said it.
+   * The owner says it (`saidNow`), so that every surface says the same figure. Absent where it is not told, and of what is
+   * only told to do.
+   */
+  said: SaidSchema.optional(),
+  /**
+   * What else there is to say of it now, in one line: why it is not told; what is in force where something else was
+   * chosen; how long ago it was said, once that is too long to go by; for how long a state has been so.
+   */
+  note: SaidSchema.optional(),
+  /** Why its entry does not answer now, in words. */
+  reach: SaidSchema.optional(),
 });
 export type ControlNow = Readonly<z.infer<typeof ControlNowSchema>>;
+
+/** How long ago `ms` was, about: "3 minutes". */
+const aboutAgo = (locale: Locale, ms: number): string => aboutHowLong(locale, Math.round(ms / 1_000), "s") ?? "";
+
+/** Whether two values are one: two colours of one hue and strength are, though each is an object of its own. */
+const isSameValue = (one: CapabilityValue | undefined, other: CapabilityValue | undefined): boolean =>
+  one === other || (isColour(one) && isColour(other) && one.hue === other.hue && one.saturation === other.saturation);
+
+/**
+ * The one line that stands under a control for how it is now; undefined where there is nothing to add to its value. Of
+ * what is not in the home any more there is no view, and the line says so all the same.
+ */
+export function controlNote(core: CanvasCoreT, locale: Locale, view: ControlView | undefined, now: ControlNow): string | undefined {
+  if (now.untold !== undefined) return core(`control.untold.${now.untold}`);
+  if (view === undefined) return undefined;
+  const said = (value: CapabilityValue): string => valueWords(core, locale, view, value);
+  if (now.wanted !== undefined && !isSameValue(now.wanted, now.value)) {
+    // Only what a device has not answered yet is still to come: what it refused or made something else of is not.
+    const key = now.waits === true ? "control.wanted" : "control.chosen";
+    return now.value === undefined
+      ? core(`${key}Alone`, { wanted: said(now.wanted) })
+      : core(key, { value: said(now.value), wanted: said(now.wanted) });
+  }
+  if (now.stale === true && now.ageMs !== undefined) return core("control.old", { age: aboutAgo(locale, now.ageMs) });
+  if (view.kind === "state" && now.value !== undefined && now.sinceMs !== undefined)
+    return core("control.since", { age: aboutAgo(locale, now.sinceMs) });
+  return undefined;
+}
+
+/** How one control is now, with the owner's words for it: its value, what else there is to say, and why its entry does not answer. */
+export function saidNow(core: CanvasCoreT, locale: Locale, view: ControlView | undefined, now: ControlNow): ControlNow {
+  const isSaid = view !== undefined && view.kind !== "command" && now.untold === undefined;
+  // Words that it came with are of how it was: none of them outlives what it says now.
+  const { said: _said, note: _note, reach: _reach, ...told } = now;
+  return {
+    ...told,
+    ...definedOnly({
+      said: isSaid ? valueWords(core, locale, view, told.value) : undefined,
+      note: controlNote(core, locale, view, told),
+      reach: told.state === undefined || told.state === "there" ? undefined : core(`things.state.${told.state}`),
+    }),
+  };
+}
 
 /** What `read` answers: one of each that was asked for, in the order asked. */
 export const CatalogueReadSchema = z.strictObject({ now: z.array(ControlNowSchema).max(READ_AT_ONCE) });
@@ -463,6 +622,13 @@ export const CatalogueDaysSchema = z.strictObject({
 });
 export type CatalogueDays = Readonly<z.infer<typeof CatalogueDaysSchema>>;
 
-/** What `do` answers: how it is now, and of things what became of each, as `things` `set` says it. */
-export const CatalogueDoneSchema = z.strictObject({ now: ControlNowSchema, things: ThingsSetSchema.optional() });
+/**
+ * What `do` answers: how it is now, and of things what became of each, as `things` `set` says it. `wrong`: what is wrong
+ * where one that was told did not do it, in the owner's words (`deafIn`).
+ */
+export const CatalogueDoneSchema = z.strictObject({
+  now: ControlNowSchema,
+  things: ThingsSetSchema.optional(),
+  wrong: SaidSchema.optional(),
+});
 export type CatalogueDone = Readonly<z.infer<typeof CatalogueDoneSchema>>;

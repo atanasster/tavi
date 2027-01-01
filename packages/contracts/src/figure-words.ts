@@ -61,6 +61,16 @@ const WRITTEN: Readonly<Record<string, string>> = {
 /** Written with nothing between the figure and it. */
 const CLOSE: readonly string[] = ["%", "°"];
 
+/**
+ * A figure as it is said, wherever it is said: to four digits that count, and whole from a thousand. A page, a chat's card,
+ * a terminal and what a model is told of the home all say this one, so that no two of them say 2,000 and 2000.4 of the same
+ * kettle.
+ */
+export function saidFigure(value: number): number {
+  // Never minus nothing, which nobody measures.
+  return makersFigure(value, undefined).value + 0;
+}
+
 /** `unit` as a person reads it beside a figure; undefined for none. */
 export function unitWords(unit: string | undefined): string | undefined {
   if (unit === undefined || unit === "" || unit === "1") return undefined;
@@ -89,8 +99,7 @@ export function figureWords(locale: Locale, value: number, unit: string | undefi
     return `${written}\u00a0${BYTES[at] ?? "B"}`;
   }
   const figure = makersFigure(value, unit);
-  // Never minus nothing, which nobody measures.
-  const written = new Intl.NumberFormat(tag, { maximumFractionDigits: 6 }).format(figure.value + 0);
+  const written = new Intl.NumberFormat(tag, { maximumFractionDigits: 6 }).format(saidFigure(value));
   const said = unitWords(figure.unit);
   return said === undefined ? written : `${written}${CLOSE.includes(said) ? "" : "\u00a0"}${said}`;
 }

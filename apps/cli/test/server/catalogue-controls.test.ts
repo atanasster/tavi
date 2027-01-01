@@ -131,7 +131,7 @@ describe("the controls of a home", () => {
     /** What a person types at the terminal, of any command. */
     const typed = async (...argv: string[]): Promise<number> => await main([...argv, "--data-dir", directory], { io: capture().io });
     const types = async (...argv: string[]): Promise<number> => await typed("home", ...argv);
-    return { mine, admin, sam, asks, answered, look, read, day, does, connects, types, typed };
+    return { mine, fake, admin, sam, asks, answered, look, read, day, does, connects, types, typed };
   };
   const set = (entry: string, name: string, part?: string): CapabilityRef => ({
     entry,
@@ -145,8 +145,13 @@ describe("the controls of a home", () => {
 
   it("gives each capability that is a control as a view, with why whoever looks may not set it", async () => {
     const { mine, admin, sam, look } = await home();
+    // Why one is held, without the words for it, which are looked at by themselves below.
     const viewed = async (as: typeof admin, entry: string) =>
-      ((await look(as, { entry }))[0]?.views ?? []).map(({ ref, kind, cannot }) => [ref.name, kind, cannot]);
+      ((await look(as, { entry }))[0]?.views ?? []).map(({ ref, kind, cannot }) => [
+        ref.name,
+        kind,
+        cannot === undefined ? undefined : { why: cannot.why, ...(cannot.only === undefined ? {} : { only: cannot.only }) },
+      ]);
     expect(await viewed(admin, "device:shed")).toEqual([
       ["temperature", "reading", undefined],
       ["humidity", "reading", undefined],
@@ -166,7 +171,38 @@ describe("the controls of a home", () => {
     ]);
     // A view has what a control is drawn from, and nothing of how careful Tavi is with it.
     const [lamp] = await look(admin, { entry: ID(1) });
-    expect(lamp?.views[1]).toEqual({ ref: set(ID(1), "level", "1"), kind: "level", type: "integer", unit: "%", min: 1, max: 100, step: 1 });
+    expect(lamp?.views[1]).toEqual({
+      ...{ ref: set(ID(1), "level", "1"), kind: "level", type: "integer", unit: "%", min: 1, max: 100, step: 1 },
+      label: "Brightness",
+      head: "amount",
+    });
+    // The owner says what each is called, and what of the lamp stands in its head: a page has no words of its own for them.
+    expect(lamp?.label).toBe("ceiling");
+    expect(lamp?.views.map(({ label, head }) => [label, head])).toEqual([
+      ["Switch", "switch"],
+      ["Brightness", "amount"],
+      ["White tone", undefined],
+      ["Colour", undefined],
+    ]);
+    expect(lamp?.views[3]?.colours?.map(({ label }) => label)).toEqual([
+      ...["Red", "Orange", "Yellow", "Green"],
+      ...["Turquoise", "Blue", "Purple", "Pink"],
+    ]);
+    // Each outlet of a strip is a row of its own, and none of them the strip's switch: also where a card looks at one alone.
+    const [strip] = await look(admin, { entry: ID(5) });
+    expect(strip?.views.map(({ head }) => head)).toEqual([undefined, undefined]);
+    const outlet = strip?.views[0]?.ref;
+    if (outlet === undefined) throw new Error("the strip has no outlet");
+    const [alone] = await look(admin, { refs: [outlet] });
+    expect(alone?.views.map(({ ref, head }) => [ref.part, head])).toEqual([[outlet.part, undefined]]);
+    // And a lamp's brightness alone is its head's all the same.
+    const [dimmer] = await look(admin, { refs: [set(ID(1), "level", "1")] });
+    expect(dimmer?.views.map(({ label, head }) => [label, head])).toEqual([["Brightness", "amount"]]);
+    expect((await look(sam, { entry: ID(3) }))[0]?.views[0]?.cannot).toEqual({
+      why: "admin",
+      only: "on",
+      says: "Only an admin changes it",
+    });
     expect(lamp?.views.map(({ ref }) => ref)).toEqual(lamp?.capabilities.map((one) => refOf(lamp, one)));
 
     // A member sets what nobody is asked about: a heater is turned off by anybody, and on by an admin.
@@ -202,6 +238,20 @@ describe("the controls of a home", () => {
     ]);
   });
 
+  it("says it all in the language of whoever looks, with the time zone that their times are written in", async () => {
+    const { admin, answered, read } = await home();
+    await answered(admin, "workspace-settings", { action: "set", key: "locale", value: "bg" });
+    await answered(admin, "workspace-settings", { action: "set", key: "timezone", value: "Europe/Sofia" });
+    const looked = CatalogueSchema.parse(await answered(admin, "catalogue", { action: "look", entry: ID(1) }));
+    expect(looked.written).toEqual({ locale: "bg", zone: "Europe/Sofia" });
+    expect(looked.entries[0]?.views.map(({ label }) => label)).toEqual(["Ключ", "Яркост", "Тон на бялото", "Цвят"]);
+    await answered(admin, "things", { action: "set", id: ID(1), trait: "onOff", value: true });
+    expect((await read(admin, [set(ID(1), "onOff", "1"), reads(ID(9), "power")])).map(({ said, note }) => said ?? note)).toEqual([
+      "включено",
+      "Вече не е в дома",
+    ]);
+  });
+
   it("reads each where it is kept, and tells nobody more than its own request does", async () => {
     const { mine, admin, sam, read, answered, connects, does } = await home();
     const { measures } = await connects();
@@ -229,23 +279,27 @@ describe("the controls of a home", () => {
     // What a board measured, with how long ago; and what it has not said yet, with nothing.
     expect(temperature).toMatchObject({ value: 21.4, state: "there" });
     expect(temperature?.ageMs).toBeLessThan(60_000);
-    expect(humidity).toEqual({ state: "there" });
+    // Each with the owner's words for it: a page shows these, and makes none of its own.
+    expect(on?.said).toBe("on");
+    expect(temperature?.said).toBe("21.4\u00a0°C");
+    expect(humidity).toEqual({ state: "there", said: "not known" });
     // What a board says of itself comes from its door, which this one is not at.
-    expect(rssi).toEqual({ state: "there" });
+    expect(rssi).toEqual({ state: "there", said: "not known" });
     expect(strength).toMatchObject({ value: 7, state: "there" });
     // A group is on where one of it is.
     expect(lights).toMatchObject({ value: true });
-    expect(nothing).toEqual({ untold: "gone" });
+    expect(nothing).toEqual({ untold: "gone", note: "It is not in the home any more" });
 
     // A member reads what is on; of the household's device nothing that moves, and nothing of what the home draws.
     const theirs = await read(sam, refs);
     // When it was said is not a member's, as in their own list of things.
-    expect(theirs[0]).toEqual({ value: true, state: "there" });
-    expect(theirs[7]).toEqual({ value: true });
-    expect(theirs[2]).toEqual({ untold: "gone" });
-    expect(theirs[3]).toEqual({ state: "there", untold: "admin" });
-    expect(theirs[5]).toEqual({ state: "there", untold: "admin" });
-    expect(theirs[6]).toEqual({ state: "there", untold: "admin" });
+    expect(theirs[0]).toEqual({ value: true, state: "there", said: "on" });
+    expect(theirs[7]).toEqual({ value: true, said: "on" });
+    expect(theirs[2]).toEqual({ untold: "gone", note: "It is not in the home any more" });
+    const admins = { state: "there", untold: "admin", note: "Only an admin is told how it is" };
+    expect(theirs[3]).toEqual(admins);
+    expect(theirs[5]).toEqual(admins);
+    expect(theirs[6]).toEqual(admins);
     // Of their own device they read what it measures, as its page tells them.
     await mine.owner.handle.runtime.devices.belongs("shed", "p-sam");
     expect((await read(sam, refs))[3]).toMatchObject({ value: 21.4 });
@@ -435,6 +489,21 @@ describe("the controls of a home", () => {
     expect(on).toMatchObject({ ok: true, result: { now: { value: true } } });
     expect((on.result as CatalogueDone).things?.ends).toEqual([ID(1), ID(2)].map((id) => ({ id, name: "ceiling", how: "done" })));
     expect((await read(admin, all)).map(({ value }) => value)).toEqual([true, true, false, false]);
+  });
+
+  it("says in words what is wrong where what was told did not do it", async () => {
+    const { fake, admin, does, answered } = await home();
+    await answered(admin, "things", { action: "set", id: ID(3), trait: "onOff", value: false });
+    const done = await does(admin, set(ID(3), "onOff", "1"), true);
+    expect(done.result).not.toHaveProperty("wrong");
+    // A plug that takes what it is told and never says that it did: a page has the owner's sentence for it.
+    fake.silent.add(ID(3));
+    const deaf = await does(admin, set(ID(3), "onOff", "1"), false);
+    expect(deaf).toMatchObject({
+      ok: true,
+      result: { things: { ends: [{ id: ID(3), how: "unanswered" }] }, wrong: "It did not answer. Is it switched off at the wall?" },
+    });
+    expect(CatalogueDoneSchema.safeParse(deaf.result).success).toBe(true);
   });
 
   it("does nothing that is no value to set, and says why", async () => {

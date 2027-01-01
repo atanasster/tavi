@@ -320,19 +320,20 @@ describe("what an answer was about of the home, under it", () => {
     const level = (view: Element) => view.querySelector<HTMLInputElement>('input[type="range"]')?.value;
     const waiting = await chosen({ waits: true });
     expect(level(waiting.view)).toBe("25");
-    expect(waiting.view.querySelector(".shown-home")?.textContent).toContain("In force: 60%. Wanted: 25%, once the device takes it.");
+    expect(waiting.view.querySelector(".shown-home")?.textContent).toContain("In force: 60%. Chosen: 25%, once the device takes it.");
     expect((await axe.run(waiting.view, AXE)).violations.map((violation) => violation.id)).toEqual([]);
     unmountAll();
-    // The device made something else of it: that is said, and what was chosen still stands in the control.
+    // The device made something else of it: nothing more is to come, and what was chosen still stands in the control.
     const other = await chosen({});
     expect(level(other.view)).toBe("25");
-    expect(other.view.querySelector(".shown-home")?.textContent).toContain("In force: 60%. You wanted 25%.");
+    expect(other.view.querySelector(".shown-home")?.textContent).toContain("In force: 60%. Chosen: 25%.");
+    expect(other.view.querySelector(".shown-home")?.textContent).not.toContain("once the device takes it");
     unmountAll();
     // And one that the device has said nothing of yet.
     const unsaid = await chosen({ value: undefined, waits: true });
     expect(level(unsaid.view)).toBe("25");
     expect(unsaid.view.querySelector(".shown-home")?.textContent).toContain(
-      "The device has not said yet what is in force. Wanted: 25%, once the device takes it.",
+      "The device has not said yet what is in force. Chosen: 25%, once it takes it.",
     );
   });
 
@@ -345,7 +346,7 @@ describe("what an answer was about of the home, under it", () => {
     });
     // The page's words stand in place of the control's own, so they say why it is held too.
     expect(switchOf("Fridge: Switch")?.getAttribute("aria-checked")).toBe("false");
-    expect(view.querySelector(".shown-home")?.textContent).toContain("In force: on. You wanted off. Only an admin changes it");
+    expect(view.querySelector(".shown-home")?.textContent).toContain("In force: on. Chosen: off. Only an admin changes it");
   });
 
   it("draws the last day under a reading whose past the answer told of, from what the home keeps, and under no other", async () => {

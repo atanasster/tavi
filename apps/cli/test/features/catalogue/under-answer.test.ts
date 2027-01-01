@@ -1,0 +1,53 @@
+import { CONTROLS_SHOWN_MAX, TOOL_SHOWS_KEY, type Shown } from "@tavi/contracts";
+import { describe, expect, it } from "vitest";
+
+import { readsUnderAnswer, toldUnderAnswer, UNDER_ANSWER_KEY } from "../../../src/features/catalogue/under-answer.js";
+
+const shown = (count: number, { day = false, sort = "read" as "read" | "set" } = {}): Shown[] =>
+  Array.from({ length: count }, (_, at) => ({
+    ref: { entry: `matter:home/${String(at)}`, sort, name: sort === "set" ? "onOff" : "power" },
+    ...(day ? { day: true as const } : {}),
+  }));
+
+describe("what a model is told stands under its answer", () => {
+  it("is told where a person reads the answer on a page or in a terminal, and nowhere else", () => {
+    expect(readsUnderAnswer({ frontEnd: "web" }, undefined)).toBe(true);
+    expect(readsUnderAnswer({ frontEnd: "ipc" }, undefined)).toBe(true);
+    // What the home began itself, as a heartbeat or a reminder, was typed nowhere.
+    expect(readsUnderAnswer({}, undefined)).toBe(false);
+    // A worker hands its answer to the model that asked it, though it carries that chat's front end.
+    expect(readsUnderAnswer({ frontEnd: "web", memoryScopeRestricted: true }, undefined)).toBe(false);
+    expect(readsUnderAnswer({ frontEnd: "ipc" }, "hall")).toBe(false);
+    expect(readsUnderAnswer({ frontEnd: "ipc", heldChannel: "messaging" }, undefined)).toBe(false);
+    expect(readsUnderAnswer({ frontEnd: "ipc", heldConnectionId: "telegram-1" }, undefined)).toBe(false);
+    expect(readsUnderAnswer({ frontEnd: "ipc", scheduleDelivery: { connectionId: "c", destination: "d" } }, undefined)).toBe(false);
+  });
+
+  it("says that the person sees it, so that it is not listed again, and what of it is there", () => {
+    const said = toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(2) }, true);
+    expect(said[UNDER_ANSWER_KEY]).toBe(
+      "The person sees these under your answer, each as it is now. Answer what they asked in a sentence or two, and do not list it all again.",
+    );
+    expect(said[TOOL_SHOWS_KEY]).toHaveLength(2);
+    // A control is promised only of what can be set, and a drawing only of a day that is kept.
+    expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { sort: "set" }) }, true)[UNDER_ANSWER_KEY]).toContain(
+      "each as it is now. What can be set there has its control. Answer",
+    );
+    expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { day: true }) }, true)[UNDER_ANSWER_KEY]).toContain(
+      "each as it is now. A reading's last 24 hours are drawn there too. Answer",
+    );
+  });
+
+  it("says that not all are there where the answer told of more than stand under one", () => {
+    const said = toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(CONTROLS_SHOWN_MAX + 1) }, true);
+    expect(said[UNDER_ANSWER_KEY]).toContain(`up to ${String(CONTROLS_SHOWN_MAX)} of what this answer told of`);
+    expect(said[UNDER_ANSWER_KEY]).toContain("is told where the rest is");
+    expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(CONTROLS_SHOWN_MAX) }, true)[UNDER_ANSWER_KEY]).toContain("sees these");
+  });
+
+  it("says nothing where nothing is shown, or nobody sees it", () => {
+    expect(toldUnderAnswer({}, true)).toEqual({});
+    expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: [] }, true)).not.toHaveProperty(UNDER_ANSWER_KEY);
+    expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(2) }, false)).not.toHaveProperty(UNDER_ANSWER_KEY);
+  });
+});

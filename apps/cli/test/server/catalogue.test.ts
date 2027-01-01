@@ -164,7 +164,11 @@ describe("the catalogue of a home", () => {
     expect(out).toContain("\n  sets   scent: pine | citrus [mist], strength 0 to 10 [mist]\n  does   puff [mist]\n");
     expect(out).toContain(`radiator (a thing; plug; in Kitchen)  ${ID(3)}\n  sets   onOff [1]\n  reads  power (W) [2], energy (kWh) [2]\n`);
     const bedroom = await types("--room", "bedroom", "--format", "json");
-    expect(JSON.parse(bedroom.out)).toEqual({ entries: await look(admin, { room: "Bedroom" }) });
+    // A program reads it as a page does: with the owner's words, and the language and time zone that they are written in.
+    expect(JSON.parse(bedroom.out)).toEqual({
+      entries: await look(admin, { room: "Bedroom" }),
+      written: { locale: "en", zone: expect.any(String) },
+    });
     expect(await types("--room", "cellar")).toMatchObject({ code: EXIT.usage });
   });
 

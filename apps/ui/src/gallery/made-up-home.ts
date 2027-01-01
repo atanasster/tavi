@@ -1,13 +1,19 @@
 import {
+  deafIn,
   refKey,
+  saidNow,
+  viewAt,
   type CapabilityRef,
   type CapabilityValue,
+  type Catalogue,
   type CataloguePayload,
   type ControlDay,
   type ControlNow,
   type LookedEntry,
   type Shown,
 } from "@tavi/contracts";
+import { canvasCoreEnglish } from "@tavi/contracts/locales/core-canvas";
+import { definedOnly } from "@tavi/contracts/util";
 
 import type { Outcome } from "../lib/ipc.js";
 import file from "./home.json" with { type: "json" };
@@ -43,6 +49,8 @@ export interface MadeUpHome {
     readonly of: readonly { readonly ref: CapabilityRef; readonly steps: NonNullable<ControlDay["steps"]> }[];
   };
   readonly does: Readonly<Record<string, Does>>;
+  /** The language that its words are in, and the time zone that its times are written in. */
+  readonly written: NonNullable<Catalogue["written"]>;
 }
 
 // JSON's strings are no unions to the compiler; `test/gallery/gallery.test.tsx` holds the file to the contract's schemas.
@@ -56,6 +64,9 @@ const DAY_UNREAD = "What the home remembers could not be read.";
 export function madeUpRequest(home: MadeUpHome, section: Pick<MadeUpSection, "fails">) {
   const now = new Map(home.now.map((one) => [refKey(one.ref), one.now]));
   const days = new Map(home.days.of.map((one) => [refKey(one.ref), one.steps]));
+  /** How one is after a press, in the words that an owner says it in: the file's are of how it was. */
+  const worded = (ref: CapabilityRef, told: ControlNow): ControlNow =>
+    saidNow(canvasCoreEnglish, home.written.locale, viewAt(home.entries, ref)?.view, told);
   const set = (ref: CapabilityRef, value: CapabilityValue): Promise<Outcome<unknown>> | Outcome<unknown> => {
     const key = refKey(ref);
     const before = now.get(key) ?? {};
@@ -64,11 +75,13 @@ export function madeUpRequest(home: MadeUpHome, section: Pick<MadeUpSection, "fa
     if (does === "refused") return { ok: false, message: REFUSED };
     const name = home.entries.find((entry) => entry.id === ref.entry)?.name ?? ref.entry;
     const how = does === "deaf" ? ("unanswered" as const) : ("done" as const);
-    if (does === "waits") now.set(key, { ...before, wanted: value, waits: true });
-    else if (does !== "deaf") now.set(key, { ...before, value });
+    if (does === "waits") now.set(key, worded(ref, { ...before, wanted: value, waits: true }));
+    else if (does !== "deaf") now.set(key, worded(ref, { ...before, value }));
     const isThing = home.entries.some((entry) => entry.id === ref.entry && entry.is === "thing");
     const things = { ends: [{ id: ref.entry, name, how }], leftOut: [], unknown: [] };
-    return { ok: true, value: { now: now.get(key) ?? {}, ...(isThing ? { things } : {}) } };
+    if (!isThing) return { ok: true, value: { now: now.get(key) ?? {} } };
+    // What is wrong where it was not done, in words, as an owner says it.
+    return { ok: true, value: { now: now.get(key) ?? {}, things, ...definedOnly({ wrong: deafIn(things, canvasCoreEnglish) }) } };
   };
   return async <T>(payload: CataloguePayload): Promise<Outcome<T>> => {
     const said = (value: unknown): Outcome<T> => ({ ok: true, value: value as T });
@@ -78,9 +91,9 @@ export function madeUpRequest(home: MadeUpHome, section: Pick<MadeUpSection, "fa
     if (payload.action === "look") {
       const asked = new Set(refs.map(refKey));
       const looked = home.entries.map((entry) => ({ ...entry, views: entry.views.filter((view) => asked.has(refKey(view.ref))) }));
-      return said({ entries: looked.filter((entry) => entry.views.length > 0) });
+      return said({ entries: looked.filter((entry) => entry.views.length > 0), written: home.written });
     }
-    if (payload.action === "read") return said({ now: refs.map((ref) => now.get(refKey(ref)) ?? { untold: "gone" }) });
+    if (payload.action === "read") return said({ now: refs.map((ref) => now.get(refKey(ref)) ?? worded(ref, { untold: "gone" })) });
     if (section.fails === "day") return { ok: false, message: DAY_UNREAD };
     const { from, stepMs } = home.days;
     return said({

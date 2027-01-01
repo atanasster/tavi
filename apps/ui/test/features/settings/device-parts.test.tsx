@@ -265,9 +265,9 @@ describe("Settings → Home devices, all that a device is set to", () => {
     expect([...view.querySelectorAll(".setting-group > h2")].map((one) => one.textContent)).toEqual(names);
     const value = (name: string) => rowIn(groupOf(view, name), "Set to");
     expect(names.map((name) => value(name).querySelector(".setting-help")?.textContent)).toEqual([
-      "In force: 80%. That is the nearest it allows. You wanted 95%.",
+      "In force: 80%. Chosen: 95%. That is the nearest it allows.",
       "The device has not said yet what is in force.",
-      "The device has not said yet what is in force. Wanted: off, once the device takes it.",
+      "The device has not said yet what is in force. Chosen: off, once it takes it.",
       "The device has not said yet what is in force. It is changed at the device alone, for privacy.",
     ]);
     await clickSettled(rowIn(groupOf(view, "Volume"), "Go back to this when it is changed at the device").querySelector('[role="switch"]'));

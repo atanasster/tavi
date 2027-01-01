@@ -290,6 +290,7 @@ import {
   readingsKept,
   HOUSEHOLD_PRINCIPAL_ID,
   DEVICES_READ_TOOL_ID,
+  hostTimeZone,
   localeOf,
   APPROVAL_HISTORY_DEFAULT_LIMIT,
   type ApprovalsListResult,
@@ -6462,6 +6463,15 @@ async function dispatchCommand(
           clocks: { nowMs: () => Date.parse(runtime.clock.now()), monotonicMs },
           sensed: (sensor, is) => loadedSensorHub(runtime)?.home.now(sensor, is),
           kept: async (of, from) => await homeHistoryOf(runtime).stretches(state.target.workspaceId, of, from),
+          // Whoever asks reads the home in their own language, with its times as their settings write them.
+          words: async () => {
+            const { workspaceId } = state.target;
+            const asker = principalOf(workspaceId);
+            // Every open card asks again and again: their settings are read once for both.
+            const { settings } = await repositories.workspaceSettings.get(workspaceId, asker);
+            const locale = localeOf(settings);
+            return { core: coreIn(locale), locale, zone: settings.timezone ?? hostTimeZone() };
+          },
         },
         value,
       );

@@ -281,3 +281,14 @@ export interface ThingProvider {
   /** Lets go of it, and frees the place it had for this home; false where it did not answer to be told. */
   remove(id: string): Promise<boolean>;
 }
+
+/** A person reads no more of a mains meter's watt than its tenth, and of a kilowatt-hour its hundredth. */
+const METER_PLACES: Partial<Record<ThingTrait, number>> = { power: 1, energy: 2, voltage: 0, current: 2 };
+/**
+ * What a meter says of `trait`, no finer than a person reads it. What a thing has is known by its trait, which the unit
+ * alone does not say: a battery's volts are read to a hundredth, and a socket's whole.
+ */
+export const saidMeasured = (trait: ThingTrait, value: number): number => {
+  const places = METER_PLACES[trait];
+  return places === undefined ? value : Number(value.toFixed(places)) + 0;
+};
