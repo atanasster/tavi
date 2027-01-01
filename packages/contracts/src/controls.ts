@@ -1,11 +1,15 @@
 import { z } from "zod";
 
 import {
+  CAPABILITIES_MAX,
   CAPABILITY_SORTS,
   CAPABILITY_TYPES,
   CapabilityRefSchema,
   CapabilitySchema,
+  CapabilityValueSchema,
+  CatalogueEntrySchema,
   isDeviceEntry,
+  READ_AT_ONCE,
   refOf,
   type Capability,
   type CatalogueEntry,
@@ -14,6 +18,7 @@ import { HOME_STATE_KINDS, type HomeStateKind } from "./device-states.js";
 import { aboutHowLong, figureWords, isTimeUnit, readingTitle } from "./figure-words.js";
 import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
+import { THING_STATES, ThingsSetSchema } from "./things-ipc.js";
 import { isThingTrait } from "./things.js";
 import { definedOnly } from "./util.js";
 
@@ -125,6 +130,10 @@ export function viewOf(entry: Pick<CatalogueEntry, "id">, capability: Capability
   };
 }
 
+/** The view with why whoever looks may not set it, where they may not. */
+export const heldView = (view: ControlView, cannot: ControlView["cannot"]): ControlView =>
+  cannot === undefined ? view : { ...view, cannot };
+
 /** The views of an entry, in the order of its capabilities. */
 export const viewsOf = (entry: Pick<CatalogueEntry, "id" | "capabilities">): readonly ControlView[] =>
   entry.capabilities.flatMap((capability) => viewOf(entry, capability) ?? []);
@@ -215,3 +224,48 @@ export function controlWords(
   ];
   return lines.join(" · ");
 }
+
+/** An entry as it is sent to whoever looks: what it can be read for, set to and told to do, and each of those that is a control as a view. */
+export const LookedEntrySchema = CatalogueEntrySchema.extend({ views: z.array(ControlViewSchema).max(CAPABILITIES_MAX) });
+export type LookedEntry = Readonly<z.infer<typeof LookedEntrySchema>>;
+/** The catalogue as it is sent to whoever asks to look. */
+export const CatalogueSchema = z.strictObject({ entries: z.array(LookedEntrySchema).max(4_096) });
+export type Catalogue = Readonly<z.infer<typeof CatalogueSchema>>;
+
+/**
+ * Why how something is now is not told to whoever asks: it is told to admins; it is told to no page, as who is in a room;
+ * or they have no such thing, which is also what is said of one that is somebody else's.
+ */
+export const CONTROL_UNTOLD = ["admin", "nobody", "gone"] as const;
+export type ControlUntold = (typeof CONTROL_UNTOLD)[number];
+
+/**
+ * How one capability is now, for whoever asks. Which one it is of is not said again: an answer names nothing, so that it is
+ * the same of what is somebody else's as of what is not there.
+ */
+export const ControlNowSchema = z.strictObject({
+  /** In the unit its view says: of a setting, what is in force. Absent while nobody has said it, and where it is not told. */
+  value: CapabilityValueSchema.optional(),
+  /** How long ago it was said, where that is known. */
+  ageMs: z.number().int().nonnegative().optional(),
+  /** Of a state: how long it has been so. */
+  sinceMs: z.number().int().nonnegative().optional(),
+  /** Too old to go by, or of something that is not heard any more. */
+  stale: z.literal(true).optional(),
+  /** Whether its entry answers now, where that is known. */
+  state: z.enum(THING_STATES).optional(),
+  /** Of a setting: what somebody chose, where the device has not said that it is in force. */
+  wanted: CapabilityValueSchema.optional(),
+  /** Of a setting: the device has not said yet what it made of what is wanted. */
+  waits: z.literal(true).optional(),
+  untold: z.enum(CONTROL_UNTOLD).optional(),
+});
+export type ControlNow = Readonly<z.infer<typeof ControlNowSchema>>;
+
+/** What `read` answers: one of each that was asked for, in the order asked. */
+export const CatalogueReadSchema = z.strictObject({ now: z.array(ControlNowSchema).max(READ_AT_ONCE) });
+export type CatalogueRead = Readonly<z.infer<typeof CatalogueReadSchema>>;
+
+/** What `do` answers: how it is now, and of things what became of each, as `things` `set` says it. */
+export const CatalogueDoneSchema = z.strictObject({ now: ControlNowSchema, things: ThingsSetSchema.optional() });
+export type CatalogueDone = Readonly<z.infer<typeof CatalogueDoneSchema>>;

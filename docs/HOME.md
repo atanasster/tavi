@@ -256,6 +256,18 @@ itself is enough. A member has in it what is theirs and everybody's: no room tha
 and not theirs, no device of another person's, and of a light or a plug what it can be set to,
 not what it draws.
 
+A part of a thing is in brackets, such as each outlet of a strip. One of them is switched alone
+with `--part`; without it, all of them are:
+
+```bash
+tavi home off strip --part 2            # the second outlet alone
+```
+
+A page draws each of these as a control of one of eight kinds (a reading, a state, a switch, a
+figure, a slider, a choice, a colour, a button), chosen from the form of the value alone. It asks
+the owner how each is now and sets it with the same request ([IPC.md](IPC.md)), which tells and
+does for whoever asks what the home's own pages tell and do for them, and nothing more.
+
 ## Who may switch what
 
 | Who | Reads | Switches |

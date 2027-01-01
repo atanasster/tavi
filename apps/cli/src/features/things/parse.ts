@@ -105,6 +105,8 @@ Options:
                              whole home
   --kind <kind>              (on, off, set) What of the room: light, plug or
                              switch (default: light)
+  --part <part>              (on, off, set) One part of it alone, such as one
+                             outlet of a strip, as tavi home look names it
   --level <1-100|+20>        (set) How bright, in percent, or by how much more;
                              less is said as --level=-20
   --white <kelvin|word>      (set) How warm a white: 2700, or warm, neutral
@@ -149,6 +151,8 @@ export interface HomeCliOptions {
   readonly thing?: string;
   readonly room?: string;
   readonly kind?: ThingKind;
+  /** One part of a thing alone. */
+  readonly part?: string;
   readonly trait?: SetTrait;
   readonly value?: string;
   readonly name?: string;
@@ -175,9 +179,9 @@ export interface HomeCliOptions {
 const COMMON = ["--format", "--data-dir"];
 const FLAGS: Readonly<Record<HomeAction, readonly string[]>> = {
   list: ["--room"],
-  on: ["--room", "--kind"],
-  off: ["--room", "--kind"],
-  set: ["--room", "--kind", ...Object.keys(SETS)],
+  on: ["--room", "--kind", "--part"],
+  off: ["--room", "--kind", "--part"],
+  set: ["--room", "--kind", "--part", ...Object.keys(SETS)],
   undo: [],
   power: ["--room"],
   look: ["--room"],
@@ -283,6 +287,7 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
         thing,
         room: flags.get("--room"),
         kind: oneOf(flags, "--kind", THING_KINDS),
+        part: flags.get("--part"),
         name: flags.get("--name"),
         holds: oneOf(flags, "--holds", PLUG_HOLDS),
         remember: remember === "no" ? null : remember,

@@ -6350,6 +6350,24 @@ async function dispatchCommand(
           holderOf: ({ id }) => runtime.holders.of(id) ?? HOUSEHOLD_PRINCIPAL_ID,
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           things: homeThingsOf(runtime).things,
+          // Through the same gate and the same handler as a request of their own: what it may tell and do is decided there.
+          ask: async (asked, said) => {
+            const taken = parseCommandPayload(asked, said);
+            if (!taken.ok) return { ok: false, error: { code: taken.code ?? "INVALID_INPUT", message: taken.message } };
+            const refused = refusedLevel(
+              caller,
+              asked,
+              taken.value as IpcParsedPayload<typeof asked>,
+              state.accounts?.hub.mode() === "hub",
+            );
+            if (refused !== undefined) return refused;
+            const { ok, result, error } = await (routes[asked] as (parsed: unknown) => Promise<CommandAnswer>)(taken.value);
+            if (ok) return { ok: true, result };
+            if (error === undefined) throw new Error(`${asked} refused without saying why`);
+            return { ok: false, error };
+          },
+          clocks: { nowMs: () => Date.parse(runtime.clock.now()), monotonicMs },
+          sensed: (sensor, is) => loadedSensorHub(runtime)?.home.now(sensor, is),
         },
         value,
       );

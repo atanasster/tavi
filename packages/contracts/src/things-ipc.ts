@@ -32,10 +32,11 @@ const ThingChangeSchema = z.strictObject({
 export const ThingsPayloadSchema = z.discriminatedUnion("action", [
   /** The things of the home, how each is, and those that a way in brings and nobody placed yet. */
   z.strictObject({ action: z.literal("list") }),
-  /** By its id, or as somebody calls it: one thing, or what a room has of a kind. */
+  /** By its id, or as somebody calls it: one thing, or what a room has of a kind. `part`: that part of each alone, as one outlet of a strip. */
   z.strictObject({
     action: z.literal("set"),
     id: HomeThingIdSchema.optional(),
+    part: z.string().min(1).max(64).optional(),
     room: said.optional(),
     thing: said.optional(),
     kind: z.enum(THING_KINDS).optional(),

@@ -492,7 +492,8 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     ...{ "change-all": "admin", systems: "admin", connect: "admin", connecting: "admin", disconnect: "admin", broker: "admin" },
   },
   // What a member has of it is what is theirs and everybody's, as of the things and the devices themselves.
-  catalogue: { look: "member" },
+  // What each tells and does is held by the request that it asks of: a member reads and sets what `things` and `hardware` let them.
+  catalogue: { look: "member", read: "member", do: "member" },
 };
 
 /**

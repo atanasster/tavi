@@ -161,6 +161,7 @@ function payloadOf({
   thing = "",
   room,
   kind,
+  part,
   trait,
   value,
   name,
@@ -182,7 +183,7 @@ function payloadOf({
   if (action === "room") return { action, room: thing, whose: whose ?? HOUSEHOLD_PRINCIPAL_ID };
   if (action === "place") return { action: "change", id: thing, ...definedOnly({ name, room, holds, remember, whole, together }) };
   if (trait === undefined || value === undefined) return { action: "list" };
-  return { action: "set", trait, value, ...definedOnly({ thing: thing === "" ? undefined : thing, room, kind }) };
+  return { action: "set", trait, value, ...definedOnly({ thing: thing === "" ? undefined : thing, room, kind, part }) };
 }
 
 /** Why adding failed, with what is likely, each on a line. */

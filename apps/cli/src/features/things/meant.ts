@@ -30,6 +30,8 @@ export interface ThingsAsked {
   readonly thing?: string | undefined;
   /** One thing by its id, which a page has. */
   readonly id?: string | undefined;
+  /** That part of each alone, of a thing with several: without, every part that has the trait. */
+  readonly part?: string | undefined;
   readonly kind?: ThingKind | undefined;
   readonly trait: SetTrait;
   /** As a person or a model says it: `"on"`, `40`, `"+20"`, `"red"`. */
@@ -101,8 +103,11 @@ export function roomCalled({ rooms }: Pick<Home, "rooms">, said: string): HomePl
   return found;
 }
 
-/** What `said` names: by its own name, or as `namesOf` calls it; in `room` where one was said. Several only where they are one to say. */
-export function thingCalled(home: Home, said: string, room: string | undefined): readonly HomeThing[] | Wrong {
+/**
+ * What `said` names: by its own name, or as `namesOf` calls it; in `room` where one was said. Several only where they are
+ * one to say. A `kind` that was said chooses among those of one name: the desk's lights, beside a plug that is called the same.
+ */
+export function thingCalled(home: Home, said: string, room: string | undefined, kind?: ThingKind): readonly HomeThing[] | Wrong {
   const names = namesOf(home);
   const key = saidName(said);
   const all = thingsOf(home);
@@ -117,7 +122,9 @@ export function thingCalled(home: Home, said: string, room: string | undefined):
     key,
   ).map(({ thing }) => thing);
   // In another room than was said only where it is called just so; a name in part, only where it is said of one.
-  const found = [inRoom, exact, [...new Set(alike)]].find((some) => some.length > 0) ?? [];
+  const named = [inRoom, exact, [...new Set(alike)]].find((some) => some.length > 0) ?? [];
+  const ofKind = kind === undefined ? [] : named.filter((one) => one.kind === kind);
+  const found = ofKind.length > 0 ? ofKind : named;
   if (found.length === 0)
     return no(`nothing here is called ${quoted(said)}; there are: ${listed([...names.values()])}`, "error.home.nothingCalled", { said });
   if (new Set(found.map(togetherAs)).size > 1) {
@@ -211,12 +218,14 @@ export function thingsMeant(home: Home, things: Pick<HomeThings, "said">, asked:
     if (them.length === 0)
       return no(isWhole ? `the home has no ${kind}` : `there is no ${kind} in ${room ?? "that room"}`, "error.home.noneThere");
   } else {
-    const found = thingCalled(home, asked.thing, place?.name);
+    const found = thingCalled(home, asked.thing, place?.name, asked.kind);
     if ("wrong" in found) return found;
     them = found;
   }
   const needs = trait === "level" && isNothing(value) ? "onOff" : trait;
-  const able = them.flatMap((thing) => thing.has.flatMap(({ is, part = "" }) => (is === needs ? [{ thing, part }] : [])));
+  const able = them.flatMap((thing) =>
+    thing.has.flatMap(({ is, part = "" }) => (is === needs && (asked.part === undefined || part === asked.part) ? [{ thing, part }] : [])),
+  );
   if (able.length === 0) return no(them.length === 1 ? `it has no ${trait}` : `none of them has ${trait}`, "error.home.cannotThat");
   const read = able.map(({ thing, part }) => ({ thing, part, read: valueOf(things, thing, part, trait, value) }));
   const good = read.flatMap(({ thing, part, read: its }) => ("value" in its ? [{ thing, id: thing.id, part, ...its }] : []));

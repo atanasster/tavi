@@ -11,7 +11,17 @@ import { BOARD_SENSOR_SOURCE, homeKindOf, homeQuantityOf, isOtherKind, isReading
 import type { Home, HomePart, HomeThing } from "./home.js";
 import { plainName, type PartAttribute } from "./manifest-parts.js";
 import { THING_STATES } from "./things-ipc.js";
-import { careOf, isMeterTrait, isThingTrait, plainOf, THING_TRAITS, type SetTrait, type ThingCare, type ThingTrait } from "./things.js";
+import {
+  careOf,
+  isLeftOut,
+  isMeterTrait,
+  isThingTrait,
+  plainOf,
+  THING_TRAITS,
+  type SetTrait,
+  type ThingCare,
+  type ThingTrait,
+} from "./things.js";
 import { definedOnly } from "./util.js";
 
 /**
@@ -102,7 +112,7 @@ export type Capability = Readonly<z.infer<typeof CapabilitySchema>>;
 
 export const CATALOGUE_ENTRY_KINDS = ["device", "thing", "group"] as const;
 const ENTRY_ID_MAX = 256;
-const CAPABILITIES_MAX = 256;
+export const CAPABILITIES_MAX = 256;
 const MEMBERS_MAX = 512;
 
 export const CatalogueEntrySchema = z.strictObject({
@@ -355,8 +365,11 @@ export const thingEntry = (home: Pick<CatalogueHome, "history">, thing: HomeThin
 const stricter = (one: ThingCare | undefined, other: ThingCare | undefined): ThingCare | undefined =>
   one === undefined || other === undefined ? (one ?? other) : CARES.indexOf(one) >= CARES.indexOf(other) ? one : other;
 
-/** What all of `members` can be set to, as the most careful part of them is. A bound that they do not share is none. */
-function shared(members: readonly CatalogueEntry[]): Capability[] {
+/**
+ * What all of `members` can be set to, as the most careful part of them is. A bound that they do not share is none. `stay`:
+ * those that a room's "off" leaves on, which its care is not judged by.
+ */
+function shared(members: readonly CatalogueEntry[], stay: ReadonlySet<string>): Capability[] {
   const sets = (entry: CatalogueEntry | undefined, name?: string): readonly Capability[] =>
     (entry?.capabilities ?? []).filter((one) => one.sort === "set" && (name === undefined || one.name === name));
   // One of several parts, such as a strip of outlets, has a name several times: it is one thing to set all the same.
@@ -367,7 +380,8 @@ function shared(members: readonly CatalogueEntry[]): Capability[] {
     if (one === undefined || each.some((its) => its.length === 0)) return [];
     const { part: _part, care: _care, careOff: _careOff, min, max, ...form } = one;
     const care = all.map((its) => its.care).reduce(stricter, undefined);
-    const careOff = all.map((its) => its.careOff ?? its.care).reduce(stricter, undefined);
+    const turnedOff = members.flatMap((member, at) => (stay.has(member.id) ? [] : (each[at] ?? [])));
+    const careOff = turnedOff.length === 0 ? care : turnedOff.map((its) => its.careOff ?? its.care).reduce(stricter, undefined);
     const bounds = all.every((its) => its.min === min && its.max === max) ? { min, max } : {};
     return [{ ...form, ...definedOnly({ ...bounds, care, careOff: careOff === care ? undefined : careOff }) }];
   });
@@ -395,9 +409,11 @@ function groupsOf(
     put(`group:${place}/${kind}`, room, kind, undefined, id);
     if (named !== undefined && foreign !== true) put(`group:${place}/${kind}/${deviceKey(named)}`, room, kind, named, id);
   }
+  const stay = new Set(things.filter((thing) => isLeftOut(thing, "onOff", false)).map(({ id }) => id));
   const made = [...groups].flatMap(([id, { room, kind, named, ids }]): readonly CatalogueEntry[] => {
     const members = ids.flatMap((one) => entries.get(one) ?? []);
-    const capabilities = shared(members);
+    // What goes by a name is one thing, which "off" turns off whatever it holds.
+    const capabilities = shared(members, named === undefined ? stay : new Set());
     if (members.length < 2 || capabilities.length === 0) return [];
     return [{ id, is: "group", room, types: [kind], capabilities, members: ids, ...definedOnly({ name: named }) }];
   });
@@ -500,6 +516,18 @@ export function lookedAt(entries: readonly CatalogueEntry[], { room, entry, refs
   });
 }
 
+/** A value as a person reads and sets it, in the unit its capability says: a yes or no, a figure, one of its words, or a colour. */
+export const CapabilityValueSchema = z.union([
+  z.boolean(),
+  z.number(),
+  z.string().min(1).max(NAME_MAX),
+  z.strictObject({ hue: z.number(), saturation: z.number() }),
+]);
+export type CapabilityValue = z.infer<typeof CapabilityValueSchema>;
+
+/** The most capabilities that are read at once. */
+export const READ_AT_ONCE = 256;
+
 /** What is asked of the catalogue. */
 export const CataloguePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
@@ -508,9 +536,9 @@ export const CataloguePayloadSchema = z.discriminatedUnion("action", [
     entry: CatalogueEntrySchema.shape.id.optional(),
     refs: z.array(CapabilityRefSchema).min(1).max(CAPABILITIES_MAX).optional(),
   }),
+  /** How given capabilities are now. */
+  z.strictObject({ action: z.literal("read"), refs: z.array(CapabilityRefSchema).min(1).max(READ_AT_ONCE) }),
+  /** Sets one to a value, as a person does at a control. */
+  z.strictObject({ action: z.literal("do"), ref: CapabilityRefSchema, value: CapabilityValueSchema }),
 ]);
 export type CataloguePayload = z.infer<typeof CataloguePayloadSchema>;
-
-/** The catalogue as it is sent to whoever asks to look. */
-export const CatalogueSchema = z.strictObject({ entries: z.array(CatalogueEntrySchema).max(4_096) });
-export type Catalogue = Readonly<z.infer<typeof CatalogueSchema>>;

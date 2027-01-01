@@ -3534,6 +3534,7 @@ tavi home [<action>] [options]
 - `--room <room>` (`list`, `on`, `off`, `set`, `power`, `look`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new; with `bring`, the room there.
 - `--kind <light|plug|switch>` (`on`, `off`, `set`): What of the room (default: `light`).
 - `--level <1-100|+20>` (`set`): How bright, in percent, or by how much more. Less is `--level=-20`.
+- `--part <part>` (`on`, `off`, `set`): One part of it alone, such as one outlet of a strip, as `tavi home look` names it in brackets. Without it, every part that can is set.
 - `--white <kelvin|word>` (`set`): How warm a white: `2700`, or `warm`, `neutral` or `cool`.
 - `--color <word>` (`set`): `red`, `orange`, `yellow`, `green`, `turquoise`, `blue`, `purple` or `pink`.
 - `--name <name>` (`place`): What you call it, at most 32 characters.

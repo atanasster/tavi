@@ -1,0 +1,375 @@
+import {
+  canonicalJson,
+  CatalogueDoneSchema,
+  CatalogueReadSchema,
+  CatalogueSchema,
+  refOf,
+  type CatalogueDone,
+  type CapabilityRef,
+  type ClientEvent,
+  type ControlNow,
+  type LookedEntry,
+  type ThingDescription,
+  type ThingsList,
+} from "@tavi/contracts";
+import { capture, fakeLamp, fakePlug, fakeThings, waitFor } from "@tavi/test-support";
+import { describe, expect, it } from "vitest";
+
+import { EXIT } from "../../src/cli/exit.js";
+import { connectToDevice } from "../../src/features/device/endpoint-client.js";
+import { namedDeviceFolder } from "../../src/features/device/named.js";
+import { main } from "../../src/main.js";
+import { addShed, homeDirectory, ID, running, shedManifest } from "../support/catalogue-home.js";
+import { programOf } from "../support/device-calls.js";
+import { householdOf, withSam } from "../support/household.js";
+
+/**
+ * The controls of a home, asked of a real owner: each capability as a view, how it is now from wherever that is kept, and a
+ * value set at a control, which ends as the request that sets it today ends.
+ */
+
+/** Two outlets that switch, each by itself. */
+const strip = (id: string): ThingDescription => ({
+  ...{ id, kind: "plug", title: "Strip", there: true },
+  has: [
+    { part: "1", trait: "onOff" },
+    { part: "2", trait: "onOff" },
+  ],
+});
+/** The shed, with something that its maker holds to the device itself. */
+const SHED = shedManifest([{ id: "Locked", title: "Locked", type: "boolean", default: false, level: "safety" }]);
+
+type Asked = {
+  readonly ok: boolean;
+  readonly result?: unknown;
+  readonly error?: { readonly code: string; readonly i18n?: { readonly key: string } };
+};
+/** How a request ended, without the words of a refusal: what two requests are compared by. */
+const endOf = ({ ok, error }: Asked) => (ok ? { ok } : { ok, code: error?.code, key: error?.i18n?.key });
+
+describe("the controls of a home", () => {
+  const home = async () => {
+    const fake = fakeThings("fake:home", [
+      fakeLamp(ID(1)),
+      fakeLamp(ID(2)),
+      fakePlug(ID(3)),
+      fakeLamp(ID(4)),
+      strip(ID(5)),
+      fakePlug(ID(6)),
+      fakeLamp(ID(7)),
+      // What another system calls it may be what something else is called there too: it stays out of the home until a test places it.
+      { ...fakePlug(ID(8)), title: "ceiling" },
+    ]);
+    const directory = homeDirectory();
+    const mine = await householdOf(directory, running, { prepare: withSam, runtime: { thingProviders: [fake.provider] } });
+    const [admin, sam] = [await mine.signIn("Laptop"), await mine.join("Sam")];
+    type Who = typeof admin;
+    const asks = async (as: Who, command: string, payload: object): Promise<Asked> =>
+      (await mine.bridge.ask(command as never, payload as never, as.caller)) as Asked;
+    const answered = async (as: Who, command: string, payload: object): Promise<unknown> => {
+      const answer = await asks(as, command, payload);
+      if (!answer.ok) throw new Error(JSON.stringify(answer.error));
+      return answer.result;
+    };
+    await waitFor(async () => ((await answered(admin, "things", { action: "list" })) as ThingsList).things.length === 8);
+    for (const [id, more] of [
+      [1, { room: "Kitchen", name: "ceiling" }],
+      [2, { room: "Kitchen", name: "ceiling", together: true }],
+      [3, { room: "Kitchen", name: "radiator", holds: "heater" }],
+      [4, { room: "Bedroom", name: "bedside" }],
+      [5, { room: "Kitchen", name: "strip", holds: "lamp" }],
+      [6, { room: "Kitchen", name: "fridge", holds: "alwaysOn" }],
+      // Beside it the two of the ceiling are a group by their name, and not all the lights that the kitchen has.
+      [7, { room: "Kitchen", name: "counter" }],
+    ] as const)
+      await answered(admin, "things", { action: "change", id: ID(id), ...more });
+    await addShed(mine.owner.handle.runtime.devices, SHED);
+    await waitFor(async () => {
+      const opened = await connectToDevice(namedDeviceFolder(directory, "shed")).catch(() => undefined);
+      opened?.close();
+      return opened !== undefined;
+    });
+    /** The board's program: it takes what it is asked, and says so. */
+    const connects = async () => {
+      const { client, set } = await programOf(directory, "shed");
+      let took = 0;
+      let said = 0;
+      const answers = setInterval(() => {
+        for (const { id, value, n } of set().slice(took) as Extract<ClientEvent, { readonly kind: "device.set" }>[]) {
+          took += 1;
+          if (value !== undefined)
+            void client.request(
+              "device",
+              { action: "applied", id, value, status: "applied", n } as never,
+              `applied-${String((said += 1))}`,
+            );
+        }
+      }, 5);
+      running.push(() => clearInterval(answers));
+      const measures = async (quantity: string, value: number) =>
+        await client.request(
+          "device",
+          { action: "sensor", kind: "env.reading", eventId: `m${String((said += 1))}`, data: { quantity, value } } as never,
+          `m${String(said)}`,
+        );
+      return { measures };
+    };
+    const look = async (as: Who, more: object = {}): Promise<readonly LookedEntry[]> =>
+      CatalogueSchema.parse(await answered(as, "catalogue", { action: "look", ...more })).entries;
+    const read = async (as: Who, refs: readonly CapabilityRef[]): Promise<readonly ControlNow[]> =>
+      CatalogueReadSchema.parse(await answered(as, "catalogue", { action: "read", refs })).now;
+    const does = async (as: Who, ref: CapabilityRef, value: unknown): Promise<Asked> => {
+      const answer = await asks(as, "catalogue", { action: "do", ref, value });
+      return answer.ok ? { ok: true, result: CatalogueDoneSchema.parse(answer.result) } : answer;
+    };
+    const types = async (...argv: string[]): Promise<number> =>
+      await main(["home", ...argv, "--data-dir", directory], { io: capture().io });
+    return { mine, admin, sam, asks, answered, look, read, does, connects, types };
+  };
+  const set = (entry: string, name: string, part?: string): CapabilityRef => ({
+    entry,
+    sort: "set",
+    name,
+    ...(part === undefined ? {} : { part }),
+  });
+  const reads = (entry: string, name: string, part?: string): CapabilityRef => ({ ...set(entry, name, part), sort: "read" });
+  const PLUGS = "group:r1/plug";
+  const CEILING = "group:r1/light/ceiling";
+
+  it("gives each capability that is a control as a view, with why whoever looks may not set it", async () => {
+    const { mine, admin, sam, look } = await home();
+    const viewed = async (as: typeof admin, entry: string) =>
+      ((await look(as, { entry }))[0]?.views ?? []).map(({ ref, kind, cannot }) => [ref.name, kind, cannot]);
+    expect(await viewed(admin, "device:shed")).toEqual([
+      ["temperature", "reading", undefined],
+      ["humidity", "reading", undefined],
+      ...["rssi", "heap_free", "temp_c", "up_time"].map((name) => [name, "reading", undefined]),
+      ["scent", "choice", undefined],
+      ["strength", "level", undefined],
+      // What its maker holds to the device itself is set there, by an admin too.
+      ["locked", "toggle", { why: "device" }],
+      // What a device does is asked for in a chat.
+      ["puff", "command", { why: "chat" }],
+    ]);
+    expect(await viewed(admin, ID(1))).toEqual([
+      ["onOff", "toggle", undefined],
+      ["level", "level", undefined],
+      ["colorTemp", "level", undefined],
+      ["color", "colour", undefined],
+    ]);
+    // A view has what a control is drawn from, and nothing of how careful Tavi is with it.
+    const [lamp] = await look(admin, { entry: ID(1) });
+    expect(lamp?.views[1]).toEqual({ ref: set(ID(1), "level", "1"), kind: "level", type: "integer", unit: "%", min: 1, max: 100, step: 1 });
+    expect(lamp?.views.map(({ ref }) => ref)).toEqual(lamp?.capabilities.map((one) => refOf(lamp, one)));
+
+    // A member sets what nobody is asked about: a heater is turned off by anybody, and on by an admin.
+    expect(await viewed(sam, ID(3))).toEqual([["onOff", "toggle", { why: "admin", only: "on" }]]);
+    expect(await viewed(sam, ID(6))).toEqual([["onOff", "toggle", { why: "admin", only: "off" }]]);
+    expect(await viewed(sam, ID(5))).toEqual([
+      ["onOff", "toggle", undefined],
+      ["onOff", "toggle", undefined],
+    ]);
+    expect(await viewed(admin, ID(3))).toEqual([
+      ["onOff", "toggle", undefined],
+      ["power", "reading", undefined],
+      ["energy", "reading", undefined],
+    ]);
+    // A room's plugs are turned off without the one that is to stay on, so that one holds nobody back.
+    expect(await viewed(sam, PLUGS)).toEqual([["onOff", "toggle", { why: "admin", only: "on" }]]);
+    // A device's settings are an admin's.
+    expect((await viewed(sam, "device:shed")).filter(([, kind]) => kind !== "reading")).toEqual([
+      ["scent", "choice", { why: "admin" }],
+      ["strength", "level", { why: "admin" }],
+      ["locked", "toggle", { why: "admin" }],
+      ["puff", "command", { why: "chat" }],
+    ]);
+    // Firmware that makes something else of a setting holds it until somebody approves it, and holds no other.
+    const stronger = SHED.clusters.map((cluster) => ({
+      ...cluster,
+      attributes: cluster.attributes.map((one) => ("max" in one ? { ...one, max: 20 } : one)),
+    }));
+    await mine.owner.handle.runtime.devices.describe("shed", null, canonicalJson({ ...SHED, clusters: stronger }));
+    expect((await viewed(admin, "device:shed")).filter(([, kind]) => kind === "choice" || kind === "level")).toEqual([
+      ["scent", "choice", undefined],
+      ["strength", "level", { why: "unapproved" }],
+    ]);
+  });
+
+  it("reads each where it is kept, and tells nobody more than its own request does", async () => {
+    const { mine, admin, sam, read, answered, connects, does } = await home();
+    const { measures } = await connects();
+    expect(await measures("temperatureC", 21.4)).toMatchObject({ ok: true });
+    const refs = [
+      set(ID(1), "onOff", "1"),
+      set(ID(1), "level", "1"),
+      reads(ID(3), "power", "2"),
+      reads("device:shed", "temperature", "air"),
+      reads("device:shed", "humidity", "air"),
+      reads("device:shed", "rssi"),
+      set("device:shed", "strength", "mist"),
+      set("group:r1/light", "onOff"),
+      reads(ID(9), "power"),
+    ];
+    await answered(admin, "things", { action: "set", id: ID(1), trait: "onOff", value: true });
+    expect((await does(admin, set("device:shed", "strength", "mist"), 7)).ok).toBe(true);
+    const now = await read(admin, refs);
+    expect(now).toHaveLength(refs.length);
+    const [on, level, power, temperature, humidity, rssi, strength, lights, nothing] = now;
+    expect(on).toMatchObject({ value: true, state: "there" });
+    expect(on?.ageMs).toBeTypeOf("number");
+    expect(level?.value).toBeTypeOf("number");
+    expect(power?.value).toBeTypeOf("number");
+    // What a board measured, with how long ago; and what it has not said yet, with nothing.
+    expect(temperature).toMatchObject({ value: 21.4, state: "there" });
+    expect(temperature?.ageMs).toBeLessThan(60_000);
+    expect(humidity).toEqual({ state: "there" });
+    // What a board says of itself comes from its door, which this one is not at.
+    expect(rssi).toEqual({ state: "there" });
+    expect(strength).toMatchObject({ value: 7, state: "there" });
+    // A group is on where one of it is.
+    expect(lights).toMatchObject({ value: true });
+    expect(nothing).toEqual({ untold: "gone" });
+
+    // A member reads what is on; of the household's device nothing that moves, and nothing of what the home draws.
+    const theirs = await read(sam, refs);
+    // When it was said is not a member's, as in their own list of things.
+    expect(theirs[0]).toEqual({ value: true, state: "there" });
+    expect(theirs[7]).toEqual({ value: true });
+    expect(theirs[2]).toEqual({ untold: "gone" });
+    expect(theirs[3]).toEqual({ state: "there", untold: "admin" });
+    expect(theirs[5]).toEqual({ state: "there", untold: "admin" });
+    expect(theirs[6]).toEqual({ state: "there", untold: "admin" });
+    // Of their own device they read what it measures, as its page tells them.
+    await mine.owner.handle.runtime.devices.belongs("shed", "p-sam");
+    expect((await read(sam, refs))[3]).toMatchObject({ value: 21.4 });
+    expect((await read(sam, refs))[6]).toMatchObject({ untold: "admin" });
+  });
+
+  it("sets a value as the request that sets it today does, for an admin, a member and a member of another's room", async () => {
+    const { admin, sam, asks, answered, look, does, connects } = await home();
+    await connects();
+    /** The request of today that sets what `ref` is of. */
+    const today = (
+      entries: readonly LookedEntry[],
+      ref: CapabilityRef,
+      value: unknown,
+    ): { readonly command: string; readonly payload: object } => {
+      const entry = entries.find(({ id }) => id === ref.entry);
+      if (entry?.is === "device") return { command: "hardware", payload: { action: "set", id: "shed", setting: ref.name, value } };
+      if (entry?.is === "group") {
+        const named = entry.name === undefined ? {} : { thing: entry.name };
+        return { command: "things", payload: { action: "set", ...named, room: entry.room, kind: entry.types[0], trait: ref.name, value } };
+      }
+      return {
+        command: "things",
+        payload: { action: "set", id: ref.entry, ...(ref.part === undefined ? {} : { part: ref.part }), trait: ref.name, value },
+      };
+    };
+    /** Two values that each capability takes, by the form of its value alone. */
+    const valuesOf = ({ type, values, min = 1, max = 100 }: LookedEntry["views"][number]): readonly unknown[] => {
+      if (type === "boolean") return [true, false];
+      if (type === "choice") return [...(values ?? [])].slice(0, 2);
+      if (type === "colour") return [{ hue: 120, saturation: 80 }];
+      return [Math.round((min + max) / 2), max];
+    };
+    const all = await look(admin);
+    const sets = all.flatMap((entry) => entry.views.filter(({ ref }) => ref.sort === "set"));
+    expect(sets.length).toBeGreaterThan(20);
+    const compared = async (as: typeof admin) => {
+      const theirs = new Set((await look(as)).map(({ id }) => id));
+      const ends: (ReturnType<typeof endOf> & { readonly entry: string })[] = [];
+      for (const view of sets)
+        for (const value of valuesOf(view)) {
+          const asked = today(all, view.ref, value);
+          const direct = await asks(as, asked.command, asked.payload);
+          const done = await does(as, view.ref, value);
+          // A group that is none of theirs has no room that could be named to its request: it is refused here.
+          const isNoGroupOfTheirs = view.ref.entry.startsWith("group:") && !theirs.has(view.ref.entry);
+          if (isNoGroupOfTheirs) expect([view.ref, done.ok, direct.ok]).toEqual([view.ref, false, false]);
+          else expect([view.ref, value, endOf(done)]).toEqual([view.ref, value, endOf(direct)]);
+          // What became of each thing is told as its own request tells it.
+          if (direct.ok && asked.command === "things") expect((done.result as CatalogueDone).things).toEqual(direct.result);
+          ends.push({ entry: view.ref.entry, ...endOf(done) });
+        }
+      return ends;
+    };
+    const refused = (ends: Awaited<ReturnType<typeof compared>>) => new Set(ends.flatMap(({ ok, key }) => (ok ? [] : [key])));
+    const done = (ends: Awaited<ReturnType<typeof compared>>) => new Set(ends.flatMap(({ ok, entry }) => (ok ? [entry] : [])));
+    // What a maker holds to the device is refused to an admin too, and everything else is done.
+    const byAdmin = await compared(admin);
+    expect(refused(byAdmin)).toEqual(new Set(["error.settings.atTheDevice"]));
+    expect(done(byAdmin)).toEqual(new Set(all.filter(({ views }) => views.some(({ ref }) => ref.sort === "set")).map(({ id }) => id)));
+    const byMember = await compared(sam);
+    expect(refused(byMember)).toEqual(new Set(["error.people.adminOnly", "error.home.adminsThing"]));
+    expect(done(byMember)).toEqual(new Set([ID(1), ID(2), ID(3), ID(4), ID(5), ID(6), ID(7), "group:r1/light", CEILING, PLUGS]));
+    // Of a room that is one person's a member has nothing, and is told what its own request tells them.
+    await answered(admin, "things", { action: "room", room: "Kitchen", whose: "operator" });
+    expect(done(await compared(sam))).toEqual(new Set([ID(4)]));
+  });
+
+  it("switches one outlet of a strip alone, and a room's plugs without the one that is to stay on", async () => {
+    const { admin, sam, read, does, answered, types } = await home();
+    const outlets = [set(ID(5), "onOff", "1"), set(ID(5), "onOff", "2")] as const;
+    await answered(admin, "things", { action: "set", id: ID(5), trait: "onOff", value: false });
+    const second = await does(admin, outlets[1], true);
+    expect(second).toMatchObject({ ok: true, result: { now: { value: true }, things: { ends: [{ id: ID(5), how: "done" }] } } });
+    expect((await read(admin, outlets)).map(({ value }) => value)).toEqual([false, true]);
+    // At the terminal the same: one of them by its part, and all of them without.
+    expect(await types("on", "strip", "--part", "1")).toBe(EXIT.ok);
+    expect(await types("off", "strip", "--part", "2")).toBe(EXIT.ok);
+    expect((await read(admin, outlets)).map(({ value }) => value)).toEqual([true, false]);
+    expect(await types("on", "strip")).toBe(EXIT.ok);
+    expect((await read(admin, outlets)).map(({ value }) => value)).toEqual([true, true]);
+
+    await answered(admin, "things", { action: "set", id: ID(6), trait: "onOff", value: true });
+    const off = await does(sam, set(PLUGS, "onOff"), false);
+    expect(off).toMatchObject({ ok: true, result: { things: { leftOut: ["fridge"] } } });
+    expect((await read(admin, [set(ID(6), "onOff", "1"), ...outlets])).map(({ value }) => value)).toEqual([true, false, false]);
+  });
+
+  it("sets those that are one by their name, beside something of another kind that is called the same", async () => {
+    const { admin, read, does, answered } = await home();
+    await answered(admin, "things", { action: "change", id: ID(8), room: "Kitchen" });
+    const all = [1, 2, 8, 7].map((n) => set(ID(n), "onOff", "1"));
+    for (const { entry } of all) await answered(admin, "things", { action: "set", id: entry, trait: "onOff", value: false });
+    const on = await does(admin, set(CEILING, "onOff"), true);
+    expect(on).toMatchObject({ ok: true, result: { now: { value: true } } });
+    expect((on.result as CatalogueDone).things?.ends).toEqual([ID(1), ID(2)].map((id) => ({ id, name: "ceiling", how: "done" })));
+    expect((await read(admin, all)).map(({ value }) => value)).toEqual([true, true, false, false]);
+  });
+
+  it("does nothing that is no value to set, and says why", async () => {
+    const { admin, read, does } = await home();
+    expect(endOf(await does(admin, { entry: "device:shed", sort: "do", name: "puff", part: "mist" }, true))).toEqual({
+      ok: false,
+      code: "NOT_AUTHORIZED",
+      key: "error.catalogue.inChat",
+    });
+    expect(endOf(await does(admin, reads(ID(3), "power", "2"), 4))).toEqual({
+      ok: false,
+      code: "INVALID_INPUT",
+      key: "error.catalogue.notSet",
+    });
+    expect(endOf(await does(admin, set("group:r9/light", "onOff"), true))).toEqual({
+      ok: false,
+      code: "NOT_FOUND",
+      key: "error.catalogue.unknown",
+    });
+    // An outlet without its part would be all of them: it is no capability of the strip, and nothing is switched.
+    const outlets = [set(ID(5), "onOff", "1"), set(ID(5), "onOff", "2")];
+    const before = await read(admin, outlets);
+    expect(endOf(await does(admin, set(ID(5), "onOff"), before[0]?.value !== true))).toEqual({
+      ok: false,
+      code: "NOT_FOUND",
+      key: "error.catalogue.unknown",
+    });
+    expect((await read(admin, outlets)).map(({ value }) => value)).toEqual(before.map(({ value }) => value));
+    // One that the home has not is refused by the request that would have set it.
+    expect(endOf(await does(admin, set(ID(9), "onOff"), true))).toEqual({ ok: false, code: "INVALID_INPUT", key: "error.home.noThing" });
+    expect(endOf(await does(admin, set("device:cellar", "volume"), 3))).toEqual({
+      ok: false,
+      code: "NOT_FOUND",
+      key: "error.hardware.unknown",
+    });
+  });
+});

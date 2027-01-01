@@ -44,6 +44,9 @@ const inWords = (trait: ThingTrait, value: PlainValue): PlainValue => {
   const digits = DIGITS[trait];
   return typeof value === "number" && digits !== undefined ? Number(value.toFixed(digits)) : value;
 };
+/** What a thing said, as a person reads it: in percent, kelvin and watts, and no finer than they read. */
+export const saidPlain = <Trait extends ThingTrait>(trait: Trait, value: ThingValue<Trait>): PlainValue =>
+  inWords(trait, plainOf(trait, value));
 
 /** What each value is called where a model reads it, by its unit. */
 const FIELDS: Readonly<Record<ThingTrait, string>> = {

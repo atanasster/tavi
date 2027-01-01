@@ -281,6 +281,18 @@ describe("all that a home has", () => {
     expect(group?.capabilities).toEqual([
       { name: "onOff", sort: "set", type: "boolean", element: { cluster: 6, id: 0 }, care: "each", careOff: "free" },
     ]);
+    // What a room's "off" leaves on holds nobody back from turning the room off; by a name of their own it is turned off too.
+    const careOf = (things: readonly HomeThing[]) =>
+      catalogueOf({ home: { rooms: ROOMS, things }, devices: [] }).flatMap(({ is, name, capabilities }) =>
+        is === "group" ? [[name, capabilities[0]?.care, capabilities[0]?.careOff]] : [],
+      );
+    expect(careOf([plug("1", "lamp"), plug("2", "alwaysOn")])).toEqual([[undefined, "free", undefined]]);
+    expect(careOf([plug("1", "alwaysOn"), plug("2", "alwaysOn")])).toEqual([[undefined, "free", undefined]]);
+    const named = (id: string, holds: HomeThing["holds"]): HomeThing => ({ ...plug(id, holds), name: "desk" });
+    expect(careOf([named("1", "lamp"), named("2", "alwaysOn"), plug("3", "lamp")])).toEqual([
+      [undefined, "free", undefined],
+      ["desk", "free", "each"],
+    ]);
   });
 
   it("has what a strip of outlets can be set to once in a group, whichever of the group it is", () => {
@@ -397,13 +409,24 @@ describe("what of it is looked at", () => {
       { action: "see" },
       { action: "look", refs: [] },
       { action: "look", refs: [{ entry: "x", sort: "say", name: "y" }] },
+      { action: "read" },
+      { action: "read", refs: [] },
+      { action: "do", ref: refs()[0] },
+      { action: "do", ref: refs()[0], value: null },
+      { action: "do", refs: [...refs()], value: true },
     ])
       expect(takes(payload), JSON.stringify(payload)).toBe(false);
+    expect(takes({ action: "read", refs: [...refs()] })).toBe(true);
+    for (const value of [true, 40, "pine", { hue: 120, saturation: 80 }])
+      expect(takes({ action: "do", ref: refs()[0], value }), JSON.stringify(value)).toBe(true);
     expect(IPC_COMMANDS).toContain("catalogue");
     expect(UI_BRIDGE_COMMANDS).toContain("catalogue");
     // A member looks, and has what is theirs of it.
     expect(pageAccessLevel("catalogue", { action: "look" })).toBe("member");
-    expect(pageAccessLevel("catalogue", { action: "do" })).toBeUndefined();
+    // What is read and set is held by the request that each asks of.
+    expect(pageAccessLevel("catalogue", { action: "read" })).toBe("member");
+    expect(pageAccessLevel("catalogue", { action: "do" })).toBe("member");
+    expect(pageAccessLevel("catalogue", { action: "call" })).toBeUndefined();
   });
 });
 

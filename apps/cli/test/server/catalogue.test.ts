@@ -1,41 +1,13 @@
-import { MANIFEST_MODEL, MANIFEST_REVISION, MANIFEST_VERSION, canonicalJson, type Catalogue, type ThingsList } from "@tavi/contracts";
-import { sha256Hex } from "@tavi/node-kit";
-import { capture, fakeLamp, fakePlug, fakeThings, temporaryDirectories, waitFor } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import type { Catalogue, ThingsList } from "@tavi/contracts";
+import { capture, fakeLamp, fakePlug, fakeThings, waitFor } from "@tavi/test-support";
+import { describe, expect, it } from "vitest";
 
 import { EXIT } from "../../src/cli/exit.js";
 import { main } from "../../src/main.js";
+import { addShed, homeDirectory, ID, running } from "../support/catalogue-home.js";
 import { householdOf, SAM, withSam } from "../support/household.js";
 
 /** All that a home has, asked of a real owner: a board that says what it is, and lights and plugs by a way in with no radio. */
-
-const directories = temporaryDirectories({ prefix: "tavi-catalogue-" });
-const running: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const stop of running.splice(0).reverse()) await stop();
-  directories.cleanup();
-});
-
-const ID = (n: number): string => `fake:home/${String(n)}`;
-/** A board that measures the air, and has a cluster of its own that no code of Tavi's knows. */
-const SHED = {
-  ...{ manifest: MANIFEST_VERSION, model: MANIFEST_MODEL, revision: MANIFEST_REVISION },
-  device: { model: "shed" },
-  parts: [
-    { id: "air", types: ["TemperatureSensor", "HumiditySensor"] },
-    { id: "mist", title: "Mist", types: ["Own.Aroma"] },
-  ],
-  clusters: [
-    {
-      id: "Aroma",
-      attributes: [
-        { id: "Scent", title: "Scent", type: "enum", values: ["pine", "citrus"], default: "pine", level: "behaviour" },
-        { id: "Strength", title: "Strength", type: "integer", min: 0, max: 10, default: 3, level: "preference" },
-      ],
-      commands: [{ id: "Puff", says: "One puff now.", does: "write" }],
-    },
-  ],
-};
 
 type Asked = { readonly ok: boolean; readonly result?: unknown; readonly error?: unknown };
 const answered = async (asked: Promise<Asked>): Promise<unknown> => {
@@ -47,7 +19,7 @@ const answered = async (asked: Promise<Asked>): Promise<unknown> => {
 describe("the catalogue of a home", () => {
   const home = async () => {
     const fake = fakeThings("fake:home", [fakeLamp(ID(1)), fakeLamp(ID(2)), fakePlug(ID(3)), fakeLamp(ID(4))]);
-    const directory = directories.create();
+    const directory = homeDirectory();
     const mine = await householdOf(directory, running, { prepare: withSam, runtime: { thingProviders: [fake.provider] } });
     const [admin, sam] = [await mine.signIn("Laptop"), await mine.join("Sam")];
     const things = async (payload: object): Promise<unknown> => await answered(mine.bridge.ask("things", payload, admin.caller));
@@ -60,12 +32,7 @@ describe("the catalogue of a home", () => {
       [4, { room: "Bedroom", name: "bedside" }],
     ] as const)
       await things({ action: "change", id: ID(id), ...more });
-    const { devices } = mine.owner.handle.runtime;
-    const described = canonicalJson(SHED);
-    await devices.add("shed", "Shed", "operator");
-    await devices.describe("shed", null, described);
-    await devices.approve("shed", null, sha256Hex(described));
-    await devices.place("shed", "Kitchen");
+    await addShed(mine.owner.handle.runtime.devices);
     const look = async (as: typeof admin, more: object = {}): Promise<Catalogue["entries"]> =>
       ((await answered(mine.bridge.ask("catalogue", { action: "look", ...more }, as.caller))) as Catalogue).entries;
     const types = async (...argv: string[]) => {

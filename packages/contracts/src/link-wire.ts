@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { callResult, CallRefSchema, u32 } from "./device-calls.js";
-import { fromScale, toScale, type ClusterField, type ClusterValue } from "./clusters.js";
+import { CLUSTERS, fromScale, isClusterName, toScale, type ClusterField, type ClusterValue } from "./clusters.js";
 import type { DeviceDescription, DeviceSense } from "./device-description.js";
 import { AcceptMessageSchema, CancelMessageSchema, ProgressMessageSchema } from "./device-messages.js";
 import { settingApplied } from "./device-settings.js";
@@ -283,7 +283,19 @@ const HEALTH = {
   "PowerSource.BatVoltage": "batteryMv",
   "PowerSource.BatChargeState": "charging",
 } as const;
-const CHARGING = { yes: "IsCharging", no: "IsNotCharging" } as const;
+/** How the standard says whether a battery charges: the door keeps that, and not whether it is full. */
+export const CHARGING = { yes: "IsCharging", no: "IsNotCharging" } as const;
+const HEALTH_AT = /* @__PURE__ */ new Map(
+  Object.entries(HEALTH).flatMap(([name, figure]) => {
+    const [cluster = "", attribute = ""] = name.split(".");
+    const of = isClusterName(cluster) ? CLUSTERS[cluster] : undefined;
+    const at = of?.attributes?.[attribute];
+    return of === undefined || at === undefined ? [] : [[`${String(of.id)}/${String(at.id)}`, figure] as const];
+  }),
+);
+/** Which figure of a board's health an attribute is, by its cluster's number and its own: for what goes by a description and has no manifest. */
+export const healthFigureAt = (cluster: number, attribute: number): (typeof HEALTH)[keyof typeof HEALTH] | undefined =>
+  HEALTH_AT.get(`${String(cluster)}/${String(attribute)}`);
 /** A figure of a board's health, of what its attribute says. */
 function figureOf(name: keyof typeof HEALTH, form: ClusterValue, sent: unknown): unknown {
   const value = unwired(form, sent);

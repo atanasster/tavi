@@ -46,6 +46,10 @@ change behaviour or stored data.
   to say, with what each can be read for, set to and told to do, and its type, unit and bounds with `--format json`
   ([All of it as one list](docs/HOME.md#all-of-it-as-one-list)). A page asks the same with the `catalogue` request. A device of a
   kind no code was written for is in it like any other.
+- **One outlet of a strip is switched alone**: `tavi home off strip --part 2`. Without `--part`, every outlet is switched, as before.
+- **A page reads and sets anything in the home with one request.** `catalogue` gives each capability as a control of one of
+  eight kinds, chosen from the form of its value alone, says how each is now (`read`) and sets one (`do`). It tells and does
+  for whoever asks what the home's own pages do, and a refusal is the same one ([IPC.md](docs/IPC.md)).
 - **Lights, plugs and switches of any maker**, those that speak Matter, by the rooms and names of your home, with no maker's account:
   `tavi home add` with the code on the thing, then "turn the living room lights off" in a chat, or `tavi home off --room`. Sensors and
   buttons that speak it are added the same way. Tavi runs the server for them itself, and its keys are in `tavi backup`

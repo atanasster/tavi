@@ -104,7 +104,50 @@ describe("which things somebody means", () => {
     for (const value of [0, "0", "0%"]) expect(told({ room: "lounge", trait: "level", value })).toHaveLength(3);
   });
 
+  it("sets one part alone where it is named, and every part that can where none is", () => {
+    const strip = thing("9", {
+      kind: "plug",
+      room: "Kitchen",
+      name: "strip",
+      has: [
+        { is: "onOff", part: "1" },
+        { is: "onOff", part: "2" },
+        { is: "power", part: "2" },
+      ],
+    });
+    const parts = (asked: Partial<ThingsAsked>) => {
+      const found = thingsMeant({ ...HOME, things: [strip] }, NOTHING as never, { trait: "onOff", value: false, ...asked }, undefined);
+      return "wrong" in found ? found.wrong : found.changes.map(({ part }) => part);
+    };
+    expect(parts({ id: strip.id })).toEqual(["1", "2"]);
+    expect(parts({ id: strip.id, part: "2" })).toEqual(["2"]);
+    expect(parts({ thing: "strip", part: "1" })).toEqual(["1"]);
+    expect(parts({ id: strip.id, part: "3" })).toContain("it has no onOff");
+  });
+
   const one = (trait: SetTrait, value: unknown, things = NOTHING) => told({ thing: "floor lamp", trait, value }, undefined, things);
+  it("takes a kind that was said among those of one name, and asks which where none was", () => {
+    const desk = (id: string, more: Partial<HomeThing> = {}) => thing(id, { name: "desk", room: "Office", ...more });
+    const home: Home = {
+      rooms: [{ id: "r1", name: "Office" }],
+      things: [desk("d1"), desk("d2"), desk("d3", { kind: "plug", has: [{ is: "onOff" }] })],
+    };
+    const ids = (asked: Partial<ThingsAsked>) => {
+      const found = thingsMeant(
+        home,
+        NOTHING as never,
+        { trait: "onOff", value: true, thing: "desk", room: "Office", ...asked },
+        undefined,
+      );
+      return "wrong" in found ? found.wrong : found.changes.map(({ id }) => id);
+    };
+    expect(ids({ kind: "light" })).toEqual(["fake:home/d1", "fake:home/d2"]);
+    expect(ids({ kind: "plug" })).toEqual(["fake:home/d3"]);
+    expect(ids({})).toContain('may be called "desk"');
+    // A kind that nothing of that name is chooses nothing.
+    expect(ids({ kind: "sensor" })).toContain('may be called "desk"');
+  });
+
   it("reads a value as people say it", () => {
     expect(one("onOff", "off")).toEqual([["1", "onOff", false]]);
     expect(one("level", 100)).toEqual([["1", "level", 254]]);
