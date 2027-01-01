@@ -339,9 +339,9 @@ it("creates a schedule several times a day on chosen days, once, or yearly, in t
   expect(sent.at(-1)).not.toHaveProperty("at");
   await click(page, "Use your zone (Europe/Sofia)");
   await act(async () => page.querySelector<HTMLInputElement>('.cadence input[type="radio"][value="once"]')!.click());
-  await set(page.querySelector<HTMLInputElement>('.cadence input[type="date"][required]'), "2027-03-04");
+  await set(page.querySelector<HTMLInputElement>('.cadence input[type="date"][required]'), "2099-03-04");
   await click(page, "Save schedule");
-  expect(sent.at(-1)).toMatchObject({ times: ["07:00", "19:30"], timezone: "Europe/Sofia", once: "2027-03-04" });
+  expect(sent.at(-1)).toMatchObject({ times: ["07:00", "19:30"], timezone: "Europe/Sofia", once: "2099-03-04" });
   expect(sent.at(-1)).not.toHaveProperty("days");
 });
 /** Schedule over an owner whose only recurring work is plain schedules: `rows` for `schedules list`, `answer` for any other action. */
