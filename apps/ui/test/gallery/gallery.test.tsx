@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Gallery } from "../../src/gallery/Gallery.js";
 import { MADE_UP_HOME, madeUpRequest } from "../../src/gallery/made-up-home.js";
+import { settle } from "../support/dom.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -142,7 +143,7 @@ describe("the gallery's page", () => {
   });
   const settled = async (): Promise<void> => {
     // A card reads a moment after it is drawn, and the answers come one after another.
-    for (let turn = 0; turn < 8; turn += 1) await act(async () => await new Promise((resolve) => setTimeout(resolve, 0)));
+    for (let turn = 0; turn < 8; turn += 1) await settle();
   };
 
   it("draws every card with the chat's own code, and asks no owner", async () => {

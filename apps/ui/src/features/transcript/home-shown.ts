@@ -253,5 +253,3 @@ export function createHomeShown(
     },
   };
 }
-
-export { HomeShownContext } from "./home-shown-context.js";

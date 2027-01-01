@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 
-import { createHomeShown, HomeShownContext } from "../features/transcript/home-shown.js";
+import { HomeShownContext } from "../features/transcript/home-shown-context.js";
+import { createHomeShown } from "../features/transcript/home-shown.js";
 import { ShownHome } from "../features/transcript/ShownHome.js";
 import { madeUpRequest, type MadeUpHome, type MadeUpSection } from "./made-up-home.js";
 
