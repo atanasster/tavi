@@ -131,6 +131,16 @@ export function entryOfLine<Entry extends CatalogueEntry>(entries: readonly Entr
     ({ is, members }) => is === "group" && members?.length === ids.length && members.every((id) => ids.includes(id)) === true,
   );
 }
+
+/**
+ * The entries of the things `ids` that are one line of a list: the one that the home has for them, or each thing's own where
+ * it has no one entry for them, as for several of one name that stand in no room.
+ */
+export function entriesOfLine<Entry extends CatalogueEntry>(entries: readonly Entry[], ids: readonly string[]): readonly Entry[] {
+  const own = entryOfLine(entries, ids);
+  return own === undefined ? ids.flatMap((id) => entryOfLine(entries, [id]) ?? []) : [own];
+}
+
 /** Those of a kind in a room as one, where the room has several: what "all lights" switches. */
 export const entryOfRoom = <Entry extends CatalogueEntry>(entries: readonly Entry[], room: string, kind: ThingKind): Entry | undefined =>
   entries.find((one) => one.is === "group" && one.name === undefined && one.room === room && one.types.includes(kind));
@@ -153,8 +163,7 @@ export interface LineView {
  */
 export function viewsOfLine(entries: readonly LookedEntry[], ids: readonly string[], name?: string): readonly LineView[] {
   const own = entryOfLine(entries, ids);
-  const theirs = own === undefined ? ids.flatMap((id) => entryOfLine(entries, [id]) ?? []) : [own];
-  const views = theirs.flatMap(({ views: all }) => all.filter(({ ref }) => name === undefined || ref.name === name));
+  const views = entriesOfLine(entries, ids).flatMap(({ views: all }) => all.filter(({ ref }) => name === undefined || ref.name === name));
   return views.map((view) => {
     const alike = views.filter(({ ref }) => ref.name === view.ref.name && ref.sort === view.ref.sort);
     if (alike.length < 2) return { view };

@@ -28,14 +28,14 @@ const ANOTHER = "\u0000another";
 /** A yes or no. Where whoever looks may set it one way alone, it stands still while the next press would be the other. */
 export function ToggleControl(props: ControlProps) {
   const locale = useLocale();
-  const { view, now, set, help, isOut = false, name, state, more } = props;
+  const { view, now, set, help, isOut = false, name } = props;
   const setting = useSetting(now?.value === true, set);
   const refused = isRefused(view, !setting.value);
   return (
     <SwitchRow
       label={titleOf(props, locale)}
       {...helpOf(help, refused ? whyNotWords(view) : undefined, pressLine(props, setting))}
-      {...definedOnly({ name, state, more })}
+      {...definedOnly({ name })}
       setting={setting}
       isOut={isOut || refused}
     />

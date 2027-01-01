@@ -36,7 +36,7 @@ async function member(given: Parameters<typeof thingsOwner>[0]) {
 }
 
 describe("the lights and plugs at home, for a member", () => {
-  it("are switched and dimmed, with nothing to add, name or take out", async () => {
+  it("are switched and set, with nothing to add, name or take out", async () => {
     const { dialog, reads, state, switchOf, view } = await member({
       things: [thing("fake:1", { name: "Lamp", room: "Kitchen" }), plug("fake:2", { name: "Screen", room: "Kitchen", holds: "screen" })],
     });
@@ -45,13 +45,31 @@ describe("the lights and plugs at home, for a member", () => {
     // What only an admin may ask is not asked.
     expect(new Set(reads)).toEqual(new Set(["things list", "catalogue look", "catalogue read", "catalogue do"]));
     expect(view.textContent).not.toContain("Add");
-    // One that cannot be dimmed has nothing more to it.
+    // One that is only switched has nothing more to it.
     const more = [...view.querySelectorAll<HTMLElement>('button[aria-haspopup="menu"]')];
     expect(more).toHaveLength(1);
     await clickSettled(more[0]);
     await clickSettled(document.querySelector<HTMLElement>('[role="menuitem"]'));
     expect([...dialog().querySelectorAll("input")].map(({ type }) => type)).toEqual(["range"]);
     expect(dialog().textContent).not.toContain("Take it out");
+  });
+
+  it("open where the card has more to set than the list draws, whatever that is", async () => {
+    const on = { part: "1", trait: "onOff", value: true } as const;
+    const { view } = await member({
+      things: [
+        thing("fake:1", {
+          name: "White",
+          room: "Kitchen",
+          has: [on, { part: "1", trait: "colorTemp", value: 3000, kelvin: [2700, 6500] }],
+        }),
+        // How bright it is, nobody has said yet: its slider is on the card all the same.
+        thing("fake:2", { name: "Unsaid", room: "Kitchen", has: [on, { part: "1", trait: "level" }] }),
+        thing("fake:3", { name: "Switched", room: "Kitchen", has: [on] }),
+      ],
+    });
+    const menus = [...view.querySelectorAll('button[aria-haspopup="menu"]')].map((menu) => menu.getAttribute("aria-label"));
+    expect(menus).toEqual(["More for White", "More for Unsaid"]);
   });
 
   it("say which of them only an admin switches, each way by itself", async () => {

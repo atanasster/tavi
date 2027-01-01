@@ -219,7 +219,6 @@ export const things = {
   "things.list.sending": "Telling it…",
   "things.list.several": { one: "{count} together", other: "{count} together" },
   "things.list.allLights": "All lights",
-  "things.list.brightness": "Brightness",
   "things.list.blink": "Blink it",
   "things.list.blinks": "It blinks now",
   "things.list.replace": "Replace it with a new one",

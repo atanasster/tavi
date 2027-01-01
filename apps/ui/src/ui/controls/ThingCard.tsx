@@ -12,6 +12,7 @@ import {
   type LookedEntry,
   type ShownDay,
 } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
 import { Fragment, useId, type ReactNode } from "react";
 
 import { useSetting } from "../../hooks/use-setting.js";
@@ -76,6 +77,7 @@ function Head({
   status,
   isTelling = false,
   linesId,
+  end,
   children,
 }: {
   readonly id: string;
@@ -88,6 +90,8 @@ function Head({
   /** A press at its switch is on its way: the switch shows what was chosen, dimmed. */
   readonly isTelling?: boolean;
   readonly linesId?: string;
+  /** What stands last in it, after the switch. */
+  readonly end?: ReactNode;
   readonly children?: ReactNode;
 }) {
   return (
@@ -101,6 +105,7 @@ function Head({
         <span className="home-card-how">
           {state === undefined ? null : <span className="home-card-state">{state}</span>}
           {children}
+          {end}
         </span>
       </div>
       {linesId === undefined ? null : (
@@ -133,6 +138,7 @@ function SwitchedHead({
   readonly title: string;
   readonly room: string | undefined;
   readonly state: string | undefined;
+  readonly end?: ReactNode;
   readonly row: CardRow;
   /** What the switch is called, with whose it is. */
   readonly name: string;
@@ -162,6 +168,8 @@ function SwitchedHead({
         on={setting.value}
         label={name}
         describedBy={linesId}
+        // That it does not answer is said in the head's words, which are tied to nothing: the switch says it too.
+        hint={isOut ? head.state : undefined}
         disabled={isOut || isHeld}
         onToggle={() => setting.set(!setting.value)}
       />
@@ -169,8 +177,108 @@ function SwitchedHead({
   );
 }
 
+/** What an entry is called on its card. */
+const titleOf = (entry: LookedEntry): string => entry.label ?? entryTitle(translateCore, entry) ?? entry.id;
+
+/** What one of a card's controls is called: several of one name, as the outlets of a strip, each say which of them it is. */
+function labelOf(rows: readonly CardRow[], { key, view }: CardRow, locale: Locale): string {
+  const alike = rows.filter((one) => one.view.ref.name === view.ref.name && one.view.ref.sort === view.ref.sort);
+  const which = alike.length < 2 ? "" : (view.ref.part ?? String(alike.findIndex((one) => one.key === key) + 1));
+  return `${view.label ?? controlTitle(translateCore, locale, view)} ${which}`.trim();
+}
+
+/** How a thing does not answer, and the owner's words for that where it gave them. */
+interface Out {
+  readonly state: Exclude<NonNullable<ControlNow["state"]>, "there">;
+  readonly reach?: string | undefined;
+}
+
+/** That a thing does not answer, from the control of it that says whether it does. */
+const outOf = (rows: readonly CardRow[]): Out | undefined => {
+  const told = rows.find(({ now }) => now?.state !== undefined)?.now;
+  return told?.state === undefined || told.state === "there" ? undefined : { state: told.state, reach: told.reach };
+};
+
+/** Its main switch, which stands in the head. One that is not told of is a row like any other. */
+const leadOf = (rows: readonly CardRow[]): CardRow | undefined =>
+  rows.find(({ view, now }) => view.head === "switch" && drawnAs(view, now) !== "untold");
+
+/**
+ * Of a setting that was chosen and that its device has not said is in force: what is in force and what was chosen, in
+ * the owner's one sentence, with why it is not set here, which the control would have said.
+ */
+const chosenOf = (view: ControlView, now: ControlNow | undefined, locale: Locale): string | undefined => {
+  if (now?.wanted === undefined) return undefined;
+  return [noteOf({ view, now }, locale), whyNotWords(view)].filter((words) => words !== undefined).join(" ");
+};
+
+/**
+ * The head of a thing's card: what it is called, how it is in a few words, and its main switch with what a press at it
+ * came to. A card begins with it, and a list of things draws each of them as this alone, so that a thing is one picture
+ * wherever it stands.
+ */
+export function ThingHead({
+  id,
+  entry,
+  title = titleOf(entry),
+  rows,
+  set,
+  switchName,
+  showsRoom = true,
+  also,
+  children,
+}: {
+  /** The id of its name, which names whatever holds it. */
+  readonly id: string;
+  readonly entry: LookedEntry;
+  /** What it is called here, where that is not what the home calls its entry: a list calls a thing as its line does. */
+  readonly title?: string | undefined;
+  /** Those of its controls that a head says: its main switch and how much it is on, and any that says whether it answers. */
+  readonly rows: readonly CardRow[];
+  readonly set: (ref: CapabilityRef, value: CapabilityValue) => Promise<Outcome<unknown>>;
+  /** What its switch is called where that is not the card's name for it: a list calls each switch by its thing. */
+  readonly switchName?: string;
+  /** Not where its room is said over it, as over the things of one room. */
+  readonly showsRoom?: boolean;
+  /** What else is said of how it is, after the state's words: what it draws now. */
+  readonly also?: string | undefined;
+  /** What stands last in the head, after the switch: a list's way to all else of the thing. */
+  readonly children?: ReactNode;
+}) {
+  const locale = useLocale();
+  const out = outOf(rows);
+  const lead = leadOf(rows);
+  const isPressed = lead !== undefined && drawnAs(lead.view, lead.now) === "toggle";
+  const whyNot = lead === undefined ? undefined : whyNotWords(lead.view);
+  const amount = rows.find(({ view, now }) => view.head === "amount" && now?.untold === undefined && now?.wanted === undefined);
+  const stateOf = (): string | undefined => {
+    if (out !== undefined) return out.reach ?? translateCore(`things.reach.${out.state}`);
+    // What was chosen stands in the switch, and the line under the head says what is in force.
+    const said = lead === undefined || lead.now?.wanted !== undefined ? undefined : saidOf(lead, locale);
+    const much = said !== undefined && lead?.now?.value === true && amount !== undefined ? saidOf(amount, locale) : undefined;
+    const words = [...(said === undefined ? [] : [headWords(locale, said)]), ...[much, also].filter((one) => one !== undefined)];
+    return words.length === 0 ? undefined : words.join(" · ");
+  };
+  const head = { id, title, room: showsRoom && entry.name !== undefined ? entry.room : undefined, state: stateOf(), end: children };
+  if (lead !== undefined && isPressed)
+    return (
+      <SwitchedHead
+        {...head}
+        row={lead}
+        name={switchName ?? `${title}: ${labelOf(rows, lead, locale)}`}
+        note={chosenOf(lead.view, lead.now, locale)}
+        isOut={out !== undefined}
+        set={set}
+      />
+    );
+  // Not theirs to press: how it is stands in words, with who may.
+  if (lead !== undefined) return <Head {...head} linesId={`${id}-lines`} lines={whyNot === undefined ? [] : [{ words: whyNot }]} />;
+  return <Head {...head} />;
+}
+
 export function ThingCard({
   entry,
+  title = titleOf(entry),
   rows,
   set,
   read,
@@ -178,6 +286,8 @@ export function ThingCard({
   way,
 }: {
   readonly entry: LookedEntry;
+  /** What it is called here, where that is not what the home calls its entry. */
+  readonly title?: string | undefined;
   readonly rows: readonly CardRow[];
   /** Sets one as a person does at a control, and says what is wrong where it was not done. */
   readonly set: (ref: CapabilityRef, value: CapabilityValue) => Promise<Outcome<unknown>>;
@@ -189,49 +299,22 @@ export function ThingCard({
 }) {
   const locale = useLocale();
   const id = useId();
-  const title = entry.label ?? entryTitle(translateCore, entry) ?? entry.id;
-  const out = rows.find(({ now }) => now?.state !== undefined)?.now;
-  const isOut = out?.state !== undefined && out.state !== "there";
-  /**
-   * Of a setting that was chosen and that its device has not said is in force: what is in force and what was chosen, in
-   * the owner's one sentence, with why it is not set here, which the control would have said.
-   */
-  const chosenOf = (view: ControlView, now: ControlNow | undefined): string | undefined => {
-    if (now?.wanted === undefined) return undefined;
-    return [noteOf({ view, now }, locale), whyNotWords(view)].filter((words) => words !== undefined).join(" ");
-  };
-  const labelOf = ({ key, view }: CardRow): string => {
-    // Several of one name, as the outlets of a strip, each say which of them it is.
-    const alike = rows.filter((one) => one.view.ref.name === view.ref.name && one.view.ref.sort === view.ref.sort);
-    const which = alike.length < 2 ? "" : (view.ref.part ?? String(alike.findIndex((one) => one.key === key) + 1));
-    return `${view.label ?? controlTitle(translateCore, locale, view)} ${which}`.trim();
-  };
+  const out = outOf(rows);
+  const isOut = out !== undefined;
 
   /** A control's last day, or why it is not drawn, where the answer told of its past. */
   const dayOf = (row: CardRow): ReactNode => (
     <>
-      {row.day === undefined ? null : <DayChart day={row.day} view={row.view} label={`${title}: ${labelOf(row)}`} timeZone={timeZone} />}
+      {row.day === undefined ? null : (
+        <DayChart day={row.day} view={row.view} label={`${title}: ${labelOf(rows, row, locale)}`} timeZone={timeZone} />
+      )}
       {row.dayError === undefined ? null : (
         <p className="day-unread meta-base">{translateCore("control.day.unread", { why: row.dayError })}</p>
       )}
     </>
   );
 
-  // Its main switch stands in the head, and how it is in words beside it. One that is not told of is a row like any other.
-  const lead = rows.find(({ view, now }) => view.head === "switch" && drawnAs(view, now) !== "untold");
-  const isPressed = lead !== undefined && drawnAs(lead.view, lead.now) === "toggle";
-  const whyNot = lead === undefined ? undefined : whyNotWords(lead.view);
-  const amount = rows.find(({ view, now }) => view.head === "amount" && now?.untold === undefined && now?.wanted === undefined);
-  const stateOf = (): string | undefined => {
-    if (isOut) return out.reach ?? translateCore(`things.reach.${out.state ?? "unknown"}`);
-    // What was chosen stands in the switch, and the line under the head says what is in force.
-    if (lead === undefined || lead.now?.wanted !== undefined) return undefined;
-    const said = saidOf(lead, locale);
-    if (said === undefined) return undefined;
-    const much = lead.now?.value === true && amount !== undefined ? saidOf(amount, locale) : undefined;
-    return [headWords(locale, said), ...(much === undefined ? [] : [much])].join(" · ");
-  };
-  const head = { id, title, room: entry.name === undefined ? undefined : entry.room, state: stateOf() };
+  const lead = leadOf(rows);
   const body = rows.filter((row) => row !== lead);
 
   // One out of reach was last heard when the newest of what it said was.
@@ -257,35 +340,21 @@ export function ThingCard({
   const classes = ["home-card", ...(isOut ? ["home-card-out"] : []), ...(read.isUnread ? ["home-card-unread"] : [])].join(" ");
   return (
     <div className={classes} role="group" aria-labelledby={id}>
-      {lead !== undefined && isPressed ? (
-        <SwitchedHead
-          {...head}
-          row={lead}
-          name={`${title}: ${labelOf(lead)}`}
-          note={chosenOf(lead.view, lead.now)}
-          isOut={isOut}
-          set={set}
-        />
-      ) : lead !== undefined ? (
-        // Not theirs to press: how it is stands in words, with who may.
-        <Head {...head} linesId={`${id}-lines`} lines={whyNot === undefined ? [] : [{ words: whyNot }]} />
-      ) : (
-        <Head {...head} />
-      )}
+      <ThingHead id={id} entry={entry} title={title} rows={rows} set={set} />
       {body.length === 0 && lead?.day === undefined && lead?.dayError === undefined ? null : (
         <div className="home-card-rows">
           {/* The main switch stands in the head; its last day, where the answer told of it, is the first thing under it. */}
           {lead === undefined ? null : dayOf(lead)}
           {body.map((row) => {
             const { key, view, now, did } = row;
-            const label = labelOf(row);
+            const label = labelOf(rows, row, locale);
             return (
               <Fragment key={key}>
                 <Control
                   view={view}
                   // What was chosen stands in the control, as on every other page: the home has it, whatever the device made of it.
                   now={chosenNow(now)}
-                  help={chosenOf(view, now)}
+                  help={chosenOf(view, now, locale)}
                   did={did}
                   set={async (value) => await set(view.ref, value)}
                   label={label}

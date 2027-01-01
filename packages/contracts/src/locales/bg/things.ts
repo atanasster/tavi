@@ -217,7 +217,6 @@ export const things = {
   "things.list.sending": "Предава се…",
   "things.list.several": { one: "{count} заедно", other: "{count} заедно" },
   "things.list.allLights": "Всички лампи",
-  "things.list.brightness": "Яркост",
   "things.list.blink": "Да мигне",
   "things.list.blinks": "Сега мига",
   "things.list.replace": "Замени го с ново",

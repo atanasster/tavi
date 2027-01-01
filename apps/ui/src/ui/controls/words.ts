@@ -13,7 +13,6 @@ import { createElement, type ReactNode } from "react";
 
 import { translateCore } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
-import type { MenuItem } from "../Menu.js";
 
 /** What every control of a home is given: what it is, how it is now, and what sets it. Its kind decides how it is drawn. */
 export interface ControlProps {
@@ -28,10 +27,8 @@ export interface ControlProps {
   readonly help?: string | undefined;
   /** Its thing cannot be reached now: it is shown, and not set. */
   readonly isOut?: boolean | undefined;
-  /** Of a switch: what its press is called, what else there is to know before it, and what else there is to do. */
+  /** Of a switch: what its press is called. */
   readonly name?: string | undefined;
-  readonly state?: ReactNode;
-  readonly more?: readonly MenuItem[] | undefined;
   /** What stands in the line under it while a change is on its way to a thing that takes a moment to answer. */
   readonly sending?: string | undefined;
   /** What a press here did, in a line of its own under what else is said of it. */

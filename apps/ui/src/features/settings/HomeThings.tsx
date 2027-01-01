@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   controlTitle,
+  entriesOfLine,
   entryOfRoom,
   isListToCheck,
   isMetered,
   isRefused,
   lineNow,
+  refKey,
   thingLines,
   thingsByRoom,
   titleOfThing,
@@ -20,7 +22,9 @@ import {
 
 import { translateCore, useLocale, useT } from "../../lib/i18n.js";
 import { Control } from "../../ui/controls/Control.js";
-import { whyNotWords } from "../../ui/controls/words.js";
+import { ThingHead } from "../../ui/controls/ThingCard.js";
+import { Icon } from "../../ui/Icon.js";
+import { Menu } from "../../ui/Menu.js";
 import { LoadState, Notice } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow } from "../../ui/SettingRow.js";
@@ -28,6 +32,7 @@ import { lazyModule } from "../../ui/lazy-module.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
 import { useAdmin, usePerson } from "../shell/Workspace.js";
 import { HomePower } from "./HomePower.js";
+import { cardRows } from "./ThingCards.js";
 import type { HomeControls } from "./use-home-controls.js";
 import { useThings } from "./use-things.js";
 
@@ -245,6 +250,8 @@ function RoomLights({
 }
 
 function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readonly controls: HomeControls; readonly onOpen: () => void }) {
+  const t = useT();
+  const id = useId();
   const locale = useLocale();
   const admin = useAdmin();
   const { first, all } = line;
@@ -254,22 +261,29 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
   const level = levels[0]?.view;
   const title = titleOfThing(first, translateCore);
   const isThere = all.some(({ state }) => state === "there");
-  const about = isThere
-    ? [
-        ...(toggle === undefined ? [] : [translateCore(isOn ? "things.list.on" : "things.list.off")]),
-        ...(first.kind === "sensor" ? [translateCore("things.kind.sensor")] : []),
-        ...(isOn && level !== undefined && brightness !== undefined ? [valueWords(translateCore, locale, level, brightness)] : []),
-        ...(all.length > 1 ? [translateCore("things.list.several", { count: all.length })] : []),
-      ].join(" · ")
-    : translateCore(first.state === "there" ? "things.state.away" : `things.state.${first.state}`);
-  // A member dims what they switch, and all else there is to one is an admin's.
+  const several = all.length > 1 ? [translateCore("things.list.several", { count: all.length })] : [];
+  const entries = entriesOfLine(
+    controls.entries,
+    all.map(({ id }) => id),
+  );
+  // A member sets what they switch, and all else there is to one is an admin's: opened, theirs is its card alone, which is
+  // worth opening where it has something that is set and that the list does not draw.
   const isAdmins = toggle !== undefined && isRefused(toggle, !isOn);
-  const more =
-    !admin && (isAdmins || brightness === undefined)
-      ? []
-      : [{ label: translateCore("things.list.open", { name: title }), onSelect: onOpen }];
+  const listed = new Set(switches.map(({ view }) => refKey(view.ref)));
+  const hasMore = entries.some(({ views }) => views.some(({ ref }) => ref.sort === "set" && !listed.has(refKey(ref))));
+  const more = !admin && (isAdmins || !hasMore) ? [] : [{ label: translateCore("things.list.open", { name: title }), onSelect: onOpen }];
   const state = watts === undefined ? undefined : wattsSaid(watts, locale);
-  if (toggle === undefined || switches.length > 1) {
+  // One thing with one switch is the head of its card, as a chat draws it: opened, it is the whole card.
+  const entry = toggle === undefined || switches.length > 1 ? undefined : entries.find(({ id }) => id === toggle.ref.entry);
+  if (entry === undefined) {
+    const about = isThere
+      ? [
+          ...(toggle === undefined ? [] : [translateCore(isOn ? "things.list.on" : "things.list.off")]),
+          ...(first.kind === "sensor" ? [translateCore("things.kind.sensor")] : []),
+          ...(isOn && level !== undefined && brightness !== undefined ? [valueWords(translateCore, locale, level, brightness)] : []),
+          ...several,
+        ].join(" · ")
+      : translateCore(first.state === "there" ? "things.state.away" : `things.state.${first.state}`);
     return (
       <>
         <ActionRow label={title} help={about} deeds={[]} more={more} {...(state === undefined ? {} : { state })} />
@@ -288,17 +302,30 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
       </>
     );
   }
+  // After how it is: what it draws, and how many they are where several are one.
+  const also = [...(state === undefined ? [] : [state]), ...several];
+  const rows = cardRows(
+    controls,
+    entry.views.filter(({ head }) => head !== undefined),
+  );
   return (
-    <Control
-      view={toggle}
-      now={controls.now(toggle.ref)}
-      set={async (value) => await controls.set(toggle.ref, value)}
-      label={title}
-      help={isAdmins ? `${about} · ${whyNotWords(toggle) ?? ""}` : about}
-      isOut={!isThere}
-      more={more}
-      sending={translateCore("things.list.sending")}
-      {...(state === undefined ? {} : { state })}
-    />
+    <div className="home-card home-card-listed" role="group" aria-labelledby={id}>
+      <ThingHead
+        id={id}
+        entry={entry}
+        title={title}
+        rows={rows}
+        set={controls.set}
+        switchName={title}
+        showsRoom={false}
+        also={also.length === 0 ? undefined : also.join(" · ")}
+      >
+        {more.length === 0 ? null : (
+          <Menu label={t("ui.setting.moreFor", { name: title })} items={more}>
+            <Icon name="ellipsis" />
+          </Menu>
+        )}
+      </ThingHead>
+    </div>
   );
 }

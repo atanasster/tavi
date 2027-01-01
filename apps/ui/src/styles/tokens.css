@@ -157,6 +157,8 @@
      still reads as one thing, and the one column that every value of it stands in, so that two sliders begin at one place. */
   --width-home-card-min: 18rem;
   --width-home-card-max: 26rem;
+  /* How far a card's words stand from its sides. */
+  --space-home-card-inline: var(--space-3);
   --width-home-value: 4.5rem;
   --size-avatar-xs: 22px;
   --size-avatar-sm: 24px;

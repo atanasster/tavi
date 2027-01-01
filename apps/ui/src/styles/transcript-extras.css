@@ -161,6 +161,54 @@ div.chat-notice-summary {
   background: hsl(var(--card));
 }
 
+/* Among the rows of a settings page a card's words begin where a row's do. */
+.home-card-listed,
+.thing-cards > .home-card {
+  --space-home-card-inline: var(--space-4);
+
+  max-width: none;
+}
+
+/* A thing in a list of things is its card's head alone, a row of the list: the list has the frame. */
+.home-card-listed {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* The list's line between two rows, which the card's own frame would have taken. */
+.setting-rows > .home-card-listed:not(:first-child) {
+  border-top: var(--border-width) solid var(--line-soft);
+}
+
+/* A thing opened from the list: its card, or the cards of several that are one line, as wide as the rows under them. */
+.thing-cards {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
+}
+
+/* Among the rows of a list a head's name is a row's name. */
+.home-card-listed .home-card-name {
+  font-size: var(--text-md);
+}
+
+/* In a list the state says more than in a chat, what the thing draws and how many it is: it wraps before the switch
+   leaves the row. */
+.home-card-listed .home-card-how {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.home-card-listed .home-card-state {
+  white-space: normal;
+  text-align: end;
+}
+
+.home-card-listed > .home-card-head {
+  min-height: var(--size-setting-row);
+}
+
 /* The head, one line: what it is called, how it is in a few words, its main switch. */
 .home-card-head {
   display: flex;
@@ -168,7 +216,7 @@ div.chat-notice-summary {
   align-items: center;
   gap: 0 var(--space-3);
   min-height: var(--size-touch);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-home-card-inline);
 }
 
 .home-card-name {
@@ -212,7 +260,7 @@ div.chat-notice-summary {
 
 /* What is said of the main switch, under the head: who may press it, what a press did, why it was not done. */
 .home-card-lines {
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-home-card-inline);
 }
 
 /*
@@ -243,7 +291,7 @@ div.chat-notice-summary {
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr) var(--width-home-value);
   column-gap: var(--space-3);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-home-card-inline);
   border-top: var(--border-width) solid var(--line-soft);
 }
 
@@ -356,7 +404,7 @@ div.chat-notice-summary {
   gap: var(--space-1) var(--space-3);
   min-height: var(--control-height-sm);
   margin: 0;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-home-card-inline);
   border-top: var(--border-width) solid var(--line-soft);
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;

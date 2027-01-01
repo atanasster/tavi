@@ -5,6 +5,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HomeThings } from "../../../src/features/settings/HomeThings.js";
+import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import { LightsStep } from "../../../src/features/welcome/WelcomeLightsStep.js";
 import { button, clickSettled, fill, mountSettled, pageOf, settle, unmountAll } from "../../support/dom.js";
 import { pick } from "../../pick.js";
@@ -30,11 +31,13 @@ const pass = async (seconds = 1): Promise<void> => {
   }
 };
 
-async function page(given: Parameters<typeof thingsOwner>[0] = {}) {
+type Client = ReturnType<typeof thingsOwner>["client"];
+
+async function page(given: Parameters<typeof thingsOwner>[0] = {}, between: (client: Client) => Client = (client) => client) {
   const { client, state } = thingsOwner(given);
   const said: string[] = [];
   const view = await mountSettled(
-    <InWorkspace client={client}>
+    <InWorkspace client={between(client)}>
       <HomeThings say={(note) => said.push(note)} />
     </InWorkspace>,
   );
@@ -484,6 +487,8 @@ describe("where it can go wrong", () => {
       { action: "change", id: "c", name: "Ceiling light", room: "Kitchen", together: true },
     ]);
     await one.inDialog("Done");
+    // They are listed by the name that they were given, whatever the home calls all of a room's lights.
+    expect([...one.view.querySelectorAll(".home-card-listed .home-card-name")].map((name) => name.textContent)).toEqual(["Ceiling light"]);
     await clickSettled(one.switchOf("Ceiling light"));
     // They are all the lights that the kitchen has: its lights are told.
     expect(one.state.asked.at(-1)).toEqual({ action: "set", room: "Kitchen", kind: "light", trait: "onOff", value: true });
@@ -528,7 +533,8 @@ describe("the rooms, with their switches", () => {
     const text = one.view.textContent ?? "";
     expect(text).toContain("On · 60%");
     expect(text).toContain("1,235\u00a0W");
-    expect(text).toContain("Does not answer. Is it switched off at the wall?");
+    // One that does not answer says so in the few words of a head, and its switch stands still.
+    expect(text).toContain("Cannot be reached");
     expect((one.switchOf("Porch") as HTMLButtonElement).disabled).toBe(true);
     await clickSettled(one.switchOf("All lights: Hall"));
     expect(one.state.asked.at(-1)).toEqual({ action: "set", room: "Hall", kind: "light", trait: "onOff", value: false });
@@ -589,6 +595,44 @@ describe("the rooms, with their switches", () => {
     expect([isOn("Shelf"), isOn("Sofa lamp")]).toEqual(["true", "false"]);
   });
 
+  it("a read that was asked before a press and is answered after it changes nothing of what the press left", async () => {
+    let holds = false;
+    const held: (() => void)[] = [];
+    const one = await page({ things: HOME }, (client) => ({
+      request: (command, payload) => {
+        if (command !== "catalogue" || (payload as { action?: string }).action !== "read" || !holds)
+          return client.request(command, payload);
+        // Answered by the owner as things are when it was asked, and on its way until it is let through.
+        const answered = client.request(command, payload);
+        return new Promise<never>((resolve) => {
+          held.push(() => resolve(answered as never));
+        });
+      },
+    }));
+    const letOne = async (): Promise<void> => {
+      held.shift()?.();
+      await settle();
+      await settle();
+    };
+    const shelf = (): (string | null | undefined)[] => [
+      one.switchOf("Shelf")?.getAttribute("aria-checked"),
+      document.getElementById(one.switchOf("Shelf")?.getAttribute("aria-describedby") ?? "")?.textContent?.replace(/, \d\d:\d\d$/u, ""),
+    ];
+    holds = true;
+    await act(async () => void vi.advanceTimersByTime(LIVE_POLL_MS));
+    await settle();
+    await settle();
+    expect(held).toHaveLength(1);
+    await clickSettled(one.switchOf("Shelf"));
+    expect(shelf()).toEqual(["true", "Switched on here"]);
+    // The read of before the press says that it is off: the press's answer is newer, and the read it asked for follows.
+    await letOne();
+    expect(shelf()).toEqual(["true", "Switched on here"]);
+    holds = false;
+    await letOne();
+    expect(shelf()).toEqual(["true", "Switched on here"]);
+  });
+
   it("goes back to how it is where it did not answer, and says so", async () => {
     const one = await page({ things: HOME, ends: "unanswered" });
     await clickSettled(one.switchOf("Shelf"));
@@ -604,6 +648,108 @@ describe("the rooms, with their switches", () => {
       expect(one.view.querySelector("dialog")).not.toBeNull();
     });
   };
+  it("draws each as the head of its card, and the whole card once it is opened", async () => {
+    const one = await page({ things: HOME });
+    const heads = [...one.view.querySelectorAll(".home-card-listed")].map((card) => ({
+      name: card.querySelector(".home-card-name")?.textContent,
+      state: card.querySelector(".home-card-state")?.textContent,
+      // The thing's name names the group, and its switch, and its room is said over the list and not again.
+      named: document.getElementById(card.getAttribute("aria-labelledby") ?? "")?.textContent,
+      // How it is in words, then its switch, then the way to all else of it.
+      how: [...(card.querySelector(".home-card-how")?.children ?? [])]
+        // What is said of a switch for a reader of the screen alone is not drawn.
+        .filter((part) => !part.classList.contains("visually-hidden"))
+        .map((part) => part.getAttribute("role") ?? (part.querySelector('[aria-haspopup="menu"]') === null ? "words" : "menu")),
+    }));
+    expect(heads).toEqual([
+      { name: "Kettle", state: "On · 1,235\u00a0W", named: "Kettle", how: ["words", "switch", "menu"] },
+      { name: "Porch", state: "Cannot be reached", named: "Porch", how: ["words", "switch", "menu"] },
+      { name: "Sofa lamp", state: "On · 60%", named: "Sofa lamp", how: ["words", "switch", "menu"] },
+      { name: "Shelf", state: "Off", named: "Shelf", how: ["words", "switch", "menu"] },
+    ]);
+    // A press says under the head what it did, as it does on a card.
+    await clickSettled(one.switchOf("Shelf"));
+    const shelf = one.switchOf("Shelf");
+    expect(document.getElementById(shelf?.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(/^Switched on here, \d\d:\d\d$/);
+    await openOne(one, "Sofa lamp");
+    const card = one.dialog().querySelector(".home-card");
+    expect(card?.classList.contains("home-card-listed")).toBe(false);
+    // The same head, with its room, and under it the rows of what else it is set to, and when it was read.
+    expect(card?.querySelector(".home-card-name")?.textContent).toBe("Sofa lamp · Hall");
+    expect(card?.querySelector(".home-card-state")?.textContent).toBe("On · 60%");
+    expect(card?.querySelector('[role="switch"]')?.getAttribute("aria-label")).toBe("Sofa lamp: Switch");
+    expect(card?.querySelector<HTMLInputElement>('.home-card-rows input[type="range"]')?.value).toBe("60");
+    expect(card?.querySelector(".home-card-foot")?.textContent).toMatch(/^Now · \d\d:\d\d$/);
+    // Dimmed there, it is told, and the card says what was done.
+    const slider = card?.querySelector<HTMLInputElement>('input[type="range"]');
+    if (slider === null || slider === undefined) throw new Error("the lamp has a slider");
+    await act(async () => {
+      // As a browser does when a slider is let go.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, "30");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      slider.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(one.state.asked.at(-1)).toEqual({ action: "set", id: "a", part: "1", trait: "level", value: 30 });
+    expect(card?.textContent).toMatch(/Set to 30% here, \d\d:\d\d/);
+  });
+
+  it("says what a press did no more once it was switched elsewhere, also when it is so again", async () => {
+    const one = await page({ things: HOME });
+    const said = (): string | null | undefined =>
+      document.getElementById(one.switchOf("Shelf")?.getAttribute("aria-describedby") ?? "")?.textContent;
+    const elsewhere = (value: boolean): void => {
+      one.state.things = one.state.things.map((it) =>
+        it.id === "b" ? { ...it, has: it.has.map((has) => (has.trait === "onOff" ? { ...has, value } : has)) } : it,
+      );
+    };
+    await clickSettled(one.switchOf("Shelf"));
+    expect(said()).toMatch(/^Switched on here, \d\d:\d\d$/);
+    // Every press reads the home again: switched off somewhere else, the line of the press here goes.
+    elsewhere(false);
+    await clickSettled(one.switchOf("Kettle"));
+    expect([one.switchOf("Shelf")?.getAttribute("aria-checked"), said()]).toEqual(["false", ""]);
+    elsewhere(true);
+    await clickSettled(one.switchOf("Kettle"));
+    expect([one.switchOf("Shelf")?.getAttribute("aria-checked"), said()]).toEqual(["true", ""]);
+  });
+
+  it("calls a thing in the list and on its card as its line does, and several of one name each by which it is", async () => {
+    const one = await page({ things: [thing("u", { room: "Hall" }), thing("x", { name: "Spare" }), thing("y", { name: "Spare" })] });
+    // One that nobody named is a light, under its room: the room is not said again.
+    const unnamed = one.switchOf("Light")?.closest(".home-card-listed");
+    expect(unnamed?.querySelector(".home-card-name")?.textContent).toBe("Light");
+    expect([...one.view.querySelectorAll('[role="switch"]')].map((it) => it.getAttribute("aria-label"))).toEqual(
+      expect.arrayContaining(["Spare: Switch 1", "Spare: Switch 2"]),
+    );
+    await openOne(one, "Spare");
+    const cards = [...one.dialog().querySelectorAll(".home-card")].map((card) => [
+      document.getElementById(card.getAttribute("aria-labelledby") ?? "")?.textContent,
+      card.querySelector('[role="switch"]')?.getAttribute("aria-label"),
+    ]);
+    expect(cards).toEqual([
+      ["Spare 1", "Spare 1: Switch"],
+      ["Spare 2", "Spare 2: Switch"],
+    ]);
+  });
+
+  it("an opened thing that does not answer keeps its card, which says so and when it was last heard", async () => {
+    const one = await page({ things: HOME });
+    // Why its switch stands still is said of the switch too, and not in the head's words alone.
+    const porch = one.switchOf("Porch");
+    expect(porch?.getAttribute("title")).toBe("Porch. Cannot be reached");
+    const described = (porch?.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
+    expect(described).toContain("Cannot be reached");
+    await openOne(one, "Porch");
+    const card = one.dialog().querySelector(".home-card");
+    expect(card?.classList.contains("home-card-out")).toBe(true);
+    expect(card?.querySelector(".home-card-state")?.textContent).toBe("Cannot be reached");
+    expect(card?.querySelector<HTMLButtonElement>('[role="switch"]')?.disabled).toBe(true);
+    expect(card?.querySelector(".home-card-foot")?.textContent).toMatch(/^Last known/);
+    // What to do about it is said once, under the card.
+    expect(one.dialog().textContent).toContain("Does not answer. Is it switched off at the wall?");
+  });
+
   it("one of them is renamed, said what it holds, and taken out", async () => {
     const one = await page({ things: HOME, isTold: false });
     await openOne(one, "Kettle");
