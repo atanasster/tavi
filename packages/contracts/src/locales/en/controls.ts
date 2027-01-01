@@ -53,16 +53,25 @@ export const controls = {
   "control.all.meter": "All meters",
   "control.all.sensor": "All sensors",
   "control.where": "{what}, {room}",
-  // What an answer in a chat was about, drawn under it.
+  // What an answer in a chat was about, drawn with it: each thing a card.
   "control.shown.label": "Of the home, as it is now",
-  "control.shown.now": "As it is now",
   "control.shown.reading": "Reading how it is now…",
-  "control.shown.unread": "How it is now could not be read: {why}",
   "control.shown.gone": {
-    one: "{count} thing that was shown here is not in the home any more",
-    other: "{count} things that were shown here are not in the home any more",
+    one: "{count} thing shown here is in the home no more",
+    other: "{count} things shown here are in the home no more",
   },
-  "control.shown.more": "The rest is under Home devices",
+  "control.shown.more": "And more",
+  // A card's foot: when it was read, and the way on to all of the home.
+  "control.card.now": "Now · {time}",
+  "control.card.lastKnown": "Last known · {time}",
+  "control.card.unread": "Could not be read",
+  "control.card.again": "Read again",
+  "control.card.lastKnownAlone": "Last known",
+  "control.card.all": "All of the home",
+  // What a press at a card did, under its control for as long as that is how it is.
+  "control.did.on": "Switched on here, {time}",
+  "control.did.off": "Switched off here, {time}",
+  "control.did.set": "Set to {value} here, {time}",
   // The last 24 hours of a reading that the home remembers, drawn under it.
   "control.day.label": "{title}, the last 24 hours: from {low} to {high}",
   "control.day.range": "Lowest {low} at {lowAt}, highest {high} at {highAt}",

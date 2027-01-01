@@ -49,6 +49,10 @@ export type TranscriptGroup =
  * Activity tab. A failover joins the run open when it arrives, else the next
  * run to start; it stands alone only when no run is open and text comes
  * before the next call.
+ *
+ * What a run's calls showed of the home does not end it either: it stands
+ * under the run, over the words that follow, however many calls came after
+ * the one that first showed something.
  */
 export function groupEntries(entries: readonly TranscriptEntry[]): readonly TranscriptGroup[] {
   const groups: TranscriptGroup[] = [];
@@ -56,14 +60,21 @@ export function groupEntries(entries: readonly TranscriptEntry[]): readonly Tran
   let run: { cards: ToolCard[]; failovers: AttemptBoundary[] } | undefined;
   /** Failovers seen since the last run ended, waiting for the next to start. */
   let held: AttemptBoundary[] = [];
+  /** What the open run's calls showed of the home, waiting for the run to end. */
+  let shown: TranscriptEntry[] = [];
   const release = () => {
-    for (const boundary of held) groups.push({ kind: "entry", key: boundary.key, entry: boundary });
+    for (const entry of [...shown, ...held]) groups.push({ kind: "entry", key: entry.key, entry });
+    shown = [];
     held = [];
   };
   for (const entry of entries) {
     if (entry.kind === "boundary") {
       if (entry.discarded !== true) continue;
       (run?.failovers ?? held).push(entry);
+      continue;
+    }
+    if (entry.kind === "controls" && run !== undefined) {
+      shown.push(entry);
       continue;
     }
     if (entry.kind !== "tool") {

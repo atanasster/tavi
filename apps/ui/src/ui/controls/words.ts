@@ -9,7 +9,7 @@ import {
   type ControlView,
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 
 import { translateCore } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
@@ -34,6 +34,8 @@ export interface ControlProps {
   readonly more?: readonly MenuItem[] | undefined;
   /** Of a switch: what stands before it while a change is on its way to a thing that takes a moment to answer. */
   readonly sending?: string | undefined;
+  /** What a press here did, in a line of its own under what else is said of it. */
+  readonly did?: string | undefined;
 }
 
 /** What a change came to at a control: the owner's refusal, or what is wrong where a thing that was told did not do it. */
@@ -64,8 +66,10 @@ export const whyNotWords = ({ cannot }: Pick<ControlView, "cannot">): string | u
 export const noteOf = ({ view, now }: Pick<ControlProps, "view" | "now">, locale: Locale): string | undefined =>
   now === undefined ? undefined : (now.note ?? controlNote(translateCore, locale, view, now));
 
-/** What stands under a control's name: the page's words, or else the control's own. */
-export const helpOf = (help: string | undefined, own?: string): { readonly help?: string } => {
-  const said = help ?? own;
-  return said === undefined || said === "" ? {} : { help: said };
+/** What stands under a control's name: the page's words, or else the control's own, and what a press here did on a line of its own. */
+export const helpOf = (help: string | undefined, own?: string, did?: string): { readonly help?: ReactNode } => {
+  const [said, after] = [help ?? own, did].filter((line): line is string => line !== undefined && line !== "");
+  if (said === undefined) return {};
+  if (after === undefined) return { help: said };
+  return { help: [said, after].map((line) => createElement("span", { key: line, className: "setting-line" }, line)) };
 };

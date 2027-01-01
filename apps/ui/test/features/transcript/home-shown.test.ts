@@ -7,7 +7,8 @@ import { thing, thingsOwner } from "../../support/things.js";
 
 /** The one reader of what a page's chats show of the home: what it asks the owner, and when. */
 
-beforeEach(() => void vi.useFakeTimers());
+// Ten seconds into a minute: a beat of five stays in it, and the time that a card says it was read at is written to the minute.
+beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-06-02T06:00:10Z") }));
 afterEach(() => void vi.useRealTimers());
 
 const ref = (entry: string, name: string): CapabilityRef => ({ entry, sort: "set", name, part: "1" });
@@ -185,6 +186,72 @@ it("tells the cards nothing at a beat at which nothing of the home moved", async
   expect(actions()).toEqual(["look", "read", "read"]);
   expect(told).not.toHaveBeenCalled();
   expect(home.now()).toBe(before);
+});
+
+it("says when the home last answered, anew once the minute is another, and keeps that while it does not answer", async () => {
+  const { home, pass, refuse } = reader();
+  home.watch(shown(LAMP));
+  await pass(0);
+  const first = home.now().at;
+  expect(first).toBe(Date.parse("2026-06-02T06:00:10Z"));
+  const told = vi.fn();
+  home.subscribe(told);
+  // Nothing of the home moved, and the minute did: the cards are told, so that none says an old time as now.
+  await pass(55_000);
+  expect(told).toHaveBeenCalledTimes(1);
+  expect(home.now().at).toBe(Date.parse("2026-06-02T06:01:00Z"));
+  refuse("The owner is away");
+  await pass(120_000);
+  expect(home.now().error).toBe("The owner is away");
+  expect(home.now().at).toBe(Date.parse("2026-06-02T06:01:00Z"));
+  // Asked to read again, it does at once and not at the next beat.
+  refuse(undefined);
+  home.again();
+  await pass(0);
+  expect(home.now().error).toBeUndefined();
+  expect(home.now().at).toBe(Date.parse("2026-06-02T06:03:05Z"));
+});
+
+it("keeps what a press did for as long as that is how it is, and says nothing of one that was not done", async () => {
+  const { home, pass, state } = reader();
+  home.watch(shown(LAMP, LEVEL));
+  await pass(0);
+  const key = JSON.stringify([LAMP.entry, LAMP.sort, LAMP.part ?? null, LAMP.name]);
+  expect((await home.set(LAMP, true)).ok).toBe(true);
+  expect(home.now().did.get(key)).toBe("Switched on here, 06:00");
+  await pass(5_000);
+  expect(home.now().did.get(key)).toBe("Switched on here, 06:00");
+  // Switched off from elsewhere: the line goes with the next read.
+  state.things = state.things.map((one) => ({
+    ...one,
+    has: one.has.map((has) => (has.trait === "onOff" ? { ...has, value: false } : has)),
+  }));
+  await pass(5_000);
+  expect(home.now().did.size).toBe(0);
+});
+
+it("keeps what a press did while its card is not looked at and another is", async () => {
+  const { home, pass } = reader();
+  const lamp = home.watch(shown(LAMP));
+  home.watch(shown(OTHER));
+  await pass(0);
+  const key = JSON.stringify([LAMP.entry, LAMP.sort, LAMP.part ?? null, LAMP.name]);
+  expect((await home.set(LAMP, true)).ok).toBe(true);
+  // Scrolled away: the beat reads the other alone, and says nothing of this one either way.
+  lamp();
+  await pass(5_000);
+  expect(home.now().did.get(key)).toBe("Switched on here, 06:00");
+  home.watch(shown(LAMP));
+  await pass(5_000);
+  expect(home.now().did.get(key)).toBe("Switched on here, 06:00");
+});
+
+it("says nothing of a press that its thing did not do", async () => {
+  const { home, pass } = reader({ ends: "unanswered" });
+  home.watch(shown(LAMP));
+  await pass(0);
+  expect(await home.set(LAMP, true)).toEqual({ ok: false, message: "It did not answer. Is it switched off at the wall?" });
+  expect(home.now().did.size).toBe(0);
 });
 
 it("asks nothing once it is closed, and follows again when a card comes to it after that", async () => {

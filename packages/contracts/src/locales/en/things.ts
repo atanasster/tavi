@@ -88,6 +88,11 @@ export const things = {
   "things.state.down": "Cannot be reached now",
   "things.state.gone": "Was taken out where it came from",
   "things.state.unknown": "Not heard of yet",
+  // The same in the few words that stand in the head of its card.
+  "things.reach.away": "Cannot be reached",
+  "things.reach.down": "Cannot be reached",
+  "things.reach.gone": "Taken out",
+  "things.reach.unknown": "Not heard of yet",
   "things.end.unanswered": "It did not answer. Is it switched off at the wall?",
   "things.end.refused": "It did not take that",
 

@@ -268,7 +268,9 @@ describe("the controls of a home", () => {
       reads(ID(9), "power"),
     ];
     await answered(admin, "things", { action: "set", id: ID(1), trait: "onOff", value: true });
-    expect((await does(admin, set("device:shed", "strength", "mist"), 7)).ok).toBe(true);
+    const chosen = await does(admin, set("device:shed", "strength", "mist"), 7);
+    // A board that is connected takes what is chosen at once: that is said as what a press at a thing did.
+    expect(chosen).toMatchObject({ ok: true, result: { now: { value: 7 }, did: expect.stringMatching(/^Set to 7 here, \d{2}:\d{2}$/) } });
     const now = await read(admin, refs);
     expect(now).toHaveLength(refs.length);
     const [on, level, power, temperature, humidity, rssi, strength, lights, nothing] = now;
@@ -496,6 +498,14 @@ describe("the controls of a home", () => {
     await answered(admin, "things", { action: "set", id: ID(3), trait: "onOff", value: false });
     const done = await does(admin, set(ID(3), "onOff", "1"), true);
     expect(done.result).not.toHaveProperty("wrong");
+    // What was done is said in a line with when it was, on the home's clock: a card keeps it under the control.
+    expect((done.result as CatalogueDone).did).toMatch(/^Switched on here, \d{2}:\d{2}$/);
+    await answered(admin, "workspace-settings", { action: "set", key: "locale", value: "bg" });
+    expect((await does(admin, set(ID(3), "onOff", "1"), false)).result).toMatchObject({
+      did: expect.stringMatching(/^Изключено оттук, \d{2}:\d{2}$/),
+    });
+    await answered(admin, "workspace-settings", { action: "set", key: "locale", value: "en" });
+    await does(admin, set(ID(3), "onOff", "1"), true);
     // A plug that takes what it is told and never says that it did: a page has the owner's sentence for it.
     fake.silent.add(ID(3));
     const deaf = await does(admin, set(ID(3), "onOff", "1"), false);
@@ -503,6 +513,13 @@ describe("the controls of a home", () => {
       ok: true,
       result: { things: { ends: [{ id: ID(3), how: "unanswered" }] }, wrong: "It did not answer. Is it switched off at the wall?" },
     });
+    // What was not done has its own words, and no line of what was done.
+    expect(deaf.result).not.toHaveProperty("did");
+    // Nor has what waits for a board that is not connected: its own words say what was chosen, and that it waits.
+    const waits = await does(admin, set("device:shed", "strength", "mist"), 5);
+    expect(waits).toMatchObject({ ok: true, result: { now: { wanted: 5, waits: true, note: expect.stringContaining("Chosen: 5") } } });
+    expect(waits.result).not.toHaveProperty("did");
+    expect(waits.result).not.toHaveProperty("wrong");
     expect(CatalogueDoneSchema.safeParse(deaf.result).success).toBe(true);
   });
 

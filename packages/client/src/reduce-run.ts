@@ -111,9 +111,9 @@ export interface SteerEntry {
 }
 
 /**
- * What a turn's calls showed of the home, for a front end to draw as controls: references, never values. While its turn
- * runs it stays the last entry, after the answer, where a chat read back has it; a turn that waited and went on shows
- * each thing once.
+ * What a turn's calls showed of the home, for a front end to draw as controls: references, never values. It stands where
+ * its turn first showed something, under the call that did, and the answer's words come under it, as a chat read back
+ * has it; a turn that waited and went on shows each thing once.
  */
 interface ControlsEntry extends Omit<ControlsItem, "kind"> {
   readonly kind: "controls";
@@ -397,7 +397,7 @@ function upsert(
 ): readonly TranscriptEntry[] {
   // From the end: the entry an event continues is almost always the newest.
   const index = transcript.findLastIndex((entry) => entry.key === key);
-  if (index === -1) return appended(transcript, update(undefined));
+  if (index === -1) return [...transcript, update(undefined)];
   const next = transcript.slice();
   next[index] = update(transcript[index]);
   return next;
@@ -406,24 +406,21 @@ function upsert(
 /** Whether it is what the turn that runs has shown of the home so far. */
 const isShowing = (entry: TranscriptEntry | undefined): entry is ControlsEntry => entry?.kind === "controls" && entry.ended !== true;
 
-/** Where the running turn's next entry goes: at the end, or before what its calls showed of the home, which stays last. */
-const endOf = (transcript: readonly TranscriptEntry[]): number =>
-  isShowing(transcript.at(-1)) ? transcript.length - 1 : transcript.length;
+/** Where what the running turn showed of the home stands; -1 where it has shown nothing. An ended turn's is closed. */
+const showingAt = (transcript: readonly TranscriptEntry[]): number => transcript.findLastIndex(isShowing);
 
-/** `transcript` with one more entry of the turn that runs. */
-function appended(transcript: readonly TranscriptEntry[], entry: TranscriptEntry): readonly TranscriptEntry[] {
-  const last = transcript.at(-1);
-  return isShowing(last) ? [...transcript.slice(0, -1), entry, last] : [...transcript, entry];
-}
-
-/** `transcript` with what a call showed joined to what the turn's calls showed before, each once, as its last entry. */
+/**
+ * `transcript` with what a call showed joined to what the turn's calls showed before, each once. It stands where the turn
+ * first showed something, under the call that did, and stays there: the answer's words come under it, so that they do not
+ * push it down as they are written.
+ */
 function shownToo(
   transcript: readonly TranscriptEntry[],
   event: Extract<ClientEvent, { kind: "tool.completed" }>,
 ): readonly TranscriptEntry[] {
   if (event.shows === undefined || event.shows.length === 0) return transcript;
-  const last = transcript.at(-1);
-  const before = isShowing(last) ? last : undefined;
+  const at = showingAt(transcript);
+  const before = at === -1 ? undefined : (transcript[at] as ControlsEntry);
   const item = controlsItemOf([...(before?.shows ?? []), ...event.shows]);
   if (item === undefined) return transcript;
   const entry: ControlsEntry = {
@@ -431,14 +428,20 @@ function shownToo(
     key: before?.key ?? `controls:${event.epoch}:${event.sequence}`,
     ...(before?.more === true ? { more: true as const } : {}),
   };
-  return [...(before === undefined ? transcript : transcript.slice(0, -1)), entry];
+  if (at === -1) return [...transcript, entry];
+  const next = transcript.slice();
+  next[at] = entry;
+  return next;
 }
 
 /** A turn's entries once it ended: its running cards never finish, and what it showed is not joined by a later turn's. */
 function ofEndedTurn(transcript: readonly TranscriptEntry[]): readonly TranscriptEntry[] {
   const kept = interrupt(transcript);
-  const last = kept.at(-1);
-  return isShowing(last) ? [...kept.slice(0, -1), { ...last, ended: true as const }] : kept;
+  const at = showingAt(kept);
+  if (at === -1) return kept;
+  const next = kept.slice();
+  next[at] = { ...(kept[at] as ControlsEntry), ended: true as const };
+  return next;
 }
 
 /**
@@ -507,7 +510,7 @@ function continuedCard(
 
 /** `entries` with `index` replaced, or `entry` appended when `index` is -1. */
 function place(entries: readonly TranscriptEntry[], index: number, entry: TranscriptEntry): readonly TranscriptEntry[] {
-  if (index === -1) return appended(entries, entry);
+  if (index === -1) return [...entries, entry];
   const next = entries.slice();
   next[index] = entry;
   return next;
@@ -555,10 +558,10 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
       // the newest entry, of the attempt the stream already follows. Replaced
       // without the transcript scans below: that block's last delta already
       // interrupted every other attempt's cards, and since then nothing of the
-      // turn was put after it: it is still its newest entry, with at most what
-      // the turn showed of the home behind it, so no card can have started.
+      // turn was put after it: it is still its newest entry, so no card can
+      // have started.
       const key = textKey(event.attemptId, event.blockId);
-      const newest = endOf(base.transcript) - 1;
+      const newest = base.transcript.length - 1;
       const last = base.transcript[newest];
       if (state.attemptId === event.attemptId && last?.kind === "text" && last.key === key) {
         const transcript = base.transcript.slice();
@@ -704,14 +707,17 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
         ...base,
         ...RUNNING,
         pending: [],
-        transcript: appended(transcript, {
-          kind: "boundary",
-          key: `boundary:${event.epoch}:${event.sequence}`,
-          attemptId: event.attemptId,
-          supersededAttemptId: event.supersededAttemptId,
-          reason: event.reason,
-          ...(event.discarded === true ? { discarded: true as const } : {}),
-        }),
+        transcript: [
+          ...transcript,
+          {
+            kind: "boundary",
+            key: `boundary:${event.epoch}:${event.sequence}`,
+            attemptId: event.attemptId,
+            supersededAttemptId: event.supersededAttemptId,
+            reason: event.reason,
+            ...(event.discarded === true ? { discarded: true as const } : {}),
+          },
+        ],
       };
     }
 

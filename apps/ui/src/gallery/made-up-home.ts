@@ -1,5 +1,5 @@
 import {
-  deafIn,
+  doneWords,
   refKey,
   saidNow,
   viewAt,
@@ -13,7 +13,6 @@ import {
   type Shown,
 } from "@tavi/contracts";
 import { canvasCoreEnglish } from "@tavi/contracts/locales/core-canvas";
-import { definedOnly } from "@tavi/contracts/util";
 
 import type { Outcome } from "../lib/ipc.js";
 import file from "./home.json" with { type: "json" };
@@ -79,9 +78,10 @@ export function madeUpRequest(home: MadeUpHome, section: Pick<MadeUpSection, "fa
     else if (does !== "deaf") now.set(key, worded(ref, { ...before, value }));
     const isThing = home.entries.some((entry) => entry.id === ref.entry && entry.is === "thing");
     const things = { ends: [{ id: ref.entry, name, how }], leftOut: [], unknown: [] };
-    if (!isThing) return { ok: true, value: { now: now.get(key) ?? {} } };
-    // What is wrong where it was not done, in words, as an owner says it.
-    return { ok: true, value: { now: now.get(key) ?? {}, things, ...definedOnly({ wrong: deafIn(things, canvasCoreEnglish) }) } };
+    const done = { now: now.get(key) ?? {}, ...(isThing ? { things } : {}) };
+    // What is wrong where it was not done, and else what was done and when: by the owner's own rule.
+    const words = { core: canvasCoreEnglish, ...home.written };
+    return { ok: true, value: { ...done, ...doneWords(words, viewAt(home.entries, ref)?.view, value, done, Date.now()) } };
   };
   return async <T>(payload: CataloguePayload): Promise<Outcome<T>> => {
     const said = (value: unknown): Outcome<T> => ({ ok: true, value: value as T });

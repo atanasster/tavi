@@ -2,9 +2,9 @@ import {
   capabilityAt,
   caredCannot,
   catalogueOf,
-  deafIn,
   deviceEntryId,
   deviceOfSensor,
+  doneWords,
   heldView,
   isHousehold,
   isMembers,
@@ -287,9 +287,11 @@ export async function catalogueCommand(
       if (!answer.ok) return answer;
       const words = await dependencies.words();
       const [now = {}] = await saidOf(dependencies, all, [ref], words);
-      if (asked.command !== "things") return { ok: true, result: { now } };
-      const things = answer.result as ThingsSet;
-      return { ok: true, result: { now, things, ...definedOnly({ wrong: deafIn(things, words.core) }) } };
+      const things = asked.command === "things" ? (answer.result as ThingsSet) : undefined;
+      const capability = theirs === undefined ? undefined : capabilityAt([theirs], ref);
+      const view = theirs === undefined || capability === undefined ? undefined : viewOf(theirs, capability);
+      const done = { now, ...definedOnly({ things }) };
+      return { ok: true, result: { ...done, ...doneWords(words, view, value, done, dependencies.clocks.nowMs()) } };
     }
   }
 }

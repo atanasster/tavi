@@ -127,8 +127,12 @@ async function chat({
 
 const LAMP = thing("fake:1", { name: "Floor lamp", room: "Hall" });
 
-describe("what an answer was about of the home, under it", () => {
-  it("draws each thing with its controls as they are now, says so, and passes axe", async () => {
+/** What each card's foot says of when it was read. */
+const feet = (view: Element): (string | null)[] => [...view.querySelectorAll(".home-card-foot > span")].map((foot) => foot.textContent);
+const NOW = /^Now · \d{2}:\d{2}$/u;
+
+describe("what an answer was about of the home, with it", () => {
+  it("draws each thing as a card with its controls as they are now, says when it was read, and passes axe", async () => {
     const strip = thing("fake:3", {
       kind: "plug",
       name: "Strip",
@@ -142,12 +146,25 @@ describe("what an answer was about of the home, under it", () => {
     const section = view.querySelector("section.shown-home");
     // Many stand in one chat: each is a group by that name, and none a region of the page.
     expect([section?.getAttribute("role"), section?.getAttribute("aria-label")]).toEqual(["group", "Of the home, as it is now"]);
-    expect(section?.querySelector("p")?.textContent).toBe("As it is now");
-    expect([...view.querySelectorAll(".shown-home-title")].map((title) => title.textContent)).toEqual([
+    expect([...view.querySelectorAll(".home-card-name")].map((title) => title.textContent)).toEqual([
       "Floor lamp · Hall",
       "Kettle · Kitchen",
       "Strip · Kitchen",
     ]);
+    // Each card says in its foot when it was read, on a clock of 24 hours, and has the way on to all of the home.
+    expect(feet(view)).toHaveLength(3);
+    for (const foot of feet(view)) expect(foot).toMatch(NOW);
+    expect([...view.querySelectorAll(".home-card-foot a")].map((way) => way.textContent)).toEqual(
+      Array.from({ length: 3 }, () => "All of the home"),
+    );
+    // The head says how it is in a few words, beside the main switch: a lamp that is off says nothing of how bright.
+    expect([...view.querySelectorAll(".home-card-state")].map((state) => state.textContent)).toEqual(["Off", "Off"]);
+    // The main switch stands in the head, and is no row; a strip has no one switch, and each outlet is a row.
+    const cards = [...view.querySelectorAll(".home-card")];
+    expect(cards[0]?.querySelector('.home-card-head [role="switch"]')?.getAttribute("aria-label")).toBe("Floor lamp: Switch");
+    expect(cards[0]?.querySelectorAll('.home-card-rows [role="switch"]')).toHaveLength(0);
+    expect(cards[2]?.querySelectorAll('.home-card-head [role="switch"]')).toHaveLength(0);
+    expect(cards[2]?.querySelectorAll('.home-card-rows [role="switch"]')).toHaveLength(2);
     // The outlets of a strip each say which of them it is.
     expect(switchOf("Strip: Switch 1")?.getAttribute("aria-checked")).toBe("true");
     expect(switchOf("Strip: Switch 2")?.getAttribute("aria-checked")).toBe("false");
@@ -160,10 +177,13 @@ describe("what an answer was about of the home, under it", () => {
   it("is worked with keys alone: every control is one that a browser gives the keyboard, and none is taken out of its order", async () => {
     const { view } = await chat({ things: [LAMP, plug("fake:2", { name: "Kettle", room: "Kitchen" })], more: true });
     const controls = [...view.querySelectorAll<HTMLElement>(".shown-home :is(button, input, select, a)")];
+    // A lamp's switch and slider and its way on, a plug's switch and its way on, and the way on of what is more.
     expect(controls.map((one) => one.getAttribute("role") ?? one.getAttribute("type") ?? one.tagName.toLowerCase())).toEqual([
       "switch",
       "range",
+      "a",
       "switch",
+      "a",
       "a",
     ]);
     for (const one of controls) {
@@ -187,10 +207,64 @@ describe("what an answer was about of the home, under it", () => {
     expect(switchOf("Floor lamp: Switch")?.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("says so where the thing that was told did not do it, and shows it as it is", async () => {
+  it("leaves a line under the head of what a press did and when, for as long as that is how it is", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { view, state, switchOf } = await chat({ things: [LAMP] });
+      const line = () => view.querySelector('.home-card-lines [role="status"]')?.textContent;
+      expect(line()).toBe("");
+      await clickSettled(switchOf("Floor lamp: Switch"));
+      expect(line()).toMatch(/^Switched on here, \d{2}:\d{2}$/u);
+      // The head says the new state, with how bright now that it is on.
+      expect(view.querySelector(".home-card-state")?.textContent).toBe("On · 60%");
+      // The switch is described by it, for a reader of the screen.
+      expect(switchOf("Floor lamp: Switch")?.getAttribute("aria-describedby")).toBe(view.querySelector(".home-card-lines")?.id);
+      // It stays through a beat at which nothing changed.
+      await act(async () => void vi.advanceTimersByTime(5_000));
+      await settle();
+      expect(line()).toMatch(/^Switched on here/u);
+      // Switched off at the wall, or from another page: what the press here did is how it is no more.
+      state.things = state.things.map((one) => ({
+        ...one,
+        has: one.has.map((has) => (has.trait === "onOff" ? { ...has, value: false } : has)),
+      }));
+      await act(async () => void vi.advanceTimersByTime(5_000));
+      await settle();
+      expect(line()).toBe("");
+      expect(view.querySelector(".home-card-state")?.textContent).toBe("Off");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the line of a press at a row under that row", async () => {
+    const lit = [
+      { part: "1", trait: "onOff" as const, value: true },
+      { part: "1", trait: "level" as const, value: 60 },
+    ];
+    const { view } = await chat({ things: [thing("fake:1", { name: "Floor lamp", room: "Hall", has: lit })] });
+    const slider = view.querySelector<HTMLInputElement>('.home-card-rows input[type="range"]');
+    if (slider === null) throw new Error("the lamp has a slider");
+    await act(async () => {
+      // As a browser does when a slider is let go.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, "25");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      slider.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    const row = slider.closest(".setting-row");
+    expect(row?.querySelector(".setting-help")?.textContent).toMatch(/^Set to 25% here, \d{2}:\d{2}$/u);
+    expect(view.querySelector(".home-card-state")?.textContent).toBe("On · 25%");
+  });
+
+  it("says so where the thing that was told did not do it, in red under the head, and shows it as it is", async () => {
     const { view, switchOf } = await chat({ things: [LAMP], ends: "unanswered" });
     await clickSettled(switchOf("Floor lamp: Switch"));
-    expect(view.querySelector('[role="alert"]')?.textContent).toBe("It did not answer. Is it switched off at the wall?");
+    const alert = view.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe("It did not answer. Is it switched off at the wall?");
+    expect(alert?.className).toContain("home-card-wrong");
+    // Nothing is said to have been done.
+    expect(view.querySelector('.home-card-lines [role="status"]')?.textContent).toBe("");
     expect(switchOf("Floor lamp: Switch")?.getAttribute("aria-checked")).toBe("false");
   });
 
@@ -222,23 +296,27 @@ describe("what an answer was about of the home, under it", () => {
     }
   });
 
-  it("says why the home could not be read over what it last said, and that it is as it is now once it answers again", async () => {
+  it("keeps the card as it last was where the home does not answer, and reads again when asked to", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
-      const { view, owner, switchOf } = await chat({ things: [LAMP] });
-      const said = () => view.querySelector(".shown-home > p")?.textContent;
-      const beat = async () => {
-        await act(async () => void vi.advanceTimersByTime(5_000));
-        await settle();
-      };
-      expect(said()).toBe("As it is now");
+      const { view, owner, asked, switchOf } = await chat({ things: [LAMP] });
+      const said = () => feet(view)[0];
+      expect(said()).toMatch(NOW);
+      expect(view.querySelector(".home-card-unread")).toBeNull();
       owner.refuses = "The owner is away";
-      await beat();
-      expect(said()).toBe("How it is now could not be read: The owner is away");
+      await act(async () => void vi.advanceTimersByTime(5_000));
+      await settle();
+      // The foot says so and offers to read again; what stands over it is how things were, and is dimmed.
+      expect(said()).toBe("Could not be read · Read again");
+      expect(view.querySelector(".home-card-unread")).not.toBeNull();
       expect(switchOf("Floor lamp: Switch")).not.toBeNull();
       owner.refuses = undefined;
-      await beat();
-      expect(said()).toBe("As it is now");
+      const before = asked.length;
+      await clickSettled(view.querySelector<HTMLButtonElement>(".home-card-foot button"));
+      // What each is was looked at before: how things are is all that is asked again.
+      expect(asked.slice(before)).toEqual(["read"]);
+      expect(said()).toMatch(NOW);
+      expect(view.querySelector(".home-card-unread")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -277,24 +355,37 @@ describe("what an answer was about of the home, under it", () => {
       </InWorkspace>,
     );
     await settle();
-    expect(first.view.querySelector(".shown-home-title")?.textContent).toBe("Reading lamp · Hall");
+    expect(first.view.querySelector(".home-card-name")?.textContent).toBe("Reading lamp · Hall");
     expect(asked).toEqual(["catalogue", "catalogue"]);
     expect(first.asked).toHaveLength(before);
   });
 
-  it("shows one that does not answer with why, and does not set it", async () => {
+  it("says in the head of one that does not answer that it cannot be reached, in its foot that it is as last known, and does not set it", async () => {
     const { view, switchOf } = await chat({ things: [thing("fake:1", { name: "Floor lamp", room: "Hall", state: "away" })] });
-    expect(view.querySelector(".shown-home-thing")?.textContent).toContain("Does not answer. Is it switched off at the wall?");
+    expect(view.querySelector(".home-card-state")?.textContent).toBe("Cannot be reached");
+    expect(feet(view)).toEqual(["Last known"]);
+    expect(view.querySelector(".home-card")?.className).toContain("home-card-out");
     expect(switchOf("Floor lamp: Switch")?.disabled).toBe(true);
+    // Nothing is known of how bright it is: what would set it is there, and is dead.
+    expect(view.querySelector<HTMLInputElement>(".home-card-rows input")?.disabled).toBe(true);
+    unmountAll();
+    // Where the home says how long ago it was last heard, the foot says when that was.
+    const heard = await chat({
+      things: [thing("fake:1", { name: "Floor lamp", room: "Hall", state: "away" })],
+      nowAs: ({ now }) => ({ now: now.map((one) => ({ ...one, ageMs: 600_000 })) }),
+    });
+    expect(feet(heard.view)[0]).toMatch(/^Last known · \d{2}:\d{2}$/u);
   });
 
   it("says of what is no longer in the home that it is not, in place of its controls", async () => {
     const ghost: CapabilityRef = { entry: "fake:9", sort: "set", name: "onOff" };
     const { view } = await chat({ things: [LAMP], ghosts: [ghost, { ...ghost, name: "level" }] });
-    expect(view.querySelectorAll(".shown-home-thing")).toHaveLength(1);
-    expect(view.querySelector(".shown-home")?.textContent).toContain("2 things that were shown here are not in the home any more");
+    expect(view.querySelectorAll(".home-card")).toHaveLength(1);
+    expect([...view.querySelectorAll(".shown-home-foot")].map((foot) => foot.textContent)).toEqual([
+      "2 things shown here are in the home no more",
+    ]);
     const alone = await chat({ things: [], ghosts: [ghost] });
-    expect(alone.view.querySelector(".shown-home")?.textContent).toBe("1 thing that was shown here is not in the home any more");
+    expect(alone.view.querySelector(".shown-home")?.textContent).toBe("1 thing shown here is in the home no more");
   });
 
   it("shows a member what is an admin's to switch as it is, standing still, and says whose it is", async () => {
@@ -378,7 +469,7 @@ describe("what an answer was about of the home, under it", () => {
     const plot = charts[0]?.querySelector('[role="slider"]');
     expect(plot?.getAttribute("aria-label")).toMatch(/^Heater: .+, the last 24 hours: from 1,000\sW to 1,300\sW$/u);
     // It stands right under its own reading.
-    const rows = [...(view.querySelector(".setting-rows")?.children ?? [])];
+    const rows = [...(view.querySelector(".home-card-rows")?.children ?? [])];
     const at = rows.indexOf(charts[0] as Element);
     expect(rows[at - 1]?.textContent).toContain("1,500");
     expect((await axe.run(view, AXE)).violations.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
@@ -411,26 +502,35 @@ describe("what an answer was about of the home, under it", () => {
     expect(refused.view.querySelector(".day-chart")).toBeNull();
     const why = [...refused.view.querySelectorAll(".day-unread")];
     expect(why.map((one) => one.textContent)).toEqual(["Its last 24 hours could not be read: what the home remembers could not be read"]);
-    expect(refused.view.querySelector(".shown-home")?.textContent).toContain("As it is now");
+    expect(feet(refused.view)[0]).toMatch(NOW);
     expect(refused.switchOf("Floor lamp: Switch")).not.toBeNull();
     expect((await axe.run(refused.view, AXE)).violations.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
   });
 
   it("links to the home's page where an answer was about more than it shows", async () => {
     const { view, opened } = await chat({ things: [LAMP], more: true });
-    const link = view.querySelector<HTMLAnchorElement>("a.shown-home-more");
-    expect(link?.textContent).toBe("The rest is under Home devices");
+    const more = view.querySelector(".shown-home > .shown-home-foot");
+    expect(more?.textContent).toBe("And more · All of the home");
+    const link = more?.querySelector<HTMLAnchorElement>("a") ?? null;
     expect(link?.getAttribute("href")).toMatch(/hardware/u);
     await clickSettled(link);
     expect(opened).toHaveBeenCalledTimes(1);
+    // A card's own way on opens it too.
+    await clickSettled(view.querySelector<HTMLAnchorElement>(".home-card-foot a"));
+    expect(opened).toHaveBeenCalledTimes(2);
   });
 
-  it("says that it is reading until the home has answered, and why where it could not be read", async () => {
+  it("says that it is reading until the home has answered, and offers to read again where it could not be read", async () => {
     const { view } = await chat({ things: [LAMP], isOnScreen: false });
     expect(view.querySelector(".shown-home")?.textContent).toBe("Reading how it is now…");
     const shown = await shownOf(thingsOwner({ things: [LAMP] }).client, ["fake:1"]);
     const refused = await chat({ things: [LAMP], shown, noControls: "The home is not set up" });
-    expect(refused.view.querySelector(".shown-home")?.textContent).toBe("How it is now could not be read: The home is not set up");
+    // Nothing of it was ever read: there is no card to keep, and the one line says so.
+    expect(refused.view.querySelector(".home-card")).toBeNull();
+    expect(refused.view.querySelector(".shown-home")?.textContent).toBe("Could not be read · Read again");
+    const before = refused.asked.length;
+    await clickSettled(refused.view.querySelector<HTMLButtonElement>(".shown-home button"));
+    expect(refused.asked.length).toBeGreaterThan(before);
   });
 
   it("draws nothing where no page reads the home for it", async () => {

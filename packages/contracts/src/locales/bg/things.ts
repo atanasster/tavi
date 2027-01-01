@@ -90,6 +90,10 @@ export const things = {
   "things.state.down": "В момента няма връзка с него",
   "things.state.gone": "Извадено е там, откъдето дойде",
   "things.state.unknown": "Още не се е обадило",
+  "things.reach.away": "Няма връзка",
+  "things.reach.down": "Няма връзка",
+  "things.reach.gone": "Премахнато",
+  "things.reach.unknown": "Още не се е обадило",
   "things.end.unanswered": "Не отговори. Изключено ли е от стената?",
   "things.end.refused": "Не го прие",
 

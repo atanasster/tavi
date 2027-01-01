@@ -75,6 +75,8 @@ export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string 
   let channel: TurnChannel | undefined;
   /** What the calls that completed in this admission said of the home, in the order they ended. */
   const shown: Shown[] = [];
+  /** The first call that said something of it: the item, since a call's id may come again in one admission. */
+  let shownBy: Extract<Item, { kind: "tool" }> | undefined;
   const textOf = (blockId: string): Extract<Item, { kind: "text" }> | undefined =>
     items.find((item): item is Extract<Item, { kind: "text" }> => item.kind === "text" && item.blockId === blockId);
   const toolOf = (callId: string): Extract<Item, { kind: "tool" }> | undefined =>
@@ -150,20 +152,16 @@ export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string 
           return;
         case "tool.completed": {
           shown.push(...(event.shows ?? []));
-          const tool = toolOf(event.callId);
+          let tool = toolOf(event.callId);
           if (tool === undefined) {
-            if (room())
-              items.push({
-                kind: "tool",
-                callId: event.callId,
-                toolName: toolNameOf(event.toolName),
-                status: "completed",
-                durationMs: event.durationMs,
-              });
-            return;
-          }
-          tool.status = "completed";
+            if (room()) {
+              tool = { kind: "tool", callId: event.callId, toolName: toolNameOf(event.toolName), status: "completed" };
+              items.push(tool);
+            }
+          } else tool.status = "completed";
+          if (tool === undefined) return;
           tool.durationMs = event.durationMs;
+          if ((event.shows?.length ?? 0) > 0) shownBy ??= tool;
           return;
         }
         case "tool.failed": {
@@ -208,20 +206,28 @@ export function createTurnRecorder(admissionKind: AdmissionKind, prompt: string 
                 ...(item.durationMs === undefined ? {} : { durationMs: item.durationMs }),
               },
       );
-      // After the admission's text, also where it failed or was stopped: what was changed is as it is now.
+      // Also where it failed or was stopped: what was changed is as it is now.
       const controls = controlsItemOf(shown);
       // The question the turn waits on is part of what the person saw.
       const question = outcome.waitInterrupt?.question?.trim();
-      const last: TranscriptItem[] = [
-        ...(controls === undefined ? [] : [controls]),
-        ...(question === undefined || question === "" ? [] : [{ kind: "question" as const, text: question.slice(0, 2_000) }]),
-      ];
+      const asked: TranscriptItem[] =
+        question === undefined || question === "" ? [] : [{ kind: "question" as const, text: question.slice(0, 2_000) }];
       // Both have a place among the items kept, however many there were: a turn of more than are kept is still saved.
-      if (saved.length + last.length > TRANSCRIPT_ITEMS_MAX) {
-        saved.length = TRANSCRIPT_ITEMS_MAX - last.length;
+      const kept = TRANSCRIPT_ITEMS_MAX - asked.length - (controls === undefined ? 0 : 1);
+      if (saved.length > kept) {
+        saved.length = kept;
         truncated = true;
       }
-      saved.push(...last);
+      // What it showed of the home stands under the run of calls that first showed something and over the words that
+      // follow, as a page had it while the turn ran; under its last call where that one is not among those kept.
+      if (controls !== undefined) {
+        // Each saved item stands where its own did.
+        const first = shownBy === undefined ? -1 : items.indexOf(shownBy);
+        let under = first === -1 || first >= saved.length ? saved.findLastIndex(({ kind }) => kind === "tool") : first;
+        while (saved[under + 1]?.kind === "tool") under += 1;
+        saved.splice(under + 1, 0, controls);
+      }
+      saved.push(...asked);
       const status =
         outcome.status === "completed"
           ? "completed"

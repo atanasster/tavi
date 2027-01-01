@@ -15,6 +15,7 @@ import type {
   ThingsSystems,
 } from "@tavi/contracts";
 import { IPC_PASSWORD_NEEDED, playedCatalogue, TaviError, taviErrorOf } from "@tavi/contracts";
+import { canvasCoreEnglish } from "@tavi/contracts/locales/core-canvas";
 
 import type { SettingsClient } from "../../src/lib/ipc.js";
 
@@ -247,6 +248,8 @@ export function thingsOwner({
         return said.result;
       },
       isMember,
+      // As an owner says a press to whoever asks.
+      words: { core: canvasCoreEnglish, locale: "en" as const, zone: "UTC" },
     };
     try {
       return { ok: true, result: await playedCatalogue(played, payload) };

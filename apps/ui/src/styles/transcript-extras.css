@@ -125,49 +125,245 @@ div.chat-notice-summary {
   gap: var(--space-2);
 }
 
-/* ---------- What an answer was about of the home (features/transcript/ShownHome) ---------- */
+/* ---------- What an answer was about of the home (features/transcript/ShownHome, ui/controls/ThingCard) ---------- */
 
-/* Under the answer: each thing a titled block of the rows a settings page is made of. A wide column puts the things side
-   by side and a narrow one stacks them: each takes the width that a row's words and its control need, and no less. */
+/* Over the answer's words: each thing a card. As many stand side by side as the column has room for, each no narrower and
+   no wider than a card reads well at, and one under another where there is room for one. */
 .shown-home {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-block: var(--space-2);
-}
-
-.shown-home > p,
-.shown-home-thing > p {
-  margin: 0;
+  margin-block: var(--space-3);
 }
 
 .shown-home-things {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-row-text)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-home-card-min)), 1fr));
   align-items: start;
   gap: var(--space-3);
 }
 
-.shown-home-thing {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.shown-home-title {
-  font-weight: var(--weight-semibold);
+/* What is said of all of them, under the cards. */
+.shown-home-foot {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: hsl(var(--muted-foreground));
 }
 
 /* A card's corners are a button's: small. */
-.shown-home .setting-rows {
+.home-card {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--width-home-card-max);
+  border: var(--border-width) solid var(--line-soft);
   border-radius: var(--radius-sm);
+  background: hsl(var(--card));
 }
 
-/* A reading's last day, or why it is not drawn, belongs to the row above it: no line between them. */
-.setting-rows > :is(.day-chart, .day-unread) {
-  border-top: 0;
-  padding: 0 var(--space-4) var(--space-2-5);
+/* The head, one line: what it is called, how it is in a few words, its main switch. */
+.home-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: var(--size-touch);
+  padding: var(--space-1) var(--space-3);
+}
+
+.home-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.home-card-room,
+.home-card-state {
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
+  color: hsl(var(--muted-foreground));
+}
+
+.home-card-how {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height-xs);
+  margin-inline-start: auto;
+}
+
+.home-card-how:empty {
+  display: none;
+}
+
+.home-card-state {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A long name goes on to a line of its own before its room is cut in two. */
+.home-card-room {
+  white-space: nowrap;
+}
+
+/* What is said of the main switch, under the head: who may press it, what a press did, why it was not done. */
+.home-card-lines {
+  padding: 0 var(--space-3);
+}
+
+/*
+ * An empty line stays drawn, with no height: one that is taken out until it has words is no place that a reader of the
+ * screen listens to, and what a press came to would not be heard.
+ */
+.home-card-lines:has(> :not(:empty)) {
+  padding-block-end: var(--space-2);
+}
+
+.home-card-line {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.home-card-line:not(:empty) + .home-card-line:not(:empty) {
+  margin-block-start: var(--space-0-5);
+}
+
+/* Red is for what was not done, and for nothing else. */
+.home-card-wrong {
+  color: hsl(var(--destructive));
+}
+
+/* The rows share three columns: the names, the controls, and the values in a column of one width. */
+.home-card-rows {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr) var(--width-home-value);
+  column-gap: var(--space-3);
+  padding: 0 var(--space-3);
+  border-top: var(--border-width) solid var(--line-soft);
+}
+
+.home-card-rows > .setting-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  row-gap: var(--space-0-5);
+  min-height: var(--size-touch);
+  padding: var(--space-1) 0;
+}
+
+/* A row's words are laid in the card's columns: its name first, and what is said of it under the whole row. */
+.home-card-rows .setting-words {
+  display: contents;
+}
+
+.home-card-rows .setting-name {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+}
+
+.home-card-rows :is(.setting-help, .setting-error, .setting-details) {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+}
+
+/* The line under the row says what became of a press: "Saved" is for a reader of the screen alone. */
+.home-card-rows .setting-saved {
+  position: absolute;
+  width: var(--space-px);
+  height: var(--space-px);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.home-card-rows .setting-row > :is(.setting-control, .setting-value) {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  justify-self: end;
+  max-width: 100%;
+}
+
+/* A slider is the control and its amount the value, each in its column. */
+.home-card-rows .setting-row > .setting-slider {
+  display: contents;
+}
+
+.home-card-rows .setting-slider > input {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+}
+
+.home-card-rows .setting-slider > span {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+}
+
+/* One style of value: a reading's is as strong as a slider's, in the ink of a name, its figures of one width. */
+.home-card-rows .setting-row > .setting-value,
+.home-card-rows .setting-slider > span {
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--foreground));
+}
+
+/* Out of reach, or as it last was while the home does not answer: what it says is dimmed. */
+:is(.home-card-out, .home-card-unread) :is(.setting-row > .setting-value, .setting-slider > span),
+.home-card-unread .home-card-state {
+  color: hsl(var(--muted-foreground));
+}
+
+/* A reading's last day, or why it is not drawn, belongs to the row above it. */
+.home-card-rows > :is(.day-chart, .day-unread) {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0 0 var(--space-2);
+}
+
+/* The foot, one line: when it was read, and the way on to all of the home. */
+.home-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--control-height-sm);
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-top: var(--border-width) solid var(--line-soft);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--muted-foreground));
+}
+
+.home-card-foot .button-link {
+  font-size: inherit;
+}
+
+/* A link as tall as the least a pointer is promised. */
+.home-card-way {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-xs);
+}
+
+/* A phone puts what does not fit beside a row's words under them; in a card the columns stay. */
+@media (--phone) {
+  .home-card-rows > .setting-row:has(> .setting-control) {
+    align-items: center;
+  }
+
+  .home-card-rows > .setting-row:has(> .setting-control) > .setting-control {
+    justify-content: flex-end;
+    max-width: 100%;
+  }
 }
 
 .day-chart-plot {
@@ -219,9 +415,3 @@ div.chat-notice-summary {
   font-variant-numeric: tabular-nums;
 }
 
-/* A link on a line of its own, as tall as the least a pointer is promised. */
-.shown-home-more {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height-xs);
-}

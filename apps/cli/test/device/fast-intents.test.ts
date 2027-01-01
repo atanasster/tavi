@@ -151,7 +151,7 @@ describe("recordFastIntentTurn", () => {
     expect(appended).toHaveLength(1);
   });
 
-  it("keeps what of the home a plain sentence was about after its line, each once, and nothing where it was about none", async () => {
+  it("keeps what of the home a plain sentence was about over its line, each once, and nothing where it was about none", async () => {
     const appended: TranscriptTurn[] = [];
     const transcripts = { append: async ({ turn }: { turn: TranscriptTurn }) => appended.push(turn) };
     const lamp = { ref: { entry: "fake:home/1", sort: "set" as const, name: "onOff" } };
@@ -166,8 +166,8 @@ describe("recordFastIntentTurn", () => {
     await recordFastIntentTurn(transcripts, { ...input, admissionId: "adm-2", shows: [] });
     expect(appended.map(({ items }) => items)).toEqual([
       [
-        { kind: "text", text: "Done: Hall lamp." },
         { kind: "controls", shows: [lamp] },
+        { kind: "text", text: "Done: Hall lamp." },
       ],
       [{ kind: "text", text: "Done: Hall lamp." }],
     ]);

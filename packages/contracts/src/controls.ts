@@ -28,6 +28,7 @@ import { deviceOfSensor } from "./home-sensors.js";
 import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_STATES, ThingsSetSchema } from "./things-ipc.js";
+import { deafIn } from "./things-view.js";
 import type { Shown } from "./shown.js";
 import { isThingTrait, saidMeasured, THING_KINDS, type ThingTrait } from "./things.js";
 import { definedOnly } from "./util.js";
@@ -542,10 +543,45 @@ export const ControlNowSchema = z.strictObject({
    * chosen; how long ago it was said, once that is too long to go by; for how long a state has been so.
    */
   note: SaidSchema.optional(),
-  /** Why its entry does not answer now, in words. */
+  /** That its entry does not answer now, in the few words that stand in its head: "Cannot be reached". */
   reach: SaidSchema.optional(),
 });
 export type ControlNow = Readonly<z.infer<typeof ControlNowSchema>>;
+
+/**
+ * A time of day as the home writes it: "11:24", on a clock of 24 hours, in the time zone that its times are written in.
+ * In a zone that nobody knows, as the clock of whoever reads has it.
+ */
+export function clockWords(zone: string | undefined, atMs: number): string {
+  return clockOf(zone).format(atMs);
+}
+
+/** One for each zone: a card says a time at every drawing, and making one is not cheap. */
+const clocks = new Map<string | undefined, Intl.DateTimeFormat>();
+function clockOf(zone: string | undefined): Intl.DateTimeFormat {
+  const kept = clocks.get(zone);
+  if (kept !== undefined) return kept;
+  const made = (timeZone: string | undefined): Intl.DateTimeFormat =>
+    new Intl.DateTimeFormat("en-GB", { ...definedOnly({ timeZone }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  let clock: Intl.DateTimeFormat;
+  try {
+    clock = made(zone);
+  } catch {
+    clock = made(undefined);
+  }
+  clocks.set(zone, clock);
+  return clock;
+}
+
+/** What a press at a control did, and when: "Switched off here, 11:14", "Set to 40% here, 11:14". */
+export function didWords(core: CanvasCoreT, locale: Locale, zone: string, view: ControlView, value: CapabilityValue, atMs: number): string {
+  const time = clockWords(zone, atMs);
+  if (view.kind === "toggle" && typeof value === "boolean") return core(value ? "control.did.on" : "control.did.off", { time });
+  return core("control.did.set", { value: valueWords(core, locale, view, value, { inLine: true }), time });
+}
+
+/** The first letter large, as words stand at the head of a line: "On", "Включено". */
+export const headWords = (locale: Locale, words: string): string => `${words.charAt(0).toLocaleUpperCase(locale)}${words.slice(1)}`;
 
 /** How long ago `ms` was, about: "3 minutes". */
 const aboutAgo = (locale: Locale, ms: number): string => aboutHowLong(locale, Math.round(ms / 1_000), "s") ?? "";
@@ -553,6 +589,33 @@ const aboutAgo = (locale: Locale, ms: number): string => aboutHowLong(locale, Ma
 /** Whether two values are one: two colours of one hue and strength are, though each is an object of its own. */
 const isSameValue = (one: CapabilityValue | undefined, other: CapabilityValue | undefined): boolean =>
   one === other || (isColour(one) && isColour(other) && one.hue === other.hue && one.saturation === other.saturation);
+
+/** Round the circle of hues, and the most that a colour has of one. */
+const HUE_SPAN = 360;
+const SATURATION_SPAN = 100;
+/** How near two amounts are that a device made one of: a fiftieth of what lies between their ends. */
+const NEAR_PARTS = 50;
+
+/**
+ * Whether how it is now is what a press set it to. A device rounds what it is told to what it can do, so an amount is the
+ * same within a fiftieth of its span, and a colour within as much of the circle of hues and of its strength.
+ */
+export function isAsSet(
+  view: Pick<ControlView, "min" | "max"> | undefined,
+  set: CapabilityValue,
+  now: CapabilityValue | undefined,
+): boolean {
+  if (typeof set === "number" && typeof now === "number") {
+    const near = view?.min === undefined || view.max === undefined ? 0 : (view.max - view.min) / NEAR_PARTS;
+    return Math.abs(set - now) <= near;
+  }
+  if (!isColour(set) || !isColour(now)) return set === now;
+  const apart = Math.abs(set.hue - now.hue) % HUE_SPAN;
+  // Hue goes round.
+  return (
+    Math.min(apart, HUE_SPAN - apart) <= HUE_SPAN / NEAR_PARTS && Math.abs(set.saturation - now.saturation) <= SATURATION_SPAN / NEAR_PARTS
+  );
+}
 
 /**
  * The one line that stands under a control for how it is now; undefined where there is nothing to add to its value. Of
@@ -585,7 +648,7 @@ export function saidNow(core: CanvasCoreT, locale: Locale, view: ControlView | u
     ...definedOnly({
       said: isSaid ? valueWords(core, locale, view, told.value) : undefined,
       note: controlNote(core, locale, view, told),
-      reach: told.state === undefined || told.state === "there" ? undefined : core(`things.state.${told.state}`),
+      reach: told.state === undefined || told.state === "there" ? undefined : core(`things.reach.${told.state}`),
     }),
   };
 }
@@ -624,11 +687,31 @@ export type CatalogueDays = Readonly<z.infer<typeof CatalogueDaysSchema>>;
 
 /**
  * What `do` answers: how it is now, and of things what became of each, as `things` `set` says it. `wrong`: what is wrong
- * where one that was told did not do it, in the owner's words (`deafIn`).
+ * where one that was told did not do it, in the owner's words. `did`: what the press did and when, in one line that
+ * stays under its control for as long as that is how it is; none where it was not done, or waits (`doneWords`).
  */
 export const CatalogueDoneSchema = z.strictObject({
   now: ControlNowSchema,
   things: ThingsSetSchema.optional(),
   wrong: SaidSchema.optional(),
+  did: SaidSchema.optional(),
 });
 export type CatalogueDone = Readonly<z.infer<typeof CatalogueDoneSchema>>;
+
+/**
+ * What `do` answers in words, by one rule for an owner and for whatever stands in for one: what is wrong where a thing
+ * that was told did not do it, else what was done and when; and neither of what waits for its device, which its own
+ * words say.
+ */
+export function doneWords(
+  { core, locale, zone }: { readonly core: CanvasCoreT; readonly locale: Locale; readonly zone: string },
+  view: ControlView | undefined,
+  value: CapabilityValue,
+  { now, things }: Pick<CatalogueDone, "now" | "things">,
+  atMs: number,
+): Pick<CatalogueDone, "wrong" | "did"> {
+  const wrong = things === undefined ? undefined : deafIn(things, core);
+  const did =
+    view === undefined || wrong !== undefined || now.wanted !== undefined ? undefined : didWords(core, locale, zone, view, value, atMs);
+  return definedOnly({ wrong, did });
+}

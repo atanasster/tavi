@@ -250,12 +250,13 @@
   margin-inline: auto;
 }
 
-/* Stays at the foot of the scroller while there is more below it, over the words, taking no room of its own. */
+/* Stays at the foot of the scroller while there is more below it, over the words, taking no room of its own. At the
+   start of the column: a card of the home has its names there, and its switches and sliders further along. */
 .runs > .jump-latest {
   position: sticky;
   bottom: 0;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: flex-end;
   height: 0;
   margin-block: 0;

@@ -28,6 +28,7 @@ import {
   type ControlsRead,
 } from "../src/controls-drawn.js";
 import { CAPABILITIES_MAX, DAYS_AT_ONCE, READ_AT_ONCE, refKey, type CapabilityRef } from "../src/catalogue.js";
+import { canvasCoreEnglish } from "../src/locales/core-canvas.js";
 import { lookedOfThings, playedCatalogue, type PlayedHome } from "../src/played-catalogue.js";
 import type { ThingNow, ThingsSet } from "../src/things-ipc.js";
 import { thingLines } from "../src/things-view.js";
@@ -152,6 +153,23 @@ describe("the catalogue of a home that is played", () => {
     const done = CatalogueDoneSchema.parse(await playedCatalogue(played, { action: "do", ref: outlet.ref, value: true }));
     expect(done).toMatchObject({ now: { value: true }, things: { ends: [{ id: "strip", how: "done" }] } });
     expect(asked).toEqual([{ action: "set", id: "strip", part: "2", trait: "onOff", value: true }]);
+    expect(done).not.toHaveProperty("did");
+    // Given the words of whoever looks, it says a press as an owner does: what was done and when.
+    const worded = { ...played, words: { core: canvasCoreEnglish, locale: "en" as const, zone: "UTC" } };
+    expect(CatalogueDoneSchema.parse(await playedCatalogue(worded, { action: "do", ref: outlet.ref, value: true })).did).toMatch(
+      /^Switched on here, \d{2}:\d{2}$/,
+    );
+    // And all else as an owner does: what each is called, what stands in a card's head, and how each is in words.
+    const looked = CatalogueSchema.parse(await playedCatalogue(worded, { action: "look", refs: [all.ref] }));
+    expect(looked.written).toEqual({ locale: "en", zone: "UTC" });
+    expect(looked.entries[0]?.views.map(({ label, head }) => [label, head])).toEqual([["Switch", "switch"]]);
+    // What stands in a head goes by all that a thing has: one outlet of a strip is no main switch, looked at alone either.
+    const one = CatalogueSchema.parse(await playedCatalogue(worded, { action: "look", refs: [outlet.ref] }));
+    expect(one.entries[0]?.views.map(({ head }) => head)).toEqual([undefined]);
+    const now = CatalogueReadSchema.parse(await playedCatalogue(worded, { action: "read", refs: [outlet.ref] })).now;
+    expect(now).toEqual([{ value: true, state: "there", said: "on" }]);
+    // Given none, it says none.
+    expect(CatalogueSchema.parse(await playedCatalogue(played, { action: "look", refs: [all.ref] }))).not.toHaveProperty("written");
     const lit = CatalogueDoneSchema.parse(await playedCatalogue(played, { action: "do", ref: all.ref, value: true }));
     expect(asked.at(-1)).toEqual({ action: "set", room: "Kitchen", kind: "light", trait: "onOff", value: true });
     expect(lit.things?.ends.map(({ how }) => how)).toEqual(["done", "done", "unanswered"]);

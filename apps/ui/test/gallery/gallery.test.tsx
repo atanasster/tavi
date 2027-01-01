@@ -151,11 +151,24 @@ describe("the gallery's page", () => {
     expect(host.querySelectorAll(".gallery-card")).toHaveLength(MADE_UP_HOME.sections.length);
     expect(host.querySelectorAll(".shown-home")).toHaveLength(MADE_UP_HOME.sections.length);
     const things = host.querySelector("#things");
-    expect(things?.querySelectorAll(".shown-home-thing")).toHaveLength(2);
-    expect(things?.querySelectorAll('[role="switch"]')).toHaveLength(2);
+    expect(things?.querySelectorAll(".home-card")).toHaveLength(2);
+    expect(things?.querySelectorAll('.home-card-head [role="switch"]')).toHaveLength(2);
+    expect([...(things?.querySelectorAll(".home-card-state") ?? [])].map((state) => state.textContent)).toEqual(["On · 40%", "On"]);
     expect(host.querySelector("#charts")?.querySelectorAll(".day-chart")).toHaveLength(4);
-    expect(host.querySelector("#many")?.querySelectorAll(".shown-home-thing")).toHaveLength(5);
-    expect(host.querySelectorAll(".shown-home-more")).toHaveLength(1);
+    expect(host.querySelector("#many")?.querySelectorAll(".home-card")).toHaveLength(5);
+    expect([...host.querySelectorAll(".shown-home > .shown-home-foot")].map((foot) => foot.textContent)).toContain(
+      "And more · All of the home",
+    );
+    // One that cannot be reached says so in its head, and when it was last heard in its foot, on the home's clock.
+    const out = [...(host.querySelector("#out")?.querySelectorAll(".home-card") ?? [])];
+    expect(out.map((one) => one.querySelector(".home-card-state")?.textContent)).toEqual([
+      "Cannot be reached",
+      "Cannot be reached",
+      undefined,
+    ]);
+    expect(out[1]?.querySelector(".home-card-foot > span")?.textContent).toMatch(/^Last known · \d{2}:\d{2}$/u);
+    // A home that does not answer and was never read has no card, and offers to read again.
+    expect(host.querySelector("#unread")?.textContent).toContain("Could not be read · Read again");
   });
 
   it("leaves one card where one is asked for", async () => {

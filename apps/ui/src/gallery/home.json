@@ -2357,7 +2357,7 @@
     "value": true,
     "state": "down",
     "said": "on",
-    "reach": "Cannot be reached now"
+    "reach": "Cannot be reached"
    }
   },
   {
@@ -2370,7 +2370,7 @@
     "value": 40,
     "state": "down",
     "said": "40%",
-    "reach": "Cannot be reached now"
+    "reach": "Cannot be reached"
    }
   },
   {
@@ -2383,7 +2383,7 @@
     "value": 3330,
     "state": "down",
     "said": "Warm · 3,330 K",
-    "reach": "Cannot be reached now"
+    "reach": "Cannot be reached"
    }
   },
   {
@@ -2399,7 +2399,7 @@
     },
     "state": "down",
     "said": "Blue",
-    "reach": "Cannot be reached now"
+    "reach": "Cannot be reached"
    }
   },
   {
@@ -2411,8 +2411,9 @@
    "now": {
     "value": false,
     "state": "away",
+    "ageMs": 2820000,
     "said": "off",
-    "reach": "Does not answer. Is it switched off at the wall?"
+    "reach": "Cannot be reached"
    }
   },
   {
@@ -2424,9 +2425,11 @@
    "now": {
     "value": 0,
     "state": "away",
+    "ageMs": 2820000,
     "stale": true,
     "said": "0 W",
-    "reach": "Does not answer. Is it switched off at the wall?"
+    "note": "47 minutes ago",
+    "reach": "Cannot be reached"
    }
   },
   {
@@ -2438,9 +2441,11 @@
    "now": {
     "value": 4.1,
     "state": "away",
+    "ageMs": 2820000,
     "stale": true,
     "said": "4.1 kWh",
-    "reach": "Does not answer. Is it switched off at the wall?"
+    "note": "47 minutes ago",
+    "reach": "Cannot be reached"
    }
   },
   {

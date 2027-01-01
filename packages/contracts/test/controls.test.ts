@@ -10,6 +10,7 @@ import {
   CONTROL_KINDS,
   CONTROL_RULES,
   CatalogueSchema,
+  clockWords,
   ControlNowSchema,
   controlNote,
   controlOf,
@@ -18,7 +19,10 @@ import {
   ControlViewSchema,
   controlWords,
   deviceEntries,
+  didWords,
   figureWords,
+  headWords,
+  isAsSet,
   namedColour,
   requestOf,
   saidNow,
@@ -544,6 +548,45 @@ describe("the words of a control", () => {
     expect(controlNote(WORDS.bg, "bg", level, { value: 40, wanted: 70 })).toBe("В сила: 40%. Избрано: 70%.");
   });
 
+  it("say what a press did and when, on the home's clock of 24 hours", () => {
+    const at = Date.UTC(2026, 5, 2, 21, 14);
+    expect(clockWords("UTC", at)).toBe("21:14");
+    expect(clockWords("Europe/Sofia", at)).toBe("00:14");
+    // A zone that nobody knows is no reason to say no time: the clock of whoever reads has it.
+    expect(clockWords("Nowhere/At_all", at)).toMatch(/^\d{2}:\d{2}$/);
+    expect(clockWords(undefined, at)).toMatch(/^\d{2}:\d{2}$/);
+    const toggle = view({ kind: "toggle", type: "boolean" });
+    expect(didWords(WORDS.en, "en", "UTC", toggle, false, at)).toBe("Switched off here, 21:14");
+    expect(didWords(WORDS.en, "en", "UTC", toggle, true, at)).toBe("Switched on here, 21:14");
+    expect(didWords(WORDS.bg, "bg", "Europe/Sofia", toggle, true, at)).toBe("Включено оттук, 00:14");
+    const level = view({ kind: "level", type: "integer", unit: "%", min: 1, max: 100 });
+    expect(didWords(WORDS.en, "en", "UTC", level, 40, at)).toBe("Set to 40% here, 21:14");
+    const colour = view({ kind: "colour", type: "colour" });
+    expect(didWords(WORDS.en, "en", "UTC", colour, { hue: 235, saturation: 100 }, at)).toBe("Set to blue here, 21:14");
+    expect(headWords("en", "on")).toBe("On");
+    expect(headWords("bg", "включено")).toBe("Включено");
+    expect(headWords("en", "")).toBe("");
+  });
+
+  it("know what a press set it to for as long as it is so, as a device rounds it", () => {
+    const level = view({ kind: "level", type: "integer", unit: "%", min: 1, max: 100 });
+    expect(isAsSet(level, 40, 40)).toBe(true);
+    // A lamp says what it rounded to.
+    expect(isAsSet(level, 40, 41)).toBe(true);
+    expect(isAsSet(level, 40, 45)).toBe(false);
+    expect(isAsSet(level, 40, undefined)).toBe(false);
+    // One with no ends is the same only where it is the same.
+    expect(isAsSet(undefined, 40, 41)).toBe(false);
+    expect(isAsSet(undefined, true, true)).toBe(true);
+    expect(isAsSet(undefined, true, false)).toBe(false);
+    expect(isAsSet(undefined, "low", "low")).toBe(true);
+    // A colour as its lamp rounded it is the one that was set, also where the circle of hues closes.
+    expect(isAsSet(undefined, { hue: 235, saturation: 100 }, { hue: 236, saturation: 99 })).toBe(true);
+    expect(isAsSet(undefined, { hue: 358, saturation: 100 }, { hue: 1, saturation: 100 })).toBe(true);
+    expect(isAsSet(undefined, { hue: 235, saturation: 100 }, { hue: 235, saturation: 80 })).toBe(false);
+    expect(isAsSet(undefined, { hue: 235, saturation: 100 }, { hue: 0, saturation: 100 })).toBe(false);
+  });
+
   it("say how one is now in the owner's words: its value, the line under it, and why its entry does not answer", () => {
     const now = (one: ControlView | undefined, told: Parameters<typeof saidNow>[3]) => saidNow(WORDS.en, "en", one, told);
     const toggle = view({ kind: "toggle", type: "boolean" });
@@ -553,8 +596,11 @@ describe("the words of a control", () => {
       state: "away",
       stale: true,
       said: "off",
-      reach: "Does not answer. Is it switched off at the wall?",
+      // In the few words that stand in the head of its card.
+      reach: "Cannot be reached",
     });
+    expect(now(toggle, { value: false, state: "unknown" }).reach).toBe("Not heard of yet");
+    expect(saidNow(WORDS.bg, "bg", toggle, { value: false, state: "down" }).reach).toBe("Няма връзка");
     // Nobody has said it: that is said, and a slider has nowhere to stand.
     expect(now(view({ kind: "level", type: "integer", min: 0, max: 10 }), {})).toEqual({ said: "not known" });
     // What is not told has no value in words, and what a device does has none to say.
@@ -570,7 +616,7 @@ describe("the words of a control", () => {
     expect(waited).toMatchObject({
       said: "40%",
       note: "In force: 40%. Chosen: 70%, once the device takes it.",
-      reach: "Cannot be reached now",
+      reach: "Cannot be reached",
     });
     expect(now(level, { ...waited, value: 70, wanted: 70, waits: undefined, state: "there" })).toEqual({
       value: 70,

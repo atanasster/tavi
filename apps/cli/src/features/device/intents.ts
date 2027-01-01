@@ -316,7 +316,8 @@ export async function recordFastIntentTurn(
   const turn: TranscriptTurn = {
     admissionKind: input.first === true ? "start" : "reply",
     prompt: input.prompt,
-    items: [{ kind: "text", text: input.answer.text }, ...(controls === undefined ? [] : [controls])],
+    // No call says what was done: what the answer was about stands over its words, as under a call it would.
+    items: [...(controls === undefined ? [] : [controls]), { kind: "text", text: input.answer.text }],
     outcome: { status: "completed", finalText: input.answer.text },
     purpose: "intent",
   };

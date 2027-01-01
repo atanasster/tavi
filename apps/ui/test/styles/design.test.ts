@@ -362,13 +362,45 @@ describe("what a chat shows of the home", () => {
     expect(rule(/\n\.swatch \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
     expect(rule(/\n\.swatch \{([^}]*)\}/)).toContain("min-width: var(--control-height-xs)");
     expect(rule(/\n\.setting-slider > input \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
-    expect(rule(/\n\.shown-home-more \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
+    expect(rule(/\n\.home-card-way \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
     expect(css).toMatch(/--size-switch-width: 34px;/);
-    expect(rule(/\n\.shown-home \.setting-rows \{([^}]*)\}/)).toContain("border-radius: var(--radius-sm)");
+    expect(rule(/\n\.home-card \{([^}]*)\}/)).toContain("border-radius: var(--radius-sm)");
   });
 
-  it("puts its things side by side where there is room for a row's words and its control, and under each other where there is not", () => {
-    const things = /\n\.shown-home-things \{([^}]*)\}/.exec(canvasCss())?.[1] ?? "";
-    expect(things).toContain("grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-row-text)), 1fr))");
+  it("puts its things side by side as cards where there is room for them, and under each other where there is not", () => {
+    const css = canvasCss();
+    const things = /\n\.shown-home-things \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(things).toContain("grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-home-card-min)), 1fr))");
+    // Each its own height: a short card is not stretched to the tallest beside it.
+    expect(things).toContain("align-items: start");
+    expect(/\n\.home-card \{([^}]*)\}/.exec(css)?.[1]).toContain("max-width: var(--width-home-card-max)");
+    expect(css).toMatch(/--width-home-card-min: 18rem;/);
+    expect(css).toMatch(/--width-home-card-max: 26rem;/);
+  });
+
+  it("lays a card's rows in three columns, the values in one of a fixed width with figures of one width, and a row as tall as a finger needs", () => {
+    const css = canvasCss();
+    const rule = (selector: RegExp): string => selector.exec(css)?.[1] ?? "";
+    expect(rule(/\n\.home-card-rows \{([^}]*)\}/)).toContain(
+      "grid-template-columns: fit-content(40%) minmax(0, 1fr) var(--width-home-value)",
+    );
+    const row = rule(/\n\.home-card-rows > \.setting-row \{([^}]*)\}/);
+    expect(row).toContain("grid-template-columns: subgrid");
+    expect(row).toContain("min-height: var(--size-touch)");
+    expect(rule(/\n\.home-card-head \{([^}]*)\}/)).toContain("min-height: var(--size-touch)");
+    // One style of value: a reading's as a slider's, in the ink of a name.
+    const value = rule(/\n\.home-card-rows \.setting-row > \.setting-value,\n\.home-card-rows \.setting-slider > span \{([^}]*)\}/);
+    expect(value).toContain("font-variant-numeric: tabular-nums");
+    expect(value).toContain("color: hsl(var(--foreground))");
+    // Red is for what was not done alone.
+    expect(rule(/\n\.home-card-wrong \{([^}]*)\}/)).toContain("color: hsl(var(--destructive))");
+    expect(rule(/\n\.home-card-line \{([^}]*)\}/)).toContain("color: hsl(var(--muted-foreground))");
+    // The line that says what a press came to is there before it has words, so that they are heard when they come.
+    expect(css).not.toMatch(/\.home-card-line[^{]*\{[^}]*display: none/);
+  });
+
+  it("keeps the chat's way to its latest clear of a card's switches and sliders", () => {
+    const jump = /\n\.runs > \.jump-latest \{([^}]*)\}/.exec(canvasCss())?.[1] ?? "";
+    expect(jump).toContain("justify-content: flex-start");
   });
 });

@@ -1,5 +1,6 @@
 import {
   daysOfAll,
+  isAsSet,
   lookedOfAll,
   nowOfAll,
   refKey,
@@ -40,12 +41,23 @@ interface ShownSeen {
 /** What is remembered of a day grows by the minute at its end, and is asked for again so often. */
 const DAY_BEAT_MS = 60_000;
 
+const minuteOf = (ms: number): number => Math.floor(ms / 60_000);
+
+/** What a press here did, in the owner's line, and the value that it left: the line stands while that is how it is. */
+interface Did {
+  readonly words: string;
+  readonly value: CapabilityValue;
+}
+
 /**
  * What was read so far, by `refKey`, and why the last read failed where it did: what was read before it stands. `dayError`
- * is why the days alone could not be read, where all else was.
+ * is why the days alone could not be read, where all else was. `at`: when the home last answered how things are, by this
+ * page's clock. `did`: what a press here did, by `refKey`, for as long as that is how it is.
  */
-export interface HomeShownNow {
+interface HomeShownNow {
   readonly seen: ReadonlyMap<string, ShownSeen>;
+  readonly at?: number;
+  readonly did: ReadonlyMap<string, string>;
   readonly error?: string;
   readonly dayError?: string;
 }
@@ -60,6 +72,8 @@ export interface HomeShown {
   readonly watch: (shows: readonly Shown[]) => () => void;
   /** Sets one as a person does at a control, and says what is wrong where a thing that was told did not do it. */
   readonly set: (ref: CapabilityRef, value: CapabilityValue) => Promise<Outcome<unknown>>;
+  /** Reads anew now, as somebody asks who was told that the home could not be read. */
+  readonly again: () => void;
   /** Stops every beat: nothing follows any more. */
   readonly close: () => void;
 }
@@ -70,7 +84,10 @@ export function createHomeShown(
 ): HomeShown {
   const watched = new Set<readonly Shown[]>();
   const listeners = new Set<() => void>();
-  let state: HomeShownNow = { seen: new Map() };
+  let state: HomeShownNow = { seen: new Map(), did: new Map() };
+  /** What each press here did, until something else is so. */
+  const did = new Map<string, Did>();
+  const didWords = (): ReadonlyMap<string, string> => new Map([...did].map(([key, { words }]) => [key, words]));
   let beat: ReturnType<typeof setInterval> | undefined;
   let soon: ReturnType<typeof setTimeout> | undefined;
   let reading = false;
@@ -142,7 +159,18 @@ export function createHomeShown(
       // What a press was answered meanwhile is newer than this: the read that it asked for follows.
       if (written !== began) return;
       const seen = new Map(state.seen);
-      let changed = state.error !== undefined || state.dayError !== dayError;
+      const at = Date.now();
+      // The time that a card says it was read at is written to the minute.
+      let changed =
+        state.error !== undefined || state.dayError !== dayError || state.at === undefined || minuteOf(state.at) !== minuteOf(at);
+      for (const [key, press] of did) {
+        // Not read this time, its card being looked at no more: nothing is known of it either way.
+        if (!now.has(key)) continue;
+        // Changed from elsewhere since: what the press here did is how it is no more.
+        if (isAsSet(looked.get(key)?.view, press.value, now.get(key)?.value)) continue;
+        did.delete(key);
+        changed = true;
+      }
       for (const key of byKey.keys()) {
         const day = days.get(key);
         const next: ShownSeen = {
@@ -158,7 +186,7 @@ export function createHomeShown(
         seen.set(key, next);
         changed = true;
       }
-      if (changed) publish({ seen, ...(dayError === undefined ? {} : { dayError }) });
+      if (changed) publish({ seen, at, did: didWords(), ...(dayError === undefined ? {} : { dayError }) });
     } catch (error) {
       // What was to be looked at anew still is.
       looksAgain ||= looksAll;
@@ -209,11 +237,16 @@ export function createHomeShown(
       // How the owner says it is now stands at once; what else changed with it is read again.
       if (done.ok) {
         written += 1;
-        if (before !== undefined) publish({ seen: new Map(state.seen).set(key, { ...before, now: done.value.now }) });
+        // What was not done, and what waits for its device, has words of its own and no line of what was done.
+        if (done.value.did === undefined) did.delete(key);
+        else did.set(key, { words: done.value.did, value });
+        if (before !== undefined)
+          publish({ ...state, seen: new Map(state.seen).set(key, { ...before, now: done.value.now }), at: Date.now(), did: didWords() });
       }
       void read();
       return outcomeOfDone(done);
     },
+    again: () => void read(),
     close: () => {
       watched.clear();
       stop();

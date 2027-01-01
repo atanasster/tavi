@@ -21,6 +21,21 @@ describe("grouping consecutive tool calls", () => {
     expect(groups[3]?.kind === "tools" && groups[3].cards).toHaveLength(1);
   });
 
+  it("puts what a run's calls showed of the home under the run, over the words that follow, and ends no run with it", () => {
+    const shown: TranscriptEntry = {
+      kind: "controls",
+      key: "controls:1",
+      shows: [{ ref: { entry: "fake:home/1", sort: "set", name: "onOff" } }],
+    };
+    // The first call showed something; two more followed before the answer's words.
+    const groups = groupEntries([card("c1"), shown, card("c2"), card("c3"), text("t1", "Both are on.")]);
+    expect(groups.map((group) => group.key)).toEqual(["c1", "controls:1", "t1"]);
+    expect(groups[0]?.kind === "tools" && groups[0].cards.map((entry) => entry.callId)).toEqual(["c1", "c2", "c3"]);
+    // A turn that ends on its calls has it last; a saved answer with no call before it has it where it stands.
+    expect(groupEntries([card("c1"), shown, card("c2")]).map((group) => group.key)).toEqual(["c1", "controls:1"]);
+    expect(groupEntries([shown, text("t1", "Done.")]).map((group) => group.key)).toEqual(["controls:1", "t1"]);
+  });
+
   it("keys a group by its first card, so folding does not renumber what is already on screen", () => {
     expect(groupEntries([card("c1"), card("c2")])[0]?.key).toBe("c1");
   });

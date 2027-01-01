@@ -52,7 +52,7 @@ describe("a turn as a person saw it", () => {
     expect(createTurnRecorder("reply", "hi").turn({ status: "completed", finalText: "Hello." })).not.toHaveProperty("files");
   });
 
-  it("keeps what its calls showed of the home as one item after its text: each once, the first eight, and nothing of a call that failed", () => {
+  it("keeps what its calls showed of the home as one item under the calls that first showed it: each once, the first eight, and nothing of a call that failed", () => {
     const ref = (n: number): Shown => ({ ref: { entry: `fake:home/${String(n)}`, sort: "set", name: "onOff" } });
     const completed = (callId: string, shows?: readonly Shown[]): UnsequencedClientEvent =>
       ({
@@ -74,9 +74,36 @@ describe("a turn as a person saw it", () => {
       finalText: "",
       waitInterrupt: { wait: { waitId: "w", deadlineAt: "2099-01-01T00:00:00Z" }, question: "And the hall?" },
     });
-    expect(turn.items.map(({ kind }) => kind)).toEqual(["tool", "tool", "tool", "text", "controls", "question"]);
-    expect(turn.items[4]).toEqual({ kind: "controls", shows: [ref(1), ref(2), { ...ref(3), day: true }] });
+    // Over the answer's words, as a page had it while the turn ran.
+    expect(turn.items.map(({ kind }) => kind)).toEqual(["tool", "tool", "tool", "controls", "text", "question"]);
+    expect(turn.items[3]).toEqual({ kind: "controls", shows: [ref(1), ref(2), { ...ref(3), day: true }] });
     expect(TranscriptTurnSchema.safeParse(turn).success).toBe(true);
+
+    // Calls that come after the words under it leave it where it stood: under the run of calls that first showed something.
+    const later = createTurnRecorder("reply", "and the hall?");
+    later.observe(completed("c1"));
+    later.observe({ ...base, kind: "text.delta", blockId: "b1", text: "Looking." } as UnsequencedClientEvent);
+    later.observe(completed("c2", [ref(1)]));
+    later.observe(completed("c3"));
+    later.observe({ ...base, kind: "text.delta", blockId: "b2", text: "It is on." } as UnsequencedClientEvent);
+    later.observe(completed("c4", [ref(2)]));
+    const kinds = later.turn({ status: "completed", finalText: "It is on." }).items.map(({ kind }) => kind);
+    expect(kinds).toEqual(["tool", "text", "tool", "tool", "controls", "text", "tool"]);
+
+    // A call's id may come again in one admission: it stands under the one that showed something, not the first of that id.
+    const again = createTurnRecorder("reply", "and now?");
+    again.observe(completed("c1"));
+    again.observe({ ...base, kind: "text.delta", blockId: "b1", text: "Looking." } as UnsequencedClientEvent);
+    again.observe({ ...base, kind: "tool.started", callId: "c1", toolName: "home.things" } as UnsequencedClientEvent);
+    again.observe(completed("c1", [ref(1)]));
+    again.observe({ ...base, kind: "text.delta", blockId: "b2", text: "It is on." } as UnsequencedClientEvent);
+    expect(again.turn({ status: "completed", finalText: "It is on." }).items.map(({ kind }) => kind)).toEqual([
+      "tool",
+      "text",
+      "tool",
+      "controls",
+      "text",
+    ]);
 
     // A turn whose calls showed nothing has no such item, and one that was stopped keeps what was changed.
     const plain = createTurnRecorder("reply", "hi");

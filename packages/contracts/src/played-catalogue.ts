@@ -9,9 +9,13 @@ import {
 } from "./catalogue.js";
 import {
   caredCannot,
+  doneWords,
   heldView,
   requestOf,
+  saidNow,
+  viewAt,
   viewsOf,
+  wordedEntry,
   type Catalogue,
   type CatalogueDays,
   type CatalogueDone,
@@ -22,6 +26,8 @@ import {
 } from "./controls.js";
 import { keyedError } from "./errors.js";
 import { lastDayFrom } from "./home-charts.js";
+import type { Locale } from "./i18n.js";
+import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { HOME_HISTORY_STEP_S } from "./home-history.js";
 import type { ThingNow, ThingsList, ThingsSet } from "./things-ipc.js";
 import { definedOnly } from "./util.js";
@@ -44,6 +50,11 @@ export interface PlayedHome {
   readonly set: (payload: ControlRequest["payload"]) => Promise<ThingsSet>;
   /** Whoever looks is no admin: what somebody is asked about is not theirs to set, and what the home draws is not shown them. */
   readonly isMember?: boolean | undefined;
+  /**
+   * What it is all said in, as an owner says it to whoever asks: their language, and the time zone that the home's times are
+   * written in. A played home that is given none says nothing in words, and whoever draws it says them by the same rules.
+   */
+  readonly words?: { readonly core: CanvasCoreT; readonly locale: Locale; readonly zone: string } | undefined;
 }
 
 /** All that a played home has, each entry with its controls and why whoever looks may not set one. */
@@ -92,17 +103,25 @@ export async function playedCatalogue(
 ): Promise<Catalogue | CatalogueRead | CatalogueDays | CatalogueDone> {
   const list = await home.list();
   const entries = lookedOfThings(list, home.isMember);
+  const { words } = home;
+  /** How one is now, in the owner's words where it has them. */
+  const nowOf = (things: readonly ThingNow[], ref: CapabilityRef): ControlNow => {
+    const now = nowOfThings(things, entries, ref);
+    return words === undefined ? now : saidNow(words.core, words.locale, viewAt(entries, ref)?.view, now);
+  };
   switch (payload.action) {
-    case "look":
+    case "look": {
       // Of given capabilities an entry has those alone, and their controls with them.
-      return {
-        entries: lookedAt(entries, payload).flatMap((kept) => {
-          const views = entries.find(({ id }) => id === kept.id)?.views ?? [];
-          return [{ ...kept, views: views.filter(({ ref }) => capabilityAt([kept], ref) !== undefined) }];
-        }),
-      };
+      const looked = lookedAt(entries, payload).flatMap((kept): LookedEntry[] => {
+        const whole = entries.find(({ id }) => id === kept.id);
+        const one = { ...kept, views: (whole?.views ?? []).filter(({ ref }) => capabilityAt([kept], ref) !== undefined) };
+        // What stands in its head goes by all that it has, whatever part of it was asked for.
+        return [words === undefined ? one : wordedEntry(words.core, words.locale, one, whole)];
+      });
+      return { entries: looked, ...(words === undefined ? {} : { written: { locale: words.locale, zone: words.zone } }) };
+    }
     case "read":
-      return { now: payload.refs.map((ref) => nowOfThings(list.things, entries, ref)) };
+      return { now: payload.refs.map((ref) => nowOf(list.things, ref)) };
     case "day":
       // A home that is played remembers nothing: no day of anything is drawn in it.
       return { from: lastDayFrom(Date.now()), stepMs: HOME_HISTORY_STEP_S * 1_000, days: payload.refs.map(() => ({})) };
@@ -115,7 +134,10 @@ export async function playedCatalogue(
       // A played home has things, and no device whose setting a page of it would set.
       if (asked?.command !== "things") throw keyedError("NOT_FOUND", "error.catalogue.unknown", { entry: ref.entry });
       const things = await home.set(asked.payload);
-      return { now: nowOfThings((await home.list()).things, entries, ref), things };
+      const now = nowOf((await home.list()).things, ref);
+      const done = { now, things };
+      // As an owner says it: what is wrong where it was not done, and else what was done and when.
+      return words === undefined ? done : { ...done, ...doneWords(words, viewAt(entries, ref)?.view, value, done, Date.now()) };
     }
   }
 }
