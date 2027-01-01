@@ -126,6 +126,15 @@ seconds is named: "the shelf lamp did not answer". It may be switched off at the
 "Undo that", within half a minute, puts back what that chat changed last, but for what
 somebody changed since by hand.
 
+On the web page an answer that told of or changed something of the home has it under the
+answer: the lamp's switch and slider, the room's lights as one, a sensor's reading. They show
+how things are now, and not how they were when the answer was written, and are pressed as on
+Settings → Home devices: nothing is asked first, and nothing is written into the chat. A chat
+read later shows them as they are then. What has left the home since is said to have, a
+thing that does not answer says so, and what is an admin's to change stands still for a
+member. An answer about more than eight shows the first eight and a link to the home's page.
+The terminal says the same as one line of words ([CLI.md](CLI.md)).
+
 ## Plain sentences, without a model
 
 "Turn on the kitchen lights", "set the floor lamp to 40%", "are the lights on?",

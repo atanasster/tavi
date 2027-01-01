@@ -1,5 +1,4 @@
 import {
-  deafIn,
   readThingControls,
   refKey,
   type CapabilityRef,
@@ -14,8 +13,8 @@ import {
 import { useRef, useState } from "react";
 
 import { useLoaded } from "../../hooks/use-loaded.js";
-import { translateCore } from "../../lib/i18n.js";
 import { ask, type Outcome } from "../../lib/ipc.js";
+import { outcomeOfDone } from "../../ui/controls/words.js";
 import { useWorkspace } from "../shell/Workspace.js";
 
 /**
@@ -101,9 +100,7 @@ export function useHomeControls(enabled = true): {
       }
       forget(key);
       reload();
-      if (!done.ok) return done;
-      const deaf = done.value.things === undefined ? undefined : deafIn(done.value.things, translateCore);
-      return deaf === undefined ? done : { ok: false, message: deaf };
+      return outcomeOfDone(done);
     },
   };
   return { controls, reload, error, isRead: data !== undefined };

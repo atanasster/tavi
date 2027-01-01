@@ -63,6 +63,10 @@ change behaviour or stored data.
 - **A chat's tools say which things of the home an answer was about.** The `tool.completed` event of `home.things`, `home.set`,
   `home.power`, `home.sensors`, `devices.read` and `devices.set` carries `shows`: references into `catalogue`, in the order the
   answer told them, a room's group of lights before each light, and nothing of a call that failed. The model is not sent them.
+- **An answer about the home has its controls under it.** On the web page, a switch, a slider or a reading of what the
+  answer told of or changed is drawn under it, as it is now, and is pressed there as on the home's own page: no approval is
+  asked and nothing is written into the chat. The controls of every chat on screen are read together, once every five
+  seconds, and not at all while they are scrolled away or the tab is hidden ([HOME.md](docs/HOME.md#what-tavi-can-change)).
 - **A chat keeps what each answer was about.** A saved turn has a `controls` item with those references, at most eight and
   never a value, and so has a plain sentence that a device answered with no model. Whoever reads the chat is sent what is in
   their own catalogue, so a chat opened to somebody else names nothing that their pages would not. The terminal prints it as

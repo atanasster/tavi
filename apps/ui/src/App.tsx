@@ -302,6 +302,7 @@ export function App({
     (...where) => navigate((current) => ({ ...current, ...settingsPage(...where) })),
     [navigate],
   );
+  const openHomePage = useCallback(() => openSettings("hardware"), [openSettings]);
   // The workspace's language, as the owner names it with each summary: a change made in
   // Settings, the terminal or onboarding reaches the page with the next one.
   const locale = feed.summary?.locale;
@@ -582,6 +583,7 @@ export function App({
       centerBrowser={centerBrowser}
       centerHeartbeat={centerHeartbeat}
       openChat={openChat}
+      openHomePage={openHomePage}
       connectCards={connectCards}
       readPreview={readPreview}
       downloadFilled={downloadFilled}

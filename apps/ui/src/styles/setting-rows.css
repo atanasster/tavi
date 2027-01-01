@@ -170,9 +170,11 @@
   min-width: 0;
 }
 
+/* As tall as the least a pointer is promised, whatever the browser draws its track as. */
 .setting-slider > input {
   flex: 1;
   min-width: 0;
+  min-height: var(--control-height-xs);
   accent-color: hsl(var(--primary));
 }
 

@@ -28,6 +28,8 @@ export const transcript = {
   "transcript.unrendered.answer": "Този отговор не може да се покаже ({failed}). Останалото в чата не е засегнато.",
   "transcript.unrendered.message": "Това съобщение не може да се покаже ({failed}). Останалото в чата не е засегнато.",
   "transcript.unrendered.note": "Тази бележка не може да се покаже ({failed}). Останалото в чата не е засегнато.",
+  "transcript.unrendered.controls":
+    "Това от дома, за което е отговорът, не може да се покаже ({failed}). Останалото в чата не е засегнато.",
   "transcript.unrendered.toolCall": "Това извикване на инструмент не може да се покаже ({failed}). Останалото в чата не е засегнато.",
   "transcript.unrendered.connectCard": "Тази карта за свързване не може да се покаже ({failed}). Останалото в чата не е засегнато.",
 

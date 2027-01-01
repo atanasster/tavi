@@ -124,3 +124,49 @@ div.chat-notice-summary {
   justify-content: center;
   gap: var(--space-2);
 }
+
+/* ---------- What an answer was about of the home (features/transcript/ShownHome) ---------- */
+
+/* Under the answer: each thing a titled block of the rows a settings page is made of. A wide column puts the things side
+   by side and a narrow one stacks them: each takes the width that a row's words and its control need, and no less. */
+.shown-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.shown-home > p,
+.shown-home-thing > p {
+  margin: 0;
+}
+
+.shown-home-things {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-row-text)), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.shown-home-thing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.shown-home-title {
+  font-weight: var(--weight-semibold);
+}
+
+/* A card's corners are a button's: small. */
+.shown-home .setting-rows {
+  border-radius: var(--radius-sm);
+}
+
+/* A link on a line of its own, as tall as the least a pointer is promised. */
+.shown-home-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-xs);
+}

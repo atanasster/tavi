@@ -32,9 +32,9 @@ import {
   TaskListResultSchema,
   TaskSidebarResultSchema,
   TranscriptPageSchema,
-  CAPABILITIES_MAX,
   CatalogueReadSchema,
   CatalogueSchema,
+  lookedOfAll,
   nowOfAll,
   refKey,
   shownOnce,
@@ -726,16 +726,11 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
         if (!answer.ok) throw new Error(answer.error?.message ?? "the owner did not say");
         return answer.result;
       };
-      // One request takes only so many.
-      const parts = Array.from({ length: Math.ceil(refs.length / CAPABILITIES_MAX) }, (_, at) =>
-        refs.slice(at * CAPABILITIES_MAX, (at + 1) * CAPABILITIES_MAX),
-      );
       try {
-        const [looked, now] = await Promise.all([
-          Promise.all(parts.map(async (part) => CatalogueSchema.parse(await asked({ action: "look", refs: part })).entries)),
+        const [entries, now] = await Promise.all([
+          lookedOfAll(refs, async (part) => CatalogueSchema.parse(await asked({ action: "look", refs: [...part] }))),
           nowOfAll(refs, async (part) => CatalogueReadSchema.parse(await asked({ action: "read", refs: part }))).catch(() => undefined),
         ]);
-        const entries = looked.flat();
         return all.map((shows) => {
           const how = now === undefined ? undefined : shows.map(({ ref }) => now.get(refKey(ref)) ?? {});
           const words = shownWords(t, speaking, entries, shows, how);

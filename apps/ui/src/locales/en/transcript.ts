@@ -25,6 +25,8 @@ export const transcript = {
   "transcript.unrendered.answer": "This answer could not be shown ({failed}). The rest of the session is unaffected.",
   "transcript.unrendered.message": "This message could not be shown ({failed}). The rest of the session is unaffected.",
   "transcript.unrendered.note": "This note could not be shown ({failed}). The rest of the session is unaffected.",
+  "transcript.unrendered.controls":
+    "What this answer was about of the home could not be shown ({failed}). The rest of the session is unaffected.",
   "transcript.unrendered.toolCall": "This tool call could not be shown ({failed}). The rest of the session is unaffected.",
   "transcript.unrendered.connectCard": "This connect card could not be shown ({failed}). The rest of the session is unaffected.",
 

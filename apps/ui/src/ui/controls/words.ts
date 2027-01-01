@@ -1,4 +1,13 @@
-import { aboutHowLong, controlTitle, valueWords, type CapabilityValue, type ControlNow, type ControlView } from "@tavi/contracts";
+import {
+  aboutHowLong,
+  controlTitle,
+  deafIn,
+  valueWords,
+  type CapabilityValue,
+  type CatalogueDone,
+  type ControlNow,
+  type ControlView,
+} from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import type { ReactNode } from "react";
 
@@ -26,6 +35,13 @@ export interface ControlProps {
   /** Of a switch: what stands before it while a change is on its way to a thing that takes a moment to answer. */
   readonly sending?: string | undefined;
 }
+
+/** What a change came to at a control: the owner's refusal, or what is wrong where a thing that was told did not do it. */
+export const outcomeOfDone = (done: Outcome<CatalogueDone>): Outcome<unknown> => {
+  if (!done.ok) return done;
+  const deaf = done.value.things === undefined ? undefined : deafIn(done.value.things, translateCore);
+  return deaf === undefined ? done : { ok: false, message: deaf };
+};
 
 export const titleOf = ({ view, label }: Pick<ControlProps, "view" | "label">, locale: Locale): string =>
   label ?? controlTitle(translateCore, locale, view);

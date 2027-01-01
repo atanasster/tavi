@@ -350,10 +350,27 @@ export function entryTitle(
 }
 
 /**
+ * The entry of `ref` among `entries` and its control there; undefined where whoever looked has no such thing. An entry may
+ * be among them in parts, as when it was looked at with several requests.
+ */
+export function viewAt<Entry extends Pick<CatalogueEntry, "id"> & { readonly views: readonly ControlView[] }>(
+  entries: readonly Entry[],
+  ref: CapabilityRef,
+): { readonly entry: Entry; readonly view: ControlView } | undefined {
+  const key = refKey(ref);
+  for (const entry of entries) {
+    if (entry.id !== ref.entry) continue;
+    const view = entry.views.find((one) => refKey(one.ref) === key);
+    if (view !== undefined) return { entry, view };
+  }
+  return undefined;
+}
+
+/**
  * What a chat showed of the home, in words: a line an entry, in the order it was shown. `now` is how each is, in the order
  * of `shown` (`catalogue` `read`); without it the line says what they are and not how, as a chat saved as a file does. A
  * value that is too old to go by is not said as how it is. What is not among `entries` is left out: it is there no more,
- * or it is not theirs who reads. An entry may be among them in parts, as when it was looked at with several requests.
+ * or it is not theirs who reads.
  */
 export function shownWords(
   core: CanvasCoreT,
@@ -364,10 +381,9 @@ export function shownWords(
 ): string {
   const byEntry = new Map<string, { readonly name: string | undefined; readonly its: ControlShown[] }>();
   shown.forEach(({ ref }, at) => {
-    const parts = entries.filter(({ id }) => id === ref.entry);
-    const [entry] = parts;
-    const view = parts.flatMap(({ views }) => views).find((one) => refKey(one.ref) === refKey(ref));
-    if (entry === undefined || view === undefined) return;
+    const shownAs = viewAt(entries, ref);
+    if (shownAs === undefined) return;
+    const { entry, view } = shownAs;
     const line = byEntry.get(entry.id) ?? { name: entryTitle(core, entry), its: [] };
     byEntry.set(entry.id, line);
     const value = now?.[at]?.stale === true ? undefined : now?.[at]?.value;

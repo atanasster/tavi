@@ -262,12 +262,13 @@ export function headlineOf(card: ToolCard): string | undefined {
  * around it are untouched.
  */
 /** What an entry is, as its error row names it. */
-type EntryKind = "answer" | "message" | "note" | "toolCall" | "connectCard";
+type EntryKind = "answer" | "message" | "note" | "controls" | "toolCall" | "connectCard";
 
 const UNRENDERED: Readonly<Record<EntryKind, UiKey>> = {
   answer: "transcript.unrendered.answer",
   message: "transcript.unrendered.message",
   note: "transcript.unrendered.note",
+  controls: "transcript.unrendered.controls",
   toolCall: "transcript.unrendered.toolCall",
   connectCard: "transcript.unrendered.connectCard",
 };

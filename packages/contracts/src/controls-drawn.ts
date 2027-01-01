@@ -1,4 +1,4 @@
-import { READ_AT_ONCE, refKey, type CapabilityRef, type CatalogueEntry } from "./catalogue.js";
+import { CAPABILITIES_MAX, READ_AT_ONCE, refKey, type CapabilityRef, type CatalogueEntry } from "./catalogue.js";
 import type { Catalogue, CatalogueRead, ControlKind, ControlNow, ControlRefusal, ControlView, LookedEntry } from "./controls.js";
 import type { ThingLine } from "./things-view.js";
 import type { ThingKind } from "./things.js";
@@ -44,6 +44,19 @@ export async function nowOfAll(
     }
   }
   return now;
+}
+
+/**
+ * The entries of `refs` as the owner shows them to whoever asks, each with those of its controls that were asked for:
+ * looked at with as few requests as take them all. An entry asked for in two requests is there twice, in parts.
+ */
+export async function lookedOfAll(
+  refs: readonly CapabilityRef[],
+  look: (refs: readonly CapabilityRef[]) => Promise<Pick<Catalogue, "entries">>,
+): Promise<readonly LookedEntry[]> {
+  const entries: LookedEntry[] = [];
+  for (let at = 0; at < refs.length; at += CAPABILITIES_MAX) entries.push(...(await look(refs.slice(at, at + CAPABILITIES_MAX))).entries);
+  return entries;
 }
 
 /** The controls of the home as they were read at one time: each entry as the owner showed it, and how each control was then, by `refKey`. */

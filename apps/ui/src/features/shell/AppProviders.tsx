@@ -8,6 +8,7 @@ import { PluginFramesCoveredContext } from "../plugin-host/PluginFrame.js";
 import { TakeoverContext, type TakeoverActions } from "../takeover/context.js";
 import { FillDownloadContext, PreviewImageContext } from "../transcript/FillReview.js";
 import { FolderFileContext } from "../transcript/SpokenClip.js";
+import { HomeShownProvider } from "../transcript/HomeShownProvider.js";
 import { OpenChatContext } from "../transcript/ToolCards.js";
 import { AtHomeProvider, type AtHome } from "./AtHome.js";
 import { ChannelNamesProvider } from "./ChannelNames.js";
@@ -27,6 +28,7 @@ export function AppProviders({
   centerBrowser,
   centerHeartbeat,
   openChat,
+  openHomePage,
   connectCards,
   readPreview,
   downloadFilled,
@@ -47,6 +49,8 @@ export function AppProviders({
   readonly centerBrowser: CenterBrowserSlot | undefined;
   readonly centerHeartbeat: CenterHeartbeatSlot | undefined;
   readonly openChat: (taskId: string) => void;
+  /** Opens the home's page of Settings, from what a chat shows of the home. */
+  readonly openHomePage: () => void;
   readonly connectCards: ConnectCardPage;
   readonly readPreview: NonNullable<ContextType<typeof PreviewImageContext>>;
   readonly downloadFilled: (path: string) => Promise<string | undefined>;
@@ -73,7 +77,9 @@ export function AppProviders({
                     <PreviewImageContext.Provider value={readPreview}>
                       <FillDownloadContext.Provider value={downloadFilled}>
                         <FolderFileContext.Provider value={readFolderFile}>
-                          <AtHomeProvider value={atHome}>{children}</AtHomeProvider>
+                          <HomeShownProvider onOpenHomePage={openHomePage}>
+                            <AtHomeProvider value={atHome}>{children}</AtHomeProvider>
+                          </HomeShownProvider>
                         </FolderFileContext.Provider>
                       </FillDownloadContext.Provider>
                     </PreviewImageContext.Provider>

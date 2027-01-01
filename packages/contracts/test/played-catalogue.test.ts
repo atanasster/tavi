@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CatalogueDoneSchema, CatalogueReadSchema, CatalogueSchema, type Catalogue } from "../src/controls.js";
+import { CatalogueDoneSchema, CatalogueReadSchema, CatalogueSchema, viewAt, type Catalogue, type ControlView } from "../src/controls.js";
 import {
   controlsOf,
   drawnAs,
@@ -8,6 +8,7 @@ import {
   entryOfRoom,
   isRefused,
   lineNow,
+  lookedOfAll,
   nowOfAll,
   readThingControls,
   refusedWhy,
@@ -16,7 +17,7 @@ import {
   wattsNow,
   type ControlsRead,
 } from "../src/controls-drawn.js";
-import { READ_AT_ONCE, refKey, type CapabilityRef } from "../src/catalogue.js";
+import { CAPABILITIES_MAX, READ_AT_ONCE, refKey, type CapabilityRef } from "../src/catalogue.js";
 import { lookedOfThings, playedCatalogue, type PlayedHome } from "../src/played-catalogue.js";
 import type { ThingNow, ThingsSet } from "../src/things-ipc.js";
 import { thingLines } from "../src/things-view.js";
@@ -238,6 +239,28 @@ describe("what a list draws of a control", () => {
     expect(asked).toEqual([entries.flatMap(({ views }) => views).length]);
     const [first] = lamp.views;
     expect(first === undefined ? undefined : controlsOf(read).now(first.ref)).toEqual({ value: "lamp" });
+  });
+
+  it("looks at many with as few requests as take them all, and finds a control among entries that came in parts", async () => {
+    const refs = Array.from(
+      { length: CAPABILITIES_MAX + 2 },
+      (_, at): CapabilityRef => ({ entry: "strip", sort: "set", name: "onOff", part: String(at) }),
+    );
+    const asked: number[] = [];
+    const entries = await lookedOfAll(refs, async (some) => {
+      asked.push(some.length);
+      const views = some.map((ref): ControlView => ({ ref, kind: "toggle", type: "boolean" }));
+      return { entries: [{ id: "strip", is: "thing", types: ["plug"], capabilities: [], views }] };
+    });
+    expect(asked).toEqual([CAPABILITIES_MAX, 2]);
+    // One entry, looked at twice: each of its controls is found in the part that has it.
+    expect(entries).toHaveLength(2);
+    const last = refs.at(-1) as CapabilityRef;
+    expect(viewAt(entries, last)).toEqual({ entry: entries[1], view: { ref: last, kind: "toggle", type: "boolean" } });
+    expect(viewAt(entries, { ...last, part: "none" })).toBeUndefined();
+    expect(viewAt(entries, { ...last, entry: "lamp" })).toBeUndefined();
+    expect(await lookedOfAll([], async () => ({ entries: [] }))).toEqual([]);
+    expect(asked).toHaveLength(2);
   });
 
   it("asks how many are now with as few requests as take them all", async () => {

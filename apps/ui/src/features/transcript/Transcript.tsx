@@ -5,6 +5,7 @@ import { Markdown } from "../../ui/Markdown.js";
 import { useT } from "../../lib/i18n.js";
 import { QuestionReceipt } from "../needs/NeedCard.js";
 import { HandoffReceipt } from "./Receipts.js";
+import { ShownHome } from "./ShownHome.js";
 import { EntryBoundary, Tool, ToolGroup, countRender, failoverText } from "./ToolCards.js";
 
 /**
@@ -83,7 +84,7 @@ export function groupEntries(entries: readonly TranscriptEntry[]): readonly Tran
  */
 type LinkTaint = { readonly tainted?: boolean | undefined; readonly knownUrls?: readonly string[] | undefined };
 
-/** Text, a steered message, a tool card, or a failover outside any group; a resume draws nothing. */
+/** Text, a steered message, what the turn showed of the home, a tool card, or a failover outside any group; a resume draws nothing. */
 const Entry = memo(function Entry({ entry, tainted, knownUrls }: { readonly entry: TranscriptEntry } & LinkTaint) {
   countRender?.(entry.key);
   const t = useT();
@@ -106,8 +107,7 @@ const Entry = memo(function Entry({ entry, tainted, knownUrls }: { readonly entr
       // `Transcript` reaches this only for a failover outside any group; a resume draws nothing.
       return entry.discarded === true ? <p className="boundary">{failoverText(entry)}</p> : null;
     case "controls":
-      // References alone: there is nothing to draw of them until they are read for whoever looks.
-      return null;
+      return <ShownHome shows={entry.shows} more={entry.more} />;
     case "steer":
       // A message the person sent into the running turn, where the model read it.
       return (
@@ -160,6 +160,15 @@ export function placeReceipts(
   return placed;
 }
 
+/** What an entry that could not be drawn is called in its place. */
+const BOUNDARY_OF = {
+  text: "answer",
+  steer: "message",
+  controls: "controls",
+  boundary: "note",
+  tool: "toolCall",
+} as const satisfies Record<TranscriptEntry["kind"], string>;
+
 /** The transcript's entries, grouped and each guarded; each settled question's receipt after the card that asked it. */
 export function Transcript({
   entries,
@@ -194,7 +203,7 @@ export function Transcript({
               )}
           </Fragment>
         ) : (
-          <EntryBoundary key={group.key} what={group.entry.kind === "text" ? "answer" : group.entry.kind === "steer" ? "message" : "note"}>
+          <EntryBoundary key={group.key} what={BOUNDARY_OF[group.entry.kind]}>
             <Entry entry={group.entry} tainted={tainted} knownUrls={knownUrls} />
           </EntryBoundary>
         ),

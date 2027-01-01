@@ -351,3 +351,24 @@ describe("an idea card's ⋯ menu", () => {
     expect(item).toMatch(/font-size:\s*var\(--text-control\)/);
   });
 });
+
+describe("what a chat shows of the home", () => {
+  it("gives every control of its card the least target a pointer is promised, and the card a button's small corners", () => {
+    const css = canvasCss();
+    const rule = (selector: RegExp): string => selector.exec(css)?.[1] ?? "";
+    expect(css).toMatch(/--control-height-xs: 24px;/);
+    // A switch is drawn smaller than that, with the target around it; a colour, a slider and the link are that tall themselves.
+    expect(rule(/\n\.switch::before \{([^}]*)\}/)).toContain("var(--control-height-xs)");
+    expect(rule(/\n\.swatch \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
+    expect(rule(/\n\.swatch \{([^}]*)\}/)).toContain("min-width: var(--control-height-xs)");
+    expect(rule(/\n\.setting-slider > input \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
+    expect(rule(/\n\.shown-home-more \{([^}]*)\}/)).toContain("min-height: var(--control-height-xs)");
+    expect(css).toMatch(/--size-switch-width: 34px;/);
+    expect(rule(/\n\.shown-home \.setting-rows \{([^}]*)\}/)).toContain("border-radius: var(--radius-sm)");
+  });
+
+  it("puts its things side by side where there is room for a row's words and its control, and under each other where there is not", () => {
+    const things = /\n\.shown-home-things \{([^}]*)\}/.exec(canvasCss())?.[1] ?? "";
+    expect(things).toContain("grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--width-row-text)), 1fr))");
+  });
+});

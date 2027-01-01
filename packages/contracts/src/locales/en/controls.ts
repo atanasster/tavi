@@ -46,6 +46,16 @@ export const controls = {
   "control.all.meter": "All meters",
   "control.all.sensor": "All sensors",
   "control.where": "{what}, {room}",
+  // What an answer in a chat was about, drawn under it.
+  "control.shown.label": "Of the home, as it is now",
+  "control.shown.now": "As it is now",
+  "control.shown.reading": "Reading how it is now…",
+  "control.shown.unread": "How it is now could not be read: {why}",
+  "control.shown.gone": {
+    one: "{count} thing that was shown here is not in the home any more",
+    other: "{count} things that were shown here are not in the home any more",
+  },
+  "control.shown.more": "The rest is under Home devices",
   // Why whoever looks may not set something, and why they are not told how it is.
   "control.cannot.admin": "Only an admin changes it",
   "control.cannot.device": "It is changed at the device alone",
