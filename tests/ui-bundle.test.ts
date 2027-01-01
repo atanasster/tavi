@@ -56,7 +56,9 @@ import { run } from "./support/process.js";
  * signing in to it, the list of what it brings with a tick and a room each, and their words in both languages (then 591 KiB and
  * 1242 KiB). On 2027-01-01 by 5 KiB and 15 KiB, for what an answer was about of the home: a chat's turns keep it and the page
  * checks it as it reads them, and its words in both languages; the card that draws it, with its controls, a reading's last day
- * and what reads the home for them, is a chunk of its own (then 597 KiB and 1261 KiB).
+ * and what reads the home for them, is a chunk of its own (then 597 KiB and 1261 KiB). The same day all JavaScript's by 5 KiB
+ * more, for one card of a light or a plug in a chat and in Settings: its head with the switch and how bright it is, its rows,
+ * and what a press did; the card is a chunk of its own, which both fetch (then 599 KiB and 1266 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -76,7 +78,7 @@ if (!built) {
 
 const KIB = 1024;
 const FIRST_LOAD_GZIP_BUDGET = 600 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1265 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1270 * KIB;
 
 interface BundleReport {
   readonly entry: string;
