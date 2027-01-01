@@ -1,8 +1,6 @@
 import type {
-  CapabilityRef,
   CataloguePayload,
-  ControlNow,
-  LookedEntry,
+  ControlRequest,
   ThingCheck,
   ThingKind,
   ThingNow,
@@ -16,8 +14,7 @@ import type {
   ThingsSet,
   ThingsSystems,
 } from "@tavi/contracts";
-import { capabilityAt, caredCannot, catalogueOf, heldView, IPC_PASSWORD_NEEDED, requestOf, viewsOf } from "@tavi/contracts";
-import { definedOnly } from "@tavi/contracts/util";
+import { IPC_PASSWORD_NEEDED, playedCatalogue, TaviError, taviErrorOf } from "@tavi/contracts";
 
 import type { SettingsClient } from "../../src/lib/ipc.js";
 
@@ -234,56 +231,35 @@ export function thingsOwner({
         return { ok: true, result: list() };
     }
   };
-  /** All that the home has, as the owner makes it of its things, with what whoever looks may not set. */
-  const looked = (): readonly LookedEntry[] => {
-    const placed = state.things.filter(({ isNew }) => isNew !== true);
-    const home = {
-      rooms: rooms.map((name, at) => ({ id: `r${String(at + 1)}`, name })),
-      things: placed.map(({ id, kind, name, foreign, room, holds, remember, has }) => ({
-        ...{ id, kind, has: has.map(({ part, trait }) => ({ part, is: trait })) },
-        ...definedOnly({ name, foreign, room, holds, remember }),
-      })),
-    };
-    const entries = catalogueOf({ home, devices: [] });
-    return entries.map((entry) => ({
-      ...entry,
-      views: viewsOf(entry).map((view) => {
-        const capability = capabilityAt([entry], view.ref);
-        return heldView(view, isMember && capability !== undefined ? caredCannot(capability) : undefined);
-      }),
-    }));
-  };
-  /** How one capability is now: a thing's as it says, and of several that are one, as the first that answers says. */
-  const nowOf = (entries: readonly LookedEntry[], { entry: id, name, part }: CapabilityRef): ControlNow => {
-    const entry = entries.find((one) => one.id === id);
-    const its = state.things.filter((one) => (entry?.members ?? [id]).includes(one.id));
-    const said = its
-      .filter(({ state: how }) => how === "there")
-      .flatMap(({ has }) => has.filter((one) => one.trait === name && (part === undefined || one.part === part)))
-      .flatMap(({ value }) => (value === undefined ? [] : [value]));
-    const [first] = its;
-    if (entry === undefined || first === undefined) return { untold: "gone" };
-    const value = name === "onOff" && entry.is === "group" ? said.includes(true) : said[0];
-    return { ...definedOnly({ value }), ...(entry.is === "group" ? {} : { state: first.state }) };
-  };
-  const catalogue = (payload: CataloguePayload): unknown => {
+  /** The home's controls, as a played home answers for them: made of its list, and set by the request that an owner would make. */
+  const catalogue = async (payload: CataloguePayload): Promise<unknown> => {
     if (noControls !== undefined) return refused("UNAVAILABLE", noControls);
-    const entries = looked();
-    if (payload.action === "look") return { ok: true, result: { entries } };
-    if (payload.action === "read") return { ok: true, result: { now: payload.refs.map((ref) => nowOf(entries, ref)) } };
-    // What sets it is the very request that the owner makes of it.
-    const asked = requestOf(entries, payload.ref, payload.value);
-    if (asked?.command !== "things") return refused("NOT_FOUND", "There is no such thing");
-    // The made-up ids of these tests are none that a home would take: it is the owner that checks a request.
-    const set = asked.payload as ThingsPayload;
-    state.asked.push(set);
-    const done = answer(set) as { readonly ok: boolean; readonly result?: ThingsSet };
-    return done.ok ? { ok: true, result: { now: nowOf(looked(), payload.ref), things: done.result } } : done;
+    const played = {
+      list: async () => list(),
+      set: async (set: ControlRequest["payload"]): Promise<ThingsSet> => {
+        // The made-up ids of these tests are none that a home would take: it is the owner that checks a request.
+        const asked = set as ThingsPayload;
+        state.asked.push(asked);
+        const said = answer(asked) as
+          | { readonly ok: true; readonly result: ThingsSet }
+          | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
+        if (!said.ok) throw taviErrorOf(said.error);
+        return said.result;
+      },
+      isMember,
+    };
+    try {
+      return { ok: true, result: await playedCatalogue(played, payload) };
+    } catch (error) {
+      // What a played home refuses is a refusal; anything else is a mistake here, and is one for the test too.
+      if (!(error instanceof TaviError)) throw error;
+      return refused(error.code, error.message);
+    }
   };
   const client: SettingsClient = {
     request: (command, given) => {
       if (command === "catalogue")
-        return (controlsAfter?.() ?? Promise.resolve()).then(() => catalogue(given as CataloguePayload) as never);
+        return (controlsAfter?.() ?? Promise.resolve()).then(async () => (await catalogue(given as CataloguePayload)) as never);
       if (command !== "things") return new Promise<never>(() => undefined);
       const payload = given as ThingsPayload;
       if (!["list", "adding", "power", "systems", "connecting"].includes(payload.action)) state.asked.push(payload);

@@ -149,6 +149,9 @@ describe("the phone app", () => {
     const added = await ask({ command: "hardware", payload: { action: "add", id: "hall" } });
     expect([added.status, await added.json()]).toMatchObject([200, { ok: true }]);
     expect(UiAskAnswerSchema.parse(await (await ask(LIST)).json())).toMatchObject({ ok: true, result: { devices: [{ id: "hall" }] } });
+    // All that the home has, as the phone's lists draw it.
+    const looked = UiAskAnswerSchema.parse(await (await ask({ command: "catalogue", payload: { action: "look" } })).json());
+    expect(looked).toMatchObject({ ok: true, result: { entries: [] } });
     // Far longer than anything said to sign in: it is the owner that finds it too long for what a device is for.
     const long = await ask({ command: "hardware", payload: { action: "purpose", id: "hall", purpose: "x".repeat(8_000) } });
     expect([long.status, await long.json()]).toMatchObject([200, { ok: false, error: { code: "INVALID_INPUT" } }]);

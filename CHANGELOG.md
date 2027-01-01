@@ -25,6 +25,11 @@ change behaviour or stored data.
   (`temperature_offset`, -10 to 10 °C). A value that nobody has said yet is still typed. Under a switch that is an admin's,
   a member reads **Only an admin changes it**.
 - Switches on the web have small corners, like every other control.
+- **The phone app draws the same controls.** Its rooms, a thing's own screen and a device's settings ask your Tavi what each
+  has as a control and draw that: a strip has a switch for each outlet on its own screen, a light that changes colour a row
+  of colours, a number between two ends is a slider there too, and a setting of a kind of device that nobody wrote a screen
+  for appears by itself. A program that signs in as a person may now ask `catalogue` at `POST /api/ask`, beside `hardware`
+  and `things`.
 - `/chats` in the terminal shows the same parts as the web page.
 - An owner serves up to 64 devices at once, where it was 16.
 - **A chat on a local model starts sooner and fits a 16K context.** `tools.profile` has a new default, `auto`: on a local model a

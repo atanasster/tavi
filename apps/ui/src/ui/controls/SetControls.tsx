@@ -1,11 +1,11 @@
-import { figureTyped, lengthsToChoose, sliderStep, unitWords, valueWords, type ControlView } from "@tavi/contracts";
+import { figureTyped, isRefused, lengthsToChoose, sliderStep, unitWords, valueWords, type ControlView } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { useState } from "react";
 
 import { ASKED, useSetting } from "../../hooks/use-setting.js";
 import { translateCore, useLocale } from "../../lib/i18n.js";
 import { ChoiceRow, SliderRow, SwitchRow, TextRow } from "../SettingRow.js";
-import { helpOf, isRefused, titleOf, whyNotWords, type ControlProps } from "./words.js";
+import { helpOf, titleOf, whyNotWords, type ControlProps } from "./words.js";
 
 /** The controls that set: a switch, one of several, an amount between two ends, and a figure that is chosen or typed. */
 

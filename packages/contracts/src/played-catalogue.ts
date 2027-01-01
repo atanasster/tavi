@@ -1,0 +1,112 @@
+import {
+  capabilityAt,
+  catalogueOf,
+  isMembers,
+  lookedAt,
+  type CapabilityRef,
+  type CatalogueEntry,
+  type CataloguePayload,
+} from "./catalogue.js";
+import {
+  caredCannot,
+  heldView,
+  requestOf,
+  viewsOf,
+  type Catalogue,
+  type CatalogueDone,
+  type CatalogueRead,
+  type ControlNow,
+  type ControlRequest,
+  type LookedEntry,
+} from "./controls.js";
+import { keyedError } from "./errors.js";
+import type { ThingNow, ThingsList, ThingsSet } from "./things-ipc.js";
+import { definedOnly } from "./util.js";
+
+/** The rooms and things of a home as its `things` list shows them. */
+export interface PlayedList {
+  readonly rooms: readonly Pick<ThingsList["rooms"][number], "name">[];
+  readonly things: readonly ThingNow[];
+}
+
+/**
+ * The `catalogue` request of a home that is played: the demonstration in the phone app, and a page under test. An owner makes
+ * its catalogue of the home itself and asks each value where it is kept; a played home has only the list that it shows. The
+ * catalogue is made of that list by the owner's own functions, so that what is drawn over a played home is what a real one
+ * would draw, and a value is set by the very request that the owner would make of it.
+ */
+export interface PlayedHome {
+  readonly list: () => Promise<PlayedList>;
+  /** Its own `things` `set`. */
+  readonly set: (payload: ControlRequest["payload"]) => Promise<ThingsSet>;
+  /** Whoever looks is no admin: what somebody is asked about is not theirs to set, and what the home draws is not shown them. */
+  readonly isMember?: boolean | undefined;
+}
+
+/** All that a played home has, each entry with its controls and why whoever looks may not set one. */
+export function lookedOfThings({ rooms, things }: PlayedList, isMember = false): readonly LookedEntry[] {
+  const home = {
+    rooms: rooms.map(({ name }, at) => ({ id: `r${String(at + 1)}`, name })),
+    things: things
+      .filter(({ isNew }) => isNew !== true)
+      .map(({ id, kind, name, foreign, room, holds, remember, has }) => ({
+        ...{ id, kind, has: has.map(({ part, trait }) => ({ part, is: trait })) },
+        ...definedOnly({ name, foreign, room, holds, remember }),
+      })),
+  };
+  return catalogueOf({ home, devices: [] }).flatMap((whole): readonly LookedEntry[] => {
+    const capabilities = isMember ? whole.capabilities.filter((capability) => isMembers(whole, capability)) : whole.capabilities;
+    if (capabilities.length === 0 && whole.capabilities.length > 0) return [];
+    const entry = { ...whole, capabilities };
+    const views = viewsOf(entry).map((view) => {
+      const capability = capabilityAt([entry], view.ref);
+      return heldView(view, isMember && capability !== undefined ? caredCannot(capability) : undefined);
+    });
+    return [{ ...entry, views }];
+  });
+}
+
+/**
+ * How one capability of a played home is now: a thing's as its list says it, and of several that are one as those that answer
+ * say. One that whoever looks is not shown is gone for them, as an owner answers.
+ */
+export function nowOfThings(things: readonly ThingNow[], entries: readonly CatalogueEntry[], ref: CapabilityRef): ControlNow {
+  const entry = entries.find(({ id }) => id === ref.entry);
+  if (entry === undefined || capabilityAt([entry], ref) === undefined) return { untold: "gone" };
+  const its = things.filter(({ id }) => (entry.members ?? [entry.id]).includes(id));
+  const said = its
+    .filter(({ state }) => state === "there")
+    .flatMap(({ has }) => has.filter(({ trait, part }) => trait === ref.name && (ref.part === undefined || part === ref.part)))
+    .flatMap(({ value }) => (value === undefined ? [] : [value]));
+  // Those that are one are on where one of them is.
+  const value = entry.is === "group" && ref.name === "onOff" ? said.includes(true) : said[0];
+  return { ...definedOnly({ value }), ...(entry.is === "group" ? {} : definedOnly({ state: its[0]?.state })) };
+}
+
+export async function playedCatalogue(home: PlayedHome, payload: CataloguePayload): Promise<Catalogue | CatalogueRead | CatalogueDone> {
+  const list = await home.list();
+  const entries = lookedOfThings(list, home.isMember);
+  switch (payload.action) {
+    case "look":
+      // Of given capabilities an entry has those alone, and their controls with them.
+      return {
+        entries: lookedAt(entries, payload).flatMap((kept) => {
+          const views = entries.find(({ id }) => id === kept.id)?.views ?? [];
+          return [{ ...kept, views: views.filter(({ ref }) => capabilityAt([kept], ref) !== undefined) }];
+        }),
+      };
+    case "read":
+      return { now: payload.refs.map((ref) => nowOfThings(list.things, entries, ref)) };
+    case "do": {
+      const { ref, value } = payload;
+      // As an owner does: what is read is not set, and it is one capability of what the home has, and no other.
+      if (ref.sort === "do") throw keyedError("NOT_AUTHORIZED", "error.catalogue.inChat", { name: ref.name });
+      if (ref.sort === "read") throw keyedError("INVALID_INPUT", "error.catalogue.notSet", { name: ref.name });
+      const asked = capabilityAt(entries, ref) === undefined ? undefined : requestOf(entries, ref, value);
+      // A played home has things, and no device whose setting a page of it would set.
+      if (asked?.command !== "things") throw keyedError("NOT_FOUND", "error.catalogue.unknown", { entry: ref.entry });
+      const things = await home.set(asked.payload);
+      return { now: nowOfThings((await home.list()).things, entries, ref), things };
+    }
+  }
+}

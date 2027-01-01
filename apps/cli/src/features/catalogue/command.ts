@@ -6,7 +6,7 @@ import {
   deviceOfSensor,
   heldView,
   isHousehold,
-  isThingTrait,
+  isMembers,
   lookedAt,
   requestOf,
   settingCannot,
@@ -67,7 +67,7 @@ export interface CatalogueCommandDependencies {
 function forMember(entry: CatalogueEntry, closed: ReadonlySet<string>): readonly CatalogueEntry[] {
   if (entry.room !== undefined && closed.has(entry.room)) return [];
   const capabilities = entry.capabilities.filter(
-    ({ name, sort, room }) => (room === undefined || !closed.has(room)) && (entry.is !== "thing" || sort === "set" || !isThingTrait(name)),
+    (capability) => (capability.room === undefined || !closed.has(capability.room)) && isMembers(entry, capability),
   );
   if (capabilities.length === entry.capabilities.length) return [entry];
   return capabilities.length === 0 ? [] : [{ ...entry, capabilities }];

@@ -2,12 +2,16 @@ import { useState } from "react";
 
 import {
   controlTitle,
+  entryOfRoom,
   isListToCheck,
   isMetered,
+  isRefused,
+  lineNow,
   thingLines,
   thingsByRoom,
   titleOfThing,
   valueWords,
+  viewNamed,
   wattsSaid,
   type DeviceTakers,
   type ThingLine,
@@ -16,7 +20,7 @@ import {
 
 import { translateCore, useLocale, useT } from "../../lib/i18n.js";
 import { Control } from "../../ui/controls/Control.js";
-import { isRefused, whyNotWords } from "../../ui/controls/words.js";
+import { whyNotWords } from "../../ui/controls/words.js";
 import { LoadState, Notice } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow } from "../../ui/SettingRow.js";
@@ -24,7 +28,7 @@ import { lazyModule } from "../../ui/lazy-module.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
 import { useAdmin, usePerson } from "../shell/Workspace.js";
 import { HomePower } from "./HomePower.js";
-import { viewNamed, viewsOfLine, wattsNow, type HomeControls } from "./use-home-controls.js";
+import type { HomeControls } from "./use-home-controls.js";
 import { useThings } from "./use-things.js";
 
 const addThing = lazyModule(() => import("./AddThing.js").then((module) => module.AddThing));
@@ -215,11 +219,6 @@ export function RoomsOfThings({
   });
 }
 
-const idsOf = ({ all }: ThingLine): readonly string[] => all.map(({ id }) => id);
-/** What switches a line on and off: each of them where several switch by themselves, as the outlets of a strip do. */
-const switchesOf = (controls: HomeControls, line: ThingLine) =>
-  viewsOfLine(controls, idsOf(line), "onOff").filter(({ view }) => view.kind === "toggle");
-
 /** A switch over all the lights of a room, where it has several. */
 function RoomLights({
   room,
@@ -230,8 +229,8 @@ function RoomLights({
   readonly lines: readonly ThingLine[];
   readonly controls: HomeControls;
 }) {
-  const lights = lines.filter((line) => line.first.kind === "light" && switchesOf(controls, line).length > 0);
-  const view = room === undefined ? undefined : viewNamed(controls.ofRoom(room, "light"), "onOff");
+  const lights = lines.filter((line) => line.first.kind === "light" && lineNow(controls, line).switches.length > 0);
+  const view = room === undefined ? undefined : viewNamed(entryOfRoom(controls.entries, room, "light"), "onOff");
   if (room === undefined || view === undefined || lights.length < 2) return null;
   return (
     <Control
@@ -249,14 +248,12 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
   const locale = useLocale();
   const admin = useAdmin();
   const { first, all } = line;
-  const switches = switchesOf(controls, line);
+  // Several that switch by themselves are each drawn, as the outlets of a strip are.
+  const { switches, isOn, levels, brightness, watts } = lineNow(controls, line);
   const toggle = switches[0]?.view;
-  const level = viewsOfLine(controls, idsOf(line), "level")[0]?.view;
-  const isOn = switches.some(({ view }) => controls.now(view.ref)?.value === true);
+  const level = levels[0]?.view;
   const title = titleOfThing(first, translateCore);
   const isThere = all.some(({ state }) => state === "there");
-  const brightness = level === undefined ? undefined : controls.now(level.ref)?.value;
-  const watts = wattsNow(controls, all);
   const about = isThere
     ? [
         ...(toggle === undefined ? [] : [translateCore(isOn ? "things.list.on" : "things.list.off")]),

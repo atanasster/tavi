@@ -489,6 +489,13 @@ export function catalogueOf({
   return [...boards.values(), ...own.values(), ...groupsOf(home, things, own)];
 }
 
+/**
+ * Whether a capability of `entry` is a member's too: of a thing what it can be set to, and what it senses, since what the home
+ * draws is the admins', as in their list of things.
+ */
+export const isMembers = ({ is }: Pick<CatalogueEntry, "is">, { name: named, sort }: Pick<Capability, "name" | "sort">): boolean =>
+  is !== "thing" || sort === "set" || !isThingTrait(named);
+
 /** What of the catalogue is looked at: a room, one entry, or given capabilities. Nothing: all of it. */
 export interface CatalogueLook {
   readonly room?: string | undefined;

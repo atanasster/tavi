@@ -45,7 +45,13 @@ export function HeldControl(props: Shown) {
 }
 
 /** One that whoever looks is not told of: why not. */
-export function UntoldControl(props: Shown & { readonly untold: NonNullable<NonNullable<ControlProps["now"]>["untold"]> }) {
+export function UntoldControl(props: Shown) {
   const locale = useLocale();
-  return <ValueRow label={titleOf(props, locale)} {...helpOf(props.help, translateCore(`control.untold.${props.untold}`))} />;
+  const untold = props.now?.untold;
+  return (
+    <ValueRow
+      label={titleOf(props, locale)}
+      {...helpOf(props.help, untold === undefined ? undefined : translateCore(`control.untold.${untold}`))}
+    />
+  );
 }

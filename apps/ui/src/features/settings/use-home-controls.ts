@@ -1,6 +1,6 @@
 import {
   deafIn,
-  READ_AT_ONCE,
+  readThingControls,
   refKey,
   type CapabilityRef,
   type CapabilityValue,
@@ -8,9 +8,8 @@ import {
   type CatalogueDone,
   type CataloguePayload,
   type CatalogueRead,
-  type ControlNow,
-  type ControlView,
-  type LookedEntry,
+  type ControlsRead,
+  type ControlsSnapshot,
 } from "@tavi/contracts";
 import { useRef, useState } from "react";
 
@@ -24,55 +23,19 @@ import { useWorkspace } from "../shell/Workspace.js";
  * whether they may, how each is now, and a way to set one. Every row of the page reads from this one, so that the home is
  * asked once for all of them.
  */
-export interface HomeControls {
-  /** The entry of one thing, or of the several `ids` that are one to say; undefined until it is read, and of what is gone. */
-  readonly of: (ids: readonly string[]) => LookedEntry | undefined;
-  /** Those of a kind in a room as one, where the room has several. */
-  readonly ofRoom: (room: string, kind: string) => LookedEntry | undefined;
-  readonly now: (ref: CapabilityRef) => ControlNow | undefined;
+export interface HomeControls extends ControlsRead {
   /** Sets one, and says what is wrong where a thing that was told did not do it. */
   readonly set: (ref: CapabilityRef, value: CapabilityValue) => Promise<Outcome<unknown>>;
 }
 
-/** The first control of `entry` that is called `name`: what a light or a plug has goes by the name of its trait. */
-export const viewNamed = (entry: LookedEntry | undefined, name: string): ControlView | undefined =>
-  entry?.views.find(({ ref }) => ref.name === name);
-
-/**
- * The controls called `name` of the things `ids` that are one line of a list, each with what tells it from the others where
- * they are several: the one entry that the home has for them, with a control for each part that has one, as a strip of
- * outlets has. Several of one name that stand in no room are no one entry of the home: then each of them has its own, told
- * apart by where it stands in the line.
- */
-export function viewsOfLine(
-  controls: HomeControls,
-  ids: readonly string[],
-  name: string,
-): readonly { readonly view: ControlView; readonly which?: string }[] {
-  const own = controls.of(ids);
-  const entries = own === undefined ? ids.flatMap((id) => controls.of([id]) ?? []) : [own];
-  const views = entries.flatMap(({ views: all }) => all.filter(({ ref }) => ref.name === name));
-  if (views.length < 2) return views.map((view) => ({ view }));
-  return views.map((view, at) => ({ view, which: own === undefined ? String(at + 1) : (view.ref.part ?? String(at + 1)) }));
+/** The owner's refusal, on its way out of the shared reader, which goes on only where it is answered. */
+class Refused extends Error {
+  readonly outcome: Extract<Outcome<never>, { readonly ok: false }>;
+  constructor(outcome: Extract<Outcome<never>, { readonly ok: false }>) {
+    super(outcome.message);
+    this.outcome = outcome;
+  }
 }
-
-/** The watts that `things` draw together, where one of them says what it draws and whoever looks is told. */
-export function wattsNow(controls: HomeControls, things: readonly { readonly id: string }[]): number | undefined {
-  const said = things.flatMap(({ id }) => {
-    const view = viewNamed(controls.of([id]), "power");
-    const watts = view === undefined ? undefined : controls.now(view.ref)?.value;
-    return typeof watts === "number" ? [watts] : [];
-  });
-  return said.length === 0 ? undefined : said.reduce((sum, one) => sum + one, 0);
-}
-
-interface Read {
-  readonly entries: readonly LookedEntry[];
-  readonly now: ReadonlyMap<string, ControlNow>;
-}
-
-const sameIds = (one: readonly string[], other: readonly string[]): boolean =>
-  one.length === other.length && one.every((id) => other.includes(id));
 
 /** `enabled`: the page draws controls. One that only lists what the home has asks for none. */
 export function useHomeControls(enabled = true): {
@@ -88,23 +51,22 @@ export function useHomeControls(enabled = true): {
   const [sent, setSent] = useState<ReadonlyMap<string, CapabilityValue>>(new Map());
   const request = async <T>(payload: CataloguePayload): Promise<Outcome<T>> => await ask<T>(client, "catalogue", payload);
   const { data, error, reload, replace } = useLoaded(
-    async (): Promise<Outcome<Read>> => {
-      const looked = await request<Catalogue>({ action: "look" });
-      if (!looked.ok) return looked;
-      // A device's own page shows what a board can be set to.
-      const entries = looked.value.entries.filter(({ is }) => is !== "device");
-      const refs = entries.flatMap(({ views }) => views.map(({ ref }) => ref));
-      const now = new Map<string, ControlNow>();
-      for (let at = 0; at < refs.length; at += READ_AT_ONCE) {
-        const asked = refs.slice(at, at + READ_AT_ONCE);
-        const read = await request<CatalogueRead>({ action: "read", refs: asked });
-        if (!read.ok) return read;
-        for (const [index, one] of read.value.now.entries()) {
-          const ref = asked[index];
-          if (ref !== undefined) now.set(refKey(ref), one);
-        }
+    async (): Promise<Outcome<ControlsSnapshot>> => {
+      const answered = async <T>(payload: CataloguePayload): Promise<T> => {
+        const said = await request<T>(payload);
+        if (!said.ok) throw new Refused(said);
+        return said.value;
+      };
+      try {
+        const value = await readThingControls(
+          async () => await answered<Catalogue>({ action: "look" }),
+          async (refs) => await answered<CatalogueRead>({ action: "read", refs: [...refs] }),
+        );
+        return { ok: true, value };
+      } catch (error) {
+        if (error instanceof Refused) return error.outcome;
+        throw error;
       }
-      return { ok: true, value: { entries, now } };
     },
     [],
     { serial: true, enabled },
@@ -119,13 +81,8 @@ export function useHomeControls(enabled = true): {
       return next;
     });
   const controls: HomeControls = {
-    of: (ids) => {
-      const [first] = ids;
-      if (ids.length === 1) return data?.entries.find(({ id }) => id === first);
-      return data?.entries.find(({ is, members }) => is === "group" && members !== undefined && sameIds(members, ids));
-    },
-    ofRoom: (room, kind) =>
-      data?.entries.find((one) => one.is === "group" && one.name === undefined && one.room === room && one.types.includes(kind)),
+    // None until they are read, and after that the last that were.
+    entries: data?.entries ?? [],
     now: (ref) => {
       const key = refKey(ref);
       const [read, value] = [data?.now.get(key), sent.get(key)];

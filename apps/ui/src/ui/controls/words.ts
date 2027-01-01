@@ -34,15 +34,6 @@ export const titleOf = ({ view, label }: Pick<ControlProps, "view" | "label">, l
 export const saidOf = ({ view, now }: Pick<ControlProps, "view" | "now">, locale: Locale): string | undefined =>
   now?.value === undefined ? undefined : valueWords(translateCore, locale, view, now.value);
 
-/**
- * Whether whoever looks may not set it to `next`. A yes or no may be refused one way alone: then the view names the way that
- * is refused.
- */
-export function isRefused({ cannot }: Pick<ControlView, "cannot">, next: boolean): boolean {
-  if (cannot === undefined) return false;
-  return cannot.only === undefined || cannot.only === (next ? "on" : "off");
-}
-
 /** Why it is not set here, in words; undefined of one that is. */
 export const whyNotWords = ({ cannot }: Pick<ControlView, "cannot">): string | undefined =>
   cannot === undefined ? undefined : translateCore(`control.cannot.${cannot.why}`);

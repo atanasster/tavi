@@ -1146,8 +1146,8 @@ process and a client of the owner: one IPC connection carries every tab.
   app does, says the server's own address as its `Origin` and is held to the
   same checks. It need not open the WebSocket: `POST /api/ask` takes one
   request, `{ "command": "hardware", "payload": … }`, with the sign-in's cookie
-  and its secret, and answers it as a tab would be answered. `hardware` is the
-  only command it takes, and a terminal link's session is refused there. It
+  and its secret, and answers it as a tab would be answered. It takes `hardware`, `things`
+  and `catalogue` and no other command, and a terminal link's session is refused there. It
   holds that sign-in and nothing else: once it ends, by either side, nothing it
   has is good for anything.
 - **Streams.** A tab that stops reading is closed once 4 MiB is waiting for

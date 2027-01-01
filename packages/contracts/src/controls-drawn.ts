@@ -1,0 +1,158 @@
+import { READ_AT_ONCE, refKey, type CapabilityRef, type CatalogueEntry } from "./catalogue.js";
+import type { Catalogue, CatalogueRead, ControlKind, ControlNow, ControlRefusal, ControlView, LookedEntry } from "./controls.js";
+import type { ThingLine } from "./things-view.js";
+import type { ThingKind } from "./things.js";
+import { definedOnly } from "./util.js";
+
+/**
+ * As what one control is drawn, on a page and on a phone alike: by its kind, but for one whose value whoever looks is not
+ * told, and one that they may not set. A switch that is an admin's to press is a switch still, which stands still: how it is
+ * shows at a glance. Anything else that nobody sets from here is said in words, with why.
+ */
+export type ControlDrawn = ControlKind | "untold" | "held";
+export function drawnAs(view: Pick<ControlView, "kind" | "cannot">, now: ControlNow | undefined): ControlDrawn {
+  if (now?.untold !== undefined) return "untold";
+  if (view.kind === "reading" || view.kind === "state" || view.kind === "command" || view.cannot === undefined) return view.kind;
+  return view.kind === "toggle" && view.cannot.why === "admin" ? "toggle" : "held";
+}
+
+/**
+ * The controls of the home as a page or a phone has read them: what the owner showed whoever looks of each entry, and how
+ * each is now. A line of a list is drawn from these, and from nothing that the list itself says of a value.
+ */
+export interface ControlsRead {
+  readonly entries: readonly LookedEntry[];
+  /** How one is now; undefined until it is read. */
+  readonly now: (ref: CapabilityRef) => ControlNow | undefined;
+}
+
+/**
+ * How each of `refs` is now, by `refKey`: asked of the owner with as few requests as take them all, since one request takes
+ * only so many.
+ */
+export async function nowOfAll(
+  refs: readonly CapabilityRef[],
+  read: (refs: readonly CapabilityRef[]) => Promise<Pick<CatalogueRead, "now">>,
+): Promise<ReadonlyMap<string, ControlNow>> {
+  const now = new Map<string, ControlNow>();
+  for (let at = 0; at < refs.length; at += READ_AT_ONCE) {
+    const asked = refs.slice(at, at + READ_AT_ONCE);
+    const answered = await read(asked);
+    for (const [index, ref] of asked.entries()) {
+      const one = answered.now[index];
+      if (one !== undefined) now.set(refKey(ref), one);
+    }
+  }
+  return now;
+}
+
+/** The controls of the home as they were read at one time: each entry as the owner showed it, and how each control was then, by `refKey`. */
+export interface ControlsSnapshot {
+  readonly entries: readonly LookedEntry[];
+  readonly now: ReadonlyMap<string, ControlNow>;
+}
+export const NO_CONTROLS: ControlsSnapshot = { entries: [], now: new Map() };
+export const controlsOf = ({ entries, now }: ControlsSnapshot): ControlsRead => ({ entries, now: (ref) => now.get(refKey(ref)) });
+
+/**
+ * Reads the controls of a home's lights, plugs and meters, and how each is now. Its devices are left out: a device has pages of
+ * its own for what a board says and is set to. `look` and `read` ask the owner, and throw where it refuses.
+ */
+export async function readThingControls(
+  look: () => Promise<Pick<Catalogue, "entries">>,
+  read: (refs: readonly CapabilityRef[]) => Promise<Pick<CatalogueRead, "now">>,
+): Promise<ControlsSnapshot> {
+  const entries = (await look()).entries.filter(({ is }) => is !== "device");
+  const refs = entries.flatMap(({ views }) => views.map(({ ref }) => ref));
+  return { entries, now: await nowOfAll(refs, read) };
+}
+
+/** The entry of one line of a list: the thing's own, or that of the several `ids` that are one to say. */
+export function entryOfLine<Entry extends CatalogueEntry>(entries: readonly Entry[], ids: readonly string[]): Entry | undefined {
+  const [first] = ids;
+  if (ids.length === 1) return entries.find(({ id }) => id === first);
+  return entries.find(
+    ({ is, members }) => is === "group" && members?.length === ids.length && members.every((id) => ids.includes(id)) === true,
+  );
+}
+/** Those of a kind in a room as one, where the room has several: what "all lights" switches. */
+export const entryOfRoom = <Entry extends CatalogueEntry>(entries: readonly Entry[], room: string, kind: ThingKind): Entry | undefined =>
+  entries.find((one) => one.is === "group" && one.name === undefined && one.room === room && one.types.includes(kind));
+
+/** The first control of `entry` that is called `name`: what a light or a plug has goes by the name of its trait. */
+export const viewNamed = (entry: Pick<LookedEntry, "views"> | undefined, name: string): ControlView | undefined =>
+  entry?.views.find(({ ref }) => ref.name === name);
+
+/** One control of a line of a list, with what tells it from the others where the line has several of its name. */
+export interface LineView {
+  readonly view: ControlView;
+  readonly which?: string;
+}
+
+/**
+ * The controls of the things `ids` that are one line of a list, or those of them called `name`: those of the one entry that
+ * the home has for them, one for each part that has it, as a strip of outlets has a switch each. Several of one name that
+ * stand in no room are no one entry of the home: then each of them has its own. Where the line has several of one name, each
+ * says which of them it is: its part, or where it stands in the line.
+ */
+export function viewsOfLine(entries: readonly LookedEntry[], ids: readonly string[], name?: string): readonly LineView[] {
+  const own = entryOfLine(entries, ids);
+  const theirs = own === undefined ? ids.flatMap((id) => entryOfLine(entries, [id]) ?? []) : [own];
+  const views = theirs.flatMap(({ views: all }) => all.filter(({ ref }) => name === undefined || ref.name === name));
+  return views.map((view) => {
+    const alike = views.filter(({ ref }) => ref.name === view.ref.name && ref.sort === view.ref.sort);
+    if (alike.length < 2) return { view };
+    const place = String(alike.indexOf(view) + 1);
+    return { view, which: own === undefined ? place : (view.ref.part ?? place) };
+  });
+}
+
+/**
+ * Whether whoever looks may not set it to `next`. A yes or no may be refused one way alone: then the view names the way that
+ * is refused.
+ */
+export function isRefused({ cannot }: Pick<ControlView, "cannot">, next: boolean): boolean {
+  if (cannot === undefined) return false;
+  return cannot.only === undefined || cannot.only === (next ? "on" : "off");
+}
+/** Why they may not, for a page to say under it. */
+export const refusedWhy = (view: Pick<ControlView, "cannot">, next: boolean): ControlRefusal | undefined =>
+  isRefused(view, next) ? view.cannot?.why : undefined;
+
+/**
+ * The watts that the things `ids` draw together, where one of them says what it draws and whoever looks is told: of each, all
+ * that its parts draw, as the outlets of a strip do.
+ */
+export function wattsNow({ entries, now }: ControlsRead, ids: readonly string[]): number | undefined {
+  const said = ids
+    .flatMap((id) => entryOfLine(entries, [id])?.views ?? [])
+    .flatMap(({ ref }) => {
+      const watts = ref.name === "power" ? now(ref)?.value : undefined;
+      return typeof watts === "number" ? [watts] : [];
+    });
+  return said.length === 0 ? undefined : said.reduce((sum, one) => sum + one, 0);
+}
+
+/** How one line of a list is, as its controls say it: what switches it, whether any of that is on, how bright it is and what it draws. */
+export interface LineNow {
+  readonly switches: readonly LineView[];
+  readonly isOn: boolean;
+  /** What dims it. */
+  readonly levels: readonly LineView[];
+  /** As the first of them says it, where it does. */
+  readonly brightness?: number;
+  readonly watts?: number;
+}
+export function lineNow(read: ControlsRead, { all }: Pick<ThingLine, "all">): LineNow {
+  const ids = all.map(({ id }) => id);
+  const switches = viewsOfLine(read.entries, ids, "onOff").filter(({ view }) => view.kind === "toggle");
+  const levels = viewsOfLine(read.entries, ids, "level");
+  const [level] = levels;
+  const brightness = level === undefined ? undefined : read.now(level.view.ref)?.value;
+  return {
+    switches,
+    isOn: switches.some(({ view }) => read.now(view.ref)?.value === true),
+    levels,
+    ...definedOnly({ brightness: typeof brightness === "number" ? brightness : undefined, watts: wattsNow(read, ids) }),
+  };
+}

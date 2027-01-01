@@ -13,6 +13,7 @@ import {
   titleOfThing,
   usedSaid,
   wattsSaid,
+  wattsNow,
   type HomeHistoryKeep,
   type PlugHolds,
   type ThingLine,
@@ -33,7 +34,7 @@ import { ActionRow, ChoiceRow, SwitchRow, TextRow, ValueRow } from "../../ui/Set
 import { Choices } from "./Choices.js";
 import { usePower } from "./HomePower.js";
 import { Brightness } from "./Brightness.js";
-import { wattsNow, type HomeControls } from "./use-home-controls.js";
+import type { HomeControls } from "./use-home-controls.js";
 import { BRINGS_OTHERS, LET_GO_WAIT_MS, takenOut, type AskThings } from "./use-things.js";
 
 type Change = (what: Omit<Extract<ThingsPayload, { readonly action: "change" }>, "action" | "id">) => Promise<Outcome<unknown>>;
@@ -54,7 +55,10 @@ function ThingPower({
   const locale = useLocale();
   const { first, all } = line;
   const power = usePower(all);
-  const watts = wattsNow(controls, all);
+  const watts = wattsNow(
+    controls,
+    all.map(({ id }) => id),
+  );
   const sum = sumsTogether(power.data?.things.filter(({ id }) => all.some((one) => one.id === id)) ?? []);
   const used = sum === undefined ? undefined : usedSaid(sum, translateCore, locale);
   const remember = useSetting<string>(rememberedOf(line) ?? "", async (next) => {

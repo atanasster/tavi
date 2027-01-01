@@ -48,23 +48,6 @@ export function thingsByRoom(
   });
 }
 
-const valueOf = ({ has }: ThingNow, trait: ThingNow["has"][number]["trait"]): unknown => has.find((one) => one.trait === trait)?.value;
-const reached = ({ all }: ThingLine): readonly ThingNow[] => all.filter(({ state }) => state === "there");
-export const canSwitch = ({ all }: ThingLine): boolean => all.some(({ has }) => has.some(({ trait }) => trait === "onOff"));
-/** On where one of them is: what cannot be reached is not. */
-export const isOnNow = (line: ThingLine): boolean => reached(line).some((thing) => valueOf(thing, "onOff") === true);
-/** How bright it is in percent, as the first that says so. */
-export const brightnessOf = (line: ThingLine): number | undefined =>
-  reached(line)
-    .map((thing) => valueOf(thing, "level"))
-    .find((level) => typeof level === "number");
-/** The watts they draw together, where one of them measures it. */
-export function wattsOf({ all }: ThingLine): number | undefined {
-  const watts = all.filter(({ state }) => state === "there").map((thing) => valueOf(thing, "power"));
-  const known = watts.filter((one) => typeof one === "number");
-  return known.length === 0 ? undefined : known.reduce((sum, one) => sum + one, 0);
-}
-
 /** Whether it says what it draws. */
 export const isMetered = ({ has }: Pick<ThingNow, "has">): boolean => has.some(({ trait }) => isMeterTrait(trait));
 /** The kilowatt-hours of the last seven days, as far as they are known. */
