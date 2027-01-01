@@ -80,7 +80,15 @@ walkGuide("get-started/add-your-lights", {
       await send(page, "turn on the kitchen lights");
       const { things } = walk.taviJson<ThingsList>("home", "list");
       for (const { has } of things) expect(has.find(({ trait }) => trait === "onOff")?.value).toBe(true);
+      // What the answer switched stands under it, as it is now.
+      const switches = page.locator(".shown-home").last().getByRole("switch");
+      await expect.poll(async () => await switches.first().getAttribute("aria-checked"), { timeout: 15_000 }).toBe("true");
       await walk.shot();
+      // Pressed there, it is done as on the page of the step before: the lights say so themselves.
+      await switches.first().click();
+      const someOff = () =>
+        walk.taviJson<ThingsList>("home", "list").things.some(({ has }) => has.find(({ trait }) => trait === "onOff")?.value === false);
+      await expect.poll(someOff, { timeout: 15_000 }).toBe(true);
       walk.unwalked("saying it aloud to a device: it needs one with a microphone");
     },
   },

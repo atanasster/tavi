@@ -34,7 +34,7 @@ A board says what it is and what it can do, in its maker's words, and none of it
 
 ## 4. Say who may use it
 
-Your own chats may read a device you added: ask Home "How warm is it in the kitchen?" and the answer says how old the reading is. To have them speak and show things there without asking each time, run `tavi device permit kitchen --to admin --can read,operate`, with your own name in place of `admin` if Tavi knows it. A look through its camera, a change of its settings and a movement still ask. The desk's chat, which anyone at the desk can talk to, is told nothing of the kitchen until you permit that too.
+Your own chats may read a device you added: ask Home "How warm is it in the kitchen?" and the answer says how old the reading is. On the web page the reading stands under the answer too, and follows the board for as long as you look at it. To have them speak and show things there without asking each time, run `tavi device permit kitchen --to admin --can read,operate`, with your own name in place of `admin` if Tavi knows it. A look through its camera, a change of its settings and a movement still ask. The desk's chat, which anyone at the desk can talk to, is told nothing of the kitchen until you permit that too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/04-say-who-may-use-it-dark.svg">

@@ -64,9 +64,11 @@ Each room is on the page with a switch for each light, and one for all of them w
 
 In any chat of yours, or to a Tavi device that hears, say "turn on the kitchen lights", "set the worktop light to 40%" or "is the ceiling light on?". A plain sentence like these is done at once, with no model asked. A device that stands in a room needs no room said: "lights off" there means its own. "Undo that" within half a minute puts it back.
 
+On the web page what the answer was about stands under it, as it is now and not as it was when the answer was written: the switch that it turned, or how bright it set the light. Ask about one light, and all that it can be set to is there. Press or move it there and it is done, as on the page of step 6, with nothing asked and nothing written into the chat ([HOME.md](../../HOME.md#what-tavi-can-change)).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/get-started/add-your-lights/07-say-it-in-words-dark.webp">
-  <img src="../../assets/use-cases/get-started/add-your-lights/07-say-it-in-words.webp" alt="A chat: turn on the kitchen lights, answered in one short line that says it is done">
+  <img src="../../assets/use-cases/get-started/add-your-lights/07-say-it-in-words.webp" alt="A chat: turn on the kitchen lights, answered in one short line that says it is done, with a switch for all the kitchen's lights and one for each light under it">
 </picture>
 
 ## In a terminal
