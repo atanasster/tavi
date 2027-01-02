@@ -734,7 +734,8 @@ export type CatalogueRead = Readonly<z.infer<typeof CatalogueReadSchema>>;
 
 /**
  * The last 24 hours of one capability: what the home kept of it, and no figure of anybody's making. Without `steps` where it
- * is not remembered, or nothing of it was heard in them; `untold` as a `read` of it says.
+ * is not remembered; with every one of them null where it is, and nothing of it was kept in them (it is remembered since a
+ * moment ago, or was not heard of); `untold` as a `read` of it says.
  */
 export const ControlDaySchema = z.strictObject({
   /**

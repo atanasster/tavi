@@ -98,7 +98,7 @@ describe("the last 24 hours of what a home remembers", () => {
     ]);
   });
 
-  it("has no day of what is not remembered, of a counter, of what nobody has, and of a day in which nothing was heard", async () => {
+  it("has no day of what is not remembered, of a counter and of what nobody has, and a day of nothing where nothing was kept", async () => {
     const { asked, days } = home({
       // What was kept before the day began, and what a clock that ran ahead wrote after it, are no part of it.
       "device:hall/temperature temperature": [stretch(-1, 1, 2, 3), stretch(HOME_CHART_STEPS, 1, 2, 3)],
@@ -109,7 +109,8 @@ describe("the last 24 hours of what a home remembers", () => {
       reads("fake:9", "power"),
       reads("device:hall", "temperature"),
     ]);
-    expect(answer?.days).toEqual([{}, {}, {}, {}]);
+    // Remembered, and nothing of it kept in the day: every ten minutes are there and empty, for a page to say so.
+    expect(answer?.days).toEqual([{}, {}, {}, { steps: Array.from({ length: HOME_CHART_STEPS }, () => null) }]);
     expect(asked).toHaveLength(1);
   });
 

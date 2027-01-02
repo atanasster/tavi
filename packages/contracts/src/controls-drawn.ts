@@ -46,7 +46,8 @@ export interface ShownDay extends Pick<CatalogueDays, "from" | "stepMs"> {
 
 /**
  * The day of each of `refs` that has one, by `refKey`, asked of the owner with as few requests as take them all. One that is
- * not remembered, in which nothing was heard, or that whoever asks is not told of has none.
+ * not remembered, or that whoever asks is not told of, has none; one that is remembered and in which nothing was heard
+ * has its steps, all of them empty.
  */
 export async function daysOfAll(
   refs: readonly CapabilityRef[],

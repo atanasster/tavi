@@ -29,16 +29,18 @@ export interface DaySources {
 
 const STEP_MS = HOME_HISTORY_STEP_S * 1_000;
 
-function stepsOf(of: HomeHistoryOf, stretches: readonly HomeHistoryStretch[], from: number): ControlDay["steps"] {
-  const steps: (readonly [number, number, number] | null)[] = Array.from({ length: HOME_CHART_STEPS }, () => null);
-  let heard = false;
+/**
+ * Every ten minutes of the day, also where none of them was kept: one that is remembered since a moment ago, or was not
+ * heard of for a day, has a day with nothing in it, which a page says so of and does not take for one that is not kept.
+ */
+function stepsOf(of: HomeHistoryOf, stretches: readonly HomeHistoryStretch[], from: number): NonNullable<ControlDay["steps"]> {
+  const steps: ([number, number, number] | null)[] = Array.from({ length: HOME_CHART_STEPS }, () => null);
   for (const { at, low, mean, high } of stretches) {
     const place = Math.floor((at * 1_000 - from) / STEP_MS);
     if (place < 0 || place >= HOME_CHART_STEPS) continue;
     steps[place] = [keptFigure(of.is, low), keptFigure(of.is, mean), keptFigure(of.is, high)];
-    heard = true;
   }
-  return heard ? steps.map((step) => (step === null ? null : [...step])) : undefined;
+  return steps;
 }
 
 /**
@@ -60,8 +62,7 @@ export async function daysOf(
       if (of === undefined) return {};
       const stretches = await kept(of, from);
       if (stretches === undefined) return undefined;
-      const steps = stepsOf(of, stretches, from);
-      return steps === undefined ? {} : { steps };
+      return { steps: stepsOf(of, stretches, from) };
     }),
   );
   const read = days.flatMap((day) => (day === undefined ? [] : [day]));

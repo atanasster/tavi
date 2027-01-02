@@ -25,11 +25,17 @@ const TONE_STEPS = [1, 2, 3, 4, 5].map((step) => `hsl(var(--tone-${String(step)}
 
 const ANOTHER = "\u0000another";
 
+/**
+ * A press is answered with how the thing is now, which is what it could do and not always what it was told (a white of
+ * 5,597 K becomes the lamp's 5,590 K): that stands once the press has answered, and not what was pressed.
+ */
+const TOLD = { toldBySave: true } as const;
+
 /** A yes or no. Where whoever looks may set it one way alone, it stands still while the next press would be the other. */
 export function ToggleControl(props: ControlProps) {
   const locale = useLocale();
   const { view, now, set, help, isOut = false, name } = props;
-  const setting = useSetting(now?.value === true, set);
+  const setting = useSetting(now?.value === true, set, TOLD);
   const refused = isRefused(view, !setting.value);
   return (
     <SwitchRow
@@ -51,7 +57,7 @@ export function ToggleControl(props: ControlProps) {
 export function ChoiceControl(props: ControlProps) {
   const locale = useLocale();
   const { view, now, set, help, isOut = false } = props;
-  const setting = useSetting(typeof now?.value === "string" ? now.value : "", set);
+  const setting = useSetting(typeof now?.value === "string" ? now.value : "", set, TOLD);
   return (
     <ChoiceRow label={titleOf(props, locale)} {...helpOf(help, undefined, pressLine(props, setting))} setting={setting} disabled={isOut}>
       {(view.values ?? []).map((value) => (
@@ -85,7 +91,7 @@ function Slider({
 }: ControlProps & { readonly value: number | undefined; readonly min: number; readonly max: number }) {
   const locale = useLocale();
   const { view, now, set, help, isOut = false } = props;
-  const setting = useSetting(value ?? min, set);
+  const setting = useSetting(value ?? min, set, TOLD);
   const isTone = isWhiteTone(view);
   const isIdle = now?.idle === true;
   return (
@@ -138,11 +144,15 @@ export function FigureControl(props: ControlProps) {
     setAnother(value === ANOTHER);
     return value === ANOTHER ? ASKED : await set(Number(value));
   });
-  const typed = useSetting(figure === undefined ? "" : String(figure), async (value) => {
-    const saved = await set(figureTyped(value) ?? 0);
-    if (saved.ok) setAnother(false);
-    return saved;
-  });
+  const typed = useSetting(
+    figure === undefined ? "" : String(figure),
+    async (value) => {
+      const saved = await set(figureTyped(value) ?? 0);
+      if (saved.ok) setAnother(false);
+      return saved;
+    },
+    TOLD,
+  );
   const range = rangeWords(view);
   const field = (
     <TextRow

@@ -81,6 +81,7 @@ export const controls = {
   "control.day.between": "{value} at {at}, between {low} and {high}",
   "control.day.unread": "Its last 24 hours could not be read: {why}",
   // The same as a table, for whoever does not see the chart.
+  "control.day.none": "Nothing of its last 24 hours is kept.",
   "control.day.table.when": "When",
   "control.day.table.mean": "Average",
   "control.day.table.low": "Lowest",

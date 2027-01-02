@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { CONTROL_KINDS, viewOf, type Capability, type CapabilityValue, type ControlNow, type ControlView } from "@tavi/contracts";
-import { act } from "react";
+import { act, useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Control } from "../../src/ui/controls/Control.js";
@@ -32,24 +33,38 @@ const VIEWS = {
 async function shown(
   one: ControlView,
   now?: ControlNow,
-  { held, ...more }: Pick<ControlProps, "isOut" | "sending" | "did"> & { readonly held?: Promise<void> } = {},
+  {
+    held,
+    stays = false,
+    ...more
+  }: Pick<ControlProps, "isOut" | "sending" | "did"> & {
+    readonly held?: Promise<void>;
+    /** The thing stays as it was, though it took the press: one that rounds what it is told. */
+    readonly stays?: boolean;
+  } = {},
 ) {
   const sent: CapabilityValue[] = [];
-  const page = await mountSettled(
-    <div className="setting-rows">
-      <Control
-        view={one}
-        now={now}
-        set={async (value) => {
-          sent.push(value);
-          // A thing that takes its time: the press is on its way until it is let through.
-          await held;
-          return { ok: true, value: undefined };
-        }}
-        {...more}
-      />
-    </div>,
-  );
+  // As a page's reader of the home: the answer to a press brings how the thing is now, before the press is answered.
+  function Read() {
+    const [read, setRead] = useState(now);
+    return (
+      <div className="setting-rows">
+        <Control
+          view={one}
+          now={read}
+          set={async (value) => {
+            sent.push(value);
+            // A thing that takes its time: the press is on its way until it is let through.
+            await held;
+            if (!stays) flushSync(() => setRead({ value }));
+            return { ok: true, value: undefined };
+          }}
+          {...more}
+        />
+      </div>
+    );
+  }
+  const page = await mountSettled(<Read />);
   return { page, sent };
 }
 
@@ -208,6 +223,106 @@ describe("a control of a home", () => {
       pass();
       await slow;
     });
+  });
+
+  it("shows what the thing took once a press has answered, and not what was pressed", async () => {
+    function Lamp() {
+      const [now, setNow] = useState<ControlNow>({ value: 40 });
+      return (
+        <div className="setting-rows">
+          <Control
+            view={VIEWS.level}
+            now={now}
+            set={async () => {
+              await Promise.resolve();
+              // The answer brings how it is now, before the press itself is answered: a lamp of few steps took 68.
+              flushSync(() => setNow({ value: 68 }));
+              return { ok: true, value: undefined };
+            }}
+          />
+        </div>
+      );
+    }
+    const page = await mountSettled(<Lamp />);
+    const slider = () => rowIn(page, "Brightness").querySelector<HTMLInputElement>('input[type="range"]');
+    await slide(slider(), "70");
+    await settle();
+    expect([slider()?.value, slider()?.getAttribute("aria-valuetext")]).toEqual(["68", "68%"]);
+  });
+
+  it("goes back to how the thing is where it stayed as it was, though the press was taken", async () => {
+    // A lamp that rounds what it is told: 5,597 K is the 5,590 K that it already has, and no new value follows.
+    const tone = view({ name: "colorTemp", sort: "set", type: "integer", unit: "K", min: 2000, max: 6500 });
+    const lamp = await shown(tone, { value: 5590 }, { stays: true });
+    const slider = () => rowIn(lamp.page, "White tone").querySelector<HTMLInputElement>('input[type="range"]');
+    await slide(slider(), "5597");
+    await settle();
+    expect(lamp.sent).toEqual([5597]);
+    expect(slider()?.value).toBe("5590");
+  });
+
+  it("keeps a second choice that was made while the first was on its way, and sends it next", async () => {
+    const told: number[] = [];
+    const answers: (() => void)[] = [];
+    function Lamp() {
+      const [now, setNow] = useState<ControlNow>({ value: 40 });
+      return (
+        <div className="setting-rows">
+          <Control
+            view={VIEWS.level}
+            now={now}
+            set={async (value) => {
+              told.push(value as number);
+              await new Promise<void>((resolve) => answers.push(resolve));
+              flushSync(() => setNow({ value: value as number }));
+              return { ok: true, value: undefined };
+            }}
+          />
+        </div>
+      );
+    }
+    const page = await mountSettled(<Lamp />);
+    const slider = () => rowIn(page, "Brightness").querySelector<HTMLInputElement>('input[type="range"]');
+    await slide(slider(), "60");
+    await slide(slider(), "80");
+    // The first is answered with what the lamp took of it: the newer choice still stands in the slider.
+    await act(async () => {
+      answers[0]?.();
+      await Promise.resolve();
+    });
+    expect([told, slider()?.value]).toEqual([[60, 80], "80"]);
+    await act(async () => {
+      answers[1]?.();
+      await Promise.resolve();
+    });
+    await settle();
+    expect(slider()?.value).toBe("80");
+  });
+
+  it("puts back how it was where the press was refused, whatever was read meanwhile", async () => {
+    function Lamp() {
+      const [now, setNow] = useState<ControlNow>({ value: 40 });
+      return (
+        <div className="setting-rows">
+          <Control
+            view={VIEWS.level}
+            now={now}
+            set={async () => {
+              await Promise.resolve();
+              // Somebody else dimmed it while the press was on its way.
+              flushSync(() => setNow({ value: 20 }));
+              return { ok: false, message: "It did not answer." };
+            }}
+          />
+        </div>
+      );
+    }
+    const page = await mountSettled(<Lamp />);
+    const slider = () => rowIn(page, "Brightness").querySelector<HTMLInputElement>('input[type="range"]');
+    await slide(slider(), "70");
+    await settle();
+    expect(slider()?.value).toBe("20");
+    expect(page.querySelector('[role="alert"]')?.textContent).toBe("It did not answer.");
   });
 
   it("draws a white light's tone on a track of flat steps, its word over its figure, and dims one that is not in use", async () => {

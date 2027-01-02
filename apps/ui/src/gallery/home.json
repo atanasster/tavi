@@ -127,6 +127,41 @@
    ]
   },
   {
+   "id": "long",
+   "title": "A long name",
+   "note": "As long as a name may be, with its room: the head is one line still, how it is and its switch at the far end.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "colorTemp"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "color"
+     }
+    }
+   ]
+  },
+  {
    "id": "reading",
    "title": "One reading",
    "note": "The smallest card there is.",
@@ -490,6 +525,21 @@
       "entry": "matter:home/13",
       "sort": "read",
       "name": "power"
+     },
+     "day": true
+    }
+   ]
+  },
+  {
+   "id": "day-none",
+   "title": "Remembered since a moment ago",
+   "note": "Its first ten minutes are not over: nothing is drawn yet, and the card says so.",
+   "shows": [
+    {
+     "ref": {
+      "entry": "device:fresh/board",
+      "sort": "read",
+      "name": "temperature"
      },
      "day": true
     }
@@ -1217,6 +1267,146 @@
     }
    ],
    "label": "Mirror light"
+  },
+  {
+   "id": "matter:home/17",
+   "is": "thing",
+   "name": "Bedside reading lamp window side",
+   "room": "Guest bedroom",
+   "types": [
+    "light"
+   ],
+   "capabilities": [
+    {
+     "name": "onOff",
+     "sort": "set",
+     "type": "boolean"
+    },
+    {
+     "name": "level",
+     "sort": "set",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1
+    },
+    {
+     "name": "colorTemp",
+     "sort": "set",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500
+    },
+    {
+     "name": "color",
+     "sort": "set",
+     "type": "colour"
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "onOff"
+     },
+     "kind": "toggle",
+     "type": "boolean",
+     "label": "Switch",
+     "head": "switch"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "level"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "%",
+     "min": 1,
+     "max": 100,
+     "step": 1,
+     "label": "Brightness",
+     "head": "amount"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "colorTemp"
+     },
+     "kind": "level",
+     "type": "integer",
+     "unit": "K",
+     "min": 2000,
+     "max": 6500,
+     "label": "White tone"
+    },
+    {
+     "ref": {
+      "entry": "matter:home/17",
+      "sort": "set",
+      "name": "color"
+     },
+     "kind": "colour",
+     "type": "colour",
+     "label": "Colour",
+     "colours": [
+      {
+       "id": "red",
+       "label": "Red",
+       "hue": 0,
+       "saturation": 100
+      },
+      {
+       "id": "orange",
+       "label": "Orange",
+       "hue": 30,
+       "saturation": 100
+      },
+      {
+       "id": "yellow",
+       "label": "Yellow",
+       "hue": 55,
+       "saturation": 100
+      },
+      {
+       "id": "green",
+       "label": "Green",
+       "hue": 120,
+       "saturation": 100
+      },
+      {
+       "id": "turquoise",
+       "label": "Turquoise",
+       "hue": 175,
+       "saturation": 100
+      },
+      {
+       "id": "blue",
+       "label": "Blue",
+       "hue": 235,
+       "saturation": 100
+      },
+      {
+       "id": "purple",
+       "label": "Purple",
+       "hue": 275,
+       "saturation": 100
+      },
+      {
+       "id": "pink",
+       "label": "Pink",
+       "hue": 325,
+       "saturation": 65
+      }
+     ]
+    }
+   ],
+   "label": "Bedside reading lamp window side"
   },
   {
    "id": "device:desk",
@@ -2539,6 +2729,63 @@
     }
    ],
    "label": "Fridge"
+  },
+  {
+   "id": "device:fresh/board",
+   "is": "device",
+   "name": "Loft sensor",
+   "room": "Loft",
+   "types": [
+    "TemperatureSensor",
+    "HumiditySensor"
+   ],
+   "capabilities": [
+    {
+     "name": "temperature",
+     "sort": "read",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true
+    },
+    {
+     "name": "humidity",
+     "sort": "read",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true
+    }
+   ],
+   "views": [
+    {
+     "ref": {
+      "entry": "device:fresh/board",
+      "sort": "read",
+      "name": "temperature"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "temperatureC",
+     "unit": "Cel",
+     "remembered": true,
+     "label": "Temperature"
+    },
+    {
+     "ref": {
+      "entry": "device:fresh/board",
+      "sort": "read",
+      "name": "humidity"
+     },
+     "kind": "reading",
+     "type": "number",
+     "of": "humidityPct",
+     "unit": "%",
+     "remembered": true,
+     "label": "Humidity"
+    }
+   ],
+   "label": "Loft sensor"
   }
  ],
  "now": [
@@ -2750,6 +2997,69 @@
    "now": {
     "state": "there",
     "said": "not known"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "now": {
+    "value": true,
+    "state": "there",
+    "said": "on"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "level"
+   },
+   "now": {
+    "value": 40,
+    "state": "there",
+    "said": "40%"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "now": {
+    "value": 3330,
+    "state": "there",
+    "said": "Warm · 3,330 K"
+   }
+  },
+  {
+   "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "color"
+   },
+   "now": {
+    "value": {
+     "hue": 235,
+     "saturation": 0
+    },
+    "state": "there",
+    "said": "hue 235°, 0%"
+   }
+  },
+  {
+   "ref": {
+    "entry": "device:fresh/board",
+    "sort": "read",
+    "name": "temperature"
+   },
+   "now": {
+    "value": 19.5,
+    "ageMs": 60000,
+    "said": "19.5 °C"
    }
   },
   {
@@ -5003,6 +5313,159 @@
       1.3
      ]
     ]
+   },
+   {
+    "ref": {
+     "entry": "device:fresh/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "steps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
    }
   ]
  },
@@ -6578,6 +7041,693 @@
   },
   {
    "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "onOff"
+   },
+   "to": [
+    {
+     "value": true,
+     "now": {
+      "value": true,
+      "state": "there",
+      "said": "on"
+     },
+     "did": "Switched on here, {time}"
+    },
+    {
+     "value": false,
+     "now": {
+      "value": false,
+      "state": "there",
+      "said": "off"
+     },
+     "did": "Switched off here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "level"
+   },
+   "to": [
+    {
+     "value": 1,
+     "now": {
+      "value": 1,
+      "state": "there",
+      "said": "1%"
+     },
+     "did": "Set to 1% here, {time}"
+    },
+    {
+     "value": 11,
+     "now": {
+      "value": 11,
+      "state": "there",
+      "said": "11%"
+     },
+     "did": "Set to 11% here, {time}"
+    },
+    {
+     "value": 21,
+     "now": {
+      "value": 21,
+      "state": "there",
+      "said": "21%"
+     },
+     "did": "Set to 21% here, {time}"
+    },
+    {
+     "value": 31,
+     "now": {
+      "value": 31,
+      "state": "there",
+      "said": "31%"
+     },
+     "did": "Set to 31% here, {time}"
+    },
+    {
+     "value": 41,
+     "now": {
+      "value": 41,
+      "state": "there",
+      "said": "41%"
+     },
+     "did": "Set to 41% here, {time}"
+    },
+    {
+     "value": 51,
+     "now": {
+      "value": 51,
+      "state": "there",
+      "said": "51%"
+     },
+     "did": "Set to 51% here, {time}"
+    },
+    {
+     "value": 60,
+     "now": {
+      "value": 60,
+      "state": "there",
+      "said": "60%"
+     },
+     "did": "Set to 60% here, {time}"
+    },
+    {
+     "value": 70,
+     "now": {
+      "value": 70,
+      "state": "there",
+      "said": "70%"
+     },
+     "did": "Set to 70% here, {time}"
+    },
+    {
+     "value": 80,
+     "now": {
+      "value": 80,
+      "state": "there",
+      "said": "80%"
+     },
+     "did": "Set to 80% here, {time}"
+    },
+    {
+     "value": 90,
+     "now": {
+      "value": 90,
+      "state": "there",
+      "said": "90%"
+     },
+     "did": "Set to 90% here, {time}"
+    },
+    {
+     "value": 100,
+     "now": {
+      "value": 100,
+      "state": "there",
+      "said": "100%"
+     },
+     "did": "Set to 100% here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "colorTemp"
+   },
+   "to": [
+    {
+     "value": 2000,
+     "now": {
+      "value": 2000,
+      "state": "there",
+      "said": "Warm · 2,000 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,000 K here, {time}"
+    },
+    {
+     "value": 2450,
+     "now": {
+      "value": 2450,
+      "state": "there",
+      "said": "Warm · 2,450 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,450 K here, {time}"
+    },
+    {
+     "value": 2900,
+     "now": {
+      "value": 2900,
+      "state": "there",
+      "said": "Warm · 2,900 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 2,900 K here, {time}"
+    },
+    {
+     "value": 3350,
+     "now": {
+      "value": 3350,
+      "state": "there",
+      "said": "Warm · 3,350 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to warm 3,350 K here, {time}"
+    },
+    {
+     "value": 3800,
+     "now": {
+      "value": 3800,
+      "state": "there",
+      "said": "Neutral · 3,800 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 3,800 K here, {time}"
+    },
+    {
+     "value": 4250,
+     "now": {
+      "value": 4250,
+      "state": "there",
+      "said": "Neutral · 4,250 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 4,250 K here, {time}"
+    },
+    {
+     "value": 4700,
+     "now": {
+      "value": 4700,
+      "state": "there",
+      "said": "Neutral · 4,700 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to neutral 4,700 K here, {time}"
+    },
+    {
+     "value": 5150,
+     "now": {
+      "value": 5150,
+      "state": "there",
+      "said": "Cool · 5,150 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 5,150 K here, {time}"
+    },
+    {
+     "value": 5600,
+     "now": {
+      "value": 5600,
+      "state": "there",
+      "said": "Cool · 5,600 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 5,600 K here, {time}"
+    },
+    {
+     "value": 6050,
+     "now": {
+      "value": 6050,
+      "state": "there",
+      "said": "Cool · 6,050 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 6,050 K here, {time}"
+    },
+    {
+     "value": 6500,
+     "now": {
+      "value": 6500,
+      "state": "there",
+      "said": "Cool · 6,500 K"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "color"
+       },
+       "now": {
+        "value": {
+         "hue": 0,
+         "saturation": 0
+        },
+        "state": "there",
+        "said": "hue 0°, 0%"
+       }
+      }
+     ],
+     "did": "Set to cool 6,500 K here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
+    "entry": "matter:home/17",
+    "sort": "set",
+    "name": "color"
+   },
+   "to": [
+    {
+     "value": {
+      "hue": 0,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 0,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Red"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to red here, {time}"
+    },
+    {
+     "value": {
+      "hue": 30,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 30,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Orange"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to orange here, {time}"
+    },
+    {
+     "value": {
+      "hue": 55,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 55,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Yellow"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to yellow here, {time}"
+    },
+    {
+     "value": {
+      "hue": 120,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 120,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Green"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to green here, {time}"
+    },
+    {
+     "value": {
+      "hue": 175,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 175,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Turquoise"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to turquoise here, {time}"
+    },
+    {
+     "value": {
+      "hue": 235,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 235,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Blue"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to blue here, {time}"
+    },
+    {
+     "value": {
+      "hue": 275,
+      "saturation": 100
+     },
+     "now": {
+      "value": {
+       "hue": 275,
+       "saturation": 100
+      },
+      "state": "there",
+      "said": "Purple"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to purple here, {time}"
+    },
+    {
+     "value": {
+      "hue": 325,
+      "saturation": 65
+     },
+     "now": {
+      "value": {
+       "hue": 325,
+       "saturation": 65
+      },
+      "state": "there",
+      "said": "Pink"
+     },
+     "also": [
+      {
+       "ref": {
+        "entry": "matter:home/17",
+        "sort": "set",
+        "name": "colorTemp"
+       },
+       "now": {
+        "value": 3330,
+        "state": "there",
+        "idle": true,
+        "said": "Warm · 3,330 K",
+        "note": "Not in use while a colour is on"
+       }
+      }
+     ],
+     "did": "Set to pink here, {time}"
+    }
+   ]
+  },
+  {
+   "ref": {
     "entry": "device:desk",
     "sort": "set",
     "name": "fan_mode"
@@ -7515,6 +8665,60 @@
    },
    {
     "ref": {
+     "entry": "matter:home/17",
+     "sort": "set",
+     "name": "onOff"
+    },
+    "drawn": "toggle",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "matter:home/17",
+     "sort": "set",
+     "name": "level"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/17",
+     "sort": "set",
+     "name": "colorTemp"
+    },
+    "drawn": "level",
+    "held": [
+     false,
+     false
+    ],
+    "tone": true,
+    "step": 1
+   },
+   {
+    "ref": {
+     "entry": "matter:home/17",
+     "sort": "set",
+     "name": "color"
+    },
+    "drawn": "colour",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
      "entry": "device:desk",
      "sort": "read",
      "name": "door"
@@ -8101,6 +9305,32 @@
      "entry": "matter:home/13",
      "sort": "read",
      "name": "energy"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:fresh/board",
+     "sort": "read",
+     "name": "temperature"
+    },
+    "drawn": "reading",
+    "held": [
+     false,
+     false
+    ],
+    "tone": false
+   },
+   {
+    "ref": {
+     "entry": "device:fresh/board",
+     "sort": "read",
+     "name": "humidity"
     },
     "drawn": "reading",
     "held": [

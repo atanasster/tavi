@@ -5,6 +5,7 @@ import {
   HOME_CHART_STEPS,
   type Catalogue,
   type CatalogueDays,
+  type CatalogueDone,
   type CatalogueRead,
   type CapabilityRef,
   type ControlNow,
@@ -66,10 +67,13 @@ async function chat({
   days,
   noDays,
   nowAs,
+  doneAs,
   zone,
   isStrict = false,
   ...given
 }: Parameters<typeof thingsOwner>[0] & {
+  /** What the home answers a press with, made of what the played home answered: a played thing takes all that it is told. */
+  readonly doneAs?: (done: CatalogueDone) => CatalogueDone;
   /** What the home says of how each is now, made of what the played home said: a played home has no board with settings. */
   readonly nowAs?: (read: CatalogueRead) => CatalogueRead;
   /** What the home remembers of what is asked a day of; nothing, as a home that is played does, where none is given. */
@@ -112,6 +116,10 @@ async function chat({
             (said) =>
               ({ ...said, result: { ...(said as { readonly result: Catalogue }).result, written: { locale: "en", zone } } }) as never,
           );
+      if (doneAs !== undefined && command === "catalogue" && (payload as { readonly action: string }).action === "do")
+        return client
+          .request(command, payload)
+          .then((said) => ({ ...said, result: doneAs((said as unknown as { readonly result: CatalogueDone }).result) }) as never);
       if (nowAs !== undefined && command === "catalogue" && (payload as { readonly action: string }).action === "read")
         return client
           .request(command, payload)
@@ -273,6 +281,31 @@ describe("what an answer was about of the home, with it", () => {
     const row = slider.closest(".setting-row");
     expect(row?.querySelector(".setting-help")?.textContent).toMatch(/^Set to 25% here, \d{2}:\d{2}$/u);
     expect(view.querySelector(".home-card-state")?.textContent).toBe("On · 25%");
+  });
+
+  it("goes back to how the thing is where it took a press and stayed as it was", async () => {
+    const lit = [
+      { part: "1", trait: "onOff" as const, value: true },
+      { part: "1", trait: "level" as const, value: 60 },
+    ];
+    // A lamp of few steps: told 61%, it is at the 60% that it had, and says nothing new.
+    const stays = <T extends { readonly value?: unknown }>(one: T): T => (one.value === 61 ? { ...one, value: 60 } : one);
+    const { view, state } = await chat({
+      things: [thing("fake:1", { name: "Floor lamp", room: "Hall", has: lit })],
+      doneAs: ({ did: _did, ...done }) => ({ ...done, now: stays(done.now) }),
+      nowAs: ({ now }) => ({ now: now.map(stays) }),
+    });
+    const slider = () => view.querySelector<HTMLInputElement>('.home-card-rows input[type="range"]');
+    const lamp = slider();
+    if (lamp === null) throw new Error("the lamp has a slider");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(lamp, "61");
+      lamp.dispatchEvent(new Event("input", { bubbles: true }));
+      lamp.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(state.asked).toEqual([{ action: "set", id: "fake:1", part: "1", trait: "level", value: 61 }]);
+    expect(slider()?.value).toBe("60");
   });
 
   it("says so where the thing that was told did not do it, in red under the head, and shows it as it is", async () => {
@@ -519,6 +552,26 @@ describe("what an answer was about of the home, with it", () => {
     expect(told.view.querySelector(".day-chart")).toBeNull();
     expect(told.view.querySelector(".day-unread")).toBeNull();
     expect(told.switchOf("Floor lamp: Switch")).not.toBeNull();
+  });
+
+  it("says under a reading that is remembered since a moment ago that nothing of its day is kept", async () => {
+    const { shows } = await chat({ things: [LAMP] });
+    unmountAll();
+    const [first, ...rest] = shows;
+    if (first === undefined) throw new Error("the lamp shows nothing");
+    const empty = await chat({
+      things: [LAMP],
+      shown: [{ ...first, day: true }, ...rest],
+      days: {
+        from: Date.parse("2026-06-01T00:00:00.000Z"),
+        stepMs: 600_000,
+        days: [{ steps: Array.from({ length: HOME_CHART_STEPS }, () => null) }],
+      },
+    });
+    expect(empty.view.querySelector(".day-chart")).toBeNull();
+    expect([...empty.view.querySelectorAll(".day-unread")].map((one) => one.textContent)).toEqual([
+      "Nothing of its last 24 hours is kept.",
+    ]);
   });
 
   it("says why under the reading where its day could not be read, and draws the control all the same", async () => {

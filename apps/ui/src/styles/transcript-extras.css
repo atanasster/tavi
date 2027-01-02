@@ -209,12 +209,14 @@ div.chat-notice-summary {
   min-height: var(--size-setting-row);
 }
 
-/* The head, one line: what it is called, how it is in a few words, its main switch. */
+/*
+ * The head, one line: what it is called, how it is in a few words, its main switch. A name too long for it breaks in its
+ * own place: how it is and the switch stay beside it, where they are in every other card.
+ */
 .home-card-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--space-3);
+  gap: var(--space-3);
   min-height: var(--size-touch);
   padding: var(--space-1) var(--space-home-card-inline);
 }
@@ -250,11 +252,6 @@ div.chat-notice-summary {
 
 .home-card-state {
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* A long name goes on to a line of its own before its room is cut in two. */
-.home-card-room {
   white-space: nowrap;
 }
 
@@ -319,6 +316,14 @@ div.chat-notice-summary {
 
 .home-card-rows :is(.setting-help, .setting-error, .setting-details) {
   grid-column: 1 / -1;
+/*
+ * A press writes a line under its row, and may take one from under another (a colour puts the white out of use): the
+ * place of one line is kept under every row that is set, so that no control moves from under a finger.
+ */
+.home-card-rows > .setting-row:has(> .setting-control) {
+  grid-template-rows: auto minmax(1lh, auto);
+}
+
   font-size: var(--text-sm);
 }
 

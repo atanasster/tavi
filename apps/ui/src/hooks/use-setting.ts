@@ -32,12 +32,15 @@ export interface Setting<T> {
  * reader first (`ASKED`).
  * A change made while one is on its way is sent after it, and of several only the last: a slider dragged across its
  * track does not send every step. `justSaved` is for a page drawn anew by the very change (another language), which
- * still says that it was saved.
+ * still says that it was saved. `toldBySave` is for a save whose answer itself brings how it is now, and has put it in
+ * `value` by the time that it answers (a press at a thing of the home, which takes what it can do and not always what it
+ * was told): once it has answered, `value` is shown, whether it is what was chosen, something near it, or what stood
+ * before.
  */
 export function useSetting<T>(
   value: T,
   save: (next: T) => Promise<Outcome<unknown>>,
-  { justSaved = false }: { readonly justSaved?: boolean } = {},
+  { justSaved = false, toldBySave = false }: { readonly justSaved?: boolean; readonly toldBySave?: boolean } = {},
 ): Setting<T> {
   const [chosen, setChosen] = useState<{ readonly value: T }>();
   const [saving, setSaving] = useState(false);
@@ -80,8 +83,11 @@ export function useSetting<T>(
     sending.current = false;
     if (!mounted.current) return;
     setSaving(false);
-    if (outcome.ok) setSaved(true);
-    else {
+    if (outcome.ok) {
+      setSaved(true);
+      // No `value` need follow that would take the choice's place: a thing that stayed as it was says nothing new.
+      if (toldBySave) setChosen(undefined);
+    } else {
       setChosen(undefined);
       if (outcome !== ASKED) setError(outcome.message);
     }

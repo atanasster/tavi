@@ -69,6 +69,7 @@ export const controls = {
   "control.day.between": "{value} в {at}, между {low} и {high}",
   "control.day.unread": "Последните 24\u00a0часа не може да се прочетат: {why}",
   "control.day.table.when": "Кога",
+  "control.day.none": "От последните 24\u00a0часа нищо не е запазено.",
   "control.day.table.mean": "Средно",
   "control.day.table.low": "Най-ниско",
   "control.day.table.high": "Най-високо",

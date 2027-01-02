@@ -245,12 +245,12 @@ describe("how the capabilities of a home are now", () => {
     ]);
   });
 
-  it("says of what whoever asks does not have that it is gone", async () => {
+  it("says of what whoever asks does not have that it is gone, and of what a thing of theirs has not that it has nothing so called", async () => {
     const now = await readNow(sources(), { entries: ENTRIES, boards: BOARDS }, [
       { entry: "fake:9", sort: "set", name: "onOff" },
       { entry: "fake:1", sort: "read", name: "power" },
       { entry: "fake:1", sort: "set", name: "onOff", part: "2" },
     ]);
-    expect(now).toEqual([{ untold: "gone" }, { untold: "gone" }, { untold: "gone" }]);
+    expect(now).toEqual([{ untold: "gone" }, { untold: "nothing" }, { untold: "nothing" }]);
   });
 });

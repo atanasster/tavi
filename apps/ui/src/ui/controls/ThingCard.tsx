@@ -101,7 +101,7 @@ function Head({
           {title}
           {room === undefined ? null : <span className="home-card-room"> · {room}</span>}
         </p>
-        {/* Together at the far end, and together on a line of their own where the name leaves them no room. */}
+        {/* Together at the far end, on the name's line however long the name is. */}
         <span className="home-card-how">
           {state === undefined ? null : <span className="home-card-state">{state}</span>}
           {children}
@@ -149,7 +149,7 @@ function SwitchedHead({
 }) {
   const linesId = useId();
   const { view, now, did } = row;
-  const setting = useSetting(chosenNow(now)?.value === true, async (value) => await set(view.ref, value));
+  const setting = useSetting(chosenNow(now)?.value === true, async (value) => await set(view.ref, value), { toldBySave: true });
   // One that may be pressed one way alone stands still while the next press would be the other.
   const isHeld = isRefused(view, !setting.value);
   const said = note ?? (isHeld ? whyNotWords(view) : undefined);
@@ -307,7 +307,11 @@ export function ThingCard({
   /** A control's last day, or why it is not drawn, where the answer told of its past. */
   const dayOf = (row: CardRow): ReactNode => (
     <>
-      {row.day === undefined ? null : (
+      {row.day === undefined ? null : row.day.steps.every((step) => step === null) ? (
+        // Remembered, and nothing of it kept, as of one added a moment ago or one that was away all day: said, or the
+        // answer's "its last day is drawn" would stand over no chart.
+        <p className="day-unread meta-base">{translateCore("control.day.none")}</p>
+      ) : (
         <DayChart day={row.day} view={row.view} label={`${title}: ${labelOf(rows, row, locale)}`} timeZone={timeZone} />
       )}
       {row.dayError === undefined ? null : (
