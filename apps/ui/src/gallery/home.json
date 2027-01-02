@@ -1351,7 +1351,7 @@
      "title": "Water",
      "cannot": {
       "why": "chat",
-      "says": "Ask for it in a chat"
+      "says": "Ask for it in a chat."
      },
      "label": "Water"
     }
@@ -1385,7 +1385,7 @@
      "cannot": {
       "why": "admin",
       "only": "on",
-      "says": "Only an admin changes it"
+      "says": "Only an admin changes it."
      },
      "label": "Switch",
      "head": "switch"
@@ -1428,7 +1428,7 @@
      "type": "boolean",
      "cannot": {
       "why": "admin",
-      "says": "Only an admin changes it"
+      "says": "Only an admin changes it."
      },
      "label": "Switch",
      "head": "switch"
@@ -1447,7 +1447,7 @@
      "step": 1,
      "cannot": {
       "why": "admin",
-      "says": "Only an admin changes it"
+      "says": "Only an admin changes it."
      },
      "label": "Brightness",
      "head": "amount"
@@ -1506,7 +1506,7 @@
      "title": "Pin",
      "cannot": {
       "why": "device",
-      "says": "It is changed at the device alone"
+      "says": "It is changed at the device alone."
      },
      "label": "Pin"
     },
@@ -1523,7 +1523,7 @@
      "min": 1,
      "cannot": {
       "why": "unapproved",
-      "says": "Its new firmware makes something else of it: look at that and approve it first"
+      "says": "Its new firmware makes something else of it: look at that and approve it first."
      },
      "label": "Reports every"
     },
@@ -2882,7 +2882,7 @@
    },
    "now": {
     "untold": "nobody",
-    "note": "It is shown on no page"
+    "note": "It is shown on no page."
    }
   },
   {
@@ -2893,7 +2893,7 @@
    },
    "now": {
     "untold": "admin",
-    "note": "Only an admin is told how it is"
+    "note": "Only an admin is told how it is."
    }
   },
   {

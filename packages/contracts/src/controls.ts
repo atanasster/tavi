@@ -24,7 +24,7 @@ import { HOME_STATE_KINDS, type HomeStateKind } from "./device-states.js";
 import { aboutHowLong, figureWords, isTimeUnit, readingTitle } from "./figure-words.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { HOME_CHART_STEPS } from "./home-charts.js";
-import { deviceOfSensor } from "./home-sensors.js";
+import { deviceOfSensor, keptReading } from "./home-sensors.js";
 import type { Locale } from "./i18n.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_STATES, ThingsSetSchema } from "./things-ipc.js";
@@ -355,9 +355,10 @@ export function valueWords(
         ? core("control.toneInLine", { tone: small(locale, tone), value: figure })
         : core("control.tone", { tone, value: figure });
     }
-    // What a thing's meter says is cut as an answer about it cuts it, so that a card and the words above it say one figure.
+    // What a thing's meter says, and what a board reads of a kind that the home keeps, is cut as an answer about it cuts
+    // it, so that a card and the words above it say one figure. What is set is as it was set.
     const trait = traitOf(view);
-    const figure = trait === undefined ? value : saidMeasured(trait, value);
+    const figure = trait !== undefined ? saidMeasured(trait, value) : view.kind === "reading" ? keptReading(view.of, value) : value;
     // How long something has run is said about; how long it is set to, as it is.
     return (view.kind === "reading" ? aboutHowLong(locale, figure, view.unit) : undefined) ?? figureWords(locale, figure, view.unit);
   }

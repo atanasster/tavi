@@ -250,6 +250,14 @@ const HOME_READ_MIN = -9_999;
 /** `value` as a whole number that has so many digits after the point, or stands for so many tens; and what such a number says. */
 export const inDigits = (value: number, by: number): number => Math.round(by < 0 ? value / 10 ** -by : value * 10 ** by) + 0;
 export const fromDigits = (whole: number, by: number): number => (by < 0 ? whole * 10 ** -by : whole / 10 ** by) + 0;
+/**
+ * A reading of `quantity`, no finer than Tavi keeps its kind: a temperature to a tenth, humidity whole. One of a kind that
+ * Tavi has no word for is as it was measured. An answer, a page, a chart and a card all say this one.
+ */
+export const keptReading = (quantity: string | undefined, value: number): number => {
+  const kind = homeReadingOf(quantity);
+  return kind === undefined ? value : fromDigits(inDigits(value, KNOWN_DIGITS[kind]), KNOWN_DIGITS[kind]);
+};
 /** By how many digits what goes from `low` to `high` is told: as fine as it is measured, where a board can hold that. */
 export function digitsThatFit(kind: HomeReadingKind, measure: Pick<HomeMeasure, "digits"> | undefined, low: number, high = low): number {
   if (!isOtherKind(kind)) return KNOWN_DIGITS[kind];

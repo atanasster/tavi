@@ -150,7 +150,8 @@ function Correct({
           {now === undefined
             ? t("settings.device.measuring")
             : now.ok
-              ? t("settings.device.says", { reading: name, value: figureWords(locale, now.value.value, unit) })
+              ? // As measured, finer than the page's row says it: the correction is worked out from this figure.
+                t("settings.device.says", { reading: name, value: figureWords(locale, now.value.value, unit) })
               : now.message}
         </p>
         <Field

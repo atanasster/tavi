@@ -6,6 +6,7 @@ import {
   fromDigits,
   isOtherKind,
   isReadingKind,
+  keptReading,
   quantityOf,
   readingTitle,
   roomReading,
@@ -17,7 +18,6 @@ import {
   type HomeChart,
   type HomePage,
   type HomePicture,
-  type HomeKnownReading,
   type HomeOtherKind,
   type HomeReadingKind,
   type HomeRoom,
@@ -356,9 +356,6 @@ const measuredAs = (home: Pick<DeviceHome, "measures">, what: HomeOtherKind) => 
   what: called(home, what),
   ...definedOnly({ unit: home.measures?.find(({ reading }) => reading === what)?.unit }),
 });
-/** As a page says it: a temperature to a tenth, and the others whole. */
-const rounded = (reading: HomeKnownReading, value: number): number =>
-  (reading === "temperature" ? Math.round(value * 10) / 10 : Math.round(value)) + 0;
 /** A number out of a chart, which has so many digits after the point. */
 const drawn =
   (reading: HomeReadingKind, { digits = reading === "temperature" ? 1 : 0 }: { readonly digits?: number | undefined }) =>
@@ -383,7 +380,9 @@ function roomNow(
   const nobodySees = !kinds.includes("presence") ? [] : unseen.filter((one) => one.room === room.name);
   return {
     room: room.name,
-    ...Object.fromEntries(heard.flatMap(({ kind, value }) => (isOtherKind(kind) ? [] : [[FIELDS[kind], rounded(kind, value)]]))),
+    ...Object.fromEntries(
+      heard.flatMap(({ kind, value }) => (isOtherKind(kind) ? [] : [[FIELDS[kind], keptReading(FIELDS[kind], value)]])),
+    ),
     ...(others.length === 0 ? {} : { others }),
     ...(!hasComfort ? {} : room.outside === true ? { outside: true } : definedOnly({ comfortable: room.comfortable })),
     ...(kinds.includes("presence") && room.who !== undefined ? { somebodyIsThere: room.who === "somebody" } : {}),

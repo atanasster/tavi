@@ -201,7 +201,7 @@ describe("the controls of a home", () => {
     expect((await look(sam, { entry: ID(3) }))[0]?.views[0]?.cannot).toEqual({
       why: "admin",
       only: "on",
-      says: "Only an admin changes it",
+      says: "Only an admin changes it.",
     });
     expect(lamp?.views.map(({ ref }) => ref)).toEqual(lamp?.capabilities.map((one) => refOf(lamp, one)));
 
@@ -248,7 +248,7 @@ describe("the controls of a home", () => {
     await answered(admin, "things", { action: "set", id: ID(1), trait: "onOff", value: true });
     expect((await read(admin, [set(ID(1), "onOff", "1"), reads(ID(9), "power")])).map(({ said, note }) => said ?? note)).toEqual([
       "включено",
-      "Вече не е в дома",
+      "Вече не е в дома.",
     ]);
   });
 
@@ -290,7 +290,7 @@ describe("the controls of a home", () => {
     expect(strength).toMatchObject({ value: 7, state: "there" });
     // A group is on where one of it is.
     expect(lights).toMatchObject({ value: true });
-    expect(nothing).toEqual({ untold: "gone", note: "It is not in the home any more" });
+    expect(nothing).toEqual({ untold: "gone", note: "It is not in the home any more." });
 
     // A lamp is in a colour or in a white: in a colour it still says the white that it had, and that is said to be not in use.
     const [white, colour] = [set(ID(1), "colorTemp", "1"), set(ID(1), "color", "1")];
@@ -307,8 +307,8 @@ describe("the controls of a home", () => {
     // When it was said is not a member's, as in their own list of things.
     expect(theirs[0]).toEqual({ value: true, state: "there", said: "on" });
     expect(theirs[7]).toEqual({ value: true, said: "on" });
-    expect(theirs[2]).toEqual({ untold: "gone", note: "It is not in the home any more" });
-    const admins = { state: "there", untold: "admin", note: "Only an admin is told how it is" };
+    expect(theirs[2]).toEqual({ untold: "gone", note: "It is not in the home any more." });
+    const admins = { state: "there", untold: "admin", note: "Only an admin is told how it is." };
     expect(theirs[3]).toEqual(admins);
     expect(theirs[5]).toEqual(admins);
     expect(theirs[6]).toEqual(admins);

@@ -80,7 +80,7 @@ describe("Settings → Home devices, a device's page", () => {
       ["Last noticed, on eye", expect.stringContaining("nearest thing 81\u00a0cm away"), expect.stringMatching(/^Said /u)],
       ["Last noticed, on eye", "tapped", expect.stringMatching(/^Said /u)],
       ["Battery, on eye", "9%", expect.stringMatching(/^Said /u)],
-      ["Temperature, on ear", "21.46\u00a0°C", expect.stringMatching(/^Measured /u)],
+      ["Temperature, on ear", "21.5\u00a0°C", expect.stringMatching(/^Measured /u)],
       ["Humidity, on ear", "41%", expect.stringMatching(/^Measured .+, which is too long ago to go by$/u)],
       ["Soil of the bed, on ear", "31.5%", expect.stringMatching(/^Measured /u)],
       ["Last button pressed, on ear", "top", expect.stringMatching(/^Said /u)],

@@ -61,7 +61,7 @@ describe("the made-up home of the cards' gallery", () => {
     const { now } = await valueOf(ask<CatalogueRead>({ action: "read", refs }));
     const gone = now.filter(({ untold }) => untold === "gone");
     expect(gone).toHaveLength(2);
-    expect(gone.every(({ note }) => note === "It is not in the home any more")).toBe(true);
+    expect(gone.every(({ note }) => note === "It is not in the home any more.")).toBe(true);
     for (const { ref, now: told } of MADE_UP_HOME.now)
       expect(told.untold !== undefined || ref.sort === "do" || told.said !== undefined, `${refKey(ref)} says nothing`).toBe(true);
   });

@@ -437,6 +437,14 @@ describe("the words of a control", () => {
     const [, meter] = things;
     expect(en(viewNamed(meter, "read", "power"), 12.34)).toBe("12.3\u00a0W");
     expect(en(view({ kind: "reading", type: "number", unit: "W" }, "power"), 12.34)).toBe("12.34\u00a0W");
+    // A reading of a kind that the home keeps is said as the home's pages and an answer say it: a temperature to a tenth,
+    // humidity whole. One whose kind nobody said, and what is set in the same unit, are as they are.
+    expect(en(view({ kind: "reading", type: "number", unit: "Cel", of: "temperatureC" }), 23.456)).toBe("23.5\u00a0°C");
+    expect(en(view({ kind: "reading", type: "number", unit: "Cel", of: "temperatureC" }), -0.04)).toBe("0\u00a0°C");
+    expect(en(view({ kind: "reading", type: "number", unit: "%", of: "humidityPct" }), 44.6)).toBe("45%");
+    expect(en(view({ kind: "reading", type: "number", unit: "Cel" }), 23.456)).toBe("23.46\u00a0°C");
+    expect(en(view({ kind: "reading", type: "number", unit: "hPa", of: "pressureHpa" }), 1_013.25)).toBe("1,013\u00a0hPa");
+    expect(en(view({ kind: "figure", type: "number", unit: "Cel", of: "temperatureC" }), 0.25)).toBe("0.25\u00a0°C");
     expect(en(view({ kind: "reading", type: "number", unit: "Cel" }), undefined)).toBe("not known");
     expect(en(view({ kind: "reading", type: "number" }), Number.NaN)).toBe("not known");
   });
@@ -490,7 +498,7 @@ describe("the words of a control", () => {
       ["White tone", undefined],
       ["Colour", undefined],
     ]);
-    expect(worded.views[1]?.cannot).toEqual({ why: "admin", says: "Only an admin changes it" });
+    expect(worded.views[1]?.cannot).toEqual({ why: "admin", says: "Only an admin changes it." });
     // A colour offers the ones that people name, each by its word.
     expect(worded.views[3]?.colours?.slice(0, 2)).toEqual([
       { id: "red", label: "Red", hue: 0, saturation: 100 },
@@ -574,8 +582,8 @@ describe("the words of a control", () => {
     expect(note(reading, { value: 3, sinceMs: 1_500_000 })).toBeUndefined();
     expect(note(door, { sinceMs: 1_500_000 })).toBeUndefined();
     // Why it is not told comes before all else, and is said of what is in the home no more, which has no view.
-    expect(note(door, { untold: "admin", sinceMs: 5 })).toBe("Only an admin is told how it is");
-    expect(note(undefined, { untold: "gone" })).toBe("It is not in the home any more");
+    expect(note(door, { untold: "admin", sinceMs: 5 })).toBe("Only an admin is told how it is.");
+    expect(note(undefined, { untold: "gone" })).toBe("It is not in the home any more.");
     expect(controlNote(WORDS.bg, "bg", level, { value: 40, wanted: 70, waits: true })).toBe(
       "В сила: 40%. Избрано: 70%, щом устройството го приеме.",
     );
@@ -640,10 +648,10 @@ describe("the words of a control", () => {
     // What is not told has no value in words, and what a device does has none to say.
     expect(now(view({ kind: "state", type: "boolean", of: "presence" }), { untold: "nobody" })).toEqual({
       untold: "nobody",
-      note: "It is shown on no page",
+      note: "It is shown on no page.",
     });
     expect(now(view({ kind: "command" }), {})).toEqual({});
-    expect(now(undefined, { untold: "gone" })).toEqual({ untold: "gone", note: "It is not in the home any more" });
+    expect(now(undefined, { untold: "gone" })).toEqual({ untold: "gone", note: "It is not in the home any more." });
     // Words that it came with are of how it was: none of them outlives what is said now.
     const level = view({ kind: "level", type: "integer", unit: "%", min: 1, max: 100 });
     const waited = now(level, { value: 40, wanted: 70, waits: true, state: "down" });
