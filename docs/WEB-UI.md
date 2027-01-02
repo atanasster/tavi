@@ -59,7 +59,10 @@ shows a tile for each name that signed in on that browser before (the last
 eight; kept in the browser, never a password), or asks for a name where it knows
 none. "Keep me signed in on this device" lasts thirty days from the last use;
 without it the sign-in ends with the browser, or after twelve hours. The page
-speaks the browser's language when Tavi has it, until somebody signs in.
+speaks the browser's language when Tavi has it, until somebody signs in. Once
+it is connected it takes up the language that is set for the home before it draws
+the conversation, so that nothing is shown first in another; it waits a second
+for that at most.
 
 The top bar then has your account button. **Your account**, there, opens Settings → **Account**,
 which lists where you are signed in: each device's browser, where it connected from
@@ -210,7 +213,12 @@ pairing code carry the address that reaches furthest, and let you choose another
 
 **Settings → Home devices**, for an admin, is the home's own small devices and the
 boards they are made of ([DEVICE.md](DEVICE.md#devices-by-name)). Those that wait
-for you come first.
+for you come first. A device whose program and this Tavi are of different
+releases, so that Tavi cannot read what the device says it is, has **Needs an
+update** on its line, and not that it waits for you: nothing of it can be
+approved. Its page says that nothing that it does is used until one of the two
+is updated. A setting that its maker gave no title is called by
+its name in plain words (**Temperature offset**).
 
 - **Find a new board** looks for boards on your network that say they can join
   ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)), or asks the one at an
@@ -237,8 +245,8 @@ for you come first.
   Below, each room has its lights and plugs, each a line with how it is (**On · 40%**, **On · 2,000 W**,
   **Cannot be reached**) and its switch, and
   **All lights** where there are several; a strip has a switch for each outlet. A press at the switch of a light or plug says under its line what it did and when. A switch that is not yours to
-  press stands still and says why. A line's menu opens one as the card that a chat shows of it
-  ([below](#what-an-answer-was-about-of-the-home)): its switch, how bright it is, a white's tone and its colour where it has them. Under the card are its name, its room, what is
+  press stands still and says why. The arrow at the end of a line opens one, and so does the name of a light or a plug, as the card that a chat shows of it
+  ([below](#what-an-answer-was-about-of-the-home)), in a window that is called by what it is (**Light**, **Plug**), or by its name where it has no card, as a sensor or a meter: its switch, how bright it is, a white's tone and its colour where it has them. Under the card are its name, its room, what is
   plugged in, **Blink it**, **Replace it with a new one** and **Remove**; and of one that measures, what
   it used today and in seven days, and **Remember what it uses**
   ([HOME.md](HOME.md#what-it-draws)). **Power**, under the rooms, says it of the whole home and by room.
@@ -1029,7 +1037,8 @@ view follows that answer while you are at the bottom, stopping the moment you
 scroll up; scroll back down to near the bottom and it follows again. Only what
 arrives moves the view, never your own scrolling. A message you send comes into
 view wherever you were, and the view follows until it reaches the top, so a long answer is read from its start; with
-more below the fold, **Jump to latest** takes you to the end and follows from
+more below the fold, **Jump to latest**, on a line of its own under the
+conversation and over no text of it, takes you to the end and follows from
 there. A round waiting on you is always scrolled into view, and so is a new
 question, review, worker's ask or memory card. One entry the
 page cannot draw says so in its own row and leaves the rest of the session
@@ -1070,7 +1079,14 @@ under it. What is shown, to whom, and what the chart holds is in
   the name, the control, and the value at the end of the row. The foot says
   when it was read (**Now · 16:44**; **Last known · 16:52** of one that does
   not answer; **Could not be read**, with **Read again**), and **All of the
-  home** opens Settings → Home devices.
+  home** opens Settings → Home devices. Under an answer that is not the chat's
+  last it says **As it is now, after this answer**, as the thing may have been
+  changed by what was asked later; a message that still waits its turn has
+  asked nothing yet.
+- A card is drawn as soon as the home says how its things are. A reading's last
+  24 hours come when they are read: until then their place says **Reading its
+  last 24 hours…**, and **Nothing of its last 24 hours is kept.** where a
+  reading is remembered and nothing of this day is there yet, as in its first ten minutes. A chart that stands stays while its day is read anew.
 - A press says under its row what it did and when (**Switched on here, 16:47**,
   **Set to 50% here, 16:52**), until something else is so. What was not done is
   said there in red.

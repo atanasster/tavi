@@ -52,7 +52,7 @@ Give it a room and a name, in the words you will use when you ask: "Kitchen" and
 
 ## 6. Switch it
 
-Each room is on the page with a switch for each light, and one for all of them where there are several. The line's menu opens a light: how bright it is, its name and room, **Blink it**, **Replace it with a new one** and **Remove**. The phone app shows the same rooms.
+Each room is on the page with a switch for each light, and one for all of them where there are several. The arrow at the end of a light's line, or its name, opens it: how bright it is, its name and room, **Blink it**, **Replace it with a new one** and **Remove**. The phone app shows the same rooms.
 
 <!-- cover -->
 <picture>

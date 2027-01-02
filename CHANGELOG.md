@@ -73,12 +73,21 @@ change behaviour or stored data.
   on the web page the reading stands under the answer with its last 24 hours as a line: the average of each ten minutes,
   a band from the lowest to the highest, and a gap where nothing was heard. It is drawn from what the home keeps
   (`catalogue` with `action: "day"`, [IPC.md](docs/IPC.md)), so no figure on it is the model's, and only of what you had
-  remembered. It is read with the arrow keys too.
+  remembered. It is read with the arrow keys too. The card does not wait for the day: it says that the day is being read, and
+  that nothing of it is kept where a reading is remembered and nothing of this day is there yet. On the web page the model
+  is told that the chart is drawn, and in a terminal that none is.
 - **A chat keeps what each answer was about.** A saved turn has a `controls` item with those references, at most eight and
   never a value, and so has a plain sentence that a device answered with no model. Whoever reads the chat is sent what is in
   their own catalogue, so a chat opened to somebody else names nothing that their pages would not. The terminal prints it as
   a line under the answer with how each is now (`Floor lamp: on, 40%`), and a chat saved as a file names what was shown
-  ([IPC.md](docs/IPC.md)).
+  ([IPC.md](docs/IPC.md)). A chat opened again in the terminal has that line under each answer it belongs to, and every
+  later question above its own answer. On the web page, a card under an earlier answer says that it is as things are now,
+  after that answer.
+- **A thing is switched by its id.** `tavi home on matter:home/3` takes the id that the list prints, and one of two things
+  of a name is named as the two are listed: `tavi home on "Kettle (Kitchen)"`.
+- **In Settings → Home devices, the arrow at the end of a thing's line opens it**, and so does a light's or a plug's name.
+  A device whose program and this Tavi are of different releases has **Needs an update** on its line and says so on its page. A setting
+  that its maker gave no title is called by its name in plain words.
 - **A page reads and sets anything in the home with one request.** `catalogue` gives each capability as a control of one of
   eight kinds, chosen from the form of its value alone, says how each is now (`read`) and sets one (`do`). It tells and does
   for whoever asks what the home's own pages do, and a refusal is the same one ([IPC.md](docs/IPC.md)).
@@ -174,6 +183,16 @@ change behaviour or stored data.
 
 ### Fixed
 
+- **A name holds nothing that is not seen.** A room's, a thing's or a sensor's name with a hidden character, or with one
+  that turns the line around, is refused and told why, so that a name cannot be made to read as another by what is not seen in it; a run of spaces of
+  any kind is one space. A home that already holds such a name is not read until the name is changed: rename it before
+  you update.
+- **The model is told to read how the home is now.** Its tools say to look again for every such question and to look once
+  for several things; before, it answered from earlier in the chat and looked three times for one list.
+- A card says **not known** of a device whose reading failed for another reason than that it is gone, such as an owner
+  that is busy; before, it said that the device was in the home no more.
+- On the web page, **Jump to latest** stands on a line of its own and no longer over the last lines of an answer, and the
+  page takes up the home's language before it draws the conversation.
 - A file of an attached folder is found by the words results show it in (`<label>/<path>`), for reading and for writing. `sandbox.run`'s `cwd` and an `fs.glob` pattern read a label the same way, and the model is told so. Before, such a relative path was looked for in the chat's own folder, so a new file could land in a folder of that name there while its card showed the attached one.
 - `audio.speak`: a long stretch of text with no punctuation is said in breaths of a hundred characters, so the engine no longer runs out of its memory on it; a line of a hundred thousand tildes no longer takes five seconds to clean; and a file name with a control character in it, or too long to be one, is refused in words.
 - **Search finds a chat in capitals or not in every alphabet.** It did so for A to Z alone: "напомни" did not find "Напомни".

@@ -7,7 +7,7 @@ Have Tavi remember what the washing machine, the kettle or the whole home uses, 
 
 ## 1. Have it remembered
 
-Open **Settings → Home devices** and the plug's own window from its line's menu. Beside **Remember what it uses** choose **For a year**, or **For a month**. Tavi asks the same as you add a plug that measures. Until you say so, nothing of it is written down.
+Open **Settings → Home devices** and the plug's own window, with the arrow at the end of its line or a press of its name. Beside **Remember what it uses** choose **For a year**, or **For a month**. Tavi asks the same as you add a plug that measures. Until you say so, nothing of it is written down.
 
 ![The kettle's window: what it draws now, and Remember what it uses set to For a year](../../assets/use-cases/run-and-maintain/see-what-your-plugs-use/01-have-it-remembered.webp)
 

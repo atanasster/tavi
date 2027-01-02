@@ -712,7 +712,8 @@ tavi chat --replay <ndjson-file> [--stats <file>]
 #### Options
 - `--draft <text>`: Opens a new chat (never Home or the chat it would continue) with `<text>` in the prompt, unsent: edit it, then Enter sends it. `tavi onboard`'s first idea opens it this way. Refused with `--attach` or `--replay`; at most 4000 characters.
 - `--attach <task-id>`: Follows a task from its beginning — through every
-  turn of a task continued before, and on into one still running. When the owner no
+  turn of a task continued before, each question above its answer, and on into
+  one still running. When the owner no
   longer holds the start of the stream, the first line says so; a task whose
   stream it holds none of (it ended before this owner started, or its stream
   was evicted) is printed from its saved turns and reported from its record.
@@ -873,13 +874,14 @@ only these and `/memory`), `/memory pause` | `resume` (the workspace operator's)
 and `/why`. A number is the newest memory card in the chat shown or the
 terminal's own newest listing there; the canvas and each channel keep their
 own listings ([MEMORY.md](MEMORY.md) B.1). An answer that used memory is
-followed by a dim `memory: 3 used · /why` line, live and in a chat's
-printed saved turns; one whose model listed what is kept says
+followed by a dim `memory: 3 used · /why` line, live, in a chat's
+printed saved turns, and under each answer of a chat that is opened again; one whose model listed what is kept says
 `memory: 5 looked through · /why` or `memory: 1 used, 4 looked through · /why`.
 `/why` names them. An answer that told of or changed something of the home is
 followed by a dim line of what that was and how it is now, `Floor lamp: on, 40%`,
 once the turn has ended (one line, each thing once, for a turn that waited for
-you on the way) and in a chat's printed saved turns, where it is as it is when
+you on the way), in a chat's printed saved turns and under each answer of a chat
+that is opened again (`--attach`, `/open`), where it is as it is when
 the chat is opened. A value too old to go by is `not known`. A thing that does
 not answer says so, with no value: `Floor lamp: cannot be reached`. What is not
 in use is left out: a lamp in a white says no colour, and one in a colour no
@@ -3429,7 +3431,7 @@ tavi device <action> [options]
 - `show <id>`: One device: its place, its boards and when each last connected, what each last measured, its battery and signal while it is connected, what the lists of its own hold (an arm's poses), what its buttons ask, and what the device or each board says it is ([DEVICE.md](DEVICE.md#what-a-device-says-it-is)): what it declares, whether you approved it, what changed since, and every text its maker wrote, marked where it reads like an instruction or hid characters.
 - `approve <id> [<board>]`: Approve what a device says it is, or what that board of it does, and print it. `show` prints the command with the digest of the one you looked at; without `--digest`, what waits as the command runs is approved. A changed one waits while the one you approved stays in force. Exits `8` when nothing waits.
 - `rename <id> <name>`: Call a device something else. Its id, folder and chat stay.
-- `area <id> [<place>]`: Say which room a device stands in, one of your home's by any of its names, or a new one that is added to them, at most 32 characters; with no place, nowhere in particular. It goes with the room when that gets another name.
+- `area <id> [<place>]`: Say which room a device stands in, one of your home's by any of its names, or a new one that is added to them, at most 32 characters and 64 bytes, none of them hidden; with no place, nowhere in particular. It goes with the room when that gets another name.
 - `about <id> [<sentence>]`: Say what a device is in your own words, one line of at most 240 characters, which `show` prints beside its maker's sentence; with none, it is taken away. Other chats read it to know what the device is; how it answers is its `purpose`.
 - `purpose <id> [<text>]`: Say what a device is for and how it answers, at most 8,000 characters, read with everything said to it from the next thing on ([DEVICE.md](DEVICE.md#what-a-device-is-for)). With none, it prints it; with `""`, it clears it.
 - `belongs <id> [household|<person>]`: Say whose a device is, and with that whose memory, reminders and accounts it answers from: `household` for a shared room, where it answers from what the household knows and from nobody's own memory or accounts, or a person by name. With neither, it says whose it is. Its purpose then begins empty, or goes with it under `--keep-purpose`.
@@ -3456,7 +3458,7 @@ tavi device <action> [options]
 - `--device-dir <path>`: The device folder.
 - `--name <name>` (`add`, `accept`): What to call the device and its chat, at most 40 characters in any script (default: its id; for `accept`, what its maker calls it).
 - `--board <name>` (`plug`, `ticket`, `accept`): What to call the board; for `plug`, or the one that is on another port now (default: the one on that port, else `cable`, `cable-2` and so on; for `accept`, what it calls itself).
-- `--area <place>` (`accept`): The room the device stands in, at most 32 characters; added when it is new.
+- `--area <place>` (`accept`): The room the device stands in, at most 32 characters and 64 bytes, none of them hidden; added when it is new.
 - `--about <sentence>` (`accept`): What it is, in your words, at most 240 characters.
 - `--belongs household|<person>` (`accept`): Whose it is, as `belongs` says it.
 - `--keep on|off` (`approve`, `accept`, `away`): Whether the last values of a device that comes and goes, and the faults of one that says which it has, are kept, as `away` says it (default: on). Of `faults` it is `month` or `year`.
@@ -3545,7 +3547,7 @@ tavi home [<action>] [options]
 - `--part <part>` (`on`, `off`, `set`): One part of it alone, such as one outlet of a strip, as `tavi home look` names it in brackets. Without it, every part that can is set.
 - `--white <kelvin|word>` (`set`): How warm a white: `2700`, or `warm`, `neutral` or `cool`.
 - `--color <word>` (`set`): `red`, `orange`, `yellow`, `green`, `turquoise`, `blue`, `purple` or `pink`.
-- `--name <name>` (`place`): What you call it, at most 32 characters.
+- `--name <name>` (`place`): What you call it, at most 32 characters and 64 bytes, none of them hidden.
 - `--holds <what>` (`place`): What is plugged in: `lamp`, `screen`, `charger`, `alwaysOn` (a fridge, a router), `heater`, `pump` or `other` ([When Tavi asks first](HOME.md#when-tavi-asks-first)).
 - `--remember <year|month|no>` (`place`): For how long what it draws is remembered: by the hour for a year, or a month alone. `no` deletes what there is.
 - `--whole <yes|no>` (`place`): Whether it measures all that the home draws, so that the others are a part of it. One at most does.
@@ -3608,8 +3610,8 @@ tavi sensor <action> [options]
 - `--adopt <file>` (`review --relearn`): Judge the shifts in `<file>` in place of what the log teaches.
 - `--device-dir <path>` (`review`): The device folder (default: `TAVI_DEVICE_DIR`, else `<data-dir>/device`).
 - `--is <kind>` (`place`, `unplace`): `temperature`, `humidity`, `co2`, `noise`, `presence`, `door`, `window`, `water`, `smoke` or `co`, of what a device of yours measures or watches (`cellar/sink`). A reading of a device of yours that is none of these gets its room on the device's own page, or in the phone app; `unplace` takes it out by `of:` and its quantity (`of:soilMoisture`).
-- `--room <name>` (`place`, `comfortable`): The room it is in, at most 32 characters and 64 bytes; added when it is new, up to 40.
-- `--name <name>` (`place`): What a door, a window or an alarm is called, at most 32 characters and 64 bytes (default: its room's name).
+- `--room <name>` (`place`, `comfortable`): The room it is in, at most 32 characters and 64 bytes, none of them hidden or one that turns the line around: a name is what is seen of it. A run of spaces of any kind is one plain space. Added when it is new, up to 40.
+- `--name <name>` (`place`): What a door, a window or an alarm is called, at most 32 characters and 64 bytes, none of them hidden (default: its room's name).
 - `--picture <picture>` (`room`): `sofa`, `bed`, `pot`, `tub`, `desk` or `room`.
 - `--rename <name>` (`room`): Its new name.
 - `--at <n>` (`room`): Its place in the list, from 1.

@@ -101,7 +101,8 @@ tavi home place <id> --room "Living room" --name "floor lamp"
 A room alone means its lights: "kitchen off" leaves the kitchen's plugs as they are. At
 a device that stands in a room, no room at all means that one. A room goes by any of its
 names (`tavi sensor room <name> --also`), and by the word for it in a sentence. Where a
-word fits two rooms or two lamps, Tavi asks which.
+word fits two rooms or two lamps, Tavi asks which. On the command line, name it with
+`--room`, as the two are listed (`"Kettle (Kitchen)"`), or by the id that `tavi home` prints.
 
 The bulbs of one ceiling light can be one light: give them one name in one room, with
 `--together`, or answer **They are one light** when the page asks. They are one line in every
@@ -130,7 +131,8 @@ On the web page an answer that told of or changed something of the home has it u
 answer: the lamp's switch and slider, the room's lights as one, a sensor's reading. They show
 how things are now, and not how they were when the answer was written, and are pressed as on
 Settings → Home devices: nothing is asked first, and nothing is written into the chat. A chat
-read later shows them as they are then. What has left the home since is said to have, a
+read later shows them as they are then, and under an answer that is not the chat's last a
+card says that it is as things are now, after that answer. What has left the home since is said to have, a
 thing that does not answer says so, and what is an admin's to change stands still for a
 member. A device's setting that was chosen and that its board has not taken yet shows what was
 chosen, with what is in force under it. An answer about more than eight things shows the first eight, each with all that the answer told of it, and a link to the home's page.
@@ -144,7 +146,8 @@ on average in each ten minutes, the band around it goes from its lowest to its h
 and it has a gap where nothing was heard. Every figure on it is one that the home kept:
 none is the model's. Point at it, or step through it with the arrow keys, to read one of
 the ten minutes; Home and End go to its first and its last. Where the day could not be read,
-that is said under the reading. The terminal draws no day.
+or nothing of it is kept, that is said under the reading; the card does not wait for the day,
+which comes into it when it is read. The terminal draws no day.
 
 ## Plain sentences, without a model
 
@@ -263,7 +266,7 @@ five seconds.
 
 `tavi home look` lists all that the home has, your own devices among it: each board of a device,
 each light, plug, switch, meter and sensor, and those that are one to say, such as the lights of a
-room. Under each is what it can be read for, set to and told to do:
+room. What waits for a room is not in it: `tavi home` lists that. Under each is what it can be read for, set to and told to do:
 
 ```bash
 tavi home look                          # all of it
