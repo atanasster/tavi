@@ -86,8 +86,15 @@ describe("the made-up home of the cards' gallery", () => {
     const known = new Set(MADE_UP_HOME.entries.map(({ id }) => id));
     expect(section("gone").shows.filter(({ ref }) => !known.has(ref.entry))).toHaveLength(2);
     const heard = MADE_UP_HOME.days.of.map(({ steps }) => steps.filter((step) => step !== null).length);
-    // Ten minutes, an hour, a day with two hours unheard, a whole day, and one that is remembered since a moment ago.
-    expect(heard).toEqual([1, 6, 132, 144, 0]);
+    // Ten minutes, an hour, a day with two hours unheard, a whole day, one that ends with the ten minutes that are
+    // running, and one that is remembered since a moment ago.
+    expect(heard).toEqual([1, 6, 132, 144, 144, 0]);
+    // What has just come on reaches what it draws now in the last of them, and not before.
+    const isCoffee = ({ ref }: { readonly ref: { readonly entry: string; readonly name: string } }) =>
+      ref.entry === "matter:home/18" && ref.name === "power";
+    const [before, running] = MADE_UP_HOME.days.of.find(isCoffee)?.steps.slice(-2) ?? [];
+    expect(before?.[2]).toBeLessThan(1);
+    expect(running?.[2]).toBe(MADE_UP_HOME.now.find(isCoffee)?.now.value);
   });
 
   it("keeps what is set, lets a slow press wait, refuses one, and says of a deaf lamp that it did not answer", async () => {
