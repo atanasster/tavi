@@ -136,7 +136,8 @@ how things are now, and not how they were when the answer was written, and are p
 Settings → Home devices: nothing is asked first, and nothing is written into the chat. A chat
 read later shows them as they are then, and under an answer that is not the chat's last a
 card says **As it is now** with the time it was read, as the thing may have been changed by what
-was asked later. What has left the home since is said to have, a
+was asked later. A thing that is renamed or moved while its card is open has its new name or room there within a minute.
+What has left the home since is said to have, a
 thing that does not answer says so, and what is an admin's to change stands still for a
 member. A device's setting that was chosen and that its board has not taken yet shows what was
 chosen, with what is in force under it. An answer about more than eight things shows the first eight, each with all that the answer told of it, and a link to the home's page.
@@ -148,7 +149,8 @@ went over the last day or what the heater drew, has the last 24 hours of that re
 the home remembers it (a plug's watts as in [What it draws](#what-it-draws), a room's
 readings as in [DEVICE.md](DEVICE.md#what-is-remembered-of-the-home)). It is drawn in steps: each
 ten minutes stand at what it was on average in them, the band around them goes from its lowest to its
-highest, and it has a gap where nothing was heard. A shorter time that was asked about, such as
+highest, and it has a gap where nothing was heard. A plug's last step is the ten minutes that are running, so a kettle
+that has just come on is in it. A shorter time that was asked about, such as
 the last hour, is the end of that chart, and the model is told so. Every figure on it is one that the home kept:
 none is the model's. Point at it, or step through it with the arrow keys, to read one of
 the ten minutes; Home and End go to its first and its last. Where the day could not be read,
@@ -173,7 +175,7 @@ others are the model's, as before:
 
 Where [Tavi asks first](#when-tavi-asks-first), it asks as always, with no model before it.
 
-A chat says one short line, "Done: floor lamp". A device gives a short tone and says nothing,
+A chat says one short line, "Switched on floor lamp" or "Set floor lamp to 40%". A device gives a short tone and says nothing,
 and the line is in its chat. If the lamp has not answered after two seconds, the device says so.
 
 This is in English. Bulgarian is read the same way, but goes to the model until somebody who

@@ -209,6 +209,33 @@ change behaviour or stored data.
 - **The model is told to read how the home is now.** Its tools say to look again for every such question and to look once
   for several things; before, it answered from earlier in the chat and looked three times for one list. `home.things`
   takes the names of several things in one call (`things`), and the cards under the answer are of those.
+- **The same question is not put to the home over and over.** Readings whose figures alone had changed counted as new ones,
+  so a small model that looked at the home again and again was never stopped. Now they are the same answer, and the
+  fourth look in a turn is refused in words that say what to do instead. The question that a person is asked after that
+  is in their language, and names no tool before its details.
+- **What was set is said as it was set.** A plain sentence such as "switch on the kettle", which no model reads, is
+  answered "Switched on Kettle." or "Set lamp to 30%." and no longer "Done: Kettle." The model is told how a value is
+  meant, as some set a light 30% lower where "to 30%" was asked.
+- **A chart of what a plug draws has the minutes that are running.** It ended up to ten minutes before the figure over it, so
+  that a kettle that had just come on was 2,000 W in the card's head and 0.4 W in its chart.
+- **A new name reaches a card that is open**, within a minute. The rows of a card stand closer together.
+- **A working time is that of the whole turn.** After a restart of Tavi a later turn of a chat was timed on the web page
+  from its first approval. A turn that goes on after an approval no longer says that nothing you sent is shown, and
+  "Earlier in this chat" no longer stands over a chat's first message.
+- **A chat is named in the language of its first message**, and its summary says as done only what the answer says was
+  done.
+- A question that the model asks with an empty list of choices is asked as one to answer in your own words. It was
+  refused.
+- **The name of a light, a plug or a room is taken as it was typed, or not at all.** The web page cut it at its longest
+  without a word; now the field says what is wrong. A name that something in another room has too is said so, there and
+  in the terminal.
+- Settings' overview counts the home's lights and plugs beside its devices, and an address that Settings has no page for
+  says so. On the web, what asks, proposes and reads is called Tavi, and no longer "the agent".
+- In the terminal, `tavi home set` says what the thing it names cannot do, takes `--colour` too, and says that a
+  brightness of 0 switches the light off. `tavi sensor room <name> --remove` names the room that it took out and what of
+  it does not come back. `tavi tasks <id>` says in `isRunning` whether a turn of the chat runs or waits to. `tavi ui`
+  says in one sentence that an address is in use. The lines about the home under an answer appear with its end, and not
+  after it.
 - In the list of chats a device is said to wait for you only where what it says of itself can be read, and so approved.
 - A colour and a length of time go back to what the thing has once a press was answered, as a switch and a slider do.
 - A long chat opened again in the terminal says where the questions that it shows end; before, a later answer
