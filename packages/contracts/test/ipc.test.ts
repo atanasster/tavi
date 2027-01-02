@@ -238,6 +238,11 @@ describe("payload schemas", () => {
   it("says that an id is not written as it has to be, and never the pattern that it is checked by", () => {
     const refused = parseCommandPayload("things", { action: "blink", id: "not an id" });
     expect(refused).toEqual({ ok: false, message: "things payload is invalid at id: it is not written as it has to be" });
+    // What may be asked for is said by itself, not in the words of what checks it.
+    expect(parseCommandPayload("catalogue", { action: "destroy" })).toEqual({
+      ok: false,
+      message: "catalogue payload is invalid at action: it has to be one of look, read, day, do",
+    });
     // Any other problem is said as it is, and so is a sentence that was written for a pattern.
     const short = parseCommandPayload("things", { action: "room", room: "", whose: "household" });
     expect(short.ok === false && !short.message.includes("not written")).toBe(true);

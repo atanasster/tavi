@@ -208,6 +208,8 @@ export const things = {
   "things.names.hint": "Up to {count}, with a comma between them",
   "things.names.taken": "{name} is the room {room} already",
   "things.names.isKind": "{name} is also what a kind of thing is called: another name would be told apart more easily.",
+  "things.names.elsewhere": "There is a {name} in {room} too. Say the room with the name, or give one of them another.",
+  "things.names.elsewhereNoRoom": "Another {name} is in no room yet. Give one of them another name.",
   "things.list.title": "Lights and plugs",
   "things.list.none": "Nothing yet. Add one from any maker, new or from another app that has it.",
   "things.list.new": "Say where it is",

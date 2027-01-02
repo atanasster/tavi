@@ -248,7 +248,7 @@ describe("the controls of a home", () => {
     await answered(admin, "things", { action: "set", id: ID(1), trait: "onOff", value: true });
     expect((await read(admin, [set(ID(1), "onOff", "1"), reads(ID(9), "power")])).map(({ said, note }) => said ?? note)).toEqual([
       "включено",
-      "Вече не е в дома.",
+      "Не е в дома.",
     ]);
   });
 
@@ -296,7 +296,7 @@ describe("the controls of a home", () => {
     expect(strength).toMatchObject({ value: 7, state: "there" });
     // A group is on where one of it is.
     expect(lights).toMatchObject({ value: true });
-    expect(nothing).toEqual({ untold: "gone", note: "It is not in the home any more." });
+    expect(nothing).toEqual({ untold: "gone", note: "It is not in the home." });
 
     // A lamp is in a colour or in a white: in a colour it still says the white that it had, and that is said to be not in use.
     const [white, colour] = [set(ID(1), "colorTemp", "1"), set(ID(1), "color", "1")];
@@ -326,7 +326,7 @@ describe("the controls of a home", () => {
   });
 
   it("gives the last day of what the home remembers to whoever may read it, and none of what it does not", async () => {
-    const { mine, admin, sam, day, look, types } = await home();
+    const { mine, admin, sam, day, look, read, types } = await home();
     const power = reads(ID(3), "power", "2");
     expect(await types("place", ID(3), "--remember", "month")).toBe(EXIT.ok);
     const step = HOME_HISTORY_STEP_S;
@@ -361,7 +361,10 @@ describe("the controls of a home", () => {
       [1_200, 1_200, 1_200.5],
       [1_500, 1_500, 1_500.5],
     ]);
-    expect(ofPower?.steps?.filter((one) => one !== null)).toHaveLength(3);
+    // The ten minutes that are running are the day's last, with what it draws now: a card shows both under one head.
+    const [now] = await read(admin, [power]);
+    expect(ofPower?.steps?.filter((one) => one !== null)).toHaveLength(4);
+    expect(ofPower?.steps?.at(-1)?.[2]).toBeCloseTo(now?.value as number, 0);
     // What is set has no day, and neither has what nobody said is to be remembered.
     expect(ofSwitch).toEqual({});
     expect(ofBoard).toEqual({});

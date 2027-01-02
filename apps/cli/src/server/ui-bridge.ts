@@ -1355,7 +1355,14 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
         if (listeners.has(address)) continue;
         await listenOn(address, networkPort).catch((error: unknown) => {
           failed.add(address);
-          if (!missed.has(address)) log(`ui: cannot listen on ${address}: ${errorMessage(error)}`);
+          if (missed.has(address)) return;
+          // Most often the page that runs all the time has the address, and this is one opened beside it: no fault of either.
+          const isTaken = error instanceof Error && "code" in error && error.code === "EADDRINUSE";
+          log(
+            isTaken
+              ? `ui: ${address}, port ${String(networkPort)} is in use already, most often by the page that runs all the time: this page is not open there`
+              : `ui: cannot listen on ${address}: ${errorMessage(error)}`,
+          );
         });
       }
       missed = failed;

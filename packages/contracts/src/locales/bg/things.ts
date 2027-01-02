@@ -206,6 +206,8 @@ export const things = {
   "things.names.hint": "До {count}, със запетая между тях",
   "things.names.taken": "{name} вече е стаята {room}",
   "things.names.isKind": "Така се нарича и вид неща: {name}. Друго име ще се различава по-лесно.",
+  "things.names.elsewhere": "И в {room} има {name}. Казвай и стаята или дай друго име на едното.",
+  "things.names.elsewhereNoRoom": "Така се казва и друго нещо, което още няма стая: {name}. Дай друго име на едното.",
   "things.list.title": "Лампи и контакти",
   "things.list.none": "Още няма. Добави от който и да е производител, ново или от друго приложение, в което е.",
   "things.list.new": "Кажи къде е",

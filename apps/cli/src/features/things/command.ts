@@ -7,6 +7,7 @@ import {
   type DeviceTakers,
   type Home,
   type HomeHistoryMove,
+  type HomeThing,
   type ThingCheck,
   type ThingsAnswer,
   type ThingsList,
@@ -24,7 +25,7 @@ import { takerMeant } from "../hub/takers.js";
 import { roomAlsoCalled } from "../sensor/home-rooms.js";
 import type { ThingAdding } from "./adding.js";
 import { adminsAlone, undoMeant } from "./asking.js";
-import { thingChanged, thingReplaced, thingsChanged } from "./keep.js";
+import { namedElsewhere, thingChanged, thingReplaced, thingsChanged } from "./keep.js";
 import type { KeptWifi } from "./kept-wifi.js";
 import type { MatterWays } from "./matter.js";
 import { faultOf, roomCalled, thingsMeant, type ThingsMeant } from "./meant.js";
@@ -231,13 +232,17 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
       case "change": {
         const { action: _action, id, ...said } = payload;
         let newRoom: string | undefined;
+        let like: HomeThing | undefined;
         await changeHome((home) => {
           const next = thingChanged(home, id, things.described(id), said);
           newRoom = next.rooms.find(({ name }) => home?.rooms.some((one) => one.name === name) !== true)?.name;
+          // Said of a name or a room that was just given, and not at every other change of a thing that has such a name.
+          like = said.name === undefined && said.room === undefined ? undefined : namedElsewhere(next, id);
           return next;
         });
         const list = await listNow();
-        return list.ok ? { ok: true, result: { ...list.result, ...definedOnly({ newRoom }) } } : list;
+        const sameName = like?.name === undefined ? undefined : { name: like.name, ...definedOnly({ room: like.room }) };
+        return list.ok ? { ok: true, result: { ...list.result, ...definedOnly({ newRoom, sameName }) } } : list;
       }
       case "change-all":
         await changeHome((home) => thingsChanged(home, payload.things, things.described));

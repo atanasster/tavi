@@ -764,6 +764,13 @@ export class ChatStore {
     this.#dirty();
   }
 
+  /** `lines` under the answer so far, in one frame with its end: text that is not drawn yet is committed over them. */
+  noteUnder(lines: readonly string[], tone: LineTone): void {
+    this.#commitSaid();
+    for (const line of lines) this.#line(line, tone);
+    this.#dirty();
+  }
+
   /** A line saying what failed, marked as a failure. */
   fail(text: string): void {
     this.note(`${GLYPHS.failed} ${text}`, "failure");
@@ -785,11 +792,7 @@ export class ChatStore {
     this.#cancelFlush = undefined;
     this.#flushToken = undefined;
     const before = this.#view.committed.length;
-    if (this.#state.truncated && !this.#truncationNoted) {
-      this.#line(this.#t("tui.store.joinedLate", { mark: GLYPHS.warning }), "notice");
-      this.#truncationNoted = true;
-    }
-    const live = this.#commitEntries(this.#state.transcript, this.#running ? "live" : "final");
+    const live = this.#commitSaid();
     this.#noteSuspension();
     const width = this.#options.columns();
     const budget = liveRowBudget(this.#options.rows(), this.#options.reservedRows);
@@ -841,6 +844,15 @@ export class ChatStore {
     };
     this.treeUpdates += 1;
     for (const listener of [...this.#listeners]) listener();
+  }
+
+  /** Commits what of the turn's text is whole, and answers the rest. */
+  #commitSaid(): string[] {
+    if (this.#state.truncated && !this.#truncationNoted) {
+      this.#line(this.#t("tui.store.joinedLate", { mark: GLYPHS.warning }), "notice");
+      this.#truncationNoted = true;
+    }
+    return this.#commitEntries(this.#state.transcript, this.#running ? "live" : "final");
   }
 
   #committedView(): CommittedLines {

@@ -105,6 +105,19 @@ it("says which room a change added to the home", async () => {
   expect(await result<ThingsList>({ action: "change", id: "fake:home/1", name: "Light" })).not.toHaveProperty("newRoom");
 });
 
+it("says what else has the name that one was given, also where that stands in no room", async () => {
+  const { result } = await house({
+    rooms: [{ id: "r1", name: "Hall" }],
+    things: [{ id: "fake:home/2", kind: "light", room: "Hall", name: "Lamp", has: [{ part: "1", is: "onOff" }] }],
+  });
+  await result({ action: "change", id: "fake:home/1", name: "Kettle" });
+  const second = { action: "change", id: "fake:home/2", room: "Hall", name: "kettle" } as const;
+  expect(await result<ThingsList>(second)).toMatchObject({ sameName: { name: "Kettle" } });
+  await result({ action: "change", id: "fake:home/1", room: "Attic" });
+  expect(await result<ThingsList>(second)).toMatchObject({ sameName: { name: "Kettle", room: "Attic" } });
+  expect(await result<ThingsList>({ action: "change", id: "fake:home/2", name: "Lamp" })).not.toHaveProperty("sameName");
+});
+
 describe("the Wi-Fi of a new thing", () => {
   const wifi = { name: "Home", password: "secret" };
   const added = async (of: Awaited<ReturnType<typeof house>>, payload: Partial<Extract<ThingsPayload, { action: "add" }>>) => {

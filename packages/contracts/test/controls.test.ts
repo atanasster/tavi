@@ -584,7 +584,7 @@ describe("the words of a control", () => {
     expect(note(door, { sinceMs: 1_500_000 })).toBeUndefined();
     // Why it is not told comes before all else, and is said of what is in the home no more, which has no view.
     expect(note(door, { untold: "admin", sinceMs: 5 })).toBe("Only an admin is told how it is.");
-    expect(note(undefined, { untold: "gone" })).toBe("It is not in the home any more.");
+    expect(note(undefined, { untold: "gone" })).toBe("It is not in the home.");
     // A thing that is there and has no such control is not said to have gone; a card shows neither.
     expect(note(undefined, { untold: "nothing" })).toBe("It has nothing that is called so.");
     expect([undefined, {}, { untold: "admin" }, { untold: "gone" }, { untold: "nothing" }].map((now) => hasNoSuch(now as never))).toEqual([
@@ -661,7 +661,7 @@ describe("the words of a control", () => {
       note: "It is shown on no page.",
     });
     expect(now(view({ kind: "command" }), {})).toEqual({});
-    expect(now(undefined, { untold: "gone" })).toEqual({ untold: "gone", note: "It is not in the home any more." });
+    expect(now(undefined, { untold: "gone" })).toEqual({ untold: "gone", note: "It is not in the home." });
     // Words that it came with are of how it was: none of them outlives what is said now.
     const level = view({ kind: "level", type: "integer", unit: "%", min: 1, max: 100 });
     const waited = now(level, { value: 40, wanted: 70, waits: true, state: "down" });

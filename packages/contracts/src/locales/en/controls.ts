@@ -95,7 +95,7 @@ export const controls = {
   "control.cannot.chat": "Ask for it in a chat.",
   "control.untold.admin": "Only an admin is told how it is.",
   "control.untold.nobody": "It is shown on no page.",
-  "control.untold.gone": "It is not in the home any more.",
+  "control.untold.gone": "It is not in the home.",
   "control.untold.nothing": "It has nothing that is called so.",
   // How old what is shown is, and for how long it has been so.
   "control.old": "{age} ago",

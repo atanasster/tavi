@@ -68,17 +68,26 @@ export interface ThingChanged {
   readonly together?: true | undefined;
 }
 
-/** What `name` in `room` is the name of already, but for `id`: one that a person named so. */
-const alsoCalled = ({ things }: Home, id: string, name: string, room: string | undefined): HomeThing | undefined =>
-  things.find(
+/** What else of the home is called `name`, but for `id`: what a person named so. */
+const namedAs = ({ things }: Home, id: string, name: string): readonly HomeThing[] =>
+  things.filter(
     (one) =>
       one.id !== id &&
       one.foreign !== true &&
       one.name !== undefined &&
       deviceKey(one.name) === deviceKey(name) &&
-      one.room === room &&
       one.has.some(({ is }) => isThingTrait(is)),
   );
+
+/** What `name` in `room` is the name of already, but for `id`. */
+const alsoCalled = (home: Home, id: string, name: string, room: string | undefined): HomeThing | undefined =>
+  namedAs(home, id, name).find((one) => one.room === room);
+
+/** What in another room has the name of `id`: with two of one name, the name alone says neither. */
+export function namedElsewhere(home: Home, id: string): HomeThing | undefined {
+  const its = home.things.find((one) => one.id === id);
+  return its?.name === undefined ? undefined : namedAs(home, id, its.name).find((one) => one.room !== its.room);
+}
 
 const either = <Value>(said: Value | null | undefined, before: Value | undefined): Value | undefined =>
   said === undefined ? before : (said ?? undefined);

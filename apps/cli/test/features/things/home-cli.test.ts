@@ -177,6 +177,16 @@ describe("tavi home", () => {
     expect((await run("place", "fake:home/1", "--room", "Attic", "--name", "Light")).out).not.toContain("new room");
   });
 
+  it("says of a name just given that a thing of another room has it", async () => {
+    const { run } = await at();
+    await run("place", "fake:home/1", "--room", "Kitchen", "--name", "Kettle");
+    const second = await run("place", `${BRIDGE}-1`, "--room", "Hall", "--name", "kettle");
+    expect(second.exit).toBe(EXIT.ok);
+    expect(second.out).toContain("There is a Kettle in Kitchen too. Say the room with the name, or give one of them another.\n");
+    // Said when the name or the room was given, and not at every other change.
+    expect((await run("place", `${BRIDGE}-1`, "--name", "Lamp")).out).not.toContain("There is a");
+  });
+
   it("puts a new one in the place of an old one, and says what became of that", async () => {
     const { home, run } = await at();
     await run("place", "fake:home/1", "--room", "Hall", "--name", "Lamp");
@@ -185,6 +195,12 @@ describe("tavi home", () => {
     expect(out).toBe("Lamp: the new one has its name and its room\n");
     expect(home.now.things).toMatchObject([{ id: `${BRIDGE}-1`, name: "Lamp" }]);
     expect((await run("replace", `${BRIDGE}-1`, `${BRIDGE}-2`)).exit).not.toBe(EXIT.ok);
+  });
+
+  it("takes a colour under either spelling, and one at a time", () => {
+    for (const flag of ["--color", "--colour"])
+      expect(parseArgs(["home", "set", "Lamp", flag, "red"])).toMatchObject({ home: { trait: "color", value: "red" } });
+    expect(() => parseArgs(["home", "set", "Lamp", "--color", "red", "--colour", "blue"])).toThrow();
   });
 
   it("asks for one Wi-Fi at most, and for both ids of a replacement", () => {

@@ -36,6 +36,7 @@ import { EXIT } from "../../cli/exit.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import type { SensorCliOptions } from "./parse.js";
+import { terminalText, typedWord } from "../../shared/terminal-text.js";
 import { comfortableIn, namesKept, sensorsEdited } from "./home-rooms.js";
 import { readHome, saveHome } from "./setting.js";
 
@@ -319,6 +320,23 @@ export async function homeCommand(options: ResolvedDataDirectory<SensorCliOption
   if (code !== EXIT.ok) return code;
   print(next);
   if (options.format !== "json") {
+    // Nothing asks first, since only an empty room goes: what went is said, with the way to add it again.
+    const gone =
+      options.action === "room" && options.remove === true
+        ? home.rooms.find(({ name }) => !next.rooms.some((one) => one.name === name))
+        : undefined;
+    if (gone !== undefined) {
+      const said = terminalText(gone.name);
+      const lost = [
+        ...(gone.also === undefined ? [] : ["its other names"]),
+        ...(gone.whose === undefined ? [] : ["whose it was"]),
+        ...(gone.comfortable === undefined && gone.outside === undefined ? [] : ["what is comfortable there"]),
+      ];
+      io.stdout(
+        `${said} is taken out of the home. To add a room of that name again: tavi sensor room ${typedWord(said)} --add\n` +
+          (lost.length === 0 ? "" : `That does not bring back ${lost.join(", ").replace(/, ([^,]+)$/u, " and $1")}.\n`),
+      );
+    }
     const before = new Set(home.rooms.flatMap(({ name, also = [] }) => [name, ...also]));
     for (const word of next.rooms.flatMap(({ name, also = [] }) => [name, ...also]))
       if (!before.has(word) && isKindWord(word))

@@ -181,6 +181,8 @@ export const ThingsListSchema = z.object({
   things: z.array(ThingNowSchema),
   /** The room that what was just asked added to the home, where a thing was given one that was not there: said, since a slip of the hand makes one too. */
   newRoom: z.string().optional(),
+  /** The thing of another room that has the name just given: the name alone then means either. */
+  sameName: z.strictObject({ name: z.string(), room: z.string().optional() }).optional(),
   /** The room that a new thing is most likely in: that of the home's Tavi devices, where they all stand in one. Told to admins. */
   near: z.string().optional(),
   /** The ways in that cannot be reached now. */

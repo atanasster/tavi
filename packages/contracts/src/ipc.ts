@@ -1479,7 +1479,14 @@ export function parseCommandPayload<C extends IpcCommand>(command: C, payload: u
   // A sentence that somebody wrote for the pattern says more than this does, and stays.
   const isPattern =
     issue?.code === "invalid_format" && issue.format === "regex" && issue.pattern !== undefined && issue.message.includes(issue.pattern);
-  const problem = isPattern ? "it is not written as it has to be" : (issue?.message ?? "unknown problem");
+  // So is how a union tells its kinds apart: what it may be is said by itself.
+  const kinds = issue?.code === "invalid_union" && "options" in issue && Array.isArray(issue.options) ? issue.options.map(String) : [];
+  const problem =
+    kinds.length > 0
+      ? `it has to be one of ${kinds.join(", ")}`
+      : isPattern
+        ? "it is not written as it has to be"
+        : (issue?.message ?? "unknown problem");
   return { ok: false, message: `${command} payload is invalid${path}: ${problem}` };
 }
 

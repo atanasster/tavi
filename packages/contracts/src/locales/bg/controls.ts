@@ -81,7 +81,7 @@ export const controls = {
   "control.cannot.chat": "Поискай го в чат.",
   "control.untold.admin": "Само администратор научава как е.",
   "control.untold.nobody": "Не се показва на никоя страница.",
-  "control.untold.gone": "Вече не е в дома.",
+  "control.untold.gone": "Не е в дома.",
   "control.untold.nothing": "То няма нищо с такова име.",
   "control.old": "преди {age}",
   "control.idle.tone": "Не се използва, докато свети в цвят",

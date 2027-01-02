@@ -352,6 +352,7 @@ import {
   CLIENT_PROTOCOL_VERSION,
   type DeviceHome,
   HOME_THINGS_SINCE,
+  isMeterTrait,
   isThingPage,
   OTHERS_SINCE,
   pageWithoutOthers,
@@ -6462,7 +6463,11 @@ async function dispatchCommand(
           },
           clocks: { nowMs: () => Date.parse(runtime.clock.now()), monotonicMs },
           sensed: (sensor, is) => loadedSensorHub(runtime)?.home.now(sensor, is),
-          kept: async (of, from) => await homeHistoryOf(runtime).stretches(state.target.workspaceId, of, from),
+          // What a thing draws is kept by the meters' own history, which alone has the ten minutes that are running.
+          kept: async (of, from) =>
+            isMeterTrait(of.is)
+              ? (await homeThingsOf(runtime).power.drew(state.target.workspaceId, [{ sensor: of.sensor }], from))?.[0]
+              : await homeHistoryOf(runtime).stretches(state.target.workspaceId, of, from),
           // Whoever asks reads the home in their own language, with its times as their settings write them.
           words: async () => {
             const { workspaceId } = state.target;

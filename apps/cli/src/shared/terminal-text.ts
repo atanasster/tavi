@@ -190,6 +190,9 @@ export function fittedText(text: string, columns: number, deeper = ""): string {
   return fitted.join("\n");
 }
 
+/** `text` as one word of the shell that it will be typed into here: a name may hold what a shell would read as its own. */
+export const typedWord = (text: string): string => (process.platform === "win32" ? `"${text}"` : shellQuoted(text));
+
 /** `text` as one shell word, in single quotes (a quote inside closed, escaped and reopened). */
 export function shellQuoted(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;

@@ -14,6 +14,7 @@ import { writeSimulatedClock } from "../../../src/features/device/device-time.js
 import { deviceStateDirectoryOf } from "../../../src/features/device/state.js";
 import { DEVICE_LEARNED_FILE, learnedWeights, readLearned, relearn } from "../../../src/features/device/learned.js";
 import { sensorCliCommand } from "../../../src/features/sensor/client.js";
+import { typedWord } from "../../../src/shared/terminal-text.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-sensor-" });
 afterEach(() => directories.cleanup());
@@ -341,7 +342,12 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
       expect(refused.err).toContain(why);
     }
     await run({ action: "unplace", sensor: "mine/air/hall" });
-    expect((await run({ room: "lounge", remove: true })).out).toContain("Nothing has a place yet");
+    const gone = (await run({ room: "lounge", remove: true })).out;
+    expect(gone).toContain("Nothing has a place yet");
+    expect(gone).toContain(
+      `Living room is taken out of the home. To add a room of that name again: tavi sensor room ${typedWord("Living room")} --add\n` +
+        "That does not bring back its other names.\n",
+    );
     expect(await stands()).toBeNull();
     expect((await run({ room: "Lamps", add: true })).out).toContain('"Lamps" is also what a kind of thing is called');
   });

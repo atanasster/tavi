@@ -2103,6 +2103,8 @@ describe("tavi chat over a scripted owner", () => {
       expect(output).not.toContain("as it is now");
       // On the screen the line stands over the ending, which is drawn once: the status is wiped before the line is written.
       expect(output.lastIndexOf("Floor lamp: on, 40%")).toBeLessThan(output.lastIndexOf("✓ Done."));
+      // And not before it either: the last answer's end and its line come in one frame.
+      expect(output.slice(output.indexOf("Yes, at forty percent."), output.indexOf("Floor lamp: on, 40%"))).not.toContain("✓ Done.");
       tty.type(CTRL_C);
       await done;
     });

@@ -181,7 +181,15 @@ describe("which things somebody means", () => {
     expect(parts({ id: strip.id })).toEqual(["1", "2"]);
     expect(parts({ id: strip.id, part: "2" })).toEqual(["2"]);
     expect(parts({ thing: "strip", part: "1" })).toEqual(["1"]);
-    expect(parts({ id: strip.id, part: "3" })).toContain("it has no onOff");
+    expect(parts({ id: strip.id, part: "3" })).toContain('no part "3" of it');
+    const refused = (asked: Partial<ThingsAsked>) =>
+      thingsMeant({ ...HOME, things: [strip] }, NOTHING as never, { trait: "onOff", value: false, ...asked }, undefined);
+    // What a person reads names the thing and what it lacks.
+    expect(refused({ id: strip.id, part: "3" })).toMatchObject({ key: "error.home.noPart", params: { part: "3" } });
+    expect(refused({ id: strip.id, trait: "level", value: 50 })).toMatchObject({
+      key: "error.home.cannot.level",
+      params: { name: expect.stringMatching(/strip/) as string },
+    });
   });
 
   const one = (trait: SetTrait, value: unknown, things = NOTHING) => told({ thing: "floor lamp", trait, value }, undefined, things);

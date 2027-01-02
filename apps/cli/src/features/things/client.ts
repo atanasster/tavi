@@ -33,7 +33,7 @@ import { readStdinLine, type CliIo } from "../../cli/io.js";
 import { configFailureReporter, runFamily } from "../../cli/owner.js";
 import { emitJson } from "../../cli/output.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
-import { shellQuoted, terminalText } from "../../shared/terminal-text.js";
+import { terminalText, typedWord } from "../../shared/terminal-text.js";
 import { broughtBy, connectHomeAssistant, ownerAsker } from "./connect-client.js";
 import { roomCalled } from "./meant.js";
 import type { HomeCliOptions } from "./parse.js";
@@ -430,9 +430,17 @@ export async function homeCliCommand(options: ResolvedDataDirectory<HomeCliOptio
       // A room is made by a name that is new, and so by a slip of the hand too: said, with the way to take it out again.
       if (action === "place" && format !== "json" && list.newRoom !== undefined) {
         const said = terminalText(list.newRoom);
-        // As one word of the shell that it is typed into: a name may hold what a shell would read as its own.
-        const typed = process.platform === "win32" ? `"${said}"` : shellQuoted(said);
-        io.stdout(`${said} is a new room of the home. To take it out again, once nothing is in it: tavi sensor room ${typed} --remove\n`);
+        io.stdout(
+          `${said} is a new room of the home. To take it out again, once nothing is in it: tavi sensor room ${typedWord(said)} --remove\n`,
+        );
+      }
+      if (action === "place" && format !== "json" && list.sameName !== undefined) {
+        const { name, room: itsRoom } = list.sameName;
+        const like =
+          itsRoom === undefined
+            ? textRef("things.names.elsewhereNoRoom", { name })
+            : textRef("things.names.elsewhere", { name, room: itsRoom });
+        io.stdout(`${terminalText(englishOf(like))}\n`);
       }
       // Said of a room, such a word would be taken for the things in it.
       if (action === "place" && format !== "json" && room !== undefined && isKindWord(room))

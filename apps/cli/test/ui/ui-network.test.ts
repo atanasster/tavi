@@ -478,6 +478,22 @@ describe("listening on the network", () => {
     expect(log.filter((line) => line.includes("that is every address"))).toHaveLength(4);
     expect(log.filter((line) => line.includes("that is not an address"))).toHaveLength(1);
   });
+
+  it("says plainly of an address that something has already that this page is not open there", async (ctx) => {
+    const log: string[] = [];
+    const bridge = await bridgeOf(directories.create(), { log: (line) => log.push(line) });
+    const other = createServer();
+    const isHeld = await new Promise<boolean>((resolve) => {
+      other.once("error", () => resolve(false));
+      other.listen(0, "::1", () => resolve(true));
+    });
+    if (!isHeld) return ctx.skip();
+    const { port } = other.address() as AddressInfo;
+    expect(await bridge.serveOn({ addresses: ["::1"], names: [], urls: [], port })).toEqual(["::1"]);
+    await new Promise((resolve) => other.close(resolve));
+    expect(log.filter((line) => line.startsWith(`ui: ::1, port ${String(port)} is in use already`))).toHaveLength(1);
+    expect(log.join("\n")).not.toContain("EADDRINUSE");
+  });
 });
 
 describe("following the hub", () => {

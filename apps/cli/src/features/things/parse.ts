@@ -40,7 +40,12 @@ const HOME_ACTIONS = [
   "broker",
 ] as const;
 type HomeAction = (typeof HOME_ACTIONS)[number];
-const SETS = { "--level": "level", "--white": "colorTemp", "--color": "color" } as const satisfies Readonly<Record<string, SetTrait>>;
+const SETS = {
+  "--level": "level",
+  "--white": "colorTemp",
+  "--color": "color",
+  "--colour": "color",
+} as const satisfies Readonly<Record<string, SetTrait>>;
 
 /** @public Read through the module namespace by test/cli/usage-text.test.ts, which checks every command's usage. */
 export const HOME_USAGE = `tavi home [<action>] [options]
@@ -110,11 +115,11 @@ Options:
                              switch (default: light)
   --part <part>              (on, off, set) One part of it alone, such as one
                              outlet of a strip, as tavi home look names it
-  --level <1-100|+20>        (set) How bright, in percent, or by how much more;
-                             less is said as --level=-20
+  --level <0-100|+20>        (set) How bright, in percent, 0 being off, or by
+                             how much more; less is said as --level=-20
   --white <kelvin|word>      (set) How warm a white: 2700, or warm, neutral
                              or cool
-  --color <word>             (set) A colour: red, orange, yellow, green,
+  --color, --colour <word>   (set) A colour: red, orange, yellow, green,
                              turquoise, blue, purple or pink
   --name <name>              (place) What you call it
   --holds <what>             (place) What is plugged in: lamp, screen,

@@ -195,8 +195,8 @@ export async function buildTaskShowDocument(
   dataDirectory: string,
   taskId: string,
   now: string,
-  /** As `buildTaskDocument`'s. */
-  owner?: unknown,
+  /** As `buildTaskDocument`'s: the owner that answers, and absent where the store is read with none running. */
+  owner?: { readonly session_id: string; readonly pid: number },
 ): Promise<Record<string, unknown>> {
   const repositories = (await store.asPort()).repositories;
   const task = await store.getTask(taskId);
@@ -204,11 +204,25 @@ export async function buildTaskShowDocument(
   const executions = await repositories.executions.list(taskId);
   // Read once, for the history and the context label.
   const checkpoint = task === undefined ? undefined : await readCheckpointValues(store, task);
+  const admissions = await repositories.tasks.listAdmissions(taskId);
   return {
     dataDirectory,
     owner: owner ?? (await readRecordedOwner(dataDirectory)),
     taskId,
     found: task !== undefined,
+    // The status is that of the last turn that ended: a further one leaves it as it is while it runs. One that an owner
+    // left behind as it was killed is claimed still, and runs nowhere.
+    isRunning:
+      owner !== undefined &&
+      admissions.some(
+        (one) =>
+          one.state === "pending" ||
+          isRunningHere(
+            one,
+            executions.findLast(({ state }) => state === "active"),
+            owner.session_id,
+          ),
+      ),
     task: task ?? null,
     executions,
     ...(task === undefined || checkpoint === undefined
@@ -218,7 +232,7 @@ export async function buildTaskShowDocument(
           // What the chat read that Tavi does not trust, as its checkpoint records it: the header's taint chip.
           contextLabel: checkpointContextLabel(checkpoint),
         }),
-    admissions: await repositories.tasks.listAdmissions(taskId),
+    admissions,
     expiredLeases: (await repositories.executions.listExpiredLeases(now, 50)).filter((row) => row.taskId === taskId),
     cancellations: cancellation === undefined ? [] : [cancellation],
     pendingApprovals: await withMaskedInputs(

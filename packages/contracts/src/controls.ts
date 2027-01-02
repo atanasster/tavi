@@ -767,7 +767,8 @@ export const CatalogueDaysSchema = z.strictObject({
 export type CatalogueDays = Readonly<z.infer<typeof CatalogueDaysSchema>>;
 
 /**
- * What `do` answers: how it is now, and of things what became of each, as `things` `set` says it. `wrong`: what is wrong
+ * What `do` answers: how it is now (of a light switched off by a brightness of none, the brightness that it comes back
+ * to, and `did` says the switching off), and of things what became of each, as `things` `set` says it. `wrong`: what is wrong
  * where one that was told did not do it, in the owner's words. `did`: what the press did and when, in one line that
  * stays under its control for as long as that is how it is; none where it was not done, or waits (`doneWords`).
  */

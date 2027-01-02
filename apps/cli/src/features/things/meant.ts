@@ -198,7 +198,7 @@ function valueOf(things: Pick<HomeThings, "said">, thing: HomeThing, part: strin
     const level = PLAIN_VALUES.level.safeParse(percent);
     return level.success
       ? { trait, value: keptOf("level", level.data) }
-      : no('level takes 1 to 100, or "+20" and "-20" for brighter and dimmer', "error.home.badLevel");
+      : no('level takes 1 to 100, 0 to switch it off, or "+20" and "-20" for brighter and dimmer', "error.home.badLevel");
   }
   if (trait === "colorTemp") {
     const kelvin = typeof said === "string" ? (WHITE_WORDS[said] ?? Number(KELVIN.exec(said)?.[1] ?? Number.NaN)) : said;
@@ -258,7 +258,16 @@ export function thingsMeant(home: Home, things: Pick<HomeThings, "said">, asked:
   const able = them.flatMap((thing) =>
     thing.has.flatMap(({ is, part = "" }) => (is === needs && (asked.part === undefined || part === asked.part) ? [{ thing, part }] : [])),
   );
-  if (able.length === 0) return no(them.length === 1 ? `it has no ${trait}` : `none of them has ${trait}`, "error.home.cannotThat");
+  if (able.length === 0) {
+    const [only] = them;
+    const name = only === undefined ? "" : (namesOf(home).get(only.id) ?? only.id);
+    // It may do that in another part of it than the one that was named.
+    if (asked.part !== undefined && them.some(({ has }) => has.some(({ is }) => is === needs)))
+      return no(`there is no part ${quoted(asked.part)} of it that has ${trait}`, "error.home.noPart", { name, part: asked.part });
+    return them.length === 1
+      ? no(`it has no ${trait}`, `error.home.cannot.${trait}`, { name })
+      : no(`none of them has ${trait}`, "error.home.cannotAny");
+  }
   const read = able.map(({ thing, part }) => ({ thing, part, read: valueOf(things, thing, part, trait, value) }));
   const good = read.flatMap(({ thing, part, read: its }) => ("value" in its ? [{ thing, id: thing.id, part, ...its }] : []));
   const [wrong] = read.flatMap(({ read: its }) => ("wrong" in its ? [its] : []));

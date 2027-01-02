@@ -786,12 +786,10 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
     /** What a saved turn used of memory, as its dim line; none where it saw nothing of it. `/why` names them. */
     const usedLineOf = (used: TranscriptEntry["turn"]["memoryUsed"]): string | undefined =>
       memorySeenCount(used) > 0 ? memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t) : undefined;
-    /** Dim lines under the answer: its streamed text is committed first, or the lines would print above it. */
+    /** Dim lines under the answer. */
     const sayUnder = (lines: readonly (string | undefined)[]): void => {
       const said = lines.filter((line) => line !== undefined);
-      if (said.length === 0) return;
-      store.flush();
-      for (const line of said) store.note(line, "tool");
+      if (said.length > 0) store.noteUnder(said, "tool");
     };
     /**
      * What a turn that just ended here showed of the home and what it used, each as one dim line: read from its saved

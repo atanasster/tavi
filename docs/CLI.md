@@ -1388,7 +1388,7 @@ tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <
 ```
 
 #### Positional Arguments
-- `[task-id]`: Optional ID of a specific task. If omitted, lists recent tasks (at a terminal a line each; `--format json` for the document). If provided, displays detailed execution timeline, attempts, checkpoints, and tool calls. Each task carries its generated `title` and `summary` (`null` before one exists) and `summaryState`. A shown task also carries `contextLabel`: the chat's context label as its checkpoint records it — `integrity` (`untrusted` once it read content Tavi does not trust), `sources`, `principals`, `confidentiality` and the newest five `refs` (each with the host Tavi parsed and a page's own `title`, display only) — or `null` when the checkpoint cannot be read.
+- `[task-id]`: Optional ID of a specific task. If omitted, lists recent tasks (at a terminal a line each; `--format json` for the document). If provided, displays detailed execution timeline, attempts, checkpoints, and tool calls. `isRunning` says whether a turn of it runs now: `status` is that of the last one that ended. Each task carries its generated `title` and `summary` (`null` before one exists) and `summaryState`. A shown task also carries `contextLabel`: the chat's context label as its checkpoint records it — `integrity` (`untrusted` once it read content Tavi does not trust), `sources`, `principals`, `confidentiality` and the newest five `refs` (each with the host Tavi parsed and a page's own `title`, display only) — or `null` when the checkpoint cannot be read.
 
 #### Options
 - `--turn <n>`: With `tasks history <task-id> rewind`, the turn taken back with every later one.
@@ -3520,12 +3520,12 @@ tavi home [<action>] [options]
 #### Actions
 - `list`: What there is, by room, and how each is; those that wait for a room come last, with their id. It is what `tavi home` alone does. It also says how many changes chats and devices made since Tavi started, [without a model](HOME.md#plain-sentences-without-a-model) and with one.
 - `on [<name>]`, `off [<name>]`: Switch one thing, or with `--room` the lights of a room. It waits two seconds for each to say that it did it, prints what became of each, and exits 1 where one did not. A room with no light says so: name the thing itself there, or say with `--kind` what of the room is meant.
-- `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
+- `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it, except by a level of 0, which switches it off.
 - A thing is said to `on`, `off` and `set` by its name, or by the id that the list prints beside it. Of two of one name, say the name with `--room`, or as Tavi lists the two to choose from: `"Kettle (Kitchen)"`.
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
 - `power`: What the home, its rooms and its things draw now, and what those that are remembered used today and over the last seven days ([What it draws](HOME.md#what-it-draws)). `about` is before what was worked out from the watts, for one that does not count.
 - `look`: All that the home has as one list ([All of it as one list](HOME.md#all-of-it-as-one-list)): each board of your own devices, each thing of the home, and those that are one to say, with what each can be read for (`reads`), set to (`sets`) and told to do (`does`). With `--format json`, each of these with its type, unit and bounds. What waits for a room is not in it: `tavi home` lists that, with its id.
-- `place <id>`: Say what a thing is called, which room it is in, what is plugged in there and whether what it draws is remembered. One that waits comes into the home by this. A room that was not there is added, and the answer says so, with the command that takes it out again.
+- `place <id>`: Say what a thing is called, which room it is in, what is plugged in there and whether what it draws is remembered. One that waits comes into the home by this. A room that was not there is added, and the answer says so, with the command that takes it out again. It says too where a thing in another room has the same name already.
 - `room <room>`: Say with `--whose` whether a room is one person's ([One person's room](HOME.md#one-persons-room)). A room is renamed and taken out with [`tavi sensor room`](#tavi-sensor).
 - `check`: Whether this computer can bring things in. It names the first thing that is missing, with what to do about it, and exits 1; else it says whether it has Bluetooth for one that is on no network yet, and which Wi-Fi is kept.
 - `find`: New things that speak Matter and wait to be added, as far as this computer can see. The first time, it starts [their server](#tavi-matter).
@@ -3543,10 +3543,10 @@ tavi home [<action>] [options]
 #### Options
 - `--room <room>` (`list`, `on`, `off`, `set`, `power`, `look`): Of this room; `all` is the whole home. With `place`, the room it is in, added when it is new; with `bring`, the room there.
 - `--kind <light|plug|switch>` (`on`, `off`, `set`): What of the room (default: `light`).
-- `--level <1-100|+20>` (`set`): How bright, in percent, or by how much more. Less is `--level=-20`.
+- `--level <0-100|+20>` (`set`): How bright, in percent, 0 being off, or by how much more. Less is `--level=-20`.
 - `--part <part>` (`on`, `off`, `set`): One part of it alone, such as one outlet of a strip, as `tavi home look` names it in brackets. Without it, every part that can is set.
 - `--white <kelvin|word>` (`set`): How warm a white: `2700`, or `warm`, `neutral` or `cool`.
-- `--color <word>` (`set`): `red`, `orange`, `yellow`, `green`, `turquoise`, `blue`, `purple` or `pink`.
+- `--color <word>`, `--colour <word>` (`set`): `red`, `orange`, `yellow`, `green`, `turquoise`, `blue`, `purple` or `pink`.
 - `--name <name>` (`place`): What you call it, at most 32 characters and 64 bytes, none of them hidden.
 - `--holds <what>` (`place`): What is plugged in: `lamp`, `screen`, `charger`, `alwaysOn` (a fridge, a router), `heater`, `pump` or `other` ([When Tavi asks first](HOME.md#when-tavi-asks-first)).
 - `--remember <year|month|no>` (`place`): For how long what it draws is remembered: by the hour for a year, or a month alone. `no` deletes what there is.
