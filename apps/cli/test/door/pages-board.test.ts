@@ -15,7 +15,7 @@ import { quoted, quotedPrices } from "../support/quoted-prices.js";
 
 /**
  * A board's own code for its pages, against a real server and its door: only in tavi-device's `scripts/pages-lane.sh`, which builds that
- * code as a program for this computer (`TAVI_PAGES_BOARD`, its `clients/tavi-ear/test/pages_board`) and runs this file.
+ * code as a program for this computer (`TAVI_PAGES_BOARD`, its `clients/tavi-ear/computer`) and runs this file.
  */
 const program = process.env["TAVI_PAGES_BOARD"];
 
