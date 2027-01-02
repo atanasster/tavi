@@ -193,6 +193,10 @@ describe("the gallery's page", () => {
       undefined,
     ]);
     expect(out[1]?.querySelector(".home-card-foot > span")?.textContent).toMatch(/^Last known · \d{2}:\d{2}$/u);
+    // Under an answer that something was asked after, a card says that it is how things are now.
+    const earlier = [...host.querySelectorAll("#earlier .home-card-foot > span")].map((foot) => foot.textContent ?? "");
+    expect(earlier).toHaveLength(2);
+    expect(earlier.every((foot) => /^As it is now · \d{2}:\d{2}$/u.test(foot))).toBe(true);
     // A home that does not answer and was never read has no card, and offers to read again.
     expect(host.querySelector("#unread")?.textContent).toContain("Could not be read · Read again");
   });

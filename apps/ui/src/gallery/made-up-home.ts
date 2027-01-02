@@ -31,6 +31,8 @@ export interface MadeUpSection {
   readonly shows: readonly Shown[];
   /** The answer told of more than a card holds. */
   readonly more?: true;
+  /** Something was asked after the answer: its card is how things are now. */
+  readonly later?: true;
   /** The home does not answer at all, or not what it remembers of a day. */
   readonly fails?: "read" | "day";
 }

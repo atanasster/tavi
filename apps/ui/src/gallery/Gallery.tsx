@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 
-import { HomeShownContext } from "../features/transcript/home-shown-context.js";
+import { EarlierTurnContext, HomeShownContext } from "../features/transcript/home-shown-context.js";
 import { createHomeShown } from "../features/transcript/home-shown.js";
 import { ShownHome } from "../features/transcript/ShownHome.js";
 import { madeUpRequest, type MadeUpHome, type MadeUpSection } from "./made-up-home.js";
@@ -38,7 +38,9 @@ function Section({ home, section }: { readonly home: MadeUpHome; readonly sectio
       <h2 id={`${section.id}-title`}>{section.title}</h2>
       <p className="meta-base">{section.note}</p>
       <HomeShownContext.Provider value={reader}>
-        <ShownHome shows={section.shows} more={section.more} />
+        <EarlierTurnContext.Provider value={section.later === true}>
+          <ShownHome shows={section.shows} more={section.more} />
+        </EarlierTurnContext.Provider>
       </HomeShownContext.Provider>
     </section>
   );

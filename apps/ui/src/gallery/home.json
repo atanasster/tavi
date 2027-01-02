@@ -129,7 +129,7 @@
   {
    "id": "long",
    "title": "A long name",
-   "note": "As long as a name may be, with its room: the head is one line still, how it is and its switch at the far end.",
+   "note": "As long as a name may be, with its room: a line ends between the name's words or before the dot and never after it, so the dot stays with the room; how it is and its switch stay at the far end.",
    "shows": [
     {
      "ref": {
@@ -157,6 +157,42 @@
       "entry": "matter:home/17",
       "sort": "set",
       "name": "color"
+     }
+    }
+   ]
+  },
+  {
+   "id": "earlier",
+   "title": "Under an earlier answer",
+   "note": "Something was asked after this answer: the foot says that the card is how things are now, in one line.",
+   "later": true,
+   "shows": [
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/1",
+      "sort": "set",
+      "name": "level"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "set",
+      "name": "onOff"
+     }
+    },
+    {
+     "ref": {
+      "entry": "matter:home/2",
+      "sort": "read",
+      "name": "power"
      }
     }
    ]
