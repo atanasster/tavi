@@ -98,7 +98,10 @@ tavi home
 tavi home place <id> --room "Living room" --name "floor lamp"
 ```
 
-A room alone means its lights: "kitchen off" leaves the kitchen's plugs as they are. At
+A room alone means its lights: "kitchen off" leaves the kitchen's plugs as they are, and in a
+room with no light it says so, and that anything else there goes by its name. A room that
+`place` names and the home does not have is made, and said: an empty room is taken out with
+`tavi sensor room <name> --remove`. At
 a device that stands in a room, no room at all means that one. A room goes by any of its
 names (`tavi sensor room <name> --also`), and by the word for it in a sentence. Where a
 word fits two rooms or two lamps, Tavi asks which. On the command line, name it with
@@ -132,18 +135,21 @@ answer: the lamp's switch and slider, the room's lights as one, a sensor's readi
 how things are now, and not how they were when the answer was written, and are pressed as on
 Settings → Home devices: nothing is asked first, and nothing is written into the chat. A chat
 read later shows them as they are then, and under an answer that is not the chat's last a
-card says that it is as things are now, after that answer. What has left the home since is said to have, a
+card says **As it is now** with the time it was read, as the thing may have been changed by what
+was asked later. What has left the home since is said to have, a
 thing that does not answer says so, and what is an admin's to change stands still for a
 member. A device's setting that was chosen and that its board has not taken yet shows what was
 chosen, with what is in force under it. An answer about more than eight things shows the first eight, each with all that the answer told of it, and a link to the home's page.
-The terminal says the same as one line of words ([CLI.md](CLI.md)).
+The terminal says the same as one line of words, which under such an answer begins with
+`as it is now:` ([CLI.md](CLI.md)).
 
 An answer that told how something was at another time, such as how the bedroom's warmth
 went over the last day or what the heater drew, has the last 24 hours of that reading drawn under it, where
 the home remembers it (a plug's watts as in [What it draws](#what-it-draws), a room's
-readings as in [DEVICE.md](DEVICE.md#what-is-remembered-of-the-home)). The line is what it was
-on average in each ten minutes, the band around it goes from its lowest to its highest,
-and it has a gap where nothing was heard. Every figure on it is one that the home kept:
+readings as in [DEVICE.md](DEVICE.md#what-is-remembered-of-the-home)). It is drawn in steps: each
+ten minutes stand at what it was on average in them, the band around them goes from its lowest to its
+highest, and it has a gap where nothing was heard. A shorter time that was asked about, such as
+the last hour, is the end of that chart, and the model is told so. Every figure on it is one that the home kept:
 none is the model's. Point at it, or step through it with the arrow keys, to read one of
 the ten minutes; Home and End go to its first and its last. Where the day could not be read,
 or nothing of it is kept, that is said under the reading; the card does not wait for the day,

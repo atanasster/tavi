@@ -70,19 +70,22 @@ change behaviour or stored data.
   seconds, and not at all while they are scrolled away or the tab is hidden ([HOME.md](docs/HOME.md#what-tavi-can-change)).
   A device's setting that was chosen and that its board has not taken yet shows what was chosen, with what is in force under it.
 - **An answer about how a reading was has its last day under it.** Ask how a room's temperature went over the last day or what a plug drew, and
-  on the web page the reading stands under the answer with its last 24 hours as a line: the average of each ten minutes,
-  a band from the lowest to the highest, and a gap where nothing was heard. It is drawn from what the home keeps
+  on the web page the reading stands under the answer with its last 24 hours drawn in steps: each ten minutes at their
+  average, a band from the lowest to the highest, and a gap where nothing was heard. A kettle that was switched on at
+  once is drawn as a step, and not as a slope. It is drawn from what the home keeps
   (`catalogue` with `action: "day"`, [IPC.md](docs/IPC.md)), so no figure on it is the model's, and only of what you had
   remembered. It is read with the arrow keys too. The card does not wait for the day: it says that the day is being read, and
-  that nothing of it is kept where a reading is remembered and nothing of this day is there yet. On the web page the model
-  is told that the chart is drawn, and in a terminal that none is.
+  that nothing of it is kept yet where a reading is remembered and nothing of this day is there. On the web page the model
+  is told that the chart is drawn and that a shorter time asked about, such as the last hour, is in it, and in a terminal
+  that none is.
 - **A chat keeps what each answer was about.** A saved turn has a `controls` item with those references, at most eight and
   never a value, and so has a plain sentence that a device answered with no model. Whoever reads the chat is sent what is in
   their own catalogue, so a chat opened to somebody else names nothing that their pages would not. The terminal prints it as
   a line under the answer with how each is now (`Floor lamp: on, 40%`), and a chat saved as a file names what was shown
   ([IPC.md](docs/IPC.md)). A chat opened again in the terminal has that line under each answer it belongs to, and every
-  later question above its own answer. On the web page, a card under an earlier answer says that it is as things are now,
-  after that answer.
+  later question above its own answer; the line under an answer that something was asked after begins with `as it is now:`.
+  On the web page, a card under an earlier answer says **As it is now** with the time it was read. A press on a card
+  does not move the chat under the pointer.
 - **A thing is switched by its id.** `tavi home on matter:home/3` takes the id that the list prints, and one of two things
   of a name is named as the two are listed: `tavi home on "Kettle (Kitchen)"`.
 - **In Settings → Home devices, the arrow at the end of a thing's line opens it**, and so does a light's or a plug's name.
@@ -183,6 +186,19 @@ change behaviour or stored data.
 
 ### Fixed
 
+- **A chat is answered in the language it was asked in.** In an English workspace a question in another language could be
+  answered in English, once with a sentence about Tavi's own notes to the model. The model is now asked for the language
+  of the person's message unless they asked for another, and to answer the request and not the note. Where one of several
+  things asked for is not in the home, it is told to do the rest and to say which was not done.
+- **`tavi home off --room Kitchen` says why nothing was switched** in a room with a plug and no light: a room is switched by
+  its lights, and anything else by its name. `tavi home place <id> --room <new room>` says that it made a room, and how
+  an empty one is taken out (`tavi sensor room <name> --remove`). A refused request no longer shows the pattern that an
+  id is checked by. A thing told `yes` or `no` by a chat's tool or by the `things` `set` request is switched on or off.
+- **On the web, no control is a pill.** Send and Stop, the ideas of an empty chat, chips and small marks have the corners
+  of every other button. Save stands on its field's line, and in a dialog a field to type in is under its words, as wide
+  as the row. A new chat says **Hello** after midnight, and not **Good evening**. A device that is not connected and not
+  yet said to be away has no weekday beside its name. Over an answer with no message above it, a chat opened again says that
+  nothing you sent is shown and that Tavi may have begun it by itself.
 - **A name holds nothing that is not seen.** A room's, a thing's or a sensor's name with a hidden character, or with one
   that turns the line around, is refused and told why, so that a name cannot be made to read as another by what is not seen in it; a run of spaces of
   any kind is one space. A home that already holds such a name is not read until the name is changed: rename it before
