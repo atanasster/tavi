@@ -167,6 +167,7 @@ export const things = {
   "things.flow.where": "Where is it?",
   "things.flow.room": "Room",
   "things.flow.name": "Name",
+  "things.flow.nameBad": "A thing has a name of 1 to 32 characters, none of them hidden",
   "things.flow.nameAbout": "What you will call it when you ask.",
   "things.flow.makersName": "Use the name it came with: {name}",
   "things.flow.next": "Next",

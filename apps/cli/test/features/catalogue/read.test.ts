@@ -208,6 +208,8 @@ describe("how the capabilities of a home are now", () => {
     const now = await read(HALL, names, { facts, settings: async () => await Promise.resolve("admin" as const) });
     expect(now).toEqual(names.map(() => ({ state: "there", untold: "admin" })));
     expect(asked).toBe(1);
+    // A read that failed says nothing of why: the reading is not known now, and the board is still of the home.
+    expect(await read(HALL, ["temperature"], { facts: async () => await Promise.resolve(undefined) })).toEqual([{ state: "there" }]);
     expect(await read(HALL, ["temperature"], { facts: async () => await Promise.resolve("gone" as const) })).toEqual([
       { state: "there", untold: "gone" },
     ]);

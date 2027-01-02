@@ -775,11 +775,6 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
     };
     /** How far down each chat's saved turns what they showed of the home is printed here. */
     const shownThrough = new Map<string, number>();
-    /**
-     * What a turn that just ended here showed of the home and what it used, each as one dim line: read from its saved
-     * turn, the chat's first saved at or after its end (saved just after the end event), a few times while the owner
-     * saves it. Nothing when there was none, or when the read fails.
-     */
     /** What a saved turn used of memory, as its dim line; none where it saw nothing of it. `/why` names them. */
     const usedLineOf = (used: TranscriptEntry["turn"]["memoryUsed"]): string | undefined =>
       memorySeenCount(used) > 0 ? memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t) : undefined;
@@ -790,6 +785,11 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       store.flush();
       for (const line of said) store.note(line, "tool");
     };
+    /**
+     * What a turn that just ended here showed of the home and what it used, each as one dim line: read from its saved
+     * turn, the chat's first saved at or after its end (saved just after the end event), a few times while the owner
+     * saves it. Nothing when there was none, or when the read fails.
+     */
     const printTurnEnd = async (taskId: string, endedAt: string, tries = 0): Promise<void> => {
       const after = Date.parse(endedAt);
       if (Number.isNaN(after) || owner.state !== "ready") return;

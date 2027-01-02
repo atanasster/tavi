@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   aboutHolds,
   HOME_NAME_MAX,
+  HomeNameSchema,
   isMetered,
   PLUG_HOLDS,
   rememberedOf,
@@ -133,7 +134,10 @@ export function OneThing({
     if (last?.ok === true) onList(last.value);
     return { ok: true, value: undefined };
   };
-  const name = useSetting(first.name ?? "", async (next) => await change({ name: next }));
+  const name = useSetting(first.name ?? "", async (next) =>
+    // Said here, in the reader's language: the owner refuses such a name by its form, in words of its own.
+    HomeNameSchema.safeParse(next).success ? await change({ name: next }) : { ok: false, message: translateCore("things.flow.nameBad") },
+  );
   const room = useSetting(first.room ?? "", async (next) => await change({ room: next === "" ? null : next }));
   const holds = useSetting<string>(first.holds ?? "", async (next) => await change({ holds: next === "" ? null : (next as PlugHolds) }));
   /** Those that could take its place, of its kind: first what nobody placed yet, as a new one is. */

@@ -165,6 +165,7 @@ export const things = {
   "things.flow.where": "Къде е?",
   "things.flow.room": "Стая",
   "things.flow.name": "Име",
+  "things.flow.nameBad": "Името на нещо е от 1 до 32\u00a0знака, без скрити",
   "things.flow.nameAbout": "Как ще го наричаш, когато питаш.",
   "things.flow.makersName": "Ползвай името, с което дойде: {name}",
   "things.flow.next": "Напред",

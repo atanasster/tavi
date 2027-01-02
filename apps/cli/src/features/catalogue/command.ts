@@ -165,8 +165,15 @@ async function seen({
   return { entries: stated, boards, theirs };
 }
 
-/** Why a request told whoever asks nothing: it is an admin's to ask, or there is no such thing for them. */
-const untoldBy = ({ error }: IpcRefusal): ControlUntold => (error.code === "NOT_AUTHORIZED" ? "admin" : "gone");
+/**
+ * Why a request told whoever asks nothing: it is an admin's to ask, or there is no such thing for them. What failed
+ * for another reason, such as an owner that is busy, has no reason to give: it is not known now, and the thing is
+ * not said to have left the home.
+ *
+ * @public Read by test/features/catalogue/untold-by.test.ts.
+ */
+export const untoldBy = ({ error }: IpcRefusal): ControlUntold | undefined =>
+  error.code === "NOT_AUTHORIZED" ? "admin" : error.code === "NOT_FOUND" ? "gone" : undefined;
 
 function sourcesOf({ asker, things, ask, clocks, sensed }: CatalogueCommandDependencies): ReadSources {
   return {

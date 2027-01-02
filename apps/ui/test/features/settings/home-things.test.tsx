@@ -795,6 +795,17 @@ describe("the rooms, with their switches", () => {
     expect(one.said).toEqual(["Tea is taken out of your home. It could not be told: reset it before you add it anywhere again."]);
   });
 
+  it("says in words why a name with a character that is not seen is not taken, and asks the home nothing", async () => {
+    const one = await page({ things: [thing("a", { name: "Ceiling", room: "Hall" })] });
+    await openOne(one, "Ceiling");
+    const asked = one.state.asked.length;
+    // A mark that turns the line around: the name would read as another.
+    await one.type("name", "Ceil\u202eing");
+    await one.inDialog("Save");
+    expect(one.dialog().textContent).toContain("A thing has a name of 1 to 32 characters, none of them hidden");
+    expect(one.state.asked).toHaveLength(asked);
+  });
+
   it("several that are one stay one, whatever they are called next", async () => {
     const one = await page({ things: [thing("a", { name: "Ceiling", room: "Hall" }), thing("b", { name: "Ceiling", room: "Hall" })] });
     await openOne(one, "Ceiling");

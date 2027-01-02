@@ -1,5 +1,7 @@
 import {
   HOME_HISTORY_KEEPS,
+  HomeNameSchema,
+  homeNameTyped,
   PLUG_HOLDS,
   THING_KINDS,
   type HomeHistoryKeep,
@@ -274,6 +276,16 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
   if (action === "broker" && switches.has("--forget") && (flags.has("--username") || flags.has("--prefix")))
     throw wrong("--forget goes with no other flag");
   if (action === "place" && !FLAGS.place.some((flag) => flags.has(flag))) throw wrong(`home place needs one of ${FLAGS.place.join(", ")}`);
+  // Refused here, in words: the owner refuses a name by its form, and says of it only where in the request it stood.
+  const named = (flag: string): string | undefined => {
+    const given = flags.get(flag);
+    if (action !== "place" || given === undefined) return given;
+    // Sent as the home keeps it, with one plain space for a run of them: the owner checks a thing's name as it comes.
+    const typed = homeNameTyped(given);
+    if (!HomeNameSchema.safeParse(typed).success)
+      throw wrong(`${flag} takes a name of 1 to 32 characters, on one line, at most 64 bytes and with none that is hidden`);
+    return typed;
+  };
   if (action === "room" && (thing === undefined || !flags.has("--whose")))
     throw wrong("home room needs a room and --whose, such as: tavi home room Bedroom --whose household");
   const [set] = sets;
@@ -285,10 +297,10 @@ export function parseHome(argv: readonly string[]): ParsedCommand {
       action,
       ...definedOnly({
         thing,
-        room: flags.get("--room"),
+        room: named("--room"),
         kind: oneOf(flags, "--kind", THING_KINDS),
         part: flags.get("--part"),
-        name: flags.get("--name"),
+        name: named("--name"),
         holds: oneOf(flags, "--holds", PLUG_HOLDS),
         remember: remember === "no" ? null : remember,
         whole: whole === undefined ? undefined : whole === "yes" ? (true as const) : null,

@@ -224,6 +224,17 @@ describe("tavi home power", () => {
     expect(JSON.parse((await run("power", "--format", "json")).out)).toEqual(kept.power);
   });
 
+  it("refuses in words a name or a room that holds what is not seen, before the home is asked", () => {
+    const place = (...argv: string[]) => parseArgs(["home", "place", "x", ...argv]);
+    expect(() => place("--name", "Lamp\u202e")).toThrow("--name takes a name of 1 to 32 characters");
+    expect(() => place("--room", "Hall\u200b")).toThrow("--room takes a name of 1 to 32 characters");
+    expect(() => place("--name", "   ")).toThrow("--name takes a name");
+    // Spaces around a name and a run of them inside are no fault: it is sent as the home keeps it, with one plain space.
+    expect(place("--name", "  Floor   lamp ", "--room", " Living  room")).toMatchObject({
+      home: { name: "Floor lamp", room: "Living room" },
+    });
+  });
+
   it("has what a meter draws remembered, or forgotten, and one of them stand for the home", () => {
     const place = (...argv: string[]) => parseArgs(["home", "place", "x", ...argv]);
     expect(place("--remember", "year", "--whole", "yes")).toMatchObject({ home: { remember: "year", whole: true } });

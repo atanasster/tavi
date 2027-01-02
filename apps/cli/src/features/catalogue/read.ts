@@ -48,10 +48,13 @@ export interface ReadSources {
   readonly monotonicMs: () => number;
   readonly said: HomeThings["said"];
   readonly sensed: (sensor: string, is: HomeSensorFact["is"]) => HomeSensorNow | undefined;
-  /** A device's facts as its own request tells them to whoever asks; why not, where it tells them nothing. */
-  readonly facts: (device: string) => Promise<DeviceFacts | ControlUntold>;
+  /**
+   * A device's facts as its own request tells them to whoever asks; why not, where it tells them nothing. None where
+   * the asking failed, as of an owner that is busy: what it would have told is not known now.
+   */
+  readonly facts: (device: string) => Promise<DeviceFacts | ControlUntold | undefined>;
   /** The same of its settings. */
-  readonly settings: (device: string) => Promise<readonly ShownDeviceSetting[] | ControlUntold>;
+  readonly settings: (device: string) => Promise<readonly ShownDeviceSetting[] | ControlUntold | undefined>;
 }
 
 type Told = Omit<ControlNow, "state">;
@@ -193,9 +196,11 @@ export async function readNow(
     if (entry.is === "thing" || at === undefined) return ofThing(sources, entry.id, capability);
     if (capability.sort === "set") {
       const its = await settings(at.device);
+      if (its === undefined) return {};
       return typeof its === "string" ? { untold: its } : ofSetting(its, at.board, capability, sources.nowMs());
     }
     const its = await facts(at.device);
+    if (its === undefined) return {};
     return typeof its === "string" ? { untold: its } : ofBoard(its, at.board, capability, sources.nowMs());
   };
   return await Promise.all(
