@@ -262,7 +262,7 @@ its name in plain words (**Temperature offset**).
   choose this Tavi again on the device. **Not mine** takes it off the list for ten minutes. Every admin sees the same list,
   and one that somebody added or turned away is gone from all of them.
 - **New devices list this Tavi as** says the name a device shows when it looks for one near it, and
-  where it is then reached. **Change** gives it another, which everybody on your network can read.
+  where it is then reached. **Change…** gives it another, which everybody on your network can read.
   The page also says when a device will not find this Tavi by looking, as in WSL2 without its
   mirrored network or in a container.
 - A board that joined in another way, or whose window you closed, waits here. Look at what it says it is,
@@ -444,7 +444,7 @@ reads **Working…** as soon as it is sent.
   or it is archived.
 - **Devices** are listed by room, one row each whatever was said to it and
   when: opening it opens the chat it speaks in now. At the right it says that it is
-  away and for how long, that its battery is low, or what it measures. **Failed** is there before these when it could not
+  away and for how long, that its battery is low, or what it measures, or, while it is connected and none of these is to be said, when it was last spoken to. **Failed** is there before these when it could not
   answer the last time, until you open its chat. **Mine**
   marks a device that is yours alone. To an admin a row also says **To approve**, of a device that said what it is and
   waits for your yes, and **New version**, of one whose new firmware says something else; it counts as something that
@@ -507,7 +507,8 @@ reads **Working…** as soon as it is sent.
   Home on, and **New chat** with Home off. An empty canvas, this one or
   Home before its first message, greets you for the time of day in the
   workspace's time zone (**Good morning**, **Good afternoon** or **Good
-  evening**) above where the first prompt goes.
+  evening**, and plain **Hello** from midnight until five) above where the
+  first prompt goes.
 - The list folds from its own header: the control at its top-right collapses
   it to a rail, and the rail's control brings it back. On a phone, pulling the chat
   or the list down past its top does not reload the page; pulling from the header does. Picking a chat there
@@ -878,7 +879,8 @@ nothing you send is lost.
 
 The composer floats at the foot of the chat: a rounded card on a soft shadow,
 whose edge takes the focus colour while you type. **Send**, **Stop** and
-**Retry** are one round pill at its corner.
+**Retry** are one button at its corner, with the small corners that every
+button and chip of the page has.
 
 The composer's model picker lists every model the connections have discovered
 (the Models view's catalog) and shows the open chat's own model. A pick sets

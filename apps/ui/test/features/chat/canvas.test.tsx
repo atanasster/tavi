@@ -446,9 +446,9 @@ describe("the canvas", () => {
     expect(turn).not.toContain('class="continues');
     expect(turn).not.toContain("Continues chat");
     const replayed = render({ connection: "ready", runs: [run("ui-1", "", done, { restored: true })] });
-    expect(replayed).toContain("Earlier in this chat (no prompt shown)");
+    expect(replayed).toContain("Earlier in this chat (nothing you sent is shown)");
     expect(render({ connection: "ready", runs: [run("ui-1", "", done, { restored: true, noTurn: true })] })).not.toContain(
-      "no prompt shown",
+      "nothing you sent is shown",
     );
     const device = listing([taskRow("task-1", "Kitchen", { deviceId: "kitchen" })]);
     const unused = run("ui-1", "", done, { restored: true, noTurn: true });
@@ -491,7 +491,8 @@ describe("the canvas", () => {
     expect(two.indexOf("Earlier in this chat")).toBeLessThan(two.indexOf(`class="prompt"`));
     const lost = render({ connection: "ready", runs: [run("ui-1", "first", done, restored), run("ui-2", "", done, restored)] });
     expect(count(lost, "Earlier in this chat")).toBe(1);
-    expect(lost).toContain("No prompt shown");
+    // In words for whoever reads the chat: a turn that the home began by itself is the common one.
+    expect(lost).toContain("Nothing you sent is shown here: Tavi may have begun this by itself.");
   });
 
   it("bounds a long transcript behind a divider, and shows a short one whole", () => {

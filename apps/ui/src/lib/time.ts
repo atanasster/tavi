@@ -87,12 +87,16 @@ export function localTime(iso: string, timeZone: string | undefined): string {
   return formattersFor(timeZone).time.format(new Date(iso));
 }
 
-/** How a new chat greets the reader at `now` in `timeZone`: morning from 05:00, afternoon from 12:00, evening from 18:00. */
+/**
+ * How a new chat greets the reader at `now` in `timeZone`: morning from 05:00, afternoon from 12:00, evening from 18:00,
+ * and from midnight until the morning a word that names no part of the day.
+ */
 export function greeting(timeZone: string | undefined, now: Date | number = Date.now()): string {
   const hour = Number(formattersFor(timeZone).time.format(now).slice(0, 2));
   if (hour >= 5 && hour < 12) return translateNow("common.greeting.morning");
   if (hour >= 12 && hour < 18) return translateNow("common.greeting.afternoon");
-  return translateNow("common.greeting.evening");
+  if (hour >= 18) return translateNow("common.greeting.evening");
+  return translateNow("common.greeting.night");
 }
 
 /** `date` (`YYYY-MM-DD`) at UTC midnight, moved by `days`: calendar arithmetic, so no zone or DST is involved. */

@@ -118,7 +118,7 @@ The header has *On/Off* and, while it is on, *Check now* (when the heartbeat run
 - *Edit* (*Add a line* while there are none) changes the instructions in place (if they were changed elsewhere while you edited, Save is refused once with why and the page reads them again; Save again to keep yours) and *History* lists earlier versions.
 - The log lists every check — why it ran when not on schedule, how many memories it used, and what a mod held back — filtered to what told you something, what was skipped or what failed.
 - The page reads the heartbeat again every couple of seconds while it is open, so a new check shows up without a reload; if a read fails, it says so above the last good figures.
-- The rail beside every Center section shows a pill: on and the next check, off, or paused, read again every 30 seconds.
+- The rail beside every Center section shows a chip: on and the next check, off, or paused, read again every 30 seconds.
 - *Forget heartbeat history* deletes the log, what it has told you (except what you said not to tell you about, which stays muted), what it had seen, its notes, its provider's panel and its plugins' hook records; today's checks and spending still count toward the daily limits, so forgetting never resets the budget.
 - The history kept is 30 days; older log rows, items (except what you muted), hook records and the notes it keeps of who messaged when are removed on their own.
 - Backups and `tavi reset` cover heartbeat history along with the database; the heartbeat keeps no files of its own.

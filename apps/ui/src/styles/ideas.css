@@ -196,10 +196,10 @@
   display: none;
 }
 
-/* A chip looks pressable: a pill with an edge, not plain text beside a link. */
+/* A chip looks pressable: a button's corners and an edge, not plain text beside a link. */
 .idea-chip {
   max-width: 100%;
   border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   padding-inline: var(--space-3);
 }

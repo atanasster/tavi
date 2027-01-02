@@ -10,9 +10,13 @@ describe("a new chat's greeting", () => {
     expect(greeting("Asia/Tokyo", at)).toBe("Good evening");
   });
 
-  it("turns at 05:00, 12:00 and 18:00", () => {
+  it("turns at 05:00, 12:00, 18:00 and midnight", () => {
     const utc = (time: string) => Date.parse(`2026-01-15T${time}:00Z`);
-    expect(greeting("UTC", utc("04:59"))).toBe("Good evening");
+    // After midnight it is evening no more, and not morning yet.
+    expect(greeting("UTC", utc("23:59"))).toBe("Good evening");
+    expect(greeting("UTC", utc("00:00"))).toBe("Hello");
+    expect(greeting("UTC", utc("01:30"))).toBe("Hello");
+    expect(greeting("UTC", utc("04:59"))).toBe("Hello");
     expect(greeting("UTC", utc("05:00"))).toBe("Good morning");
     expect(greeting("UTC", utc("11:59"))).toBe("Good morning");
     expect(greeting("UTC", utc("12:00"))).toBe("Good afternoon");

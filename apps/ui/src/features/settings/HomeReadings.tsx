@@ -74,7 +74,12 @@ export function HomeReadings({ id }: { readonly id: string }) {
       />
       <ActionRow
         label={t("settings.device.comfortable")}
-        help={[t("settings.device.comfortableHint"), ...elsewhere].join(" ")}
+        // With nothing to press, the row says what it waits for, as the one above it does.
+        help={[
+          t("settings.device.comfortableHint"),
+          ...(comforts.length === 0 ? [t("settings.device.comfortableNothing")] : []),
+          ...elsewhere,
+        ].join(" ")}
         state={HOME_COMFORT_KINDS.map((kind) => rangeWords(locale, kind, comfortable[kind] ?? HOME_COMFORTABLE[kind])).join(" · ")}
         deeds={
           comforts.length === 0

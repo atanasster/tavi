@@ -142,7 +142,7 @@ export function PurposeEditor<Now extends PurposeNow>({
       <p className="chat-panel-note meta-sm">{reads(data)}</p>
       {advised === undefined ? null : <p className="chat-panel-note meta-sm">{advised}</p>}
       <p className="chat-panel-note meta-sm">
-        {dirty || savedNote ? <span className="chat-panel-pill">{t("chatPanel.instructions.appliesNext")}</span> : null}{" "}
+        {dirty || savedNote ? <span className="chat-panel-mark">{t("chatPanel.instructions.appliesNext")}</span> : null}{" "}
         <PurposeCount text={text} />
       </p>
       <StatusNote note={copied} className="" />

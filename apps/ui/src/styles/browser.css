@@ -80,7 +80,7 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-0-5) var(--space-1-5) var(--space-0-5) var(--space-1-5);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: hsl(var(--card));
   box-shadow: var(--shadow-sm);
   color: hsl(var(--positive));

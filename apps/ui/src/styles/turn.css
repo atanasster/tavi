@@ -73,7 +73,7 @@
   max-width: 100%;
   padding: var(--space-1) var(--space-2-5);
   border: var(--border-width) solid var(--line-firm);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   background: hsl(var(--secondary));
   font-size: var(--text-sm);
 }

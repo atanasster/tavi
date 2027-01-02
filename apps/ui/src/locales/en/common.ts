@@ -17,6 +17,7 @@ export const common = {
   "common.greeting.morning": "Good morning",
   "common.greeting.afternoon": "Good afternoon",
   "common.greeting.evening": "Good evening",
+  "common.greeting.night": "Hello",
   "common.day.today": "today",
   "common.day.yesterday": "yesterday",
   "common.day.tomorrow": "tomorrow",

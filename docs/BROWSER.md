@@ -932,7 +932,7 @@ The Command Center's Browser section reads this history through `browser` and
 
 **Center → Browser** shows the sites the agent is on or was on in the last 30
 days, one card per session: **Open now** for sessions still open (each with a
-pulsing **Live** pill and a duration that moves every minute), then **Earlier**,
+pulsing **Live** mark and a duration that moves every minute), then **Earlier**,
 newest first, with **Load older**. A card shows the last page's thumbnail (or
 the host's first letter where none was kept), the task's title, the host and
 page title, and "12 pages · 18 min" (a closed one also says the day), with the
@@ -944,7 +944,7 @@ feed, read again at most every five seconds while the agent browses.
 The two newest live cards show the page live, in the browser view (its
 `center.browser` placement; `tavi plugins ui place` moves or hides it), with
 **Take control**; the others keep their thumbnail. A session whose task has
-ended stays under **Open now** with an **Ended** pill, its duration stopped at
+ended stays under **Open now** with an **Ended** mark, its duration stopped at
 the task's end, and **Take control** for the page it kept, until **Close
 browser** on its card closes it. With nothing
 browsed it says "Nothing browsed in the last 30 days."

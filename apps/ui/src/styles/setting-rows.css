@@ -430,6 +430,18 @@
   max-width: none;
 }
 
+/* A dialog is narrow: beside its words a field with Save and Cancel is left some hundred pixels, and what was refused
+   stands in a few short lines. There a field is under its words, as wide as the row, whether or not it was typed in,
+   so that it does not move as Save appears. */
+.modal-content .setting-row:has(> .setting-text) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.modal-content .setting-row > .setting-text {
+  max-width: none;
+}
+
 /* On a phone what does not fit beside the words goes under them, as wide as they are; a switch and a small button stay. */
 @media (--phone) {
   .setting-row:has(> .setting-control > :is(.select-trigger, input, .slider)) {

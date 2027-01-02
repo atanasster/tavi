@@ -540,6 +540,7 @@ describe("Settings → Home devices, for the whole home", () => {
   it("has nothing to change while nothing that measures has a room", async () => {
     const { view } = await hardware({ home: { ...HOME, has: [], history: { kinds: [], keep: "month" } } });
     expect(rowIn(view, "Remember readings").textContent).toContain("Once a device that measures something has a room");
+    expect(rowIn(view, "Comfortable").textContent).toContain("Once a device that measures temperature or humidity has a room");
     expect(view.querySelector('button[aria-label^="Change: "]')).toBeNull();
   });
 });

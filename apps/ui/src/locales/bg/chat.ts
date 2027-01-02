@@ -92,7 +92,7 @@ export const chat = {
   "chat.run.showFile": "Покажи {name}",
   "chat.run.earlier": "По-рано в този чат",
   "chat.run.earlierNoPrompt": "По-рано в този чат (без показано съобщение)",
-  "chat.run.noPrompt": "Без показано съобщение",
+  "chat.run.noPrompt": "Тук не е показано съобщение: Tavi може да е започнал това сам.",
   "chat.run.recordedPrompts": "Записани съобщения (възможно е да не са всички)",
   "chat.run.joinedLate": "Включих се късно: началото на този ход вече не е запазено.",
   "chat.run.expand": { one: "Покажи {count} по-стар запис", other: "Покажи {count} по-стари записа" },

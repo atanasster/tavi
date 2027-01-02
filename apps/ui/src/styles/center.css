@@ -1,6 +1,6 @@
 /* ---------- The Command Center ---------- */
 
-/* What is waiting, on the Center tab: the count the needs pill carried. */
+/* What is waiting, on the Center tab: the count of what needs somebody. */
 .view-count {
   display: inline-grid;
   place-items: center;
@@ -293,7 +293,7 @@
   min-height: 0;
   padding: var(--space-0-5) var(--space-2-5);
   border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   color: hsl(var(--muted-foreground));
   font-size: var(--text-meta);
   line-height: var(--leading-4-5);
@@ -401,7 +401,7 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-px) var(--space-2) var(--space-px) var(--space-1-5);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: hsl(var(--muted));
   white-space: nowrap;
 }

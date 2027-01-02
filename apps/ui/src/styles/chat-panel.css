@@ -646,10 +646,10 @@ button.chat-panel-item:hover {
   resize: vertical;
 }
 
-.chat-panel-pill {
+.chat-panel-mark {
   display: inline-block;
   padding: var(--space-px) var(--space-2);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   background: hsl(var(--primary) / var(--tint-strong));
   color: hsl(var(--primary));
   font-size: var(--text-xs);

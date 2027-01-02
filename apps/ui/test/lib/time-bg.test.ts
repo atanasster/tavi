@@ -84,6 +84,7 @@ describe("relative days, times and spans in Bulgarian", () => {
     expect(greeting("UTC", utc("08:00"))).toBe("Добро утро");
     expect(greeting("UTC", utc("13:00"))).toBe("Добър ден");
     expect(greeting("UTC", utc("20:00"))).toBe("Добър вечер");
+    expect(greeting("UTC", utc("01:30"))).toBe("Здравей");
   });
 
   it("says today, yesterday and tomorrow", () => {

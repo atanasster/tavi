@@ -350,7 +350,7 @@
 .provenance { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
 .why-asked { margin: 0; }
 .source-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.source-chip { max-width: 100%; overflow-wrap: anywhere; border: var(--border-width) solid var(--line-firm); border-radius: var(--radius-full); padding: 0 var(--space-2); font-size: var(--text-xs); }
+.source-chip { max-width: 100%; overflow-wrap: anywhere; border: var(--border-width) solid var(--line-firm); border-radius: var(--radius-xs); padding: 0 var(--space-2); font-size: var(--text-xs); }
 .source-established { font-weight: var(--weight-semibold); }
 .source-claim { color: hsl(var(--muted-foreground)); font-style: italic; }
 .arg-origins > li { overflow-wrap: anywhere; }

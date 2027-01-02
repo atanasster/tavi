@@ -24,9 +24,8 @@
   box-shadow: var(--focus-ring-thin), var(--shadow-float);
 }
 
-/* Send, Stop or Retry: a round pill at the box's corner. */
+/* Send, Stop or Retry: wider than its word. */
 .composer-toolbar .button-primary {
-  border-radius: var(--radius-full);
   padding-inline: var(--space-4);
 }
 
@@ -242,7 +241,7 @@
   gap: var(--space-1);
   max-width: 100%;
   border: var(--border-width) solid var(--line-firm);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   padding-left: var(--space-2-5);
   background: hsl(var(--secondary));
   font-size: var(--text-sm);

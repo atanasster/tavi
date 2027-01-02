@@ -57,7 +57,10 @@ describe("the one thing said of a device", () => {
   });
 
   it("is when it was last spoken to where it measures nothing, and nothing at all where nobody has", () => {
-    expect(deviceNote(device({}), row("a", "A", at("2026-12-28T10:00:00.000Z")), context)?.text).toBe("Mon");
+    const spoken = row("a", "A", at("2026-12-28T10:00:00.000Z"));
+    expect(deviceNote(device({ connected: true }), spoken, context)?.text).toBe("Mon");
+    // One that is not here and not yet said to be away: a weekday would read as how it is, so nothing is said.
+    expect(deviceNote(device({}), spoken, context)).toBeUndefined();
     expect(deviceNote(device({}), undefined, context)).toBeUndefined();
     expect(deviceNote(device({ away: {} }), undefined, context)?.text).toBe("Away");
   });

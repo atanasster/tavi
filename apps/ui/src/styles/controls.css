@@ -610,7 +610,7 @@ input[type="radio"] {
   background: transparent;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-sm);
   transition: opacity var(--duration-fast), background var(--duration-fast), color var(--duration-fast);
 }
 
@@ -781,10 +781,11 @@ summary.disclosure {
 /* ---------- Utilities ---------- */
 
 /* In a form laid out top to bottom, a field's control never touches what follows it: the form's buttons, or the
-   next field's label, stand a step clear. A form that is itself a row (`.actions`, `.cluster`) keeps its items on
-   one line, with no such step, and so does a grid of fields (`.settings-fields`): its own gap parts them, and a step
-   above one of two side by side would set it lower than the other. */
-:is(form:not(.actions, .cluster), .form, fieldset, .stack, .field):not(.settings-fields)
+   next field's label, stand a step clear. A form that is itself a row (`.actions`, `.cluster`, a setting's field with
+   its Save beside it) keeps its items on one line, with no such step, and so does a grid of fields
+   (`.settings-fields`): its own gap parts them, and a step above one of two side by side would set it lower than the
+   other. */
+:is(form:not(.actions, .cluster, .setting-control), .form, fieldset, .stack, .field):not(.settings-fields)
   > :is(
     input:not([type="checkbox"], [type="radio"]),
     textarea,

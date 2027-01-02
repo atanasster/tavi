@@ -62,7 +62,7 @@ export const readingText = ({ value, unit }: NonNullable<SidebarDevice["reading"
 
 /** `row`: the chat the device speaks in now. Undefined where there is nothing to say of it. */
 export function deviceNote(
-  { away, batteryLow, reading, waits }: SidebarDevice,
+  { away, batteryLow, connected, reading, waits }: SidebarDevice,
   row: TaskListRow | undefined,
   context: NoteContext,
 ): RowNote | undefined {
@@ -81,5 +81,7 @@ export function deviceNote(
     };
   if (batteryLow === true) return { text: translateNow("sessions.note.batteryLow") };
   if (reading !== undefined) return { text: readingText(reading) };
-  return row === undefined ? undefined : { text: shortWhen(row.updatedAt, context.timeZone, context.now) };
+  // One that is not here and is not yet said to be away, as while its server has just started: a weekday alone would
+  // read as how the device is.
+  return row === undefined || !connected ? undefined : { text: shortWhen(row.updatedAt, context.timeZone, context.now) };
 }

@@ -352,6 +352,38 @@ describe("an idea card's ⋯ menu", () => {
   });
 });
 
+describe("a setting's field to type in", () => {
+  it("keeps Save on the field's line, and in a dialog stands under its words as wide as the row", () => {
+    const css = canvasCss();
+    // The step that a form's buttons stand clear of its last field is for a form laid out top to bottom: beside a field it
+    // would set Save lower than the field.
+    expect(css).toMatch(
+      /\n:is\(form:not\(\.actions, \.cluster, \.setting-control\), \.form, fieldset, \.stack, \.field\):not\(\.settings-fields\)/,
+    );
+    const rule = (selector: RegExp): string => selector.exec(css)?.[1] ?? "";
+    expect(rule(/\n\.modal-content \.setting-row:has\(> \.setting-text\) \{([^}]*)\}/)).toContain("flex-direction: column");
+    expect(rule(/\n\.modal-content \.setting-row > \.setting-text \{([^}]*)\}/)).toContain("max-width: none");
+  });
+});
+
+describe("what is round", () => {
+  it("is a dot, a count, a bar's thumb or a grip, and no control or chip", () => {
+    // A control or a chip has a button's small corners: a pill among them reads as another kind of thing.
+    const rules = canvasCss().replace(/\/\*[\s\S]*?\*\//g, "");
+    const round = [...rules.matchAll(/\n([^{}\n][^{}]*?) \{[^}]*var\(--radius-full\)[^}]*\}/g)].map((match) => (match[1] ?? "").trim());
+    expect(round.sort()).toEqual(
+      [
+        ".chat-panel-count",
+        ".chat-panel-grip::before",
+        ".password-length",
+        ".status-dot",
+        ".view-count",
+        "::-webkit-scrollbar-thumb",
+      ].sort(),
+    );
+  });
+});
+
 describe("what a chat shows of the home", () => {
   it("gives every control of its card the least target a pointer is promised, and the card a button's small corners", () => {
     const css = canvasCss();
