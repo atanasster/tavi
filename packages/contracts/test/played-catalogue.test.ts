@@ -242,13 +242,13 @@ describe("the catalogue of a home that is played", () => {
     const of = (id: string) => viewNamed(entryOfLine(controls.entries, [id]), "onOff");
     expect(of("lamp")?.cannot).toBeUndefined();
     expect(of("plug")?.cannot?.why).toBe("admin");
-    // What is on is told them. What the home draws is the admins': an owner shows a member no such control, and one asked for is gone.
+    // What is on is told them. What the home draws is the admins': an owner shows a member no such control, and the strip has nothing of that name for them.
     expect(viewNamed(entryOfLine(controls.entries, ["strip"]), "power")).toBeUndefined();
     const strip = (await lines()).find(({ first }) => first.id === "strip");
     expect(strip === undefined ? undefined : lineNow(controls, strip)).toMatchObject({ isOn: true });
     expect(wattsNow(controls, ["strip"])).toBeUndefined();
     const power = { entry: "strip", sort: "read", name: "power", part: "1" } as const;
-    expect(await playedCatalogue(home(true).played, { action: "read", refs: [power] })).toEqual({ now: [{ untold: "gone" }] });
+    expect(await playedCatalogue(home(true).played, { action: "read", refs: [power] })).toEqual({ now: [{ untold: "nothing" }] });
     expect(await playedCatalogue(home().played, { action: "read", refs: [power] })).toMatchObject({ now: [{ value: expect.any(Number) }] });
   });
 

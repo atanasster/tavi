@@ -91,11 +91,13 @@ export function lookedOfThings({ rooms, things }: PlayedList, isMember = false):
 
 /**
  * How one capability of a played home is now: a thing's as its list says it, and of several that are one as those that answer
- * say. One that whoever looks is not shown is gone for them, as an owner answers.
+ * say. One that whoever looks is not shown is gone for them, and one that is there has nothing of a name that it has not, as
+ * an owner answers.
  */
 export function nowOfThings(things: readonly ThingNow[], entries: readonly CatalogueEntry[], ref: CapabilityRef): ControlNow {
   const entry = entries.find(({ id }) => id === ref.entry);
-  if (entry === undefined || capabilityAt([entry], ref) === undefined) return { untold: "gone" };
+  if (entry === undefined) return { untold: "gone" };
+  if (capabilityAt([entry], ref) === undefined) return { untold: "nothing" };
   const its = things.filter(({ id }) => (entry.members ?? [entry.id]).includes(id));
   const said = its
     .filter(({ state }) => state === "there")

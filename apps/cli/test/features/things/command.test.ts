@@ -613,10 +613,13 @@ describe("what a member has of the home", () => {
     // Kim is told that the room is theirs.
     expect((await result<ThingsList>({ action: "list" }, KIM)).rooms).toEqual(list.rooms);
     // Not even that it is there.
-    expect(await sets(SAM, `${BRIDGE}-1`, false)).toMatchObject({ ok: false, error: { i18n: { key: "error.home.noThing" } } });
+    // It is not found, as an id that the home has not is not; what is wrong with a request in any other way is its input.
+    const missing = { ok: false, error: { code: "NOT_FOUND", i18n: { key: "error.home.noThing" } } };
+    expect(await sets(SAM, `${BRIDGE}-1`, false)).toMatchObject(missing);
+    expect(await sets(KIM, `${BRIDGE}-99`, false)).toMatchObject(missing);
     expect(await ask({ action: "set", room: "Study", trait: "onOff", value: false }, SAM)).toMatchObject({
       ok: false,
-      error: { i18n: { key: "error.home.notInRoom" } },
+      error: { code: "INVALID_INPUT", i18n: { key: "error.home.notInRoom" } },
     });
     expect(await sets(KIM, `${BRIDGE}-1`, false)).toMatchObject({ ok: true });
     expect(await ask({ action: "room", room: "Study", whose: "nobody we know" })).toMatchObject({

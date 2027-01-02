@@ -60,6 +60,8 @@ const no = (wrong: string, key: CanvasCoreKey, params?: TextRefParams): Wrong =>
   ...(params === undefined ? {} : { params }),
 });
 export type ThingsMeaning = ThingsMeant | Wrong;
+/** The fault that it is refused with: a thing named by its id that is none of the home's is not found, as any other request says of one. */
+export const faultOf = ({ key }: Wrong): "NOT_FOUND" | "INVALID_INPUT" => (key === "error.home.noThing" ? "NOT_FOUND" : "INVALID_INPUT");
 
 /** What can be switched, dimmed or read: a home's sensors are told by `home.sensors`. */
 export const thingsOf = (home: Home): readonly HomeThing[] => home.things.filter(({ has }) => has.some(({ is }) => isThingTrait(is)));
@@ -143,7 +145,7 @@ const KELVIN = /^(\d{4,5})\s?k?$/i;
 const ON_WORDS: Readonly<Record<string, boolean>> = { on: true, off: false, true: true, false: false };
 
 /** Whether a level is none at all, which is off. */
-const isNothing = (value: unknown): boolean => value === 0 || (typeof value === "string" && /^0\s?%?$/.test(value.trim()));
+export const isNothing = (value: unknown): boolean => value === 0 || (typeof value === "string" && /^0\s?%?$/.test(value.trim()));
 
 /** `isDark`: one that is off is no dimmer. */
 type Read = { readonly trait: SetTrait; readonly value: ThingValue } | { readonly isDark: true } | Wrong;

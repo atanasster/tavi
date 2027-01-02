@@ -38,7 +38,7 @@ import type { CanvasCoreT } from "@tavi/contracts/locales/core-canvas";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { refuse, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
-import { roomCalled } from "../things/meant.js";
+import { isNothing, roomCalled } from "../things/meant.js";
 import type { HomeThings } from "../things/owner.js";
 import { closedRooms, withoutRooms } from "../things/shared-rooms.js";
 
@@ -288,10 +288,13 @@ export async function catalogueCommand(
       const words = await dependencies.words();
       const [now = {}] = await saidOf(dependencies, all, [ref], words);
       const things = asked.command === "things" ? (answer.result as ThingsSet) : undefined;
-      const capability = theirs === undefined ? undefined : capabilityAt([theirs], ref);
+      // A thing's brightness of none is its switch turned off (`valueOf`), and is said as the switch says it: its brightness
+      // stays as it was, so "Set to 0%" would be of nothing that happened.
+      const isOff = things !== undefined && ref.name === "level" && isNothing(value);
+      const capability = theirs === undefined ? undefined : capabilityAt([theirs], isOff ? { ...ref, name: "onOff" } : ref);
       const view = theirs === undefined || capability === undefined ? undefined : viewOf(theirs, capability);
       const done = { now, ...definedOnly({ things }) };
-      return { ok: true, result: { ...done, ...doneWords(words, view, value, done, dependencies.clocks.nowMs()) } };
+      return { ok: true, result: { ...done, ...doneWords(words, view, isOff ? false : value, done, dependencies.clocks.nowMs()) } };
     }
   }
 }

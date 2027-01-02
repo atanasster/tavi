@@ -21,6 +21,7 @@ import {
   controlWords,
   deviceEntries,
   didWords,
+  hasNoSuch,
   figureWords,
   headWords,
   isAsSet,
@@ -584,6 +585,15 @@ describe("the words of a control", () => {
     // Why it is not told comes before all else, and is said of what is in the home no more, which has no view.
     expect(note(door, { untold: "admin", sinceMs: 5 })).toBe("Only an admin is told how it is.");
     expect(note(undefined, { untold: "gone" })).toBe("It is not in the home any more.");
+    // A thing that is there and has no such control is not said to have gone; a card shows neither.
+    expect(note(undefined, { untold: "nothing" })).toBe("It has nothing that is called so.");
+    expect([undefined, {}, { untold: "admin" }, { untold: "gone" }, { untold: "nothing" }].map((now) => hasNoSuch(now as never))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
     expect(controlNote(WORDS.bg, "bg", level, { value: 40, wanted: 70, waits: true })).toBe(
       "В сила: 40%. Избрано: 70%, щом устройството го приеме.",
     );

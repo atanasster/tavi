@@ -572,10 +572,14 @@ export function wordedEntry(
 
 /**
  * Why how something is now is not told to whoever asks: it is told to admins; it is told to no page, as who is in a room;
- * or they have no such thing, which is also what is said of one that is somebody else's.
+ * they have no such thing, which is also what is said of one that is somebody else's; or the thing is theirs and has nothing
+ * that is called so, which is not to say that it ever had.
  */
-export const CONTROL_UNTOLD = ["admin", "nobody", "gone"] as const;
+export const CONTROL_UNTOLD = ["admin", "nobody", "gone", "nothing"] as const;
 export type ControlUntold = (typeof CONTROL_UNTOLD)[number];
+/** Whether whoever asks has no such control to be shown: the thing is none of theirs, or has nothing that is called so. */
+export const hasNoSuch = (now: { readonly untold?: ControlUntold | undefined } | undefined): boolean =>
+  now?.untold === "gone" || now?.untold === "nothing";
 
 /**
  * How one capability is now, for whoever asks. Which one it is of is not said again: an answer names nothing, so that it is

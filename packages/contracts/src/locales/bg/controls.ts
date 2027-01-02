@@ -79,6 +79,7 @@ export const controls = {
   "control.untold.admin": "Само администратор научава как е.",
   "control.untold.nobody": "Не се показва на никоя страница.",
   "control.untold.gone": "Вече не е в дома.",
+  "control.untold.nothing": "То няма нищо с такова име.",
   "control.old": "преди {age}",
   "control.idle.tone": "Не се използва, докато свети в цвят",
   "control.since": "от {age}",

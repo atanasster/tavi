@@ -266,6 +266,10 @@ describe("the controls of a home", () => {
       set("device:shed", "strength", "mist"),
       set("group:r1/light", "onOff"),
       reads(ID(9), "power"),
+      // Of the lamp, which is there: by a name, a part and a sort that it has not.
+      set(ID(1), "selfDestruct", "1"),
+      set(ID(1), "onOff", "7"),
+      reads(ID(1), "onOff", "1"),
     ];
     await answered(admin, "things", { action: "set", id: ID(1), trait: "onOff", value: true });
     const chosen = await does(admin, set("device:shed", "strength", "mist"), 7);
@@ -273,7 +277,9 @@ describe("the controls of a home", () => {
     expect(chosen).toMatchObject({ ok: true, result: { now: { value: 7 }, did: expect.stringMatching(/^Set to 7 here, \d{2}:\d{2}$/) } });
     const now = await read(admin, refs);
     expect(now).toHaveLength(refs.length);
-    const [on, level, power, temperature, humidity, rssi, strength, lights, nothing] = now;
+    const [on, level, power, temperature, humidity, rssi, strength, lights, nothing, ...misnamed] = now;
+    // The lamp has not gone: it has nothing that is called so.
+    expect(misnamed).toEqual([1, 2, 3].map(() => ({ untold: "nothing", note: "It has nothing that is called so." })));
     expect(on).toMatchObject({ value: true, state: "there" });
     expect(on?.ageMs).toBeTypeOf("number");
     expect(level?.value).toBeTypeOf("number");
@@ -307,7 +313,8 @@ describe("the controls of a home", () => {
     // When it was said is not a member's, as in their own list of things.
     expect(theirs[0]).toEqual({ value: true, state: "there", said: "on" });
     expect(theirs[7]).toEqual({ value: true, said: "on" });
-    expect(theirs[2]).toEqual({ untold: "gone", note: "It is not in the home any more." });
+    // What a thing of theirs draws is no capability of it for them: it has nothing of that name, as one misnamed has.
+    expect(theirs[2]).toEqual({ untold: "nothing", note: "It has nothing that is called so." });
     const admins = { state: "there", untold: "admin", note: "Only an admin is told how it is." };
     expect(theirs[3]).toEqual(admins);
     expect(theirs[5]).toEqual(admins);
@@ -361,7 +368,7 @@ describe("the controls of a home", () => {
     expect(ofNothing).toEqual({ untold: "gone" });
 
     // What a thing draws is not a member's to read, now or of the day; nor is what a household's device measures.
-    expect((await day(sam, refs)).days).toEqual([{ untold: "gone" }, {}, { untold: "admin" }, { untold: "gone" }]);
+    expect((await day(sam, refs)).days).toEqual([{ untold: "nothing" }, {}, { untold: "admin" }, { untold: "gone" }]);
   });
 
   it("gives the day of what a board measures to an admin and to whose device it is, and to no other member", async () => {
@@ -401,7 +408,8 @@ describe("the controls of a home", () => {
     // Measured in a room that is one person's and not theirs, it goes with the room.
     await answered(admin, "hardware", { action: "room", id: "shed", reading: "temperature", room: "Bedroom" });
     await answered(admin, "things", { action: "room", room: "Bedroom", whose: "operator" });
-    expect((await day(sam, [warm])).days).toEqual([{ untold: "gone" }]);
+    // The device is still theirs: it has nothing of that name for them.
+    expect((await day(sam, [warm])).days).toEqual([{ untold: "nothing" }]);
     expect(await heard(admin)).toEqual(degrees);
     await answered(admin, "things", { action: "room", room: "Bedroom", whose: "household" });
     expect(await heard(sam)).toEqual(degrees);
@@ -516,6 +524,14 @@ describe("the controls of a home", () => {
     });
     await answered(admin, "workspace-settings", { action: "set", key: "locale", value: "en" });
     await does(admin, set(ID(3), "onOff", "1"), true);
+    // A brightness of none switches the lamp off and leaves its brightness as it was: that is what is said, not "Set to 0%".
+    await answered(admin, "things", { action: "set", id: ID(1), trait: "level", value: 60 });
+    const dark = await does(admin, set(ID(1), "level", "1"), 0);
+    expect((dark.result as CatalogueDone).did).toMatch(/^Switched off here, \d{2}:\d{2}$/);
+    expect((dark.result as CatalogueDone).now).toMatchObject({ value: 60 });
+    expect((await does(admin, set(ID(1), "level", "1"), 40)).result).toMatchObject({
+      did: expect.stringMatching(/^Set to 40% here, \d{2}:\d{2}$/),
+    });
     // A plug that takes what it is told and never says that it did: a page has the owner's sentence for it.
     fake.silent.add(ID(3));
     const deaf = await does(admin, set(ID(3), "onOff", "1"), false);
@@ -560,7 +576,8 @@ describe("the controls of a home", () => {
     });
     expect((await read(admin, outlets)).map(({ value }) => value)).toEqual(before.map(({ value }) => value));
     // One that the home has not is refused by the request that would have set it.
-    expect(endOf(await does(admin, set(ID(9), "onOff"), true))).toEqual({ ok: false, code: "INVALID_INPUT", key: "error.home.noThing" });
+    // It is not found, as a capability that a thing has not is not.
+    expect(endOf(await does(admin, set(ID(9), "onOff"), true))).toEqual({ ok: false, code: "NOT_FOUND", key: "error.home.noThing" });
     expect(endOf(await does(admin, set("device:cellar", "volume"), 3))).toEqual({
       ok: false,
       code: "NOT_FOUND",

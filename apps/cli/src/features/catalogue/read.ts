@@ -173,7 +173,7 @@ export const once = <T>(ask: (device: string) => Promise<T>): ((device: string) 
   };
 };
 
-/** How each of `refs` is now, in their order. One that whoever asks does not have is `gone`. */
+/** How each of `refs` is now, in their order. One that whoever asks does not have is `gone`, and one that is no capability of what they have is `nothing`. */
 export async function readNow(
   sources: ReadSources,
   { entries, boards }: { readonly entries: readonly CatalogueEntry[]; readonly boards: ReadonlyMap<string, BoardOf> },
@@ -201,8 +201,10 @@ export async function readNow(
   return await Promise.all(
     refs.map(async (ref): Promise<ControlNow> => {
       const entry = byId.get(ref.entry);
-      const capability = entry === undefined ? undefined : capabilityAt([entry], ref);
-      if (entry === undefined || capability === undefined) return { untold: "gone" };
+      if (entry === undefined) return { untold: "gone" };
+      const capability = capabilityAt([entry], ref);
+      // The thing is there: that it has nothing of this name is not that it has gone.
+      if (capability === undefined) return { untold: "nothing" };
       return { ...definedOnly({ state: entry.state }), ...(await told(entry, capability)) };
     }),
   );

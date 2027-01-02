@@ -27,7 +27,7 @@ import { adminsAlone, undoMeant } from "./asking.js";
 import { thingChanged, thingReplaced, thingsChanged } from "./keep.js";
 import type { KeptWifi } from "./kept-wifi.js";
 import type { MatterWays } from "./matter.js";
-import { roomCalled, thingsMeant, type ThingsMeant } from "./meant.js";
+import { faultOf, roomCalled, thingsMeant, type ThingsMeant } from "./meant.js";
 import type { HomeThings, ThingEnd } from "./owner.js";
 import { listForMember, listOf, shownNames } from "./said.js";
 import { homeFor, roomGiven } from "./shared-rooms.js";
@@ -204,7 +204,7 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
         const { action: _action, ...asked } = payload;
         const home = await theirs();
         const meant = thingsMeant(home, things, asked, undefined);
-        if ("wrong" in meant) return refuseKeyed("INVALID_INPUT", meant.key, meant.params);
+        if ("wrong" in meant) return refuseKeyed(faultOf(meant), meant.key, meant.params);
         return held(meant) ?? { ok: true, result: endsOf(home, await things.set(meant.changes, by), meant) };
       }
       case "undo": {

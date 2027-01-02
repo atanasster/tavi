@@ -1,4 +1,4 @@
-import { refKey, type LookedEntry, type Shown } from "@tavi/contracts";
+import { hasNoSuch, refKey, type LookedEntry, type Shown } from "@tavi/contracts";
 import { useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useInView } from "../../hooks/use-in-view.js";
@@ -58,8 +58,9 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
       continue;
     }
     const { entry, view, now, day } = one;
-    // Somebody who has no such thing is told the same as of one that was taken out of the home.
-    if (entry === undefined || view === undefined || now?.untold === "gone") {
+    // Somebody who has no such thing is told the same as of one that was taken out of the home, and so is one whose thing
+    // has this control no more.
+    if (entry === undefined || view === undefined || hasNoSuch(now)) {
       out.add(ref.entry);
       continue;
     }
