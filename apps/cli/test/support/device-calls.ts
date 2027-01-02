@@ -51,8 +51,8 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** Has a tool do what `next` says, once in each turn, then says what came of it. */
-export const usesTool = (requests: ModelRequest[], name: string, next: () => object): ModelPort => ({
+/** Makes the call that `next` names, once in each turn, then says what came of it. */
+export const callsTool = (requests: ModelRequest[], next: () => { readonly tool: string; readonly input: object }): ModelPort => ({
   stream: async (request): Promise<ModelOutcome> => {
     requests.push(request);
     const { attemptId, messages } = request;
@@ -60,10 +60,14 @@ export const usesTool = (requests: ModelRequest[], name: string, next: () => obj
     const base = { status: "completed", attemptId, usage: {} } as const;
     if (messages.slice(asked + 1).some(({ role }) => role === "tool"))
       return { ...base, text: "Told them.", toolCalls: [], finishReason: "stop" };
-    const input = next();
-    return { ...base, text: "", toolCalls: [{ id: "call-a", name, input }], finishReason: "tool-calls" };
+    const { tool, input } = next();
+    return { ...base, text: "", toolCalls: [{ id: "call-a", name: tool, input }], finishReason: "tool-calls" };
   },
 });
+
+/** The same, of one tool. */
+export const usesTool = (requests: ModelRequest[], name: string, next: () => object): ModelPort =>
+  callsTool(requests, () => ({ tool: name, input: next() }));
 
 const announces = (requests: ModelRequest[], next: () => object): ModelPort => usesTool(requests, DEVICES_CALL_TOOL_ID, next);
 /** The same, of a device's settings. */

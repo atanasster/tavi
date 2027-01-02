@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { SettingsView } from "../../../src/App.js";
 import { Settings } from "../../../src/features/settings/SettingsPage.js";
-import { SettingsNav } from "../../../src/features/settings/SettingsNav.js";
+import { SettingsNav, settingsNavReady } from "../../../src/features/settings/SettingsNav.js";
 import { CredentialsSettings } from "../../../src/features/settings/CredentialsSettings.js";
 import { ModelBrowser } from "../../../src/features/settings/ModelBrowser.js";
 import { PasswordInput } from "../../../src/features/settings/PasswordInput.js";
@@ -13,6 +13,9 @@ import { WebSearchSettings } from "../../../src/features/settings/WebSearchSetti
 import { SETTINGS_SUBS } from "../../../src/features/shell/route.js";
 import { WorkspaceProvider } from "../../../src/features/shell/Workspace.js";
 import { InWorkspace } from "../../support/workspace.js";
+
+// Its list is a lazy chunk: fetched up front, it renders in one pass.
+beforeAll(settingsNavReady);
 
 /**
  * Every `SettingsView`, with the heading its page renders before its data loads.

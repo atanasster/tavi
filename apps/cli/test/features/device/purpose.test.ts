@@ -1,15 +1,15 @@
 import type { DeviceRecord, HardwarePayload, HardwarePurpose } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
-import { capture, temporaryDirectories } from "@tavi/test-support";
+import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
 import { parseArgs } from "../../../src/cli/parse.js";
-import { deviceCliCommand, type DeviceCliHost } from "../../../src/features/device/client.js";
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import type { DeviceRegistry } from "../../../src/features/device/registry.js";
 import type { ChatViewer } from "../../../src/features/tasks/access.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
+import { runDevice } from "../../support/device-cli.js";
 import { addDevices, withDevices } from "../../support/named-devices.js";
 
 /** What a device is for: who may read and say it, and what becomes of it as the device changes hands. */
@@ -162,30 +162,23 @@ describe("what a device is for", () => {
 });
 
 describe("tavi device purpose", () => {
-  const run = async (dataDirectory: string, ...argv: string[]) => {
-    const { device } = parseArgs(["device", ...argv]);
-    const said = capture();
-    const exit = await deviceCliCommand({ ...device, dataDirectory } as never, said.io, { platform: "linux" } as DeviceCliHost);
-    return { exit, out: said.stdout(), err: said.stderr() };
-  };
-
   it("says it, saves it, clears it, and hands it on with --keep-purpose", async () => {
     const directory = directories.create();
     await addDevices(directory, [["kitchen", "Kitchen"]]);
-    expect((await run(directory, "purpose", "kitchen")).out).toBe("kitchen has no purpose\n");
-    expect(await run(directory, "purpose", "kitchen", "Short answers.")).toMatchObject({ exit: EXIT.ok });
-    expect((await run(directory, "purpose", "kitchen")).out).toBe("Short answers.\n");
-    expect(JSON.parse((await run(directory, "purpose", "kitchen", "--format", "json")).out)).toMatchObject({
+    expect((await runDevice(directory, "purpose", "kitchen")).out).toBe("kitchen has no purpose\n");
+    expect(await runDevice(directory, "purpose", "kitchen", "Short answers.")).toMatchObject({ exit: EXIT.ok });
+    expect((await runDevice(directory, "purpose", "kitchen")).out).toBe("Short answers.\n");
+    expect(JSON.parse((await runDevice(directory, "purpose", "kitchen", "--format", "json")).out)).toMatchObject({
       revision: 1,
       current: { text: "Short answers.", author: "operator:cli" },
     });
-    expect((await run(directory, "belongs", "kitchen", "household", "--keep-purpose")).exit).toBe(EXIT.ok);
-    expect((await run(directory, "purpose", "kitchen")).out).toBe("Short answers.\n");
-    expect((await run(directory, "belongs", "kitchen", "operator")).exit).toBe(EXIT.ok);
-    expect((await run(directory, "purpose", "kitchen")).out).toBe("kitchen has no purpose\n");
-    await run(directory, "purpose", "kitchen", "Again.");
-    expect((await run(directory, "purpose", "kitchen", "")).out).toBe("kitchen has no purpose any more\n");
-    expect((await run(directory, "purpose", "attic", "Hello")).exit).not.toBe(EXIT.ok);
+    expect((await runDevice(directory, "belongs", "kitchen", "household", "--keep-purpose")).exit).toBe(EXIT.ok);
+    expect((await runDevice(directory, "purpose", "kitchen")).out).toBe("Short answers.\n");
+    expect((await runDevice(directory, "belongs", "kitchen", "operator")).exit).toBe(EXIT.ok);
+    expect((await runDevice(directory, "purpose", "kitchen")).out).toBe("kitchen has no purpose\n");
+    await runDevice(directory, "purpose", "kitchen", "Again.");
+    expect((await runDevice(directory, "purpose", "kitchen", "")).out).toBe("kitchen has no purpose any more\n");
+    expect((await runDevice(directory, "purpose", "attic", "Hello")).exit).not.toBe(EXIT.ok);
     expect(() => parseArgs(["device", "about", "kitchen", "A lamp", "--keep-purpose"])).toThrow(/--keep-purpose/);
   });
 });

@@ -38,7 +38,13 @@ import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, Inspec
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { DEVICE_ARRANGE_MESSAGE, DEVICE_FILL_MESSAGE, DEVICE_HALVED_MESSAGE, DEVICE_PAGES_MESSAGE } from "./device-pages.js";
 import { HomeChartSchema } from "./home-charts.js";
-import { HOME_COMFORTABLE_MESSAGE, HOME_OTHER_MESSAGE, HOME_KEPT_MESSAGE } from "./home-sensors.js";
+import {
+  HOME_COMFORTABLE_MESSAGE,
+  HOME_KEPT_MESSAGE,
+  HOME_NAME_HIDDEN_MESSAGE,
+  HOME_NAME_SEEN_MESSAGE,
+  HOME_OTHER_MESSAGE,
+} from "./home-sensors.js";
 import { LINK_HOME_MESSAGE } from "./link.js";
 import { LinkClientWireSchema, LinkServerWireSchema } from "./link-wire.js";
 import {
@@ -110,6 +116,16 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     schema: HintMishearing,
   },
   { rule: "device.manifests.unique", text: "No two manifests are of one board.", message: "a board has one manifest" },
+  {
+    rule: "home.name.hidden",
+    text: "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one.",
+    message: HOME_NAME_HIDDEN_MESSAGE,
+  },
+  {
+    rule: "home.name.seen",
+    text: "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is.",
+    message: HOME_NAME_SEEN_MESSAGE,
+  },
   { rule: "link.home.kept", text: "A home names each kind of reading that is kept once.", message: HOME_KEPT_MESSAGE },
   {
     rule: "device.pages.named",

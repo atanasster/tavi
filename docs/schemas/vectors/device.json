@@ -8,6 +8,8 @@
     "device.sensor.event-or-kind": "A sensor observation names exactly one of event and kind.",
     "max-keys": "At most the stated number of keys.",
     "device.figures.some": "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing.",
+    "home.name.hidden": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one.",
+    "home.name.seen": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is.",
     "device.arrange.names": "remove names a page and nothing else; back a page or nothing; take a thing; move a thing, and a page or none for a new one; swap a thing and the one it changes places with.",
     "device.pages.named": "Each page, and each thing on them, has a number of its own; go and rest name one of the pages.",
     "device.hints.bytes": "The recognition hints are at most 4096 bytes as JSON.",
@@ -564,6 +566,30 @@
         "pages": 0
       },
       "valid": false
+    },
+    {
+      "name": "a room whose name hides a zero-width space",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "chart",
+        "room": "Kit​chen",
+        "reading": "temperature",
+        "ago": 1
+      },
+      "valid": false,
+      "rule": "home.name.hidden"
+    },
+    {
+      "name": "a room whose name is only a space",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "chart",
+        "room": " ",
+        "reading": "temperature",
+        "ago": 1
+      },
+      "valid": false,
+      "rule": "home.name.seen"
     },
     {
       "name": "a thing in the place of none",

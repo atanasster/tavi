@@ -14,6 +14,7 @@ import { chatPartsReady } from "../../../src/features/shell/ChatMain.js";
 import { panelTabsReady } from "../../../src/features/shell/ChatPanelView.js";
 import { pageRoutesReady } from "../../../src/features/shell/PageRoute.js";
 import { ACCOUNT_RETRY_MS } from "../../../src/features/shell/account.js";
+import { settingsNavReady } from "../../../src/features/settings/SettingsNav.js";
 import { takeoverReady } from "../../../src/features/takeover/TakeoverOverlay.js";
 import { Bar } from "../../../src/features/shell/Bar.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
@@ -34,7 +35,9 @@ import { listing, taskRow } from "../../support/rows.js";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The pages beside the chat, and the chat's parts used later, are lazy chunks: fetched up front, every route renders in one pass.
-beforeAll(() => Promise.all([pageRoutesReady(), panelTabsReady(), chatPartsReady(), takeoverReady(), connectSheetReady()]));
+beforeAll(() =>
+  Promise.all([pageRoutesReady(), settingsNavReady(), panelTabsReady(), chatPartsReady(), takeoverReady(), connectSheetReady()]),
+);
 
 afterEach(() => {
   unmountAll();

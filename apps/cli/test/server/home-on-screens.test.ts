@@ -139,6 +139,18 @@ async function ownerOf(
   };
 }
 
+/** The database of a stopped or a running owner, with its days and the first sensor of its home. */
+async function historyOf(directory: string) {
+  const store = await DatabaseClient.open({
+    databasePath: join(directory, "tavi.sqlite"),
+    artifactsDirectory: join(directory, "artifacts"),
+  });
+  const { workspaceSettings, homeHistory } = store.asPort().repositories;
+  const { settings } = await workspaceSettings.get("default");
+  const sensor = settings.home === undefined ? "" : (placesOf(settings.home).sensors[0]?.sensor ?? "");
+  return { store, homeHistory, settings, sensor };
+}
+
 describe("a home's sensors on a device's screen", () => {
   it("come from the home system by the names a person gave them, a leak within two seconds, and only what was turned on", async () => {
     const directory = directories.create();
@@ -317,14 +329,8 @@ describe("a home's sensors on a device's screen", () => {
     await home.comes();
     await tavi("home", "place", "ha:home/pantry", "--room", "Pantry");
     const written = async (): Promise<readonly number[]> => {
-      const store = await DatabaseClient.open({
-        databasePath: join(directory, "tavi.sqlite"),
-        artifactsDirectory: join(directory, "artifacts"),
-      });
+      const { store, homeHistory, sensor } = await historyOf(directory);
       try {
-        const { workspaceSettings, homeHistory } = store.asPort().repositories;
-        const { settings } = await workspaceSettings.get("default");
-        const sensor = settings.home === undefined ? "" : (placesOf(settings.home).sensors[0]?.sensor ?? "");
         const stretches = await homeHistory.stretches("default", { sensor, is: "temperature" }, HOME_HISTORY_STEP_S, 0, 5e9);
         return stretches.flatMap(({ low, high }) => [low, high]);
       } finally {
@@ -379,13 +385,7 @@ describe("a home's sensors on a device's screen", () => {
     const stretches = Array.from({ length: 180 }, (_, back) => end - (179 - back) * step)
       .filter((at) => !gone(at))
       .map((at) => ({ at, low: 150, mean: 160 + ((at / step) % 90), high: 260, covered: step }));
-    const store = await DatabaseClient.open({
-      databasePath: join(directory, "tavi.sqlite"),
-      artifactsDirectory: join(directory, "artifacts"),
-    });
-    const { workspaceSettings, homeHistory } = store.asPort().repositories;
-    const { settings } = await workspaceSettings.get("default");
-    const sensor = settings.home === undefined ? "" : (placesOf(settings.home).sensors[0]?.sensor ?? "");
+    const { store, homeHistory, sensor, settings } = await historyOf(directory);
     const zone = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     const of = { sensor, is: "temperature" } as const;
     await homeHistory.add("default", [{ ...of, until: end + step, habit: { longestMs: 0, secondMs: 0, followedMs: 0 }, stretches }], end);
@@ -484,13 +484,7 @@ describe("a home's sensors on a device's screen", () => {
 
     // An hour of forty days ago, which only a year still has, and one of today.
     await tavi("sensor", "history", "--kinds", "temperature", "--keep", "year");
-    const store = await DatabaseClient.open({
-      databasePath: join(directory, "tavi.sqlite"),
-      artifactsDirectory: join(directory, "artifacts"),
-    });
-    const { workspaceSettings, homeHistory } = store.asPort().repositories;
-    const { settings } = await workspaceSettings.get("default");
-    const sensor = settings.home === undefined ? "" : (placesOf(settings.home).sensors[0]?.sensor ?? "");
+    const { store, homeHistory, sensor } = await historyOf(directory);
     const of = { sensor, is: "temperature" } as const;
     const now = Math.floor(Date.now() / 1_000 / 3_600) * 3_600;
     const before = now - 40 * 86_400;

@@ -13,6 +13,7 @@ import { waitingCount } from "../../../src/features/center/model.js";
 import type { PageNavigation } from "../../../src/features/shell/route.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { PermissionsSettings } from "../../../src/features/settings/PermissionsSettings.js";
+import { settingsNavReady } from "../../../src/features/settings/SettingsNav.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { flush, rerender, settledBy, unmountAll } from "../../support/dom.js";
@@ -28,7 +29,7 @@ import { flush, rerender, settledBy, unmountAll } from "../../support/dom.js";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The pages beside the chat are lazy chunks: fetched up front, every route renders in one pass.
-beforeAll(() => pageRoutesReady());
+beforeAll(() => Promise.all([pageRoutesReady(), settingsNavReady()]));
 
 afterEach(() => {
   unmountAll();

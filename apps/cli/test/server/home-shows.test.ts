@@ -11,8 +11,6 @@ import {
   type CatalogueRead,
   type ClientEvent,
   type Home,
-  type ModelOutcome,
-  type ModelPort,
   type ModelRequest,
   type Shown,
   type SubscribeResult,
@@ -28,6 +26,7 @@ import { describe, expect, it } from "vitest";
 import { HOME_TOOL_ID } from "../../src/features/device/home-tool.js";
 import { THINGS_POWER_TOOL_ID, THINGS_SET_TOOL_ID, THINGS_TOOL_ID } from "../../src/features/things/ids.js";
 import { addShed, homeDirectory, ID, running } from "../support/catalogue-home.js";
+import { callsTool } from "../support/device-calls.js";
 import { householdOf, SAM, withSam } from "../support/household.js";
 
 /**
@@ -42,22 +41,6 @@ const readJson = <Value>(name: string): Value => JSON.parse(readFileSync(join(ro
 interface Call {
   readonly tool: string;
   readonly input: Record<string, unknown>;
-}
-
-/** A model that makes the call it is handed, once in each turn, and then says that it did. */
-function calls(requests: ModelRequest[], next: () => Call): ModelPort {
-  return {
-    stream: async (request): Promise<ModelOutcome> => {
-      requests.push(request);
-      const { attemptId, messages } = request;
-      const asked = messages.findLastIndex(({ role, text }) => role === "user" && !text.startsWith("Runtime facts"));
-      const base = { status: "completed", attemptId, usage: {} } as const;
-      if (messages.slice(asked + 1).some(({ role }) => role === "tool"))
-        return { ...base, text: "Told them.", toolCalls: [], finishReason: "stop" };
-      const { tool, input } = next();
-      return { ...base, text: "", toolCalls: [{ id: "call-a", name: tool, input }], finishReason: "tool-calls" };
-    },
-  };
 }
 
 interface Done {
@@ -81,7 +64,7 @@ async function ownerWith(things: readonly ThingDescription[]) {
   const mine = await householdOf(homeDirectory(), running, {
     prepare: withSam,
     runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false, thingProviders: [fake.provider] },
-    overrides: { modelOverride: calls(requests, () => now.call) },
+    overrides: { modelOverride: callsTool(requests, () => now.call) },
   });
   const admin = await mine.signIn("Laptop");
   const { terminal } = mine;

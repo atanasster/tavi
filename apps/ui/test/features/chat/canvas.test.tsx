@@ -1,10 +1,10 @@
 import { initialRunState, reduceRun, type RunState } from "@tavi/client/browser";
 import { CLIENT_PROTOCOL_VERSION, type ClientEvent } from "@tavi/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { Settings } from "../../../src/features/settings/SettingsPage.js";
-import { SettingsNav } from "../../../src/features/settings/SettingsNav.js";
+import { SettingsNav, settingsNavReady } from "../../../src/features/settings/SettingsNav.js";
 import { Bar } from "../../../src/features/shell/Bar.js";
 import { Canvas } from "../../../src/features/chat/Canvas.js";
 import { Details } from "../../../src/features/chat-panel/Details.js";
@@ -14,6 +14,9 @@ import type { CanvasRun, CanvasState } from "../../../src/features/chat/store/ty
 import { WorkspaceProvider } from "../../../src/features/shell/Workspace.js";
 import { listing, taskRow } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
+
+// Its list is a lazy chunk: fetched up front, it renders in one pass.
+beforeAll(settingsNavReady);
 
 /** The chat and run view, rendered from states the reducer produces. */
 

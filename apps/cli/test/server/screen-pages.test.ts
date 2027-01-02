@@ -1,4 +1,4 @@
-import type { ClientEvent, DisplayCapabilities } from "@tavi/contracts";
+import type { ClientEvent } from "@tavi/contracts";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { sha256Hex } from "@tavi/node-kit";
 import { capture, manifestText, temporaryDirectories, waitFor } from "@tavi/test-support";
@@ -11,6 +11,7 @@ import { EXIT, main } from "../../src/main.js";
 import { hubOwner } from "../support/hub-owner.js";
 import { addDevices } from "../support/named-devices.js";
 import { quoted, quotedPrices } from "../support/quoted-prices.js";
+import { SCREEN } from "../support/screen.js";
 
 /** A screen on its device's own socket (`device display`) has the pages that are asked for there, with a real owner: they are told to it, and it says what is looked at and what was done with them. */
 
@@ -20,19 +21,6 @@ afterEach(async () => {
   for (const undo of running.splice(0).reverse()) await undo();
   directories.cleanup();
 });
-
-const SCREEN = {
-  catalog: ["face", "caption", "card.message", "status"],
-  face: "procedural",
-  width: 1280,
-  height: 720,
-  shape: "rect",
-  color: "rgb888",
-  update: "fast",
-  pointer: "coarse",
-  buttons: 0,
-  text: { scripts: ["latin"], lines: 3, columns: 60 },
-} satisfies DisplayCapabilities;
 
 /** A renderer's connection to the device of `folder`, and what its glass has. */
 async function screenOf(folder: string) {

@@ -543,6 +543,14 @@
                 {
                   "rule": "utf8-bytes",
                   "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "home.name.hidden",
+                  "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                },
+                {
+                  "rule": "home.name.seen",
+                  "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                 }
               ]
             },
@@ -646,6 +654,14 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "home.name.hidden",
+                        "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                      },
+                      {
+                        "rule": "home.name.seen",
+                        "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                       }
                     ]
                   },
@@ -4652,6 +4668,14 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "home.name.hidden",
+                        "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                      },
+                      {
+                        "rule": "home.name.seen",
+                        "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                       }
                     ]
                   },
@@ -4880,6 +4904,14 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "home.name.hidden",
+                        "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                      },
+                      {
+                        "rule": "home.name.seen",
+                        "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                       }
                     ]
                   },
@@ -4926,6 +4958,14 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "home.name.hidden",
+                        "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                      },
+                      {
+                        "rule": "home.name.seen",
+                        "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                       }
                     ]
                   },
@@ -5074,6 +5114,14 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "home.name.hidden",
+                        "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                      },
+                      {
+                        "rule": "home.name.seen",
+                        "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                       }
                     ]
                   },
@@ -5177,6 +5225,14 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "home.name.hidden",
+                        "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                      },
+                      {
+                        "rule": "home.name.seen",
+                        "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                       }
                     ]
                   },
@@ -5206,6 +5262,14 @@
                 {
                   "rule": "utf8-bytes",
                   "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "home.name.hidden",
+                  "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                },
+                {
+                  "rule": "home.name.seen",
+                  "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                 }
               ],
               "x-tavi-since": 21
@@ -5233,6 +5297,14 @@
                       {
                         "rule": "utf8-bytes",
                         "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      },
+                      {
+                        "rule": "home.name.hidden",
+                        "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                      },
+                      {
+                        "rule": "home.name.seen",
+                        "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                       }
                     ]
                   },
@@ -5344,6 +5416,14 @@
                 {
                   "rule": "utf8-bytes",
                   "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "home.name.hidden",
+                  "text": "A name holds no character that takes no room on the line, that is a sign drawn blank, or that turns or breaks the line, such as a zero-width space or a right-to-left override. A space of any kind is allowed. A joiner, a variation selector or a tag stands only where its script or an emoji is written with one."
+                },
+                {
+                  "rule": "home.name.seen",
+                  "text": "A name has a letter, a figure, a punctuation mark or a symbol, which an emoji is."
                 }
               ]
             },

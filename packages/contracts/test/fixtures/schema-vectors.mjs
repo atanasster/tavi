@@ -256,6 +256,20 @@ export const SCHEMA_VECTORS = {
     { name: "a screen with room for four things on a page", schema: "DevicePayload", value: { action: "display", capabilities, pages: 4 }, valid: true },
     { name: "a screen with room for none", schema: "DevicePayload", value: { action: "display", capabilities, pages: 0 }, valid: false },
     {
+      name: "a room whose name hides a zero-width space",
+      schema: "DevicePayload",
+      value: { action: "chart", room: "Kit\u200bchen", reading: "temperature", ago: 1 },
+      valid: false,
+      rule: "home.name.hidden",
+    },
+    {
+      name: "a room whose name is only a space",
+      schema: "DevicePayload",
+      value: { action: "chart", room: " ", reading: "temperature", ago: 1 },
+      valid: false,
+      rule: "home.name.seen",
+    },
+    {
       name: "a thing in the place of none",
       schema: "DevicePayload",
       value: { action: "arrange", do: "swap", thing: 4 },

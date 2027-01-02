@@ -1985,7 +1985,7 @@ panel's open state, tab and width are kept in this browser's local storage.
 The chat is part of the canvas's first load; the Command Center, Schedule,
 Ideas, Settings and Welcome pages are each fetched the first time you open
 one, so that first visit shows "Loading…" briefly, and if the fetch fails the
-page offers **Try again**. The same goes, inside a chat, for the side panel's **Files** tab,
+page offers **Try again**. The list of Settings in the left column does the same. So do, inside a chat, the side panel's **Files** tab,
 **Coming up** in Activity and the sections of **Setup**,
 "Repeat this", the takeover overlay and the connect sheet.
 

@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
 import { App } from "../../../src/App.js";
+import { settingsNavReady } from "../../../src/features/settings/SettingsNav.js";
 import { panelTabsReady } from "../../../src/features/shell/ChatPanelView.js";
 import { pageRoutesReady } from "../../../src/features/shell/PageRoute.js";
 import type { PageNavigation } from "../../../src/features/shell/route.js";
@@ -40,7 +41,7 @@ async function mount(element: React.ReactNode): Promise<HTMLElement> {
 
 // The pages beside the chat are lazy chunks: fetched up front, every route renders in one pass.
 // The panel's tabs are fetched on first view: in before any test, so one that opens a tab reads it at once.
-beforeAll(() => Promise.all([pageRoutesReady(), panelTabsReady()]));
+beforeAll(() => Promise.all([pageRoutesReady(), settingsNavReady(), panelTabsReady()]));
 
 afterEach(() => {
   unmountAll();

@@ -149,11 +149,14 @@ const MISPLACED = new RegExp(
 );
 /** Something that is seen: a letter, a figure, a mark or a sign, which an emoji is. */
 const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
+/** Why a name is refused that could be made to read as another, and one that nobody could read at all. */
+export const HOME_NAME_HIDDEN_MESSAGE = "no character that is hidden or turns the line around";
+export const HOME_NAME_SEEN_MESSAGE = "something that can be seen: a letter, a figure or a sign";
 /** What a person calls a room or a sensor. */
 export const HomeNameSchema = shownText(HOME_NAME_MAX)
   .refine((name) => utf8Bytes(name) <= NAME_BYTES, `at most ${String(NAME_BYTES)} bytes`)
-  .refine((name) => name.search(UNSEEN) < 0 && name.search(MISPLACED) < 0, "no character that is hidden or turns the line around")
-  .refine((name) => SEEN.test(name), "something that can be seen: a letter, a figure or a sign");
+  .refine((name) => name.search(UNSEEN) < 0 && name.search(MISPLACED) < 0, HOME_NAME_HIDDEN_MESSAGE)
+  .refine((name) => SEEN.test(name), HOME_NAME_SEEN_MESSAGE);
 /**
  * A name as somebody typed it: each run of spaces of any kind (a no-break, an ideographic, a hair space) is one plain space,
  * so that two names that read alike are one. A line's end is no space: a name on two lines is still refused as one.

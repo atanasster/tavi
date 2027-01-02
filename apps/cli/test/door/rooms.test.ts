@@ -621,7 +621,8 @@ describe("words typed on a board", () => {
     expect(sessions[0]?.asked.filter(({ action }) => action === "interrupt")).toHaveLength(1);
   });
 
-  it("are answered in short on the screen they were typed on, and on no other", async () => {
+  /** Two boards of a room with a place for a short answer, and a question typed on the first that is taken. */
+  const askedOnDesk = async () => {
     const { join, owner, sessions } = door();
     owner.answers = TURN;
     owner.brief = async () => ({ brief: { kind: "number", value: "10:10" } });
@@ -630,20 +631,18 @@ describe("words typed on a board", () => {
     await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
     desk.reader.message({ type: "say", id: 1, text: "What time is it?" });
     await waitFor(() => desk.got.some(({ type }) => type === "said"));
+    return { desk, shelf, sessions };
+  };
+
+  it("are answered in short on the screen they were typed on, and on no other", async () => {
+    const { desk, shelf, sessions } = await askedOnDesk();
     sessions[0]?.push({ kind: "task.completed" }, "turn-1");
     await waitFor(() => desk.got.some(({ type }) => type === "brief"));
     expect(shelf.got.some(({ type }) => type === "brief")).toBe(false);
   });
 
   it("are not shortened for a board that has left, nor for another in its place", async () => {
-    const { join, owner, sessions } = door();
-    owner.answers = TURN;
-    owner.brief = async () => ({ brief: { kind: "number", value: "10:10" } });
-    const [desk, shelf] = [join([text, { cap: "brief" }], "hall", "desk"), join([text, { cap: "brief" }], "hall", "shelf")];
-    for (const board of [desk, shelf]) board.welcomed();
-    await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
-    desk.reader.message({ type: "say", id: 1, text: "What time is it?" });
-    await waitFor(() => desk.got.some(({ type }) => type === "said"));
+    const { desk, shelf, sessions } = await askedOnDesk();
     desk.reader.closed();
     sessions[0]?.push({ kind: "task.completed" }, "turn-1");
     await delay(5);
