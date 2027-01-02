@@ -705,7 +705,7 @@ describe("the rooms, with their switches", () => {
     const card = one.dialog().querySelector(".home-card");
     expect(card?.classList.contains("home-card-listed")).toBe(false);
     // The same head, with its room, and under it the rows of what else it is set to, and when it was read.
-    expect(card?.querySelector(".home-card-name")?.textContent).toBe("Sofa lamp · Hall");
+    expect(card?.querySelector(".home-card-name")?.textContent).toBe("Sofa lamp ·\u00a0Hall");
     expect(card?.querySelector(".home-card-state")?.textContent).toBe("On · 60%");
     expect(card?.querySelector('[role="switch"]')?.getAttribute("aria-label")).toBe("Sofa lamp: Switch");
     expect(card?.querySelector<HTMLInputElement>('.home-card-rows input[type="range"]')?.value).toBe("60");

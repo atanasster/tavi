@@ -90,7 +90,8 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
   const gone = [...out].filter((id) => !things.some(({ entry }) => entry.id === id)).length;
   return (
     // Many of these stand in one chat, all called the same: each is a group, and none a region of the page to jump to.
-    <section className="shown-home" ref={frame} role="group" aria-label={translateCore("control.shown.label")}>
+    // What a press here changes is the reader's own doing, which moves no chat that follows its end (`data-set-here`).
+    <section className="shown-home" ref={frame} role="group" aria-label={translateCore("control.shown.label")} data-set-here="">
       {things.length > 0 ? (
         <div className="shown-home-things">
           {things.map(({ entry, rows }) => (

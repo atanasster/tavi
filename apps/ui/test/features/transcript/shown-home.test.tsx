@@ -173,11 +173,15 @@ describe("what an answer was about of the home, with it", () => {
     const section = view.querySelector("section.shown-home");
     // Many stand in one chat: each is a group by that name, and none a region of the page.
     expect([section?.getAttribute("role"), section?.getAttribute("aria-label")]).toEqual(["group", "Of the home, as it is now"]);
+    // What a press here changes is the reader's own doing: a chat that follows its end is told so by this mark.
+    expect(section?.hasAttribute("data-set-here")).toBe(true);
     expect([...view.querySelectorAll(".home-card-name")].map((title) => title.textContent)).toEqual([
-      "Floor lamp · Hall",
-      "Kettle · Kitchen",
-      "Strip · Kitchen",
+      "Floor lamp ·\u00a0Hall",
+      "Kettle ·\u00a0Kitchen",
+      "Strip ·\u00a0Kitchen",
     ]);
+    // After the dot stands a space that no line ends at, so that a long name's line never ends in the dot.
+    expect(view.querySelector(".home-card-room")?.textContent).toBe(" ·\u00a0Hall");
     // Each card says in its foot when it was read, on a clock of 24 hours, and has the way on to all of the home.
     expect(feet(view)).toHaveLength(3);
     for (const foot of feet(view)) expect(foot).toMatch(NOW);
@@ -414,7 +418,7 @@ describe("what an answer was about of the home, with it", () => {
       </InWorkspace>,
     );
     await settle();
-    expect(first.view.querySelector(".home-card-name")?.textContent).toBe("Reading lamp · Hall");
+    expect(first.view.querySelector(".home-card-name")?.textContent).toBe("Reading lamp ·\u00a0Hall");
     expect(asked).toEqual(["catalogue", "catalogue"]);
     expect(first.asked).toHaveLength(before);
   });
@@ -447,7 +451,7 @@ describe("what an answer was about of the home, with it", () => {
   it("says under an answer that is not the chat's latest that the card is as it is now, after that answer", async () => {
     // "The lamp is off" above a card that says On is no contradiction once the card says that it is the later one.
     const earlier = await chat({ things: [LAMP], isEarlier: true });
-    expect(feet(earlier.view)[0]).toMatch(/^As it is now, after this answer · \d{2}:\d{2}$/u);
+    expect(feet(earlier.view)[0]).toMatch(/^As it is now · \d{2}:\d{2}$/u);
     unmountAll();
     const latest = await chat({ things: [LAMP] });
     expect(feet(latest.view)[0]).toMatch(NOW);
@@ -584,7 +588,10 @@ describe("what an answer was about of the home, with it", () => {
       }),
     });
     // Both cards stand, the lamp's too, which has no chart to wait for; the heater's says what is still to come.
-    expect([...view.querySelectorAll(".home-card-name")].map((name) => name.textContent)).toEqual(["Heater · Hall", "Floor lamp · Hall"]);
+    expect([...view.querySelectorAll(".home-card-name")].map((name) => name.textContent)).toEqual([
+      "Heater ·\u00a0Hall",
+      "Floor lamp ·\u00a0Hall",
+    ]);
     expect(view.querySelector(".day-chart")).toBeNull();
     expect([...view.querySelectorAll(".day-unread")].map((line) => line.textContent)).toEqual(["Reading its last 24 hours…"]);
     await act(async () => {
@@ -625,7 +632,7 @@ describe("what an answer was about of the home, with it", () => {
     });
     expect(empty.view.querySelector(".day-chart")).toBeNull();
     expect([...empty.view.querySelectorAll(".day-unread")].map((one) => one.textContent)).toEqual([
-      "Nothing of its last 24 hours is kept.",
+      "Nothing is kept of its last 24 hours yet. What is kept is drawn in steps of ten minutes.",
     ]);
   });
 

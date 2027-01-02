@@ -1035,7 +1035,8 @@ block stays open or folded as you left it while its calls run. Each turn's own
 prompt stays at the top of the transcript while its answer streams past, and the
 view follows that answer while you are at the bottom, stopping the moment you
 scroll up; scroll back down to near the bottom and it follows again. Only what
-arrives moves the view, never your own scrolling. A message you send comes into
+arrives moves the view, never your own scrolling, and never what your own press
+wrote under a switch of a card of the home: the switch stays under your pointer. A message you send comes into
 view wherever you were, and the view follows until it reaches the top, so a long answer is read from its start; with
 more below the fold, **Jump to latest**, on a line of its own under the
 conversation and over no text of it, takes you to the end and follows from
@@ -1080,15 +1081,16 @@ under it. What is shown, to whom, and what the chart holds is in
   when it was read (**Now · 16:44**; **Last known · 16:52** of one that does
   not answer; **Could not be read**, with **Read again**), and **All of the
   home** opens Settings → Home devices. Under an answer that is not the chat's
-  last it says **As it is now, after this answer**, as the thing may have been
+  last it says **As it is now**, as the thing may have been
   changed by what was asked later; a message that still waits its turn has
   asked nothing yet.
 - A card is drawn as soon as the home says how its things are. A reading's last
   24 hours come when they are read: until then their place says **Reading its
-  last 24 hours…**, and **Nothing of its last 24 hours is kept.** where a
+  last 24 hours…**, and **Nothing is kept of its last 24 hours yet. What is kept is drawn in steps of ten minutes.** where a
   reading is remembered and nothing of this day is there yet, as in its first ten minutes. A chart that stands stays while its day is read anew.
 - A press says under its row what it did and when (**Switched on here, 16:47**,
-  **Set to 50% here, 16:52**), until something else is so. What was not done is
+  **Set to 50% here, 16:52**), until something else is so. A chat that follows
+  its end is not moved by that line. What was not done is
   said there in red.
 - A thing whose switch nobody has said anything of says **Not known**, and not
   that it is off; a strip's outlet says so beside its switch. A lamp in a

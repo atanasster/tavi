@@ -45,11 +45,14 @@ async function drawn(of: ShownDay) {
 }
 
 describe("the last day of a reading", () => {
-  it("draws a line for each run of ten minutes that was heard, nothing across a gap, and labels its four edges", async () => {
+  it("draws each ten minutes that were heard as a bar, a run of them joined, nothing across a gap, and labels its four edges", async () => {
     const { page, plot, said, texts, paths } = await drawn(day(HEARD));
     // Three runs: the first three ten minutes, one alone at ten o'clock, and the last.
     expect(page.querySelectorAll("path.day-chart-line")).toHaveLength(3);
-    // Ten minutes alone are a bar as long as they are, and the newest, at the plot's right edge, half of one.
+    // Each ten minutes are a bar as long as they are, at their average, and from one to the next it goes straight up:
+    // nothing slopes between two averages. The first, at the plot's left edge, is half of one.
+    expect(paths("path.day-chart-line")[0]).toBe("M0 32H1V25H3V18H5");
+    // Ten minutes alone are a bar too, and the newest, at the plot's right edge, half of one.
     expect(paths("path.day-chart-line").slice(1)).toEqual(["M119 4H121", "M285 53H286"]);
     // A band from the lowest to the highest of a run, and of ten minutes alone in which it moved.
     expect(page.querySelectorAll("path.day-chart-band")).toHaveLength(2);
@@ -79,15 +82,15 @@ describe("the last day of a reading", () => {
     expect(young.said()).toBe("Kept since 23:20");
     expect(young.texts(".day-chart-hours span")).toEqual(["23:00", "23:50"]);
     expect(young.page.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 10 64");
-    expect(young.paths("path.day-chart-line")[0]?.startsWith("M4 ")).toBe(true);
-    expect(young.paths("path.day-chart-line")[0]).toMatch(/L10 [\d.]+$/);
+    expect(young.paths("path.day-chart-line")[0]?.startsWith("M3 ")).toBe(true);
+    expect(young.paths("path.day-chart-line")[0]).toMatch(/H10$/);
     expect([young.plot?.getAttribute("aria-valuemin"), young.plot?.getAttribute("aria-valuemax")]).toEqual(["138", "143"]);
     unmountAll();
     // Half of a day kept: from its first ten minutes on.
     const half = await drawn(day(Object.fromEntries(Array.from({ length: 72 }, (_, at) => [72 + at, [20, 20, 20] satisfies Step]))));
     expect(half.said()).toBe("Kept since 12:00");
     expect(half.texts(".day-chart-hours span")).toEqual(["12:00", "23:50"]);
-    expect(half.paths("path.day-chart-line")[0]?.startsWith("M0 32L2 32")).toBe(true);
+    expect(half.paths("path.day-chart-line")[0]?.startsWith("M0 32H1V32H3")).toBe(true);
     // It never moved: one label beside its one level line.
     expect(half.texts(".day-chart-edge span")).toEqual(["20\u00a0°C"]);
     unmountAll();
@@ -210,7 +213,7 @@ describe("the last day of a reading", () => {
 
   it("draws a day in which it never moved as a level line, and nothing of a day in which nothing was heard", async () => {
     const { paths } = await drawn(day({ 10: [21, 21, 21], 11: [21, 21, 21] }));
-    expect(paths("path.day-chart-line")).toEqual(["M0 32L2 32"]);
+    expect(paths("path.day-chart-line")).toEqual(["M0 32H1V32H3"]);
     unmountAll();
     const { page: empty } = await drawn(day({}));
     expect(empty.querySelector(".day-chart")).toBeNull();

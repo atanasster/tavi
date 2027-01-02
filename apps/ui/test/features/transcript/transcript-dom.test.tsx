@@ -287,6 +287,58 @@ describe("scroll discipline", () => {
     expect(runs.scrollTop).toBe(900);
   });
 
+  it("stays under the pointer when a reader's own press grew what they set by hand, and follows what arrives after", async () => {
+    function Pressed({ grown, beside, arrived }: { readonly grown?: boolean; readonly beside?: boolean; readonly arrived?: boolean }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useAutoscroll(ref, 1, 1);
+      return (
+        <div className="runs" ref={ref}>
+          <section data-set-here="">
+            <button type="button">Switch</button>
+            {grown === true ? <p>Switched on here</p> : null}
+          </section>
+          {/* The same switch under another answer: one press is written under both. */}
+          <section data-set-here="">{beside === true ? <p>Switched on here</p> : null}</section>
+          <button type="button" className="elsewhere">
+            Copy
+          </button>
+          {arrived === true ? <p>An answer's next words</p> : null}
+        </div>
+      );
+    }
+    const page = await mount(<Pressed />);
+    const runs = page.querySelector<HTMLDivElement>(".runs");
+    if (runs === null) return;
+    const press = (selector: string, kind: string): boolean | undefined =>
+      page.querySelector(selector)?.dispatchEvent(new Event(kind, { bubbles: true }));
+    measure(runs, { scrollHeight: 900, clientHeight: 400 });
+    runs.scrollTop = 500;
+    // The press writes a line under the switch: at the chat's end that would move the switch up from under the pointer.
+    press("section button", "pointerdown");
+    measure(runs, { scrollHeight: 940, clientHeight: 400 });
+    await rerender(<Pressed grown />);
+    await act(async () => undefined);
+    expect(runs.scrollTop).toBe(500);
+    // Nor by what the same press wrote in another card of the home.
+    await rerender(<Pressed grown beside />);
+    await act(async () => undefined);
+    expect(runs.scrollTop).toBe(500);
+    // What arrives outside them is followed as ever.
+    await rerender(<Pressed grown beside arrived />);
+    await act(async () => undefined);
+    expect(runs.scrollTop).toBe(940);
+    // A key in a card is a hand in it too, and a press anywhere else is the hand taken out: a card that grows then is an arrival.
+    press("section button", "keydown");
+    measure(runs, { scrollHeight: 980, clientHeight: 400 });
+    await rerender(<Pressed beside arrived />);
+    await act(async () => undefined);
+    expect(runs.scrollTop).toBe(940);
+    press(".elsewhere", "pointerdown");
+    await rerender(<Pressed grown beside arrived />);
+    await act(async () => undefined);
+    expect(runs.scrollTop).toBe(980);
+  });
+
   describe("a sent turn", () => {
     /** A chat of one message at `top` in the scroller, with what `useAutoscroll` hands back written out. */
     function Turn(props: { readonly size: number; readonly turn?: string; readonly asks?: readonly string[]; readonly of?: string }) {

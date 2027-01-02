@@ -421,9 +421,13 @@ div.chat-notice-summary {
   padding: 0 0 var(--space-2);
 }
 
-/* The foot, one line: when it was read, and the way on to all of the home. */
+/*
+ * The foot: when it was read, and the way on to all of the home. One line, and on a card too narrow for both the way on
+ * takes a line of its own: neither breaks in two.
+ */
 .home-card-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
@@ -438,6 +442,10 @@ div.chat-notice-summary {
 
 .home-card-foot .button-link {
   font-size: inherit;
+}
+
+.home-card-foot > .home-card-way {
+  white-space: nowrap;
 }
 
 /* A link as tall as the least a pointer is promised. */

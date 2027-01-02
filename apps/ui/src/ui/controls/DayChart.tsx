@@ -5,9 +5,10 @@ import { translateCore, useLocale } from "../../lib/i18n.js";
 import { localTime, whenLocal } from "../../lib/time.js";
 
 /**
- * What the home kept of one reading over its last 24 hours, under its row: a line of each ten minutes' average over the
- * band from their lowest to their highest. Every figure is one that the home kept. Ten minutes in which nothing was heard
- * are a gap, and nothing is drawn across it.
+ * What the home kept of one reading over its last 24 hours, under its row: each ten minutes are a bar as long as they
+ * are, at their average, over the band from their lowest to their highest. Every figure is one that the home kept, and
+ * nothing is drawn on a slope between two averages, which nobody measured: a kettle that was switched on is a step, and
+ * not a climb of ten minutes. Ten minutes in which nothing was heard are a gap, and nothing is drawn across it.
  *
  * It is as wide as what was kept, and an hour at least: a home that began an hour ago has an hour drawn, and not a sliver at
  * the end of an empty day. Each ten minutes stand at the time that they began, which is the time that the words say of
@@ -103,20 +104,17 @@ export function DayChart({
   const lines: string[] = [];
   const bands: string[] = [];
   for (const run of runsOf(steps)) {
-    const [first] = run;
-    if (first === undefined) continue;
-    if (run.length === 1) {
-      // Ten minutes alone are a bar as long as they are: a point would be lost on the plot.
-      const [left, right] = [within(x(first.at) - ACROSS / 2), within(x(first.at) + ACROSS / 2)];
-      const [low, mean, high] = first.step;
-      lines.push(`M${String(left)} ${String(y(mean))}H${String(right)}`);
-      if (low !== high) bands.push(`M${String(left)} ${String(y(high))}H${String(right)}V${String(y(low))}H${String(left)}Z`);
-      continue;
+    let line = "";
+    let band = "";
+    for (const { at, step } of run) {
+      const [left, right] = [within(x(at) - ACROSS / 2), within(x(at) + ACROSS / 2)];
+      const [low, mean, high] = step;
+      // From the bar before it straight up or down to this one: the figure changed between the two, and not over them.
+      line += `${line === "" ? `M${String(left)} ${String(y(mean))}` : `V${String(y(mean))}`}H${String(right)}`;
+      if (low !== high) band += `M${String(left)} ${String(y(high))}H${String(right)}V${String(y(low))}H${String(left)}Z`;
     }
-    lines.push(run.map(({ at, step }, place) => `${place === 0 ? "M" : "L"}${String(x(at))} ${String(y(step[1]))}`).join(""));
-    const over = run.map(({ at, step }, place) => `${place === 0 ? "M" : "L"}${String(x(at))} ${String(y(step[2]))}`);
-    const under = [...run].reverse().map(({ at, step }) => `L${String(x(at))} ${String(y(step[0]))}`);
-    bands.push(`${over.join("")}${under.join("")}Z`);
+    if (line !== "") lines.push(line);
+    if (band !== "") bands.push(band);
   }
 
   /** One ten minutes in words: what it was, and between what where it moved. */

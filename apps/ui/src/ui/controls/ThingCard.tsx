@@ -106,7 +106,14 @@ function Head({
       <div className={isTelling ? "home-card-head home-card-telling" : "home-card-head"}>
         <p className="home-card-name" id={id}>
           {title}
-          {room === undefined ? null : <span className="home-card-room"> · {room}</span>}
+          {/* A long name's line may end before the dot and never in it: what follows the dot is no place to break. */}
+          {room === undefined ? null : (
+            <span className="home-card-room">
+              {" "}
+              ·{NO_BREAK}
+              {room}
+            </span>
+          )}
           {onOpen === undefined ? null : (
             // Over the name, for a pointer alone: the control is the button at the row's end, which says what it opens.
             // To a screen reader this one would be a second button, called as the row's switch is, so the name stays
@@ -200,6 +207,9 @@ function SwitchedHead({
 }
 
 /** What an entry is called on its card. */
+/** A space that no line ends at. */
+const NO_BREAK = "\u00a0";
+
 const titleOf = (entry: LookedEntry): string => entry.label ?? entryTitle(translateCore, entry) ?? entry.id;
 
 /** What one of a card's controls is called: several of one name, as the outlets of a strip, each say which of them it is. */

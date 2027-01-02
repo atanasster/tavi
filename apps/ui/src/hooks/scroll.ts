@@ -10,7 +10,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
  * what arrived meanwhile; scrolling back down to near the bottom follows again.
  *
  * Only what arrives moves the view. A reader's own scroll never does: moved
- * under a finger, the page jumps.
+ * under a finger, the page jumps. Neither does what changes where they set
+ * something by hand (`HAND_SELECTOR`) while their hand is in one such place:
+ * the line that a press writes under a switch would take the switch from
+ * under the pointer, and the same press is written under every other answer
+ * that shows that switch.
  *
  * Focus is never moved by any of this: scrolling is not focusing.
  */
@@ -21,6 +25,8 @@ export const FOLLOW_THRESHOLD = 96;
 export const TURN_GAP = 12;
 /** What a reader must act on, in a transcript: a card a turn or a worker waits on, or a memory card. */
 const ASK_SELECTOR = '[data-waiting], [data-notice-kind="memory"]';
+/** Where a reader sets something with their own hand, in a transcript: the cards of a home under an answer. */
+const HAND_SELECTOR = "[data-set-here]";
 
 export interface Autoscroll {
   /** Whether the view is following the stream, and so whether new entries scroll into view. */
@@ -88,6 +94,8 @@ export function useAutoscroll(
   const last = useRef(0);
   /** `following` as of now, for an observer or a scroll that comes before the next render. */
   const followingNow = useRef(true);
+  /** The reader last pressed or typed where something is set by hand, and nowhere else since. */
+  const inHand = useRef(false);
 
   const follow = useCallback((now: boolean): void => {
     followingNow.current = now;
@@ -164,6 +172,7 @@ export function useAutoscroll(
     lastTurn.current = { turn, of };
     if (turn === undefined || turn === before.turn || (before.of !== undefined && before.of !== of)) return;
     held.current = turn;
+    inHand.current = false;
     follow(true);
     if (ref.current !== null) settle(ref.current);
   }, [ref, follow, settle, turn, of]);
@@ -218,12 +227,33 @@ export function useAutoscroll(
   useEffect(() => {
     const element = ref.current;
     if (element === null) return;
-    const observer = new MutationObserver(() => {
-      if (followingNow.current) place(element);
+    const observer = new MutationObserver((changes) => {
+      if (!followingNow.current) return;
+      // What a press of the reader's own changed: the view stays under their pointer. Every place of that kind, and not
+      // the pressed one alone, since they all show the one home and are written anew together.
+      const isSetByHand = ({ target }: MutationRecord): boolean =>
+        (target instanceof Element ? target : target.parentElement)?.closest(HAND_SELECTOR) != null;
+      if (inHand.current && changes.every(isSetByHand)) return;
+      place(element);
     });
     observer.observe(element, { childList: true, subtree: true, characterData: true });
     return () => observer.disconnect();
   }, [ref, place]);
+
+  // Which place the reader has their hand in: the last that they pressed or typed in.
+  useEffect(() => {
+    const element = ref.current;
+    if (element === null) return;
+    const onPress = (event: Event): void => {
+      inHand.current = event.target instanceof Element && event.target.closest(HAND_SELECTOR) !== null;
+    };
+    element.addEventListener("pointerdown", onPress, { passive: true });
+    element.addEventListener("keydown", onPress, { passive: true });
+    return () => {
+      element.removeEventListener("pointerdown", onPress);
+      element.removeEventListener("keydown", onPress);
+    };
+  }, [ref]);
 
   // A layout effect, so the view never paints one frame at the old position before catching up. Not keyed on
   // `following`: the reader's own scroll changes that, and must not move the view.
