@@ -261,7 +261,7 @@ describe("Settings → Home devices, all that a device is set to", () => {
       },
     });
     expect(view.textContent).toContain("It is not connected: this is what it said last.");
-    const names = ["Volume", "Glow, on ear", "greets", "camera_on"];
+    const names = ["Volume", "Glow, on ear", "Greets", "Camera on"];
     expect([...view.querySelectorAll(".setting-group > h2")].map((one) => one.textContent)).toEqual(names);
     const value = (name: string) => rowIn(groupOf(view, name), "Set to");
     expect(names.map((name) => value(name).querySelector(".setting-help")?.textContent)).toEqual([
@@ -272,9 +272,9 @@ describe("Settings → Home devices, all that a device is set to", () => {
     ]);
     await clickSettled(rowIn(groupOf(view, "Volume"), "Go back to this when it is changed at the device").querySelector('[role="switch"]'));
     await pick(combo(groupOf(view, "Glow, on ear"), "Set to"), "cold");
-    await clickSettled(value("greets").querySelector('[role="switch"]'));
+    await clickSettled(value("Greets").querySelector('[role="switch"]'));
     await pick(combo(groupOf(view, "Volume"), "Who may change it"), "behaviour");
-    expect(value("camera_on").querySelector("input, button")).toBeNull();
+    expect(value("Camera on").querySelector("input, button")).toBeNull();
     const set = { action: "set", id: "hall" };
     expect(asked).toEqual([
       { ...set, setting: "volume", pinned: true },
@@ -296,15 +296,16 @@ describe("Settings → Home devices, all that a device is set to", () => {
       { ...plain, ...lets, id: "reach", type: "integer", min: 1, max: 8 },
     ];
     const { view, asked } = await hardware({ at: "hall/settings", settings: { connected: true, settings: made } });
+    // One that its maker gave no title is called by its program's name, as words.
     const slider = (name: string) => rowIn(groupOf(view, name), "Set to").querySelector<HTMLInputElement>('input[type="range"]');
-    expect(["Strength", "turned", "temperature_offset"].map((name) => [slider(name)?.min, slider(name)?.max, slider(name)?.step])).toEqual([
+    expect(["Strength", "Turned", "Temperature offset"].map((name) => [slider(name)?.min, slider(name)?.max, slider(name)?.step])).toEqual([
       ["0", "10", "1"],
       ["0", "270", "90"],
       ["-10", "10", "0.1"],
     ]);
-    expect(slider("turned")?.getAttribute("aria-valuetext")).toBe("90°");
-    expect(slider("gain")).toBeNull();
-    expect([slider("reach")?.min, slider("reach")?.max, slider("reach")?.getAttribute("aria-valuetext")]).toEqual(["1", "8", "not known"]);
+    expect(slider("Turned")?.getAttribute("aria-valuetext")).toBe("90°");
+    expect(slider("Gain")).toBeNull();
+    expect([slider("Reach")?.min, slider("Reach")?.max, slider("Reach")?.getAttribute("aria-valuetext")]).toEqual(["1", "8", "not known"]);
     await slide(slider("Strength"), 7);
     expect(asked).toEqual([{ action: "set", id: "hall", setting: "strength", value: 7 }]);
   });

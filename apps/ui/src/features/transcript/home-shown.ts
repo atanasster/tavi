@@ -38,6 +38,8 @@ interface ShownSeen {
   readonly day?: ShownDay;
 }
 
+const NONE_OUT: ReadonlySet<string> = new Set();
+
 /** What is remembered of a day grows by the minute at its end, and is asked for again so often. */
 const DAY_BEAT_MS = 60_000;
 
@@ -51,7 +53,8 @@ interface Did {
 
 /**
  * What was read so far, by `refKey`, and why the last read failed where it did: what was read before it stands. `dayError`
- * is why the days alone could not be read, where all else was. `at`: when the home last answered how things are, by this
+ * is why the days alone could not be read, where all else was. `dayOut`: the days, by `refKey`, that were asked for the
+ * first time and are not answered yet; how things are is shown meanwhile. `at`: when the home last answered how things are, by this
  * page's clock. `did`: what a press here did, by `refKey`, for as long as that is how it is. `zone`: the time zone that the
  * home writes its times in, as it said when it was looked at, so that a card's own times are in the zone of the owner's.
  */
@@ -62,6 +65,7 @@ interface HomeShownNow {
   readonly did: ReadonlyMap<string, string>;
   readonly error?: string;
   readonly dayError?: string;
+  readonly dayOut?: ReadonlySet<string>;
 }
 
 export interface HomeShown {
@@ -137,67 +141,81 @@ export function createHomeShown(
     const began = written;
     reading = true;
     try {
-      const [entries, now, ofDay] = await Promise.all([
-        lookedOfAll(unseen, async (part) => {
-          const said = await answered<Catalogue>({ action: "look", refs: [...part] });
-          zone = said.written?.zone ?? zone;
-          return said;
-        }),
-        nowOfAll(refs, async (part) => await answered<CatalogueRead>({ action: "read", refs: [...part] })),
-        // A day that could not be read takes nothing else with it: how things are is shown all the same, and why is said.
-        asksDays
-          ? daysOfAll([...ofDays.values()], async (part) => await answered<CatalogueDays>({ action: "day", refs: [...part] })).then(
-              (read) => ({ read }),
-              (error: unknown) => ({ why: errorMessage(error) }),
-            )
-          : undefined,
-      ]);
-      if (ofDay !== undefined) {
-        // One that could not be read keeps the days from before, and is asked for again when the next is due.
-        if ("read" in ofDay) days = ofDay.read;
-        dayError = "why" in ofDay ? ofDay.why : undefined;
-        daysOf = new Set(ofDays.keys());
-        daysAt = Date.now();
-      }
+      const lookedAt = lookedOfAll(unseen, async (part) => {
+        const said = await answered<Catalogue>({ action: "look", refs: [...part] });
+        zone = said.written?.zone ?? zone;
+        return said;
+      });
+      const nowAt = nowOfAll(refs, async (part) => await answered<CatalogueRead>({ action: "read", refs: [...part] }));
+      // A day that could not be read takes nothing else with it: how things are is shown all the same, and why is said.
+      const ofDay = asksDays
+        ? daysOfAll([...ofDays.values()], async (part) => await answered<CatalogueDays>({ action: "day", refs: [...part] })).then(
+            (read) => ({ read }),
+            (error: unknown) => ({ why: errorMessage(error) }),
+          )
+        : undefined;
+      const [entries, now] = await Promise.all([lookedAt, nowAt]);
       for (const ref of unseen) {
         const at = viewAt(entries, ref);
         looked.set(refKey(ref), { entry: at?.entry, view: at?.view });
       }
-      // What a press was answered meanwhile is newer than this: the read that it asked for follows.
-      if (written !== began) return;
-      const seen = new Map(state.seen);
-      const at = Date.now();
-      // The time that a card says it was read at is written to the minute.
-      let changed =
-        state.error !== undefined ||
-        state.dayError !== dayError ||
-        state.zone !== zone ||
-        state.at === undefined ||
-        minuteOf(state.at) !== minuteOf(at);
-      for (const [key, press] of did) {
-        // Not read this time, its card being looked at no more: nothing is known of it either way.
-        if (!now.has(key)) continue;
-        // Changed from elsewhere since, or in use no more: what the press here did is how it is no more.
-        if (now.get(key)?.idle !== true && isAsSet(looked.get(key)?.view, press.value, now.get(key)?.value)) continue;
-        did.delete(key);
-        changed = true;
+      /** Puts what was read in the cards' hands, where something of it changed. */
+      const drawn = (out: ReadonlySet<string>): void => {
+        const seen = new Map(state.seen);
+        const at = Date.now();
+        // The time that a card says it was read at is written to the minute.
+        let changed =
+          state.error !== undefined ||
+          state.dayError !== dayError ||
+          (state.dayOut?.size ?? 0) !== out.size ||
+          [...out].some((key) => state.dayOut?.has(key) !== true) ||
+          state.zone !== zone ||
+          state.at === undefined ||
+          minuteOf(state.at) !== minuteOf(at);
+        for (const [key, press] of did) {
+          // Not read this time, its card being looked at no more: nothing is known of it either way.
+          if (!now.has(key)) continue;
+          // Changed from elsewhere since, or in use no more: what the press here did is how it is no more.
+          if (now.get(key)?.idle !== true && isAsSet(looked.get(key)?.view, press.value, now.get(key)?.value)) continue;
+          did.delete(key);
+          changed = true;
+        }
+        for (const key of byKey.keys()) {
+          const before = seen.get(key);
+          // A card that comes back into view has its day read anew, and keeps the one that it held meanwhile: a chart that
+          // went and came would move all that stands under it.
+          const day = days.get(key) ?? (out.has(key) ? before?.day : undefined);
+          const next: ShownSeen = {
+            entry: undefined,
+            view: undefined,
+            ...looked.get(key),
+            now: now.get(key),
+            ...(day === undefined ? {} : { day }),
+          };
+          // One that is as it was keeps what the cards hold of it, and a beat at which nothing moved draws nothing again.
+          if (before !== undefined && JSON.stringify(before) === JSON.stringify(next)) continue;
+          seen.set(key, next);
+          changed = true;
+        }
+        if (changed) publish({ seen, at, did: didWords(), ...definedOnly({ zone, dayError }), ...(out.size === 0 ? {} : { dayOut: out }) });
+      };
+      // How things are is not held back for what is remembered of them, which takes the home longer to read: one chart
+      // would keep every card of the chat waiting. What a press was answered meanwhile is newer than this read, and the
+      // read that it asked for follows.
+      // Said of each day that was not asked for at the last reading, and of no other: one that the home does not
+      // remember has none at every beat, and is not said to be read whenever another card's is.
+      const out = new Set([...ofDays.keys()].filter((key) => !daysOf.has(key)));
+      if (ofDay !== undefined && written === began) drawn(out);
+      if (ofDay !== undefined) {
+        const told = await ofDay;
+        // One that could not be read keeps the days from before, and is asked for again when the next is due.
+        if ("read" in told) days = told.read;
+        dayError = "why" in told ? told.why : undefined;
+        daysOf = new Set(ofDays.keys());
+        daysAt = Date.now();
       }
-      for (const key of byKey.keys()) {
-        const day = days.get(key);
-        const next: ShownSeen = {
-          entry: undefined,
-          view: undefined,
-          ...looked.get(key),
-          now: now.get(key),
-          ...(day === undefined ? {} : { day }),
-        };
-        const before = seen.get(key);
-        // One that is as it was keeps what the cards hold of it, and a beat at which nothing moved draws nothing again.
-        if (before !== undefined && JSON.stringify(before) === JSON.stringify(next)) continue;
-        seen.set(key, next);
-        changed = true;
-      }
-      if (changed) publish({ seen, at, did: didWords(), ...definedOnly({ zone, dayError }) });
+      // After a press the read that it asked for follows, and draws the days that came here.
+      if (written === began) drawn(NONE_OUT);
     } catch (error) {
       // What was to be looked at anew still is.
       looksAgain ||= looksAll;

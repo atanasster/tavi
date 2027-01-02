@@ -16,6 +16,7 @@ import axe from "axe-core";
 import { act, StrictMode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { EarlierTurnContext } from "../../../src/features/transcript/home-shown-context.js";
 import { HomeShownProvider } from "../../../src/features/transcript/HomeShownProvider.js";
 import { Transcript, transcriptPartsReady } from "../../../src/features/transcript/Transcript.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
@@ -65,19 +66,25 @@ async function chat({
   ghosts = [],
   shown,
   days,
+  daysHeld,
   noDays,
   nowAs,
   doneAs,
   zone,
   isStrict = false,
+  isEarlier = false,
   ...given
 }: Parameters<typeof thingsOwner>[0] & {
+  /** The cards stand under a turn that is not the chat's latest. */
+  readonly isEarlier?: boolean;
   /** What the home answers a press with, made of what the played home answered: a played thing takes all that it is told. */
   readonly doneAs?: (done: CatalogueDone) => CatalogueDone;
   /** What the home says of how each is now, made of what the played home said: a played home has no board with settings. */
   readonly nowAs?: (read: CatalogueRead) => CatalogueRead;
   /** What the home remembers of what is asked a day of; nothing, as a home that is played does, where none is given. */
   readonly days?: CatalogueDays;
+  /** The home takes its time over what it remembers: a day is answered once this is let through. */
+  readonly daysHeld?: Promise<void>;
   /** Why the home refuses a day, where it does. */
   readonly noDays?: string;
   /** The time zone that the home says it writes its times in; none, as a home that is played says, where none is given. */
@@ -108,7 +115,7 @@ async function chat({
         return Promise.resolve({ ok: false, error: { code: "UNAVAILABLE", message: owner.refuses } } as never);
       const isDay = command === "catalogue" && (payload as { readonly action: string }).action === "day";
       if (isDay && noDays !== undefined) return Promise.resolve({ ok: false, error: { code: "UNAVAILABLE", message: noDays } } as never);
-      if (isDay && days !== undefined) return Promise.resolve({ ok: true, result: days } as never);
+      if (isDay && days !== undefined) return (daysHeld ?? Promise.resolve()).then(() => ({ ok: true, result: days }) as never);
       if (zone !== undefined && command === "catalogue" && (payload as { readonly action: string }).action === "look")
         return client
           .request(command, payload)
@@ -128,10 +135,11 @@ async function chat({
     },
   };
   const opened = vi.fn();
+  const turn = <Transcript entries={Array.from({ length: cards }, (_, at) => card(shows, `c${String(at)}`, more))} />;
   const page = (
     <InWorkspace client={counted} admin={given.isMember !== true}>
       <HomeShownProvider onOpenHomePage={opened}>
-        <Transcript entries={Array.from({ length: cards }, (_, at) => card(shows, `c${String(at)}`, more))} />
+        {isEarlier ? <EarlierTurnContext.Provider value>{turn}</EarlierTurnContext.Provider> : turn}
       </HomeShownProvider>
     </InWorkspace>
   );
@@ -436,6 +444,15 @@ describe("what an answer was about of the home, with it", () => {
     expect([`Now · ${before}`, `Now · ${clockWords(zone, Date.now())}`]).toContain(feet(view)[0]);
   });
 
+  it("says under an answer that is not the chat's latest that the card is as it is now, after that answer", async () => {
+    // "The lamp is off" above a card that says On is no contradiction once the card says that it is the later one.
+    const earlier = await chat({ things: [LAMP], isEarlier: true });
+    expect(feet(earlier.view)[0]).toMatch(/^As it is now, after this answer · \d{2}:\d{2}$/u);
+    unmountAll();
+    const latest = await chat({ things: [LAMP] });
+    expect(feet(latest.view)[0]).toMatch(NOW);
+  });
+
   it("says of what is no longer in the home that it is not, in place of its controls", async () => {
     const ghost: CapabilityRef = { entry: "fake:9", sort: "set", name: "onOff" };
     // A thing that was taken out is one, however many of its controls were shown.
@@ -539,6 +556,44 @@ describe("what an answer was about of the home, with it", () => {
     const at = rows.indexOf(charts[0] as Element);
     expect(rows[at - 1]?.textContent).toContain("1,500");
     expect((await axe.run(view, AXE)).violations.map((violation) => `${violation.id}: ${violation.help}`)).toEqual([]);
+  });
+
+  it("draws the card as soon as the home says how things are, and the day when that comes", async () => {
+    const heater = plug("fake:9", {
+      name: "Heater",
+      room: "Hall",
+      has: [
+        { part: "1", trait: "onOff", value: true },
+        { part: "1", trait: "power", value: 1_500_000 },
+      ],
+    });
+    const all = await shownOf(thingsOwner({ things: [heater] }).client, ["fake:9"]);
+    const steps = Array.from({ length: HOME_CHART_STEPS }, (_, at) =>
+      at < 3 ? ([1_000, 1_050, 1_100] as [number, number, number]) : null,
+    );
+    let pass = (): void => undefined;
+    const { view } = await chat({
+      things: [heater, LAMP],
+      shown: [
+        ...all.map((one) => (one.ref.name === "power" ? { ...one, day: true as const } : one)),
+        ...(await shownOf(thingsOwner({ things: [LAMP] }).client, ["fake:1"])),
+      ],
+      days: { from: Date.parse("2026-06-01T00:00:00.000Z"), stepMs: 600_000, days: [{ steps }] },
+      daysHeld: new Promise<void>((resolve) => {
+        pass = resolve;
+      }),
+    });
+    // Both cards stand, the lamp's too, which has no chart to wait for; the heater's says what is still to come.
+    expect([...view.querySelectorAll(".home-card-name")].map((name) => name.textContent)).toEqual(["Heater · Hall", "Floor lamp · Hall"]);
+    expect(view.querySelector(".day-chart")).toBeNull();
+    expect([...view.querySelectorAll(".day-unread")].map((line) => line.textContent)).toEqual(["Reading its last 24 hours…"]);
+    await act(async () => {
+      pass();
+      await Promise.resolve();
+    });
+    await settle();
+    expect(view.querySelectorAll(".day-chart")).toHaveLength(1);
+    expect(view.querySelector(".day-unread")).toBeNull();
   });
 
   it("draws no chart where the home remembers nothing of what the answer told the past of", async () => {

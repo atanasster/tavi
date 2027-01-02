@@ -24,8 +24,7 @@ import {
 import { translateCore, useLocale, useT } from "../../lib/i18n.js";
 import { Control } from "../../ui/controls/Control.js";
 import { ThingHead } from "../../ui/controls/ThingCard.js";
-import { Icon } from "../../ui/Icon.js";
-import { Menu } from "../../ui/Menu.js";
+import { IconButton } from "../../ui/IconButton.js";
 import { LoadState, Notice } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow } from "../../ui/SettingRow.js";
@@ -251,7 +250,6 @@ function RoomLights({
 }
 
 function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readonly controls: HomeControls; readonly onOpen: () => void }) {
-  const t = useT();
   const id = useId();
   const locale = useLocale();
   const admin = useAdmin();
@@ -274,7 +272,18 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
   const isAdmins = toggle !== undefined && isRefused(toggle, !isOn);
   const listed = new Set(switches.map(({ view }) => refKey(view.ref)));
   const hasMore = entries.some(({ views }) => views.some(({ ref }) => ref.sort === "set" && !listed.has(refKey(ref))));
-  const more = !admin && (isAdmins || !hasMore) ? [] : [{ label: translateCore("things.list.open", { name: title }), onSelect: onOpen }];
+  const opens = admin || (!isAdmins && hasMore);
+  // One press and a chevron, as a device's row in the same list opens: it is the one thing behind the row.
+  const open = opens ? (
+    <IconButton
+      icon="chevron-down"
+      size="sm"
+      className="thing-open"
+      label={translateCore("things.list.open", { name: title })}
+      aria-haspopup="dialog"
+      onClick={onOpen}
+    />
+  ) : null;
   const state = watts === undefined ? undefined : wattsSaid(watts, locale);
   // One thing with one switch is the head of its card, as a chat draws it: opened, it is the whole card.
   const entry = toggle === undefined || switches.length > 1 ? undefined : entries.find(({ id }) => id === toggle.ref.entry);
@@ -289,7 +298,7 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
       : translateCore(first.state === "there" ? "things.state.away" : `things.state.${first.state}`);
     return (
       <>
-        <ActionRow label={title} help={about} deeds={[]} more={more} {...(state === undefined ? {} : { state })} />
+        <ActionRow label={title} help={about} deeds={[]} end={open} {...(state === undefined ? {} : { state })} />
         {/* Several that switch by themselves: each has its switch, under what they are together. */}
         {switches.map(({ view, which = "" }) => (
           <Control
@@ -322,12 +331,9 @@ function ThingRow({ line, controls, onOpen }: { readonly line: ThingLine; readon
         switchName={title}
         showsRoom={false}
         also={also.length === 0 ? undefined : also.join(" · ")}
+        onOpen={opens ? onOpen : undefined}
       >
-        {more.length === 0 ? null : (
-          <Menu label={t("ui.setting.moreFor", { name: title })} items={more}>
-            <Icon name="ellipsis" />
-          </Menu>
-        )}
+        {open}
       </ThingHead>
     </div>
   );

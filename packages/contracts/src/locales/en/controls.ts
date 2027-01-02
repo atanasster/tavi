@@ -63,6 +63,7 @@ export const controls = {
   "control.shown.more": "And more",
   // A card's foot: when it was read, and the way on to all of the home.
   "control.card.now": "Now · {time}",
+  "control.card.nowLater": "As it is now, after this answer · {time}",
   "control.card.lastKnown": "Last known · {time}",
   "control.card.unread": "Could not be read",
   "control.card.again": "Read again",
@@ -80,8 +81,9 @@ export const controls = {
   "control.day.at": "{value} at {at}",
   "control.day.between": "{value} at {at}, between {low} and {high}",
   "control.day.unread": "Its last 24 hours could not be read: {why}",
-  // The same as a table, for whoever does not see the chart.
   "control.day.none": "Nothing of its last 24 hours is kept.",
+  "control.day.reading": "Reading its last 24 hours…",
+  // The same as a table, for whoever does not see the chart.
   "control.day.table.when": "When",
   "control.day.table.mean": "Average",
   "control.day.table.low": "Lowest",

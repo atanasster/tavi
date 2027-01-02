@@ -46,10 +46,10 @@ describe("the lights and plugs at home, for a member", () => {
     expect(new Set(reads)).toEqual(new Set(["things list", "catalogue look", "catalogue read", "catalogue do"]));
     expect(view.textContent).not.toContain("Add");
     // One that is only switched has nothing more to it.
-    const more = [...view.querySelectorAll<HTMLElement>('button[aria-haspopup="menu"]')];
-    expect(more).toHaveLength(1);
+    const more = [...view.querySelectorAll<HTMLElement>('button[aria-haspopup="dialog"]')];
+    expect(more.map((one) => one.getAttribute("aria-label"))).toEqual(["Open Lamp"]);
+    // One press, and no menu of one line.
     await clickSettled(more[0]);
-    await clickSettled(document.querySelector<HTMLElement>('[role="menuitem"]'));
     expect([...dialog().querySelectorAll("input")].map(({ type }) => type)).toEqual(["range"]);
     expect(dialog().textContent).not.toContain("Take it out");
   });
@@ -68,8 +68,13 @@ describe("the lights and plugs at home, for a member", () => {
         thing("fake:3", { name: "Switched", room: "Kitchen", has: [on] }),
       ],
     });
-    const menus = [...view.querySelectorAll('button[aria-haspopup="menu"]')].map((menu) => menu.getAttribute("aria-label"));
-    expect(menus).toEqual(["More for White", "More for Unsaid"]);
+    const opens = [...view.querySelectorAll('button[aria-haspopup="dialog"]')].map((one) => one.getAttribute("aria-label"));
+    expect(opens).toEqual(["Open White", "Open Unsaid"]);
+    // The name of one that does not open is no button.
+    expect([...view.querySelectorAll(".home-card-open")].map((name) => name.closest(".home-card-name")?.textContent)).toEqual([
+      "White",
+      "Unsaid",
+    ]);
   });
 
   it("say which of them only an admin switches, each way by itself", async () => {

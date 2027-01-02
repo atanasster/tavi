@@ -70,6 +70,12 @@ export interface PageHost {
   readonly accounts?: PageAccounts;
   /** Render the canvas over a connected client: for `personId`, while people sign in to this Tavi. */
   readonly render: (client: TaviClient, personId?: string) => void;
+  /**
+   * Takes up the language of the home that `client` reached, before its canvas is first drawn: what this browser
+   * showed last may be another home's, or of before the language was changed elsewhere, and a page drawn in one
+   * language and then again in another reads as a fault.
+   */
+  readonly speaks?: (client: TaviClient) => Promise<void>;
 }
 
 /**
@@ -182,7 +188,12 @@ async function answered(host: PageHost, accounts: PageAccounts, linked: boolean)
 /** The address was somebody else's: their chat, or the page they had open. */
 const leaveAddress = (host: PageHost): void => host.history.replaceState(null, "", "/");
 
-async function show(host: PageHost, client: TaviClient, { link, personId }: CameBy): Promise<void> {
+async function show(host: PageHost, client: TaviClient, by: CameBy): Promise<void> {
+  await host.speaks?.(client);
+  await draw(host, client, by);
+}
+
+async function draw(host: PageHost, client: TaviClient, { link, personId }: CameBy): Promise<void> {
   const { accounts } = host;
   if (accounts === undefined) {
     host.render(client);

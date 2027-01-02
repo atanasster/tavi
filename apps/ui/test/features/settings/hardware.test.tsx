@@ -32,6 +32,8 @@ describe("Settings → Home devices", () => {
         device("balcony", "Balcony", { parts: [ear], connected: false, reports: [{ ...report, readings: report.readings.slice(0, 1) }] }),
         { ...GREENHOUSE, reports: [report] },
         device("bath", "Bath", { area: "Bathroom", reports: [report], manifests: [{ ...listed, state: "approved" }] }),
+        // Its program is of another release than this Tavi: what it says it is cannot be read.
+        device("porch", "Porch", { parts: [ear], manifests: [{ ...listed, state: "approved", declares: undefined }], connected: false }),
       ],
     });
     const rows = [...view.querySelectorAll('a[href^="/settings/hardware/"]')].map((row) => [
@@ -45,8 +47,38 @@ describe("Settings → Home devices", () => {
       ["/settings/hardware/attic", "Attic", undefined, "No board yet"],
       ["/settings/hardware/balcony", "Balcony", expect.stringMatching(/^21\.5\u00a0°C · last heard /u), "Away"],
       ["/settings/hardware/bath", "Bath", "Bathroom · 21.5\u00a0°C · humidity 41%", "Online"],
+      // "Away" would say that it is switched off.
+      ["/settings/hardware/porch", "Porch", expect.stringMatching(/^last heard /u), "Needs an update"],
     ]);
     expect(view.querySelector(".notice")?.textContent).toContain("1 device waits for you");
+  });
+
+  it("says on the page of a device whose program this Tavi cannot read why nothing of it is used, and what to do", async () => {
+    const porch = device("porch", "Porch", {
+      parts: [ear],
+      manifests: [{ ...listed, state: "approved", declares: undefined }],
+      connected: false,
+    });
+    const { view, follow } = await hardware({ devices: [HALL, porch] });
+    await follow("Porch");
+    const said = [...view.querySelectorAll(".notice")].map((one) => one.textContent);
+    expect(said).toContainEqual(expect.stringContaining("This Tavi cannot read what Porch says it is"));
+    expect(said).toContainEqual(expect.stringContaining("until its program, or Tavi, is updated"));
+    await follow("Home devices");
+    await follow("Hall");
+    expect(view.textContent).not.toContain("cannot read what");
+  });
+
+  it("says of one that cannot be read and waits that it needs an update, and on its page why only once", async () => {
+    // Nothing of it can be approved until it is updated: "Waits for you" would send its person to a page with no yes.
+    const porch = device("porch", "Porch", { parts: [ear], manifests: [{ ...listed, declares: undefined }], connected: false });
+    const { declares: _declares, ...unread } = pending;
+    const { view, follow } = await hardware({ devices: [HALL, porch], review: { ...unread, texts: [] } });
+    expect(view.querySelector('a[href="/settings/hardware/porch"] .setting-value')?.textContent).toBe("Needs an update");
+    await follow("Porch");
+    // Its review says that it cannot be read: the page does not say it a second time over it.
+    expect(view.querySelector(".hardware-review")?.textContent).toContain("cannot read what it says it is");
+    expect(view.textContent).not.toContain("This Tavi cannot read what Porch says it is");
   });
 
   it("opens a device's page and goes back, and says so of one that is gone", async () => {

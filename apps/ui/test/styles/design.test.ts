@@ -479,8 +479,10 @@ describe("what a chat shows of the home", () => {
     expect(rule(/\n\.day-chart svg \{([^}]*)\}/)).toContain("height: var(--size-day-chart)");
   });
 
-  it("keeps the chat's way to its latest clear of a card's switches and sliders", () => {
-    const jump = /\n\.runs > \.jump-latest \{([^}]*)\}/.exec(canvasCss())?.[1] ?? "";
+  it("keeps the chat's way to its latest clear of a card: on a line of its own, and not over the words", () => {
+    const jump = /\n\.jump-latest \{([^}]*)\}/.exec(canvasCss())?.[1] ?? "";
+    expect(jump).toContain("flex: none");
     expect(jump).toContain("justify-content: flex-start");
+    expect(jump).not.toContain("position:");
   });
 });

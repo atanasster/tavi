@@ -622,6 +622,9 @@ export const settings = {
   "settings.hardware.saysOf": "What {name} says it is",
   "settings.hardware.itself": "the device",
   "settings.hardware.unreadable": "This Tavi cannot read what it says it is, so it cannot be approved.",
+  "settings.hardware.unread":
+    "This Tavi cannot read what {name} says it is: its program and this Tavi are of different releases. Nothing that it does is used until its program, or Tavi, is updated.",
+  "settings.hardware.unreadShort": "Needs an update",
   "settings.hardware.state.pending": "Waits for you",
   "settings.hardware.state.changed": "Changed, waits for you",
   "settings.hardware.state.approved": "Approved",

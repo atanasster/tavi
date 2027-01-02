@@ -193,6 +193,26 @@ div.chat-notice-summary {
   font-size: var(--text-md);
 }
 
+/* A head's name in a list opens its thing, as a device's row there does: the press is taken by what lies over the
+   name, which stays the words that it is. */
+.home-card-name:has(> .home-card-open) {
+  position: relative;
+}
+
+.home-card-open {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* The way on at a row's end: the chevron of every row that opens something. */
+.thing-open > .icon {
+  color: hsl(var(--muted-foreground));
+  transform: rotate(-90deg);
+}
+
 /* In a list the state says more than in a chat, what the thing draws and how many it is: it wraps before the switch
    leaves the row. */
 .home-card-listed .home-card-how {
@@ -302,6 +322,14 @@ div.chat-notice-summary {
   padding: var(--space-1) 0;
 }
 
+/*
+ * A press writes a line under its row, and may take one from under another (a colour puts the white out of use): the
+ * place of one line is kept under every row that is set, so that no control moves from under a finger.
+ */
+.home-card-rows > .setting-row:has(> .setting-control) {
+  grid-template-rows: auto minmax(1lh, auto);
+}
+
 /* A row's words are laid in the card's columns: its name first, and what is said of it under the whole row. */
 .home-card-rows .setting-words {
   display: contents;
@@ -316,14 +344,6 @@ div.chat-notice-summary {
 
 .home-card-rows :is(.setting-help, .setting-error, .setting-details) {
   grid-column: 1 / -1;
-/*
- * A press writes a line under its row, and may take one from under another (a colour puts the white out of use): the
- * place of one line is kept under every row that is set, so that no control moves from under a finger.
- */
-.home-card-rows > .setting-row:has(> .setting-control) {
-  grid-template-rows: auto minmax(1lh, auto);
-}
-
   font-size: var(--text-sm);
 }
 

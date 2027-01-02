@@ -622,6 +622,9 @@ export const settings = {
   "settings.hardware.saysOf": "Какво казва за себе си {name}",
   "settings.hardware.itself": "устройството",
   "settings.hardware.unreadable": "Това Tavi не може да прочете какво казва то за себе си, затова не можеш да го одобриш.",
+  "settings.hardware.unread":
+    "Това Tavi не може да прочете какво казва {name} за себе си: програмата му и това Tavi са от различни издания. Нищо от това, което прави, не се ползва, докато не се обнови програмата му или Tavi.",
+  "settings.hardware.unreadShort": "Иска обновяване",
   "settings.hardware.state.pending": "Чака теб",
   "settings.hardware.state.changed": "Променено, чака теб",
   "settings.hardware.state.approved": "Одобрено",

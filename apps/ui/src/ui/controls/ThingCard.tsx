@@ -39,6 +39,8 @@ export interface CardRow {
   readonly day?: ShownDay | undefined;
   /** Why they are not drawn, where they could not be read. */
   readonly dayError?: string | undefined;
+  /** They were asked for and are not answered yet: how it is now is not held back for them. */
+  readonly isDayOut?: boolean | undefined;
   /** What a press here did, for as long as that is how it is. */
   readonly did?: string | undefined;
 }
@@ -50,6 +52,8 @@ export interface CardRead {
   /** It could not be read since: what stands in the card is how things were. */
   readonly isUnread: boolean;
   readonly again: () => void;
+  /** It stands under words that were said before something else was asked: it says that it is the later of the two. */
+  readonly isLater?: boolean;
 }
 
 /**
@@ -78,10 +82,13 @@ function Head({
   isTelling = false,
   linesId,
   end,
+  onOpen,
   children,
 }: {
   readonly id: string;
   readonly title: string;
+  /** Opens all of it, where the head is a row of a list: a press of its name does, as of a device's row there. */
+  readonly onOpen?: (() => void) | undefined;
   readonly room: string | undefined;
   readonly state: string | undefined;
   readonly lines?: readonly Line[];
@@ -100,6 +107,20 @@ function Head({
         <p className="home-card-name" id={id}>
           {title}
           {room === undefined ? null : <span className="home-card-room"> · {room}</span>}
+          {onOpen === undefined ? null : (
+            // Over the name, for a pointer alone: the control is the button at the row's end, which says what it opens.
+            // To a screen reader this one would be a second button, called as the row's switch is, so the name stays
+            // words and this is kept from it. It takes no focus either, which a window that closes gives back to where
+            // it was.
+            <Button
+              variant="link"
+              className="home-card-open"
+              tabIndex={-1}
+              aria-hidden="true"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={onOpen}
+            />
+          )}
         </p>
         {/* Together at the far end, on the name's line however long the name is. */}
         <span className="home-card-how">
@@ -139,6 +160,7 @@ function SwitchedHead({
   readonly room: string | undefined;
   readonly state: string | undefined;
   readonly end?: ReactNode;
+  readonly onOpen?: (() => void) | undefined;
   readonly row: CardRow;
   /** What the switch is called, with whose it is. */
   readonly name: string;
@@ -226,8 +248,11 @@ export function ThingHead({
   switchName,
   showsRoom = true,
   also,
+  onOpen,
   children,
 }: {
+  /** Opens all of it from a list, at a press of its name. */
+  readonly onOpen?: (() => void) | undefined;
   /** The id of its name, which names whatever holds it. */
   readonly id: string;
   readonly entry: LookedEntry;
@@ -261,7 +286,7 @@ export function ThingHead({
     const words = [...(said === undefined ? [] : [headWords(locale, said)]), ...[much, also].filter((one) => one !== undefined)];
     return words.length === 0 ? undefined : words.join(" · ");
   };
-  const head = { id, title, room: showsRoom && entry.name !== undefined ? entry.room : undefined, state: stateOf(), end: children };
+  const head = { id, title, room: showsRoom && entry.name !== undefined ? entry.room : undefined, state: stateOf(), end: children, onOpen };
   if (lead !== undefined && isPressed)
     return (
       <SwitchedHead
@@ -317,6 +342,7 @@ export function ThingCard({
       {row.dayError === undefined ? null : (
         <p className="day-unread meta-base">{translateCore("control.day.unread", { why: row.dayError })}</p>
       )}
+      {row.isDayOut === true ? <p className="day-unread meta-base">{translateCore("control.day.reading")}</p> : null}
     </>
   );
 
@@ -340,14 +366,14 @@ export function ThingCard({
       translateCore("control.card.lastKnown", { time: clockWords(timeZone, heardAt) })
     )
   ) : read.at === undefined ? null : (
-    translateCore("control.card.now", { time: clockWords(timeZone, read.at) })
+    translateCore(read.isLater === true ? "control.card.nowLater" : "control.card.now", { time: clockWords(timeZone, read.at) })
   );
 
   const classes = ["home-card", ...(isOut ? ["home-card-out"] : []), ...(read.isUnread ? ["home-card-unread"] : [])].join(" ");
   return (
     <div className={classes} role="group" aria-labelledby={id}>
       <ThingHead id={id} entry={entry} title={title} rows={rows} set={set} />
-      {body.length === 0 && lead?.day === undefined && lead?.dayError === undefined ? null : (
+      {body.length === 0 && lead?.day === undefined && lead?.dayError === undefined && lead?.isDayOut !== true ? null : (
         <div className="home-card-rows">
           {/* The main switch stands in the head; its last day, where the answer told of it, is the first thing under it. */}
           {lead === undefined ? null : dayOf(lead)}

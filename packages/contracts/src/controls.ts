@@ -311,7 +311,12 @@ export function controlTitle(core: CanvasCoreT, locale: Locale, view: ControlVie
   if (isStateKind(view.of)) return core(`control.is.${view.of}`);
   if (view.of !== undefined) return readingTitle(locale, view.of, view.title);
   if (view.title !== undefined) return view.title;
-  const words = view.ref.name.replaceAll("_", " ");
+  return nameAsWords(view.ref.name);
+}
+
+/** A name that a program gave, as words where nobody wrote any for it: `new_network` is "New network". */
+export function nameAsWords(name: string): string {
+  const words = name.replaceAll("_", " ");
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 

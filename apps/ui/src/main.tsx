@@ -15,6 +15,8 @@ import type { RememberedTask, TaskMemory } from "./features/chat/store/types.js"
 import type { PageNavigation } from "./features/shell/route.js";
 import { MAIN_ADMIN } from "./features/shell/Workspace.js";
 import { ConnectingShell } from "./features/startup/ConnectingShell.js";
+import { loadSummary } from "./features/center/api.js";
+import { takeUpLanguage } from "./features/startup/language.js";
 import { accountsAt } from "./features/startup/accounts.js";
 import { forgetPerson, leaveNotice, namesSeen, openedFor, rememberPerson, takeNotice } from "./features/startup/person.js";
 import { SignIn } from "./features/startup/SignIn.js";
@@ -34,6 +36,8 @@ const joinPage = lazyModule(() => import("./features/startup/Join.js").then((mod
 
 /** The canvas acts in workspace `default`, as `tavi chat` does by default; `tavi ui` has no flag for it yet. */
 const WORKSPACE = "default";
+/** How long the first drawing waits for the home to say its language, at most: a slow owner still gets its page. */
+const LANGUAGE_WAIT_MS = 1_000;
 
 /** The tab's own storage, when the browser lets the page have it. */
 const tabStorage = ((): Storage | undefined => {
@@ -99,6 +103,7 @@ if (root !== null) {
           </main>,
         ),
       connecting: (text) => view.render(<ConnectingShell text={text} phone={isPhone()} />),
+      speaks: async (client) => await takeUpLanguage(async () => await loadSummary(client, WORKSPACE), setLocale, LANGUAGE_WAIT_MS),
       accounts: {
         state,
         tab,

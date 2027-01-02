@@ -18,6 +18,7 @@ import { ChosenIcon } from "../chat-icon/ChosenIcon.js";
 import { BLANK_CHAT, isSetUp, type NewChat } from "./new-chat.js";
 import { PrivateChatMark } from "./MemoryMode.js";
 import { usePerson, useTimeZone } from "../shell/Workspace.js";
+import { EarlierTurnContext, hasLaterTurn } from "../transcript/home-shown-context.js";
 import { WorkerNeedCards, workersWait, type WorkerRoundDecide } from "../workers/WorkerNeeds.js";
 import type { UploadAttachment } from "./attachments.js";
 import { Composer } from "./Composer.js";
@@ -585,38 +586,40 @@ export function Canvas({
         {session?.runs.map((run, index, runs) => (
           <Fragment key={run.id}>
             {placedAt(index)}
-            <RunView
-              run={run}
-              timeZone={timeZone}
-              lastingChat={lastingChatOf(run, state)}
-              theirs={theirChatOf(run, state, me)}
-              firstTurn={firstTurnOf(runs, index)}
-              earlierBegins={run.restored === true && runs[index - 1]?.restored !== true}
-              connected={state.connection === "ready"}
-              onLoadArtifacts={onLoadArtifacts}
-              onReview={onReview}
-              onAnswer={onAnswer}
-              onDecide={onDecide}
-              onExpand={onExpand}
-              {...(onCancelQueued === undefined ? {} : { onCancelQueued })}
-              {...(rewindable &&
-              run.prompt !== "" &&
-              run.merged !== true &&
-              run.recordedPrompts === undefined &&
-              (run.run.taskId ?? run.continues) !== undefined
-                ? { onRewind: rewindRun, rewindLater: facts?.rewindLater[index] ?? 0 }
-                : {})}
-              {...(onRepeat === undefined || run.queued === true || run.merged === true ? {} : { onRepeat })}
-              {...(onSteerQueued === undefined || facts?.steerable[index] !== true ? {} : { onSteerQueued })}
-              awaitsDecision={facts?.awaitsDecision[index] === true}
-              sender={senderOf(index)}
-              waitsFor={waiterOf(run)}
-              queuedAfter={run.queued === true && theirTurn !== undefined ? nameOf(theirTurn) : undefined}
-              earlierPlan={facts?.earlierPlan[index]}
-              memoryChip={memoryUsedChip?.(run)}
-              recorded={recorded.steps}
-              unshown={recorded.unshown.get(run.id)}
-            />
+            <EarlierTurnContext.Provider value={hasLaterTurn(runs, index)}>
+              <RunView
+                run={run}
+                timeZone={timeZone}
+                lastingChat={lastingChatOf(run, state)}
+                theirs={theirChatOf(run, state, me)}
+                firstTurn={firstTurnOf(runs, index)}
+                earlierBegins={run.restored === true && runs[index - 1]?.restored !== true}
+                connected={state.connection === "ready"}
+                onLoadArtifacts={onLoadArtifacts}
+                onReview={onReview}
+                onAnswer={onAnswer}
+                onDecide={onDecide}
+                onExpand={onExpand}
+                {...(onCancelQueued === undefined ? {} : { onCancelQueued })}
+                {...(rewindable &&
+                run.prompt !== "" &&
+                run.merged !== true &&
+                run.recordedPrompts === undefined &&
+                (run.run.taskId ?? run.continues) !== undefined
+                  ? { onRewind: rewindRun, rewindLater: facts?.rewindLater[index] ?? 0 }
+                  : {})}
+                {...(onRepeat === undefined || run.queued === true || run.merged === true ? {} : { onRepeat })}
+                {...(onSteerQueued === undefined || facts?.steerable[index] !== true ? {} : { onSteerQueued })}
+                awaitsDecision={facts?.awaitsDecision[index] === true}
+                sender={senderOf(index)}
+                waitsFor={waiterOf(run)}
+                queuedAfter={run.queued === true && theirTurn !== undefined ? nameOf(theirTurn) : undefined}
+                earlierPlan={facts?.earlierPlan[index]}
+                memoryChip={memoryUsedChip?.(run)}
+                recorded={recorded.steps}
+                unshown={recorded.unshown.get(run.id)}
+              />
+            </EarlierTurnContext.Provider>
             {workerCards?.(run)}
             {skillOffer?.(run, index, runs)}
             {index === 0 && run.run.status === "completed" ? firstAnswer : null}
@@ -651,21 +654,22 @@ export function Canvas({
             lastingChat={latest !== undefined && lastingChatOf(latest, state)}
           />
         ) : null}
-        {behind ? (
-          <p className="jump-latest">
-            <Button
-              size="sm"
-              onClick={(event) => {
-                jump();
-                // The button goes with the jump: from the keyboard (no pointer, `detail` 0), focus goes on to the box.
-                if (event.detail === 0) scroller.current?.parentElement?.querySelector<HTMLElement>(".composer-box textarea")?.focus();
-              }}
-            >
-              {t("chat.jumpLatest")}
-            </Button>
-          </p>
-        ) : null}
       </div>
+      {/* Under the words and not over them: wherever it stood there, it covered a card's foot or its switches. */}
+      {behind ? (
+        <p className="jump-latest">
+          <Button
+            size="sm"
+            onClick={(event) => {
+              jump();
+              // The button goes with the jump: from the keyboard (no pointer, `detail` 0), focus goes on to the box.
+              if (event.detail === 0) scroller.current?.parentElement?.querySelector<HTMLElement>(".composer-box textarea")?.focus();
+            }}
+          >
+            {t("chat.jumpLatest")}
+          </Button>
+        </p>
+      ) : null}
       <StatusNote note={modelNotice} className="notice model-notice" />
       <StatusNote note={state.unsent === undefined ? undefined : spoken(state.unsent.message, t)} className="failure unsent-note" />
       {/* A plugin's slash command answered: its text, for the person, never the model. */}

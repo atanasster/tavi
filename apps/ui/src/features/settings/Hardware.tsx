@@ -36,7 +36,7 @@ import { AskingUnits } from "./AskingUnits.js";
 import { BoardCode } from "./BoardCode.js";
 import { DevicePage, type DeviceDeeds } from "./DevicePage.js";
 import { FindUnits } from "./FindUnits.js";
-import { awaySinceWords, lastHeard, mainReadings, presenceOf } from "./hardware-now.js";
+import { awaySinceWords, isApprovable, isUnread, lastHeard, mainReadings, presenceOf } from "./hardware-now.js";
 import { HomeReadings } from "./HomeReadings.js";
 import { HomeThings } from "./HomeThings.js";
 import { useProven } from "./household-api.js";
@@ -571,7 +571,17 @@ function DeviceLink({ device, onOpen }: { readonly device: ServedDeviceInfo; rea
       to={["hardware", id]}
       label={name}
       {...(help === "" ? {} : { help })}
-      value={waits(device) ? <span className="badge badge-warning">{t("settings.hardware.waits")}</span> : t(`settings.hardware.${how}`)}
+      value={
+        isApprovable(device) ? (
+          <span className="badge badge-warning">{t("settings.hardware.waits")}</span>
+        ) : isUnread(device) ? (
+          // "Away" alone would say that it is switched off: it is there, and this Tavi cannot read it. Nor does it wait
+          // for its person, who can approve nothing of it until it is updated.
+          <span className="badge badge-warning">{t("settings.hardware.unreadShort")}</span>
+        ) : (
+          t(`settings.hardware.${how}`)
+        )
+      }
       onOpen={onOpen}
     />
   );

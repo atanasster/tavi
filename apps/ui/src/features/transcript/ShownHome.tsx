@@ -8,7 +8,7 @@ import { ThingCard, type CardRow } from "../../ui/controls/ThingCard.js";
 import { AppLink } from "../shell/AppLink.js";
 import { settingsPath } from "../shell/route.js";
 import { useTimeZone } from "../shell/Workspace.js";
-import { HomeShownContext, MakeHomeShownContext, OpenHomePageContext } from "./home-shown-context.js";
+import { EarlierTurnContext, HomeShownContext, MakeHomeShownContext, OpenHomePageContext } from "./home-shown-context.js";
 import { createHomeShown, type HomeShown } from "./home-shown.js";
 
 /**
@@ -36,6 +36,7 @@ export function ShownHome(props: ShownHomeProps) {
 
 function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly home: HomeShown }) {
   const openHomePage = useContext(OpenHomePageContext);
+  const isLater = useContext(EarlierTurnContext);
   const timeZone = useTimeZone();
   const [inView, frame] = useInView<HTMLElement>();
   const asked = shows.map(({ ref, day }) => `${refKey(ref)}${day === true ? "\tday" : ""}`).join("\n");
@@ -44,7 +45,7 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const followed = useMemo(() => shows, [asked]);
   useEffect(() => (inView ? home.watch(followed) : undefined), [home, inView, followed]);
-  const { seen, at, did, error, dayError, zone } = useSyncExternalStore(home.subscribe, home.now);
+  const { seen, at, did, error, dayError, dayOut, zone } = useSyncExternalStore(home.subscribe, home.now);
 
   const things: { readonly entry: LookedEntry; readonly rows: CardRow[] }[] = [];
   // Things, not controls: a lamp that was taken out is one, however many of its controls were shown.
@@ -67,16 +68,19 @@ function HomeCard({ shows, more = false, home }: ShownHomeProps & { readonly hom
     const thing = things.find((it) => it.entry.id === entry.id) ?? { entry, rows: [] };
     if (thing.rows.length === 0) things.push(thing);
     const told = hasDay === true ? day : undefined;
+    const isDayOut = hasDay === true && told === undefined && dayOut?.has(key) === true;
     thing.rows.push({
       key,
       view,
       now,
       day: told,
-      dayError: hasDay === true && told === undefined ? dayError : undefined,
+      // Why a reading before this one failed is not said of a day that is asked for the first time.
+      dayError: hasDay === true && told === undefined && !isDayOut ? dayError : undefined,
+      isDayOut,
       did: did.get(key),
     });
   }
-  const read = { at, isUnread: error !== undefined, again: home.again };
+  const read = { at, isUnread: error !== undefined, again: home.again, isLater };
   const way = (
     <AppLink className="home-card-way" href={settingsPath("hardware")} onFollow={openHomePage}>
       {translateCore("control.card.all")}

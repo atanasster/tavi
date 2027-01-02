@@ -1,6 +1,7 @@
 import { HOME_CHART_STEPS, type CapabilityRef, type CatalogueDays, type CataloguePayload, type Shown } from "@tavi/contracts";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { hasLaterTurn } from "../../../src/features/transcript/home-shown-context.js";
 import { createHomeShown } from "../../../src/features/transcript/home-shown.js";
 import type { Outcome } from "../../../src/lib/ipc.js";
 import { thing, thingsOwner } from "../../support/things.js";
@@ -28,12 +29,16 @@ function reader(given: Parameters<typeof thingsOwner>[0] = {}) {
   let held: Promise<void> | undefined;
   let days: CatalogueDays | undefined;
   let noDays = false;
+  let heldDays: Promise<void> | undefined;
   const home = createHomeShown(async <T>(payload: CataloguePayload): Promise<Outcome<T>> => {
     asked.push(payload);
     if (refusal !== undefined) return { ok: false, message: refusal };
     if (payload.action === "day" && noDays) return { ok: false, message: "what the home remembers could not be read" };
     // The home that is played remembers nothing: what a test says is remembered is answered here.
-    if (payload.action === "day" && days !== undefined) return { ok: true, value: days as T };
+    if (payload.action === "day" && days !== undefined) {
+      await heldDays;
+      return { ok: true, value: days as T };
+    }
     const said = (await client.request("catalogue", payload)) as { ok: boolean; result?: unknown; error?: { message: string } };
     // What is held was answered when it was asked, and comes late: as the home was then.
     if (payload.action === "read") await held;
@@ -62,6 +67,17 @@ function reader(given: Parameters<typeof thingsOwner>[0] = {}) {
     refuse: (why: string | undefined) => void (refusal = why),
     remember: (kept: CatalogueDays) => void (days = kept),
     refuseDays: (refuses: boolean) => void (noDays = refuses),
+    /** Keeps the answers about days from now on until what it returns is called: the home takes its time over them. */
+    holdDays: (): (() => void) => {
+      let release = (): void => undefined;
+      heldDays = new Promise<void>((done) => {
+        release = done;
+      });
+      return () => {
+        heldDays = undefined;
+        release();
+      };
+    },
     actions: () => asked.map(({ action }) => action),
   };
 }
@@ -343,4 +359,87 @@ it("shows how things are where their day could not be read, says why, and asks f
   expect(actions().filter((action) => action === "day")).toHaveLength(2);
   // Read after all, nothing is said to be wrong any more.
   expect(home.now().dayError).toBeUndefined();
+});
+
+const KEY = (one: CapabilityRef): string => JSON.stringify([one.entry, one.sort, one.part ?? null, one.name]);
+const DAY_STEPS = Array.from({ length: HOME_CHART_STEPS }, (_, at) => (at === 3 ? ([20, 21, 22] as [number, number, number]) : null));
+
+it("says how things are before the days have come, which of them are out, and then the days", async () => {
+  const { home, holdDays, pass, remember, seenOf } = reader();
+  remember({ from: 600_000, stepMs: 600_000, days: [{ steps: DAY_STEPS }] });
+  const release = holdDays();
+  home.watch([{ ref: LAMP, day: true }, { ref: OTHER }]);
+  await pass(0);
+  expect(seenOf(OTHER)?.now?.value).toBe(false);
+  expect(seenOf(LAMP)?.day).toBeUndefined();
+  expect([...(home.now().dayOut ?? [])]).toEqual([KEY(LAMP)]);
+  release();
+  await pass(0);
+  expect(seenOf(LAMP)?.day?.steps[3]).toEqual([20, 21, 22]);
+  expect(home.now().dayOut).toBeUndefined();
+});
+
+it("keeps the day of a card that comes back into view while it is read anew", async () => {
+  const { home, holdDays, pass, remember, seenOf } = reader();
+  remember({ from: 600_000, stepMs: 600_000, days: [{ steps: DAY_STEPS }] });
+  // Two cards that are never in view together: each reading of days is of one of them alone.
+  const leave = home.watch([{ ref: OTHER, day: true }]);
+  await pass(0);
+  leave();
+  const leaveLamp = home.watch([{ ref: LAMP, day: true }]);
+  await pass(0);
+  leaveLamp();
+  const release = holdDays();
+  home.watch([{ ref: OTHER, day: true }]);
+  await pass(0);
+  // Its chart stands as it was until the day that is asked for anew has come.
+  expect(seenOf(OTHER)?.day?.steps[3]).toEqual([20, 21, 22]);
+  release();
+  await pass(0);
+  expect(seenOf(OTHER)?.day?.steps[3]).toEqual([20, 21, 22]);
+  expect(home.now().dayOut).toBeUndefined();
+});
+
+it("says of no day that the home does not remember that it is read while another card's is", async () => {
+  const { home, holdDays, pass, remember, seenOf } = reader();
+  // Of the first that is asked for a day is remembered, and of the second none.
+  remember({ from: 600_000, stepMs: 600_000, days: [{ steps: DAY_STEPS }] });
+  home.watch([
+    { ref: LAMP, day: true },
+    { ref: LEVEL, day: true },
+  ]);
+  await pass(0);
+  expect(seenOf(LEVEL)?.day).toBeUndefined();
+  const release = holdDays();
+  home.watch([{ ref: OTHER, day: true }]);
+  await pass(0);
+  expect([...(home.now().dayOut ?? [])]).toEqual([KEY(OTHER)]);
+  release();
+  await pass(0);
+  expect(home.now().dayOut).toBeUndefined();
+});
+
+it("draws the day that came while a press was answered, and asks for it once", async () => {
+  const { home, actions, holdDays, pass, remember, seenOf } = reader();
+  remember({ from: 600_000, stepMs: 600_000, days: [{ steps: DAY_STEPS }] });
+  const release = holdDays();
+  home.watch([{ ref: LAMP, day: true }]);
+  await pass(0);
+  expect([...(home.now().dayOut ?? [])]).toEqual([KEY(LAMP)]);
+  await home.set(LAMP, true);
+  release();
+  await pass(0);
+  expect(seenOf(LAMP)?.now?.value).toBe(true);
+  expect(seenOf(LAMP)?.day?.steps[3]).toEqual([20, 21, 22]);
+  expect(home.now().dayOut).toBeUndefined();
+  expect(actions().filter((action) => action === "day")).toHaveLength(1);
+});
+
+it("counts as a later turn one that began, and not a prompt that still waits its turn", () => {
+  const began: { readonly queued?: boolean } = {};
+  const waits = { queued: true };
+  expect([hasLaterTurn([began], 0), hasLaterTurn([began, began], 0), hasLaterTurn([began, began], 1)]).toEqual([false, true, false]);
+  // Typed while the answer above is still being written: nothing was asked of the home since.
+  expect(hasLaterTurn([began, waits], 0)).toBe(false);
+  expect(hasLaterTurn([began, waits, began], 0)).toBe(true);
 });

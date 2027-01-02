@@ -1,7 +1,8 @@
 import type { ClientState, TaviClient } from "@tavi/client/browser";
 import { TaviError } from "@tavi/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { takeUpLanguage } from "../../../src/features/startup/language.js";
 import { SESSION_SECRET_KEY, startPage, watchForNewLink, type PageHost, type PageStorage } from "../../../src/features/startup/start.js";
 
 /** The page's start: scrub, exchange, connect, render — in that order. */
@@ -32,6 +33,49 @@ describe("startPage", () => {
     const { page, steps } = host();
     await startPage(page);
     expect(steps).toEqual(["scrub", "exchange", "message Connecting to the owner…", "connect s3cret", "render"]);
+  });
+
+  it("takes up the home's language once it is connected, and draws nothing of the canvas before", async () => {
+    let said: (() => void) | undefined;
+    const { page, steps } = host({
+      speaks: async (spoken) => {
+        steps.push(spoken === undefined ? "asks nobody" : "asks its language");
+        await new Promise<void>((resolve) => {
+          said = resolve;
+        });
+        steps.push("speaks it");
+      },
+    });
+    const started = startPage(page);
+    await vi.waitFor(() => expect(said).toBeDefined());
+    expect(steps.at(-1)).toBe("asks its language");
+    said?.();
+    await started;
+    expect(steps.slice(-3)).toEqual(["asks its language", "speaks it", "render"]);
+  });
+
+  it("speaks the language that the home says, waits for it only so long, and keeps its own where the home does not say", async () => {
+    const spoken: string[] = [];
+    const speak = async (locale: string) => void spoken.push(locale);
+    await takeUpLanguage(async () => ({ ok: true, value: { locale: "bg" } }), speak, 1_000);
+    expect(spoken).toEqual(["bg"]);
+    // A home with no language set, and one that refuses: the page stays in the language that it has.
+    await takeUpLanguage(async () => ({ ok: true, value: {} }), speak, 1_000);
+    await takeUpLanguage(async () => ({ ok: false, message: "not yours to read" }), speak, 1_000);
+    expect(spoken).toEqual(["bg"]);
+    // One that does not answer is given up on, and the page is drawn.
+    vi.useFakeTimers();
+    try {
+      let isDrawn = false;
+      const waited = takeUpLanguage(async () => await new Promise<never>(() => undefined), speak, 1_000).then(() => (isDrawn = true));
+      await vi.advanceTimersByTimeAsync(999);
+      expect(isDrawn).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await waited;
+      expect(spoken).toEqual(["bg"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says it is connecting inside the app's frame when the page draws one, and stops on a bare line otherwise (UI-30)", async () => {

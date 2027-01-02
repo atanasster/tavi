@@ -1,5 +1,6 @@
 import {
   controlNote,
+  nameAsWords,
   settingNow,
   settingCannot,
   settingView,
@@ -16,9 +17,12 @@ import type { ChangeSetting } from "./use-device-settings.js";
 
 type Translate = ReturnType<typeof useT>;
 
-/** What a setting is called: by its maker, but for the one that Tavi knows of itself. */
+/**
+ * What a setting is called: by its maker, but for the one that Tavi knows of itself. One that its maker gave no title is
+ * its program's own name as words, as a card of the home says it, and not `new_network`.
+ */
 export const nameOf = (t: Translate, { id, title, board }: ShownDeviceSetting): string => {
-  const name = title ?? (id === "volume" ? t("settings.device.volume") : id);
+  const name = title ?? (id === "volume" ? t("settings.device.volume") : nameAsWords(id));
   return board === null ? name : t("settings.device.ofBoard", { name, board });
 };
 

@@ -494,6 +494,7 @@ export function ActionRow({
   state,
   deeds,
   more = [],
+  end,
   busy = false,
   error,
   details,
@@ -503,6 +504,8 @@ export function ActionRow({
   Marked & {
     /** How it is now, before its buttons. */
     readonly state?: ReactNode;
+    /** What stands last in it, after its buttons: the one way on from a row that has nothing else behind More. */
+    readonly end?: ReactNode;
     readonly deeds: readonly [] | readonly [RowDeed] | readonly [RowDeed, RowDeed];
     readonly more?: readonly MenuItem[];
     readonly busy?: boolean;
@@ -535,6 +538,7 @@ export function ActionRow({
               <Icon name="ellipsis" />
             </Menu>
           )}
+          {end}
         </span>
       )}
     </Row>

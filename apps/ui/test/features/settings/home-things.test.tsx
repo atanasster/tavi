@@ -653,8 +653,7 @@ describe("the rooms, with their switches", () => {
   });
 
   const openOne = async (one: Page, name: string) => {
-    await clickSettled(one.view.querySelector(`button[aria-label="More for ${name}"]`));
-    await one.press(`Open ${name}`);
+    await clickSettled(one.view.querySelector(`button[aria-label="Open ${name}"]`));
     await vi.waitFor(async () => {
       await settle();
       expect(one.view.querySelector("dialog")).not.toBeNull();
@@ -671,19 +670,38 @@ describe("the rooms, with their switches", () => {
       how: [...(card.querySelector(".home-card-how")?.children ?? [])]
         // What is said of a switch for a reader of the screen alone is not drawn.
         .filter((part) => !part.classList.contains("visually-hidden"))
-        .map((part) => part.getAttribute("role") ?? (part.querySelector('[aria-haspopup="menu"]') === null ? "words" : "menu")),
+        .map((part) => {
+          const opens = part.matches('[aria-haspopup="dialog"]') ? part : part.querySelector('[aria-haspopup="dialog"]');
+          // One press and no menu: it says what it opens.
+          return part.getAttribute("role") ?? (opens === null ? "words" : opens.getAttribute("aria-label"));
+        }),
     }));
     expect(heads).toEqual([
-      { name: "Kettle", state: "On · 1,235\u00a0W", named: "Kettle", how: ["words", "switch", "menu"] },
-      { name: "Porch", state: "Cannot be reached", named: "Porch", how: ["words", "switch", "menu"] },
-      { name: "Sofa lamp", state: "On · 60%", named: "Sofa lamp", how: ["words", "switch", "menu"] },
-      { name: "Shelf", state: "Off", named: "Shelf", how: ["words", "switch", "menu"] },
+      { name: "Kettle", state: "On · 1,235\u00a0W", named: "Kettle", how: ["words", "switch", "Open Kettle"] },
+      { name: "Porch", state: "Cannot be reached", named: "Porch", how: ["words", "switch", "Open Porch"] },
+      { name: "Sofa lamp", state: "On · 60%", named: "Sofa lamp", how: ["words", "switch", "Open Sofa lamp"] },
+      { name: "Shelf", state: "Off", named: "Shelf", how: ["words", "switch", "Open Shelf"] },
     ]);
+    expect(one.view.querySelector('[aria-haspopup="menu"]')).toBeNull();
+    // A press of its name opens it too, as of a device's row: for a pointer, so the keyboard stops at the row's end alone.
+    const name = one.view.querySelector<HTMLButtonElement>(".home-card-listed .home-card-open");
+    expect(name?.closest(".home-card-name")?.textContent).toBe("Kettle");
+    // A screen reader is given the name as words, and one way to open it: this one is kept from it.
+    expect([name?.tabIndex, name?.getAttribute("aria-hidden")]).toEqual([-1, "true"]);
+    await clickSettled(name);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(one.dialog().querySelector(".home-card-name")?.textContent).toContain("Kettle");
+    });
+    await clickSettled(one.dialog().querySelector('button[aria-label="Close dialog"]'));
     // A press says under the head what it did, as it does on a card.
     await clickSettled(one.switchOf("Shelf"));
     const shelf = one.switchOf("Shelf");
     expect(document.getElementById(shelf?.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(/^Switched on here, \d\d:\d\d$/);
     await openOne(one, "Sofa lamp");
+    // The window is called by what it is: the card's head right under says its name, once.
+    expect(one.title()).toBe("Light");
+    expect(one.dialog().textContent?.split("Sofa lamp")).toHaveLength(2);
     const card = one.dialog().querySelector(".home-card");
     expect(card?.classList.contains("home-card-listed")).toBe(false);
     // The same head, with its room, and under it the rows of what else it is set to, and when it was read.
@@ -874,12 +892,13 @@ describe("what the home draws", () => {
       things: [thing("m", { kind: "meter", name: "Main", room: "Hall", has: [{ part: "", trait: "power", value: 800 }] })],
       power: { places: [], rooms: [], things: [{ id: "m", name: "Main", watts: 800, days: [], isLearning: true }] },
     });
-    await clickSettled(one.view.querySelector('button[aria-label="More for Main"]'));
-    await one.press("Open Main");
+    await clickSettled(one.view.querySelector('button[aria-label="Open Main"]'));
     await vi.waitFor(async () => {
       await settle();
       expect(one.view.querySelector("dialog")?.textContent).toContain("Still learning what it uses");
     });
+    // It has no card whose head would say its name: the window is called by that, and not by "Meter" alone.
+    expect(one.title()).toBe("Main");
     await pick(one.dialog().querySelector(".select-trigger"), "month");
     expect(one.state.asked.at(-1)).toEqual({ action: "change", id: "m", remember: "month" });
     await clickSettled(one.switchOf("It measures the whole home"));
@@ -909,8 +928,7 @@ describe("what the home draws", () => {
         ],
       },
     });
-    await clickSettled(one.view.querySelector('button[aria-label="More for Rack"]'));
-    await one.press("Open Rack");
+    await clickSettled(one.view.querySelector('button[aria-label="Open Rack"]'));
     await vi.waitFor(async () => {
       await settle();
       expect(one.dialog().textContent).toContain("in seven days · without 1 that is not remembered");

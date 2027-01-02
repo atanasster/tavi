@@ -223,6 +223,21 @@ export const awaySinceWords = (
   { awaySince }: { readonly awaySince?: string | undefined } = {},
 ): string | undefined => (awaySince === undefined ? undefined : t("settings.hardware.awaySince", { when: when(awaySince, timeZone) }));
 
+/**
+ * Whether this Tavi cannot read what a board of the device says it is: its program and this Tavi are of different
+ * releases, and until one of them is updated nothing that the board does is used.
+ */
+export const isUnread = ({ manifests }: Pick<ServedDeviceInfo, "manifests">): boolean =>
+  manifests.some(({ declares }) => declares === undefined);
+
+/** Whether a board of the device waits for a yes that can be given: one that cannot be read cannot be approved. */
+export const isApprovable = ({ manifests }: Pick<ServedDeviceInfo, "manifests">): boolean =>
+  manifests.some(({ state, declares }) => state !== "approved" && declares !== undefined);
+
+/** Whether a review on the device's page says already that a board of it cannot be read. */
+export const isUnreadInReview = ({ manifests }: Pick<ServedDeviceInfo, "manifests">): boolean =>
+  manifests.some(({ state, declares }) => state !== "approved" && declares === undefined);
+
 /** Whether a device is connected now; `new` while nothing of it ever was. */
 export function presenceOf(device: ServedDeviceInfo): "online" | "away" | "new" {
   if (device.connected) return "online";

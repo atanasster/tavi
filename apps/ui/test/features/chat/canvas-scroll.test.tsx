@@ -83,6 +83,8 @@ describe("the chat follows a card posted into it", () => {
     await rerender(view([earlier, answered]));
     expect(runs.scrollTop).toBe(1000 - TURN_GAP);
     const jump = button(host, "Jump to latest");
+    // Beside what is read, and not in it: nothing of a card is under it.
+    expect(jump?.closest(".runs")).toBeNull();
     await click(jump);
     expect(runs.scrollTop).toBe(3000);
     expect(button(host, "Jump to latest")).toBeUndefined();

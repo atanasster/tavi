@@ -33,7 +33,7 @@ import { Failure, Notice } from "../../ui/Parts.js";
 import { ActionRow, ChoiceRow, SwitchRow, TextRow, ValueRow } from "../../ui/SettingRow.js";
 import { Choices } from "./Choices.js";
 import { usePower } from "./HomePower.js";
-import { ThingCards } from "./ThingCards.js";
+import { hasCards, ThingCards } from "./ThingCards.js";
 import type { HomeControls } from "./use-home-controls.js";
 import { BRINGS_OTHERS, LET_GO_WAIT_MS, takenOut, type AskThings } from "./use-things.js";
 
@@ -218,13 +218,17 @@ export function OneThing({
       </Modal>
     );
   return (
-    <Modal title={title} onClose={onClose}>
+    // What it is, where its card's head right under says its name, so that the name is said once; its name where it has
+    // no card, or two sensors' windows could not be told apart.
+    <Modal title={hasCards(line, controls) ? translateCore(`things.kind.${first.kind}`) : title} onClose={onClose}>
       {/* As a chat draws it: the card is the thing, and the rows under it are what the home keeps of it. */}
       <ThingCards line={line} controls={controls} />
       <div className="setting-rows">
-        <p role="status" className="muted">
-          {[...(first.maker === undefined ? [] : [first.maker]), translateCore(`things.kind.${first.kind}`)].join(" · ")}
-        </p>
+        {first.maker === undefined ? null : (
+          <p role="status" className="muted">
+            {first.maker}
+          </p>
+        )}
         {isAway ? <Notice>{translateCore(`things.state.${all.find(({ state }) => state !== "there")?.state as "away"}`)}</Notice> : null}
         <TextRow label={translateCore("things.flow.name")} setting={name} name="name" maxLength={HOME_NAME_MAX} autoComplete="off" />
         <TextRow

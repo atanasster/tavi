@@ -250,22 +250,17 @@
   margin-inline: auto;
 }
 
-/* Stays at the foot of the scroller while there is more below it, over the words, taking no room of its own. At the
-   start of the column: a card of the home has its names there, and its switches and sliders further along. */
-.runs > .jump-latest {
-  position: sticky;
-  bottom: 0;
+/* A line of its own between the words and the box while there is more below. Over the words it covered whatever
+   stood at the foot of the view: a card's switches at one end, its foot at the other. At the start of the column,
+   where the words begin. */
+.jump-latest {
+  flex: none;
   display: flex;
   justify-content: flex-start;
-  align-items: flex-end;
-  height: 0;
-  margin-block: 0;
-}
-
-.jump-latest button {
-  flex: none;
-  background: hsl(var(--background));
-  box-shadow: var(--shadow-float);
+  width: 100%;
+  max-width: calc(var(--column) + 2 * var(--gutter));
+  margin: var(--space-2) auto 0;
+  padding: 0 var(--gutter);
 }
 
 .empty,

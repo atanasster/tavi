@@ -34,7 +34,7 @@ import { DeviceSettings } from "./DeviceSettings.js";
 import { DeviceTools } from "./DeviceTools.js";
 import { DeviceVoice } from "./DeviceVoice.js";
 import { DeviceWatchGroup, useDeviceWatches } from "./DeviceWatches.js";
-import { awaySinceWords, lastHeard, presenceOf } from "./hardware-now.js";
+import { awaySinceWords, isUnread, isUnreadInReview, lastHeard, presenceOf } from "./hardware-now.js";
 import { ApproveReview, type Approving } from "./HardwareReview.js";
 import { SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import type { AskHardware } from "./units.js";
@@ -86,6 +86,9 @@ export function DevicePage(props: Props) {
       <SettingsUp to={["hardware"]} label={t("settings.hardware.title")} onOpen={onOpen} />
       <PageHead className="settings-head" title={name} description={words} />
       {note}
+      {/* Said where it is looked for: "Away" alone would say that it is switched off, and not what to do. Not a second
+          time over a review that says it. */}
+      {isUnread(device) && !isUnreadInReview(device) ? <Notice>{t("settings.hardware.unread", { name })}</Notice> : null}
       <Main {...props} />
     </>
   ) : (

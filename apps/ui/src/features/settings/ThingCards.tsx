@@ -9,28 +9,40 @@ export const cardRows = (controls: HomeControls, views: readonly ControlView[]):
   views.map((view) => ({ key: refKey(view.ref), view, now: controls.now(view.ref), did: controls.did(view.ref) }));
 
 /**
- * One thing of the list as the card that a chat draws of it: its head with the main switch, a row for each of what else it
- * is set to, and when it was read. Several that the home has no one entry for have each their own. A card is called as
- * the list calls its line, and several of one line say which of them each is, as their switches do in the list.
+ * The cards of one line of the list. One that is set to nothing, as a sensor, has none: all there is to it is what the
+ * home keeps of it. Neither has any while the home has not been looked at.
  */
-export function ThingCards({ line, controls }: { readonly line: ThingLine; readonly controls: HomeControls }) {
+function cardsOf(line: ThingLine, controls: HomeControls) {
   const entries = entriesOfLine(
     controls.entries,
     line.all.map(({ id }) => id),
   );
   const name = titleOfThing(line.first, translateCore);
-  const cards = entries
-    // What a thing only says, as what it draws, stands with what the home keeps of it, under the card.
-    .map((entry, index) => ({
-      entry,
-      title: entries.length > 1 ? `${name} ${String(index + 1)}` : name,
-      rows: cardRows(
-        controls,
-        entry.views.filter(({ ref }) => ref.sort === "set"),
-      ),
-    }))
-    .filter(({ rows }) => rows.length > 0);
-  // One that is set to nothing, as a sensor, has no card: all there is to it is what the home keeps of it.
+  return (
+    entries
+      // What a thing only says, as what it draws, stands with what the home keeps of it, under the card.
+      .map((entry, index) => ({
+        entry,
+        title: entries.length > 1 ? `${name} ${String(index + 1)}` : name,
+        rows: cardRows(
+          controls,
+          entry.views.filter(({ ref }) => ref.sort === "set"),
+        ),
+      }))
+      .filter(({ rows }) => rows.length > 0)
+  );
+}
+
+/** Whether a line of the list is drawn as a card, whose head says its name. */
+export const hasCards = (line: ThingLine, controls: HomeControls): boolean => cardsOf(line, controls).length > 0;
+
+/**
+ * One thing of the list as the card that a chat draws of it: its head with the main switch, a row for each of what else it
+ * is set to, and when it was read. Several that the home has no one entry for have each their own. A card is called as
+ * the list calls its line, and several of one line say which of them each is, as their switches do in the list.
+ */
+export function ThingCards({ line, controls }: { readonly line: ThingLine; readonly controls: HomeControls }) {
+  const cards = cardsOf(line, controls);
   if (cards.length === 0) return null;
   return (
     <div className="thing-cards">
