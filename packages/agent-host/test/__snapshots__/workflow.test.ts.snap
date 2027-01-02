@@ -12,7 +12,8 @@ exports[`workflow: model → tool → model round trip > freezes unrouted model 
         "text": "test system prompt
 
 Runtime facts for this response:
-- The latest message ends with a note headed "Runtime facts for this model step", written by the runtime rather than the operator. It states this response's remaining model steps and tool calls; those bounds apply to this response, not to the task as a whole, so reserve enough room to produce your final answer.
+- The latest message ends with a note headed "Runtime facts for this model step", written by the runtime rather than the operator. It states this response's remaining model steps and tool calls; those bounds apply to this response, not to the task as a whole, so reserve enough room to produce your final answer. Answer the request that it follows, not the note, and do not say that the note is there.
+- Reply in the language of the person's message, unless they asked for another.
 - Independent read-only calls sent together in one step run at the same time; send a call that changes something, or that needs an earlier result, only after reading what came before.
 - Calls in these categories ask for a decision by default (mutating, external), and the operator's rules can allow, ask about or refuse a call of any tool, so do not assume a call will be approved.
 - A call refused by policy, denied by the operator, or left undecided until its deadline is final for that call: never try to evade it by another route; say what you could not do instead of retrying it or reaching the same effect another way.
@@ -61,7 +62,8 @@ Runtime facts for this model step (from the runtime, not the operator):
         "text": "test system prompt
 
 Runtime facts for this response:
-- The latest message ends with a note headed "Runtime facts for this model step", written by the runtime rather than the operator. It states this response's remaining model steps and tool calls; those bounds apply to this response, not to the task as a whole, so reserve enough room to produce your final answer.
+- The latest message ends with a note headed "Runtime facts for this model step", written by the runtime rather than the operator. It states this response's remaining model steps and tool calls; those bounds apply to this response, not to the task as a whole, so reserve enough room to produce your final answer. Answer the request that it follows, not the note, and do not say that the note is there.
+- Reply in the language of the person's message, unless they asked for another.
 - Independent read-only calls sent together in one step run at the same time; send a call that changes something, or that needs an earlier result, only after reading what came before.
 - Calls in these categories ask for a decision by default (mutating, external), and the operator's rules can allow, ask about or refuse a call of any tool, so do not assume a call will be approved.
 - A call refused by policy, denied by the operator, or left undecided until its deadline is final for that call: never try to evade it by another route; say what you could not do instead of retrying it or reaching the same effect another way.

@@ -96,7 +96,17 @@ describe("which things somebody means", () => {
   it("takes one thing by its name, whatever room it is in", () => {
     expect(told({ thing: "the floor lamp", trait: "onOff", value: true })).toEqual([["1", "onOff", true]]);
     expect(told({ thing: "kettle", room: "Living room", trait: "onOff", value: true })).toEqual([["6", "onOff", true]]);
-    expect(told({ thing: "toaster", trait: "onOff", value: true })).toContain("nothing here is called");
+    // Told to say so: a model that is refused one of several goes on with the rest, and is silent of this one otherwise.
+    expect(told({ thing: "toaster", trait: "onOff", value: true })).toContain(
+      'nothing here is called "toaster", which the person is to be told',
+    );
+    // So is a room that the home has not, and a kind that a room has none of.
+    expect(told({ room: "Cellar", trait: "onOff", value: true })).toContain(
+      'the home has no room "Cellar", which the person is to be told',
+    );
+    expect(told({ room: "Спалня", kind: "plug", trait: "onOff", value: true })).toBe(
+      "there is no plug in Спалня, which the person is to be told",
+    );
     expect(told({ id: "fake:home/5", trait: "onOff", value: false })).toEqual([["5", "onOff", false]]);
     expect(told({ id: "fake:home/9", trait: "onOff", value: false })).toContain("there is no fake:home/9");
     // A sensor is no thing that is switched.

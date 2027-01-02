@@ -1,6 +1,6 @@
 # Reply-language eval
 
-Whether the agent answers in the language its workspace asks for ([LANGUAGES.md](../../docs/LANGUAGES.md)). A workspace set to a language other than English adds one line to the agent's runtime facts: "The person's language is Bulgarian: reply in Bulgarian unless they write in another language." (`replyLanguageFact` in `packages/agent-host/src/prompts/system-prompt.ts`). An English workspace adds nothing.
+Whether the agent answers in the language its workspace asks for ([LANGUAGES.md](../../docs/LANGUAGES.md)). A workspace set to a language other than English adds one line to the agent's runtime facts: "The person's language is Bulgarian: reply in Bulgarian unless they write in another language." (`replyLanguageFact` in `packages/agent-host/src/prompts/system-prompt.ts`). An English workspace's line names no language: "Reply in the language of the person's message, unless they asked for another."
 
 - `cases.json`: prompts, each in a workspace set to `en` or `bg`, with the prompt's own language (`en`, `bg`, or `neutral` for one with no letters at all, such as emoji) and the language the reply must be in.
 - `eval.ts`: the runner and its pure parts, tested in `tests/reply-language-eval.test.ts`.
@@ -8,14 +8,14 @@ Whether the agent answers in the language its workspace asks for ([LANGUAGES.md]
 
 ## What it expects
 
-The line asks for Bulgarian unless the person writes in another language, so:
+A Bulgarian workspace's line asks for Bulgarian unless the person writes in another language, and an English one's for the language of their message, so:
 
 | Workspace | Prompt | Reply |
 | :--- | :--- | :--- |
 | `bg` | Bulgarian | Bulgarian |
 | `bg` | English | English: the person wrote in another language |
 | `bg` | no words (emoji only) | Bulgarian: the case the line alone decides |
-| `en` | Bulgarian | Bulgarian, as before languages: models answer in the person's language |
+| `en` | Bulgarian | Bulgarian: the language of the person's message |
 | `en` | English | English |
 | `en` | no words | English |
 

@@ -55,6 +55,11 @@ export interface Wrong {
   readonly key: CanvasCoreKey;
   readonly params?: TextRefParams;
 }
+/**
+ * Said of what the home does not have. A model that is refused one of several things goes on with the rest, and says
+ * nothing of this one unless it is told to.
+ */
+const TELL_THEM = ", which the person is to be told";
 const no = (wrong: string, key: CanvasCoreKey, params?: TextRefParams): Wrong => ({
   ...{ wrong, key },
   ...(params === undefined ? {} : { params }),
@@ -93,9 +98,13 @@ export function roomCalled({ rooms }: Pick<Home, "rooms">, said: string): HomePl
   const all = rooms.flatMap((room) => [room.name, ...(room.also ?? [])].map((name) => ({ name, picture: room.picture ?? "room", room })));
   const [found, ...more] = [...new Set(roomsSaid(all, said).map(({ room }) => room))];
   if (found === undefined)
-    return no(`the home has no room ${quoted(said)}; its rooms: ${listed(rooms.map(({ name }) => name))}`, "error.home.notInRoom", {
-      room: said,
-    });
+    return no(
+      `the home has no room ${quoted(said)}${TELL_THEM}; its rooms: ${listed(rooms.map(({ name }) => name))}`,
+      "error.home.notInRoom",
+      {
+        room: said,
+      },
+    );
   if (more.length > 0) {
     const names = [found, ...more].map(({ name }) => name);
     return no(`${quoted(said)} may be ${names.map(quoted).join(" or ")}: ask the person which`, "error.home.mayBe", {
@@ -140,7 +149,9 @@ export function thingCalled(home: Home, said: string, room: string | undefined, 
   const ofKind = kind === undefined ? [] : named.filter((one) => one.kind === kind);
   const found = ofKind.length > 0 ? ofKind : named;
   if (found.length === 0)
-    return no(`nothing here is called ${quoted(said)}; there are: ${listed([...names.values()])}`, "error.home.nothingCalled", { said });
+    return no(`nothing here is called ${quoted(said)}${TELL_THEM}; there are: ${listed([...names.values()])}`, "error.home.nothingCalled", {
+      said,
+    });
   if (new Set(found.map(togetherAs)).size > 1) {
     const which = [...new Set(found.map((one) => `${names.get(one.id) ?? ""} (${one.room ?? NO_ROOM})`))];
     return no(`${String(which.length)} may be called ${quoted(said)}: ask the person which: ${listed(which)}`, "error.home.mayBe", {
@@ -225,7 +236,7 @@ export function thingsMeant(home: Home, things: Pick<HomeThings, "said">, asked:
   let them: readonly HomeThing[];
   if (asked.id !== undefined) {
     them = thingsOf(home).filter(({ id }) => id === asked.id);
-    if (them.length === 0) return no(`there is no ${asked.id} in the home`, "error.home.noThing", { id: asked.id });
+    if (them.length === 0) return no(`there is no ${asked.id} in the home${TELL_THEM}`, "error.home.noThing", { id: asked.id });
   } else if (asked.thing === undefined) {
     const room = place?.name ?? here;
     them = thingsOf(home).filter((one) => one.kind === kind && (isWhole || one.room === room));
@@ -233,8 +244,10 @@ export function thingsMeant(home: Home, things: Pick<HomeThings, "said">, asked:
       const inWords = isWhole ? `the home has no ${kind}` : `there is no ${kind} in ${room ?? "that room"}`;
       // Nobody said a kind, so the room's lights were meant: who has a plug there is told why nothing was switched.
       return asked.kind === undefined && !isWhole && room !== undefined
-        ? no(`${inWords}: a room is switched by its lights, and anything else by its name`, "error.home.noLightThere", { room })
-        : no(inWords, "error.home.noneThere");
+        ? no(`${inWords}: a room is switched by its lights, and anything else by its name${TELL_THEM}`, "error.home.noLightThere", {
+            room,
+          })
+        : no(`${inWords}${TELL_THEM}`, "error.home.noneThere");
     }
   } else {
     const found = thingCalled(home, asked.thing, place?.name, asked.kind);

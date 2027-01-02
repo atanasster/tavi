@@ -164,6 +164,12 @@ describe("home.things", () => {
     expect(told.rooms.flatMap(({ things }) => things.map(({ name }) => name))).toEqual(["kettle", "lamp", "fan"]);
     // A chat that told of the home before holds how it was then.
     expect(told.note).toContain("read now: what this chat said of the home before may be so no more");
+    // A thing that was renamed since was spoken of as two: once by its new name, once by the one in the chat.
+    expect(told.note).toContain("a thing that it called by another name may be one of these, renamed since");
+    // After a change one read the home once more to check it, and said nothing of what was not done.
+    const sets = at.tools.get(THINGS_SET_TOOL_ID)?.description;
+    expect(sets).toContain("nor read the home again to check what it says was done");
+    expect(sets).toContain("do the rest and tell the person which was not done");
     expect(tool?.description).toContain("call it anew for every question about how the home is now");
     expect(tool?.description).toContain("Call it once for a question about several things, and not once for each: name them all in things");
     expect(tool?.description).toContain("unless its result says that there are more");

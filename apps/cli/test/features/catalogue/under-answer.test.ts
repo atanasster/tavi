@@ -34,14 +34,18 @@ describe("what a model is told stands under its answer", () => {
       "each as it is now. What can be set there has its control. Answer",
     );
     const charted = toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { day: true }) }, true, true)[UNDER_ANSWER_KEY];
-    expect(charted).toContain("each as it is now. The last 24 hours of each reading that the home keeps are drawn there as a chart:");
-    // A model that was told only that something is drawn there said that it cannot draw a chart. The period is named:
-    // what is drawn is the last day, whatever time the answer told of.
-    expect(charted).toContain("say that the last 24 hours are under your answer, and do not say that you cannot draw one. Answer");
+    expect(charted).toContain(
+      "each as it is now. The last 24 hours of each reading that the home keeps, or as much of them as it has kept, are drawn there as a chart,",
+    );
+    // A model that was told only that something is drawn there said that it cannot draw a chart, and one asked for the
+    // last hour that it had none of that. The period is named: what is drawn is the last day, whatever time the answer
+    // told of, and a shorter time is in it.
+    expect(charted).toContain("a shorter time that they asked about, such as the last hour, is in it:");
+    expect(charted).toContain("say that the last 24 hours are under your answer, and never that you cannot draw or give one. Answer");
     // A terminal prints words alone: a person there is not told of a chart that is nowhere.
     const inWords = toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { day: true }) }, true)[UNDER_ANSWER_KEY];
     expect(inWords).toContain("each as it is now. No chart is drawn here: the web page draws a reading's last 24 hours. Answer");
-    expect(inWords).not.toContain("under your answer, and do not say");
+    expect(inWords).not.toContain("are under your answer");
     expect([drawsDayUnderAnswer({ frontEnd: "web" }), drawsDayUnderAnswer({ frontEnd: "ipc" }), drawsDayUnderAnswer({})]).toEqual([
       true,
       false,

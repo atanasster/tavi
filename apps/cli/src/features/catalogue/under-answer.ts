@@ -55,12 +55,13 @@ export function toldUnderAnswer<T extends Marked>(
       : "The person sees these under your answer, each as it is now.";
   const sets = shown.some(({ ref }) => ref.sort === "set") ? " What can be set there has its control." : "";
   // Said as what the model may lean on: told only that something is "drawn there", one wrote that it cannot draw a chart.
-  // The period is named, as what is drawn is the last 24 hours whatever time the answer told of; and where none is
-  // drawn that is said, or a person in a terminal would be told of a chart that is not there.
+  // The period is named, as what is drawn is the last 24 hours whatever time the answer told of, and that a shorter
+  // time is in it: asked for the last hour, one wrote that it had no chart of that. Where none is drawn that is said, or
+  // a person in a terminal would be told of a chart that is not there.
   const days = !shown.some(({ day }) => day === true)
     ? ""
     : drawsDay
-      ? " The last 24 hours of each reading that the home keeps are drawn there as a chart: where they asked for a chart, say that the last 24 hours are under your answer, and do not say that you cannot draw one."
+      ? " The last 24 hours of each reading that the home keeps, or as much of them as it has kept, are drawn there as a chart, and a shorter time that they asked about, such as the last hour, is in it: where they asked for a chart of any time, say that the last 24 hours are under your answer, and never that you cannot draw or give one."
       : " No chart is drawn here: the web page draws a reading's last 24 hours.";
   return {
     ...marked,

@@ -188,7 +188,7 @@ export function registerThingsTools(
     sink: "none",
     version: "1.0.0",
     description:
-      'Switch the lights, plugs and switches of the person\'s home, dim them, or change their colour, and undo that. For "turn the living room lights off", "a bit brighter", "make the lamp red". A room alone means all its lights, told together. The result says which did it and which did not answer: say so in a word, and do not call again for one that did not answer. A device of Tavi\'s own is changed with devices.set.',
+      'Switch the lights, plugs and switches of the person\'s home, dim them, or change their colour, and undo that. For "turn the living room lights off", "a bit brighter", "make the lamp red". A room alone means all its lights, told together. The result says which did it and which did not answer: say so in a word, and do not call again for one that did not answer, nor read the home again to check what it says was done. Where one of several things that were asked for is refused or is not in the home, do the rest and tell the person which was not done. A device of Tavi\'s own is changed with devices.set.',
     effect: "read-only",
     // Asked twice, "brighter" is brighter twice, and of two calls the later is to win.
     annotations: { readOnly: false, idempotent: false },

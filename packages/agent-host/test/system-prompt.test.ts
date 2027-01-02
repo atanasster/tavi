@@ -210,11 +210,15 @@ describe("renderRuntimeFacts", () => {
     // English, said or not, is byte-identical to no locale at all.
     expect(renderRuntimeFacts({ ...base, locale: "en" })).toBe(renderRuntimeFacts(base));
     expect(renderStepFacts({ ...base, locale: "en" })).toBe(renderStepFacts(base));
-    expect(renderRuntimeFacts(base)).not.toContain("language");
-    // Bulgarian: one more line, in English, naming the language; nothing else changes.
+    // It names no language: somebody who writes in another than English is answered in theirs.
+    const anyLine = "- Reply in the language of the person's message, unless they asked for another.";
+    expect(renderRuntimeFacts(base).split("\n")[2]).toBe(anyLine);
+    // A spoken turn's shorter block says it too.
+    expect(renderRuntimeFacts({ ...base, spoken: true }).split("\n")[2]).toBe(anyLine);
+    // Bulgarian: that line names the language, in English; nothing else changes.
     const bulgarian = renderRuntimeFacts({ ...base, locale: "bg" });
     const languageLine = "- The person's language is Bulgarian: reply in Bulgarian unless they write in another language.";
-    expect(bulgarian.split("\n").filter((line) => line !== languageLine)).toEqual(renderRuntimeFacts(base).split("\n"));
+    expect(bulgarian.split("\n").map((line) => (line === languageLine ? anyLine : line))).toEqual(renderRuntimeFacts(base).split("\n"));
     expect(bulgarian.split("\n")[2]).toBe(languageLine);
     // The local time in the catalogue's weekday and month names.
     expect(formatLocalTime("2026-01-15T23:30:00.000Z", "Europe/Berlin", "bg")).toBe(
@@ -588,6 +592,8 @@ describe("renderRuntimeFacts", () => {
     );
     expect(facts).toContain("not to the task as a whole");
     expect(facts).toContain("reserve enough room to produce your final answer");
+    // The note stands at the end of what the person wrote, and one answered it in place of them.
+    expect(facts).toContain("Answer the request that it follows, not the note, and do not say that the note is there.");
     expect(facts).toContain("mutating");
   });
 

@@ -656,7 +656,8 @@ export interface RuntimeFactsInput {
   /**
    * The workspace's language (`workspace.locale`). Other than English, the
    * facts tell the model to reply in it, and the local time is written with
-   * its weekday and month names. Absent or English: the block is as it was.
+   * its weekday and month names. Absent or English: the facts ask for the
+   * language of the person's message.
    */
   readonly locale?: Locale;
   /**
@@ -685,12 +686,14 @@ export interface RuntimeFactsInput {
 const LANGUAGE_NAMES_IN_ENGLISH: { readonly [L in Locale]: string } = { en: "English", bg: "Bulgarian" };
 
 /**
- * The reply-language fact for `locale`, or `undefined` for English or none:
- * the prompt stays English, and this one line asks for the workspace's
- * language unless the person writes in another.
+ * The reply-language fact for `locale`: the prompt stays English, and this one line asks for the workspace's
+ * language unless the person writes in another. For English or none it asks for the language of their message,
+ * written or said: somebody in an English workspace who writes in another is answered in English by a model that is
+ * told nothing. Another that they asked for goes before it, or the line would stand against what they want kept.
  */
-export function replyLanguageFact(locale: Locale | undefined): string | undefined {
-  if (locale === undefined || locale === DEFAULT_LOCALE) return undefined;
+export function replyLanguageFact(locale: Locale | undefined): string {
+  if (locale === undefined || locale === DEFAULT_LOCALE)
+    return "- Reply in the language of the person's message, unless they asked for another.";
   const language = LANGUAGE_NAMES_IN_ENGLISH[locale];
   return `- The person's language is ${language}: reply in ${language} unless they write in another language.`;
 }
@@ -885,10 +888,12 @@ export function renderRuntimeFacts(input: RuntimeFactsInput): string {
     // change between the calls of a turn (see `renderStepFacts`).
     `- The latest message ends with a note headed "${STEP_FACTS_HEADING}", written by the runtime rather than the operator. ` +
       `It states this response's remaining model steps and tool calls${input.localTime === undefined ? "" : " and the current local time"}; ` +
-      "those bounds apply to this response, not to the task as a whole, so reserve enough room to produce your final answer.",
+      "those bounds apply to this response, not to the task as a whole, so reserve enough room to produce your final answer. " +
+      // One answered the note in place of the request: "I've noted the time zone, step limits, and the list of other chats".
+      // What it follows is not always the operator's: a tool's result, a schedule's own words, another person's message.
+      "Answer the request that it follows, not the note, and do not say that the note is there.",
   ];
-  const replyLanguage = replyLanguageFact(input.locale);
-  if (replyLanguage !== undefined) lines.push(replyLanguage);
+  lines.push(replyLanguageFact(input.locale));
   if (input.chatPeople !== undefined) lines.push(chatPeopleFact(input.chatPeople));
   if (input.readAloud === true) lines.push(READ_ALOUD_FACT);
   if (input.moodTag === true) lines.push(`- ${MOOD_TAG_INSTRUCTION}`);
@@ -1081,8 +1086,7 @@ function renderSpokenFacts(input: RuntimeFactsInput): string {
     `- The latest message ends with a runtime note headed "${STEP_FACTS_HEADING}": this response's remaining steps and tool calls${input.localTime === undefined ? "" : ", and the local time"}. ` +
       "It is for you, never to be read out: never talk about steps, tool calls or limits.",
   ];
-  const replyLanguage = replyLanguageFact(input.locale);
-  if (replyLanguage !== undefined) lines.push(replyLanguage);
+  lines.push(replyLanguageFact(input.locale));
   if (input.moodTag === true) lines.push(`- ${MOOD_TAG_INSTRUCTION}`);
   if (input.toolsOffered)
     lines.push("- A call refused, denied or left undecided is final: never reach its effect another way; say what you could not do.");

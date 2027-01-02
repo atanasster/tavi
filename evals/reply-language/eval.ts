@@ -31,8 +31,9 @@ const [
  * The reply-language eval: whether the agent answers in the language the
  * workspace's reply-language fact asks for (I18N-PLAN decision 8). A Bulgarian
  * workspace's runtime facts say "The person's language is Bulgarian: reply in
- * Bulgarian unless they write in another language."; an English workspace has
- * no such line. Each case is one `tavi run --approval deny` of a prompt in a
+ * Bulgarian unless they write in another language."; an English workspace's say
+ * "Reply in the language of the person's message, unless they asked for
+ * another.". Each case is one `tavi run --approval deny` of a prompt in a
  * workspace set to `en` or `bg`, and the answer's language is read from its
  * letters — the share that is Cyrillic — with no judge model.
  *
@@ -44,8 +45,8 @@ const [
  *   in another language;
  * - a Bulgarian workspace, a prompt with no words (emoji only): Bulgarian, the
  *   case the fact alone decides;
- * - an English workspace: no fact, as before languages, so the model answers
- *   in the prompt's language, and in English when the prompt has no words.
+ * - an English workspace: the prompt's language, as its fact asks, and English
+ *   when the prompt has no words.
  *
  * Erasable TypeScript only (with `evals/template.ts`), so
  * `node evals/reply-language/eval.ts` runs it with no build and
@@ -71,8 +72,7 @@ export interface LanguageCase {
 /**
  * The reply language decision 8 asks for: in a non-English workspace, the
  * workspace's language unless the person writes in another one; in English,
- * no fact, so the person's own language as models answer by default, and
- * English when they wrote no words.
+ * the person's own language, and English when they wrote no words.
  */
 export function expectedReply(workspace: ReplyLanguage, prompt: PromptLanguage): ReplyLanguage {
   if (prompt === "neutral") return workspace;

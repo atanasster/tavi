@@ -264,10 +264,12 @@ app is set to Bulgarian. The commands themselves stay `/tavi ask` and
 status and its setup notes follow `ctx.locale`: the owner's default
 workspace's language, read again on each answer.
 
-The agent's own instructions stay in English. When the workspace's language
-isn't English, the facts the agent reads each turn add one line asking it to
-reply in that language unless the person writes in another, and give the local
-time with that language's weekday and month names. The `tavi config` preview of
+The agent's own instructions stay in English. The facts the agent reads each
+turn have one line about the language of its answer: in an English workspace, to
+reply in the language of the person's message unless they asked for another; in any other, to reply in the
+workspace's language unless the person writes in another. In a workspace that is
+not English they also give the local time with that language's weekday and month
+names. The `tavi config` preview of
 the system prompt shows them as the agent reads them. Memory recall understands
 Bulgarian dates ("вчера", "миналата седмица", "преди 3 дни", "през март",
 "от 2020 г.", "тази година"), and automatic memory capture recognises Bulgarian
@@ -470,8 +472,9 @@ first load, apart from the language picker's own "Български".
 Two evals check the agent's language. `evals/reply-language` runs prompts in
 English, in Bulgarian and with no letters at all (emoji only), in workspaces set
 to `en` and `bg`. It checks that each reply is in the language the
-reply-language line asks for: Bulgarian unless the person writes in another
-language. The language is read from the reply's letters, so no judge model is
+reply-language line asks for: in a Bulgarian workspace Bulgarian unless the
+person writes in another language, in an English one the language of their
+message. The language is read from the reply's letters, so no judge model is
 needed. `evals/ideas` has a Bulgarian world of each kind; the rewording there
 must stay in Bulgarian and keep every `[placeholder]` the note leaves open,
 exactly as the catalogue writes it. Both cost model tokens and are run by hand

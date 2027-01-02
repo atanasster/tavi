@@ -36,9 +36,9 @@ describe("the reply-language eval", () => {
   it("expects what the agent's reply-language fact asks for", () => {
     // The fact the expectations are read from: a Bulgarian workspace, unless the person writes in another language.
     expect(replyLanguageFact("bg")).toBe("- The person's language is Bulgarian: reply in Bulgarian unless they write in another language.");
-    // An English workspace has no fact: replies are as before languages.
-    expect(replyLanguageFact("en")).toBeUndefined();
-    expect(replyLanguageFact(undefined)).toBeUndefined();
+    // An English workspace, or one that says no language: whatever the person writes in.
+    expect(replyLanguageFact("en")).toBe("- Reply in the language of the person's message, unless they asked for another.");
+    expect(replyLanguageFact(undefined)).toBe(replyLanguageFact("en"));
     expect(expectedReply("bg", "bg")).toBe("bg");
     expect(expectedReply("bg", "en")).toBe("en");
     expect(expectedReply("bg", "neutral")).toBe("bg");
