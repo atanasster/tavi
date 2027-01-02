@@ -252,7 +252,7 @@ The list limits tools, not memory: your preferences and the memories that match 
 
 **Its mute switch** is its own, and a device muted before a restart is still muted after it.
 
-**The short form of a spoken answer** (a figure, a price and which way it moved, a list) goes to its boards that show one, a few seconds after the answer is written, so perhaps while it is still being said. The model that answered makes it, in one more call. It is not shown once you press a button or ask something else, and one made from something of your own, such as your calendar, is sent marked private: the board holds it back until its button is tapped.
+**The short form of a spoken answer** (a figure, a price and which way it moved, a list) goes to its boards that show one, a few seconds after the answer is written, so perhaps while it is still being said. The model that answered makes it, in one more call. It is not shown once you press a button or ask something else, and one made from something of your own, such as your calendar, is sent marked private: the board holds it back until its button is tapped. What was typed on a board is shortened too, for that board's own screen and no other.
 
 `tavi device remove` closes the device's endpoint at once and forgets which chat was its own. The chat stays, and a turn the device had already started goes on in it: stop it in the app.
 

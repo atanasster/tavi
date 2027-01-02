@@ -621,6 +621,36 @@ describe("words typed on a board", () => {
     expect(sessions[0]?.asked.filter(({ action }) => action === "interrupt")).toHaveLength(1);
   });
 
+  it("are answered in short on the screen they were typed on, and on no other", async () => {
+    const { join, owner, sessions } = door();
+    owner.answers = TURN;
+    owner.brief = async () => ({ brief: { kind: "number", value: "10:10" } });
+    const [desk, shelf] = [join([text, { cap: "brief" }], "hall", "desk"), join([text, { cap: "brief" }], "hall", "shelf")];
+    for (const board of [desk, shelf]) board.welcomed();
+    await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
+    desk.reader.message({ type: "say", id: 1, text: "What time is it?" });
+    await waitFor(() => desk.got.some(({ type }) => type === "said"));
+    sessions[0]?.push({ kind: "task.completed" }, "turn-1");
+    await waitFor(() => desk.got.some(({ type }) => type === "brief"));
+    expect(shelf.got.some(({ type }) => type === "brief")).toBe(false);
+  });
+
+  it("are not shortened for a board that has left, nor for another in its place", async () => {
+    const { join, owner, sessions } = door();
+    owner.answers = TURN;
+    owner.brief = async () => ({ brief: { kind: "number", value: "10:10" } });
+    const [desk, shelf] = [join([text, { cap: "brief" }], "hall", "desk"), join([text, { cap: "brief" }], "hall", "shelf")];
+    for (const board of [desk, shelf]) board.welcomed();
+    await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
+    desk.reader.message({ type: "say", id: 1, text: "What time is it?" });
+    await waitFor(() => desk.got.some(({ type }) => type === "said"));
+    desk.reader.closed();
+    sessions[0]?.push({ kind: "task.completed" }, "turn-1");
+    await delay(5);
+    expect(sessions[0]?.asked.some(({ action }) => action === "brief")).toBe(false);
+    expect(shelf.got.some(({ type }) => type === "brief")).toBe(false);
+  });
+
   it("are refused of a board that declared none, and failed with no owner to take them", async () => {
     const { join, owner, sessions } = door();
     owner.away = true;
@@ -1699,14 +1729,16 @@ describe("a board that speaks", () => {
     expect(briefs()).toHaveLength(1);
     await answered();
     await waitFor(() => asks().length === 3);
-    // What is typed is another question, and is answered on the screen as it is.
+    // What is typed is another question: its own short form is shown, and no more that of the one before.
     board.reader.message({ type: "say", id: 0, text: "And in Tokyo?" });
     made({ brief });
     await pass(25);
-    push("task.completed", {}, "sub");
-    await pass(25);
     expect([briefs().length, asks().length]).toEqual([1, 3]);
-    // So is what is typed while a spoken question is being answered.
+    push("task.completed", {}, "sub");
+    await waitFor(() => asks().length === 4);
+    made({ brief });
+    await waitFor(() => briefs().length === 2);
+    // So is what is typed while a spoken question is being answered: this one is answered at once, with nothing to shorten.
     clock.ms += 2_000;
     await ask();
     owner.answers = { kind: "intent", text: "It is ten past five.", lang: "en", effects: [] } as unknown as DeviceUtteranceResult;
@@ -1714,7 +1746,7 @@ describe("a board that speaks", () => {
     await waitFor(() => board.got.some((message) => message.type === "said" && message.id === 1));
     push("task.completed", {}, "sub");
     await pass(25);
-    expect([briefs().length, asks().length]).toEqual([1, 3]);
+    expect([briefs().length, asks().length]).toEqual([2, 4]);
     owner.answers = turn;
     // One with a character that no screen shows.
     owner.brief = async () => ({ brief: { ...brief, value: "10\u000710" } });
@@ -1724,7 +1756,7 @@ describe("a board that speaks", () => {
     await ask();
     push("task.failed", {}, "sub");
     await pass(25);
-    expect([briefs().length, asks().length]).toEqual([1, 4]);
+    expect([briefs().length, asks().length]).toEqual([2, 5]);
     const plain = await speaking();
     plain.owner.answers = turn;
     await plain.ask();

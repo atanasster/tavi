@@ -703,18 +703,23 @@ export function openRooms({
       },
       tell: (told) => void (board.shows("text") && board.send(told)),
       aloud: aloud ? (said) => replyAloud(room, said, answers) : undefined,
-      answered: aloud ? (taskId) => void shorten(room, asked, taskId) : undefined,
+      // The short form of what was typed is for the board it was typed on alone, as the reply's words are.
+      answered: (taskId) => void shorten(room, asked, taskId, aloud ? undefined : board),
     });
   };
-  /** Shows the short form of the reply that ended `taskId`'s turn, while nothing was asked since `asked` and no button pressed. */
-  const shorten = async (room: Room, asked: object, taskId: string): Promise<void> => {
-    if (!has(room.boards, "brief") || room.asked !== asked) return;
+  /**
+   * Shows the short form of the reply that ended `taskId`'s turn, while nothing was asked since `asked` and no button pressed: on
+   * every screen of the device, or on that of `only`.
+   */
+  const shorten = async (room: Room, asked: object, taskId: string, only?: Member): Promise<void> => {
+    const boards = (): readonly Member[] => [...room.boards].filter((board) => only === undefined || board === only);
+    if (!boards().some((board) => board.shows("brief")) || room.asked !== asked) return;
     const presses = room.replies.presses();
     // On a board that has the page that was opened for it, that says it already: it is not covered.
     const paged = (): "home" | "pages" | undefined => (room.paged?.asked === asked ? room.paged.of : undefined);
     const showing = (): readonly Member[] => {
       const of = paged();
-      return [...room.boards].filter((board) => board.welcomed && board.shows("brief") && !(of !== undefined && board.shows(of)));
+      return boards().filter((board) => board.welcomed && board.shows("brief") && !(of !== undefined && board.shows(of)));
     };
     if (paged() !== undefined && showing().length === 0) return;
     // Only where all of them draw it: the others would be left with nothing.
