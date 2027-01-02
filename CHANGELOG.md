@@ -186,6 +186,8 @@ change behaviour or stored data.
 
 ### Fixed
 
+- **What is typed on a board is answered on its screen too**, in the short form that a spoken question's answer has there. It
+  showed only that Tavi was thinking.
 - **A chat is answered in the language it was asked in.** In an English workspace a question in another language could be
   answered in English, once with a sentence about Tavi's own notes to the model. The model is now asked for the language
   of the person's message unless they asked for another, and to answer the request and not the note. Where one of several
