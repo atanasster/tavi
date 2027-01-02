@@ -51,6 +51,27 @@ describe("which things somebody means", () => {
     expect(told({ trait: "onOff", value: true })).toContain("which room?");
   });
 
+  it("says of a room with no light that a room is switched by its lights, and not that nothing is there", () => {
+    const found = meant({ room: "Kitchen", trait: "onOff", value: false });
+    expect(found).toMatchObject({
+      wrong: expect.stringContaining("there is no light in Kitchen: a room is switched by its lights"),
+      key: "error.home.noLightThere",
+      params: { room: "Kitchen" },
+    });
+    // Who said a kind is told of that kind, and of the whole home that it has none.
+    expect(meant({ room: "Спалня", kind: "plug", trait: "onOff", value: false })).toMatchObject({ key: "error.home.noneThere" });
+    const bare: Home = { rooms: HOME.rooms, things: [] };
+    expect(thingsMeant(bare, NOTHING as never, { room: "all", trait: "onOff", value: false }, undefined)).toMatchObject({
+      key: "error.home.noneThere",
+    });
+  });
+
+  it("takes yes and no for on and off, as it takes a brightness in digits", () => {
+    expect(told({ thing: "kettle", trait: "onOff", value: "yes" })).toEqual([["6", "onOff", true]]);
+    expect(told({ thing: "kettle", trait: "onOff", value: " No " })).toEqual([["6", "onOff", false]]);
+    expect(told({ thing: "kettle", trait: "onOff", value: "maybe" })).toContain("onOff takes true or false");
+  });
+
   it("asks which where a word fits more than one room", () => {
     const rooms = [
       { id: "r1", name: "Kids room" },

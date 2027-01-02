@@ -154,7 +154,7 @@ export function thingCalled(home: Home, said: string, room: string | undefined, 
 const RELATIVE = /^([+-])\s?(\d{1,3})\s?%?$/;
 const PERCENT = /^(\d{1,3})\s?%?$/;
 const KELVIN = /^(\d{4,5})\s?k?$/i;
-const ON_WORDS: Readonly<Record<string, boolean>> = { on: true, off: false, true: true, false: false };
+const ON_WORDS: Readonly<Record<string, boolean>> = { on: true, off: false, true: true, false: false, yes: true, no: false };
 
 /** Whether a level is none at all, which is off. */
 export const isNothing = (value: unknown): boolean => value === 0 || (typeof value === "string" && /^0\s?%?$/.test(value.trim()));
@@ -229,8 +229,13 @@ export function thingsMeant(home: Home, things: Pick<HomeThings, "said">, asked:
   } else if (asked.thing === undefined) {
     const room = place?.name ?? here;
     them = thingsOf(home).filter((one) => one.kind === kind && (isWhole || one.room === room));
-    if (them.length === 0)
-      return no(isWhole ? `the home has no ${kind}` : `there is no ${kind} in ${room ?? "that room"}`, "error.home.noneThere");
+    if (them.length === 0) {
+      const inWords = isWhole ? `the home has no ${kind}` : `there is no ${kind} in ${room ?? "that room"}`;
+      // Nobody said a kind, so the room's lights were meant: who has a plug there is told why nothing was switched.
+      return asked.kind === undefined && !isWhole && room !== undefined
+        ? no(`${inWords}: a room is switched by its lights, and anything else by its name`, "error.home.noLightThere", { room })
+        : no(inWords, "error.home.noneThere");
+    }
   } else {
     const found = thingCalled(home, asked.thing, place?.name, asked.kind);
     if ("wrong" in found) return found;

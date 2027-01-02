@@ -167,6 +167,16 @@ describe("tavi home", () => {
     expect(() => parseArgs(["home", "room", "Hall"])).toThrow("home room needs a room and --whose");
   });
 
+  it("says that a room is new when a thing is given one, with the way to take it out again", async () => {
+    const { run } = await at();
+    const placed = await run("place", "fake:home/1", "--room", "Attic", "--name", "Lamp");
+    expect(placed.out).toContain(
+      `Attic is a new room of the home. To take it out again, once nothing is in it: tavi sensor room ${process.platform === "win32" ? '"Attic"' : "'Attic'"} --remove\n`,
+    );
+    // A room that was there is nothing to say.
+    expect((await run("place", "fake:home/1", "--room", "Attic", "--name", "Light")).out).not.toContain("new room");
+  });
+
   it("puts a new one in the place of an old one, and says what became of that", async () => {
     const { home, run } = await at();
     await run("place", "fake:home/1", "--room", "Hall", "--name", "Lamp");

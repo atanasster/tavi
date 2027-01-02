@@ -57,6 +57,7 @@ export const errors = {
   "error.home.nothingCalled": "Вкъщи нищо не се казва {said}",
   "error.home.whichRoom": "Кажи коя стая, или all за целия дом",
   "error.home.noneThere": "Там няма нищо от този вид",
+  "error.home.noLightThere": "В {room} няма лампа. Под стая се разбират лампите ѝ: за нещо друго там кажи името му",
   "error.home.cannotThat": "Това не го може",
   "error.home.badOn": "Включва се или се изключва",
   "error.home.badLevel": "Яркостта е от 1 до 100 процента, или +20 и -20 за повече и по-малко",

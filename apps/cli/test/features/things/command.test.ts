@@ -96,6 +96,15 @@ it("a room has other names, none of them another room's", async () => {
   expect(home.now.rooms[0]).toEqual({ id: "r1", name: "Hall", picture: "sofa" });
 });
 
+it("says which room a change added to the home", async () => {
+  const { result } = await house({ rooms: [{ id: "r1", name: "Hall" }], things: [] });
+  // A name that is new makes a room, by a slip of the hand too: the answer says which.
+  expect(await result<ThingsList>({ action: "change", id: "fake:home/1", room: "Attic", name: "Lamp" })).toMatchObject({
+    newRoom: "Attic",
+  });
+  expect(await result<ThingsList>({ action: "change", id: "fake:home/1", name: "Light" })).not.toHaveProperty("newRoom");
+});
+
 describe("the Wi-Fi of a new thing", () => {
   const wifi = { name: "Home", password: "secret" };
   const added = async (of: Awaited<ReturnType<typeof house>>, payload: Partial<Extract<ThingsPayload, { action: "add" }>>) => {

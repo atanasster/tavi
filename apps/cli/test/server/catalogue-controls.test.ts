@@ -512,7 +512,7 @@ describe("the controls of a home", () => {
   });
 
   it("says in words what is wrong where what was told did not do it", async () => {
-    const { fake, admin, does, answered } = await home();
+    const { fake, admin, does, answered, read } = await home();
     await answered(admin, "things", { action: "set", id: ID(3), trait: "onOff", value: false });
     const done = await does(admin, set(ID(3), "onOff", "1"), true);
     expect(done.result).not.toHaveProperty("wrong");
@@ -529,6 +529,8 @@ describe("the controls of a home", () => {
     const dark = await does(admin, set(ID(1), "level", "1"), 0);
     expect((dark.result as CatalogueDone).did).toMatch(/^Switched off here, \d{2}:\d{2}$/);
     expect((dark.result as CatalogueDone).now).toMatchObject({ value: 60 });
+    // The lamp itself is off: the brightness that is kept is what it comes back to.
+    expect((await read(admin, [set(ID(1), "onOff", "1")]))[0]).toMatchObject({ value: false });
     expect((await does(admin, set(ID(1), "level", "1"), 40)).result).toMatchObject({
       did: expect.stringMatching(/^Set to 40% here, \d{2}:\d{2}$/),
     });

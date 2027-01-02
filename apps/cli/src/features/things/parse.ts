@@ -70,7 +70,8 @@ Actions:
                              comes into the home by this
   room <name>                Say whose room it is (--whose). In one person's,
                              only they and admins switch the lights and plugs
-                             and are told which are on
+                             and are told which are on. A room is renamed and
+                             taken out with tavi sensor room
   find                       New things that speak Matter and wait to be added,
                              as far as this computer can see
   add <code>                 Add one: the digits printed on it, or what its QR

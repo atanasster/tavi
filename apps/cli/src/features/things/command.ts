@@ -230,8 +230,14 @@ export async function thingsCommand(dependencies: ThingsCommandDependencies, pay
         return await listNow();
       case "change": {
         const { action: _action, id, ...said } = payload;
-        await changeHome((home) => thingChanged(home, id, things.described(id), said));
-        return await listNow();
+        let newRoom: string | undefined;
+        await changeHome((home) => {
+          const next = thingChanged(home, id, things.described(id), said);
+          newRoom = next.rooms.find(({ name }) => home?.rooms.some((one) => one.name === name) !== true)?.name;
+          return next;
+        });
+        const list = await listNow();
+        return list.ok ? { ok: true, result: { ...list.result, ...definedOnly({ newRoom }) } } : list;
       }
       case "change-all":
         await changeHome((home) => thingsChanged(home, payload.things, things.described));

@@ -61,6 +61,7 @@ export const errors = {
   "error.home.nothingCalled": "Nothing in the home is called {said}",
   "error.home.whichRoom": "Say which room, or all for the whole home",
   "error.home.noneThere": "There is nothing of that kind there",
+  "error.home.noLightThere": "There is no light in {room}. A room is switched by its lights: for anything else there, say its name",
   "error.home.cannotThat": "It cannot do that",
   "error.home.badOn": "It is turned on or off",
   "error.home.badLevel": "How bright is 1 to 100 percent, or +20 and -20 for more and less",

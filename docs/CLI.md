@@ -3519,14 +3519,14 @@ tavi home [<action>] [options]
 
 #### Actions
 - `list`: What there is, by room, and how each is; those that wait for a room come last, with their id. It is what `tavi home` alone does. It also says how many changes chats and devices made since Tavi started, [without a model](HOME.md#plain-sentences-without-a-model) and with one.
-- `on [<name>]`, `off [<name>]`: Switch one thing, or with `--room` the lights of a room. It waits two seconds for each to say that it did it, prints what became of each, and exits 1 where one did not.
+- `on [<name>]`, `off [<name>]`: Switch one thing, or with `--room` the lights of a room. It waits two seconds for each to say that it did it, prints what became of each, and exits 1 where one did not. A room with no light says so: name the thing itself there, or say with `--kind` what of the room is meant.
 - `set [<name>]`: Dim, or change the white or the colour, with one of `--level`, `--white` and `--color`. A lamp that is off is lit by it.
 - A thing is said to `on`, `off` and `set` by its name, or by the id that the list prints beside it. Of two of one name, say the name with `--room`, or as Tavi lists the two to choose from: `"Kettle (Kitchen)"`.
 - `undo`: Put back what you changed here in the last half minute, but for what somebody changed since.
 - `power`: What the home, its rooms and its things draw now, and what those that are remembered used today and over the last seven days ([What it draws](HOME.md#what-it-draws)). `about` is before what was worked out from the watts, for one that does not count.
 - `look`: All that the home has as one list ([All of it as one list](HOME.md#all-of-it-as-one-list)): each board of your own devices, each thing of the home, and those that are one to say, with what each can be read for (`reads`), set to (`sets`) and told to do (`does`). With `--format json`, each of these with its type, unit and bounds. What waits for a room is not in it: `tavi home` lists that, with its id.
-- `place <id>`: Say what a thing is called, which room it is in, what is plugged in there and whether what it draws is remembered. One that waits comes into the home by this.
-- `room <room>`: Say with `--whose` whether a room is one person's ([One person's room](HOME.md#one-persons-room)).
+- `place <id>`: Say what a thing is called, which room it is in, what is plugged in there and whether what it draws is remembered. One that waits comes into the home by this. A room that was not there is added, and the answer says so, with the command that takes it out again.
+- `room <room>`: Say with `--whose` whether a room is one person's ([One person's room](HOME.md#one-persons-room)). A room is renamed and taken out with [`tavi sensor room`](#tavi-sensor).
 - `check`: Whether this computer can bring things in. It names the first thing that is missing, with what to do about it, and exits 1; else it says whether it has Bluetooth for one that is on no network yet, and which Wi-Fi is kept.
 - `find`: New things that speak Matter and wait to be added, as far as this computer can see. The first time, it starts [their server](#tavi-matter).
 - `add <code>`: Add one ([Adding a light or a plug](HOME.md#adding-a-light-or-a-plug)): the digits printed on it, or what its QR code says, which begins with `MT:`. It says how far it is, takes up to three minutes, and exits 1 with why where it failed. One at a time.

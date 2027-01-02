@@ -1475,10 +1475,12 @@ export function parseCommandPayload<C extends IpcCommand>(command: C, payload: u
   if (parsed.success) return { ok: true, value: parsed.data as IpcParsedPayload<C> };
   const issue = parsed.error.issues[0];
   const path = issue === undefined || issue.path.length === 0 ? "" : ` at ${issue.path.join(".")}`;
-  return {
-    ok: false,
-    message: `${command} payload is invalid${path}: ${issue?.message ?? "unknown problem"}`,
-  };
+  // A pattern is the program's own, and of no use to whoever typed a name: it is said that the form is wrong, and not by what rule.
+  // A sentence that somebody wrote for the pattern says more than this does, and stays.
+  const isPattern =
+    issue?.code === "invalid_format" && issue.format === "regex" && issue.pattern !== undefined && issue.message.includes(issue.pattern);
+  const problem = isPattern ? "it is not written as it has to be" : (issue?.message ?? "unknown problem");
+  return { ok: false, message: `${command} payload is invalid${path}: ${problem}` };
 }
 
 /**

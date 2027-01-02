@@ -235,6 +235,16 @@ describe("payload schemas", () => {
     expect(spaced.ok && spaced.value.prompt).toBe("  hi  ");
   });
 
+  it("says that an id is not written as it has to be, and never the pattern that it is checked by", () => {
+    const refused = parseCommandPayload("things", { action: "blink", id: "not an id" });
+    expect(refused).toEqual({ ok: false, message: "things payload is invalid at id: it is not written as it has to be" });
+    // Any other problem is said as it is, and so is a sentence that was written for a pattern.
+    const short = parseCommandPayload("things", { action: "room", room: "", whose: "household" });
+    expect(short.ok === false && !short.message.includes("not written")).toBe(true);
+    const worded = parseCommandPayload("permissions", { action: "add", toolPattern: "not a pattern!", effect: "allow" });
+    expect(worded.ok === false && worded.message).toContain('tool patterns look like "web_search"');
+  });
+
   it("refuses an unknown approvals action rather than ignoring it", () => {
     expect(parseCommandPayload("approvals", { action: "list" }).ok).toBe(true);
     const unknown = parseCommandPayload("approvals", { action: "destroy" });
