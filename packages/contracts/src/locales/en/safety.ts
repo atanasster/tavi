@@ -104,7 +104,7 @@ export const safety = {
   "skill.escalation.widened": "Escalation: this version widens allowed-tools, adding {tools}",
   "skill.proposal.notice": "A skill waits for your review: {command}",
   "skill.proposal.untrusted":
-    "{line}. Parts of this text may come from that content, not from you or the agent's own steps: read it closely before approving.",
+    "{line}. Parts of this text may come from that content, not from you or Tavi's own steps: read it closely before approving.",
   "skill.trace.ended": "{call} — {status}",
   "skill.trace.running": "running",
   "skill.trace.failed": "failed",

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { MODEL_TOOL_NAME_PATTERN, TaviError, type InvocationContext } from "@tavi/contracts";
+import { MODEL_TOOL_NAME_PATTERN, TaviError, ToolDefinitionSchema, type InvocationContext } from "@tavi/contracts";
 import {
   AccessPolicy,
   ToolRegistry,
@@ -41,6 +41,18 @@ describe("ToolRegistry", () => {
       registry.register({ ...baseDefinition, id, handler: async () => ({ ok: true }) });
     // localeCompare would put `fixture.a_b` first: punctuation sorts by locale, and the order would move between hosts.
     expect(registry.list().map((tool) => tool.id)).toEqual(["fixture.a1", "fixture.a_b", "fixture.ab"]);
+  });
+
+  // A field is named twice on its way in: one that is left out there is lost without a word.
+  it.each(
+    Object.entries(ToolDefinitionSchema.shape).flatMap(([field, schema]) =>
+      schema instanceof z.ZodOptional && schema.unwrap() instanceof z.ZodBoolean ? [field] : [],
+    ),
+  )("keeps what a built-in says of itself: %s", (field) => {
+    const registry = new ToolRegistry();
+    const sink = field === "urlOnly" ? ("network" as const) : ("none" as const);
+    registry.register({ ...baseDefinition, sink, [field]: true, handler: async () => ({}) });
+    expect(registry.get("fixture.echo")).toMatchObject({ [field]: true });
   });
 
   it("keeps a built-in tool's prompt guidance, in its listing too, and never a plugin's", () => {

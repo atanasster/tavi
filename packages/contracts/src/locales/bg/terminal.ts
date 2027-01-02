@@ -702,7 +702,7 @@ export const terminal = {
   "cli.reminders.delivered.home": "Къде: в „Начало“, като известие",
   "cli.reminders.delivered.chat": "Къде: в чат {conversation} ({connection})",
   "cli.reminders.startsTask": "Пуска задача: {prompt}",
-  "cli.reminders.addedByAgent": "Добавено от агента",
+  "cli.reminders.addedByAgent": "Добавено от Tavi",
   "cli.reminders.addedByYou": "Добавено от теб",
   "cli.reminders.addedIn": "{who} в задача {task}",
   "cli.reminders.nextNone": "Следващо: нищо предстоящо",

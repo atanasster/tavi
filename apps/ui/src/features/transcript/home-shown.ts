@@ -148,6 +148,10 @@ export function createHomeShown(
         const said = await answered<Catalogue>({ action: "look", refs: [...part] });
         zone = said.written?.zone ?? zone;
         return said;
+      }).catch((error: unknown) => {
+        // How things are is worth having under the names from before, where each of them was looked at once.
+        if (refs.some((ref) => !looked.has(refKey(ref)))) throw error;
+        return undefined;
       });
       const nowAt = nowOfAll(refs, async (part) => await answered<CatalogueRead>({ action: "read", refs: [...part] }));
       // A day that could not be read takes nothing else with it: how things are is shown all the same, and why is said.
@@ -159,10 +163,11 @@ export function createHomeShown(
         : undefined;
       const [entries, now] = await Promise.all([look, nowAt]);
       if (looksAll) lookedAt = Date.now();
-      for (const ref of unseen) {
-        const at = viewAt(entries, ref);
-        looked.set(refKey(ref), { entry: at?.entry, view: at?.view });
-      }
+      if (entries !== undefined)
+        for (const ref of unseen) {
+          const at = viewAt(entries, ref);
+          looked.set(refKey(ref), { entry: at?.entry, view: at?.view });
+        }
       /** Puts what was read in the cards' hands, where something of it changed. */
       const drawn = (out: ReadonlySet<string>): void => {
         const seen = new Map(state.seen);

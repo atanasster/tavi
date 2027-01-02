@@ -211,7 +211,7 @@ change behaviour or stored data.
   takes the names of several things in one call (`things`), and the cards under the answer are of those.
 - **The same question is not put to the home over and over.** Readings whose figures alone had changed counted as new ones,
   so a small model that looked at the home again and again was never stopped. Now they are the same answer, and the
-  fourth look in a turn is refused in words that say what to do instead. The question that a person is asked after that
+  fourth such look in a turn is refused in words that say what to do instead. The question that a person is asked after that
   is in their language, and names no tool before its details.
 - **What was set is said as it was set.** A plain sentence such as "switch on the kettle", which no model reads, is
   answered "Switched on Kettle." or "Set lamp to 30%." and no longer "Done: Kettle." The model is told how a value is

@@ -423,7 +423,7 @@ async function regenerateCommand(options: ResolvedDataDirectory<SkillsCommandOpt
     if (!sent.ok) {
       return refusalExit(io, sent.error, "the feedback was not sent");
     }
-    emit(io, options.format, sent.result, () => `sent to chat ${taskId}: the agent proposes ${skillId} again there`);
+    emit(io, options.format, sent.result, () => `sent to chat ${taskId}: Tavi proposes ${skillId} again there`);
     return EXIT.ok;
   } finally {
     client.close();

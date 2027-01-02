@@ -26,6 +26,7 @@ function reader(given: Parameters<typeof thingsOwner>[0] = {}) {
   });
   const asked: CataloguePayload[] = [];
   let refusal: string | undefined;
+  let noLook = false;
   let held: Promise<void> | undefined;
   let days: CatalogueDays | undefined;
   let noDays = false;
@@ -33,6 +34,7 @@ function reader(given: Parameters<typeof thingsOwner>[0] = {}) {
   const home = createHomeShown(async <T>(payload: CataloguePayload): Promise<Outcome<T>> => {
     asked.push(payload);
     if (refusal !== undefined) return { ok: false, message: refusal };
+    if (payload.action === "look" && noLook) return { ok: false, message: "what each is could not be read" };
     if (payload.action === "day" && noDays) return { ok: false, message: "what the home remembers could not be read" };
     // The home that is played remembers nothing: what a test says is remembered is answered here.
     if (payload.action === "day" && days !== undefined) {
@@ -65,6 +67,7 @@ function reader(given: Parameters<typeof thingsOwner>[0] = {}) {
     hold,
     seenOf,
     refuse: (why: string | undefined) => void (refusal = why),
+    refuseLooks: (refuses: boolean) => void (noLook = refuses),
     remember: (kept: CatalogueDays) => void (days = kept),
     refuseDays: (refuses: boolean) => void (noDays = refuses),
     /** Keeps the answers about days from now on until what it returns is called: the home takes its time over them. */
@@ -125,6 +128,22 @@ it("looks again once a minute, for a name that one was given while its card stoo
   expect(actions().filter((action) => action === "look")).toHaveLength(2);
   await pass(30_000);
   expect(actions().filter((action) => action === "look")).toHaveLength(2);
+});
+
+it("says how things are under the names from before where only what each is cannot be read", async () => {
+  const { home, actions, pass, refuseLooks, seenOf } = reader();
+  home.watch(shown(LAMP));
+  await pass(0);
+  refuseLooks(true);
+  expect(await home.set(LAMP, true)).toMatchObject({ ok: true });
+  await pass(60_000);
+  expect(actions().filter((action) => action === "look")).toHaveLength(2);
+  expect(home.now().error).toBeUndefined();
+  expect([seenOf(LAMP)?.entry?.name, seenOf(LAMP)?.now?.value]).toEqual(["Floor lamp", true]);
+  // Of one that was never looked at nothing can be said, and that is.
+  home.watch(shown(OTHER));
+  await pass(0);
+  expect(home.now().error).toBe("what each is could not be read");
 });
 
 it("keeps what was read where a later read is refused, and says why", async () => {

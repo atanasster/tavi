@@ -109,7 +109,7 @@ export const safety = {
   "skill.escalation.widened": "Разширяване: тази версия добавя към allowed-tools {tools}",
   "skill.proposal.notice": "Умение чака преглед от теб: {command}",
   "skill.proposal.untrusted":
-    "{line}. Части от този текст може да идват от това съдържание, а не от теб или от стъпките на агента: прочети го внимателно, преди да одобриш.",
+    "{line}. Части от този текст може да идват от това съдържание, а не от теб или от стъпките на Tavi: прочети го внимателно, преди да одобриш.",
   "skill.trace.ended": "{call} — {status}",
   "skill.trace.running": "още работи",
   "skill.trace.failed": "неуспешно",

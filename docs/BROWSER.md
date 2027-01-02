@@ -631,7 +631,9 @@ with the same answer — the same tool and arguments, idempotency keys, nonces,
 request ids and timestamps aside — or two calls that keep taking turns (A, B,
 A, B) with the same answers, is told it is looping; the same call a fourth
 time is refused, not run, and a fifth asks you how to go on (an unattended run,
-where nobody can be asked, keeps refusing). Polling whose answer changes, a
+where nobody can be asked, keeps refusing). Of what is live, as the home's
+things and what they draw, an answer in which only figures changed is the same
+answer. Polling whose answer changes, a
 read made again after a change to check it, and several reads made together
 in one step never count. When a turn's step budget runs out, its final answer
 is given the task's findings.

@@ -691,7 +691,7 @@ export const terminal = {
   "cli.reminders.delivered.home": "Delivered: in Home, as a notice",
   "cli.reminders.delivered.chat": "Delivered: to chat {conversation} ({connection})",
   "cli.reminders.startsTask": "Starts a task: {prompt}",
-  "cli.reminders.addedByAgent": "Added by the agent",
+  "cli.reminders.addedByAgent": "Added by Tavi",
   "cli.reminders.addedByYou": "Added by you",
   "cli.reminders.addedIn": "{who} in task {task}",
   "cli.reminders.nextNone": "Next: nothing to come",

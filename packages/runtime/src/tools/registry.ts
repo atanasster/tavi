@@ -177,6 +177,7 @@ export class ToolRegistry implements ToolRegistryPort {
         urlOnly: registration.urlOnly,
         deferred: registration.deferred,
         annotations: registration.annotations,
+        live: registration.live,
         outputPrincipal: registration.outputPrincipal,
         // What Ideas may offer while it is registered: a built-in's own, or a plugin's from its approved manifest.
         proves: registration.proves,
@@ -268,6 +269,7 @@ export class ToolRegistry implements ToolRegistryPort {
         urlOnly,
         deferred: parsed.data.deferred,
         annotations: parsed.data.annotations,
+        live: parsed.data.live,
         outputPrincipal: parsed.data.outputPrincipal,
         promptGuidance: parsed.data.promptGuidance,
         compact: parsed.data.compact,
