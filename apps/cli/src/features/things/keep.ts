@@ -4,6 +4,7 @@ import {
   HOME_THINGS_MAX,
   homeFactOf,
   homeNameOf,
+  homeNameTyped,
   homeShowOf,
   isOtherKind,
   isThingTrait,
@@ -102,7 +103,7 @@ export function thingChanged(home: Home = NO_HOME, id: string, brought: ThingDes
   const kind = there?.kind ?? brought?.kind ?? "sensor";
   const { name: stood, rooms } =
     typeof said.room === "string" ? roomIn(home, said.room) : { name: either(said.room, before.room), rooms: home.rooms };
-  const name = either(said.name?.trim() ?? said.name, before.name);
+  const name = either(typeof said.name === "string" ? homeNameTyped(said.name) : said.name, before.name);
   if (stood === undefined && name === undefined) throw keyedError("INVALID_INPUT", "error.home.placeFirst", { id });
   const isMoved = said.name !== undefined || said.room !== undefined;
   // What another system calls it is a first guess, and may be what another thing is called there too.

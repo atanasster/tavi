@@ -4,6 +4,7 @@ import {
   HOME_ROOMS_MAX,
   HOME_THINGS_MAX,
   HomeNameSchema,
+  homeNameTyped,
   keyedError,
   newPlace,
   NO_HOME,
@@ -19,7 +20,7 @@ import { definedOnly } from "@tavi/contracts/util";
 
 /** The room that a person means by `said`, by any of its names, and the home's rooms with it: a new one where there is none. */
 export function roomIn({ rooms }: Pick<Home, "rooms">, said: string): { readonly name: string; readonly rooms: Home["rooms"] } {
-  const name = said.trim();
+  const name = homeNameTyped(said);
   if (!HomeNameSchema.safeParse(name).success) throw keyedError("INVALID_INPUT", "error.home.badRoom");
   const there = placeCalled(rooms, name);
   if (there !== undefined) return { name: there.name, rooms };
@@ -50,7 +51,7 @@ export function namesKept(
 export function roomAlsoCalled(home: Home, said: string, names: readonly string[]): Home {
   const room = placeCalled(home.rooms, said);
   if (room === undefined) throw keyedError("NOT_FOUND", "error.home.notInRoom", { room: said });
-  const typed = names.map((name) => name.trim()).filter((name) => name !== "");
+  const typed = names.map(homeNameTyped).filter((name) => name !== "");
   if (!typed.every((name) => HomeNameSchema.safeParse(name).success)) throw keyedError("INVALID_INPUT", "error.home.badRoom");
   const others = home.rooms.filter((one) => one !== room);
   const { also, taken } = namesKept(others, room.name, typed);

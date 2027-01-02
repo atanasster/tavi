@@ -6,6 +6,7 @@ import {
   HOME_ROOM_ALSO_MAX,
   HOME_ROOMS_MAX,
   HomeNameSchema,
+  homeNameTyped,
   HomeSchema,
   HomeThingIdSchema,
   homeFactOf,
@@ -62,9 +63,11 @@ function homeSensorId(said: string, home: HomePlaces): string {
 }
 
 const nameOf = (flag: string, given: string | undefined): string | undefined => {
-  const said = given?.trim();
+  const said = given === undefined ? undefined : homeNameTyped(given);
   if (said !== undefined && !HomeNameSchema.safeParse(said).success)
-    throw new Refused(`${flag} takes a name of 1 to 32 characters, on one line and at most 64 bytes, received ${JSON.stringify(said)}`);
+    throw new Refused(
+      `${flag} takes a name of 1 to 32 characters, on one line, at most 64 bytes and with none that is hidden, received ${JSON.stringify(said)}`,
+    );
   return said;
 };
 

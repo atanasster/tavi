@@ -117,16 +117,60 @@ export const HOME_DRAWS_MAX = 8;
 
 export const HOME_NAME_MAX = 32;
 const NAME_BYTES = 64;
-/** What a person calls a room or a sensor. */
-export const HomeNameSchema = shownText(HOME_NAME_MAX).refine(
-  (name) => utf8Bytes(name) <= NAME_BYTES,
-  `at most ${String(NAME_BYTES)} bytes`,
+/** The characters that a script or an emoji is written with, and that draw nothing by themselves. */
+const JOINERS = String.raw`\u200c\u200d`;
+const SELECTORS = String.raw`\ufe00-\ufe0f\u{e0100}-\u{e01ef}`;
+const MONGOLIAN = String.raw`\u180b-\u180f`;
+const TAGS = String.raw`\u{e0020}-\u{e007f}`;
+/**
+ * Characters that take no room on a line (Unicode's Default_Ignorable_Code_Point, and the signs that are drawn blank), or
+ * that turn or break it: with one, a name can be made to read as another. The joiners, the variation selectors and the
+ * tags are judged by where they stand (`MISPLACED`), as scripts and emoji are written with them. Given up on purpose: the
+ * zero-width space that Khmer, Thai and Lao may break words with, and the marks that say which way a line runs.
+ */
+const UNSEEN = new RegExp(
+  String.raw`(?![${JOINERS}${SELECTORS}${MONGOLIAN}${TAGS}])[\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\ufff9-\ufffc\u{1d159}]`,
+  "gu",
 );
+/**
+ * A joiner, a selector or a tag where none is written: first, after a space, or after a letter of a script that has no use
+ * for one (a joiner in a Latin, Cyrillic or Greek word; a selector after anything but an emoji, a Han character or a key's
+ * figure; a Mongolian one outside Mongolian; a tag that is not of a flag).
+ */
+const MISPLACED = new RegExp(
+  [
+    String.raw`(?<!\p{L}|\p{M}|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\ufe0f)[${JOINERS}]`,
+    String.raw`(?<=[\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}]\p{M}*)[${JOINERS}]`,
+    String.raw`(?<![\p{Extended_Pictographic}\p{sc=Han}0-9#*])[${SELECTORS}]`,
+    String.raw`(?<!\p{sc=Mongolian})[${MONGOLIAN}]`,
+    String.raw`(?<![\u{1f3f4}${TAGS}])[${TAGS}]`,
+  ].join("|"),
+  "gu",
+);
+/** Something that is seen: a letter, a figure, a mark or a sign, which an emoji is. */
+const SEEN = /[\p{L}\p{N}\p{P}\p{S}]/u;
+/** What a person calls a room or a sensor. */
+export const HomeNameSchema = shownText(HOME_NAME_MAX)
+  .refine((name) => utf8Bytes(name) <= NAME_BYTES, `at most ${String(NAME_BYTES)} bytes`)
+  .refine((name) => name.search(UNSEEN) < 0 && name.search(MISPLACED) < 0, "no character that is hidden or turns the line around")
+  .refine((name) => SEEN.test(name), "something that can be seen: a letter, a figure or a sign");
+/**
+ * A name as somebody typed it: each run of spaces of any kind (a no-break, an ideographic, a hair space) is one plain space,
+ * so that two names that read alike are one. A line's end is no space: a name on two lines is still refused as one.
+ */
+export const homeNameTyped = (said: string): string => said.replaceAll(/\p{Zs}+/gu, " ").trim();
+const seenOnly = (text: string): string => text.replaceAll(UNSEEN, "").replaceAll(MISPLACED, "");
 /** `text` as the name of a room or a thing here, cut to what one has room for; undefined where nothing of it can be one. */
 export function homeNameOf(text: string): string | undefined {
-  const letters = [...text.replaceAll(/\s+/gu, " ").trim()];
+  // A line's or a paragraph's end stood between two words.
+  const letters = [
+    ...seenOnly(text.replaceAll(/[\u2028\u2029]/gu, " "))
+      .replaceAll(/\s+/gu, " ")
+      .trim(),
+  ];
   while (letters.length > HOME_NAME_MAX || utf8Bytes(letters.join("")) > NAME_BYTES) letters.pop();
-  const name = letters.join("").trim();
+  // The cut may leave a joiner with nothing after it to join.
+  const name = seenOnly(letters.join("").replace(/[\u200c\u200d]+$/u, "")).trim();
   return HomeNameSchema.safeParse(name).success ? name : undefined;
 }
 

@@ -2,6 +2,7 @@ import {
   deviceOfSensor,
   homeFactOf,
   HomeNameSchema,
+  homeNameTyped,
   isReadingKind,
   keyedError,
   type DeviceRecord,
@@ -51,7 +52,7 @@ function meantBy(device: DeviceRecord, watched: readonly Watched[], { board, sen
 /** What it is called from now on: as before, where nothing is said of that. */
 function nameOf(said: string | null | undefined, before: string | undefined): string | undefined {
   if (said === undefined) return before;
-  const name = said?.trim() ?? "";
+  const name = homeNameTyped(said ?? "");
   if (name === "") return undefined;
   if (!HomeNameSchema.safeParse(name).success) throw keyedError("INVALID_INPUT", "error.home.badName");
   return name;

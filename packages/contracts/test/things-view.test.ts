@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { homeNameOf } from "../src/home-sensors.js";
+import { homeNameOf, homeNameTyped } from "../src/home-sensors.js";
 import { canvasCoreEnglish } from "../src/locales/core-canvas.js";
 import { ThingsPayloadSchema, type PowerSum, type ThingNow } from "../src/things-ipc.js";
 import {
@@ -98,6 +98,50 @@ describe("the list of what another system has", () => {
     expect(toCheck([thing("ha:home/far", { area: long })], { rooms: [] })[0]?.room).toBe("Upstairs bedroom bedroom bedroom");
     expect(homeNameOf("Горната спалня на децата до банята")).toBe("Горната спалня на децата до баня");
     expect(homeNameOf(" \n ")).toBeUndefined();
+    // What cannot be seen in a maker's name is left out of it, and a name of that alone is none.
+    expect(homeNameOf("Lamp\u202e\u200b 2\ufeff")).toBe("Lamp 2");
+    expect(homeNameOf("\u200b\u202e")).toBeUndefined();
+    // A line's end stood between two words; a joiner that the cut left with nothing to join goes with it.
+    expect(homeNameOf("Living room\u2028Lamp")).toBe("Living room Lamp");
+    expect(homeNameOf("Ket\u200dtle\u2800")).toBe("Kettle");
+    expect(homeNameOf("👨\u200d👩\u200d👧".repeat(4))?.endsWith("\u200d")).toBe(false);
+    // Typed, any white space is one plain space: a no-break space makes no second room that reads as the first.
+    expect(homeNameTyped(" Living\u00a0 room\u3000")).toBe("Living room");
+  });
+
+  it("takes no name with a character that is hidden or turns the line, nor one with nothing to see, and says so in words", () => {
+    const named = (name: string) => ThingsPayloadSchema.safeParse({ action: "change", id: "matter:home/1", name });
+    const why = (name: string) => named(name).error?.issues.map(({ message }) => message);
+    const written = [
+      "क्\u200dष",
+      "1\ufe0f\u20e3 floor",
+      "葛\u{e0100}城",
+      "🏳\ufe0f\u200d🌈",
+      "ᠨ\u180eᠠ",
+      "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
+    ];
+    for (const name of ["Lamp", "Лампа в хола", "Kettle (Kitchen)", "👨\u200d👩\u200d👧 room", "می\u200cخواهم", "❤\ufe0f", ...written])
+      expect(named(name).success, name).toBe(true);
+    // A joiner, a selector or a tag where no script writes one, also beyond the first 65,536; and a sign that is drawn blank.
+    for (const name of [
+      "Ket\u200dtle",
+      "Ket\u200ctle",
+      "Kettle\ufe0f",
+      "Lamp\u{e0100}",
+      "Lamp\u{e0041}\u{e0042}",
+      "Lamp\u2800",
+      "Lamp \u200d",
+    ])
+      expect(why(name), JSON.stringify(name)).toEqual(["no character that is hidden or turns the line around"]);
+    // One name made to read as another: a right-to-left override, a space of no width, a soft hyphen.
+    for (const name of ["Lamp\u202eelttek", "Ket\u200btle", "Ket\u00adtle", "\u2066Lamp\u2069", "Lamp\u2028"])
+      expect(why(name), JSON.stringify(name)).toEqual(["no character that is hidden or turns the line around"]);
+    expect(why("   ")).toEqual(["something that can be seen: a letter, a figure or a sign"]);
+    // A blank sign alone is a sign, and hidden all the same.
+    expect(why("\u2800")).toEqual(["no character that is hidden or turns the line around"]);
+    // Too long, or with a control character: in words, and not as the pattern that it is held to.
+    expect(why("x".repeat(33))).toEqual(["1 to 32 characters, and no control character"]);
+    expect(why("Lamp\u0007")).toEqual(["1 to 32 characters, and no control character"]);
   });
 
   it("offers the room of the home's Tavi devices for what Tavi let in itself, and its maker's name cut to what a name may be", () => {

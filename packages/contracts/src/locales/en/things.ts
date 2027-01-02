@@ -315,7 +315,7 @@ export const things = {
   "things.tick.room": "Its room here",
   "things.tick.roomNew": "A new room",
   "things.tick.roomNeeded": "It measures the room it is in: say which that is",
-  "things.tick.roomBad": "A room has a name of 1 to 32 characters",
+  "things.tick.roomBad": "A room has a name of 1 to 32 characters, none of them hidden",
   "things.tick.none": "In no room there",
   "things.tick.bring": { one: "Bring {count} thing", other: "Bring {count} things" },
   "things.tick.plugs": "What is plugged in?",
