@@ -26,6 +26,13 @@ export interface Setting<T> {
 }
 
 /**
+ * For a press at a thing of the home (`toldBySave`): it is answered with how the thing is now, which is what it could do
+ * and not always what it was told (a white of 5,597 K becomes the lamp's 5,590 K). That stands once the press has
+ * answered, and not what was pressed.
+ */
+export const TOLD_BY_SAVE = { toldBySave: true } as const;
+
+/**
  * One setting that saves as it is changed. The new value shows at once; `save` sends it, and answers as soon as the
  * owner has it. It may start reading `value` again but must not wait for that: a `value` that comes before `save` has
  * answered is not shown. Refused, the value from before is put back and `error` says why, unless the page is asking the

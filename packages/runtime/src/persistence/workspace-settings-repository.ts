@@ -15,6 +15,7 @@ import {
   type WorkspaceSettingsRecord,
   parseOrThrow,
   homeHistoryKept,
+  keyedError,
   movedRooms,
 } from "@tavi/contracts";
 import { isRecord } from "@tavi/contracts/util";
@@ -127,7 +128,13 @@ export class SqliteWorkspaceSettingsRepository implements WorkspaceSettingsRepos
         .get(workspaceId) as { readonly settings_json: string } | undefined;
       const kept = stored === undefined ? {} : storedDocument(stored.settings_json);
       const before = knownSettings(kept).home;
-      const document = { ...unknownKeys(kept), ...settings };
+      // A stored home that cannot be read was read as none, so a write that says nothing of it does not mean that it is
+      // gone: it is carried over as it is. It is more than its setting, with all that is remembered of it, and a new one
+      // written over it would be the end of both: that is refused, and said. Any other setting that cannot be read is
+      // left out as ever, so that one that grants something is gone when it is cleared.
+      const isHomeUnread = "home" in kept && before === undefined;
+      if (isHomeUnread && settings.home !== undefined) throw keyedError("INTERNAL", "error.home.unread", {}, { details: { workspaceId } });
+      const document = { ...unknownKeys(kept), ...(isHomeUnread ? { home: kept["home"] } : {}), ...settings };
       this.#store.handle
         .prepare(
           `INSERT INTO tavi_workspace_settings (workspace_id, settings_json, revision, actor, updated_at)
@@ -136,6 +143,9 @@ export class SqliteWorkspaceSettingsRepository implements WorkspaceSettingsRepos
              settings_json = @settingsJson, revision = @revision, actor = @actor, updated_at = @now`,
         )
         .run({ workspaceId, settingsJson: JSON.stringify(document), revision: current + 1, actor, now });
+      // A home that could not be read said nothing of what it keeps: all that is remembered of it stays, and its devices
+      // stay in their rooms.
+      if (isHomeUnread) return this.get(workspaceId);
       // What is not remembered of the home any more goes with the setting that said so, whether an owner runs or not.
       moveHomeHistory(this.#store.handle, workspaceId, historyMoved);
       forgetHomeHistory(this.#store.handle, workspaceId, homeHistoryKept(settings.home));

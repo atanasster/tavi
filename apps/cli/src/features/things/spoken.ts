@@ -129,7 +129,11 @@ function readAs(cls: string, cut: CutSentence, { home, here, canUndo }: HomeAski
     const place = cls === "home.is" && thing === undefined ? roomOf(home, cut, here) : (room?.name ?? (isHere ? here : undefined));
     if (cls === "home.is" && ((thing ?? place) === undefined || !(/^(?:is|are|did)$/.test(words[0] ?? "") || words.includes("ли"))))
       return undefined;
-    const input = definedOnly({ room: thing === undefined ? place : undefined, kind: kind?.kind, thing: thing?.name });
+    const input = definedOnly({
+      room: thing === undefined ? place : undefined,
+      kind: kind?.kind,
+      things: thing === undefined ? undefined : [thing.name],
+    });
     return {
       tool: THINGS_TOOL_ID,
       input,

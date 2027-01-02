@@ -55,7 +55,9 @@ export const errors = {
   "error.home.placeFirst": "Give {id} a room or a name first",
   "error.home.roomFirst": "{id} measures the room it is in. Say which room that is",
   "error.home.notPlug": "{id} is no plug, so nothing is plugged into it",
-  "error.home.mayBe": "{said} may be any of these: {names}. Say which one",
+  "error.home.mayBe": "{said} may be any of these: {names}. Say which one, as it is written here",
+  "error.home.unread":
+    "The home that is stored cannot be read by this Tavi, so it was kept as it is and nothing was written over it. Put right what this Tavi does not take of it, such as a name with a hidden character, with the Tavi that wrote it",
   "error.home.nothingCalled": "Nothing in the home is called {said}",
   "error.home.whichRoom": "Say which room, or all for the whole home",
   "error.home.noneThere": "There is nothing of that kind there",

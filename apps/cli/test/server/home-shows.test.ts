@@ -170,16 +170,21 @@ describe("what a home tool says its result was about", () => {
     const entries = await look();
     const membersOf = new Map(entries.map(({ id, is, members = [] }) => [id, is === "group" ? members : [id]]));
     /** The things that a command names, by the home's file alone. */
-    const named = ({ room, kind, thing }: Record<string, unknown>): readonly string[] =>
-      home.things
+    const named = ({ room, kind, thing, things }: Record<string, unknown>): readonly string[] => {
+      // `home.set` and `home.power` name one thing, `home.things` a list of them.
+      const names = [...(thing === undefined ? [] : [thing]), ...(Array.isArray(things) ? things : [])].map((name) =>
+        String(name).toLowerCase(),
+      );
+      return home.things
         .filter(
           (one) =>
             (room === undefined || one.room === room) &&
             (kind === undefined || one.kind === kind) &&
-            (thing === undefined || one.name?.toLowerCase() === String(thing).toLowerCase()),
+            (names.length === 0 || names.includes(one.name?.toLowerCase() ?? "")),
         )
         .map(({ id }) => id)
         .sort();
+    };
     /** One thing was named that does not have what it is to be set to: a lamp that is only on or off is not dimmed. */
     const cannot = ({ thing, trait }: Record<string, unknown>): boolean =>
       thing !== undefined &&
@@ -238,7 +243,7 @@ describe("what a home tool says its result was about", () => {
     expect(shown({ tool: THINGS_SET_TOOL_ID, input: { thing: "Floor lamp", trait: "color", value: "red" } })).toEqual([
       [ID(1), "set", "color"],
     ]);
-    expect(shown({ tool: THINGS_TOOL_ID, input: { thing: "TV" } })).toEqual([
+    expect(shown({ tool: THINGS_TOOL_ID, input: { things: ["TV"] } })).toEqual([
       [ID(3), "set", "onOff"],
       [ID(3), "read", "power"],
     ]);
@@ -311,7 +316,7 @@ describe("what a home tool says its result was about", () => {
     const refsOf = (shows: readonly Shown[]) => shows.map(({ ref }) => [ref.entry, ref.sort, ref.name, ref.part]);
     const onOff = (n: number) => [ID(n), "set", "onOff", "1"];
     // Of a plug its switch, which their page reads, and not what it draws, which is the admins'.
-    const kettle = await asSam({ tool: THINGS_TOOL_ID, input: { thing: "kettle" } });
+    const kettle = await asSam({ tool: THINGS_TOOL_ID, input: { things: ["kettle"] } });
     expect(refsOf(kettle)).toEqual([onOff(1)]);
     expect(await samsRead(kettle)).toEqual([undefined]);
     expect(refsOf(await asSam({ tool: THINGS_TOOL_ID, input: {} }))).toEqual(expect.arrayContaining([onOff(1), onOff(2), onOff(3)]));

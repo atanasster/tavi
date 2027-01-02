@@ -788,7 +788,9 @@
     "means": {
       "tool": "home.things",
       "input": {
-        "thing": "Floor lamp"
+        "things": [
+          "Floor lamp"
+        ]
       }
     },
     "said": [
@@ -801,7 +803,9 @@
     "means": {
       "tool": "home.things",
       "input": {
-        "thing": "Heater"
+        "things": [
+          "Heater"
+        ]
       }
     },
     "said": [
@@ -816,7 +820,9 @@
     "means": {
       "tool": "home.things",
       "input": {
-        "thing": "TV"
+        "things": [
+          "TV"
+        ]
       }
     },
     "said": [
@@ -828,7 +834,9 @@
     "means": {
       "tool": "home.things",
       "input": {
-        "thing": "TV"
+        "things": [
+          "TV"
+        ]
       }
     },
     "said": [
@@ -842,7 +850,9 @@
     "means": {
       "tool": "home.things",
       "input": {
-        "thing": "Fridge"
+        "things": [
+          "Fridge"
+        ]
       }
     },
     "said": [

@@ -31,7 +31,8 @@ whoever sits at the terminal, so it names nothing that is not theirs to see, and
 a chat opened later prints it as things are then, under each answer that it
 belongs to, with every question that was asked after the first above its own
 answer. Of a long chat that is the newest twenty answers' lines and the first
-fifty questions; a longer question is cut. The terminal draws no chart of
+fifty questions; a longer question is cut, and where the questions that are shown end a line
+says so. The terminal draws no chart of
 a reading's last 24 hours; the web page does
 ([WEB-UI.md](WEB-UI.md#what-an-answer-was-about-of-the-home)).
 

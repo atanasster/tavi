@@ -179,10 +179,17 @@ export function createHomeSystems(options: HomeSystemsOptions): HomeSystems {
       if (secret === undefined) await secrets().deleteSecret(BROKER_REF);
       else await secrets().setSecret(BROKER_REF, secret);
       grants += 1;
-      await changeHome((now) => ({
-        ...(now ?? NO_HOME),
-        mqtt: { url, ...(username === undefined ? {} : { username }), ...(prefix === undefined ? {} : { prefix }) },
-      }));
+      try {
+        await changeHome((now) => ({
+          ...(now ?? NO_HOME),
+          mqtt: { url, ...(username === undefined ? {} : { username }), ...(prefix === undefined ? {} : { prefix }) },
+        }));
+      } catch (error) {
+        // A password of a broker that the home does not know of is one that nobody can see or take back. One that
+        // took the place of another's stays: the home still names that broker.
+        if (home?.mqtt === undefined) await secrets().deleteSecret(BROKER_REF);
+        throw error;
+      }
     },
     token: async (url) => await key.token(url),
   };

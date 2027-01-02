@@ -273,7 +273,7 @@ describe("a plain sentence in a chat", () => {
     expect(await types("turn on the lights")).toBeUndefined();
     expect(await types("how much power is the TV using")).toEqual({
       tool: "home.things",
-      input: { thing: "TV" },
+      input: { things: ["TV"] },
       settles: { as: "power", lang: "en" },
     });
     for (const text of ["turn off everything", "turn off the garage lights", "write me a poem about the kitchen lights", "undo that"])

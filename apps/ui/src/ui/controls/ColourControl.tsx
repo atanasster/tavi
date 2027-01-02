@@ -1,6 +1,6 @@
 import { CONTROL_COLOURS, isColour } from "@tavi/contracts";
 
-import { useSetting } from "../../hooks/use-setting.js";
+import { TOLD_BY_SAVE, useSetting } from "../../hooks/use-setting.js";
 import { translateCore, useLocale } from "../../lib/i18n.js";
 import { SwatchRow } from "../SettingRow.js";
 import { helpOf, pressLine, titleOf, type ControlProps } from "./words.js";
@@ -19,12 +19,16 @@ export function ColourControl(props: ControlProps) {
   // Which is pressed is found among those that are offered: the owner may name other colours than the page knows.
   const lit = now?.value;
   const pressed = isColour(lit) ? colours.find(({ hue, saturation }) => hue === lit.hue && saturation === lit.saturation) : undefined;
-  const setting = useSetting(pressed?.id ?? "", async (id) => {
-    const colour = colours.find((one) => one.id === id);
-    // None but these is pressed: one that is none of them was sent nowhere, and is not said to be saved.
-    if (colour === undefined) return { ok: false, message: translateCore("control.unknown") };
-    return await set({ hue: colour.hue, saturation: colour.saturation });
-  });
+  const setting = useSetting(
+    pressed?.id ?? "",
+    async (id) => {
+      const colour = colours.find((one) => one.id === id);
+      // None but these is pressed: one that is none of them was sent nowhere, and is not said to be saved.
+      if (colour === undefined) return { ok: false, message: translateCore("control.unknown") };
+      return await set({ hue: colour.hue, saturation: colour.saturation });
+    },
+    TOLD_BY_SAVE,
+  );
   return (
     <SwatchRow
       label={titleOf(props, locale)}

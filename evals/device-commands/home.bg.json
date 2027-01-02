@@ -546,7 +546,9 @@
     "means": {
       "tool": "home.things",
       "input": {
-        "thing": "Голяма лампа"
+        "things": [
+          "Голяма лампа"
+        ]
       }
     },
     "said": [
@@ -560,7 +562,9 @@
     "means": {
       "tool": "home.things",
       "input": {
-        "thing": "TV"
+        "things": [
+          "TV"
+        ]
       }
     },
     "said": [

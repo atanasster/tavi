@@ -27,6 +27,7 @@ import {
   SetSchema,
   shownAs,
   ThingsSchema,
+  namedThings,
   toldEnds,
   toldPower,
   toldThings,
@@ -111,7 +112,7 @@ export function registerThingsTools(
     sink: "none",
     version: "1.0.0",
     description:
-      'The lights, plugs, switches and meters of the person\'s home, by room: which are on, how bright, and what each draws now. With kind light and no room, or for this device\'s own room, it also opens the page of that room\'s lights on its screen. Use it for "what is on?", "show me the lights", "is the heater on?", and for the names home.set takes. How the home is changes between two questions: things are switched, renamed, added and taken out. So call it anew for every question about how the home is now, also when this chat has answered one like it before, and never answer that from earlier in the chat. One call tells of all that it is asked of: with nothing named, every light, plug, switch and meter of the home, unless its result says that there are more. Call it once for a question about several things: name the room or the kind that they share, or nothing where they share neither, and not once for each.',
+      'The lights, plugs, switches and meters of the person\'s home, by room: which are on, how bright, and what each draws now. With kind light and no room, or for this device\'s own room, it also opens the page of that room\'s lights on its screen. Use it for "what is on?", "show me the lights", "is the heater on?", and for the names home.set takes. How the home is changes between two questions: things are switched, renamed, added and taken out. So call it anew for every question about how the home is now, also when this chat has answered one like it before, and never answer that from earlier in the chat. One call tells of all that it is asked of: with nothing named, every light, plug, switch and meter of the home, unless its result says that there are more. Call it once for a question about several things, and not once for each: name them all in things, or the room or the kind that they share.',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: ThingsSchema,
@@ -124,14 +125,15 @@ export function registerThingsTools(
       const said = toldThings(things, one, asking);
       if ("wrong" in said) throw refused("NOT_FOUND", said.wrong);
       const { told, of } = said;
-      const { room, kind = "light", thing } = asking;
+      const { room, kind = "light" } = asking;
+      const isNamed = namedThings(asking).length > 0;
       const place = room === undefined ? undefined : roomCalled(one.home, room);
       // Whoever says no room is shown the lights beside them, though they are told of all.
       const isHere =
         room === undefined
           ? asking.kind === "light" && one.here !== undefined
           : place !== undefined && !("wrong" in place) && place.name === one.here;
-      const onScreenNow = isHere && kind === "light" && thing === undefined ? await opensLights?.(context) : undefined;
+      const onScreenNow = isHere && kind === "light" && !isNamed ? await opensLights?.(context) : undefined;
       const asked = of.map(({ id }) => ({ id }));
       const shown = shownThings(await entries(context), asked, one);
       return {

@@ -57,11 +57,8 @@ walkGuide("run-and-maintain/see-what-your-plugs-use", {
       walk.tavi("home", "on", "washing machine");
 
       const page = await walk.open("/settings/hardware");
-      await page
-        .getByRole("button", { name: /kettle/ })
-        .first()
-        .click();
-      await page.getByRole("menuitem", { name: "Open kettle" }).click();
+      // The arrow at the end of its line.
+      await page.getByRole("button", { name: "Open kettle" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("combobox", { name: "Remember what it uses" }).click();
       await page.getByRole("option", { name: "For a year" }).click();

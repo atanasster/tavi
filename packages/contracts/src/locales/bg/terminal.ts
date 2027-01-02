@@ -316,6 +316,7 @@ export const terminal = {
   "tui.status.typeToContinue": " · пиши, за да го продължиш",
   "tui.status.resumed": "{mark} продължи{task} след рестарта на сървъра на Tavi",
   "tui.chat.noticeTask": " (задача {task})",
+  "tui.chat.questionsLeftOut": "оттук нататък въпросите в този чат не се показват: показват се само първите петдесет",
   "tui.chat.recordingChanged": "{mark} записът се промени, докато се възпроизвеждаше: {error}",
   "tui.chat.ownerGone": "сървърът на Tavi го няма: {what}",
   "tui.chat.reconnecting": "сървърът на Tavi изчезна; свързване отново",

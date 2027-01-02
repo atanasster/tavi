@@ -187,8 +187,16 @@ change behaviour or stored data.
   that turns the line around, is refused and told why, so that a name cannot be made to read as another by what is not seen in it; a run of spaces of
   any kind is one space. A home that already holds such a name is not read until the name is changed: rename it before
   you update.
+- **A stored home that a Tavi cannot read is kept.** It was read as no home, and the next change of any setting wrote
+  it away with all that it remembered. Now it is carried over as it is stored, what is remembered of it stays, and a
+  new home is not written over it: the Tavi says that the stored one cannot be read.
 - **The model is told to read how the home is now.** Its tools say to look again for every such question and to look once
-  for several things; before, it answered from earlier in the chat and looked three times for one list.
+  for several things; before, it answered from earlier in the chat and looked three times for one list. `home.things`
+  takes the names of several things in one call (`things`), and the cards under the answer are of those.
+- In the list of chats a device is said to wait for you only where what it says of itself can be read, and so approved.
+- A colour and a length of time go back to what the thing has once a press was answered, as a switch and a slider do.
+- A long chat opened again in the terminal says where the questions that it shows end; before, a later answer
+  stood under the last question that was shown.
 - A card says **not known** of a device whose reading failed for another reason than that it is gone, such as an owner
   that is busy; before, it said that the device was in the home no more.
 - On the web page, **Jump to latest** stands on a line of its own and no longer over the last lines of an answer, and the

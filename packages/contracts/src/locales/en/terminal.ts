@@ -325,6 +325,7 @@ export const terminal = {
   "tui.status.typeToContinue": " · type to continue it",
   "tui.status.resumed": "{mark} resumed{task} after the owner restarted",
   "tui.chat.noticeTask": " (task {task})",
+  "tui.chat.questionsLeftOut": "from here on the questions of this chat are not shown: only its first fifty are",
   "tui.chat.recordingChanged": "{mark} the recording changed while it played: {error}",
   "tui.chat.ownerGone": "the owner is gone: {what}",
   "tui.chat.reconnecting": "the owner went away; reconnecting",

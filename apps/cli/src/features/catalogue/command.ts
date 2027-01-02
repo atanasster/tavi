@@ -175,6 +175,14 @@ async function seen({
 export const untoldBy = ({ error }: IpcRefusal): ControlUntold | undefined =>
   error.code === "NOT_AUTHORIZED" ? "admin" : error.code === "NOT_FOUND" ? "gone" : undefined;
 
+/**
+ * Why a setting is not set from a page, of a device whose settings were not told. Only what is an admin's to ask says
+ * so: of a device that is gone there is no control to hold.
+ *
+ * @public Read by test/features/catalogue/untold-by.test.ts.
+ */
+export const untoldCannot = (untold: ControlUntold): ControlView["cannot"] => (untold === "admin" ? { why: "admin" } : undefined);
+
 function sourcesOf({ asker, things, ask, clocks, sensed }: CatalogueCommandDependencies): ReadSources {
   return {
     ...clocks,
@@ -219,7 +227,8 @@ async function looked(
         // What a thing's own request asks an admin for (`adminsAlone`).
         if (at === undefined) return asker.isAdmin ? undefined : caredCannot(capability);
         if (settings === undefined) return undefined;
-        return typeof settings === "string" ? { why: "admin" } : heldSetting(settings, at.board, capability);
+        if (typeof settings === "string") return untoldCannot(settings);
+        return heldSetting(settings, at.board, capability);
       };
       const views = entry.capabilities.flatMap((capability) => {
         const view = viewOf(entry, capability);

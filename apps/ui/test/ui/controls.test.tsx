@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Control } from "../../src/ui/controls/Control.js";
 import type { ControlProps } from "../../src/ui/controls/words.js";
 import { clickSettled, fill, mountSettled, settle, slide, unmountAll } from "../support/dom.js";
+import { pick } from "../pick.js";
 import { rowIn, rowNames } from "../support/setting-rows.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -346,6 +347,23 @@ describe("a control of a home", () => {
     expect(dimmed.querySelector(".setting-help")?.textContent).toBe("Not in use while a colour is on");
     // Setting it is what puts it in use again.
     expect(dimmed.querySelector<HTMLInputElement>("input")?.disabled).toBe(false);
+  });
+
+  it("goes back to the colour and the length that the thing has where it stayed as it was, though the press was taken", async () => {
+    // A lamp that takes the press and keeps its green: the blue that was pressed is not left standing as if it were lit.
+    const colour = await shown(VIEWS.colour, { value: { hue: 120, saturation: 100 } }, { stays: true });
+    const pressed = (): (string | null)[] =>
+      [...colour.page.querySelectorAll('[aria-pressed="true"]')].map((one) => one.getAttribute("aria-label"));
+    await clickSettled(colour.page.querySelector('[aria-label="Blue"]'));
+    await settle();
+    expect(colour.sent).toEqual([{ hue: 235, saturation: 100 }]);
+    expect(pressed()).toEqual(["Green"]);
+    // And a rest that keeps its five minutes.
+    const rest = await shown(VIEWS.figure, { value: 300 }, { stays: true });
+    await pick(rest.page.querySelector('[role="combobox"]'), "600");
+    await settle();
+    expect(rest.sent).toEqual([600]);
+    expect(rest.page.querySelector('[role="combobox"]')?.textContent).toContain("5 minutes");
   });
 
   it("offers the usual lengths of time, the named values and the named colours", async () => {

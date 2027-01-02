@@ -1,6 +1,6 @@
-import { HOUSEHOLD_PRINCIPAL_ID, type DeviceRecord } from "@tavi/contracts";
+import { HOUSEHOLD_PRINCIPAL_ID, type DeviceManifestTexts, type DeviceRecord } from "@tavi/contracts";
 import type { LastReport } from "@tavi/sensors";
-import { descriptionOf, type MadeDevice } from "@tavi/test-support";
+import { descriptionOf, manifestText, type MadeDevice } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { AWAY_AFTER_MS, standingNow, type Listened, type WatchedDevice } from "../../../src/features/device/last-heard.js";
@@ -125,10 +125,16 @@ describe("the devices of a sidebar", () => {
     record("anas", "Hall"),
     record("lamp", "Hall"),
   ];
-  const listed = async (viewer: Parameters<typeof sidebarDevices>[1], principalId: string, accountsOn = true, all = devices) =>
+  const listed = async (
+    viewer: Parameters<typeof sidebarDevices>[1],
+    principalId: string,
+    accountsOn = true,
+    all = devices,
+    texts: readonly DeviceManifestTexts[] = [],
+  ) =>
     await sidebarDevices(
       {
-        registry: { list: () => all, manifests: async () => [] },
+        registry: { list: () => all, manifests: async () => texts },
         holderOf: (id) => HOLDERS[id] ?? HOUSEHOLD_PRINCIPAL_ID,
         accountsOn,
         watched: async (one) => ({ ...device([board("ear", 2 * HOUR)], { last: [reading("temperatureC", 20, 3 * MINUTE)] }), device: one }),
@@ -167,15 +173,22 @@ describe("the devices of a sidebar", () => {
 
   it("say to an admin alone that one of them waits to be approved", async () => {
     const says = (approved: object | null, waiting: object | null) => ({ part: "ear", approved, waiting });
-    const waits = async (viewer: Parameters<typeof sidebarDevices>[1], manifests: readonly object[]) => {
+    const waits = async (
+      viewer: Parameters<typeof sidebarDevices>[1],
+      manifests: readonly object[],
+      waiting: string | null = manifestText(),
+    ) => {
       const one = { ...record("oven", "Kitchen"), manifests } as unknown as DeviceRecord;
-      return (await listed(viewer, "p-ana", true, [one]))[0]?.waits;
+      return (await listed(viewer, "p-ana", true, [one], [{ part: "ear", approved: null, waiting }]))[0]?.waits;
     };
     const admin = { ownOnly: true, admin: true };
     expect(await waits(admin, [says({}, {})])).toBe("changed");
     expect(await waits(admin, [says({}, {}), says(null, {})])).toBe("pending");
     expect(await waits(admin, [says({}, null)])).toBeUndefined();
     expect(await waits({ ownOnly: true }, [says(null, {})])).toBeUndefined();
+    // What this Tavi cannot read, as of a program of another release, can be approved by nobody: it waits for no yes.
+    expect(await waits(admin, [says(null, {})], '{"link":99}')).toBeUndefined();
+    expect(await waits(admin, [says({}, {})], null)).toBeUndefined();
   });
 
   it("are all of them where nobody has an account, and nothing says whose any is", async () => {

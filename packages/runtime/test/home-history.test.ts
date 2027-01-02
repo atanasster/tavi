@@ -51,6 +51,39 @@ describe("what is remembered of a home", () => {
     expect(homeHistory.keep("default", [{ ...HALL, keep: "month" }])).toEqual([known]);
   });
 
+  it("stays, with the stored home, when this build cannot read that home, and no new home is written over it", () => {
+    const { homeHistory, workspaceSettings, rows } = opened();
+    const handle = stores.at(-1)?.handle;
+    const save = (settings: { home?: Home; timezone?: string }, expectedRevision: number) =>
+      workspaceSettings.set({ workspaceId: "default", settings, expectedRevision, actor: "operator", now: AT });
+    const stored = (): unknown =>
+      JSON.parse(String(handle?.prepare("SELECT settings_json FROM tavi_workspace_settings WHERE workspace_id = 'default'").pluck().get()));
+    save({ home: HOME }, 0);
+    homeHistory.keep("default", [{ ...HALL, keep: "month" }]);
+    homeHistory.add("default", [batch(HALL)], NOW);
+    expect(rows()).toBe(1);
+    // A name that a rule made since refuses, as one with a character that is not seen: the whole home reads as none.
+    const unread = { ...HOME, rooms: [{ id: "r1", name: "Ha\u200bll" }, ...HOME.rooms.slice(1)] };
+    handle
+      ?.prepare("UPDATE tavi_workspace_settings SET settings_json = ? WHERE workspace_id = 'default'")
+      .run(JSON.stringify({ home: unread }));
+    expect(workspaceSettings.get("default").settings).toEqual({});
+    // Another setting is saved, by somebody who was shown no home: the home is as it was stored, with all that it remembers.
+    expect(save({ timezone: "UTC" }, 1).settings).toEqual({ timezone: "UTC" });
+    expect(stored()).toEqual({ home: unread, timezone: "UTC" });
+    expect(rows()).toBe(1);
+    // A new home written over it would be the end of the old one: refused, and nothing is changed.
+    expect(() => save({ home: HOME, timezone: "UTC" }, 2)).toThrow(expect.objectContaining({ code: "INTERNAL" }));
+    expect(stored()).toEqual({ home: unread, timezone: "UTC" });
+    expect(rows()).toBe(1);
+    // Put right, it is read again, and is saved as any other.
+    handle
+      ?.prepare("UPDATE tavi_workspace_settings SET settings_json = ? WHERE workspace_id = 'default'")
+      .run(JSON.stringify({ home: HOME, timezone: "UTC" }));
+    expect(save({ home: HOME, timezone: "Europe/Sofia" }, 2).settings).toMatchObject({ timezone: "Europe/Sofia" });
+    expect(rows()).toBe(1);
+  });
+
   it("goes with the setting that asked for it, in one with it", () => {
     const { homeHistory, workspaceSettings, rows } = opened();
     const set = (home: Home | undefined, expectedRevision: number) =>

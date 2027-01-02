@@ -28,10 +28,19 @@ import { saidOfThing, stateWords, toldOf } from "./said.js";
  * call (`tools.ts`) and for a plain sentence that no model reads (`quick.ts`).
  */
 
+/** How many things one call names: more than a turn shows cards of, so that a question about a few is one call. */
+const THINGS_ASKED_MAX = 16;
+
 export const ThingsSchema = z.strictObject({
   room: AskedNameSchema.describe(`One room, as the person said it. Left out: the whole home`),
   kind: z.enum(THING_KINDS).optional().describe("Only the lights, plugs, switches or meters. Left out: all of them, in one answer"),
-  thing: AskedNameSchema.describe("One thing, by its name. Left out for a question about several: they are all in one answer"),
+  things: z
+    .array(AskedNameSchema.unwrap())
+    .max(THINGS_ASKED_MAX)
+    .optional()
+    .describe(
+      'The things asked about, by their names: one, or several in one call, as ["floor lamp", "kettle"]. Left out: all of the room, or of the home',
+    ),
 });
 
 export const SetSchema = z.strictObject({
@@ -187,16 +196,24 @@ export interface Told {
   readonly of: readonly HomeThing[];
 }
 
+/** The names that a call asks of: a model fills what it leaves out with an empty one, which names nothing. */
+export const namedThings = ({ things }: Pick<z.infer<typeof ThingsSchema>, "things">): readonly string[] =>
+  (things ?? []).filter((name) => name !== "");
+
 /** Which things are asked about; what is wrong with it, for a model, where it is of nothing there is. */
 export function toldThings(
   things: Pick<HomeThings, "said" | "state">,
   { home, tellsPower }: Pick<ThingsAsker, "home" | "tellsPower">,
-  { room, kind, thing: called }: z.infer<typeof ThingsSchema>,
+  { room, kind, things: called }: z.infer<typeof ThingsSchema>,
 ): Told | { readonly wrong: string } {
   const place = room === undefined || room.toLowerCase() === EVERY_ROOM ? undefined : roomCalled(home, room);
   if (place !== undefined && "wrong" in place) return place;
-  const those = called === undefined ? undefined : thingCalled(home, called, place?.name);
-  if (those !== undefined && "wrong" in those) return those;
+  const named = namedThings({ things: called });
+  const found = named.map((name) => thingCalled(home, name, place?.name));
+  // One name that fits nothing is said, and nothing is told of the others: an answer of half of what was asked reads as all.
+  const wrong = found.find((one) => "wrong" in one);
+  if (wrong !== undefined && "wrong" in wrong) return wrong;
+  const those = named.length === 0 ? undefined : found.flatMap((one) => ("wrong" in one ? [] : one));
   const names = namesOf(home);
   const all = thingsOf(home).filter(
     (thing) =>

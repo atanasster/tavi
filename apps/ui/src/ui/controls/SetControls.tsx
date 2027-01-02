@@ -13,7 +13,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { useState } from "react";
 
-import { ASKED, useSetting } from "../../hooks/use-setting.js";
+import { ASKED, TOLD_BY_SAVE, useSetting } from "../../hooks/use-setting.js";
 import { translateCore, useLocale } from "../../lib/i18n.js";
 import { ChoiceRow, SliderRow, SwitchRow, TextRow } from "../SettingRow.js";
 import { helpOf, noteOf, pressLine, titleOf, whyNotWords, type ControlProps } from "./words.js";
@@ -25,17 +25,11 @@ const TONE_STEPS = [1, 2, 3, 4, 5].map((step) => `hsl(var(--tone-${String(step)}
 
 const ANOTHER = "\u0000another";
 
-/**
- * A press is answered with how the thing is now, which is what it could do and not always what it was told (a white of
- * 5,597 K becomes the lamp's 5,590 K): that stands once the press has answered, and not what was pressed.
- */
-const TOLD = { toldBySave: true } as const;
-
 /** A yes or no. Where whoever looks may set it one way alone, it stands still while the next press would be the other. */
 export function ToggleControl(props: ControlProps) {
   const locale = useLocale();
   const { view, now, set, help, isOut = false, name } = props;
-  const setting = useSetting(now?.value === true, set, TOLD);
+  const setting = useSetting(now?.value === true, set, TOLD_BY_SAVE);
   const refused = isRefused(view, !setting.value);
   return (
     <SwitchRow
@@ -57,7 +51,7 @@ export function ToggleControl(props: ControlProps) {
 export function ChoiceControl(props: ControlProps) {
   const locale = useLocale();
   const { view, now, set, help, isOut = false } = props;
-  const setting = useSetting(typeof now?.value === "string" ? now.value : "", set, TOLD);
+  const setting = useSetting(typeof now?.value === "string" ? now.value : "", set, TOLD_BY_SAVE);
   return (
     <ChoiceRow label={titleOf(props, locale)} {...helpOf(help, undefined, pressLine(props, setting))} setting={setting} disabled={isOut}>
       {(view.values ?? []).map((value) => (
@@ -91,7 +85,7 @@ function Slider({
 }: ControlProps & { readonly value: number | undefined; readonly min: number; readonly max: number }) {
   const locale = useLocale();
   const { view, now, set, help, isOut = false } = props;
-  const setting = useSetting(value ?? min, set, TOLD);
+  const setting = useSetting(value ?? min, set, TOLD_BY_SAVE);
   const isTone = isWhiteTone(view);
   const isIdle = now?.idle === true;
   return (
@@ -140,10 +134,14 @@ export function FigureControl(props: ControlProps) {
   const lengths = lengthsToChoose(view, figure);
   /** A length of time that is none of those to choose from is typed. */
   const [another, setAnother] = useState(false);
-  const chosen = useSetting(figure === undefined ? "" : String(figure), async (value) => {
-    setAnother(value === ANOTHER);
-    return value === ANOTHER ? ASKED : await set(Number(value));
-  });
+  const chosen = useSetting(
+    figure === undefined ? "" : String(figure),
+    async (value) => {
+      setAnother(value === ANOTHER);
+      return value === ANOTHER ? ASKED : await set(Number(value));
+    },
+    TOLD_BY_SAVE,
+  );
   const typed = useSetting(
     figure === undefined ? "" : String(figure),
     async (value) => {
@@ -151,7 +149,7 @@ export function FigureControl(props: ControlProps) {
       if (saved.ok) setAnother(false);
       return saved;
     },
-    TOLD,
+    TOLD_BY_SAVE,
   );
   const range = rangeWords(view);
   const field = (

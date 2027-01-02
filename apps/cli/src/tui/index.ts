@@ -226,6 +226,8 @@ interface ToldEnd {
 interface ToldTurns {
   /** The questions after the first, oldest first, each said once. */
   prompts: readonly { readonly at: number; readonly text: string }[];
+  /** The chat has more questions than the owner tells of, and that was not said yet: the newest are left out. */
+  moreAsked: boolean;
   readonly ends: readonly ToldEnd[];
   /** The saved turns were read: a turn that ended after the newest of them is one that ended since. */
   readonly isRead: boolean;
@@ -833,6 +835,7 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
                 text: text.length >= TASK_PROMPT_TEXT_MAX ? `${text}…` : text,
               }))
             : [],
+        moreAsked: prompts?.success === true && prompts.data.truncated,
         ends: turns.flatMap((its, at) => {
           const last = its.at(-1);
           if (last === undefined) return [];
@@ -859,6 +862,12 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       const asked = told.prompts.filter((one) => one.at <= by);
       told.prompts = told.prompts.slice(asked.length);
       for (const { text } of asked) store.echo(text);
+      // A turn after the last question that the owner tells of: its answer would stand under the question before it
+      // as if it answered that. Said once, at the first such turn.
+      if (asked.length === 0 && told.prompts.length === 0 && told.moreAsked) {
+        told.moreAsked = false;
+        store.note(t("tui.chat.questionsLeftOut"), "notice");
+      }
     };
     /**
      * Under a replayed answer that ended at `endedAt`, what its saved turn showed of the home and used. False only of a
@@ -1179,7 +1188,7 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       const its = await Promise.race([toldOf(taskId).catch(() => undefined), sleep(TOLD_WAIT_MS).then(() => undefined)]);
       // Another chat was opened while this one's turns were read.
       if (mine !== generation) return undefined;
-      told = its ?? { prompts: [], ends: [], isRead: false };
+      told = its ?? { prompts: [], moreAsked: false, ends: [], isRead: false };
       replay = { expected: undefined, delivered: 0 };
       const opened = await owner.subscribe(taskId, { from: "beginning", ...callbacks });
       if (!opened.response.ok) return refusedIn(opened.response.error, t);

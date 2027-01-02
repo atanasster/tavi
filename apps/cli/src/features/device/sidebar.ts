@@ -1,4 +1,4 @@
-import { isHousehold, type DeviceRecord, type SidebarDevice, type SidebarDeviceMarks } from "@tavi/contracts";
+import { isHousehold, readDeviceManifest, type DeviceRecord, type SidebarDevice, type SidebarDeviceMarks } from "@tavi/contracts";
 
 import type { ChatViewer } from "../tasks/access.js";
 import { hasChat } from "./declared.js";
@@ -18,9 +18,18 @@ export interface SidebarDevicesDependencies {
   readonly rooms: readonly string[];
 }
 
-/** Whether what `device` says of itself waits for a person: that of a board nobody has approved anything of comes first. */
-function waitsOf({ manifests }: DeviceRecord): SidebarDevice["waits"] {
-  const waiting = manifests.filter((one) => one.waiting != null);
+/**
+ * Whether what `device` says of itself waits for a person: that of a board nobody has approved anything of comes first.
+ * What this Tavi cannot read, as of a program of another release, waits for nobody: no yes can be given to it.
+ */
+async function waitsOf(registry: Pick<DeviceRegistry, "manifests">, { id, manifests }: DeviceRecord): Promise<SidebarDevice["waits"]> {
+  if (!manifests.some((one) => one.waiting != null)) return undefined;
+  const texts = await registry.manifests(id);
+  const isRead = (part: string | null): boolean => {
+    const text = texts.find((one) => one.part === part)?.waiting;
+    return text != null && readDeviceManifest(new TextEncoder().encode(text)).ok;
+  };
+  const waiting = manifests.filter((one) => one.waiting != null && isRead(one.part));
   if (waiting.length === 0) return undefined;
   return waiting.some(({ approved }) => approved == null) ? "pending" : "changed";
 }
@@ -44,8 +53,7 @@ export async function sidebarDevices(
   });
   const rows = await Promise.all(
     listed.map(async ({ device, isMine, isClosed }): Promise<SidebarDevice> => {
-      const [now, talks] = await Promise.all([watched(device), hasChat(registry, device)]);
-      const waits = waitsOf(device);
+      const [now, talks, waits] = await Promise.all([watched(device), hasChat(registry, device), waitsOf(registry, device)]);
       const { connected, away, batteryLow, reading } = standingNow(now, listened);
       return {
         id: device.id,

@@ -2044,7 +2044,10 @@ describe("tavi chat over a scripted owner", () => {
       transcript = () => ({ ok: true, result: { entries: [MORNING, LAMP_TURN] } }),
       prompts = ASKED_LATER,
       from = 0,
+      more = false,
     }: {
+      /** The chat has more questions than the owner tells of. */
+      readonly more?: boolean;
       readonly transcript?: () => ReturnType<NonNullable<ScriptedClient["answers"]["tasks"]>>;
       readonly prompts?: readonly { readonly at: string; readonly text: string }[] | null;
       readonly from?: number;
@@ -2067,7 +2070,7 @@ describe("tavi chat over a scripted owner", () => {
         if (action === "prompts")
           return prompts === null
             ? { ok: false, error: { code: "UNAVAILABLE", message: "busy" } }
-            : { ok: true, result: { action: "prompts", items: prompts, truncated: false } };
+            : { ok: true, result: { action: "prompts", items: prompts, truncated: more } };
         return { ok: true, result: { task: { taskId: "task-1", workspaceId: "default" }, admissions: [{ intent: { prompt: "hello" } }] } };
       };
       const asked: unknown[] = [];
@@ -2093,6 +2096,22 @@ describe("tavi chat over a scripted owner", () => {
       expect(asked.map((one) => (one as { action: string }).action)).toEqual(["look", "read"]);
       tty.type(CTRL_C);
       await done;
+    });
+
+    it("says once where the questions that the owner tells of end, and not under a chat whose questions are all there", async () => {
+      const LEFT_OUT = "from here on the questions of this chat are not shown";
+      const long = openedAgain({ prompts: [], more: true });
+      await waitFor(() => long.tty.output().includes("memory: 1 used"));
+      // The second turn's question is one of those left out: its answer is not read as an answer to "hello".
+      expect(inOrder(long.tty.output(), ["❯ hello", "Good morning.", LEFT_OUT, "Yes, at forty percent."])).toBe(true);
+      expect(long.tty.output().match(new RegExp(LEFT_OUT, "g"))).toHaveLength(1);
+      long.tty.type(CTRL_C);
+      await long.done;
+      const whole = openedAgain({ more: true });
+      await waitFor(() => whole.tty.output().includes("memory: 1 used"));
+      expect(whole.tty.output()).not.toContain(LEFT_OUT);
+      whole.tty.type(CTRL_C);
+      await whole.done;
     });
 
     it("replays an attached task without its questions and lines where neither could be read", async () => {

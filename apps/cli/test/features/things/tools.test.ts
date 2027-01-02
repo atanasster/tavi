@@ -6,6 +6,7 @@ import {
   type HomeThing,
   type InvocationContext,
   type ThingsPower,
+  TOOL_SHOWS_KEY,
   type ToolRule,
 } from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
@@ -164,14 +165,44 @@ describe("home.things", () => {
     // A chat that told of the home before holds how it was then.
     expect(told.note).toContain("read now: what this chat said of the home before may be so no more");
     expect(tool?.description).toContain("call it anew for every question about how the home is now");
-    expect(tool?.description).toContain("Call it once for a question about several things:");
+    expect(tool?.description).toContain("Call it once for a question about several things, and not once for each: name them all in things");
     expect(tool?.description).toContain("unless its result says that there are more");
     // As a model is sent it.
     const asked = at.tools.inputJsonSchemaOf(THINGS_TOOL_ID) as { readonly properties: Record<string, { readonly description?: string }> };
     expect(asked.properties["kind"]?.description).toContain("Left out: all of them, in one answer");
-    expect(asked.properties["thing"]?.description).toContain("Left out for a question about several: they are all in one answer");
+    expect(asked.properties["things"]?.description).toContain("one, or several in one call");
+    expect(asked.properties).not.toHaveProperty("thing");
     // What the home draws now is read, as how it is.
     expect(at.tools.get(THINGS_POWER_TOOL_ID)?.description).toContain("call it anew for a question about now");
+  });
+});
+
+describe("home.things, of several by their names", () => {
+  const home = async () =>
+    await kitchen([plug(1, { name: "kettle" }), plug(2, { name: "lamp", kind: "light" }), plug(3, { name: "fan", kind: "switch" })]);
+  type Told = {
+    readonly rooms: readonly { readonly things: readonly { readonly name: string }[] }[];
+    readonly [TOOL_SHOWS_KEY]?: readonly { readonly ref: { readonly entry: string } }[];
+  };
+  const namesOf = ({ rooms }: Told): readonly string[] => rooms.flatMap(({ things }) => things.map(({ name }) => name));
+
+  it("tells of those that one call names, and shows the cards of those alone", async () => {
+    const at = await home();
+    const told = (await at.tools.get(THINGS_TOOL_ID)?.handler({ input: { things: ["kettle", "fan"] }, context } as never)) as Told;
+    expect(namesOf(told)).toEqual(["kettle", "fan"]);
+    // What stands under the answer is what was asked about, and not the first things of the home.
+    expect([...new Set((told[TOOL_SHOWS_KEY] ?? []).map(({ ref }) => ref.entry))]).toEqual([ID(1), ID(3)]);
+  });
+
+  it("takes a list that a model left empty as no names, and refuses the whole call for one name that fits nothing", async () => {
+    const at = await home();
+    const ask = async (input: unknown) => (await at.tools.get(THINGS_TOOL_ID)?.handler({ input, context } as never)) as Told;
+    expect(namesOf(await ask({ things: [] }))).toEqual(["kettle", "lamp", "fan"]);
+    expect(namesOf(await ask({ things: ["", " "] }))).toEqual(["kettle", "lamp", "fan"]);
+    // Half of what was asked would read as all of it.
+    await expect(ask({ things: ["kettle", "toaster"] })).rejects.toThrow("toaster");
+    // The same thing named twice is told once.
+    expect(namesOf(await ask({ things: ["kettle", "Kettle"] }))).toEqual(["kettle"]);
   });
 });
 
@@ -234,7 +265,7 @@ describe("home.power", () => {
     // What a meter says finer than a person reads it: whole from a thousand watts, a kilowatt-hour to its hundredth.
     at.power.now = { ...POWER, home: { ...SUM, watts: 2_000.4, today: 1.236, usual: 0.004 } };
     expect(await at.asks({})).toMatchObject({ home: { wattsNow: 2_000, todayKWh: 1.24, usuallyByThisTimeKWh: 0 } });
-    const listed = (await at.tools.get(THINGS_TOOL_ID)?.handler({ input: { room: "", thing: "", kind: "plug" }, context } as never)) as {
+    const listed = (await at.tools.get(THINGS_TOOL_ID)?.handler({ input: { room: "", things: [""], kind: "plug" }, context } as never)) as {
       rooms: unknown[];
     };
     expect(listed.rooms).toMatchObject([{ room: "Kitchen" }]);
