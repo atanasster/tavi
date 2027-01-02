@@ -122,6 +122,7 @@ function home({
   const context = { workspaceId: "default", principalId: "operator", runId: "chat" } as InvocationContext;
   return {
     ...{ asked, opened, measured },
+    describes: tool?.description ?? "",
     ask: async (input: unknown, from: Partial<InvocationContext> = {}) =>
       (await tool?.handler({ input, context: { ...context, ...from }, signal: asking.signal } as never)) as Record<string, unknown>,
     offered: async (from: object) => (await tools.listOffered({ workspaceId: "default", ...from })).length === 1,
@@ -265,8 +266,13 @@ describe("home.sensors", () => {
     expect(now[UNDER_ANSWER_KEY]).toContain("The person sees these under your answer, each as it is now. Answer");
     // A day is promised only where the answer told how it was, out of what is kept.
     expect((await onPage.ask({ room: "bedroom", what: "temperature", when: "today" }, typed))[UNDER_ANSWER_KEY]).toContain(
-      "last 24 hours are drawn",
+      "say that the last 24 hours are under your answer",
     );
+    // A terminal draws none, and the model is told so in place of a chart to speak of.
+    const inTerminal = await onPage.ask({ room: "bedroom", what: "temperature", when: "today" }, { frontEnd: "ipc" as const });
+    expect(inTerminal[UNDER_ANSWER_KEY]).toContain("No chart is drawn here");
+    // How it is now is read, and not taken from what the chat said before.
+    expect(onPage.describes).toContain("call it anew for a question about now, and never answer that from earlier in the chat");
     // What the home began itself was typed nowhere.
     expect(await onPage.ask({ room: "bedroom", what: "temperature" })).not.toHaveProperty(UNDER_ANSWER_KEY);
     const spoken = home({ hasSensors: true });

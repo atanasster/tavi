@@ -1,7 +1,7 @@
 import { CONTROLS_SHOWN_MAX, TOOL_SHOWS_KEY, type Shown } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { readsUnderAnswer, toldUnderAnswer, UNDER_ANSWER_KEY } from "../../../src/features/catalogue/under-answer.js";
+import { drawsDayUnderAnswer, readsUnderAnswer, toldUnderAnswer, UNDER_ANSWER_KEY } from "../../../src/features/catalogue/under-answer.js";
 
 const shown = (count: number, { day = false, sort = "read" as "read" | "set" } = {}): Shown[] =>
   Array.from({ length: count }, (_, at) => ({
@@ -33,9 +33,20 @@ describe("what a model is told stands under its answer", () => {
     expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { sort: "set" }) }, true)[UNDER_ANSWER_KEY]).toContain(
       "each as it is now. What can be set there has its control. Answer",
     );
-    expect(toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { day: true }) }, true)[UNDER_ANSWER_KEY]).toContain(
-      "each as it is now. A reading's last 24 hours are drawn there too. Answer",
-    );
+    const charted = toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { day: true }) }, true, true)[UNDER_ANSWER_KEY];
+    expect(charted).toContain("each as it is now. The last 24 hours of each reading that the home keeps are drawn there as a chart:");
+    // A model that was told only that something is drawn there said that it cannot draw a chart. The period is named:
+    // what is drawn is the last day, whatever time the answer told of.
+    expect(charted).toContain("say that the last 24 hours are under your answer, and do not say that you cannot draw one. Answer");
+    // A terminal prints words alone: a person there is not told of a chart that is nowhere.
+    const inWords = toldUnderAnswer({ [TOOL_SHOWS_KEY]: shown(1, { day: true }) }, true)[UNDER_ANSWER_KEY];
+    expect(inWords).toContain("each as it is now. No chart is drawn here: the web page draws a reading's last 24 hours. Answer");
+    expect(inWords).not.toContain("under your answer, and do not say");
+    expect([drawsDayUnderAnswer({ frontEnd: "web" }), drawsDayUnderAnswer({ frontEnd: "ipc" }), drawsDayUnderAnswer({})]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("says that not all are there where the answer told of more than stand under one", () => {

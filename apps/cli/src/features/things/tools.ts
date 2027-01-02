@@ -14,7 +14,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
 
 import { cardWords } from "../approvals/card-words.js";
-import { readsUnderAnswer, toldUnderAnswer } from "../catalogue/under-answer.js";
+import { drawsDayUnderAnswer, readsUnderAnswer, toldUnderAnswer } from "../catalogue/under-answer.js";
 import { namesAsked } from "../device/home-ask.js";
 import {
   askedOf,
@@ -111,7 +111,7 @@ export function registerThingsTools(
     sink: "none",
     version: "1.0.0",
     description:
-      'The lights, plugs, switches and meters of the person\'s home, by room: which are on, how bright, and what each draws now. With kind light and no room, or for this device\'s own room, it also opens the page of that room\'s lights on its screen. Use it for "what is on?", "show me the lights", "is the heater on?", and for the names home.set takes.',
+      'The lights, plugs, switches and meters of the person\'s home, by room: which are on, how bright, and what each draws now. With kind light and no room, or for this device\'s own room, it also opens the page of that room\'s lights on its screen. Use it for "what is on?", "show me the lights", "is the heater on?", and for the names home.set takes. How the home is changes between two questions: things are switched, renamed, added and taken out. So call it anew for every question about how the home is now, also when this chat has answered one like it before, and never answer that from earlier in the chat. One call tells of all that it is asked of: with nothing named, every light, plug, switch and meter of the home, unless its result says that there are more. Call it once for a question about several things: name the room or the kind that they share, or nothing where they share neither, and not once for each.',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: ThingsSchema,
@@ -134,7 +134,11 @@ export function registerThingsTools(
       const onScreenNow = isHere && kind === "light" && thing === undefined ? await opensLights?.(context) : undefined;
       const asked = of.map(({ id }) => ({ id }));
       const shown = shownThings(await entries(context), asked, one);
-      return { ...told, ...definedOnly({ onScreenNow }), ...toldUnderAnswer(shown, readsUnderAnswer(context, await deviceOf(context))) };
+      return {
+        ...told,
+        ...definedOnly({ onScreenNow }),
+        ...toldUnderAnswer(shown, readsUnderAnswer(context, await deviceOf(context)), drawsDayUnderAnswer(context)),
+      };
     },
   });
 
@@ -143,7 +147,7 @@ export function registerThingsTools(
     sink: "none",
     version: "1.0.0",
     description:
-      'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Of the home or a room it also opens the page or the chart on this device\'s screen. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?", "show me the living room\'s power".',
+      'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Of the home or a room it also opens the page or the chart on this device\'s screen. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?", "show me the living room\'s power". What it draws now is read at each call: call it anew for a question about now, and never answer that from earlier in the chat.',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: PowerSchema,
@@ -169,7 +173,11 @@ export function registerThingsTools(
       // the week, so its day is drawn where that is kept.
       const drawn = of.map(({ id }) => ({ id, capability: "power" }));
       const shown = shownThings(await entries(context), drawn, { tellsPower, isDay: true, onlyNamed: true });
-      return { ...told, ...definedOnly({ onScreenNow }), ...toldUnderAnswer(shown, readsUnderAnswer(context, await deviceOf(context))) };
+      return {
+        ...told,
+        ...definedOnly({ onScreenNow }),
+        ...toldUnderAnswer(shown, readsUnderAnswer(context, await deviceOf(context)), drawsDayUnderAnswer(context)),
+      };
     },
   });
 

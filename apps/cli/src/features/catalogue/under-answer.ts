@@ -34,8 +34,18 @@ export const readsUnderAnswer = (
   heldConnectionId === undefined &&
   scheduleDelivery === undefined;
 
-/** `marked` with the line that says what the person sees of it; as it is where they see nothing of it. */
-export function toldUnderAnswer<T extends Marked>(marked: T, isRead: boolean): T & { readonly [UNDER_ANSWER_KEY]?: string } {
+/** Whether a reading's last 24 hours are drawn where the answer is read: a page draws them, and a terminal prints words alone. */
+export const drawsDayUnderAnswer = ({ frontEnd }: Pick<InvocationContext, "frontEnd">): boolean => frontEnd === "web";
+
+/**
+ * `marked` with the line that says what the person sees of it; as it is where they see nothing of it. `drawsDay`: a
+ * reading's day is drawn there, and not only said.
+ */
+export function toldUnderAnswer<T extends Marked>(
+  marked: T,
+  isRead: boolean,
+  drawsDay = false,
+): T & { readonly [UNDER_ANSWER_KEY]?: string } {
   const shown = marked[TOOL_SHOWS_KEY] ?? [];
   if (!isRead || shown.length === 0) return marked;
   // So many things stand under one answer, whatever number of calls told of them: more than that are surely not all there.
@@ -44,7 +54,14 @@ export function toldUnderAnswer<T extends Marked>(marked: T, isRead: boolean): T
       ? `The person sees up to ${String(CONTROLS_SHOWN_MAX)} of what this answer told of under it, each as it is now, and is told where the rest is.`
       : "The person sees these under your answer, each as it is now.";
   const sets = shown.some(({ ref }) => ref.sort === "set") ? " What can be set there has its control." : "";
-  const days = shown.some(({ day }) => day === true) ? " A reading's last 24 hours are drawn there too." : "";
+  // Said as what the model may lean on: told only that something is "drawn there", one wrote that it cannot draw a chart.
+  // The period is named, as what is drawn is the last 24 hours whatever time the answer told of; and where none is
+  // drawn that is said, or a person in a terminal would be told of a chart that is not there.
+  const days = !shown.some(({ day }) => day === true)
+    ? ""
+    : drawsDay
+      ? " The last 24 hours of each reading that the home keeps are drawn there as a chart: where they asked for a chart, say that the last 24 hours are under your answer, and do not say that you cannot draw one."
+      : " No chart is drawn here: the web page draws a reading's last 24 hours.";
   return {
     ...marked,
     [UNDER_ANSWER_KEY]: `${which}${sets}${days} Answer what they asked in a sentence or two, and do not list it all again.`,

@@ -147,6 +147,34 @@ describe("home.set", () => {
   });
 });
 
+describe("home.things", () => {
+  it("tells of every kind in one call, says that it was read now, and tells a model both", async () => {
+    const at = await kitchen([
+      plug(1, { name: "kettle" }),
+      plug(2, { name: "lamp", kind: "light" }),
+      plug(3, { name: "fan", kind: "switch" }),
+    ]);
+    const tool = at.tools.get(THINGS_TOOL_ID);
+    const told = (await tool?.handler({ input: {}, context } as never)) as {
+      readonly note: string;
+      readonly rooms: readonly { readonly things: readonly { readonly name: string }[] }[];
+    };
+    // One look is enough for "is the lamp on, is the kettle on?" and for "list every light and plug".
+    expect(told.rooms.flatMap(({ things }) => things.map(({ name }) => name))).toEqual(["kettle", "lamp", "fan"]);
+    // A chat that told of the home before holds how it was then.
+    expect(told.note).toContain("read now: what this chat said of the home before may be so no more");
+    expect(tool?.description).toContain("call it anew for every question about how the home is now");
+    expect(tool?.description).toContain("Call it once for a question about several things:");
+    expect(tool?.description).toContain("unless its result says that there are more");
+    // As a model is sent it.
+    const asked = at.tools.inputJsonSchemaOf(THINGS_TOOL_ID) as { readonly properties: Record<string, { readonly description?: string }> };
+    expect(asked.properties["kind"]?.description).toContain("Left out: all of them, in one answer");
+    expect(asked.properties["thing"]?.description).toContain("Left out for a question about several: they are all in one answer");
+    // What the home draws now is read, as how it is.
+    expect(at.tools.get(THINGS_POWER_TOOL_ID)?.description).toContain("call it anew for a question about now");
+  });
+});
+
 describe("home.power", () => {
   const METER = { has: [{ part: "2", is: "power" as const }] };
   const DAYS = ["08", "09", "10", "11", "12", "13", "14"].map((day, at) => ({ day: `2026-12-${day}`, kWh: at === 0 ? null : 1.5 }));
