@@ -124,7 +124,7 @@ describe("the page's address", () => {
     expect(parseRoute("/settings/")).toEqual(settings(DEFAULT_SETTINGS_VIEW));
     expect(parseRoute("//settings//models")).toEqual(settings("models"));
     // A view this build does not have: the settings, at their default view.
-    expect(parseRoute("/settings/telepathy")).toEqual(settings(DEFAULT_SETTINGS_VIEW));
+    expect(parseRoute("/settings/telepathy")).toEqual({ ...settings(DEFAULT_SETTINGS_VIEW), settingsUnknown: true });
     // Nothing else is a page.
     expect(parseRoute("/old-link")).toEqual(chat(undefined));
     expect(parseRoute("/tasks")).toEqual(chat(undefined));
@@ -169,6 +169,13 @@ describe("the page's address", () => {
       expect(parseRoute(`/settings/${view}/some%20id`)).toEqual({ ...settings(view), settingsSub: "some id" });
   });
 
+  it("says of an address that names no page of Settings that it names none, until another page is opened", () => {
+    expect(parseRoute("/settings/cellar")).toEqual({ ...settings("overview"), settingsUnknown: true });
+    for (const known of ["/settings", "/settings/hardware", "/settings/general"])
+      expect(parseRoute(known)).not.toHaveProperty("settingsUnknown");
+    expect(settingsPage("overview").settingsUnknown).toBeUndefined();
+  });
+
   it("opens a part of a device's page, and none that there is not", () => {
     const part = { ...settings("hardware"), settingsSub: "hall/screen" };
     expect(parseRoute("/settings/hardware/hall/screen")).toEqual(part);
@@ -194,6 +201,7 @@ describe("the page's address", () => {
       "people/channels": "/settings/people",
       household: "/settings/people",
       devices: "/settings/account",
+      "home-devices": "/settings/hardware",
     };
     for (const [old, now] of Object.entries(moved)) expect(routePath(parseRoute(`/settings/${old}`)), old).toBe(now);
   });

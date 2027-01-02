@@ -6,7 +6,7 @@ This page is for anyone who uses Tavi and wants to know what it remembers and wh
 
 ## Part A — How memory works
 
-**In one sentence.** The agent proposes records, you keep or discard them, and on every model call Tavi gives the model your preferences plus up to 10 approved records that match the conversation's keywords, inside an 8,000-token budget and fenced as untrusted data.
+**In one sentence.** Tavi proposes records, you keep or discard them, and on every model call Tavi gives the model your preferences plus up to 10 approved records that match the conversation's keywords, inside an 8,000-token budget and fenced as untrusted data.
 
 ### A.1 What is kept
 
@@ -24,7 +24,7 @@ Memory is one governed store, `MemoryService` (`packages/runtime/src/memory/serv
 **A lesson or a skill?** A lesson is a short, durable preference or rule —
 three lines or fewer — kept in memory and in every turn's profile. A skill is
 a reusable multi-step procedure, loaded only when it applies (`skills.read`).
-The agent proposes the first with `memory.propose` and the second with
+Tavi proposes the first with `memory.propose` and the second with
 `skills.propose`; both wait for your review ([SKILLS.md](SKILLS.md)).
 
 **Scopes.** Every record belongs to exactly one scope, and every read is scoped by *who is asking*, never by what the request names (`MEMORY_SCOPE_KINDS` and `memoryScopeKey` in `packages/contracts/src/memory.ts`; `authorizedScopeKeys` and `readScopeKeys` in `packages/runtime/src/memory/access.ts`):

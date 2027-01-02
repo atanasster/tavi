@@ -6461,6 +6461,8 @@ describe("admission lifecycle callbacks and abort classification", () => {
     const adapter = adapterWith(model);
     const log: string[] = [];
     let taskId = "";
+    let firstId = "";
+    let goesOnFrom: string | undefined;
 
     const first = adapter.admit({
       context,
@@ -6471,7 +6473,10 @@ describe("admission lifecycle callbacks and abort classification", () => {
         taskId = admitted.taskId;
         log.push("1:admitted");
       },
-      onClaimed: () => log.push("1:claimed"),
+      onClaimed: ({ admissionId }) => {
+        log.push("1:claimed");
+        firstId = admissionId;
+      },
     });
     await settle(() => held);
 
@@ -6484,7 +6489,10 @@ describe("admission lifecycle callbacks and abort classification", () => {
       onAdmitted: async () => {
         log.push("2:admitted");
       },
-      onClaimed: () => log.push("2:claimed"),
+      onClaimed: ({ after }) => {
+        log.push("2:claimed");
+        goesOnFrom = after;
+      },
     });
     await sleep(20);
     // Admitted, but queued behind the running admission: not claimed.
@@ -6494,6 +6502,8 @@ describe("admission lifecycle callbacks and abort classification", () => {
     await first;
     await second;
     expect(log).toEqual(["1:admitted", "1:claimed", "2:admitted", "2:claimed"]);
+    // It names the one it goes on from, for whoever did not see that one run.
+    expect(goesOnFrom).toBe(firstId);
 
     // A retry of a committed admission replays from the record: admitted, never
     // claimed, because nothing runs.

@@ -70,8 +70,8 @@ function collected(bus: RunEventBus, taskId: string): UnsequencedClientEvent[] {
 }
 
 /** The admitted-then-claimed callbacks a real admission fires, in order. */
-function claim(input: AdmitInput, value: { taskId: string; admissionId: string; created: boolean }): void {
-  const admitted = { taskId: value.taskId, threadId: "thread-1", admissionId: value.admissionId, created: value.created };
+function claim(input: AdmitInput, value: { taskId: string; admissionId: string; created: boolean; after?: string }): void {
+  const admitted = { threadId: "thread-1", ...value };
   input.onAdmitted?.(admitted);
   input.onClaimed?.(admitted);
 }
@@ -327,7 +327,22 @@ describe("withRunEvents", () => {
     });
   });
 
-  it("claims no boundary for a resume whose earlier admission it never saw", async () => {
+  it("says that a later turn began as the first one after a restart, by the admission before it", async () => {
+    const bus = createRunEventBus({ epoch: "session-1" });
+    const events = collected(bus, "task-1");
+    const wrapped = withRunEvents(
+      port(async (input) => {
+        claim(input, { taskId: "task-1", admissionId: "adm-2", created: true, after: "adm-1" });
+        return completed("task-1");
+      }),
+      { bus },
+    );
+    await wrapped.admit(admitInput({ kind: "reply", taskId: "task-1" }));
+    expect(events.map((event) => event.kind)).toEqual(["attempt.replaced", "task.completed"]);
+    expect(events[0]).toMatchObject({ attemptId: attemptIdFor("adm-2"), supersededAttemptId: attemptIdFor("adm-1") });
+  });
+
+  it("claims no boundary for a resume whose earlier admission nobody names", async () => {
     const bus = createRunEventBus({ epoch: "session-1" });
     const events = collected(bus, "task-1");
     const wrapped = withRunEvents(
@@ -340,8 +355,7 @@ describe("withRunEvents", () => {
 
     await wrapped.admit(admitInput({ kind: "reply", taskId: "task-1" }));
 
-    // A fresh process has not observed the task's earlier admission, so there is
-    // no superseded attempt to name; the schema requires one, so no boundary is
+    // There is no superseded attempt to name; the schema requires one, so no boundary is
     // claimed rather than one invented.
     expect(events.map((event) => event.kind)).toEqual(["task.completed"]);
   });

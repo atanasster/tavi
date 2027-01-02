@@ -1,9 +1,9 @@
-import { HOME_NAME_MAX, HomeNameSchema } from "@tavi/contracts";
+import { HomeNameSchema } from "@tavi/contracts";
 import { useState } from "react";
 
 import { useFormSubmit } from "../../hooks/use-action.js";
 import { ASKED, useSetting } from "../../hooks/use-setting.js";
-import { useT } from "../../lib/i18n.js";
+import { translateCore, useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
 import { Confirm } from "../../ui/Confirm.js";
@@ -113,8 +113,8 @@ function NewRoom({
           submit();
         }}
       >
-        <Field label={t("settings.device.roomName")}>
-          <input name="room" value={name} maxLength={HOME_NAME_MAX} autoComplete="off" onChange={({ target }) => setName(target.value)} />
+        <Field label={t("settings.device.roomName")} error={valid || name.trim() === "" ? undefined : translateCore("things.tick.roomBad")}>
+          <input name="room" value={name} autoComplete="off" onChange={({ target }) => setName(target.value)} />
         </Field>
         <Failure message={failure} />
         <div className="actions">

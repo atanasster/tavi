@@ -3,7 +3,6 @@ import { useId, useRef, useState } from "react";
 import {
   bringing,
   HOME_HISTORY_KEEPS,
-  HOME_NAME_MAX,
   kindWords,
   leftToSay,
   placeCalled,
@@ -120,7 +119,6 @@ export function CheckThings({
           aria-label={`${translateCore("things.tick.room")}: ${name}`}
           value={typed}
           list={roomsId}
-          maxLength={HOME_NAME_MAX}
           autoComplete="off"
           onChange={({ target }) => setRooms((now) => ({ ...now, [key]: target.value }))}
         />

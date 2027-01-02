@@ -38,6 +38,7 @@ import { CommandDetails } from "./CommandDetails.js";
 export function Settings({
   view: named,
   sub: namedSub,
+  isUnknown = false,
   find,
   addDevice,
   addPerson,
@@ -65,6 +66,8 @@ export function Settings({
   readonly view: SettingsView;
   /** The page under it: one of `SETTINGS_SUBS`, or the id of a device or a person. */
   readonly sub?: string | undefined;
+  /** The address named a page that Settings has not. */
+  readonly isUnknown?: boolean;
   /** The setting that a search found: its page points it out. */
   readonly find?: { readonly name: string } | undefined;
   /** Home devices is opened to add one, and which time that was asked for. */
@@ -147,6 +150,7 @@ export function Settings({
             offer={offer}
             hardware={hardware}
             asking={asking}
+            isUnknown={isUnknown}
             {...(waiting === undefined ? {} : { waiting })}
             onOpen={onOpen}
             onApp={(appId) => onApps({ appId })}

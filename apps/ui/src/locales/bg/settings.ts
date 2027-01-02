@@ -103,6 +103,8 @@ export const settings = {
   "settings.overview.apps": { one: "{count} свързано", other: "{count} свързани" },
   "settings.overview.noDevices": "Още няма",
   "settings.overview.devices": { one: "{count} устройство", other: "{count} устройства" },
+  "settings.overview.lights": { one: "{count} лампа или контакт", other: "{count} лампи и контакти" },
+  "settings.overview.unknown": "На този адрес няма страница с настройки. Това е началната им страница.",
   "settings.overview.away": { one: "Няма връзка с {names}", other: "Няма връзка с {names}" },
   "settings.overview.people": { one: "{count} човек", other: "{count} души" },
   "settings.overview.you": "Ти",

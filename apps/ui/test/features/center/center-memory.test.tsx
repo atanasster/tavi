@@ -343,7 +343,7 @@ describe("the Memory pane", () => {
       </InWorkspace>,
     );
     const queue = () => view.querySelector(".memory-proposals") as HTMLElement;
-    expect(queue().querySelector("h3")?.textContent).toContain("5 things the agent would like to remember");
+    expect(queue().querySelector("h3")?.textContent).toContain("5 things Tavi would like to remember");
     expect(queue().querySelectorAll("li")).toHaveLength(3);
     expect(queue().querySelector(".memory-proposals-more")?.textContent).toContain("Showing 3 of 5");
     expect(view.textContent).toContain("2 proposals from 1 other person wait for review (Khan 2).");
@@ -351,15 +351,13 @@ describe("the Memory pane", () => {
     expect(sentOf(sent, "memory", "list").at(-1)).toMatchObject({ statuses: ["proposed"], cursor: "p2" });
     expect(queue().querySelectorAll("li")).toHaveLength(5);
     expect(queue().querySelector(".memory-proposals-more")).toBeNull();
-    expect(queue().querySelector("h3")?.textContent).toContain("5 things the agent would like to remember");
+    expect(queue().querySelector("h3")?.textContent).toContain("5 things Tavi would like to remember");
   });
 
   it("says nothing is remembered yet, with no proposals queue", async () => {
     const { client } = owner({ approved: [], proposed: [] });
     const view = await mount(page(client));
-    expect(view.textContent).toContain(
-      "Nothing remembered yet. The agent proposes things to remember as you work; you decide what it keeps.",
-    );
+    expect(view.textContent).toContain("Nothing remembered yet. Tavi proposes things to remember as you work; you decide what it keeps.");
     expect(view.querySelector(".memory-proposals")).toBeNull();
     expect(view.textContent).toContain("0 records · 3.1 KiB of 32 MiB");
   });
@@ -387,7 +385,7 @@ describe("the Memory pane", () => {
     expect(paused.textContent).toContain(
       "Nothing remembered yet. Memory is paused: nothing is proposed or recalled until you turn it back on.",
     );
-    expect(paused.textContent).not.toContain("The agent proposes things");
+    expect(paused.textContent).not.toContain("Tavi proposes things");
   });
 
   it("groups records by kind with scope chips, counts other people without listing them, and leaves shared records read-only", async () => {
@@ -446,7 +444,7 @@ describe("the Memory pane", () => {
     const { client, sent } = owner(state);
     const view = await mount(page(client));
     const queue = view.querySelector(".memory-proposals") as HTMLElement;
-    expect(queue.querySelector("h3")?.textContent).toContain("2 things the agent would like to remember");
+    expect(queue.querySelector("h3")?.textContent).toContain("2 things Tavi would like to remember");
     const first = [...queue.querySelectorAll("li")].find((item) => item.textContent?.includes("Prefers trains")) as HTMLElement;
     expect(first.textContent).toContain("Fact");
     expect(first.textContent).toContain("From 2 sources");

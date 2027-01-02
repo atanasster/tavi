@@ -18,7 +18,7 @@ import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { useMemoryDecision } from "./use-memory-decision.js";
 
-/** "3 things the agent would like to remember", with "at least" when more wait than are counted. */
+/** "3 things Tavi would like to remember", with "at least" when more wait than are counted. */
 export function proposalsHeadline(count: number, atLeast: boolean): string {
   return translateNow(atLeast ? "center.proposals.headlineAtLeast" : "center.proposals.headline", { count });
 }

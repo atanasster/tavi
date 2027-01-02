@@ -442,6 +442,30 @@ describe("where it can go wrong", () => {
     expect(one.view.textContent).toContain("2 together");
   });
 
+  it("keeps a room that is too long as it was typed, and says why it is not taken", async () => {
+    const long = "A room with a name that is far too long";
+    const words = "A room has a name of 1 to 32 characters, none of them hidden";
+    const one = await page({ things: [thing("a", { name: "Lamp", room: "Hall" }), thing("b", { isNew: true })] });
+    await one.press("Say where it is: Light");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(one.view.querySelector("dialog")).not.toBeNull();
+    });
+    await one.inDialog("Yes, this one");
+    await one.type("name", "Lamp");
+    await one.type("room", "Kitchen");
+    expect(one.dialog().textContent).toContain("There is a Lamp in Hall too.");
+    // The home's own room, whatever its capitals: there it is the one it is asked about, and not another's.
+    await one.type("room", "hall");
+    expect(one.dialog().textContent).not.toContain("There is a Lamp in Hall too.");
+    await one.type("room", long);
+    const asked = one.state.asked.length;
+    await one.inDialog("Next");
+    expect(one.dialog().querySelector<HTMLInputElement>('input[name="room"]')?.value).toBe(long);
+    expect(one.dialog().textContent).toContain(words);
+    expect(one.state.asked).toHaveLength(asked);
+  });
+
   it("several that came are one list: a tick and a room each, and what is left waits", async () => {
     const one = await page({
       comes: [thing("a", { isNew: true }), thing("b", { isNew: true, name: "Shelf" }), thing("c", { isNew: true })],
@@ -804,6 +828,26 @@ describe("the rooms, with their switches", () => {
     await one.inDialog("Save");
     expect(one.dialog().textContent).toContain("A thing has a name of 1 to 32 characters, none of them hidden");
     expect(one.state.asked).toHaveLength(asked);
+  });
+
+  it("takes a long name or room as it was typed or not at all, and cuts neither", async () => {
+    const long = "A room with a name that is far too long";
+    const one = await page({ things: [thing("a", { name: "Ceiling", room: "Hall" })] });
+    await openOne(one, "Ceiling");
+    for (const field of ["name", "room"])
+      expect(one.dialog().querySelector(`input[name="${field}"]`)?.hasAttribute("maxlength")).toBe(false);
+    const asked = one.state.asked.length;
+    await one.type("room", long);
+    await one.inDialog("Save");
+    expect(one.dialog().querySelector<HTMLInputElement>('input[name="room"]')?.value).toBe(long);
+    expect(one.dialog().textContent).toContain("A room has a name of 1 to 32 characters, none of them hidden");
+    expect(one.state.asked).toHaveLength(asked);
+  });
+
+  it("says at a name that another room has it too", async () => {
+    const one = await page({ things: [thing("a", { name: "Lamp", room: "Hall" }), thing("b", { name: "lamp", room: "Kitchen" })] });
+    await openOne(one, "Lamp");
+    expect(one.dialog().textContent).toContain("Kitchen");
   });
 
   it("several that are one stay one, whatever they are called next", async () => {

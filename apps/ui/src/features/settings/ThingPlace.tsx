@@ -2,10 +2,12 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import {
   aboutHolds,
-  HOME_NAME_MAX,
+  elsewhereWords,
+  HomeNameSchema,
   kindWords,
   makersNameOf,
   nameOffered,
+  placeCalled,
   PLUG_HOLDS,
   roomOffered,
   staysTogether,
@@ -44,6 +46,7 @@ export function ThingPlace({
   const [typed, setTyped] = useState<string | undefined>(kept);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [isRoomWrong, setRoomWrong] = useState(false);
   /** One of its kind in the room has this name. */
   const [isTwice, setTwice] = useState(false);
   // What was pressed is gone with the question and with its answer.
@@ -57,12 +60,18 @@ export function ThingPlace({
   if (first === undefined) return null;
   const makers = makersNameOf(first);
   const others = list?.things.filter(({ id }) => !things.some((one) => one.id === id)) ?? [];
+  // As the home calls it, in whatever capitals it was typed.
+  const roomMeant = placeCalled(list?.rooms ?? [], room.trim())?.name ?? room.trim();
   const name = typed ?? nameOffered(kindWords(translateCore), { ...first, room: room.trim() }, others);
   const save = async (together: boolean): Promise<void> => {
     if (busy || name.trim() === "") return;
-    setBusy(true);
-    setProblem(undefined);
     const its = { name: name.trim(), room: room.trim() === "" ? null : room.trim() };
+    // Said here, in the reader's language: the owner refuses such a name by its form, in words of its own.
+    const isBad = (said: string | null): boolean => said !== null && !HomeNameSchema.safeParse(said).success;
+    setRoomWrong(isBad(its.room));
+    setProblem(isBad(its.name) ? translateCore("things.flow.nameBad") : undefined);
+    if (isBad(its.room) || isBad(its.name)) return;
+    setBusy(true);
     const areOne = together || staysTogether(things, its);
     let placed: ThingsList | undefined;
     for (const [at, { id }] of things.entries()) {
@@ -119,30 +128,24 @@ export function ThingPlace({
       <Field
         label={translateCore("things.flow.room")}
         hint={isKindWord(room) ? translateCore("things.names.isKind", { name: room.trim() }) : undefined}
+        error={isRoomWrong ? translateCore("things.tick.roomBad") : undefined}
       >
-        <input
-          name="room"
-          value={room}
-          list={roomsId}
-          maxLength={HOME_NAME_MAX}
-          autoComplete="off"
-          onChange={({ target }) => setRoom(target.value)}
-        />
+        <input name="room" value={room} list={roomsId} autoComplete="off" onChange={({ target }) => setRoom(target.value)} />
       </Field>
       <datalist id={roomsId}>
         {(list?.rooms ?? []).map((one) => (
           <option key={one.name} value={one.name} />
         ))}
       </datalist>
-      <Field label={translateCore("things.flow.name")} hint={translateCore("things.flow.nameAbout")} error={problem}>
-        <input
-          ref={nameField}
-          name="name"
-          value={name}
-          maxLength={HOME_NAME_MAX}
-          autoComplete="off"
-          onChange={({ target }) => setTyped(target.value)}
-        />
+      <Field
+        label={translateCore("things.flow.name")}
+        hint={
+          elsewhereWords({ ids: things.map(({ id }) => id), name, room: roomMeant }, list?.things ?? [], translateCore) ??
+          translateCore("things.flow.nameAbout")
+        }
+        error={problem}
+      >
+        <input ref={nameField} name="name" value={name} autoComplete="off" onChange={({ target }) => setTyped(target.value)} />
       </Field>
       {makers !== undefined && makers !== name ? (
         <div>

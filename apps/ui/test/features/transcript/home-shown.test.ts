@@ -115,6 +115,18 @@ it("reads how things are at each beat without looking again, and asks nothing on
   expect(actions()).toHaveLength(5);
 });
 
+it("looks again once a minute, for a name that one was given while its card stood open", async () => {
+  const { home, actions, pass } = reader();
+  home.watch(shown(LAMP));
+  await pass(0);
+  await pass(55_000);
+  expect(actions().filter((action) => action === "look")).toHaveLength(1);
+  await pass(5_000);
+  expect(actions().filter((action) => action === "look")).toHaveLength(2);
+  await pass(30_000);
+  expect(actions().filter((action) => action === "look")).toHaveLength(2);
+});
+
 it("keeps what was read where a later read is refused, and says why", async () => {
   const { home, pass, refuse } = reader();
   home.watch(shown(LAMP));

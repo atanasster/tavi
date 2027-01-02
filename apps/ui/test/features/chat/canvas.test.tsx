@@ -445,10 +445,11 @@ describe("the canvas", () => {
     // A turn that continues the chat on screen needs no line of its own, and the transcript names no task id.
     expect(turn).not.toContain('class="continues');
     expect(turn).not.toContain("Continues chat");
+    // Until its saved turn is read, what was asked may still come: nothing is said of it.
     const replayed = render({ connection: "ready", runs: [run("ui-1", "", done, { restored: true })] });
-    expect(replayed).toContain("Earlier in this chat (nothing you sent is shown)");
-    expect(render({ connection: "ready", runs: [run("ui-1", "", done, { restored: true, noTurn: true })] })).not.toContain(
-      "nothing you sent is shown",
+    expect(replayed).not.toContain('class="continues');
+    expect(render({ connection: "ready", runs: [run("ui-1", "", done, { restored: true, memorySeq: 1, noTurn: true })] })).not.toContain(
+      "Nothing you sent is shown",
     );
     const device = listing([taskRow("task-1", "Kitchen", { deviceId: "kitchen" })]);
     const unused = run("ui-1", "", done, { restored: true, noTurn: true });
@@ -482,17 +483,17 @@ describe("the canvas", () => {
     }
   });
 
-  it("marks where the earlier turns begin once, and says of each turn only that its prompt is lost", () => {
-    const count = (html: string, words: string): number => html.split(words).length - 1;
-    const restored = { restored: true } as const;
+  it("says of a turn read back that nobody asked for it, and of no other", () => {
+    const restored = { restored: true, memorySeq: 2 } as const;
     const done = fold([{ kind: "run.started", threadId: "t", workspaceId: "default" }]);
     const two = render({ connection: "ready", runs: [run("ui-1", "first", done, restored), run("ui-2", "second", done, restored)] });
-    expect(count(two, "Earlier in this chat")).toBe(1);
-    expect(two.indexOf("Earlier in this chat")).toBeLessThan(two.indexOf(`class="prompt"`));
+    expect(two).not.toContain('class="continues');
     const lost = render({ connection: "ready", runs: [run("ui-1", "first", done, restored), run("ui-2", "", done, restored)] });
-    expect(count(lost, "Earlier in this chat")).toBe(1);
     // In words for whoever reads the chat: a turn that the home began by itself is the common one.
     expect(lost).toContain("Nothing you sent is shown here: Tavi may have begun this by itself.");
+    // One that went on after an approval answers the message above it.
+    const on = [run("ui-1", "first", done, restored), run("ui-2", "", done, { ...restored, goesOn: true })];
+    expect(render({ connection: "ready", runs: on })).not.toContain("Nothing you sent is shown");
   });
 
   it("bounds a long transcript behind a divider, and shows a short one whole", () => {

@@ -448,6 +448,8 @@ export function createAdmit(scope: AdmissionScope) {
       // A crash before release leaves the slot active until its lease expires,
       // which the operator reclaim path handles deliberately.
       try {
+        // Read before the claim, which then reaches its observer at once.
+        const after = await options.tasks.latestSettledAdmission(admitted.task.taskId);
         await options.tasks.setAdmissionState(admitted.admission.admissionId, "claimed");
         // The execution slot is held and every precondition has passed,
         // so this admission is now *the* running one for its task — which
@@ -463,6 +465,7 @@ export function createAdmit(scope: AdmissionScope) {
             threadId: admitted.task.threadId,
             admissionId: admitted.admission.admissionId,
             created: admitted.created,
+            ...(after === undefined ? {} : { after: after.admissionId }),
           });
         } catch (error) {
           options.onDiagnostic?.("an admission's onClaimed callback threw; the admission continues", {

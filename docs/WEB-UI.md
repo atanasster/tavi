@@ -1967,8 +1967,8 @@ the main column until the chat or page is ready:
 | `/devices/<deviceId>` | A device with no chat for you to open: its settings and [properties](#a-devices-settings-and-properties) |
 | `/ideas` | The Ideas tab |
 | `/welcome`, `/welcome/<stepId>` | Setup's Welcome, at that step (`?all=1` walks every step) |
-| `/settings` | Settings' overview; an unknown page of Settings opens it too |
-| `/settings/<page>[/<part>]` | A page of Settings (`account`, `memory`, `people`, `hardware`, `access`, `models`, `instructions`, `abilities`, `apps`, `permissions`, `advanced`) and a page under it (`abilities/web-search`, `abilities/browser`, `abilities/flights`, `abilities/prices`, `abilities/video`, `abilities/ideas`, `apps/discover`, `apps/incoming`, `advanced/plugins`, `advanced/keys`). The addresses from before (`general`, `system-prompt`, `search`, `credentials`, `messaging`, `plugins`, `ideas`, `household`, `devices`, `apps/channels`, `people/channels`) open the page that has their content now, and the address bar is corrected |
+| `/settings` | Settings' overview; an unknown page of Settings opens it too, and it says so |
+| `/settings/<page>[/<part>]` | A page of Settings (`account`, `memory`, `people`, `hardware`, `access`, `models`, `instructions`, `abilities`, `apps`, `permissions`, `advanced`) and a page under it (`abilities/web-search`, `abilities/browser`, `abilities/flights`, `abilities/prices`, `abilities/video`, `abilities/ideas`, `apps/discover`, `apps/incoming`, `advanced/plugins`, `advanced/keys`). The addresses from before (`general`, `system-prompt`, `search`, `credentials`, `messaging`, `plugins`, `ideas`, `household`, `devices`, `home-devices`, `apps/channels`, `people/channels`) open the page that has their content now, and the address bar is corrected |
 | `/settings/apps/<app>[/connect]` | A connected app's page, and its connect sheet |
 | `/settings/apps/<app>/rooms` | The rooms of a channel, and what Tavi may do there |
 | `/settings/models/<connection>` | A model connection's page |
@@ -2079,9 +2079,8 @@ Reloading keeps your session, the page you were on and the page's last task
 (its prompts and answers), and the next prompt continues it. The prompts come
 from the task's record; when the owner no longer holds every turn, they are
 listed apart under **Recorded prompts** rather than guessed onto the wrong
-answer. **Earlier in this chat** marks where the turns read back from the
-record begin. A turn read back keeps what its saved turn holds: the
-memory chip (**Used N memories** or **Looked through N memories**) under its answer, and
+answer. A turn read back keeps what its saved turn holds: the memory chip
+(**Used N memories** or **Looked through N memories**) under its answer, and
 what **Repeat this…** says of what the chat read.
 
 A chat on screen shows a turn it takes without you as it happens — Home

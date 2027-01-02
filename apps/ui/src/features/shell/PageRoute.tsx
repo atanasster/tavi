@@ -293,6 +293,7 @@ export function PageRoute({
         <Settings
           view={view}
           sub={page.settingsSub}
+          isUnknown={page.settingsUnknown === true}
           find={page.settingsFind}
           addDevice={page.addDevice}
           addPerson={page.addPerson}

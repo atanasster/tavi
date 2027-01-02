@@ -626,7 +626,7 @@ export function App({
               // Pressed again there, Settings is its first page: on a phone, the list of the others.
               ...(next === "settings" && current.route === "settings"
                 ? settingsPage("overview")
-                : { route: next, settingsFind: undefined, addDevice: undefined, addPerson: undefined }),
+                : { route: next, settingsFind: undefined, settingsUnknown: undefined, addDevice: undefined, addPerson: undefined }),
               ...NO_SCHEDULE_PAGE,
             }))
           }

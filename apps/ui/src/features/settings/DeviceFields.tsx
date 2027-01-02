@@ -1,7 +1,7 @@
-import { DEVICE_ABOUT_MAX, HOME_NAME_MAX } from "@tavi/contracts";
+import { DEVICE_ABOUT_MAX, HomeNameSchema } from "@tavi/contracts";
 import { useId } from "react";
 
-import { useT } from "../../lib/i18n.js";
+import { translateCore, useT } from "../../lib/i18n.js";
 import { Field } from "../../ui/Field.js";
 
 /** The longest name of a device, and of a room. */
@@ -32,6 +32,7 @@ export function DeviceFields({
 }) {
   const t = useT();
   const listId = useId();
+  const area = value.area.trim();
   return (
     <>
       <Field label={t("settings.hardware.name")}>
@@ -43,12 +44,15 @@ export function DeviceFields({
           onChange={(event) => onChange({ ...value, name: event.target.value })}
         />
       </Field>
-      <Field label={t("settings.hardware.place")} hint={t("settings.hardware.placeHint")}>
+      <Field
+        label={t("settings.hardware.place")}
+        hint={t("settings.hardware.placeHint")}
+        error={area === "" || HomeNameSchema.safeParse(area).success ? undefined : translateCore("things.tick.roomBad")}
+      >
         <input
           name="area"
           value={value.area}
           list={listId}
-          maxLength={HOME_NAME_MAX}
           autoComplete="off"
           onChange={(event) => onChange({ ...value, area: event.target.value })}
         />

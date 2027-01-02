@@ -3,7 +3,7 @@ import { OWN_MATTER_SERVER, placeCalled } from "./home.js";
 import type { CanvasCoreT } from "./locales/core-canvas.js";
 import { THING_APPS, type ThingApp } from "./thing-codes.js";
 import { homeNameOf, HomeNameSchema, type HomeHistoryKeep } from "./home-sensors.js";
-import { isMeterTrait, type PlugHolds, type ThingKind } from "./things.js";
+import { isMeterTrait, isThingTrait, type PlugHolds, type ThingKind } from "./things.js";
 import type { PowerSum, ThingNow, ThingsList, ThingsPayload, ThingsSet } from "./things-ipc.js";
 import { definedOnly } from "./util.js";
 
@@ -73,6 +73,31 @@ export function nameOffered(
     const name = number === 1 ? named : `${named} ${String(number)}`;
     if (!taken.has(deviceKey(name))) return name;
   }
+}
+
+/**
+ * What is said of a name that something in another room has too: the name alone then says neither. `ids` are the ones it
+ * is to be the name of.
+ */
+export function elsewhereWords(
+  { ids, name, room }: { readonly ids: readonly string[]; readonly name: string; readonly room: string },
+  things: readonly ThingNow[],
+  core: CanvasCoreT,
+): string | undefined {
+  const key = deviceKey(name.trim());
+  const other = things.find(
+    (one) =>
+      !ids.includes(one.id) &&
+      one.foreign !== true &&
+      one.name !== undefined &&
+      deviceKey(one.name) === key &&
+      (one.room ?? "") !== room &&
+      one.has.some(({ trait }) => isThingTrait(trait)),
+  );
+  if (other?.name === undefined) return undefined;
+  return other.room === undefined
+    ? core("things.names.elsewhereNoRoom", { name: other.name })
+    : core("things.names.elsewhere", { name: other.name, room: other.room });
 }
 
 /** What one is called where it is shown: its name, or its kind where it has none. */

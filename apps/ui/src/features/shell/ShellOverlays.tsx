@@ -69,6 +69,7 @@ export function ShellOverlays({
                 ...current,
                 route: "settings",
                 settingsFind: undefined,
+                settingsUnknown: undefined,
                 addDevice: undefined,
                 addPerson: undefined,
               })),

@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
-import type { ConnectableApp } from "@tavi/contracts";
+import { thingLines, type ConnectableApp } from "@tavi/contracts";
 
 import { usePhone } from "../../hooks/page.js";
 import { useT } from "../../lib/i18n.js";
-import { PageHead } from "../../ui/Parts.js";
+import { Notice, PageHead } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { LinkRow } from "../../ui/SettingRow.js";
 import { andList, groupOf, primaryRepair, repairDetail, repairTitle } from "../apps/model.js";
@@ -24,6 +24,7 @@ export function SettingsOverview({
   offer,
   hardware,
   asking,
+  isUnknown = false,
   waiting,
   onOpen,
   onApp,
@@ -33,6 +34,8 @@ export function SettingsOverview({
   readonly hardware: boolean;
   /** How many devices ask to be added. */
   readonly asking: number;
+  /** The address named a page that there is not. */
+  readonly isUnknown?: boolean;
   readonly waiting?: SettingsWaiting;
   readonly onOpen: OpenSettings;
   readonly onApp: (appId: string) => void;
@@ -54,6 +57,7 @@ export function SettingsOverview({
         title={t("settings.overview.title")}
         {...(phone ? {} : { description: t(admin ? "settings.overview.description" : "settings.overview.member") })}
       />
+      {isUnknown ? <Notice>{t("settings.overview.unknown")}</Notice> : null}
       {needs.length === 0 ? null : (
         <div className="settings-needs">
           <SettingGroup title={t("settings.overview.needs", { count: needs.length })}>{needs}</SettingGroup>
@@ -125,7 +129,7 @@ function WaitingDevices({ asking, waits, onOpen }: { readonly asking: number; re
 
 /** One line for each part of this Tavi: how it is now, once that is read. */
 function Glance({
-  overview: { target, apps, devices, people, access },
+  overview: { target, apps, devices, things, people, access },
   accounts,
   onOpen,
 }: {
@@ -137,6 +141,8 @@ function Glance({
   const model = target === undefined ? undefined : (chosenTarget(target) ?? t("settings.overview.notChosen"));
   const working = apps?.filter(({ health }) => health === "ready").length;
   const away = devices?.filter(({ answers, parts }) => parts.length > 0 && !answers).map(({ name }) => name) ?? [];
+  // Several that are one light count as the one that their page shows.
+  const lights = thingLines(things ?? []).length;
   const places =
     access === undefined
       ? undefined
@@ -158,9 +164,13 @@ function Glance({
       )}
       {row(
         "hardware",
-        devices === undefined
+        // That there is none is known once both were read.
+        devices === undefined || (devices.length === 0 && things === undefined)
           ? undefined
-          : t(devices.length === 0 ? "settings.overview.noDevices" : "settings.overview.devices", { count: devices.length }),
+          : [
+              ...(devices.length > 0 ? [t("settings.overview.devices", { count: devices.length })] : []),
+              ...(lights > 0 ? [t("settings.overview.lights", { count: lights })] : []),
+            ].join(", ") || t("settings.overview.noDevices"),
         away.length === 0 ? undefined : t("settings.overview.away", { count: away.length, names: andList(away) }),
       )}
       {row(

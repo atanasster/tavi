@@ -5,6 +5,7 @@ import { canvasCoreEnglish } from "../src/locales/core-canvas.js";
 import { ThingsPayloadSchema, type PowerSum, type ThingNow } from "../src/things-ipc.js";
 import {
   bringing,
+  elsewhereWords,
   isListToCheck,
   kindWords,
   leftToSay,
@@ -48,6 +49,21 @@ describe("what several that are one draw", () => {
       days: [null, 2, 4].map((kWh, at) => ({ day: `2026-12-1${String(at)}`, kWh })),
     });
   });
+});
+
+it("a name is said to be in another room too, and of nothing that is not switched, is another home's or is itself", () => {
+  const lamp = (id: string, more: Partial<ThingNow> = {}): ThingNow => ({
+    ...{ id, kind: "light", name: "Lamp", room: "Kitchen", state: "there", has: [{ part: "1", trait: "onOff" }] },
+    ...more,
+  });
+  const words = (...others: ThingNow[]) =>
+    elsewhereWords({ ids: ["a"], name: " lamp", room: "Hall" }, [lamp("a", { room: "Hall" }), ...others], canvasCoreEnglish);
+  expect(words(lamp("b"))).toBe("There is a Lamp in Kitchen too. Say the room with the name, or give one of them another.");
+  const { room: _room, ...nowhere } = lamp("b");
+  expect(words(nowhere)).toBe("Another Lamp is in no room yet. Give one of them another name.");
+  expect(words()).toBeUndefined();
+  for (const more of [{ room: "Hall" }, { name: "Desk" }, { foreign: true as const }, { has: [] }])
+    expect(words(lamp("b", more))).toBeUndefined();
 });
 
 it("what was used is said with what is worked out, what is left out and what nobody knows", () => {

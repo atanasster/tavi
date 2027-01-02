@@ -91,6 +91,10 @@ function savedTaint(saved: SavedTurn): Pick<RunState, "tainted" | "knownUrls"> {
 /** A task record read as the store reads one: by the client's own deadline, a wordless refusal "refused". */
 export const RECORD_READ = { timeoutMs: null, refused: "refused" } as const;
 
+/** Of a turn that took up the one before it, as an approval or a deadline does: it has no prompt because it needs none. */
+const goesOn = ({ turn: { admissionKind } }: SavedTurn): Pick<CanvasRun, "goesOn"> =>
+  admissionKind === "approval" || admissionKind === "deadline" ? { goesOn: true } : {};
+
 /** A task's record and saved history, read back where the stream no longer holds them. */
 export function installRecord(ctx: StoreContext): void {
   const { client, options, recordReleased, held, reading, placeLost } = ctx;
@@ -121,6 +125,7 @@ export function installRecord(ctx: StoreContext): void {
         ...shownWith({ files: saved.turn.files, askedBy: saved.askedBy, device: saved.device }),
       }),
       ...(saved.turn.purpose === "intent" ? { quick: true as const } : {}),
+      ...goesOn(saved),
       seq: saved.seq,
       memorySeq: saved.seq,
       ...(saved.turn.memoryUsed === undefined ? {} : { memoryUsed: saved.turn.memoryUsed }),
@@ -229,6 +234,7 @@ export function installRecord(ctx: StoreContext): void {
               return {
                 ...(asked === undefined ? run : without(run, "recordedPrompts")),
                 memorySeq: own.seq,
+                ...goesOn(own),
                 ...(asked === undefined
                   ? {}
                   : { prompt: asked, ...shownWith({ files: own.turn.files, askedBy: own.askedBy, device: own.device }) }),

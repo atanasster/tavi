@@ -324,10 +324,13 @@ div.chat-notice-summary {
 
 /*
  * A press writes a line under its row, and may take one from under another (a colour puts the white out of use): the
- * place of one line is kept under every row that is set, so that no control moves from under a finger.
+ * place of one line, and no more than it takes, is kept under every row that is set, so that no control moves from
+ * under a finger. It is the room between two rows as well: with more of its own under it, a row would hang at its top.
  */
 .home-card-rows > .setting-row:has(> .setting-control) {
-  grid-template-rows: auto minmax(1lh, auto);
+  grid-template-rows: auto minmax(calc(var(--text-sm) * var(--leading-normal)), auto);
+  row-gap: 0;
+  padding: var(--space-2) 0 0;
 }
 
 /* A row's words are laid in the card's columns: its name first, and what is said of it under the whole row. */

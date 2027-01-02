@@ -672,9 +672,9 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
    * A resume has to name the attempt it supersedes, and that id belongs to the
    * *previous* admission — including after the task completed, because a chat
    * reply resumes a completed conversation's task. Bounded as least recently
-   * used, so a long-lived daemon does not keep an entry per task it ever ran; a
-   * task that falls out simply resumes without a boundary, as one this process
-   * never observed does.
+   * used, so a long-lived daemon does not keep an entry per task it ever ran; of
+   * a task that falls out, or that this process never observed, the claim names
+   * the admission before (`AdmittedTask.after`).
    */
   const lastAttempt = new Map<string, string>();
   const rememberAttempt = (taskId: string, attempt: string): void => {
@@ -1020,7 +1020,8 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
                   workspaceId: input.context.workspaceId,
                 });
               } else {
-                const superseded = lastAttempt.get(value.taskId);
+                // After a restart nothing of the chat was carried here yet: the record says what this turn goes on from.
+                const superseded = lastAttempt.get(value.taskId) ?? (value.after === undefined ? undefined : attemptIdFor(value.after));
                 // The round this resume decided, before the turn it starts:
                 // every attached client clears that round's cards, whichever front
                 // end decided it. Published at the claim — the round precondition
@@ -1047,10 +1048,10 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
                   });
                 }
                 // A resume continues the same task: an attempt boundary, naming
-                // the attempt the stream was carrying. When this process never
-                // observed the task's earlier admission there is nothing to
-                // supersede, and since the schema requires the field, no boundary
-                // is claimed rather than one invented.
+                // the attempt the stream was carrying, and the start of this
+                // turn for whoever times it. Where no earlier admission is known
+                // there is nothing to supersede, and since the schema requires
+                // the field, no boundary is claimed rather than one invented.
                 if (superseded !== undefined) {
                   stream.send(value.taskId, {
                     kind: "attempt.replaced",

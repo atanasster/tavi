@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { ChannelsPeopleAnswer, ConnectableApp, HardwareList, HardwareUnits, HubStatus, PeopleListResult } from "@tavi/contracts";
+import type {
+  ChannelsPeopleAnswer,
+  ConnectableApp,
+  HardwareList,
+  HardwareUnits,
+  HubStatus,
+  PeopleListResult,
+  ThingsList,
+} from "@tavi/contracts";
 
 import { ask, loadPatiently, mapOutcome, type Outcome, type SettingsClient } from "../../lib/ipc.js";
 import { appActions } from "../apps/apps-api.js";
@@ -15,6 +23,8 @@ export interface Overview {
   readonly apps?: readonly ConnectableApp[];
   readonly devices?: HardwareList["devices"];
   readonly units?: HardwareUnits["units"];
+  /** The home's lights, plugs, switches and meters. */
+  readonly things?: ThingsList["things"];
   /** The names of those who use this Tavi: whoever signs in, or, with one person, whoever writes on its channels. */
   readonly people?: readonly string[];
   readonly access?: HubStatus;
@@ -73,6 +83,7 @@ export function useOverview({
         await read("units", async () =>
           mapOutcome(await ask<HardwareUnits>(client, "hardware", { action: "units" }), ({ units }) => units),
         );
+        await read("things", async () => mapOutcome(await ask<ThingsList>(client, "things", { action: "list" }), ({ things }) => things));
       }
       if (accounts) {
         await read("people", async () =>

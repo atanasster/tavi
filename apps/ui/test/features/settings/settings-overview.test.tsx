@@ -42,6 +42,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   "apps/list": { apps: [MAIL, NOTES] },
   "hardware/list": { devices: [] },
   "hardware/units": { units: [] },
+  "things/list": { things: [] },
   "people/list": {
     people: [
       { person: { principalId: "p1", name: "Ana", role: "admin", primary: true, state: "active" } },
@@ -60,7 +61,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   },
 };
 
-async function overview({ admin = true, accounts = true, asking = 0, answers = ANSWERS } = {}) {
+async function overview({ admin = true, accounts = true, asking = 0, answers = ANSWERS, isUnknown = false } = {}) {
   let running = 0;
   let most = 0;
   const asked: string[] = [];
@@ -83,6 +84,7 @@ async function overview({ admin = true, accounts = true, asking = 0, answers = A
         <SettingsOverview
           offer={{ admin, accounts, ideas: true }}
           hardware
+          isUnknown={isUnknown}
           asking={asking}
           onOpen={(...where) => opened.push(where)}
           onApp={(appId) => opened.push(["app", appId])}
@@ -113,6 +115,34 @@ describe("Settings' overview", () => {
       ["app", "mail"],
       ["hardware", undefined],
     ]);
+  });
+
+  it("counts the home's lights and plugs beside its devices, several that are one as one", async () => {
+    const lamp = (id: string, name: string) => ({
+      id,
+      kind: "light",
+      name,
+      room: "Hall",
+      state: "there",
+      has: [{ part: "1", trait: "onOff", value: true }],
+    });
+    const things = { things: [lamp("a", "Ceiling"), lamp("b", "Ceiling"), lamp("c", "Lamp")] };
+    const { page, rows } = await overview({ answers: { ...ANSWERS, "things/list": things } });
+    const line = rows(page).find((row) => row.includes("lights and plugs"));
+    expect(line).toContain("2 lights and plugs");
+    expect(line).not.toContain("None yet");
+    unmountAll();
+    // Nothing is said of none while the lights could not be read.
+    const { "things/list": _things, ...unread } = ANSWERS;
+    const second = await overview({ answers: unread });
+    expect(second.page.textContent).not.toContain("None yet");
+  });
+
+  it("says so where its address named a page that there is not, and nowhere else", async () => {
+    const words = "Settings has no page at that address";
+    expect((await overview({ isUnknown: true })).page.textContent).toContain(words);
+    unmountAll();
+    expect((await overview()).page.textContent).not.toContain(words);
   });
 
   it("says who writes to it where nobody signs in", async () => {

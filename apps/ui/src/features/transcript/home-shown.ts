@@ -42,6 +42,8 @@ const NONE_OUT: ReadonlySet<string> = new Set();
 
 /** What is remembered of a day grows by the minute at its end, and is asked for again so often. */
 const DAY_BEAT_MS = 60_000;
+/** What a thing is called, and whether it may be set, is asked anew this often while its card is open. */
+const LOOK_BEAT_MS = 60_000;
 
 const minuteOf = (ms: number): number => Math.floor(ms / 60_000);
 
@@ -99,12 +101,13 @@ export function createHomeShown(
   let reading = false;
   let again = false;
   /**
-   * What each is and whether it may be set changes seldom, so it is looked at when a card comes to be followed, and a beat
-   * reads only how things are. What was looked at stands until it is looked at again: a read that is out when a card comes
-   * knows nothing newer of the others.
+   * What each is and whether it may be set changes seldom, so it is looked at when a card comes to be followed and once a
+   * minute after that, for a name that was given meanwhile; a beat reads only how things are. What was looked at stands
+   * until it is looked at again: a read that is out when a card comes knows nothing newer of the others.
    */
   const looked = new Map<string, Pick<ShownSeen, "entry" | "view">>();
   let looksAgain = false;
+  let lookedAt: number | undefined;
   /** The days that were read, whose they were asked for, and when: a beat between two readings of them keeps these. */
   let days: ReadonlyMap<string, ShownDay> = new Map();
   let daysOf: ReadonlySet<string> = new Set();
@@ -135,13 +138,13 @@ export function createHomeShown(
     const ofDays = new Map(shown.flatMap(({ ref, day }) => (day === true ? [[refKey(ref), ref] as const] : [])));
     const asksDays =
       ofDays.size > 0 && (daysAt === undefined || Date.now() - daysAt >= DAY_BEAT_MS || [...ofDays.keys()].some((key) => !daysOf.has(key)));
-    const unseen = looksAgain ? refs : refs.filter((ref) => !looked.has(refKey(ref)));
-    const looksAll = looksAgain;
+    const looksAll = looksAgain || lookedAt === undefined || Date.now() - lookedAt >= LOOK_BEAT_MS;
+    const unseen = looksAll ? refs : refs.filter((ref) => !looked.has(refKey(ref)));
     looksAgain = false;
     const began = written;
     reading = true;
     try {
-      const lookedAt = lookedOfAll(unseen, async (part) => {
+      const look = lookedOfAll(unseen, async (part) => {
         const said = await answered<Catalogue>({ action: "look", refs: [...part] });
         zone = said.written?.zone ?? zone;
         return said;
@@ -154,7 +157,8 @@ export function createHomeShown(
             (error: unknown) => ({ why: errorMessage(error) }),
           )
         : undefined;
-      const [entries, now] = await Promise.all([lookedAt, nowAt]);
+      const [entries, now] = await Promise.all([look, nowAt]);
+      if (looksAll) lookedAt = Date.now();
       for (const ref of unseen) {
         const at = viewAt(entries, ref);
         looked.set(refKey(ref), { entry: at?.entry, view: at?.view });

@@ -2655,6 +2655,30 @@ describe("the canvas store", () => {
       expect(fake.requests.filter((request) => (request.payload as { action?: string }).action === "transcript")).toHaveLength(1);
     });
 
+    it("knows of a turn with no prompt whether it took up the one before it", async () => {
+      sequence = 0;
+      keys = 0;
+      const second = usedTurn(2, 2, 0);
+      const approved = { ...second, turn: { ...second.turn, admissionKind: "approval", prompt: "" } };
+      const { client, fake } = fakeClient((_command, payload) =>
+        (payload as { action?: string }).action === "transcript"
+          ? { ok: true, result: { entries: [usedTurn(1, 1, 0), approved] } }
+          : { ok: true, result: {} },
+      );
+      fake.subscribeResponse = { ok: true, result: { replayed: 4 } };
+      const store = createCanvasStore(client, { ...options, memory: memoryOf(remembered).memory });
+      await settle();
+      const onEvent = fake.subscribes[0]?.options.onEvent;
+      onEvent?.(event("run.started", { threadId: "thread-1", workspaceId: "default" }));
+      replayTwoTurns(onEvent);
+      await settle();
+      await settle();
+      expect(store.getSnapshot().runs.map(({ memorySeq, goesOn }) => [memorySeq, goesOn])).toEqual([
+        [1, undefined],
+        [2, true],
+      ]);
+    });
+
     it("gives a replayed turn no other turn's memory when its own saved turn is not to be found", async () => {
       sequence = 0;
       keys = 0;
@@ -3245,6 +3269,37 @@ describe("the canvas store", () => {
     const after = store.getSnapshot().runs[0];
     expect(after?.startedAt).toBe("2026-09-20T12:00:00.000Z");
     expect(after?.lastAt).toBe("2026-09-20T12:00:30.000Z");
+  });
+
+  it("counts what a later turn worked before it asked for an approval", async () => {
+    sequence = 0;
+    const { client, fake } = fakeClient();
+    const store = createCanvasStore(client, options);
+    const at = (seconds: number) => ({ at: new Date(Date.parse("2026-09-20T12:00:00.000Z") + seconds * 1000).toISOString() });
+    store.submit("is the kettle on?");
+    fake.runs[0]?.options.onEvent?.({ ...event("run.started", { threadId: "thread-1", workspaceId: "default" }), ...at(0) });
+    fake.runs[0]?.options.onEvent?.({ ...event("task.completed", { finalText: "no" }), ...at(5) });
+    await settle();
+    await settle();
+    store.submit("switch it on");
+    await settle();
+    await settle();
+    const onEvent = fake.subscribes.at(-1)?.options.onEvent;
+    onEvent?.({
+      ...event("attempt.replaced", { attemptId: "a-2", supersededAttemptId: "attempt-1", reason: "resuming after reply" }),
+      ...at(60),
+    });
+    onEvent?.({ ...event("approval.required", call(1, "c1")), ...at(90) });
+    onEvent?.({
+      ...event("approval.settled", { steps: 1, decisions: [{ callId: "c1", approved: true }], decidedBy: "operator" }),
+      ...at(300),
+    });
+    onEvent?.({
+      ...event("attempt.replaced", { attemptId: "a-3", supersededAttemptId: "a-2", reason: "resuming after approval" }),
+      ...at(300),
+    });
+    onEvent?.({ ...event("task.completed", { finalText: "Done: Kettle." }), ...at(300.3) });
+    expect(store.getSnapshot().runs.map(({ activeMs }) => activeMs)).toEqual([5_000, 30_300]);
   });
 
   it("counts only the time a turn ran: three hours waiting on an approval are not work", async () => {

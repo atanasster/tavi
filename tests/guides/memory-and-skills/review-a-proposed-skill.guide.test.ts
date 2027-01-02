@@ -74,7 +74,7 @@ walkGuide("memory-and-skills/review-a-proposed-skill", {
       const { page, section } = await skillsSection(walk.open);
       await section.getByRole("heading", { name: "Waiting for review" }).waitFor();
       const viewer = await openVersion(page, proposal.skillId, proposal.version);
-      await viewer.getByText(/^Proposed by the agent/).waitFor();
+      await viewer.getByText(/^Proposed by Tavi/).waitFor();
       await viewer.locator("details.skill-trace ol li").first().waitFor();
       await page.setViewportSize({ width: 1280, height: 1400 });
       await viewer.evaluate((element) => element.scrollIntoView({ block: "center" }));

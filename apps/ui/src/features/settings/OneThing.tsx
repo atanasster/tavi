@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import {
   aboutHolds,
-  HOME_NAME_MAX,
   HomeNameSchema,
   isMetered,
   PLUG_HOLDS,
@@ -22,6 +21,7 @@ import {
   type ThingsList,
   type ThingsPayload,
   type ThingsRemoved,
+  elsewhereWords,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -138,7 +138,15 @@ export function OneThing({
     // Said here, in the reader's language: the owner refuses such a name by its form, in words of its own.
     HomeNameSchema.safeParse(next).success ? await change({ name: next }) : { ok: false, message: translateCore("things.flow.nameBad") },
   );
-  const room = useSetting(first.room ?? "", async (next) => await change({ room: next === "" ? null : next }));
+  const room = useSetting(first.room ?? "", async (next) =>
+    next === "" || HomeNameSchema.safeParse(next).success
+      ? await change({ room: next === "" ? null : next })
+      : { ok: false, message: translateCore("things.tick.roomBad") },
+  );
+  const elsewhere =
+    first.name === undefined
+      ? undefined
+      : elsewhereWords({ ids: all.map(({ id }) => id), name: first.name, room: first.room ?? "" }, list?.things ?? [], translateCore);
   const holds = useSetting<string>(first.holds ?? "", async (next) => await change({ holds: next === "" ? null : (next as PlugHolds) }));
   /** Those that could take its place, of its kind: first what nobody placed yet, as a new one is. */
   const others = thingLines(list?.things ?? [])
@@ -234,15 +242,14 @@ export function OneThing({
           </p>
         )}
         {isAway ? <Notice>{translateCore(`things.state.${all.find(({ state }) => state !== "there")?.state as "away"}`)}</Notice> : null}
-        <TextRow label={translateCore("things.flow.name")} setting={name} name="name" maxLength={HOME_NAME_MAX} autoComplete="off" />
         <TextRow
-          label={translateCore("things.flow.room")}
-          setting={room}
-          name="room"
-          maxLength={HOME_NAME_MAX}
+          label={translateCore("things.flow.name")}
+          setting={name}
+          name="name"
           autoComplete="off"
-          valid={() => true}
+          {...definedOnly({ help: elsewhere })}
         />
+        <TextRow label={translateCore("things.flow.room")} setting={room} name="room" autoComplete="off" valid={() => true} />
         {first.kind === "plug" ? (
           <ChoiceRow label={translateCore("things.flow.holds")} setting={holds} {...(about === undefined ? {} : { help: about })}>
             <option value="">{t("settings.things.notSaid")}</option>

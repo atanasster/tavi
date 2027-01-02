@@ -100,6 +100,8 @@ export const settings = {
   "settings.overview.apps": { one: "{count} connected", other: "{count} connected" },
   "settings.overview.noDevices": "None yet",
   "settings.overview.devices": { one: "{count} device", other: "{count} devices" },
+  "settings.overview.lights": { one: "{count} light or plug", other: "{count} lights and plugs" },
+  "settings.overview.unknown": "Settings has no page at that address. This is its overview.",
   "settings.overview.away": { one: "{names} is away", other: "{names} are away" },
   "settings.overview.people": { one: "{count} person", other: "{count} people" },
   "settings.overview.you": "You",

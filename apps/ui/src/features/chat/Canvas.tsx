@@ -593,7 +593,6 @@ export function Canvas({
                 lastingChat={lastingChatOf(run, state)}
                 theirs={theirChatOf(run, state, me)}
                 firstTurn={firstTurnOf(runs, index)}
-                earlierBegins={run.restored === true && runs[index - 1]?.restored !== true}
                 connected={state.connection === "ready"}
                 onLoadArtifacts={onLoadArtifacts}
                 onReview={onReview}

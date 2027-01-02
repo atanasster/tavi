@@ -16,7 +16,7 @@ Have Tavi do something with a few steps, such as `Read standup.md in ~/code and 
 Open **Center → Memory & skills**, scroll to **Skills** and choose the proposal under **Waiting for review**. It says which chat it came from and how the result was checked, lists **What the task did** (each tool call of that chat, on one line), and shows the text. If the chat had read anything Tavi does not trust, a warning says what.
 
 <!-- cover -->
-![action-items proposed: Proposed by the agent when you asked, from the chat, with its evidence, Approve, Reject, Edit and Regenerate with feedback, What the task did listing the fs.read call, and the skill's text](../../assets/use-cases/memory-and-skills/review-a-proposed-skill/02-open-the-proposal.webp)
+![action-items proposed: Proposed by Tavi when you asked, from the chat, with its evidence, Approve, Reject, Edit and Regenerate with feedback, What the task did listing the fs.read call, and the skill's text](../../assets/use-cases/memory-and-skills/review-a-proposed-skill/02-open-the-proposal.webp)
 
 ## 3. Send it back with feedback
 

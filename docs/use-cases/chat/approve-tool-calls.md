@@ -34,7 +34,7 @@ Ask for another change to the same file, for example `Add a second line to notes
 
 Ask for something you don't want, such as `Also write shopping.txt with: Eggs, bread.` Choose **Deny…**, type why, and choose **Deny**. Nothing is written, and the model reads your reason and carries on without it.
 
-![The card's deny form: Why deny? The agent reads the reason, with the reason typed in, above Deny and Cancel](../../assets/use-cases/chat/approve-tool-calls/05-deny-it-with-a-reason.webp)
+![The card's deny form: Why deny? Tavi reads the reason, with the reason typed in, above Deny and Cancel](../../assets/use-cases/chat/approve-tool-calls/05-deny-it-with-a-reason.webp)
 
 ## 6. Decide in the terminal
 

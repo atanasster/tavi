@@ -195,6 +195,8 @@ export interface PageRoute {
   readonly view: SettingsView;
   /** The page under that view: one of `SETTINGS_SUBS`, or the id of a device, a person or a provider. */
   readonly settingsSub?: string | undefined;
+  /** The address named a page that Settings has not: the overview stands for it, and says so. */
+  readonly settingsUnknown?: true | undefined;
   /** The setting that a search found, by its words, for its page to point out: the page's alone, never in the address. */
   readonly settingsFind?: { readonly name: string } | undefined;
   /** A device is to be added on Home devices, and which time that was asked for: the page's alone, never in the address. */
@@ -260,6 +262,7 @@ function segments(pathname: string): readonly string[] {
 const FORMER_SETTINGS: ReadonlyMap<string, { readonly view: SettingsView; readonly sub?: string }> = new Map([
   ["general", { view: "overview" }],
   ["devices", { view: "account" }],
+  ["home-devices", { view: "hardware" }],
   ["household", { view: "people" }],
   ["messaging", { view: "apps" }],
   ["apps/channels", { view: "apps" }],
@@ -280,6 +283,7 @@ export const settingsPage = (view: SettingsView, sub?: string, find?: string) =>
     view,
     settingsSub: appId === undefined ? sub : undefined,
     settingsFind: find === undefined ? undefined : { name: find },
+    settingsUnknown: undefined,
     addDevice: undefined,
     addPerson: undefined,
     appId,
@@ -350,7 +354,14 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
       former?.view ?? (second !== undefined && SETTINGS_VIEW_NAMES.has(second) ? (second as SettingsView) : DEFAULT_SETTINGS_VIEW);
     // A page this build does not have under a view is the view.
     const sub = former === undefined ? (third !== undefined && hasSub(view, third) ? third : undefined) : former.sub;
-    return { route: "settings", view, ...(sub === undefined ? {} : { settingsSub: sub }), taskId: undefined };
+    const isUnknown = former === undefined && second !== undefined && !SETTINGS_VIEW_NAMES.has(second);
+    return {
+      route: "settings",
+      view,
+      ...(sub === undefined ? {} : { settingsSub: sub }),
+      ...(isUnknown ? { settingsUnknown: true as const } : {}),
+      taskId: undefined,
+    };
   }
   if (first === "tasks" && parts.length === 2 && second !== undefined) return { ...CHAT, taskId: second };
   if (first === "tasks" && parts.length === 3 && second !== undefined && isChatPanelTab(parts[2]))

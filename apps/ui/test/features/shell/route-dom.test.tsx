@@ -249,6 +249,18 @@ describe("the page's address in the shell", () => {
     expect(currentTab(page, ".settings-nav")).toBe("Instructions");
   });
 
+  it("says of an address that Settings has not that it has none, and not again once it was left", async () => {
+    const { navigation } = fakeNavigation("/settings/cellar");
+    const { store } = fakeStore({ connection: "ready", runs: [] });
+    const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={navigation} />);
+    const words = "Settings has no page at that address";
+    expect(page.textContent).toContain(words);
+    await click(tab(page, ".bar .views", "Chat"));
+    await click(tab(page, ".bar .views", "Settings"));
+    expect(currentTab(page, ".bar .views")).toBe("Settings");
+    expect(page.textContent).not.toContain(words);
+  });
+
   it("moves between Settings views from its own nav, leaving an app's page behind, and folds it to a rail", async () => {
     const address = fakeNavigation("/settings/apps/google-calendar");
     const { store } = fakeStore({ connection: "ready", runs: [] });

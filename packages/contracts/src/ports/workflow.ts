@@ -199,6 +199,8 @@ export interface AdmittedTask {
   readonly created: boolean;
   /** The first turn of a task that had none, so it begins the task's stream. */
   readonly firstTurn?: true;
+  /** On a claim, the task's last admission that ended, where it had one: what this one goes on from. */
+  readonly after?: string;
 }
 
 export interface AdmissionResult {

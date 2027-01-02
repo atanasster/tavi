@@ -149,7 +149,6 @@ export const RunView = memo(function RunView({
   lastingChat = false,
   theirs = false,
   firstTurn,
-  earlierBegins = false,
   connected,
   onLoadArtifacts,
   onReview,
@@ -178,8 +177,6 @@ export const RunView = memo(function RunView({
   readonly theirs?: boolean;
   /** Its first prompt's turn number, written as `data-turn` for the chat panel to find. */
   readonly firstTurn: number;
-  /** The first of the turns read back: "Earlier in this chat" marks that one boundary, not each turn. */
-  readonly earlierBegins?: boolean;
   readonly connected: boolean;
   readonly onLoadArtifacts: CanvasStore["loadArtifacts"];
   readonly onReview: CanvasStore["reviewArtifacts"];
@@ -267,13 +264,10 @@ export const RunView = memo(function RunView({
   return (
     <TurnTimeContext.Provider value={turnMs}>
       <article className={`run run-${status}`} aria-labelledby={run.prompt === "" ? undefined : promptId}>
-        {/* A later turn of the chat on screen gets no line of its own (the reader is in that chat); where replayed turns
-          begin is said without naming a task id. Of a turn with no question it says that none is shown, and what that
-          mostly means: the home, a schedule, a device or a worker's report wakes a turn nobody asked for, and a replay
-          can't tell that from one whose question it lost. */}
-        {earlierBegins ? (
-          <p className="continues meta-sm">{t(run.prompt === "" ? "chat.run.earlierNoPrompt" : "chat.run.earlier")}</p>
-        ) : run.restored === true && run.prompt === "" ? (
+        {/* A turn of the chat on screen gets no line of its own (the reader is in that chat). Of one with no question it
+          says that none is shown, and what that mostly means: the home, a schedule, a device or a worker's report wakes a
+          turn nobody asked for. Only once its saved turn was read (`memorySeq`): until then the question may still come. */}
+        {run.restored === true && run.prompt === "" && run.memorySeq !== undefined && run.goesOn !== true ? (
           <p className="continues meta-sm">{t("chat.run.noPrompt")}</p>
         ) : null}
         {run.recordedPrompts?.length ? (
