@@ -31,6 +31,8 @@ import {
   type SubscribeResult,
   TaskListResultSchema,
   TaskSidebarResultSchema,
+  TASK_PROMPT_TEXT_MAX,
+  TaskPromptsResultSchema,
   TranscriptPageSchema,
   CatalogueReadSchema,
   CatalogueSchema,
@@ -211,6 +213,31 @@ function withWaits(entries: readonly TranscriptEntry[], saved: TranscriptEntry):
   let from = at;
   while (from > 0 && WAITED.has(entries[from - 1]?.turn.outcome.status ?? "")) from -= 1;
   return entries.slice(from, at + 1);
+}
+
+/** A saved turn whole, with the turns that it went on from, as a replay says it under the answer: when it was saved, and its two dim lines. */
+interface ToldEnd {
+  readonly seq: number;
+  /** Its end event came after `from` and no later than `savedAt`. */
+  readonly from: number;
+  readonly savedAt: number;
+  readonly lines: readonly (string | undefined)[];
+}
+interface ToldTurns {
+  /** The questions after the first, oldest first, each said once. */
+  prompts: readonly { readonly at: number; readonly text: string }[];
+  readonly ends: readonly ToldEnd[];
+  /** The saved turns were read: a turn that ended after the newest of them is one that ended since. */
+  readonly isRead: boolean;
+}
+/** So long after its end event a turn is saved, at the most that a replay goes by. */
+const SAVED_SOON_MS = 10_000;
+/** So long a chat that is opened again waits for what its saved turns say before its stream is followed without them. */
+const TOLD_WAIT_MS = 2_000;
+
+/** `entries` as the turns that they were: each with the ones before it that ended waiting. */
+function wholeTurns(entries: readonly TranscriptEntry[]): readonly (readonly TranscriptEntry[])[] {
+  return entries.flatMap((saved) => (WAITED.has(saved.turn.outcome.status) ? [] : [withWaits(entries, saved)]));
 }
 
 const failedOf = (error: unknown) => ({ ok: false as const, error: { code: "FAILED", message: errorMessage(error) } });
@@ -522,6 +549,12 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
      * once the replay is through.
      */
     let replay: { expected: number | undefined; delivered: number } | undefined;
+    /**
+     * What a chat's stream does not say of its turns, read before it is replayed from its beginning: the questions that
+     * followed its first, and under each answer what it showed of the home and what it used. A stream carries no prompt,
+     * and a turn's end says nothing of either line.
+     */
+    let told: ToldTurns | undefined;
     /** Answers whose `reply` went unanswered, by task: the next answer to it is sent as the same message. */
     const unansweredAnswers = new Map<string, string>();
     /** The status line says where the next prompt goes: the chat shown, Home, or a chat of its own. */
@@ -747,6 +780,16 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
      * turn, the chat's first saved at or after its end (saved just after the end event), a few times while the owner
      * saves it. Nothing when there was none, or when the read fails.
      */
+    /** What a saved turn used of memory, as its dim line; none where it saw nothing of it. `/why` names them. */
+    const usedLineOf = (used: TranscriptEntry["turn"]["memoryUsed"]): string | undefined =>
+      memorySeenCount(used) > 0 ? memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t) : undefined;
+    /** Dim lines under the answer: its streamed text is committed first, or the lines would print above it. */
+    const sayUnder = (lines: readonly (string | undefined)[]): void => {
+      const said = lines.filter((line) => line !== undefined);
+      if (said.length === 0) return;
+      store.flush();
+      for (const line of said) store.note(line, "tool");
+    };
     const printTurnEnd = async (taskId: string, endedAt: string, tries = 0): Promise<void> => {
       const after = Date.parse(endedAt);
       if (Number.isNaN(after) || owner.state !== "ready") return;
@@ -765,12 +808,77 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       const its = withWaits(page.data.entries, saved).filter(({ seq }) => seq > since);
       shownThrough.set(taskId, saved.seq);
       const [shown] = await shownLines([shownOnce(its.flatMap(({ turn }) => shownBy(turn)))]);
-      const used = saved.turn.memoryUsed;
-      if (shown === undefined && memorySeenCount(used) === 0) return;
-      // Under the answer: its streamed text is committed first, or the lines would print above it.
-      store.flush();
-      if (shown !== undefined) store.note(shown, "tool");
-      if (memorySeenCount(used) > 0) store.note(memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t), "tool");
+      sayUnder([shown, usedLineOf(saved.turn.memoryUsed)]);
+    };
+    /**
+     * What a replay of `taskId` says beside its stream (`told`): its follow-up questions, and the lines under the answers of
+     * its newest page of saved turns, how the home is now read once for all of them. A read that fails leaves that part out.
+     */
+    const toldOf = async (taskId: string): Promise<ToldTurns> => {
+      const workspaceId = await workspaceOf(taskId);
+      const [asked, saved] = await Promise.all([
+        owner.request("tasks", { action: "prompts", taskId, workspaceId }, { timeoutMs: READ_TIMEOUT_MS }).catch(failedOf),
+        owner.request("tasks", { action: "transcript", taskId, workspaceId }, { timeoutMs: READ_TIMEOUT_MS }).catch(failedOf),
+      ]);
+      const prompts = asked.ok ? TaskPromptsResultSchema.safeParse(asked.result) : undefined;
+      const page = saved.ok ? TranscriptPageSchema.safeParse(saved.result) : undefined;
+      const turns = page?.success === true ? wholeTurns(page.data.entries) : [];
+      const shown = await shownLines(turns.map((its) => shownOnce(its.flatMap(({ turn }) => shownBy(turn)))));
+      return {
+        // The owner cuts a long question: said as cut, so that it is not read as all that was asked.
+        prompts:
+          prompts?.success === true
+            ? prompts.data.items.map(({ at, text }) => ({
+                at: Date.parse(at),
+                text: text.length >= TASK_PROMPT_TEXT_MAX ? `${text}…` : text,
+              }))
+            : [],
+        ends: turns.flatMap((its, at) => {
+          const last = its.at(-1);
+          if (last === undefined) return [];
+          const lines = [shown[at], usedLineOf(last.turn.memoryUsed)];
+          const savedAt = Date.parse(last.createdAt);
+          // Its end came after the turn before it was saved. Of the first of a page that has older ones, that one is not
+          // here: a turn is saved just after its end, so its end is taken to be no longer before.
+          const before = turns[at - 1]?.at(-1);
+          const from =
+            before !== undefined
+              ? Date.parse(before.createdAt)
+              : page?.data?.nextBefore === undefined
+                ? Number.NEGATIVE_INFINITY
+                : savedAt - SAVED_SOON_MS;
+          return [{ seq: last.seq, from, savedAt, lines }];
+        }),
+        isRead: page?.success === true,
+      };
+    };
+    /** The questions that were asked by `at` and not said yet, in a replay: each above the turn that it began. */
+    const echoAsked = (at: string): void => {
+      if (told === undefined) return;
+      const by = Date.parse(at);
+      const asked = told.prompts.filter((one) => one.at <= by);
+      told.prompts = told.prompts.slice(asked.length);
+      for (const { text } of asked) store.echo(text);
+    };
+    /**
+     * Under a replayed answer that ended at `endedAt`, what its saved turn showed of the home and used. False only of a
+     * turn that ended after the saved turns were read, which its own end reads (`printTurnEnd`): of any other that is not
+     * among them nothing is said, rather than one read a turn with its lines printed below the whole replay.
+     */
+    const printToldEnd = (taskId: string, endedAt: string): boolean => {
+      if (told === undefined) return true;
+      const after = Date.parse(endedAt);
+      const its = told.ends.find(({ from, savedAt }) => after > from && after <= savedAt);
+      if (its === undefined) {
+        // None of the turns that were read: one older than they are, of which nothing is said, or one that ended since,
+        // which its own end reads. Where none could be read, nothing is said of any.
+        const newest = told.ends.at(-1)?.savedAt;
+        return newest === undefined ? !told.isRead : after <= newest;
+      }
+      if (its.seq <= (shownThrough.get(taskId) ?? 0)) return true;
+      shownThrough.set(taskId, its.seq);
+      sayUnder(its.lines);
+      return true;
     };
     /** The newest page of a chat's saved history, printed as its turns were; a failed read prints nothing. */
     const showSaved = async (taskId: string, mine: number): Promise<void> => {
@@ -823,11 +931,7 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
             else if (item.kind === "controls") continue;
             else store.note(`  ${item.toolName} ${item.status}${item.errorCode === undefined ? "" : ` (${item.errorCode})`}`, "notice");
           }
-          const line = shown.get(saved.seq);
-          if (line !== undefined) store.note(line, "tool");
-          // What the answer used, dim: `/why` names them.
-          const used = saved.turn.memoryUsed;
-          if (memorySeenCount(used) > 0) store.note(memoryUsedLine(memoryUsedCount(used), memoryUsedCount(used?.listed), t), "tool");
+          for (const line of [shown.get(saved.seq), usedLineOf(saved.turn.memoryUsed)]) if (line !== undefined) store.note(line, "tool");
         }
         printNotices(Number.POSITIVE_INFINITY);
         store.flush();
@@ -956,12 +1060,27 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
           const ends = event.kind === "task.completed" || event.kind === "task.failed" || event.kind === "task.stopped";
           // The continued turn has spoken: what the stream says now is of it. A plugin's line or notice from between the turns is not it.
           if (event.kind !== "resync.required" && !event.kind.startsWith("plugin.")) turnPending = undefined;
-          if (replay !== undefined) replay.delivered += 1;
+          if (replay !== undefined) {
+            replay.delivered += 1;
+            // What was asked before the stream's first event began a turn that it does not hold: the first, said already,
+            // or one that a stream joined late has lost.
+            if (replay.delivered === 1 && told !== undefined) told.prompts = told.prompts.filter(({ at }) => at > Date.parse(event.at));
+          }
           // A turn after one that ended, in an attach's replay: a new
           // turn of the task, shown as one, and the task not offered while it goes.
           if (!ends && event.kind !== "resync.required" && !event.kind.startsWith("plugin.") && turnEnded(store.status)) {
             store.begin({ taskId: event.runId, continuing: true, roundsAnsweredBy: store.roundsAnsweredBy });
+            // The question that began it, which its stream does not carry.
+            if (replay !== undefined) echoAsked(event.at);
             if (settled === event.runId) settled = undefined;
+            offerContinuation();
+          }
+          // A cancelled task is not continued; a long one rolls over.
+          const lasting = event.kind === "task.failed" && NOT_CONTINUED_CODES.has(event.errorCode);
+          if (ends) {
+            // Where the next prompt goes is said before the end is drawn: the row of an ended turn is never drawn once
+            // with the offer of the turn before it, which for a chat opened again was Home's.
+            settled = lasting ? undefined : event.runId;
             offerContinuation();
           }
           push(event);
@@ -984,14 +1103,11 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
             } else watchTurn?.();
           }
           if (ends) {
-            // What the answer used: not for a replayed turn, whose saved page already said it.
-            if (replay === undefined) void printTurnEnd(event.runId, event.at);
+            // What the answer showed of the home and used: of a replayed turn as it was read before the replay, in its
+            // place under the answer, and of one that ends now from its saved turn.
+            if (replay === undefined || !printToldEnd(event.runId, event.at)) void printTurnEnd(event.runId, event.at);
             // What the chat read now, for the status line's taint chip.
             void refreshTaint(event.runId, mine);
-            // A cancelled task is not continued; a long one rolls over.
-            const lasting = event.kind === "task.failed" && NOT_CONTINUED_CODES.has(event.errorCode);
-            settled = lasting ? undefined : event.runId;
-            offerContinuation();
             if (lasting) dropQueued();
             else sendQueued();
             // An attach's replay may hold later turns: let go only past its end.
@@ -1056,6 +1172,14 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
           .catch(() => endUnread(mine));
         return undefined;
       }
+      told = undefined;
+      // Replayed whole, it is all said again: what a visit before this one said of its turns does not count.
+      shownThrough.delete(taskId);
+      // Not waited for long: a chat that is running, or waits on an approval, is followed whether or not its past is told.
+      const its = await Promise.race([toldOf(taskId).catch(() => undefined), sleep(TOLD_WAIT_MS).then(() => undefined)]);
+      // Another chat was opened while this one's turns were read.
+      if (mine !== generation) return undefined;
+      told = its ?? { prompts: [], ends: [], isRead: false };
       replay = { expected: undefined, delivered: 0 };
       const opened = await owner.subscribe(taskId, { from: "beginning", ...callbacks });
       if (!opened.response.ok) return refusedIn(opened.response.error, t);

@@ -1207,9 +1207,9 @@ describe("tavi chat over a scripted owner", () => {
             }
           : { ok: true, result: { rows: [], truncated: false } };
       },
-      // The first read of the record fails; the next succeeds.
-      tasks: () =>
-        ++reads === 1
+      // The first read of the record fails; the next succeeds. Its questions and saved turns are other reads, and none is held.
+      tasks: (payload) =>
+        (payload as { action?: string }).action !== undefined || ++reads === 1
           ? { ok: false, error: { code: "UNAVAILABLE", message: "busy" } }
           : { ok: true, result: { found: true, task: { taskId: "task-1", workspaceId: "other", status: "waiting" } } },
     };
@@ -2012,6 +2012,149 @@ describe("tavi chat over a scripted owner", () => {
       tty.type(CTRL_C);
       expect(await done).toBe(EXIT.detached);
       expect(errors.join("")).toContain("tavi chat --attach task-1");
+    });
+
+    /**
+     * A chat of two turns opened again, its stream replayed from the start: "Good morning." to "hello", then "Yes, at forty
+     * percent." to "is the lamp on?", which showed the lamp and used one thing of memory. `reads` is what the owner answers
+     * for the chat's saved turns and its later questions, and `from` the first event that the stream still holds.
+     */
+    const at = (minute: number, second = 0) => `2026-09-18T23:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}.000Z`;
+    const savedTurn = (seq: number, createdAt: string, text: string, rest: Record<string, unknown> = {}) => ({
+      taskId: "task-1",
+      seq,
+      turn: {
+        admissionKind: seq === 1 ? "start" : "reply",
+        items: [{ kind: "text", text }],
+        outcome: { status: "completed", finalText: text },
+        ...rest,
+      },
+      createdAt,
+    });
+    const MORNING = savedTurn(1, at(10, 7), "Good morning.");
+    const LAMP_TURN = savedTurn(2, at(20, 7), "Yes, at forty percent.", {
+      items: [
+        { kind: "text", text: "Yes, at forty percent." },
+        { kind: "controls", shows: [LAMP, LAMP_LEVEL] },
+      ],
+      memoryUsed: { records: [{ recordId: "r1", revisionId: "v1" }], preferences: 0, more: 0 },
+    });
+    const ASKED_LATER = [{ at: at(20), text: "is the lamp on?" }];
+    const openedAgain = ({
+      transcript = () => ({ ok: true, result: { entries: [MORNING, LAMP_TURN] } }),
+      prompts = ASKED_LATER,
+      from = 0,
+    }: {
+      readonly transcript?: () => ReturnType<NonNullable<ScriptedClient["answers"]["tasks"]>>;
+      readonly prompts?: readonly { readonly at: string; readonly text: string }[] | null;
+      readonly from?: number;
+    } = {}) => {
+      const client = new ScriptedClient();
+      const turn2 = (sequence: number, kind: string, fields: Record<string, unknown>) =>
+        ClientEventSchema.parse({ ...BASE, sequence, attemptId: "attempt-2", kind, ...fields });
+      const events = [
+        event(0, "run.started", { threadId: "thread-1", workspaceId: "default", at: at(10) }),
+        event(1, "text.delta", { blockId: "b", text: "Good morning.", at: at(10, 5) }),
+        event(2, "task.completed", { finalText: "Good morning.", at: at(10, 6) }),
+        turn2(3, "attempt.replaced", { supersededAttemptId: "attempt-1", reason: "resuming after reply", at: at(20, 1) }),
+        turn2(4, "text.delta", { blockId: "b2", text: "Yes, at forty percent.", at: at(20, 5) }),
+        turn2(5, "task.completed", { finalText: "Yes, at forty percent.", at: at(20, 6) }),
+      ].slice(from);
+      client.subscribed = { result: { replayed: events.length, resync: false, truncated: from > 0, roundsAnsweredBy: "client" }, events };
+      client.answers.tasks = (payload) => {
+        const { action } = payload as { action?: string };
+        if (action === "transcript") return transcript();
+        if (action === "prompts")
+          return prompts === null
+            ? { ok: false, error: { code: "UNAVAILABLE", message: "busy" } }
+            : { ok: true, result: { action: "prompts", items: prompts, truncated: false } };
+        return { ok: true, result: { task: { taskId: "task-1", workspaceId: "default" }, admissions: [{ intent: { prompt: "hello" } }] } };
+      };
+      const asked: unknown[] = [];
+      client.answers.catalogue = lampHome(asked);
+      return { ...chatOver(client, { attach: "task-1" }), asked };
+    };
+    /** Whether `words` stand in `output` in that order, each there. */
+    const inOrder = (output: string, words: readonly string[]): boolean => {
+      const places = words.map((one) => output.indexOf(one));
+      return places.every((place, nth) => place >= 0 && place > (places[nth - 1] ?? -1));
+    };
+
+    it("says in an attached task's replay each later question above its turn, and under each answer what it showed and used", async () => {
+      const { tty, done, asked } = openedAgain();
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      const output = tty.output();
+      const order = ["❯ hello", "Good morning.", "❯ is the lamp on?", "Yes, at forty percent.", "Floor lamp: on, 40%", "memory: 1 used"];
+      expect(inOrder(output, order)).toBe(true);
+      // Each once: the first turn showed nothing of the home, and the second's line is not read again at its end.
+      expect(output.match(/Floor lamp:/g)).toHaveLength(1);
+      expect(output.match(/❯ is the lamp on\?/g)).toHaveLength(1);
+      // How the home is now was asked once for the whole replay.
+      expect(asked.map((one) => (one as { action: string }).action)).toEqual(["look", "read"]);
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it("replays an attached task without its questions and lines where neither could be read", async () => {
+      const { tty, done, asked } = openedAgain({
+        transcript: () => ({ ok: false, error: { code: "UNAVAILABLE", message: "busy" } }),
+        prompts: null,
+      });
+      await waitFor(() => tty.output().includes("Type to continue it"));
+      const output = tty.output();
+      expect(inOrder(output, ["❯ hello", "Good morning.", "Yes, at forty percent."])).toBe(true);
+      expect(output).not.toContain("is the lamp on?");
+      expect(output).not.toContain("Floor lamp");
+      // Nothing of the home is asked for a turn whose saved form is not known.
+      expect(asked).toEqual([]);
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it("reads the end of a replayed turn that was saved after the chat was opened, as it reads one that ends live", async () => {
+      let reads = 0;
+      const { tty, done } = openedAgain({
+        // Only the first turn is saved when the chat is opened: the second's end reads again.
+        transcript: () => ({ ok: true, result: { entries: ++reads === 1 ? [MORNING] : [MORNING, LAMP_TURN] } }),
+      });
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      expect(inOrder(tty.output(), ["❯ is the lamp on?", "Yes, at forty percent.", "Floor lamp: on, 40%", "memory: 1 used"])).toBe(true);
+      expect(tty.output().match(/Floor lamp:/g)).toHaveLength(1);
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it("says nothing under a replayed turn that is older than the saved turns read, and one line of a turn that waited", async () => {
+      // The newest page holds the second turn alone, saved as two: it waited on an approval on the way.
+      const waited = {
+        ...LAMP_TURN,
+        seq: 8,
+        turn: { ...LAMP_TURN.turn, items: [{ kind: "controls", shows: [LAMP] }], outcome: { status: "approval" } },
+        createdAt: at(20, 3),
+      };
+      const { tty, done } = openedAgain({
+        transcript: () => ({ ok: true, result: { entries: [waited, { ...LAMP_TURN, seq: 9 }], nextBefore: 8 } }),
+      });
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      const output = tty.output();
+      expect(inOrder(output, ["Good morning.", "❯ is the lamp on?", "Yes, at forty percent.", "Floor lamp: on, 40%"])).toBe(true);
+      // What the two saved parts showed is one line, each thing once; and none stands under the older turn.
+      expect(output.match(/Floor lamp:/g)).toHaveLength(1);
+      expect(output.indexOf("Floor lamp:")).toBeGreaterThan(output.indexOf("Yes, at forty percent."));
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it("does not say the question of a turn whose start a stream joined late no longer holds", async () => {
+      // The stream begins in the middle of the second turn.
+      const { tty, done } = openedAgain({ from: 4 });
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      const output = tty.output();
+      expect(output).toContain("Yes, at forty percent.");
+      expect(output).not.toContain("❯ is the lamp on?");
+      expect(output.match(/Floor lamp:/g)).toHaveLength(1);
+      tty.type(CTRL_C);
+      await done;
     });
 
     /** A settled task continued, its turn running, and "and then this" typed behind it: queued, not sent. */
@@ -3818,6 +3961,38 @@ describe("tavi chat continues a task across prompts", ATTACHED, () => {
     tty.type("three\r");
     await waitFor(() => seen.length === 3 && shownSettled(tty, before, "answer 3"));
     expect(seen[2]).toEqual(["user: one", "assistant: answer 1", "user: two", "assistant: answer 2", "user: three"]);
+    tty.type(CTRL_C);
+    expect(await done).toBe(EXIT.ok);
+  });
+
+  it("shows each question of a chat that --attach opens again, and never offers Home under it while Home is on", async () => {
+    const { model, seen } = remembering();
+    const { handle, directory } = await owners.startOwner(model);
+    const first = fakeTty({ rows: 20, columns: 200 });
+    const chatted = runChat(options(directory), { stdout: first.stdout, stdin: first.stdin, stderr: () => undefined }, CODES);
+    await waitFor(() => first.output().includes("Type a message for Home"));
+    // A chat of its own, not Home's next turn.
+    first.type("/new\r");
+    await waitFor(() => first.output().includes("the next prompt starts"));
+    first.type("one\r");
+    await waitFor(async () => (await settled(handle, first, "answer 1")) && first.output().includes("Type to continue it"));
+    first.type("two\r");
+    await waitFor(async () => seen.length === 2 && (await settled(handle, first, "answer 2")));
+    first.type(CTRL_C);
+    await chatted;
+    const taskId = (await handle.runtime.store.asPort().repositories.tasks.list(10))[0]?.taskId ?? "";
+
+    const tty = fakeTty({ rows: 20, columns: 200 });
+    const done = runChat(options(directory, { attach: taskId }), { stdout: tty.stdout, stdin: tty.stdin, stderr: () => undefined }, CODES);
+    await waitFor(() => tty.output().includes("answer 2") && tty.output().includes("Type to continue it"));
+    const output = tty.output();
+    // The stream carries no question: both are read from the chat's record, each above its answer.
+    const order = ["❯ one", "answer 1", "❯ two", "answer 2"].map((words) => output.indexOf(words));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(output.match(/❯ two/g)).toHaveLength(1);
+    // The next prompt continues this chat: at no frame is it said to go to Home.
+    expect(output).not.toContain("Type a message for Home");
     tty.type(CTRL_C);
     expect(await done).toBe(EXIT.ok);
   });
