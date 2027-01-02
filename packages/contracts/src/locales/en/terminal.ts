@@ -340,6 +340,7 @@ export const terminal = {
     one: "the chat was cancelled: {n} queued prompt was not sent",
     other: "the chat was cancelled: {n} queued prompts were not sent",
   },
+  "tui.chat.shownNow": "as it is now: {words}",
   "tui.chat.earlierSaved": "earlier turns are saved too: `tavi ui` pages back through them",
   "tui.chat.steered": "{text} (sent into the turn)",
   "tui.chat.recordUnread": "could not read task {task}'s record: {code}: {message}",

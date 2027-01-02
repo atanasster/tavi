@@ -751,9 +751,13 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
     /**
      * What was shown of the home, each of `all` as one line of words with how its things are now: asked of the owner as
      * whoever sits here, once for all of them. No line where nothing of it is theirs or the owner does not say what is
-     * there, and a line without how it is where that alone could not be read.
+     * there, and a line without how it is where that alone could not be read. `isEarlier`: under an answer that is not the
+     * chat's last, where the line says that it is how things are now, since what was asked later may have changed them.
      */
-    const shownLines = async (all: readonly (readonly Shown[])[]): Promise<readonly (string | undefined)[]> => {
+    const shownLines = async (
+      all: readonly (readonly Shown[])[],
+      isEarlier: (at: number) => boolean = () => false,
+    ): Promise<readonly (string | undefined)[]> => {
       const refs = shownOnce(all.flat()).map(({ ref }) => ref);
       if (refs.length === 0) return all.map(() => undefined);
       const asked = async (payload: IpcPayload<"catalogue">): Promise<unknown> => {
@@ -766,10 +770,12 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
           lookedOfAll(refs, async (part) => CatalogueSchema.parse(await asked({ action: "look", refs: [...part] }))),
           nowOfAll(refs, async (part) => CatalogueReadSchema.parse(await asked({ action: "read", refs: part }))).catch(() => undefined),
         ]);
-        return all.map((shows) => {
+        return all.map((shows, at) => {
           const how = now === undefined ? undefined : shows.map(({ ref }) => now.get(refKey(ref)) ?? {});
           const words = shownWords(t, speaking, entries, shows, how);
-          return words === "" ? undefined : `  ${words}`;
+          if (words === "") return undefined;
+          // Without how it is, the line says only what was shown, which is of no time.
+          return `  ${how !== undefined && isEarlier(at) ? t("tui.chat.shownNow", { words }) : words}`;
         });
       } catch {
         return all.map(() => undefined);
@@ -825,7 +831,16 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
       const prompts = asked.ok ? TaskPromptsResultSchema.safeParse(asked.result) : undefined;
       const page = saved.ok ? TranscriptPageSchema.safeParse(saved.result) : undefined;
       const turns = page?.success === true ? wholeTurns(page.data.entries) : [];
-      const shown = await shownLines(turns.map((its) => shownOnce(its.flatMap(({ turn }) => shownBy(turn)))));
+      const newest = page?.success === true ? page.data.entries.at(-1)?.seq : undefined;
+      const askedAt = prompts?.success === true ? prompts.data.items.map(({ at }) => Date.parse(at)) : [];
+      // The chat's last answer is one that nothing follows: no turn that waits, which is saved and is no whole turn, and no
+      // question asked since it was saved, whose turn runs now and is not saved yet.
+      const isLast = (last: TranscriptEntry | undefined): boolean =>
+        last !== undefined && last.seq === newest && !askedAt.some((time) => time > Date.parse(last.createdAt));
+      const shown = await shownLines(
+        turns.map((its) => shownOnce(its.flatMap(({ turn }) => shownBy(turn)))),
+        (at) => !isLast(turns[at]?.at(-1)),
+      );
       return {
         // The owner cuts a long question: said as cut, so that it is not read as all that was asked.
         prompts:
@@ -918,7 +933,11 @@ export async function runChat(options: ResolvedChat, streams: ChatStreams, exit:
         );
         // What each turn showed of the home is read now too: how it is today, in words.
         const showed = page.data.entries.flatMap(({ seq, turn }) => (shownBy(turn).length === 0 ? [] : [{ seq, shows: shownBy(turn) }]));
-        const lines = await shownLines(showed.map(({ shows }) => shows));
+        const newest = page.data.entries.at(-1)?.seq;
+        const lines = await shownLines(
+          showed.map(({ shows }) => shows),
+          (at) => showed[at]?.seq !== newest,
+        );
         const shown = new Map(showed.map(({ seq }, at) => [seq, lines[at]]));
         if (mine !== generation || (store.status !== "idle" && store.status !== "unknown")) return;
         const printNotices = (before: number): void => {

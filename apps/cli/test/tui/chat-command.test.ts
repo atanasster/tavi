@@ -1890,6 +1890,8 @@ describe("tavi chat over a scripted owner", () => {
       // What a saved turn showed of the home is a line under it, with how that is now, before the next turn.
       expect(output.indexOf("older answered.")).toBeLessThan(output.indexOf("Floor lamp: on"));
       expect(output.indexOf("Floor lamp: on")).toBeLessThan(output.indexOf("none answered."));
+      // It is not the chat's last answer, so the line says that it is how the lamp is now.
+      expect(output).toContain("  as it is now: Floor lamp: on");
       // Only the answer that used memory says so: 2 named and 1 counted past them.
       expect(output.match(/memory: \d+ used/g)).toEqual(["memory: 3 used"]);
       expect(output).toContain("memory: 3 used · /why");
@@ -2045,7 +2047,10 @@ describe("tavi chat over a scripted owner", () => {
       prompts = ASKED_LATER,
       from = 0,
       more = false,
+      home,
     }: {
+      /** What the owner does not say of the home now. */
+      readonly home?: Parameters<typeof lampHome>[1];
       /** The chat has more questions than the owner tells of. */
       readonly more?: boolean;
       readonly transcript?: () => ReturnType<NonNullable<ScriptedClient["answers"]["tasks"]>>;
@@ -2074,7 +2079,7 @@ describe("tavi chat over a scripted owner", () => {
         return { ok: true, result: { task: { taskId: "task-1", workspaceId: "default" }, admissions: [{ intent: { prompt: "hello" } }] } };
       };
       const asked: unknown[] = [];
-      client.answers.catalogue = lampHome(asked);
+      client.answers.catalogue = lampHome(asked, home);
       return { ...chatOver(client, { attach: "task-1" }), asked };
     };
     /** Whether `words` stand in `output` in that order, each there. */
@@ -2094,6 +2099,53 @@ describe("tavi chat over a scripted owner", () => {
       expect(output.match(/❯ is the lamp on\?/g)).toHaveLength(1);
       // How the home is now was asked once for the whole replay.
       expect(asked.map((one) => (one as { action: string }).action)).toEqual(["look", "read"]);
+      // The chat's last answer: its line is how things were left, and says no more than that.
+      expect(output).not.toContain("as it is now");
+      // On the screen the line stands over the ending, which is drawn once: the status is wiped before the line is written.
+      expect(output.lastIndexOf("Floor lamp: on, 40%")).toBeLessThan(output.lastIndexOf("✓ Done."));
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it("says under an earlier answer of a chat opened again that its line of the home is how things are now", async () => {
+      const morning = { ...MORNING, turn: { ...MORNING.turn, items: [...MORNING.turn.items, { kind: "controls", shows: [LAMP] }] } };
+      const { tty, done } = openedAgain({ transcript: () => ({ ok: true, result: { entries: [morning, LAMP_TURN] } }) });
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      const output = tty.output();
+      // The lamp may have been changed by what was asked later: under "Good morning." it is not how it was then.
+      expect(inOrder(output, ["Good morning.", "  as it is now: Floor lamp: on", "❯ is the lamp on?", "  Floor lamp: on, 40%"])).toBe(true);
+      expect(output.match(/as it is now:/g)).toHaveLength(1);
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it.each([
+      [
+        "a turn that waits was saved after it",
+        [MORNING, LAMP_TURN, savedTurn(3, at(30, 7), "", { items: [], outcome: { status: "approval" } })],
+        [...ASKED_LATER, { at: at(30), text: "switch it off" }],
+      ],
+      // A turn that runs is not saved yet: its question says that it was asked.
+      ["a question was asked since it was saved", [MORNING, LAMP_TURN], [...ASKED_LATER, { at: at(30), text: "switch it off" }]],
+    ])("says so under the last whole answer too, where %s", async (_what, entries, prompts) => {
+      const { tty, done } = openedAgain({ transcript: () => ({ ok: true, result: { entries } }), prompts });
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      // What was asked after it may have changed the lamp already.
+      expect(tty.output()).toContain("  as it is now: Floor lamp: on, 40%");
+      tty.type(CTRL_C);
+      await done;
+    });
+
+    it("says of no time what an earlier answer showed where how it is now cannot be read", async () => {
+      const morning = { ...MORNING, turn: { ...MORNING.turn, items: [...MORNING.turn.items, { kind: "controls", shows: [LAMP] }] } };
+      const { tty, done } = openedAgain({
+        transcript: () => ({ ok: true, result: { entries: [morning, LAMP_TURN] } }),
+        home: { away: "read" },
+      });
+      await waitFor(() => tty.output().includes("memory: 1 used"));
+      // It names what was shown and not how it is: "as it is now" would be said of nothing.
+      expect(inOrder(tty.output(), ["Good morning.", "  Floor lamp: switch", "❯ is the lamp on?"])).toBe(true);
+      expect(tty.output()).not.toContain("as it is now");
       tty.type(CTRL_C);
       await done;
     });

@@ -331,6 +331,7 @@ export const terminal = {
     one: "чатът е отменен: {n} чакащо съобщение не е изпратено",
     other: "чатът е отменен: {n} чакащи съобщения не са изпратени",
   },
+  "tui.chat.shownNow": "както е сега: {words}",
   "tui.chat.earlierSaved": "по-ранните ходове също са запазени: `tavi ui` ги показва назад",
   "tui.chat.steered": "{text} (изпратено в хода)",
   "tui.chat.recordUnread": "записът на задача {task} не може да се прочете: {code}: {message}",

@@ -882,7 +882,7 @@ followed by a dim line of what that was and how it is now, `Floor lamp: on, 40%`
 once the turn has ended (one line, each thing once, for a turn that waited for
 you on the way), in a chat's printed saved turns and under each answer of a chat
 that is opened again (`--attach`, `/open`), where it is as it is when
-the chat is opened. A value too old to go by is `not known`. A thing that does
+the chat is opened, and says so under every answer that something was asked after (`as it is now: Floor lamp: on`). A value too old to go by is `not known`. A thing that does
 not answer says so, with no value: `Floor lamp: cannot be reached`. What is not
 in use is left out: a lamp in a white says no colour, and one in a colour no
 white's tone.
