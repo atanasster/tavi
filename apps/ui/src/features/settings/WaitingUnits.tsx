@@ -5,6 +5,7 @@ import {
   freeDeviceName,
   HOUSEHOLD_PRINCIPAL_ID,
   makersDeviceName,
+  NAMED_DEVICE_NAME_MAX,
   UNIT_SHOWN,
   type DeviceTakers,
   type HardwareUnit,
@@ -19,7 +20,7 @@ import { Field } from "../../ui/Field.js";
 import { Failure } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { useTimeZone } from "../shell/Workspace.js";
-import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { DeviceFields, deviceNameBad, roomNameBad, trimmed, type DeviceWords } from "./DeviceFields.js";
 import { DeviceWhoseField } from "./DeviceWhose.js";
 import { pluggedWords } from "./hardware-now.js";
 import { KeepsField, keptOf } from "./DeviceKeeps.js";
@@ -61,7 +62,8 @@ export function WaitingUnits({ units, ...actions }: UnitActions & { readonly uni
   );
 }
 
-const nameFor = ({ review, client }: HardwareUnit): string => [...makersDeviceName(review, client)].slice(0, NAME_MAX).join("");
+const nameFor = ({ review, client }: HardwareUnit): string =>
+  [...makersDeviceName(review, client)].slice(0, NAMED_DEVICE_NAME_MAX).join("");
 
 /** The place a unit had before it was reset, where that is still there. */
 const placeBefore = ({ was }: HardwareUnit, devices: readonly ServedDeviceInfo[]) => devices.find((device) => device.id === was?.device);
@@ -105,7 +107,9 @@ export function UnitLetIn({ unit, devices, takers, rooms, accept, decline }: Uni
       ? { as: "device", words: trimmed(words), ...(asksWhose ? { whose } : {}) }
       : { as: "board", into: home.id, ...(boards.includes(replaces) ? { replaces } : { board: board.trim() }) };
   const called = placing.as === "device" ? placing.words.name : "board" in placing ? placing.board : placing.replaces;
-  const allowed = (!marked || read) && called !== "";
+  // What is wrong with one is said at its field.
+  const isWrong = placing.as === "device" && (deviceNameBad(words.name) ?? roomNameBad(words.area)) !== undefined;
+  const allowed = (!marked || read) && called !== "" && !isWrong;
   const { saving, failure, submit } = useFormSubmit(
     allowed && !turning,
     async () => await accept(unit, { placing, marked, ...(kept !== undefined && keeps !== undefined ? { keepsSaid: keeps } : {}) }),

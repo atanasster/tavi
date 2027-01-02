@@ -228,11 +228,12 @@ change behaviour or stored data.
   done.
 - A question that the model asks with an empty list of choices is asked as one to answer in your own words. It was
   refused.
-- **The name of a light, a plug or a room is taken as it was typed, or not at all.** The web page cut it at its longest
+- **The name of a light, a plug, a device or a room is taken as it was typed, or not at all.** The web page cut it at its longest
   without a word; now the field says what is wrong. A name that something in another room has too is said so, there and
   in the terminal.
 - Settings' overview counts the home's lights and plugs beside its devices, and an address that Settings has no page for
-  says so. On the web, what asks, proposes and reads is called Tavi, and no longer "the agent".
+  says so. What asks, proposes and reads is called Tavi, and no longer "the agent", also in
+  what Apps says of Telegram, Gmail, Mailgun and Discord, and over a browser that you took over (**Stop the work**).
 - In the terminal, `tavi home set` says what the thing it names cannot do, takes `--colour` too, and says that a
   brightness of 0 switches the light off. `tavi sensor room <name> --remove` names the room that it took out and what of
   it does not come back. `tavi tasks <id>` says in `isRunning` whether a turn of the chat runs or waits to. `tavi ui`

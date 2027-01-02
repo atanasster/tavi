@@ -290,9 +290,9 @@ describe("the takeover surface", () => {
     expect(stopLabel(undefined, true)).toBe("Stop the chat");
     expect(stopLabel("side", true)).toBe("Stop the chat");
     expect(stopLabel("run", true)).toBe("Stop the run");
-    expect(stopLabel("home", true)).toBe("Stop the agent");
-    expect(stopLabel("worker", true)).toBe("Stop the agent");
-    expect(stopLabel(undefined, false)).toBe("Stop the agent");
+    expect(stopLabel("home", true)).toBe("Stop the work");
+    expect(stopLabel("worker", true)).toBe("Stop the work");
+    expect(stopLabel(undefined, false)).toBe("Stop the work");
   });
 
   it("says why the task could not be stopped, rather than closing as if it had been", async () => {

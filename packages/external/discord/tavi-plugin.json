@@ -31,7 +31,7 @@
       "icon": {
         "name": "message-circle"
       },
-      "description": "Chat with the agent through your own Discord bot.",
+      "description": "Chat with Tavi through your own Discord bot.",
       "settings": [],
       "auth": {
         "kind": "secrets",

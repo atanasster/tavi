@@ -788,7 +788,7 @@ gives you with the fares, and which the browser uses when no source answers.
   off again once its file changes; `tavi browser site-notes` lists them and
   `--off <id>` turns one off. Listing, `--on` and `--off` read and change the
   data directory, so they need `tavi serve` stopped (exit 5 while it runs). A
-  plugin's or your note reaches the agent as reference notes on the site, not
+  plugin's or your note reaches Tavi as reference notes on the site, not
   instructions: the page and your request decide where they differ. A note you
   turned on is taken before a built-in one for the same host (a note for the
   page's path still comes before one for the whole host), so a note for
@@ -1054,8 +1054,8 @@ it ends.
   only waits on you), what happens depends on the chat. An ordinary chat or
   side chat is cancelled for good and not continued (**Stop the chat**; a
   schedule's or reminder's run, **Stop the run**). Home is never cancelled: the
-  handoff it waits on is withdrawn and it goes on (**Stop the agent**). A worker
-  is cancelled while its chat goes on (**Stop the agent**).
+  handoff it waits on is withdrawn and it goes on (**Stop the work**). A worker
+  is cancelled while its chat goes on (**Stop the work**).
 
 Closing the view, or the tab, keeps you in control until you come back ("You
 still have control" · **Resume control**; a connection back within 10 seconds

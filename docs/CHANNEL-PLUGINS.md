@@ -83,7 +83,7 @@ The entry must be plain ES-module JavaScript. Bare package imports (`import x fr
   "id": "acme.whatsapp",
   "version": "1.0.0",
   "name": "WhatsApp (Cloud API)",
-  "description": "Chat with the agent on WhatsApp through Meta's Cloud API.",
+  "description": "Chat with Tavi on WhatsApp through Meta's Cloud API.",
   "entry": "index.mjs",
   "provides": ["channel"],
   "channelAbi": 1,

@@ -53,7 +53,7 @@ export const plugins = {
     "travel.flights_search: flight search over Kiwi.com's public MCP server, before browsing, with Google Flights and Kayak links.",
   "plugins.catalog.tavi.sensors": "Your home's Home Assistant and its MQTT broker: the lights, plugs and sensors that come in by them.",
   "plugins.catalog.tavi.browser":
-    "The agent's browser engine and its browser.* tools. Disabled, the agent has no browser from the next start; a replacement engine is an embedder's composition option, never a plugin.",
+    "Tavi's browser engine and its browser.* tools. Disabled, Tavi has no browser from the next start; a replacement engine is an embedder's composition option, never a plugin.",
   "plugins.catalog.tavi.pdf":
     "Reading and filling PDFs (pdf.* tools), each document parsed in a confined, single-use process. Disabled, the pdf tools are not offered from the next start.",
   "plugins.catalog.tavi.video":
@@ -65,7 +65,7 @@ export const plugins = {
   "plugins.catalog.tavi.worker":
     "The worker processes approved plugins run in, through the confinement. Core: it cannot be disabled, nor replaced by a plugin.",
   "plugins.catalog.tavi.siteskills":
-    "What is known of sites an agent often browses (Google Flights, Kayak, Skyscanner, Booking.com, Google Maps), carried on a first observation.",
+    "What is known of sites Tavi often browses (Google Flights, Kayak, Skyscanner, Booking.com, Google Maps), carried on a first observation.",
   "plugins.catalog.tavi.collectors":
     "The daily brief's collectors (projects, GA4, Search Console, GCP billing, Stripe, news) and its report tools (reports.generate, reports.history).",
   "plugins.catalog.tavi.desktop":
@@ -229,7 +229,7 @@ export const plugins = {
 
   // ——— Telegram's setup words (`tavi.telegram`).
   "plugins.telegram.app.summary": "Chat with Tavi from Telegram through a bot you create.",
-  "plugins.telegram.description": "Chat with the agent through a Telegram bot.",
+  "plugins.telegram.description": "Chat with Tavi through a Telegram bot.",
   "plugins.telegram.token.label": "Bot token",
   "plugins.telegram.token.help": "From @BotFather: /newbot, then copy the token it gives you.",
   "plugins.telegram.sender.label": "Telegram user ID",
@@ -242,11 +242,10 @@ export const plugins = {
   "plugins.telegram.setupLink": "Open @BotFather",
 
   // ——— Gmail's setup words (`tavi.gmail`): the Google account in Connected apps.
-  "plugins.gmail.description":
-    "Email the agent through your own Gmail account: it reads only mail you label, and replies from your address.",
+  "plugins.gmail.description": "Email Tavi through your own Gmail account: it reads only mail you label, and replies from your address.",
   "plugins.gmail.label.label": "Label to read",
   "plugins.gmail.label.help":
-    "Only mail with this Gmail label reaches the agent; give it with a filter (for example, mail to you+tavi@gmail.com). Each message read is labelled <label>-processed.",
+    "Only mail with this Gmail label reaches Tavi; give it with a filter (for example, mail to you+tavi@gmail.com). Each message read is labelled <label>-processed.",
   "plugins.gmail.receive.label": "Reach Tavi by email",
   "plugins.gmail.receive.help":
     "Take in mail with the label, and answer it from your address. Off, the account only carries its mailbox's and calendar's tools.",
@@ -262,7 +261,7 @@ export const plugins = {
   "plugins.mailgun.app.name": "Email (Mailgun)",
   "plugins.mailgun.app.summary": "Reach Tavi by email on a domain you send with through Mailgun.",
   "plugins.mailgun.label": "Email",
-  "plugins.mailgun.description": "Email the agent through a Mailgun domain and inbound route.",
+  "plugins.mailgun.description": "Email Tavi through a Mailgun domain and inbound route.",
   "plugins.mailgun.domain.label": "Sending domain",
   "plugins.mailgun.from.label": "Sender address",
   "plugins.mailgun.from.help": "An address on the sending domain; tavi@<domain> when empty.",

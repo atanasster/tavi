@@ -51,7 +51,7 @@ export const plugins = {
     "travel.flights_search: търсене на полети през публичния MCP сървър на Kiwi.com, преди браузъра, с връзки към Google Flights и Kayak.",
   "plugins.catalog.tavi.sensors": "Home Assistant и MQTT брокерът на дома ти: лампите, контактите и сензорите, които идват през тях.",
   "plugins.catalog.tavi.browser":
-    "Браузърът на агента и инструментите му browser.*. Изключен, агентът няма браузър от следващото пускане; друг браузър може да се вгради само при сглобяването на Tavi, никога с плъгин.",
+    "Браузърът на Tavi и инструментите му browser.*. Ако е изключен, Tavi няма браузър от следващото пускане; друг браузър може да се вгради само при сглобяването на Tavi, никога с плъгин.",
   "plugins.catalog.tavi.pdf":
     "Четене и попълване на PDF файлове (инструментите pdf.*), като всеки документ се чете в изолиран процес за еднократна употреба. Изключен, инструментите за PDF не се предлагат от следващото пускане.",
   "plugins.catalog.tavi.video":
@@ -63,7 +63,7 @@ export const plugins = {
   "plugins.catalog.tavi.worker":
     "Процесите, в които вървят одобрените плъгини, през изолираната среда. Основен: не може да се изключи, нито да се замени с плъгин.",
   "plugins.catalog.tavi.siteskills":
-    "Какво се знае за сайтове, които агентът често отваря (Google Flights, Kayak, Skyscanner, Booking.com, Google Maps), научено при първото посещение.",
+    "Какво се знае за сайтове, които Tavi често отваря (Google Flights, Kayak, Skyscanner, Booking.com, Google Maps), научено при първото посещение.",
   "plugins.catalog.tavi.collectors":
     "Източниците на ежедневния бюлетин (проекти, GA4, Search Console, разходи за GCP, Stripe, новини) и инструментите му за доклади (reports.generate, reports.history).",
   "plugins.catalog.tavi.desktop":
@@ -227,7 +227,7 @@ export const plugins = {
 
   // Думите за настройка на Telegram.
   "plugins.telegram.app.summary": "Пиши на Tavi от Telegram през бот, който създаваш.",
-  "plugins.telegram.description": "Пиши на агента през бот в Telegram.",
+  "plugins.telegram.description": "Пиши на Tavi през бот в Telegram.",
   "plugins.telegram.token.label": "Токен на бота",
   "plugins.telegram.token.help": "От @BotFather: /newbot, после копирай токена, който ти дава.",
   "plugins.telegram.sender.label": "Потребителски ID в Telegram",
@@ -240,11 +240,10 @@ export const plugins = {
   "plugins.telegram.setupLink": "Отвори @BotFather",
 
   // Думите за настройка на Gmail: акаунтът в Google в свързаните приложения.
-  "plugins.gmail.description":
-    "Пиши на агента през собствения си акаунт в Gmail: чете само писмата с твой етикет и отговаря от твоя адрес.",
+  "plugins.gmail.description": "Пиши на Tavi през собствения си акаунт в Gmail: чете само писмата с твой етикет и отговаря от твоя адрес.",
   "plugins.gmail.label.label": "Етикет за четене",
   "plugins.gmail.label.help":
-    "До агента стигат само писмата с този етикет в Gmail; слагай го с филтър (например за писма до you+tavi@gmail.com). Всяко прочетено писмо получава етикета <label>-processed.",
+    "До Tavi стигат само писмата с този етикет в Gmail; слагай го с филтър (например за писма до you+tavi@gmail.com). Всяко прочетено писмо получава етикета <label>-processed.",
   "plugins.gmail.receive.label": "Пиши на Tavi по имейл",
   "plugins.gmail.receive.help":
     "Приема писмата с етикета и отговаря от твоя адрес. Ако е изключено, акаунтът дава само инструментите за пощата и календара.",
@@ -260,7 +259,7 @@ export const plugins = {
   "plugins.mailgun.app.name": "Имейл (Mailgun)",
   "plugins.mailgun.app.summary": "Пиши на Tavi по имейл на домейн, от който изпращаш през Mailgun.",
   "plugins.mailgun.label": "Имейл",
-  "plugins.mailgun.description": "Пиши на агента по имейл през домейн и входящ маршрут в Mailgun.",
+  "plugins.mailgun.description": "Пиши на Tavi по имейл през домейн и входящ маршрут в Mailgun.",
   "plugins.mailgun.domain.label": "Домейн за изпращане",
   "plugins.mailgun.from.label": "Адрес на подателя",
   "plugins.mailgun.from.help": "Адрес на домейна за изпращане; tavi@<domain>, ако е празно.",

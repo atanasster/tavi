@@ -13,6 +13,9 @@ vi.mock("../../../src/features/settings/scan-label.js", () => ({ scanLabel: scan
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** Longer than a device's name may be, and than a room's. */
+const LONG = "The coach that stands beside the door of the hall";
+
 describe("Settings → Home devices", () => {
   it("lists each device with where it is and what it measures, those that wait first", async () => {
     const report = {
@@ -238,6 +241,11 @@ describe("Settings → Home devices", () => {
   it("adds a device by its name alone, and gives a code for a board in another's place", async () => {
     const { asked, follow, press, dialog, inDialog, where } = await hardware();
     await press("Add a device");
+    // One that is too long stays as it was typed, and is said to be at its field.
+    await fill(dialog().querySelector("input") as HTMLInputElement, LONG);
+    expect((dialog().querySelector("input") as HTMLInputElement).value).toBe(LONG);
+    expect(dialog().textContent).toContain("A device's name is 1 to 40 characters on one line");
+    expect(button(dialog(), "Add it")?.disabled).toBe(true);
     await fill(dialog().querySelector("input") as HTMLInputElement, "Attic");
     await inDialog("Add it");
     // Its page opens by itself, to give it a room and a board.
@@ -676,7 +684,14 @@ describe("Settings → Home devices, a new board", () => {
     await clickSettled(view.querySelector('.hardware-review [role="switch"]'));
     const field = (name: string) => view.querySelector(`input[name="${name}"]`) as HTMLInputElement;
     expect(field("name").value).toBe("Comfort coach");
+    await fill(field("name"), LONG);
+    expect(field("name").value).toBe(LONG);
+    expect(view.textContent).toContain("A device's name is 1 to 40 characters on one line");
+    expect(button(view, "Let it in")?.disabled).toBe(true);
     await fill(field("name"), "Hall coach");
+    await fill(field("area"), LONG);
+    expect(view.textContent).toContain("A room has a name of 1 to 32 characters");
+    expect(button(view, "Let it in")?.disabled).toBe(true);
     await fill(field("area"), "Hall");
     await fill(field("about"), "Tells how the air is.");
     await press("Let it in");

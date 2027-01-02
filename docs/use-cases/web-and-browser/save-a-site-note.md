@@ -47,7 +47,7 @@ With `tavi serve` stopped, run `tavi browser site-notes --off <id>`. The file st
 
 ## What Tavi will and won't do
 
-A site note reaches the agent as reference notes on the site, never as instructions: the page and your request decide where they differ. A note is off until you turn it on, and off again as soon as its file changes, so nothing you did not review is read. A note you turned on is read before Tavi's built-in notes for the same site. See [Site notes, site profiles and recipes](../../BROWSER.md#site-notes-site-profiles-and-recipes).
+A site note reaches Tavi as reference notes on the site, never as instructions: the page and your request decide where they differ. A note is off until you turn it on, and off again as soon as its file changes, so nothing you did not review is read. A note you turned on is read before Tavi's built-in notes for the same site. See [Site notes, site profiles and recipes](../../BROWSER.md#site-notes-site-profiles-and-recipes).
 
 ## Related
 

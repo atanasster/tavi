@@ -21,7 +21,7 @@ export const DISCORD_CHANNEL_DESCRIPTOR: ChannelDescriptor = {
   label: "Discord",
   kind: "chat",
   icon: { name: "message-circle" },
-  description: "Chat with the agent through your own Discord bot.",
+  description: "Chat with Tavi through your own Discord bot.",
   // Rooms are host records, not settings.
   settings: [],
   auth: {

@@ -27,10 +27,10 @@ export const takeover = {
   "takeover.bar.closeKeep": "Close (you keep control)",
   "takeover.bar.close": "Close",
 
-  "takeover.stop.agent": "Stop the agent",
+  "takeover.stop.agent": "Stop the work",
   "takeover.stop.run": "Stop the run",
   "takeover.stop.chat": "Stop the chat",
-  "takeover.stop.failed": "The agent could not be stopped.",
+  "takeover.stop.failed": "The work could not be stopped.",
   /** Why the person stopped a chat while driving the browser, stored with the cancellation in their words. */
   "takeover.stop.reason": "Stopped from the browser takeover",
 

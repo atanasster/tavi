@@ -205,6 +205,14 @@ describe("Settings → Home devices, a device's page", () => {
     await fill(view.querySelector('input[name="name"]'), "Оранжерия");
     await press("Save");
     expect(asked).toEqual([{ action: "rename", id: "hall", name: "Оранжерия" }]);
+    // One that is too long is not asked for, nor cut: what is wrong with it is said where it was typed.
+    const long = "The coach that stands beside the door of the hall";
+    await fill(view.querySelector('input[name="name"]'), long);
+    await press("Save");
+    expect(asked).toHaveLength(1);
+    expect(view.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe(long);
+    expect(view.textContent).toContain("A device's name is 1 to 40 characters on one line");
+    unmountAll();
     const refused = await hardware({ at: "hall", refuse: { rename: { code: "CONFLICT", message: "Another is called so" } } });
     await fill(refused.view.querySelector('input[name="name"]'), "Greenhouse");
     await refused.press("Save");

@@ -16,7 +16,7 @@ import type { Outcome } from "../../lib/ipc.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { TextRow } from "../../ui/SettingRow.js";
 import { useReadingName } from "./DeviceCorrect.js";
-import { NAME_MAX } from "./DeviceFields.js";
+import { deviceNameBad } from "./DeviceFields.js";
 import { DeviceSettingRow, isEveryday, nameOf } from "./DeviceSettingRow.js";
 import { DeviceWhoseRow } from "./DeviceWhose.js";
 import { RoomRow } from "./RoomRow.js";
@@ -67,15 +67,12 @@ export function DeviceEveryday({
 /** What people call a device, and Tavi with them. */
 export function DeviceNameRow({ name, rename }: { readonly name: string; readonly rename: (name: string) => Promise<Outcome<unknown>> }) {
   const t = useT();
+  const setting = useSetting(name, async (next) => {
+    const wrong = deviceNameBad(next);
+    return wrong === undefined ? await rename(next) : { ok: false, message: wrong };
+  });
   return (
-    <TextRow
-      label={t("settings.hardware.name")}
-      help={t("settings.hardware.nameHelp")}
-      setting={useSetting(name, rename)}
-      name="name"
-      autoComplete="off"
-      maxLength={NAME_MAX}
-    />
+    <TextRow label={t("settings.hardware.name")} help={t("settings.hardware.nameHelp")} setting={setting} name="name" autoComplete="off" />
   );
 }
 

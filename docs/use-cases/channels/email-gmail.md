@@ -9,7 +9,7 @@ Email Tavi from anywhere and get its answer in the same thread, through your own
 
 As a channel, Gmail reads only mail carrying its label, `tavi` by default (**Label to read** under **Name, account and keys** on Google's page in **Settings → Apps**). In Gmail, make a filter for mail to your address with `+tavi` added, such as `you+tavi@gmail.com`, that applies the label `tavi`. Mail to that address still reaches you; Tavi labels each message it took `tavi-processed`.
 
-![Gmail's name, account and keys: the connection's Label to read, tavi, which only mail with that Gmail label reaches the agent, and Reach Tavi by email ticked](../../assets/use-cases/channels/email-gmail/01-label-the-mail-tavi-reads.webp)
+![Gmail's name, account and keys: the connection's Label to read, tavi, which only mail with that Gmail label reaches Tavi, and Reach Tavi by email ticked](../../assets/use-cases/channels/email-gmail/01-label-the-mail-tavi-reads.webp)
 
 ## 2. Allow your own address
 

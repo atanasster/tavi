@@ -79,7 +79,7 @@ export const connect = {
   "plugin.router.calls.perFeature": "One call per feature",
   "plugin.channel.receives": "Receives messages from outside and can send as you on {label}",
   "plugin.channel.erases": "Removing one of its connections erases what it brought in after 24 hours",
-  "plugin.channel.mailbox": "Its accounts are mailboxes the agent may search, read and send from, each only once you turn it on",
+  "plugin.channel.mailbox": "Its accounts are mailboxes Tavi may search, read and send from, each only once you turn it on",
   "plugin.channel.sharedClient":
     "It asks to sign in with the OAuth client your {provider} apps share, whose secret then goes to its token address: only once you bind this version to it (`{command}`), and only while it signs in at {provider}'s own addresses",
   "plugin.channel.startsPublic": "It asks for its accounts to start Public, which a plugin is never granted: they start Personal",
@@ -90,9 +90,9 @@ export const connect = {
   "plugin.onboarding.describeSays":
     "Onboarding flow: it receives which setup steps are done ({details}), what Tavi can do here and the ids of the providers, channels and apps available, nothing of yours. It chooses the steps and their words; Tavi checks the flow and makes every change itself. It says: {disclosure}",
   "plugin.display.describe":
-    "A screen: it is shown the agent's face and state, and of {shows}, only what a screen away from the device may show, never an approval or what is private while others are near. It only shows: nothing done on it reaches Tavi.",
+    "A screen: it is shown Tavi's face and state, and of {shows}, only what a screen away from the device may show, never an approval or what is private while others are near. It only shows: nothing done on it reaches Tavi.",
   "plugin.display.describeInput":
-    "A screen: it is shown the agent's face and state, and of {shows}, only what a screen away from the device may show, never an approval or what is private while others are near. A person at it may wake Tavi, stop it and answer its questions, never an approval: approving this version allows it.",
+    "A screen: it is shown Tavi's face and state, and of {shows}, only what a screen away from the device may show, never an approval or what is private while others are near. A person at it may wake Tavi, stop it and answer its questions, never an approval: approving this version allows it.",
   "plugin.display.nothingMore": "nothing more",
   "heartbeat.tick.wake.event": "woken by an event",
   "heartbeat.tick.wake.manual": "you asked",

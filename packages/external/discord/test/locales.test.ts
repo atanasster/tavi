@@ -10,7 +10,7 @@ const { problems, shown } = bulgarianPackOf(root);
 it("discord.channel's Bulgarian pack is named at schemaVersion 3, translates only what a person reads, and shows its channel in Bulgarian", () => {
   // Each field within its length; the tools, which the model reads, left in English.
   expect(problems).toEqual([]);
-  expect(shown.channels[0]?.description).toBe("Пиши на агента през собствения си бот в Discord.");
+  expect(shown.channels[0]?.description).toBe("Пиши на Tavi през собствения си бот в Discord.");
 });
 
 describe("the assembler's language packs", () => {

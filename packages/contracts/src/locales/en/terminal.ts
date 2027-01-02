@@ -1130,7 +1130,7 @@ export const terminal = {
   "cli.doctor.display.panelShut":
     "Screen: the panel {path} is not open to {account}; install the udev rules the header of tavi service unit --display prints, then sudo udevadm control --reload && sudo udevadm trigger",
   "cli.doctor.display.touch": "Screen: the touch screen {path}, open to {account}",
-  "cli.doctor.display.noTouch": "Screen: no touch screen found; the screen shows the agent, and a touch answers nothing",
+  "cli.doctor.display.noTouch": "Screen: no touch screen found; the screen shows Tavi, and a touch answers nothing",
   "cli.doctor.display.touchShut":
     "Screen: the touch screen {path} is not open to {account}; install the udev rules the header of tavi service unit --display prints, then sudo udevadm control --reload && sudo udevadm trigger",
   "cli.doctor.board.clockSynced": "Clock: synchronised",

@@ -1151,7 +1151,7 @@ export const terminal = {
   "cli.doctor.display.panelShut":
     "Екран: панелът {path} не е достъпен за {account}; инсталирайте udev правилата от заглавката на tavi service unit --display, после sudo udevadm control --reload && sudo udevadm trigger",
   "cli.doctor.display.touch": "Екран: сензорният екран {path}, достъпен за {account}",
-  "cli.doctor.display.noTouch": "Екран: няма сензорен екран; екранът показва агента, а докосване не отговаря на нищо",
+  "cli.doctor.display.noTouch": "Екран: няма сензорен екран; екранът показва Tavi, а докосване не отговаря на нищо",
   "cli.doctor.display.touchShut":
     "Екран: сензорният екран {path} не е достъпен за {account}; инсталирайте udev правилата от заглавката на tavi service unit --display, после sudo udevadm control --reload && sudo udevadm trigger",
   "cli.doctor.board.clockSynced": "Часовник: синхронизиран",

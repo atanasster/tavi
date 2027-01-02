@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure } from "../../ui/Parts.js";
-import { NAME_MAX } from "./DeviceFields.js";
+import { deviceNameBad } from "./DeviceFields.js";
 
 /** Asks what the home calls a new device. */
 export function AddHardware({
@@ -18,7 +18,9 @@ export function AddHardware({
 }) {
   const t = useT();
   const [name, setName] = useState("");
-  const { saving, failure, submit } = useFormSubmit(name.trim() !== "", async () => await add(name.trim()), onClose);
+  const wrong = deviceNameBad(name);
+  const isNamed = name.trim() !== "" && wrong === undefined;
+  const { saving, failure, submit } = useFormSubmit(isNamed, async () => await add(name.trim()), onClose);
   return (
     <Modal title={t("settings.hardware.addTitle")} busy={saving} onClose={onClose}>
       <form
@@ -30,12 +32,12 @@ export function AddHardware({
         }}
       >
         <p>{t("settings.hardware.addAbout")}</p>
-        <Field label={t("settings.hardware.name")} hint={t("settings.hardware.nameHint")}>
-          <input name="name" value={name} maxLength={NAME_MAX} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+        <Field label={t("settings.hardware.name")} hint={t("settings.hardware.nameHint")} error={wrong}>
+          <input name="name" value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
         </Field>
         <Failure message={failure} />
         <div className="actions">
-          <Button variant="primary" type="submit" disabled={saving || name.trim() === ""}>
+          <Button variant="primary" type="submit" disabled={saving || !isNamed}>
             {t("settings.hardware.addYes")}
           </Button>
         </div>

@@ -178,7 +178,7 @@ off|read|send` and `tavi apps receive gmail <account> on|off`.
 
 ### A Gmail mailbox
 
-A Gmail connection reaches the agent only through its label
+A Gmail connection reaches Tavi only through its label
 ([CHANNELS.md](CHANNELS.md)). Its account on the page can also open the
 mailbox itself, one account at a time:
 - **Read the mailbox and write drafts** adds that account's own
