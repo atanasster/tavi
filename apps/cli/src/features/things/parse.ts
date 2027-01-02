@@ -50,9 +50,9 @@ Actions:
   list                       What there is, by room, and how each is; those
                              that wait for a room come last, with their id.
                              This is what tavi home alone does
-  on [<name>], off [<name>]  Switch one thing, or with --room the lights of a
-                             room. It waits two seconds for each to say that
-                             it did it
+  on [<name>], off [<name>]  Switch one thing, by its name or its id, or with
+                             --room the lights of a room. It waits two seconds
+                             for each to say that it did it
   set [<name>]               Dim, or change the white or the colour, with one
                              of --level, --white and --color
   undo                       Put back what you changed here in the last half

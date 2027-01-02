@@ -1,5 +1,6 @@
 import {
   areFirstHeld,
+  HomeThingIdSchema,
   weekOf,
   type Capability,
   type Catalogue,
@@ -183,7 +184,9 @@ function payloadOf({
   if (action === "room") return { action, room: thing, whose: whose ?? HOUSEHOLD_PRINCIPAL_ID };
   if (action === "place") return { action: "change", id: thing, ...definedOnly({ name, room, holds, remember, whole, together }) };
   if (trait === undefined || value === undefined) return { action: "list" };
-  return { action: "set", trait, value, ...definedOnly({ thing: thing === "" ? undefined : thing, room, kind, part }) };
+  // By the id that the list prints beside each, as `place` and `remove` take it: what is written so is the name of nothing.
+  const one = HomeThingIdSchema.safeParse(thing).success ? { id: thing } : { thing: thing === "" ? undefined : thing };
+  return { action: "set", trait, value, ...definedOnly({ ...one, room, kind, part }) };
 }
 
 /** Why adding failed, with what is likely, each on a line. */
@@ -314,7 +317,8 @@ const SORT_WORDS = { read: "reads", set: "sets ", do: "does " } as const;
 const IS_WORDS = { device: "a device of yours", thing: "a thing", group: "several that are one to say" } as const;
 
 function printCatalogue({ entries }: Catalogue, io: CliIo): void {
-  if (entries.length === 0) io.stdout("Nothing is there.\n");
+  // What waits for a room is in no list of what the home has: said, or a home of two new plugs would seem to have none.
+  if (entries.length === 0) io.stdout("Nothing is there. What waits for a room is not listed here: tavi home shows it with its id.\n");
   for (const { id, is, name, room, types, capabilities } of entries) {
     const what = [IS_WORDS[is], types.join(", "), room === undefined ? "" : `in ${room}`].filter((words) => words !== "");
     io.stdout(`${terminalText(name ?? id)} (${terminalText(what.join("; "))})  ${terminalText(id)}\n`);

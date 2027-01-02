@@ -82,6 +82,32 @@ describe("which things somebody means", () => {
     expect(told({ id: "door:home/1", trait: "onOff", value: false })).toContain("there is no");
   });
 
+  it("takes one of several of a name as they are listed to choose from, its room in brackets, and nothing looser so", () => {
+    const lamp = (id: string, name: string, room?: string) => thing(id, { name, ...(room === undefined ? {} : { room }) });
+    const rooms = [
+      { id: "r1", name: "Kitchen" },
+      { id: "r2", name: "Bedroom 2" },
+      { id: "r3", name: "Work", picture: "desk" as const },
+    ];
+    const one = (things: HomeThing[], said: string) => {
+      const found = thingsMeant({ rooms, things }, NOTHING as never, { thing: said, trait: "onOff", value: true }, undefined);
+      return "wrong" in found ? found.wrong : found.changes.map(({ id }) => id.slice(10));
+    };
+    const kettles = [lamp("1", "Kettle", "Kitchen"), lamp("2", "Kettle", "Work"), lamp("3", "Kettle")];
+    expect(one(kettles, "Kettle")).toContain("Kettle (Kitchen), Kettle (Work), Kettle (in no room)");
+    expect(one(kettles, "Kettle (Kitchen)")).toEqual(["1"]);
+    expect(one(kettles, "the kettle (work)")).toEqual(["2"]);
+    expect(one(kettles, "Kettle (in no room)")).toEqual(["3"]);
+    // A room that is not named just so chooses nothing: the whole is what was said, of which there are three.
+    expect(one(kettles, "Kettle (Attic)")).toContain("3 may be called");
+    // A thing whose own name has brackets is found by it, whole or in part, whatever room the brackets happen to fit.
+    const bracketed = [lamp("1", "Kitchen light (2)", "Kitchen"), lamp("2", "Ceiling light", "Bedroom 2")];
+    expect(one(bracketed, "Kitchen light (2)")).toEqual(["1"]);
+    expect(one(bracketed, "light (2)")).toEqual(["1"]);
+    expect(one([lamp("1", "Light (desk side)", "Kitchen"), lamp("2", "Ceiling light", "Work")], "light (desk)")).toEqual(["1"]);
+    expect(one([lamp("1", "Lamp (Kitchen)", "Work"), lamp("2", "Lamp", "Kitchen")], "Lamp (Kitchen)")).toEqual(["1"]);
+  });
+
   it("gives everything a name of its own, and never a maker's", () => {
     const names = [...namesOf(HOME).values()];
     expect(new Set(names).size).toBe(names.length);

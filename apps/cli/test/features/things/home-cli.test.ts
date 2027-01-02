@@ -21,7 +21,9 @@ const owner = vi.hoisted(() => ({
 }));
 vi.mock("../../../src/cli/owner.js", async (original) => ({
   ...(await original<typeof Owner>()),
-  runFamily: async (_directory: string, _command: string, _io: unknown, family: Parameters<typeof Owner.runFamily<"things">>[3]) => {
+  runFamily: async (_directory: string, command: string, _io: unknown, family: Parameters<typeof Owner.runFamily<"things">>[3]) => {
+    // The list of all that the home has is another command's: here it has nothing to list.
+    if (command === "catalogue") return await family.render({ entries: [] }, {} as never);
     const request = async (name: string, payload: ThingsPayload) => {
       if (name === "channels") return { ok: true as const, result: await owner.callback?.(payload as never) };
       const answer = await owner.ask?.(payload);
@@ -121,6 +123,35 @@ describe("tavi home", () => {
     const { run } = await at();
     await run("place", "fake:home/1", "--room", "Hall", "--name", "Lamp");
     expect((await run("list")).out).toMatch(/Lamp.*fake:home\/1/u);
+  });
+
+  it("says of an empty list of all the home has that what waits for a room is not in it", async () => {
+    const { run } = await at();
+    expect(await run("look")).toMatchObject({
+      exit: EXIT.ok,
+      out: "Nothing is there. What waits for a room is not listed here: tavi home shows it with its id.\n",
+    });
+  });
+
+  it("switches one by the id that the list prints, and one of two of a name as the two are listed, its room in brackets", async () => {
+    const { run, things } = await at();
+    await run("place", "fake:home/1", "--room", "Hall", "--name", "Lamp");
+    await run("place", `${BRIDGE}-1`, "--room", "Study", "--name", "Lamp");
+    const isOn = (id: string) => things.said(id, "1", "onOff")?.value;
+    // By its id, as `place` and `remove` take one.
+    expect(await run("off", "fake:home/1")).toMatchObject({ exit: EXIT.ok, out: "Lamp: done\n" });
+    expect(isOn("fake:home/1")).toBe(false);
+    // Two are called so: each is named with its room, and said so it is the one that is switched.
+    const both = await run("on", "Lamp");
+    expect(both.exit).not.toBe(EXIT.ok);
+    expect(both.err).toContain("Lamp (Hall)");
+    expect(both.err).toContain("Lamp (Study)");
+    expect(await run("on", "Lamp (Hall)")).toMatchObject({ exit: EXIT.ok });
+    expect(isOn("fake:home/1")).toBe(true);
+    expect(await run("off", "Lamp", "--room", "Study")).toMatchObject({ exit: EXIT.ok });
+    expect(isOn(`${BRIDGE}-1`)).toBe(false);
+    // Brackets that are no room's choose neither: it is still asked which of the two.
+    expect((await run("on", "Lamp (Attic)")).err).toContain("Lamp (Study)");
   });
 
   it("gives a room to one person, says so on the list, and takes it back", async () => {

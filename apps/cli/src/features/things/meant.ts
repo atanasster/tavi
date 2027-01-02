@@ -105,6 +105,9 @@ export function roomCalled({ rooms }: Pick<Home, "rooms">, said: string): HomePl
   return found;
 }
 
+/** Where one of several of a name is that has no room, as they are listed to choose from. */
+const NO_ROOM = "in no room";
+
 /**
  * What `said` names: by its own name, or as `namesOf` calls it; in `room` where one was said. Several only where they are
  * one to say. A `kind` that was said chooses among those of one name: the desk's lights, beside a plug that is called the same.
@@ -116,6 +119,15 @@ export function thingCalled(home: Home, said: string, room: string | undefined, 
   const its = ({ id, name }: HomeThing): readonly string[] =>
     [name, names.get(id)].flatMap((one) => (one === undefined ? [] : [deviceKey(one)]));
   const exact = all.filter((one) => its(one).includes(key));
+  // As one of several of a name is listed below, "Kettle (Kitchen)": its room in brackets, named just so, and it called just
+  // so. Anything looser is searched for as a whole, as a name may hold brackets of its own.
+  const listedAs = exact.length === 0 && room === undefined ? /^(.+?)\s*\(([^()]+)\)$/u.exec(said.trim()) : null;
+  const within = (listedAs?.[2] ?? "").trim();
+  const where = listedAs === null || within === NO_ROOM ? undefined : placeCalled(home.rooms, within)?.name;
+  const asListed =
+    listedAs === null || (where === undefined && within !== NO_ROOM)
+      ? []
+      : all.filter((one) => one.room === where && its(one).includes(saidName(listedAs[1] ?? "")));
   const inRoom = exact.filter((one) => room === undefined || one.room === room);
   const alike = roomsSaid(
     all.flatMap((thing) =>
@@ -124,13 +136,13 @@ export function thingCalled(home: Home, said: string, room: string | undefined, 
     key,
   ).map(({ thing }) => thing);
   // In another room than was said only where it is called just so; a name in part, only where it is said of one.
-  const named = [inRoom, exact, [...new Set(alike)]].find((some) => some.length > 0) ?? [];
+  const named = [asListed, inRoom, exact, [...new Set(alike)]].find((some) => some.length > 0) ?? [];
   const ofKind = kind === undefined ? [] : named.filter((one) => one.kind === kind);
   const found = ofKind.length > 0 ? ofKind : named;
   if (found.length === 0)
     return no(`nothing here is called ${quoted(said)}; there are: ${listed([...names.values()])}`, "error.home.nothingCalled", { said });
   if (new Set(found.map(togetherAs)).size > 1) {
-    const which = [...new Set(found.map((one) => `${names.get(one.id) ?? ""} (${one.room ?? "in no room"})`))];
+    const which = [...new Set(found.map((one) => `${names.get(one.id) ?? ""} (${one.room ?? NO_ROOM})`))];
     return no(`${String(which.length)} may be called ${quoted(said)}: ask the person which: ${listed(which)}`, "error.home.mayBe", {
       ...{ said, names: listed(which) },
     });
