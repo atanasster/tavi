@@ -14,7 +14,12 @@ const ON_NAMED_MAX = 8;
 
 const NamesSchema = z.array(z.string()).optional();
 /** `toldEnds`: strict, so that an end nobody has words for here is left to the model. */
-const DoneSchema = z.strictObject({ done: NamesSchema, didNotAnswer: NamesSchema, leftOnAsTheyMustStayOn: NamesSchema });
+const DoneSchema = z.strictObject({
+  done: NamesSchema,
+  setTo: z.string().optional(),
+  didNotAnswer: NamesSchema,
+  leftOnAsTheyMustStayOn: NamesSchema,
+});
 const several = <Value extends z.ZodType>(value: Value) => z.union([value, z.array(value)]).optional();
 /** `toldThings`. */
 const ToldSchema = z.object({
@@ -34,16 +39,23 @@ const ToldSchema = z.object({
   more: z.string().optional(),
 });
 
+type DoneKey = "home.said.done" | "home.said.did.on" | "home.said.did.off" | "home.said.did.to";
+
 function doneWords(t: CoreT, output: unknown): string | undefined {
   const read = DoneSchema.safeParse(output);
   if (!read.success) return undefined;
-  const { done = [], didNotAnswer = [], leftOnAsTheyMustStayOn = [] } = read.data;
-  const some = (names: readonly string[], few: "home.said.done" | "home.said.noAnswer"): string[] => {
+  const { done = [], setTo, didNotAnswer = [], leftOnAsTheyMustStayOn = [] } = read.data;
+  const some = (names: readonly string[], few: DoneKey | "home.said.noAnswer", to = ""): string[] => {
     if (names.length === 0) return [];
-    return [names.length > NAMED_MAX ? t(`${few}Many`, { count: String(names.length) }) : t(few, { names: names.join(", ") })];
+    return [names.length > NAMED_MAX ? t(`${few}Many`, { count: String(names.length), to }) : t(few, { names: names.join(", "), to })];
   };
   const lines = [
-    ...some(done, "home.said.done"),
+    // What was done to them: under an approval it is all that the answer says.
+    ...some(
+      done,
+      setTo === undefined ? "home.said.done" : setTo === "on" || setTo === "off" ? `home.said.did.${setTo}` : "home.said.did.to",
+      setTo,
+    ),
     ...some(didNotAnswer, "home.said.noAnswer"),
     ...(leftOnAsTheyMustStayOn.length === 0 ? [] : [t("home.said.stays", { names: leftOnAsTheyMustStayOn.join(", ") })]),
   ];

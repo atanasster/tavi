@@ -12,7 +12,10 @@ import {
   WorkflowWaitSuspend,
   canonicalizeAdmission,
   parseAgentState,
+  turnReader,
 } from "@tavi/contracts";
+import { DEFAULT_LOCALE } from "@tavi/contracts/i18n";
+import { coreIn } from "@tavi/contracts/locales/core-server";
 import { errorMessage } from "@tavi/contracts/util";
 import { COMPACT_CORE_TOOL_IDS, appendDiscovered } from "../../tools/tool-routing.js";
 import { CallSchema, MAX_TOOL_QUESTIONS, validateToolInput } from "../dispatch.js";
@@ -274,11 +277,13 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
             try {
               answer = await ask({
                 key: "repeated-call",
-                question:
-                  repeated.alternate === undefined
-                    ? `I keep making the same ${call.name} call and getting the same answer. How should I go on?`
-                    : `I keep going back and forth between ${call.name} and ${repeated.alternate} and getting the same answers. How should I go on?`,
-                context: repeated.reason,
+                // Read by a person, in their language; which tool it was is under it, for whoever knows them.
+                question: coreIn(
+                  (await options
+                    .workspaceLocale?.(current.invocation.workspaceId, turnReader(current.invocation))
+                    .catch(() => undefined)) ?? DEFAULT_LOCALE,
+                )("turn.repeats.question"),
+                context: repeated.alternate === undefined ? call.name : `${call.name}, ${repeated.alternate}`,
                 deadlineMs: askUserTimeoutMs(await originOf(current.runId)),
               });
             } catch (error) {

@@ -1,7 +1,7 @@
 import type { WorkflowMessage } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { browserSessionProgress, type ReadOnlyTool, repeatEscalation, repeatedToolCall } from "../src/workflow/repeats.js";
+import { browserSessionProgress, type ReadOnlyTool, readOnlyToolOf, repeatEscalation, repeatedToolCall } from "../src/workflow/repeats.js";
 
 /** A model call and its answer, as the conversation keeps them. */
 function exchange(id: string, name: string, input: unknown, output: unknown): WorkflowMessage[] {
@@ -83,6 +83,36 @@ describe("callFingerprint's semantic fields", () => {
 });
 
 describe("polling", () => {
+  it("takes a live reading's other figure for the same answer, and another thing that it says for a step on", () => {
+    const live: ReadOnlyTool = (name) => (name === "home.things" ? "live" : false);
+    const read = (id: string, watts: number, on = true) =>
+      exchange(id, "home.things", { kind: "plug" }, { things: [{ name: "Kettle", on, watts }] });
+    const thrice = [...read("1", 0.4), ...read("2", 1.9), ...read("3", 2)];
+    expect(repeatedToolCall(thrice, live)).toMatchObject({ tool: "home.things", times: 3 });
+    const refused = repeatEscalation(thrice, "home.things", { kind: "plug" }, live);
+    expect(refused).toMatchObject({ kind: "refuse", reason: expect.stringContaining("nothing but figures changed") as string });
+    expect(refused?.reason).not.toContain("the same answer");
+    // A list sorted by what each draws is the same one where two that nearly tie change places.
+    const most = (id: string, ...of: readonly (readonly [string, number])[]) =>
+      exchange(id, "home.things", {}, { mostNow: of.map(([name, watts]) => ({ name, watts })) });
+    const swaps = [...most("1", ["TV", 50], ["Fan", 49]), ...most("2", ["Fan", 51], ["TV", 50]), ...most("3", ["TV", 52], ["Fan", 51])];
+    expect(repeatedToolCall(swaps, live)).toMatchObject({ times: 3 });
+    expect(repeatedToolCall([...most("1", ["TV", 50]), ...most("2", ["Fan", 50])], live)).toBeUndefined();
+    // Of a tool that is not live a figure is what was asked for.
+    expect(repeatedToolCall(thrice, () => true)).toBeUndefined();
+    expect(repeatedToolCall([...read("1", 0.4), ...read("2", 1.9), ...read("3", 0, false)], live)).toBeUndefined();
+  });
+
+  it("knows a live reading by what its tool says of itself", () => {
+    const tool = (readOnly: boolean, live?: true) => ({
+      effect: readOnly ? "read-only" : "external",
+      ...(live === undefined ? {} : { live }),
+    });
+    const tools: Record<string, object> = { now: tool(true, true), plain: tool(true), writes: tool(false, true) };
+    const of = readOnlyToolOf({ get: (name: string) => tools[name] } as never);
+    expect(["now", "plain", "writes", "none"].map(of)).toEqual(["live", true, false, false]);
+  });
+
   it("never flags agents.status polling whose state changes, nor refuses its next poll", () => {
     const states = ["queued", "running", "running: 2 of 5 done", "running: 4 of 5 done", "completed"];
     const conversation = states.flatMap((status, index) =>

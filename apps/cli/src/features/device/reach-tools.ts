@@ -152,6 +152,7 @@ export function registerReachTools(
     description:
       "Read what one of the home's devices last measured, with its unit and how long ago, and open the page of it on this device's screen, where it has one: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, whether a door or a window of its is open, whether its leak, smoke or carbon monoxide sensor sounds, which faults it says it has (a car's or a boiler's fault codes), whether it senses somebody there, and what it is set to (how loud, how bright), as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now. One marked asOf is the last of a device that comes and goes: say its time with it. A list of faults that is notReadYet is no word that all is well.",
     voiceFiller: "checking",
+    live: true,
     inputSchema: ReadSchema,
     offered: async (context) =>
       (await reach.devices(context)).some((one) => readable(one).length > 0 || readableSettings(one).length > 0) ||

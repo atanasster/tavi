@@ -90,17 +90,17 @@ describe("a plain sentence at a board", () => {
     const { says, isOn, onSet } = await house();
     const on = answerOf(await says("Turn on the lights, please."));
     expect(on).toMatchObject({ text: "", isDone: true, locale: "en" });
-    expect(await on.line).toBe("Done: Hall lamp.");
+    expect(await on.line).toBe("Switched on Hall lamp.");
     expect(await on.late).toBeUndefined();
     // What it changed is what a page shows beside the line, as the tool's own result would have said.
     expect(shownAs(await on.shows)).toEqual(["1 onOff"]);
     expect([isOn(1), isOn(2)]).toEqual([true, false]);
     expect(onSet).toHaveBeenCalledTimes(1);
     // Another room's, by its name.
-    expect(await answerOf(await says("kitchen light on")).line).toBe("Done: Kitchen light.");
+    expect(await answerOf(await says("kitchen light on")).line).toBe("Switched on Kitchen light.");
     expect(isOn(2)).toBe(true);
     const back = answerOf(await says("undo that"));
-    expect(await back.line).toBe("Done: Kitchen light.");
+    expect(await back.line).toBe("Switched off Kitchen light.");
     expect([isOn(1), isOn(2)]).toEqual([true, false]);
     // Once.
     expect(await says("undo that")).toBeUndefined();
@@ -122,7 +122,7 @@ describe("a plain sentence at a board", () => {
   it("is done and answered all the same where what it was about cannot be worked out for a page, which is then shown nothing", async () => {
     const { says, isOn, warn } = await house({ noCatalogue: true });
     const on = answerOf(await says("lights on"));
-    expect(await on.line).toBe("Done: Hall lamp.");
+    expect(await on.line).toBe("Switched on Hall lamp.");
     expect(isOn(1)).toBe(true);
     expect(await on.shows).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
@@ -203,7 +203,7 @@ describe("a plain sentence at a board", () => {
     const { says } = await house({ locales: ["en", "bg"] });
     const answer = answerOf(await says("включи осветлението"));
     expect(answer.locale).toBe("bg");
-    expect(await answer.line).toBe("Готово: Hall lamp.");
+    expect(await answer.line).toBe("Включих Hall lamp.");
   });
 });
 
@@ -218,7 +218,7 @@ describe("a finger on a light on a board's screen", () => {
     expect(await quick.atScreen(who, chat, lightOf("fake:home/1"), true)).toBe(true);
     await vi.waitFor(() => expect(isOn(1)).toBe(true));
     expect(onSet).toHaveBeenCalledTimes(1);
-    expect(await answerOf(await says("undo that")).line).toBe("Done: Hall lamp.");
+    expect(await answerOf(await says("undo that")).line).toBe("Switched off Hall lamp.");
     expect(isOn(1)).toBe(false);
   });
 

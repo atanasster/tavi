@@ -122,6 +122,12 @@ describe("home.set", () => {
     expect(fake.sent.map(({ to }) => to.length)).toEqual([33]);
   });
 
+  it("answers with what those that did it were set to, also by an undo", async () => {
+    const { run } = await kitchen([plug(1, { name: "lamp", holds: "lamp" })]);
+    expect(await run(OFF)).toMatchObject({ done: ["lamp"], setTo: "off" });
+    expect(await run({ undo: true })).toMatchObject({ done: ["lamp"], setTo: "on" });
+  });
+
   it("undoes what a person took their time to approve, and says so where nothing of it is left", async () => {
     const { assess, clock, fake, home, run } = await kitchen([plug(1, { name: "radiator", holds: "heater" })]);
     await run(OFF);

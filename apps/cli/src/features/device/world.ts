@@ -106,6 +106,7 @@ export function registerSensorsSnapshotTool(
     description:
       "Read what the device's sensors say now: who is here, whether someone faces the device or is on a call, the room's readings, open doors and alarms, what the camera's detector sees, and the device's pose and battery. Measured, not the person's words; names of sensors are their own labels.",
     effect: "read-only",
+    live: true,
     requiredPermissions: ["tools.invoke"],
     inputSchema: z.strictObject({}),
     handler: async () => {

@@ -104,5 +104,6 @@ export const labels = {
   "approval.channel.policy": "policy",
   "approval.channel.standingAnswer": "standing answer",
   "turn.stopped.message": "You stopped this.",
+  "turn.repeats.question": "I keep doing the same thing and getting the same answer. How should I go on?",
   "folder.managed.label": "Chat files",
 } as const;

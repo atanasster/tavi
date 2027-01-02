@@ -121,7 +121,7 @@ export async function runWaitCall(round: ToolRound, call: ToolCall): Promise<voi
     // A question written in a tainted turn goes out with its unknown URLs defanged, its options too.
     if (turnTainted(current)) askUserInput = disarmedQuestion(askUserInput, await replyDisarm(current));
     // An unattended run asks only what it can go on from unanswered.
-    if (toolsPolicy.requiresDefault === true && (askUserInput.options === undefined || askUserInput.defaultOption === undefined)) {
+    if (toolsPolicy.requiresDefault === true && ((askUserInput.options ?? []).length === 0 || askUserInput.defaultOption === undefined)) {
       await finish(
         invalidInputOutput(
           "Nobody may be there to answer in this run: ask only with `options` and a `defaultOption`, the option to go with if nobody answers in time.",

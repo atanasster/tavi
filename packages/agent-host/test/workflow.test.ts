@@ -1169,6 +1169,7 @@ describe("workflow: model → tool → model round trip", () => {
       withAgents: true,
       executionPolicy: "attended",
       turns: turns(),
+      workspaceLocale: async () => "bg",
       askUser: async ({ question, waitId }) => {
         asked.push(question);
         await attended.waits.settle({ waitId, outcome: { kind: "answered", replyText: "skip it and summarise" } });
@@ -1177,7 +1178,8 @@ describe("workflow: model → tool → model round trip", () => {
     const waiting = await attended.adapter.admit({ context, operationKey: "loop-ask", kind: "start", prompt: "go" });
     // Three runs, the fourth refused, the fifth put to the person: the task waits on their answer.
     expect(attended.invocations).toHaveLength(3);
-    expect(asked).toEqual([expect.stringContaining("same fixture.echo call")]);
+    // In the language of whoever reads it.
+    expect(asked).toEqual([expect.stringContaining("Правя едно и също")]);
     expect(waiting.outcome.status).toBe("waiting");
     const resumed = await attended.adapter.admit({
       context,
@@ -1800,6 +1802,23 @@ describe("workflow: wait suspend and resume", () => {
     expect(first.outcome.status).toBe("waiting");
     expect(first.outcome.waitInterrupt?.question).toBe("Which environment?");
     expect(first.outcome.waitInterrupt?.wait.waitId).toBe(waitRowId(first.taskId, 1, "call-ask"));
+  });
+
+  it("asks nothing that nobody may be there to answer without an option to go on with, an empty list being none", async () => {
+    const asked: string[] = [];
+    const { adapter, model } = build({
+      withAgents: true,
+      approvalRequiredFor: [],
+      executionPolicy: ROUTINE_CHECKPOINT_TASK_POLICY,
+      askUser: async ({ question }) => void asked.push(question),
+      turns: [
+        { toolCall: { id: "call-ask", name: "operator.ask_user", input: { question: "Which one?", options: [] } } },
+        { text: "went on" },
+      ],
+    });
+    const result = await adapter.admit({ context, operationKey: "op-ask-none", kind: "start", prompt: "look around" });
+    expect([result.outcome.status, asked]).toEqual(["completed", []]);
+    expect(JSON.stringify(model.calls.at(-1)?.messages)).toContain("Nobody may be there to answer");
   });
 
   it("shows an ask_user question's hidden characters as marks, wherever it is delivered", async () => {

@@ -95,6 +95,12 @@ export const device = {
   /** What a plain sentence about the home's lights and plugs is answered with, and no model asked (`things/quick.ts`). */
   "home.said.done": "Done: {names}.",
   "home.said.doneMany": { one: "Done: {count} light or plug.", other: "Done: {count} lights and plugs." },
+  "home.said.did.on": "Switched on {names}.",
+  "home.said.did.onMany": { one: "Switched on {count} light or plug.", other: "Switched on {count} lights and plugs." },
+  "home.said.did.off": "Switched off {names}.",
+  "home.said.did.offMany": { one: "Switched off {count} light or plug.", other: "Switched off {count} lights and plugs." },
+  "home.said.did.to": "Set {names} to {to}.",
+  "home.said.did.toMany": { one: "Set {count} light or plug to {to}.", other: "Set {count} lights and plugs to {to}." },
   "home.said.noAnswer": "No answer from {names}.",
   "home.said.noAnswerMany": "No answer from {count} of them.",
   "home.said.failed": "That did not work.",

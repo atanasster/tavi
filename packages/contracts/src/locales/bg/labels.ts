@@ -109,5 +109,6 @@ export const labels = {
   "approval.channel.policy": "правило",
   "approval.channel.standingAnswer": "постоянен отговор",
   "turn.stopped.message": "Ти спря това.",
+  "turn.repeats.question": "Правя едно и също и получавам все същия отговор. Как да продължа?",
   "folder.managed.label": "Файлове на чата",
 } as const satisfies CatalogFor<typeof en>;

@@ -803,23 +803,31 @@ export const AskUserInputSchema = z
       ),
     /**
      * When the answer is a choice: 2–4 options the operator picks from with a
-     * button or by number. Without options the answer is free text.
+     * button or by number. Without options, or with an empty list of them, the answer is free text.
      */
     options: z
       .array(AskUserOptionSchema)
-      .min(2)
       .max(4)
       .optional()
-      .describe("2-4 options when the answer is a choice; the operator taps one or replies with its number"),
+      .describe(
+        "2-4 options when the answer is a choice; the operator taps one or replies with its number. Left out: they answer in their own words",
+      ),
     multiSelect: z.boolean().optional().describe("Whether several options may be chosen (default false)"),
     allowOther: z.boolean().optional().describe("Whether a free-text answer outside the options is accepted (default true)"),
   })
   .superRefine((value, context) => {
+    if (value.options?.length === 1)
+      context.addIssue({
+        code: "custom",
+        path: ["options"],
+        message: "one option is no choice: give 2 to 4, or leave options out for an answer in their own words",
+      });
     // An option's number must name one of the options the question offers.
     for (const field of ["recommended", "defaultOption"] as const) {
       const picked = value[field];
       if (picked === undefined) continue;
-      if (value.options === undefined) context.addIssue({ code: "custom", path: [field], message: `${field} needs options to name` });
+      if (value.options === undefined || value.options.length === 0)
+        context.addIssue({ code: "custom", path: [field], message: `${field} needs options to name` });
       else if (picked > value.options.length)
         context.addIssue({
           code: "custom",
@@ -833,7 +841,8 @@ export type AskUserInput = z.infer<typeof AskUserInputSchema>;
 
 /** The choices an `ask_user` call offers, with its defaults applied; `undefined` for a free-text question. */
 export function askUserChoicesOf(input: AskUserInput): AskUserChoices | undefined {
-  if (input.options === undefined) return undefined;
+  // A model fills what it leaves out with an empty list, which offers nothing.
+  if (input.options === undefined || input.options.length === 0) return undefined;
   return {
     ...(input.header === undefined ? {} : { header: input.header }),
     options: input.options,

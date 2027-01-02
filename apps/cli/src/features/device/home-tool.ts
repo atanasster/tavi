@@ -75,6 +75,7 @@ export function registerHomeTool(registry: ToolRegistry, deps: HomeToolDependenc
     description:
       'How the person\'s own home is by its sensors: how warm, humid, loud or stuffy each room is and what else its sensors measure now, today, last night, yesterday or over the last week, month or year, which doors and windows are open, leaks and alarms, and who is in. It also opens the page or the chart of it on this device\'s screen. Use it for any question about a room or the home, and to show one, also for a part of a question: "and the kitchen?", "last week". For how something changed over the last day, ask with when "today". How it is now is read at each call: call it anew for a question about now, and never answer that from earlier in the chat.',
     effect: "read-only",
+    live: true,
     requiredPermissions: ["tools.invoke"],
     inputSchema: InputSchema,
     // Never in a group: it says who is in.

@@ -171,6 +171,11 @@ export const ToolDefinitionSchema = z.object({
     })
     .optional(),
   /**
+   * Of a tool that only reads: its figures move by themselves, as what a plug draws now does. Asked again, another
+   * figure is no step on, so a loop of such reads is told by all the rest of what they answer (`repeats.ts`).
+   */
+  live: z.boolean().optional(),
+  /**
    * Who said an untrusted result: `tool:<server>`
    * for an MCP server's tool. Set by the registration, never by a handler;
    * `toolResultLabel` adds it to the result's principals.

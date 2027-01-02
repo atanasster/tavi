@@ -329,10 +329,23 @@ function repeatsByDesign(name: string, input: unknown): boolean {
   return action.ref === undefined && (action.kind === "scroll" || action.kind === "press" || action.kind === "wait_for");
 }
 
-/** A result's identity for loop detection: what it said, without the observation's `epoch`. */
-function resultFingerprint(output: unknown): string {
-  return fingerprintJson(output);
+/** A figure as JSON has it. Those of a live reading move by themselves. */
+const FIGURE = /-?\d+(?:\.\d+)?/g;
+
+const unfigured = (value: unknown): string => fingerprintJson(value).replace(FIGURE, "#");
+
+/** Its lists in no order: some are sorted by figures that move, and two that nearly tie change places. */
+function unordered(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((entry) => unfigured(unordered(entry))).toSorted();
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, unordered(entry)]));
 }
+
+/**
+ * A result's identity for loop detection: what it said, without the observation's `epoch`, and of a live reading
+ * without its figures: a plug that draws 0.4 W more than a moment ago is no news to whoever asks the same again.
+ */
+const resultFingerprint = (output: unknown, isLive: boolean): string => (isLive ? unfigured(unordered(output)) : fingerprintJson(output));
 
 /** The error a call refused as a repeat gets in place of its result. */
 export const REPEATED_CALL_ERROR = "REPEATED_CALL";
@@ -344,17 +357,18 @@ function isRepeatRefusal(message: WorkflowMessage): boolean {
 }
 
 /**
- * Whether a tool only reads (its `readOnly` annotation). The callers know it
- * from the registry; without it no call is taken for a read, so neither
- * exemption below applies.
+ * Whether a tool only reads (its `readOnly` annotation), and then whether what
+ * it reads is live (its `live`). The callers know it from the registry; without
+ * it no call is taken for a read, so neither exemption below applies.
  */
-export type ReadOnlyTool = (name: string) => boolean;
+export type ReadOnlyTool = (name: string) => boolean | "live";
 
 /** `ReadOnlyTool` from a tool registry: an unknown tool is no read. */
 export function readOnlyToolOf(tools: Pick<ToolRegistryPort, "get">): ReadOnlyTool {
   return (name) => {
     const definition = tools.get(name);
-    return definition !== undefined && toolAnnotationsOf(definition).readOnly;
+    if (definition === undefined || !toolAnnotationsOf(definition).readOnly) return false;
+    return definition.live === true ? "live" : true;
   };
 }
 
@@ -389,11 +403,14 @@ interface WindowCall {
  * oldest first. A person who asks for the same thing again ("run it again")
  * is no loop of the model's, and is not to be asked about one.
  */
-function windowCalls(conversation: readonly WorkflowMessage[]): readonly WindowCall[] {
+function windowCalls(conversation: readonly WorkflowMessage[], readOnly: ReadOnlyTool | undefined): readonly WindowCall[] {
   const answers = new Map<string, string>();
   for (const message of conversation)
     if (message.role === "tool" && message.toolCallId !== undefined && !isRepeatRefusal(message))
-      answers.set(message.toolCallId, resultFingerprint(message.output));
+      answers.set(
+        message.toolCallId,
+        resultFingerprint(message.output, message.toolName !== undefined && readOnly?.(message.toolName) === "live"),
+      );
   // Counting restarts where the person last spoke: their own message, or their answer to the repeated-call question
   // (it comes back on the refusal), so going on as they said is not counted against the calls before it.
   const spoke = conversation.findLastIndex(
@@ -428,11 +445,12 @@ function sameCallRepeat(calls: readonly WindowCall[], readOnly: ReadOnlyTool | u
   if (latest === undefined || repeatsByDesign(latest.name, latest.input)) return undefined;
   // The answer to match: the latest the call got, when its latest try has none yet or was refused.
   const answer = calls.findLast((call) => call.key === latest.key && call.answer !== undefined)?.answer;
-  const from = readOnly?.(latest.name) === true ? calls.findLastIndex((call) => call.key !== latest.key && !readOnly(call.name)) + 1 : 0;
+  const isRead = (name: string): boolean => (readOnly?.(name) ?? false) !== false;
+  const from = isRead(latest.name) ? calls.findLastIndex((call) => call.key !== latest.key && !isRead(call.name)) + 1 : 0;
   const made = new Set<string>();
   for (const call of calls.slice(from)) {
     if (call.key !== latest.key || (answer !== undefined && call.answer !== undefined && call.answer !== answer)) continue;
-    made.add(call.fanOut && readOnly?.(call.name) === true ? `step:${String(call.step)}` : `call:${call.id}`);
+    made.add(call.fanOut && isRead(call.name) ? `step:${String(call.step)}` : `call:${call.id}`);
   }
   return made.size >= REPEAT_THRESHOLD ? { tool: latest.name, times: made.size, call: latest.key } : undefined;
 }
@@ -479,7 +497,7 @@ function backAndForth(calls: readonly WindowCall[]): RepeatedCall | undefined {
  * uncounted. `undefined` when there is no loop.
  */
 export function repeatedToolCall(conversation: readonly WorkflowMessage[], readOnly?: ReadOnlyTool): RepeatedCall | undefined {
-  const calls = windowCalls(conversation);
+  const calls = windowCalls(conversation, readOnly);
   const same = sameCallRepeat(calls, readOnly);
   const alternating = backAndForth(calls);
   if (alternating !== undefined && (same === undefined || alternating.times >= same.times)) return alternating;
@@ -511,12 +529,19 @@ export function repeatEscalation(
   );
   if (loop !== undefined && loop.times > REPEAT_REFUSED_AT) {
     const made = loop.times - 1;
+    const kind = loop.times > REPEAT_ASK_AT ? "ask" : "refuse";
+    // Its figures may have moved, and it is not for a turn to wait until they do.
+    if (loop.alternate === undefined && readOnly?.(name) === "live")
+      return {
+        kind,
+        reason: `${name} was read ${made} times and nothing but figures changed: it was not read again. Answer with the latest of them. If the person is to be told once one changes, that takes a schedule, and not this turn`,
+      };
     const what =
       loop.alternate === undefined
         ? `this exact ${name} call has given the same answer ${made} times`
         : `${name} and ${loop.alternate} have taken turns ${made} times with the same answers`;
     return {
-      kind: loop.times > REPEAT_ASK_AT ? "ask" : "refuse",
+      kind,
       ...(loop.alternate === undefined ? {} : { alternate: loop.alternate }),
       reason: `${what}: it was not run again. Change approach — another element, another site or source, hand the page to the person — or answer with what you have and say what you could not get`,
     };

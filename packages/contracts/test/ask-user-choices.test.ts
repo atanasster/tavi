@@ -25,6 +25,16 @@ describe("askUserChoicesOf", () => {
     });
     expect(askUserChoicesOf({ question: "q" })).toBeUndefined();
   });
+
+  it("takes an empty list of options for none, and refuses one alone in words", () => {
+    const asked = AskUserInputSchema.parse({ question: "Which fan?", options: [] });
+    expect(askUserChoicesOf(asked)).toBeUndefined();
+    const one = AskUserInputSchema.safeParse({ question: "Which fan?", options: [{ label: "Fan" }] });
+    expect(one.error?.issues.map(({ message }) => message)).toEqual([
+      "one option is no choice: give 2 to 4, or leave options out for an answer in their own words",
+    ]);
+    expect(AskUserInputSchema.safeParse({ question: "q", options: [], recommended: 1 }).success).toBe(false);
+  });
 });
 
 describe("matchChoiceAnswer", () => {

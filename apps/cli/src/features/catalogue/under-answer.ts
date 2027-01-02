@@ -61,7 +61,7 @@ export function toldUnderAnswer<T extends Marked>(
   const days = !shown.some(({ day }) => day === true)
     ? ""
     : drawsDay
-      ? " The last 24 hours of each reading that the home keeps, or as much of them as it has kept, are drawn there as a chart, and a shorter time that they asked about, such as the last hour, is in it: where they asked for a chart of any time, say that the last 24 hours are under your answer, and never that you cannot draw or give one."
+      ? " The last 24 hours of each reading that the home keeps, or as much of them as it has kept, are drawn there as a chart, and a shorter time that they asked about, such as the last hour, is in it: where they asked for a chart of any time, say that the last 24 hours are under your answer, here in this chat and in no other app or page, and never that you cannot draw or give one."
       : " No chart is drawn here: the web page draws a reading's last 24 hours.";
   return {
     ...marked,

@@ -375,9 +375,11 @@ describe("summarizing one task", () => {
   it("falls back to the workspace's language when the request's is not clear; English is as it was", async () => {
     const english = summaryMessages(work()).system;
     expect(summaryMessages(work(), "en").system).toBe(english);
-    expect(english.endsWith("Use the language of the request.")).toBe(true);
+    expect(english.endsWith("Write all of it in the language of the request, and not in that of these instructions.")).toBe(true);
     const bulgarian = summaryMessages(work(), "bg").system;
-    expect(bulgarian).toContain("Use the language of the request; when it is not clear, write in Bulgarian.");
+    expect(bulgarian).toContain(
+      "in the language of the request, and not in that of these instructions; when it is not clear, write in Bulgarian.",
+    );
     expect(bulgarian.replace("; when it is not clear, write in Bulgarian.", ".")).toBe(english);
     expect(summaryMessages(work({ title: "Kept" }), "bg").system).toContain("write in Bulgarian");
     // The workspace's `locale` reaches the call.

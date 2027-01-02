@@ -114,6 +114,7 @@ export function registerThingsTools(
     description:
       'The lights, plugs, switches and meters of the person\'s home, by room: which are on, how bright, and what each draws now. With kind light and no room, or for this device\'s own room, it also opens the page of that room\'s lights on its screen. Use it for "what is on?", "show me the lights", "is the heater on?", and for the names home.set takes. How the home is changes between two questions: things are switched, renamed, added and taken out. So call it anew for every question about how the home is now, also when this chat has answered one like it before, and never answer that from earlier in the chat. One call tells of all that it is asked of: with nothing named, every light, plug, switch and meter of the home, unless its result says that there are more. Call it once for a question about several things, and not once for each: name them all in things, or the room or the kind that they share.',
     effect: "read-only",
+    live: true,
     requiredPermissions: ["tools.invoke"],
     inputSchema: ThingsSchema,
     offered,
@@ -151,6 +152,7 @@ export function registerThingsTools(
     description:
       'What the person\'s home draws, by its meters: watts now, and the kWh of today and of each of the last seven days, for the whole home, a room or one thing, and what is usual by this time of day. Of the home or a room it also opens the page or the chart on this device\'s screen. Use it for "how much power do we use?", "what did the washing machine use this week?", "what draws the most?", "show me the living room\'s power". What it draws now is read at each call: call it anew for a question about now, and never answer that from earlier in the chat.',
     effect: "read-only",
+    live: true,
     requiredPermissions: ["tools.invoke"],
     inputSchema: PowerSchema,
     offered: async (context) => {
@@ -188,7 +190,7 @@ export function registerThingsTools(
     sink: "none",
     version: "1.0.0",
     description:
-      'Switch the lights, plugs and switches of the person\'s home, dim them, or change their colour, and undo that. For "turn the living room lights off", "a bit brighter", "make the lamp red". A room alone means all its lights, told together. The result says which did it and which did not answer: say so in a word, and do not call again for one that did not answer, nor read the home again to check what it says was done. Where one of several things that were asked for is refused or is not in the home, do the rest and tell the person which was not done. A device of Tavi\'s own is changed with devices.set.',
+      'Switch the lights, plugs and switches of the person\'s home, dim them, or change their colour, and undo that. For "turn the living room lights off", "a bit brighter", "make the lamp red". A room alone means all its lights, told together. The result says which did it and which did not answer: say so in a word, and do not call again for one that did not answer, nor read the home again to check what it says was done. Where one of several things that were asked for is refused or is not in the home, do the rest and tell the person which was not done. Tell them what was done to what, in their words, and name no tool: that says nothing to them. A device of Tavi\'s own is changed with devices.set.',
     effect: "read-only",
     // Asked twice, "brighter" is brighter twice, and of two calls the later is to win.
     annotations: { readOnly: false, idempotent: false },
